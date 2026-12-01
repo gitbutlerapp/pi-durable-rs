@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:59:06+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:59:12+01:00; do not edit.
 
 ## Status
 
@@ -131,7 +131,6 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 
 ## Last events
 
-- 2026-12-01T23:50:44+01:00 done task=ai-types, commit=304f69311b8b717e228b7087cc46aa534a8f2ddd
 - 2026-12-01T23:50:44+01:00 finished task=ai-types, state=done, outcome=DONE
 - 2026-12-01T23:50:44+01:00 claim task=chord-watch, slot=3, attempt=1
 - 2026-12-01T23:50:44+01:00 started task=chord-watch, agent=2391
@@ -161,3 +160,4 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 - 2026-12-01T23:59:06+01:00 fix-added task=fix-schema-compiler-1, source=schema-compiler, findings=5
 - 2026-12-01T23:59:06+01:00 audit-done task=schema-compiler, findings=5, fix=fix-schema-compiler-1
 - 2026-12-01T23:59:06+01:00 finished task=audit:schema-compiler, state=done, outcome=AUDITED
+- 2026-12-01T23:59:12+01:00 notes-added task=fix-schema-compiler-1, text=dynamic scope finding already fixed by fix-schema-core-1
