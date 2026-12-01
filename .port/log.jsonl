@@ -166,3 +166,4 @@
 {"time": "2026-12-02T00:23:03+01:00", "event": "fix-added", "task": "fix-ai-events-validation-1", "source": "ai-events-validation", "findings": 6}
 {"time": "2026-12-02T00:23:03+01:00", "event": "audit-done", "task": "ai-events-validation", "findings": 6, "fix": "fix-ai-events-validation-1"}
 {"time": "2026-12-02T00:23:03+01:00", "event": "finished", "task": "audit:ai-events-validation", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T00:23:09+01:00", "event": "notes-added", "task": "fix-ai-events-validation-1", "text": "models stand-ins stay for ai-api-shared"}

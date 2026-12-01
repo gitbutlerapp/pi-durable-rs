@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:23:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:23:09+01:00; do not edit.
 
 ## Status
 
@@ -180,7 +180,6 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 
 ## Last events
 
-- 2026-12-02T00:17:25+01:00 done task=ai-models-schema, commit=60c197ed432e325463a483eec6d74269a725d12b
 - 2026-12-02T00:17:25+01:00 finished task=ai-models-schema, state=done, outcome=DONE
 - 2026-12-02T00:17:25+01:00 claim task=ai-streaming-json, slot=4, attempt=1
 - 2026-12-02T00:17:25+01:00 audit-claim task=ai-models-schema, attempt=1
@@ -210,3 +209,4 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 - 2026-12-02T00:23:03+01:00 fix-added task=fix-ai-events-validation-1, source=ai-events-validation, findings=6
 - 2026-12-02T00:23:03+01:00 audit-done task=ai-events-validation, findings=6, fix=fix-ai-events-validation-1
 - 2026-12-02T00:23:03+01:00 finished task=audit:ai-events-validation, state=done, outcome=AUDITED
+- 2026-12-02T00:23:09+01:00 notes-added task=fix-ai-events-validation-1, text=models stand-ins stay for ai-api-shared
