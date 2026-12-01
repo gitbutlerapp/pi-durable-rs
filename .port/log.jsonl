@@ -217,3 +217,6 @@
 {"time": "2026-12-02T00:45:39+01:00", "event": "audit-claim", "task": "durable-storage-memory", "attempt": 1}
 {"time": "2026-12-02T00:45:39+01:00", "event": "started", "task": "fix-ai-streaming-json-1", "agent": 2418}
 {"time": "2026-12-02T00:45:39+01:00", "event": "started", "task": "audit:durable-storage-memory", "agent": 2419}
+{"time": "2026-12-02T00:47:49+01:00", "event": "done", "task": "fix-ai-models-src-1", "commit": "b36008ae8c7ea5712b8369feed3ce32b369ebe41", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; the check command's lib tests all pass, 21 of 21 in models::, including 2 new ones", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T00:47:49+01:00", "event": "for-david", "task": "fix-ai-models-src-1", "item": "crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detailed User-Agent is `pi/<version> (<platform>; rust; <arch>)`, but upstream sends `node/<version>` or `bun/<version>` there. Rust has no Node or Bun version to report. I left it unchanged. David should decide whether this header value is acceptable."}
+{"time": "2026-12-02T00:47:49+01:00", "event": "finished", "task": "fix-ai-models-src-1", "state": "done", "outcome": "DONE"}

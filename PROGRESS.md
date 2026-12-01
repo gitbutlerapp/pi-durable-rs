@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:45:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:47:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 32 done, 0 failed, 0 deferred, 4 running, 92 todo, of 128.
+Tasks: 33 done, 0 failed, 0 deferred, 3 running, 92 todo, of 128.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 4 of 20 done
-- Phase 3: 10 of 27 done
+- Phase 3: 11 of 27 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
-Running: ai-retry-http (agent 2413, slot 4), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2), fix-ai-models-src-1 (agent 2416, slot 3).
+Running: ai-retry-http (agent 2413, slot 4), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2).
 
 ## For David
 
@@ -45,10 +45,11 @@ Found during the port:
 - 2026-12-02 ai-transcript: 6 Anthropic cases in crates/pi-ai/tests/upstream/transcript_tool_changes.rs are ignored with class "phase 7", but they really need tasks ai-anthropic-src and ai-models-src, which are phase 3 tasks that come after this one. No ignore class fits that case, and "deferred" allows only 2 of 24. These cases must be un-ignored once those tasks land (see NOTES).
 - 2026-12-02 ai-events-validation: crates/pi-ai/tests/upstream/telemetry.rs (`stand_in` module) and telemetry_options.rs use stand-ins for createModels/createProvider (models.ts, task ai-models-src, which depends on this task), generateImages and the images registry (task ai-models-schema), and buildBaseOptions (task ai-api-shared). Switch them to the real APIs when those tasks land, and add back the buildBaseOptions assertion in the first telemetry-options case.
 - 2026-12-02 ai-models-src: audit finding [other] crates/pi-ai/src/utils/identity.rs:125: upstream's detailed `User-Agent` is `pi/<version> (<platform>; node/<version>; <arch>)` (or `bun/<version>`); Rust sends `pi/<version> (<platform>; rust; <arch>)`. The file documents this as a deviation, and Rust has no Node or Bun version to report. Whether this header value is acceptable is for David to decide.
+- 2026-12-02 fix-ai-models-src-1: crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detailed User-Agent is `pi/<version> (<platform>; rust; <arch>)`, but upstream sends `node/<version>` or `bun/<version>` there. Rust has no Node or Bun version to report. I left it unchanged. David should decide whether this header value is acceptable.
 
 ## Score
 
-After durable-storage-memory at 2026-12-02T00:45:22+01:00:
+After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 
 - Upstream cases: 413 of 3388 passing; 443 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -57,7 +58,7 @@ After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 413 | 0 to 0 | 0 to 0 | 16 |
+| 2026-12-02 | 178 to 413 | 0 to 0 | 0 to 0 | 17 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -76,7 +77,7 @@ After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 235 | 1 | 277 | 0 | 31 | 93 |
+| pi-ai | 649 | 235 | 1 | 277 | 0 | 31 | 95 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 9 | 0 | 9 | 0 | 0 | 79 |
@@ -184,6 +185,7 @@ After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 | fix-schema-compiler-1 | 2026-12-02T00:08 | 1 | b79b81392 |
 | fix-ai-models-schema-1 | 2026-12-02T00:21 | 1 | fa021a067 |
 | fix-ai-events-validation-1 | 2026-12-02T00:34 | 1 | dc24bdc28 |
+| fix-ai-models-src-1 | 2026-12-02T00:47 | 1 | b36008ae8 |
 
 ## Failed and deferred
 
@@ -192,9 +194,6 @@ After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 
 ## Last events
 
-- 2026-12-02T00:35:36+01:00 claim task=ai-retry-http, slot=4, attempt=1
-- 2026-12-02T00:35:36+01:00 started task=ai-retry-http, agent=2413
-- 2026-12-02T00:35:50+01:00 fix-added task=fix-ai-streaming-json-1, source=ai-streaming-json, findings=1
 - 2026-12-02T00:38:26+01:00 fix-added task=fix-durable-types-1, source=durable-types, findings=7
 - 2026-12-02T00:38:26+01:00 audit-done task=durable-types, findings=7, fix=fix-durable-types-1
 - 2026-12-02T00:38:26+01:00 finished task=audit:durable-types, state=done, outcome=AUDITED
@@ -222,3 +221,6 @@ After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 - 2026-12-02T00:45:39+01:00 audit-claim task=durable-storage-memory, attempt=1
 - 2026-12-02T00:45:39+01:00 started task=fix-ai-streaming-json-1, agent=2418
 - 2026-12-02T00:45:39+01:00 started task=audit:durable-storage-memory, agent=2419
+- 2026-12-02T00:47:49+01:00 done task=fix-ai-models-src-1, commit=b36008ae8c7ea5712b8369feed3ce32b369ebe41
+- 2026-12-02T00:47:49+01:00 for-david task=fix-ai-models-src-1, item=crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detailed User-Agent is `pi/<version> (<platform>; rust; <arch>)`, but upstream sends `node/<version>` or `bun/<version>` there. Rust has no Node or Bun version to report. I left it unchanged. David should decide whether this header value is acceptable.
+- 2026-12-02T00:47:49+01:00 finished task=fix-ai-models-src-1, state=done, outcome=DONE
