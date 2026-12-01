@@ -21,13 +21,16 @@
 //!   `BaseModel` is a trait over their shared fields.
 //! - Numbers are `f64`, as in JavaScript.
 //!
+//! - `ProviderStreams`, `ProviderImages` and `ProviderClassifier` are structs of shared closures, like upstream's
+//!   module objects; optional methods are `Option`s. Their stream functions take `ProviderStreamOptions`
+//!   (`StreamOptions & Record<string, unknown>`), so per-API options travel by name in `extra`. A rejected promise
+//!   is a `ProviderError`.
+//! - `StreamFunction`, `ImagesFunction` and `ClassifierFunction` are generic over their options only: models are not
+//!   generic over their API.
+//!
 //! Not ported:
 //! - `ApiOptionsMap`, `ApiStreamOptions`: type-level mapping from an API name to its options type, which Rust can't
 //!   express over strings.
-//! - `ProviderStreams`, `StreamFunction`: they return `AssistantMessageEventStream`, which task ai-events-validation
-//!   ports; `ProviderImages`, `ProviderClassifier`, `ImagesFunction`, `ClassifierFunction` come with them, with the
-//!   models runtime (task ai-models-src) that dispatches to them.
-//! - The re-export of `AssistantMessageEventStream`: its file belongs to task ai-events-validation.
 
 use std::error::Error;
 use std::ops::{Deref, DerefMut};
@@ -43,6 +46,7 @@ use pi_js::abort::AbortSignal;
 use pi_telemetry::TelemetrySpan;
 
 use crate::utils::diagnostics::AssistantMessageDiagnostic;
+pub use crate::utils::event_stream::AssistantMessageEventStream;
 use crate::utils::identity::ClientIdentity;
 
 pub use crate::providers::compat_schema::{
@@ -474,6 +478,57 @@ extends!(DeferredFetchOptions => ProviderRequestOptions<Model>);
 /// Request options for best-effort deferred-response cancellation.
 pub type DeferredCancelOptions = ProviderRequestOptions<Model>;
 
+/// A rejection from a provider operation (`cancelDeferred`, `generateImages`, `classify`, `refreshModels`): any
+/// error, as JavaScript throws any value.
+pub type ProviderError = Box<dyn Error + Send + Sync + 'static>;
+
+/// `cancelDeferred` of `ProviderStreams`.
+pub type CancelDeferredFunction = Arc<
+    dyn Fn(
+            &Model,
+            &DeferredHandle,
+            Option<DeferredCancelOptions>,
+        ) -> BoxFuture<'static, Result<(), ProviderError>>
+        + Send
+        + Sync,
+>;
+
+/// `fetchDeferred` of `ProviderStreams`.
+pub type FetchDeferredFunction = Arc<
+    dyn Fn(&Model, &DeferredHandle, Option<DeferredFetchOptions>) -> AssistantMessageEventStream
+        + Send
+        + Sync,
+>;
+
+/// The uniform stream contract of an API implementation module: every module
+/// under `src/api/` exports `stream` and `streamSimple`; capable modules may also
+/// export deferred-response methods. Lazy wrappers (`lazyApi()`) and provider
+/// factories pass these around as values. This is the untyped dispatch shape;
+/// per-API option typing lives on the implementation modules themselves and on
+/// `Provider.stream()` via `ApiStreamOptions`.
+#[derive(Clone)]
+pub struct ProviderStreams {
+    pub stream: StreamFunction<ProviderStreamOptions>,
+    pub stream_simple: StreamFunction<SimpleStreamOptions>,
+    pub fetch_deferred: Option<FetchDeferredFunction>,
+    pub cancel_deferred: Option<CancelDeferredFunction>,
+}
+
+/// The uniform contract of an image-generation API implementation module:
+/// every image API module under `src/api/` exports exactly `generateImages`,
+/// so the module itself satisfies this interface. Lazy wrappers and
+/// `createProvider({ images })` pass these around as values.
+#[derive(Clone)]
+pub struct ProviderImages {
+    pub generate_images: ImagesFunction<ImagesOptions>,
+}
+
+/// The uniform contract implemented by classifier API modules.
+#[derive(Clone)]
+pub struct ProviderClassifier {
+    pub classify: ClassifierFunction<ClassifierOptions>,
+}
+
 #[derive(Clone, Default)]
 pub struct ClassifierOptions {
     pub base: ProviderRequestOptions<ClassifierModel>,
@@ -548,6 +603,43 @@ pub struct SimpleStreamOptions {
 }
 
 extends!(SimpleStreamOptions => StreamOptions);
+
+// Generic StreamFunction with typed options.
+//
+// Contract:
+// - Receives a normalized transcript: the system prompt and tools live in the
+//   leading system message, never on the context itself.
+// - Must return an AssistantMessageEventStream.
+// - Direct streamSimple() calls may throw synchronously when request auth is
+//   missing. Once a stream is returned, request/model/runtime failures should
+//   be encoded in that stream.
+// - Error termination must produce an AssistantMessage with stopReason
+//   "error" or "aborted" and errorMessage, emitted via the stream protocol.
+pub type StreamFunction<TOptions = StreamOptions> = Arc<
+    dyn Fn(&Model, &TranscriptContext, Option<TOptions>) -> AssistantMessageEventStream
+        + Send
+        + Sync,
+>;
+
+pub type ImagesFunction<TOptions = ImagesOptions> = Arc<
+    dyn Fn(
+            &ImageModel,
+            &ImagesContext,
+            Option<TOptions>,
+        ) -> BoxFuture<'static, Result<AssistantImages, ProviderError>>
+        + Send
+        + Sync,
+>;
+
+pub type ClassifierFunction<TOptions = ClassifierOptions> = Arc<
+    dyn Fn(
+            &ClassifierModel,
+            &ClassifierContext,
+            Option<TOptions>,
+        ) -> BoxFuture<'static, Result<ClassifierResult, ProviderError>>
+        + Send
+        + Sync,
+>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextSignatureV1 {

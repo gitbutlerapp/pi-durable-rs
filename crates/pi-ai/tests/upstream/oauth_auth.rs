@@ -3,11 +3,6 @@
 //! The OAuth flows of openai-chatgpt.ts, github-copilot.ts, kimi-coding.ts, openrouter.ts and xai.ts and the
 //! providers of openai.ts and github-copilot.ts come in phase 7; their cases are ignored with that reason and keep
 //! the assertions that need only ported code.
-//!
-//! `createModels` and `anthropicProvider()` come with task ai-models-src. Until then the lazy load chain case
-//! resolves through `resolveProviderAuth`, which `Models.getAuth` calls, with the provider auth
-//! `anthropicProvider()` declares (`lazyOAuth` over `loadAnthropicOAuth`). Task ai-models-src switches it to
-//! `create_models(...).get_auth(...)`.
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -170,27 +165,12 @@ mod oauthauth_adapters {
 }
 
 mod oauth_through_models_getauth_lazy_load_chain {
-    use pi_ai::auth::context::default_provider_auth_context;
     use pi_ai::auth::credential_store::InMemoryCredentialStore;
-    use pi_ai::auth::helpers::{LazyOAuthInput, lazy_oauth};
-    use pi_ai::auth::oauth::load::load_anthropic_oauth;
-    use pi_ai::auth::resolve::{AuthProvider, resolve_provider_auth};
-    use pi_ai::auth::types::{AuthOperationOptions, Credential, CredentialStore, ProviderAuth};
+    use pi_ai::auth::types::{AuthOperationOptions, Credential, CredentialStore};
+    use pi_ai::models::{CreateModelsOptions, create_models};
+    use pi_ai::providers::anthropic::anthropic_provider;
 
     use super::*;
-
-    /// The OAuth half of `anthropicProvider().auth`.
-    fn anthropic_provider_auth() -> ProviderAuth {
-        ProviderAuth {
-            api_key: None,
-            oauth: Some(lazy_oauth(LazyOAuthInput {
-                name: "Anthropic (Claude Pro/Max)".into(),
-                is_subscription: Some(true),
-                login_label: None,
-                load: Arc::new(|| load_anthropic_oauth().boxed()),
-            })),
-        }
-    }
 
     #[tokio::test]
     async fn resolves_stored_anthropic_oauth_credentials_via_the_lazy_flow_import() {
@@ -214,19 +194,17 @@ mod oauth_through_models_getauth_lazy_load_chain {
             )
             .await
             .unwrap();
-        let auth = anthropic_provider_auth();
+        let models = create_models(Some(CreateModelsOptions {
+            credentials: Some(Arc::new(credentials)),
+            ..CreateModelsOptions::default()
+        }));
+        models.set_provider(anthropic_provider());
 
-        let result = resolve_provider_auth(
-            AuthProvider {
-                id: "anthropic",
-                auth: &auth,
-            },
-            &credentials,
-            &default_provider_auth_context(),
-            None,
-        )
-        .await
-        .unwrap();
+        let model = models.get_models(Some("anthropic")).remove(0);
+        let result = models
+            .get_auth(model.provider.as_str().into(), None)
+            .await
+            .unwrap();
         let result = result.unwrap();
         assert_eq!(result.auth.api_key.as_deref(), Some("oauth-access-token"));
         assert_eq!(result.source.as_deref(), Some("OAuth"));
