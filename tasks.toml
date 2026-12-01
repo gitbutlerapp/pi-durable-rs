@@ -690,7 +690,7 @@ done = "python3 scripts/check-task.py codemode-quickjs-host"
 notes = "Replaces quickjs-wasi's JS glue (read it in .cache/upstream/<pin>/node_modules/quickjs-wasi/, 3.6.2) and the Node worker host. Copy quickjs.wasm from there to crates/pi-codemode/wasm/quickjs.wasm with its sha256 in wasm/SOURCE.md. Implement the 6 host imports and 6 WASI imports under wasmtime (workspace dependency), with the deterministic clock and random hooks at the WASI level, a memory limit, and epoch interruption, one thread per execution. Unit tests: eval, host call round trip, interrupt, memory limit, deterministic Date and Math.random."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2380
 slot = 4
 reason = ""
 

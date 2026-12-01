@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 4 done, 0 failed, 0 deferred, 3 running, 111 todo, of 118.
+Tasks: 4 done, 0 failed, 0 deferred, 4 running, 110 todo, of 118.
 - Phase 0: 4 of 4 done
 - Phase 1: 0 of 24 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 4 done, 0 failed, 0 deferred, 3 running, 111 todo, of 118.
 
 ## Next
 
-Ready: codemode-quickjs-host.
-Running: scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2).
+Ready: none.
+Running: scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2), codemode-quickjs-host (agent 2380, slot 4).
 
 ## For David
 
@@ -98,8 +98,6 @@ None.
 
 ## Last events
 
-- 2026-12-01T23:15:17+01:00 go project=pi-durable-rust
-- 2026-12-01T23:15:18+01:00 claim task=setup-js-compat, slot=1, attempt=1
 - 2026-12-01T23:15:18+01:00 claim task=telemetry-core, slot=2, attempt=1
 - 2026-12-01T23:15:18+01:00 claim task=setup-oracle, slot=3, attempt=1
 - 2026-12-01T23:15:18+01:00 started task=setup-js-compat, agent=2371
@@ -128,3 +126,5 @@ None.
 - 2026-12-01T23:23:40+01:00 started task=setup-catalog-data, agent=2378
 - 2026-12-01T23:25:08+01:00 done task=setup-catalog-data, commit=c0dd2520f4e3026de74f6607f74ed9dcf6fb940a
 - 2026-12-01T23:25:08+01:00 finished task=setup-catalog-data, state=done, outcome=DONE
+- 2026-12-01T23:25:08+01:00 claim task=codemode-quickjs-host, slot=4, attempt=1
+- 2026-12-01T23:25:08+01:00 started task=codemode-quickjs-host, agent=2380
