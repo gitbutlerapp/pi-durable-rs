@@ -3,8 +3,8 @@
 //! Deviations:
 //! - `AnyModel` is an enum, so a model's type is its variant: a chat model read without `type` is `AnyModel::Chat`.
 //! - The `asserts model is ...` functions return the narrowed model, or the `ModelsError` upstream throws.
-//! - `imageErrorResult` and `classifierErrorResult` take the error as a `std::error::Error`; its message is
-//!   `error.message`, as `format_thrown_value` gives it.
+//! - `imageErrorResult` and `classifierErrorResult` take the error as a `std::error::Error`; its `Display` text is
+//!   upstream's `error.message`, so an error with an empty message gives `""`, as upstream does.
 
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -13,7 +13,6 @@ use crate::types::{
     AnyModel, AssistantImages, BaseModel, ClassifierContext, ClassifierModel, ClassifierResult,
     ClassifierStopReason, ImageModel, ImagesStopReason, Model, ModelInputModality, ModelType,
 };
-use crate::utils::diagnostics::format_thrown_value;
 use crate::utils::models_error::{ModelsError, ModelsErrorCode};
 
 /// The type of a model. Models without `type` are chat models.
@@ -101,7 +100,7 @@ pub fn image_error_result(
         } else {
             ImagesStopReason::Error
         },
-        error_message: Some(format_thrown_value(error)),
+        error_message: Some(error.to_string()),
         timestamp: now_ms(),
     }
 }
@@ -123,7 +122,7 @@ pub fn classifier_error_result(
         } else {
             ClassifierStopReason::Error
         },
-        error_message: Some(format_thrown_value(error)),
+        error_message: Some(error.to_string()),
         timestamp: now_ms(),
     }
 }
@@ -170,5 +169,17 @@ mod tests {
         let result = classifier_error_result(&classifier, &std::io::Error::other("boom"), true);
         assert_eq!(result.stop_reason, ClassifierStopReason::Aborted);
         assert_eq!(result.error_message.as_deref(), Some("boom"));
+
+        let empty = ModelsError::new(ModelsErrorCode::Provider, "", None);
+        let result = classifier_error_result(&classifier, &empty, false);
+        assert_eq!(result.error_message.as_deref(), Some(""));
+        let image = ImageModel {
+            id: "i".to_owned(),
+            provider: "p".to_owned(),
+            ..Default::default()
+        };
+        let result = image_error_result(&image, &empty, false);
+        assert_eq!(result.stop_reason, ImagesStopReason::Error);
+        assert_eq!(result.error_message.as_deref(), Some(""));
     }
 }
