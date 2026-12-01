@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:10:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:15:17+01:00; do not edit.
 
 ## Status
 
-The port is not started.
+The port is running since 2026-12-01T23:15:17+01:00.
 
 Tasks: 0 done, 0 failed, 0 deferred, 0 running, 117 todo, of 117.
 - Phase 0: 0 of 3 done
@@ -67,3 +67,4 @@ None yet.
 
 ## Last events
 
+- 2026-12-01T23:15:17+01:00 go project=pi-durable-rust
