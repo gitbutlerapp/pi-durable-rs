@@ -179,10 +179,10 @@ skip_limit = 50
 check = "cargo test -p pi-schema --test pi_schema_upstream -- builders:: shared:: typebox_static:: equal::"
 done = "python3 scripts/check-task.py schema-core"
 notes = "TypeBox's Static<> becomes Rust types: builders emit the same JSON Schema values; typebox-static.test.ts cases that only check TypeScript types become checks of the emitted schema, or are skipped with a reason."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]

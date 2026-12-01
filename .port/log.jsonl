@@ -7,3 +7,5 @@
 {"time": "2026-12-01T23:15:18+01:00", "event": "started", "task": "setup-oracle", "agent": 2373}
 {"time": "2026-12-01T23:19:03+01:00", "event": "done", "task": "setup-js-compat", "commit": "a4b35302e7fa00bdda42c9b7e443368110ef60f6", "tests": ["(no upstream test files; tool task): 21 unit tests in crates/pi-js, 21 passing, 0 skipped, 0 ignored", "scenarios: 0/0 checks (main: 0/0); pi-js: 0 of 0 differential"]}
 {"time": "2026-12-01T23:19:03+01:00", "event": "finished", "task": "setup-js-compat", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-01T23:19:03+01:00", "event": "claim", "task": "schema-core", "slot": 1, "attempt": 1}
+{"time": "2026-12-01T23:19:03+01:00", "event": "audit-claim", "task": "setup-js-compat", "attempt": 1}
