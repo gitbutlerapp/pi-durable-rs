@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:05:00+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:06:05+01:00; do not edit.
 
 ## Status
 
@@ -99,7 +99,7 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| durable-env-core | running |  |  |
+| durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
@@ -137,8 +137,6 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 
 ## Last events
 
-- 2026-12-01T23:56:30+01:00 for-david task=chord-delta-core, item=delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. `Json` strings are `Arc<str>`, so each append copies the whole string, which costs O(length) per change. A linear-cost stream needs a rope or shared-buffer string inside `Json`. That is a choice of value representation for David.
-- 2026-12-01T23:56:30+01:00 finished task=chord-delta-core, state=done, outcome=DONE
 - 2026-12-01T23:56:30+01:00 claim task=fix-ai-types-1, slot=2, attempt=1
 - 2026-12-01T23:56:30+01:00 started task=fix-ai-types-1, agent=2394
 - 2026-12-01T23:57:50+01:00 done task=fix-schema-core-1, commit=0e3d32f4ceae166114386f9add1cd151a486fbf9
@@ -167,3 +165,5 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 - 2026-12-02T00:04:52+01:00 audit-claim task=durable-env-core, attempt=1
 - 2026-12-02T00:04:52+01:00 started task=ai-models-schema, agent=2399
 - 2026-12-02T00:04:52+01:00 started task=audit:durable-env-core, agent=2400
+- 2026-12-02T00:06:05+01:00 audit-done task=durable-env-core, findings=0, fix=
+- 2026-12-02T00:06:05+01:00 finished task=audit:durable-env-core, state=done, outcome=AUDITED
