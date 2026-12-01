@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:30:21+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:30:29+01:00; do not edit.
 
 ## Status
 
@@ -181,8 +181,6 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 
 ## Last events
 
-- 2026-12-02T00:17:26+01:00 started task=audit:ai-models-schema, agent=2404
-- 2026-12-02T00:17:46+01:00 notes-added task=ai-anthropic-tests-2, text=share the env lock with env_api_keys
 - 2026-12-02T00:18:44+01:00 done task=ai-auth, commit=8428e403f9f1a6e256acca7d29d47799c5e6df00
 - 2026-12-02T00:18:44+01:00 finished task=ai-auth, state=done, outcome=DONE
 - 2026-12-02T00:18:44+01:00 claim task=chord-sqlite, slot=1, attempt=1
@@ -211,3 +209,5 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 - 2026-12-02T00:30:21+01:00 finished task=chord-sqlite, state=done, outcome=DONE
 - 2026-12-02T00:30:21+01:00 claim task=fix-ai-events-validation-1, slot=1, attempt=1
 - 2026-12-02T00:30:21+01:00 started task=fix-ai-events-validation-1, agent=2409
+- 2026-12-02T00:30:29+01:00 notes-added task=durable-sqlite-schema, text=node:sqlite binds numbers as REAL
+- 2026-12-02T00:30:29+01:00 notes-added task=durable-sqlite-storage, text=node:sqlite binds numbers as REAL

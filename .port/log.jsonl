@@ -171,3 +171,5 @@
 {"time": "2026-12-02T00:30:21+01:00", "event": "finished", "task": "chord-sqlite", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:30:21+01:00", "event": "claim", "task": "fix-ai-events-validation-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T00:30:21+01:00", "event": "started", "task": "fix-ai-events-validation-1", "agent": 2409}
+{"time": "2026-12-02T00:30:29+01:00", "event": "notes-added", "task": "durable-sqlite-schema", "text": "node:sqlite binds numbers as REAL"}
+{"time": "2026-12-02T00:30:29+01:00", "event": "notes-added", "task": "durable-sqlite-storage", "text": "node:sqlite binds numbers as REAL"}
