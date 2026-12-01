@@ -158,3 +158,4 @@
 {"time": "2026-12-02T00:20:03+01:00", "event": "audit-claim", "task": "ai-events-validation", "attempt": 1}
 {"time": "2026-12-02T00:20:03+01:00", "event": "started", "task": "fix-ai-models-schema-1", "agent": 2406}
 {"time": "2026-12-02T00:20:03+01:00", "event": "started", "task": "audit:ai-events-validation", "agent": 2407}
+{"time": "2026-12-02T00:20:10+01:00", "event": "notes-added", "task": "ai-api-shared", "text": "replace ai-events-validation's telemetry test stand-ins"}

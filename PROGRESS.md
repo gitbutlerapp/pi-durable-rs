@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:20:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:20:10+01:00; do not edit.
 
 ## Status
 
@@ -179,7 +179,6 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 
 ## Last events
 
-- 2026-12-02T00:08:07+01:00 claim task=ai-transcript, slot=3, attempt=1
 - 2026-12-02T00:08:08+01:00 started task=ai-transcript, agent=2401
 - 2026-12-02T00:16:51+01:00 done task=ai-transcript, commit=2523dec265f95ad26f4fb236f36aee93a052d7c3
 - 2026-12-02T00:16:51+01:00 for-david task=ai-transcript, item=6 Anthropic cases in crates/pi-ai/tests/upstream/transcript_tool_changes.rs are ignored with class "phase 7", but they really need tasks ai-anthropic-src and ai-models-src, which are phase 3 tasks that come after this one. No ignore class fits that case, and "deferred" allows only 2 of 24. These cases must be un-ignored once those tasks land (see NOTES).
@@ -209,3 +208,4 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 - 2026-12-02T00:20:03+01:00 audit-claim task=ai-events-validation, attempt=1
 - 2026-12-02T00:20:03+01:00 started task=fix-ai-models-schema-1, agent=2406
 - 2026-12-02T00:20:03+01:00 started task=audit:ai-events-validation, agent=2407
+- 2026-12-02T00:20:10+01:00 notes-added task=ai-api-shared, text=replace ai-events-validation's telemetry test stand-ins

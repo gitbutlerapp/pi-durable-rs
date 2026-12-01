@@ -2632,7 +2632,7 @@ audit = false
 skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- constrained_sampling:: strict_tool_limits:: sampling_options:: reasoning_options:: max_thinking:: clamp_max_tokens:: transform_messages_cross_model_thinking:: supports_xhigh::"
 done = "python3 scripts/check-task.py ai-api-shared"
-notes = "supports-xhigh.test.ts has credential-gated cases: port them with #[ignore = \"credentials: <VAR>\"]."
+notes = "supports-xhigh.test.ts has credential-gated cases: port them with #[ignore = \"credentials: <VAR>\"].\nFrom ai-events-validation (a108c2b): crates/pi-ai/tests/upstream/telemetry.rs (its stand_in module) and telemetry_options.rs use stand-ins for createModels/createProvider, generateImages and the images registry, and buildBaseOptions. All of these exist once this task's dependencies and this task are in: replace the stand-ins with the real APIs, delete the stand_in module, add back the buildBaseOptions assertion in the first telemetry-options case (see upstream), and run `cargo test -p pi-ai --test pi_ai_upstream -- telemetry:: telemetry_options::` as well; it must pass.\n"
 status = "todo"
 attempts = 0
 agent = 0
