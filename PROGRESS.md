@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:08:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:08:08+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 20 done, 0 failed, 0 deferred, 3 running, 100 todo, of 123.
+Tasks: 20 done, 0 failed, 0 deferred, 4 running, 99 todo, of 123.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
@@ -16,8 +16,8 @@ Tasks: 20 done, 0 failed, 0 deferred, 3 running, 100 todo, of 123.
 
 ## Next
 
-Ready: ai-transcript, durable-types, ai-streaming-json, chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol.
-Running: ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), ai-models-schema (agent 2399, slot 4).
+Ready: durable-types, ai-streaming-json, chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol, schema-coerce.
+Running: ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), ai-models-schema (agent 2399, slot 4), ai-transcript (agent 2401, slot 3).
 
 ## For David
 
@@ -140,8 +140,6 @@ After fix-schema-compiler-1 at 2026-12-02T00:07:56+01:00:
 
 ## Last events
 
-- 2026-12-01T23:57:50+01:00 done task=fix-schema-core-1, commit=0e3d32f4ceae166114386f9add1cd151a486fbf9
-- 2026-12-01T23:57:50+01:00 finished task=fix-schema-core-1, state=done, outcome=DONE
 - 2026-12-01T23:57:50+01:00 claim task=durable-env-core, slot=4, attempt=1
 - 2026-12-01T23:57:50+01:00 started task=durable-env-core, agent=2395
 - 2026-12-01T23:58:01+01:00 done task=fix-schema-formats-1, commit=8038b0996b770e0fa9532c3a2b3a1e3b3c47d118
@@ -170,3 +168,5 @@ After fix-schema-compiler-1 at 2026-12-02T00:07:56+01:00:
 - 2026-12-02T00:06:05+01:00 finished task=audit:durable-env-core, state=done, outcome=AUDITED
 - 2026-12-02T00:08:07+01:00 done task=fix-schema-compiler-1, commit=b79b81392819812ca3d8e14396287d34dd49963f
 - 2026-12-02T00:08:07+01:00 finished task=fix-schema-compiler-1, state=done, outcome=DONE
+- 2026-12-02T00:08:07+01:00 claim task=ai-transcript, slot=3, attempt=1
+- 2026-12-02T00:08:08+01:00 started task=ai-transcript, agent=2401

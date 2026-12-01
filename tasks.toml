@@ -2360,7 +2360,7 @@ done = "python3 scripts/check-task.py ai-transcript"
 notes = ""
 status = "running"
 attempts = 1
-agent = 0
+agent = 2401
 slot = 3
 reason = ""
 
