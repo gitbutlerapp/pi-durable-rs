@@ -5,6 +5,11 @@
 //!   `Arc<[StorageWrite]>` that nothing can change. Document values are Chord's persistent [`Json`], whose clones share
 //!   their immutable containers.
 //! - The state, the next ID, the next seq and the closed flag sit behind one mutex, so `MemoryStorage` is `Sync`.
+//!   JavaScript runs `prepareCommit()` and `apply()` back to back with nothing in between, so no commit can change
+//!   the state between one batch's check and its write. Rust takes a second mutex, `commit_lock`, for the whole of
+//!   `commit()` and `close()`, so concurrent commits on a multi-threaded runtime run one after the other. A prepared
+//!   commit whose `apply` runs after another commit applied fails with [`MemoryStorageError`] instead of writing a
+//!   duplicate seq; upstream applies it unchecked.
 //! - Plain `new Error(message)` throws are [`MemoryStorageError`], whose `cause` is upstream's `{ cause }`.
 //! - Index keys are typed: `scopeKey` is the [`DocumentScope`] and `addressKey` the [`DocumentAddress`], where upstream
 //!   joins the same parts with `JSON.stringify`.
@@ -389,6 +394,9 @@ struct Inner {
 /// of serialization-backed stores. This is backend conformance, not validation.
 pub struct MemoryStorage {
     inner: Mutex<Inner>,
+    /// Held for the whole of `commit()` and `close()`, so each batch's `prepare_commit` and `apply` see no other
+    /// commit in between, as in single-threaded JavaScript.
+    commit_lock: Mutex<()>,
     prepare_override: Option<PrepareOverride>,
 }
 
@@ -432,6 +440,7 @@ impl MemoryStorage {
                 next_seq: 1,
                 closed: false,
             }),
+            commit_lock: Mutex::new(()),
             prepare_override: None,
         }
     }
@@ -476,6 +485,8 @@ impl MemoryStorage {
         check_global_ids(&inner.state, &detached_writes)?;
         let document_actions = prepare_document_actions(&detached_writes)?;
         check_document_actions(&inner.state, &document_actions)?;
+        // Every apply raises `next_seq`, so an unchanged `next_seq` means the checks above still hold.
+        let prepared_next_seq = inner.next_seq;
         drop(inner);
         let mut applied = false;
         let writes = Arc::clone(&detached_writes);
@@ -484,8 +495,13 @@ impl MemoryStorage {
             writes: detached_writes,
             apply: Box::new(move || {
                 if !applied {
-                    applied = true;
                     let mut inner = self.inner.lock();
+                    if inner.next_seq != prepared_next_seq {
+                        return Err(error(format!(
+                            "Commit {seq} was prepared before another commit applied"
+                        )));
+                    }
+                    applied = true;
                     apply_prepared_commit(&mut inner, &writes, &document_actions, seq)?;
                 }
                 Ok(seq)
@@ -741,6 +757,7 @@ impl Storage for MemoryStorage {
         receive: &mut (dyn FnMut(usize, Seq) + Send),
         _context: &Context,
     ) -> Result<CommitResult, AbortReason> {
+        let _commit = self.commit_lock.lock();
         assert_open(&self.inner.lock())?;
         let mut seqs: Vec<Seq> = Vec::new();
         let mut refused: Option<AbortReason> = None;
@@ -1135,6 +1152,7 @@ impl Storage for MemoryStorage {
     }
 
     async fn close(&self, _context: &Context) -> Result<(), AbortReason> {
+        let _commit = self.commit_lock.lock();
         self.inner.lock().closed = true;
         Ok(())
     }
@@ -1704,6 +1722,66 @@ mod tests {
             .unwrap();
         assert_eq!((prepared.apply)().unwrap(), Seq(10));
         assert_eq!(commit(&storage, &[entry(4, 1)]).await.unwrap(), Seq(11));
+    }
+
+    #[tokio::test]
+    async fn refuses_to_apply_a_prepared_commit_after_another_commit_applied() {
+        let storage = rooted().await;
+        let mut first = storage
+            .prepare_commit(&writes(&[entry(2, 1)]), None)
+            .unwrap();
+        let mut second = storage
+            .prepare_commit(&writes(&[entry(2, 1)]), None)
+            .unwrap();
+        assert_eq!((second.apply)().unwrap(), Seq(2));
+        let error = (first.apply)().unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Commit 2 was prepared before another commit applied"
+        );
+        assert_eq!(commit(&storage, &[entry(3, 1)]).await.unwrap(), Seq(3));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn runs_concurrent_commits_one_after_the_other() {
+        let storage = Arc::new(rooted().await);
+        let commits = (0..64u64).map(|index| {
+            let storage = Arc::clone(&storage);
+            tokio::spawn(async move {
+                // Every commit writes the same ID 100, so exactly one of them may store it.
+                let shared = commit(&storage, &[entry(100, 1)]).await.ok();
+                let own = commit(&storage, &[entry(200 + index, 1)]).await.unwrap();
+                (shared, own)
+            })
+        });
+        let mut seqs = Vec::new();
+        let mut shared_stored = 0;
+        for handle in commits.collect::<Vec<_>>() {
+            let (shared, own) = handle.await.unwrap();
+            if let Some(shared) = shared {
+                shared_stored += 1;
+                seqs.push(shared);
+            }
+            seqs.push(own);
+        }
+        assert_eq!(shared_stored, 1);
+        seqs.sort();
+        let expected: Vec<Seq> = (2..2 + seqs.len() as u64).map(Seq).collect();
+        assert_eq!(seqs, expected);
+        let page = storage
+            .scan_entries(
+                &serde_json::from_value(json!({ "conversationId": 1, "order": "ascending" })).unwrap(),
+                1000,
+                None,
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap();
+        let mut expected_ids = vec![100];
+        expected_ids.extend(200..264);
+        assert_eq!(ids(&page), expected_ids);
+        let next = Seq(2 + seqs.len() as u64);
+        assert_eq!(commit(&storage, &[entry(300, 1)]).await.unwrap(), next);
     }
 
     #[tokio::test]
