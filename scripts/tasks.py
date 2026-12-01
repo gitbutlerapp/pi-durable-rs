@@ -100,8 +100,10 @@ def set_fields(task_id, **fields):
     for i, block in enumerate(blocks):
         if re.search(rf'^id = "{re.escape(task_id)}"$', block, re.M):
             for key, value in fields.items():
-                literal = toml_string(value)
-                block, n = re.subn(rf"^{key} = .*$", lambda _: f"{key} = {literal}", block, count=1, flags=re.M)
+                literal = toml_value(value)
+                # A list field spans lines up to its closing bracket; a scalar is one line.
+                pattern = rf"^{key} = \[[^\]]*\]$" if isinstance(value, list) else rf"^{key} = .*$"
+                block, n = re.subn(pattern, lambda _: f"{key} = {literal}", block, count=1, flags=re.M)
                 if n != 1:
                     sys.exit(f"field {key} missing in task {task_id}")
             blocks[i] = block

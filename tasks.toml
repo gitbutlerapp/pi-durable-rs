@@ -1319,10 +1319,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- types:: ids:: errors:: documents:: entries:: signals:: timers:: tasks:: truncate::"
 done = "python3 scripts/check-task.py durable-types"
 notes = "types.ts imports a few types from harness/types.ts: declare them in harness/types.rs as plain data now (records only); durable-harness-skeleton completes that file. Record types derive serde with upstream field names; unit tests round-trip one JSON sample of each record kind taken from upstream tests."
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2402
+slot = 3
 reason = ""
 
 [[task]]
@@ -2358,10 +2358,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- transcript_tool_changes:: overflow::"
 done = "python3 scripts/check-task.py ai-transcript"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2401
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -2836,6 +2836,8 @@ kind = "tests"
 crate = "pi-ai"
 depends_on = [
   "ai-anthropic-src",
+  "ai-models-src",
+  "ai-transcript",
 ]
 upstream_src = []
 upstream_tests = [
@@ -2870,7 +2872,7 @@ audit = false
 skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- anthropic_sse_parsing:: anthropic_message_threads:: anthropic_strict_tool_fallback:: anthropic_strict_tool_schema:: anthropic_tool_name_normalization::"
 done = "python3 scripts/check-task.py ai-anthropic-tests-1"
-notes = ""
+notes = "\nAlso from ai-transcript (2523dec): crates/pi-ai/tests/upstream/transcript_tool_changes.rs has 6 Anthropic Messages cases ignored with class \"phase 7\", which is wrong: they need only Anthropic Messages and the Rust stream entry point, which exist once ai-anthropic-src (and ai-models-src) landed. Give the helpers capture_payload and get_model at the top of that file real bodies for the Anthropic API (they panic today), remove those 6 ignores, and add `transcript_tool_changes::` to the cases you run; they must pass. The 17 OpenAI cases there stay ignored as phase 7.\n"
 status = "todo"
 attempts = 0
 agent = 0
