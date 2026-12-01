@@ -140,3 +140,5 @@
 {"time": "2026-12-02T00:17:25+01:00", "event": "finished", "task": "ai-models-schema", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:17:25+01:00", "event": "claim", "task": "ai-streaming-json", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T00:17:25+01:00", "event": "audit-claim", "task": "ai-models-schema", "attempt": 1}
+{"time": "2026-12-02T00:17:26+01:00", "event": "started", "task": "ai-streaming-json", "agent": 2403}
+{"time": "2026-12-02T00:17:26+01:00", "event": "started", "task": "audit:ai-models-schema", "agent": 2404}

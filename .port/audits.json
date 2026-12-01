@@ -44,7 +44,7 @@
  "ai-models-schema": {
   "status": "running",
   "commit": "60c197ed432e325463a483eec6d74269a725d12b",
-  "agent": 0,
+  "agent": 2404,
   "attempts": 1,
   "result": ""
  }

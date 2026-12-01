@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:17:25+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:17:26+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 22 done, 0 failed, 0 deferred, 3 running, 98 todo, of 123.
+Tasks: 22 done, 0 failed, 0 deferred, 4 running, 97 todo, of 123.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
@@ -16,8 +16,8 @@ Tasks: 22 done, 0 failed, 0 deferred, 3 running, 98 todo, of 123.
 
 ## Next
 
-Ready: ai-streaming-json, chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol, schema-coerce, chord-delta-diff.
-Running: durable-types (agent 2402, slot 3), ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2).
+Ready: chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol, schema-coerce, chord-delta-diff, chord-delta-pending.
+Running: durable-types (agent 2402, slot 3), ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
 
@@ -125,7 +125,7 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| ai-models-schema | todo |  |  |
+| ai-models-schema | running |  |  |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -167,10 +167,6 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 
 ## Last events
 
-- 2026-12-01T23:59:06+01:00 finished task=audit:schema-compiler, state=done, outcome=AUDITED
-- 2026-12-01T23:59:12+01:00 notes-added task=fix-schema-compiler-1, text=dynamic scope finding already fixed by fix-schema-core-1
-- 2026-12-02T00:03:39+01:00 done task=chord-watch, commit=5aa44b854473c8413d0ff4e4b287d98954d43567
-- 2026-12-02T00:03:39+01:00 finished task=chord-watch, state=done, outcome=DONE
 - 2026-12-02T00:03:39+01:00 claim task=fix-schema-compiler-1, slot=3, attempt=1
 - 2026-12-02T00:03:39+01:00 started task=fix-schema-compiler-1, agent=2397
 - 2026-12-02T00:04:19+01:00 done task=fix-ai-types-1, commit=e5d7851e78ec83b3e2fc367a17184ffca39d06c7
@@ -197,3 +193,7 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 - 2026-12-02T00:17:00+01:00 notes-added task=ai-anthropic-tests-1, text=un-ignore ai-transcript's 6 Anthropic cases
 - 2026-12-02T00:17:25+01:00 done task=ai-models-schema, commit=60c197ed432e325463a483eec6d74269a725d12b
 - 2026-12-02T00:17:25+01:00 finished task=ai-models-schema, state=done, outcome=DONE
+- 2026-12-02T00:17:25+01:00 claim task=ai-streaming-json, slot=4, attempt=1
+- 2026-12-02T00:17:25+01:00 audit-claim task=ai-models-schema, attempt=1
+- 2026-12-02T00:17:26+01:00 started task=ai-streaming-json, agent=2403
+- 2026-12-02T00:17:26+01:00 started task=audit:ai-models-schema, agent=2404
