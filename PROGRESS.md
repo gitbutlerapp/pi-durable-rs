@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:06:10+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:08:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 19 done, 0 failed, 0 deferred, 4 running, 100 todo, of 123.
+Tasks: 20 done, 0 failed, 0 deferred, 3 running, 100 todo, of 123.
 - Phase 0: 4 of 4 done
-- Phase 1: 12 of 28 done
+- Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
 - Phase 3: 2 of 23 done
 - Phase 4: 0 of 36 done
@@ -17,7 +17,7 @@ Tasks: 19 done, 0 failed, 0 deferred, 4 running, 100 todo, of 123.
 ## Next
 
 Ready: ai-transcript, durable-types, ai-streaming-json, chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol.
-Running: ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), ai-models-schema (agent 2399, slot 4), fix-schema-compiler-1 (agent 2397, slot 3).
+Running: ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), ai-models-schema (agent 2399, slot 4).
 
 ## For David
 
@@ -45,16 +45,16 @@ Found during the port:
 
 ## Score
 
-After durable-env-core at 2026-12-02T00:04:40+01:00:
+After fix-schema-compiler-1 at 2026-12-02T00:07:56+01:00:
 
-- Upstream cases: 228 of 3388 passing; 229 ported, 6 skipped, 1 ignored.
+- Upstream cases: 229 of 3388 passing; 230 ported, 5 skipped, 1 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 228 | 0 to 0 | 0 to 0 | 3 |
+| 2026-12-02 | 178 to 229 | 0 to 0 | 0 to 0 | 4 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -65,7 +65,7 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 4 | 4 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-schema | 329 | 54 | 54 | 5 | 0 | 0/0 |
+| pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
 ## Tests per crate
@@ -78,7 +78,7 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 4 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-schema | 329 | 54 | 5 | 54 | 0 | 0 | 62 |
+| pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -86,7 +86,6 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 | task | file | kind | reason |
 | --- | --- | --- | --- |
 | schema-core | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
-| schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | checks bytes as Uint8Array with length bounds: js-only: a Uint8Array has no serde_json::Value, so no value is bytes and no byte length exists |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
@@ -94,6 +93,9 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 | fix-ai-types-1 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
+| fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
+| fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
+| fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 
 ## Audits
 
@@ -129,6 +131,7 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
 | fix-ai-types-1 | 2026-12-02T00:04 | 1 | e5d7851e7 |
 | fix-schema-formats-1 | 2026-12-01T23:58 | 1 | 8038b0996 |
+| fix-schema-compiler-1 | 2026-12-02T00:08 | 1 | b79b81392 |
 
 ## Failed and deferred
 
@@ -137,8 +140,6 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 
 ## Last events
 
-- 2026-12-01T23:56:30+01:00 claim task=fix-ai-types-1, slot=2, attempt=1
-- 2026-12-01T23:56:30+01:00 started task=fix-ai-types-1, agent=2394
 - 2026-12-01T23:57:50+01:00 done task=fix-schema-core-1, commit=0e3d32f4ceae166114386f9add1cd151a486fbf9
 - 2026-12-01T23:57:50+01:00 finished task=fix-schema-core-1, state=done, outcome=DONE
 - 2026-12-01T23:57:50+01:00 claim task=durable-env-core, slot=4, attempt=1
@@ -167,3 +168,5 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 - 2026-12-02T00:04:52+01:00 started task=audit:durable-env-core, agent=2400
 - 2026-12-02T00:06:05+01:00 audit-done task=durable-env-core, findings=0, fix=
 - 2026-12-02T00:06:05+01:00 finished task=audit:durable-env-core, state=done, outcome=AUDITED
+- 2026-12-02T00:08:07+01:00 done task=fix-schema-compiler-1, commit=b79b81392819812ca3d8e14396287d34dd49963f
+- 2026-12-02T00:08:07+01:00 finished task=fix-schema-compiler-1, state=done, outcome=DONE

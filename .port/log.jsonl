@@ -126,3 +126,5 @@
 {"time": "2026-12-02T00:04:52+01:00", "event": "started", "task": "audit:durable-env-core", "agent": 2400}
 {"time": "2026-12-02T00:06:05+01:00", "event": "audit-done", "task": "durable-env-core", "findings": 0, "fix": ""}
 {"time": "2026-12-02T00:06:05+01:00", "event": "finished", "task": "audit:durable-env-core", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T00:08:07+01:00", "event": "done", "task": "fix-schema-compiler-1", "commit": "b79b81392819812ca3d8e14396287d34dd49963f", "tests": ["packages/schema/test/validator.test.ts: 37 of 40 cases ported, 37 passing, 3 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_schema_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T00:08:07+01:00", "event": "finished", "task": "fix-schema-compiler-1", "state": "done", "outcome": "DONE"}
