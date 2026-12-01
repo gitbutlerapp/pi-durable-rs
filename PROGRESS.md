@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:21:14+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:23:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 25 done, 0 failed, 0 deferred, 4 running, 95 todo, of 124.
+Tasks: 25 done, 0 failed, 0 deferred, 4 running, 96 todo, of 125.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
-- Phase 3: 7 of 24 done
+- Phase 3: 7 of 25 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
+Ready: fix-ai-events-validation-1, ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
 Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
@@ -134,7 +134,7 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| ai-events-validation | running |  |  |
+| ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -180,9 +180,6 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 
 ## Last events
 
-- 2026-12-02T00:16:51+01:00 claim task=durable-types, slot=3, attempt=1
-- 2026-12-02T00:16:51+01:00 started task=durable-types, agent=2402
-- 2026-12-02T00:17:00+01:00 notes-added task=ai-anthropic-tests-1, text=un-ignore ai-transcript's 6 Anthropic cases
 - 2026-12-02T00:17:25+01:00 done task=ai-models-schema, commit=60c197ed432e325463a483eec6d74269a725d12b
 - 2026-12-02T00:17:25+01:00 finished task=ai-models-schema, state=done, outcome=DONE
 - 2026-12-02T00:17:25+01:00 claim task=ai-streaming-json, slot=4, attempt=1
@@ -210,3 +207,6 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 - 2026-12-02T00:21:07+01:00 finished task=fix-ai-models-schema-1, state=done, outcome=DONE
 - 2026-12-02T00:21:07+01:00 claim task=ai-models-src, slot=2, attempt=1
 - 2026-12-02T00:21:07+01:00 started task=ai-models-src, agent=2408
+- 2026-12-02T00:23:03+01:00 fix-added task=fix-ai-events-validation-1, source=ai-events-validation, findings=6
+- 2026-12-02T00:23:03+01:00 audit-done task=ai-events-validation, findings=6, fix=fix-ai-events-validation-1
+- 2026-12-02T00:23:03+01:00 finished task=audit:ai-events-validation, state=done, outcome=AUDITED

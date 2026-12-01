@@ -49,10 +49,10 @@
   "result": "1 findings, fix task fix-ai-models-schema-1"
  },
  "ai-events-validation": {
-  "status": "running",
+  "status": "done",
   "commit": "a108c2b841ca785d9566f62693b07d5f1aef53d4",
-  "agent": 2407,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "6 findings, fix task fix-ai-events-validation-1"
  }
 }

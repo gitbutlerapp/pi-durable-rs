@@ -163,3 +163,6 @@
 {"time": "2026-12-02T00:21:07+01:00", "event": "finished", "task": "fix-ai-models-schema-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:21:07+01:00", "event": "claim", "task": "ai-models-src", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T00:21:07+01:00", "event": "started", "task": "ai-models-src", "agent": 2408}
+{"time": "2026-12-02T00:23:03+01:00", "event": "fix-added", "task": "fix-ai-events-validation-1", "source": "ai-events-validation", "findings": 6}
+{"time": "2026-12-02T00:23:03+01:00", "event": "audit-done", "task": "ai-events-validation", "findings": 6, "fix": "fix-ai-events-validation-1"}
+{"time": "2026-12-02T00:23:03+01:00", "event": "finished", "task": "audit:ai-events-validation", "state": "done", "outcome": "AUDITED"}
