@@ -514,11 +514,12 @@ async function main() {
 	rmSync(dir, { recursive: true, force: true });
 }
 
-// Request options as JSON: callbacks and the abort signal left out.
+// Request options as JSON: callbacks, the abort signal and options set to undefined left out, as JSON.stringify
+// leaves out undefined keys.
 function requestOptions(options) {
 	const out = {};
 	for (const [key, value] of Object.entries(options ?? {})) {
-		if (key === "signal" || typeof value === "function") continue;
+		if (key === "signal" || value === undefined || typeof value === "function") continue;
 		out[key] = json(value);
 	}
 	return out;

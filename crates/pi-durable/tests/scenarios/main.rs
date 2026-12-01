@@ -9,7 +9,9 @@
 //!
 //! A check that can't run yet or differs is reported and doesn't fail the target. Two things fail it: a check listed
 //! in `fixtures/scenarios/protected.txt` that is not ok, and, when `PI_SCENARIOS_REQUIRE` names check kinds
-//! (comma-separated, or `all`), a check of those kinds that is not ok.
+//! (comma-separated, or `all`), a check of those kinds that is not ok. A `protected.txt` entry that names no
+//! scenario's check and a `PI_SCENARIOS_REQUIRE` name that is no check kind fail it too, so a renamed scenario or a
+//! misspelled kind can't drop a check from the gate.
 //!
 //! The output is libtest's, so `scripts/score.py` and `scripts/check-task.py` read it like any test target. A plain
 //! argument filters scenarios by substring, `--list` lists the checks, other flags are ignored.
@@ -278,21 +280,24 @@ fn parse_args() -> Args {
     args
 }
 
-/// `PI_SCENARIOS_REQUIRE`: the check kinds that must be ok.
-fn required_kinds() -> BTreeSet<String> {
+/// `PI_SCENARIOS_REQUIRE`: the check kinds that must be ok, and a problem for each name in it that is no check kind.
+fn required_kinds() -> (BTreeSet<&'static str>, Vec<String>) {
     let value = std::env::var("PI_SCENARIOS_REQUIRE").unwrap_or_default();
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty())
-        .flat_map(|kind| {
-            if kind == "all" {
-                CHECKS.iter().map(|check| check.to_string()).collect()
-            } else {
-                vec![kind.to_owned()]
-            }
-        })
-        .collect()
+    let mut kinds = BTreeSet::new();
+    let mut problems = Vec::new();
+    for name in value.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+        if name == "all" {
+            kinds.extend(CHECKS);
+        } else if let Some(kind) = CHECKS.iter().find(|kind| **kind == name) {
+            kinds.insert(*kind);
+        } else {
+            problems.push(format!(
+                "PI_SCENARIOS_REQUIRE: {name:?} is not a check kind (all, {})",
+                CHECKS.join(", ")
+            ));
+        }
+    }
+    (kinds, problems)
 }
 
 fn protected_checks(dir: &Path) -> BTreeSet<String> {
@@ -300,6 +305,19 @@ fn protected_checks(dir: &Path) -> BTreeSet<String> {
         .unwrap_or_default()
         .split_whitespace()
         .map(str::to_owned)
+        .collect()
+}
+
+/// A problem for each protected check that names no scenario in the directory or no check kind, filters or not.
+fn unknown_protected(protected: &BTreeSet<String>, scenarios: &[String]) -> Vec<String> {
+    protected
+        .iter()
+        .filter(|id| {
+            !id.split_once("::").is_some_and(|(name, kind)| {
+                scenarios.iter().any(|scenario| scenario == name) && CHECKS.contains(&kind)
+            })
+        })
+        .map(|id| format!("protected.txt: {id} names no scenario check"))
         .collect()
 }
 
@@ -328,10 +346,11 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let required = required_kinds();
+    let (required, mut failures) = required_kinds();
     let protected = protected_checks(&dir);
-    let (mut passed, mut failed, mut ignored) = (0, 0, 0);
-    let mut failures = Vec::new();
+    failures.extend(unknown_protected(&protected, &all));
+    // Problems of the gate itself fail the target without a test line of their own, so the scores count only checks.
+    let (mut passed, mut failed, mut ignored) = (0, failures.len(), 0);
     println!("\nrunning {} tests", names.len() * CHECKS.len());
     for name in names {
         let loaded = load(&dir, name);
