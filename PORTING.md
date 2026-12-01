@@ -130,6 +130,7 @@ Record each in the file's header and keep this list current.
 | `AbortController`, `AbortSignal` globals | `pi_js::abort` | One signal type shared by chord, pi-ai and pi-durable; reasons are `AbortReason` |
 | `copyJson(unknown)`, `isJsonValue(unknown)` | `chord::json` on any `Serialize` value | `None` is `undefined`; cycles and prototypes don't exist in Rust values |
 | Chord drafts as Proxies | Explicit draft API | No Proxies in Rust; ops and values stay the same |
+| Chord delta `JsonValue` | `chord::delta::Json`, containers and strings behind `Arc` | Revisions share what they did not change; JS identity is `Json::same` (pointer equality) |
 | `quickjs-wasi` JS glue, Node workers | wasmtime host in `pi-codemode/src/runtime/host.rs`, threads | Same `quickjs.wasm`, same VM fingerprint |
 | `diff` package | `similar` | Same diff text for the tested cases |
 | photon, image worker threads | `pi-images` crate, `spawn_blocking` | Same code as upstream's pi-images |
