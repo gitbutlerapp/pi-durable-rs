@@ -2113,7 +2113,7 @@ done = "python3 scripts/check-task.py ai-types"
 notes = "Message, AssistantMessage, content blocks and their JSON shapes are stored in durable's database: serde field names, optional fields and tag values must equal upstream exactly."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2384
 slot = 3
 reason = ""
 

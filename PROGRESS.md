@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:35:04+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:35:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 7 done, 0 failed, 0 deferred, 3 running, 108 todo, of 118.
+Tasks: 7 done, 0 failed, 0 deferred, 4 running, 107 todo, of 118.
 - Phase 0: 4 of 4 done
 - Phase 1: 3 of 24 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 7 done, 0 failed, 0 deferred, 3 running, 108 todo, of 118.
 
 ## Next
 
-Ready: ai-types, codemode-declarations, telemetry-memory.
-Running: schema-formats (agent 2382, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4).
+Ready: codemode-declarations, telemetry-memory.
+Running: schema-formats (agent 2382, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4), ai-types (agent 2384, slot 3).
 
 ## For David
 
@@ -82,7 +82,7 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| scenarios-record | todo |  |  |
+| scenarios-record | running |  |  |
 | schema-core | running |  |  |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 
@@ -105,10 +105,6 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 ## Last events
 
-- 2026-12-01T23:20:17+01:00 audit-done task=setup-js-compat, findings=1, fix=fix-setup-js-compat-1
-- 2026-12-01T23:20:17+01:00 finished task=audit:setup-js-compat, state=done, outcome=AUDITED
-- 2026-12-01T23:20:17+01:00 step-error error=TOMLDecodeError('Escaped character is not a Unicode scalar value (at line 5469, column 449)')
-- 2026-12-01T23:20:42+01:00 claim task=fix-setup-js-compat-1, slot=4, attempt=1
 - 2026-12-01T23:20:42+01:00 started task=fix-setup-js-compat-1, agent=2376
 - 2026-12-01T23:22:49+01:00 done task=fix-setup-js-compat-1, commit=04c80d033a1b58a08ab519859353d4afdbe3a34b
 - 2026-12-01T23:22:49+01:00 for-david task=fix-setup-js-compat-1, item=When a cut splits a surrogate pair, the JSON differs from TypeScript's. JSON.stringify("a😀".slice(0, 2)) writes the escape "a\ud83d", and Rust writes "a" followed by U+FFFD as UTF-8, because a Rust String cannot hold a lone surrogate. PLAN.md section 3 item 6 already says Rust never writes lone surrogates. The test utf16::tests::json_of_a_split_pair_matches_javascript holds Node 24's expected output and is ignored as deferred. To match TypeScript, David would have to approve a string type that can carry lone surrogates, either a WTF-16 type or private-use sentinel characters that pi_js::stringify escapes. That type would also be needed in every record type that holds strings.
@@ -135,3 +131,7 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 - 2026-12-01T23:34:50+01:00 started task=audit:schema-core, agent=2383
 - 2026-12-01T23:35:04+01:00 done task=scenarios-record, commit=679e4cfe7e61ca12d45dc6405471d2bdfe1bb461
 - 2026-12-01T23:35:04+01:00 finished task=scenarios-record, state=done, outcome=DONE
+- 2026-12-01T23:35:04+01:00 claim task=ai-types, slot=3, attempt=1
+- 2026-12-01T23:35:04+01:00 audit-claim task=scenarios-record, attempt=1
+- 2026-12-01T23:35:05+01:00 started task=ai-types, agent=2384
+- 2026-12-01T23:35:05+01:00 started task=audit:scenarios-record, agent=2385

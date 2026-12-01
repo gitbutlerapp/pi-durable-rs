@@ -44,3 +44,5 @@
 {"time": "2026-12-01T23:35:04+01:00", "event": "finished", "task": "scenarios-record", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:35:04+01:00", "event": "claim", "task": "ai-types", "slot": 3, "attempt": 1}
 {"time": "2026-12-01T23:35:04+01:00", "event": "audit-claim", "task": "scenarios-record", "attempt": 1}
+{"time": "2026-12-01T23:35:05+01:00", "event": "started", "task": "ai-types", "agent": 2384}
+{"time": "2026-12-01T23:35:05+01:00", "event": "started", "task": "audit:scenarios-record", "agent": 2385}
