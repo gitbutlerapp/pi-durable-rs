@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:18:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:18:49+01:00; do not edit.
 
 ## Status
 
@@ -176,7 +176,6 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 
 ## Last events
 
-- 2026-12-02T00:04:19+01:00 started task=ai-events-validation, agent=2398
 - 2026-12-02T00:04:51+01:00 done task=durable-env-core, commit=395f94a12055e910986c6f069725b0ebfd322705
 - 2026-12-02T00:04:51+01:00 finished task=durable-env-core, state=done, outcome=DONE
 - 2026-12-02T00:04:52+01:00 claim task=ai-models-schema, slot=4, attempt=1
@@ -206,3 +205,4 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 - 2026-12-02T00:18:44+01:00 finished task=ai-auth, state=done, outcome=DONE
 - 2026-12-02T00:18:44+01:00 claim task=chord-sqlite, slot=1, attempt=1
 - 2026-12-02T00:18:44+01:00 started task=chord-sqlite, agent=2405
+- 2026-12-02T00:18:49+01:00 notes-added task=ai-models-src, text=switch the getAuth lazy load chain case to Models
