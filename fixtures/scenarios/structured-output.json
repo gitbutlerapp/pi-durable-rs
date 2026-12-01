@@ -1,0 +1,96 @@
+{
+ "description": "A tool with structuredOutputSchema called by another tool, which reads its structured output.",
+ "extensions": [
+  {
+   "name": "data",
+   "tools": [
+    {
+     "name": "lookup",
+     "description": "The lookup tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "return": {
+        "output": [
+         {
+          "type": "text",
+          "text": "found 2"
+         }
+        ],
+        "structuredOutput": {
+         "count": 2,
+         "names": [
+          "a",
+          "b"
+         ]
+        }
+       }
+      }
+     ],
+     "structuredOutputSchema": {
+      "type": "object",
+      "properties": {
+       "count": {
+        "type": "number"
+       },
+       "names": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "count",
+       "names"
+      ]
+     }
+    },
+    {
+     "name": "report",
+     "description": "The report tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "call": {
+        "name": "lookup",
+        "args": {
+         "q": "x"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "report",
+     "arguments": {}
+    }
+   ]
+  },
+  "Two names."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Report the lookup"
+   }
+  }
+ ]
+}

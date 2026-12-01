@@ -1,0 +1,61 @@
+{
+ "description": "The process dies while a replay-safe tool runs; the reopened Harness reruns it.",
+ "extensions": [
+  {
+   "name": "files",
+   "tools": [
+    {
+     "name": "read",
+     "description": "The read tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "output": "line one\n"
+      },
+      {
+       "sleep": 1000
+      }
+     ],
+     "replay": "safe"
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "read",
+     "arguments": {
+      "path": "a.txt"
+     }
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Read a.txt"
+   }
+  }
+ ],
+ "crash": {
+  "afterCommit": 7,
+  "responses": [
+   "Read after the restart."
+  ],
+  "steps": [
+   {
+    "idle": true
+   }
+  ]
+ }
+}

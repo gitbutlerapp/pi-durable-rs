@@ -1,0 +1,22 @@
+{
+ "description": "An answer cut off at its output limit.",
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "text",
+     "text": "This answer is cut"
+    }
+   ],
+   "stopReason": "length"
+  }
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Write a long essay"
+   }
+  }
+ ]
+}

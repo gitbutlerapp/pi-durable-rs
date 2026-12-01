@@ -1,0 +1,17 @@
+{
+ "description": "No faux response is queued, so the request fails.",
+ "settings": {
+  "retry": {
+   "enabled": false
+  }
+ },
+ "responses": [],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Hello"
+   }
+  }
+ ]
+}

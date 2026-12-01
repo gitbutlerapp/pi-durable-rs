@@ -1,0 +1,31 @@
+{
+ "description": "A fork of the root at its first answer continues on its own.",
+ "responses": [
+  "Paris.",
+  "Berlin.",
+  "Madrid."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "And Germany?"
+   }
+  },
+  {
+   "fork": {
+    "at": 10,
+    "submit": {
+     "type": "input",
+     "content": "And Spain?"
+    }
+   }
+  }
+ ]
+}

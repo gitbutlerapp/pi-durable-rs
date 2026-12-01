@@ -1,0 +1,54 @@
+{
+ "description": "A tool result with control.terminate ends the run without another request.",
+ "extensions": [
+  {
+   "name": "control",
+   "tools": [
+    {
+     "name": "finish",
+     "description": "The finish tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "return": {
+        "output": [
+         {
+          "type": "text",
+          "text": "finished"
+         }
+        ],
+        "control": {
+         "terminate": true
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "finish",
+     "arguments": {}
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Finish now"
+   }
+  }
+ ]
+}

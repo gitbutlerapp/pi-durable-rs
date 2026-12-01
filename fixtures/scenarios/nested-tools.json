@@ -1,0 +1,62 @@
+{
+ "description": "A tool calls another tool and waits for its result.",
+ "extensions": [
+  {
+   "name": "nested",
+   "tools": [
+    {
+     "name": "echo",
+     "description": "The echo tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    },
+    {
+     "name": "outer",
+     "description": "The outer tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "output": "calling echo\n"
+      },
+      {
+       "call": {
+        "name": "echo",
+        "args": {
+         "inner": true
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "outer",
+     "arguments": {}
+    }
+   ]
+  },
+  "Outer done."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Run outer"
+   }
+  }
+ ]
+}

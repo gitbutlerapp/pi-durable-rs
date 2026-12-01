@@ -1,0 +1,79 @@
+{
+ "description": "Three tool calls in one answer run at once.",
+ "extensions": [
+  {
+   "name": "files",
+   "tools": [
+    {
+     "name": "read",
+     "description": "The read tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "run": [
+      {
+       "output": "line one\n"
+      }
+     ]
+    },
+    {
+     "name": "echo",
+     "description": "The echo tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "read",
+     "arguments": {
+      "path": "a.txt"
+     }
+    },
+    {
+     "type": "toolCall",
+     "id": "call-2",
+     "name": "echo",
+     "arguments": {
+      "x": 1
+     }
+    },
+    {
+     "type": "toolCall",
+     "id": "call-3",
+     "name": "read",
+     "arguments": {
+      "path": "c.txt"
+     }
+    }
+   ]
+  },
+  "All three done."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Do three things"
+   }
+  }
+ ]
+}

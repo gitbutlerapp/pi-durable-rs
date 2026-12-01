@@ -1,0 +1,23 @@
+{
+ "description": "The model fails with an error, retries are off, and the run ends with a failure.",
+ "settings": {
+  "retry": {
+   "enabled": false
+  }
+ },
+ "responses": [
+  {
+   "content": [],
+   "stopReason": "error",
+   "errorMessage": "overloaded"
+  }
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Hello"
+   }
+  }
+ ]
+}

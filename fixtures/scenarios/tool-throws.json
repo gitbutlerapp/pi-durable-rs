@@ -1,0 +1,45 @@
+{
+ "description": "A tool that throws gives an error result, and the model answers.",
+ "extensions": [
+  {
+   "name": "broken",
+   "tools": [
+    {
+     "name": "explode",
+     "description": "The explode tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "throw": "boom"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "explode",
+     "arguments": {}
+    }
+   ]
+  },
+  "The tool failed."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Try the tool"
+   }
+  }
+ ]
+}

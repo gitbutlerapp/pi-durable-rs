@@ -1,0 +1,55 @@
+{
+ "description": "The conversation is aborted while a tool sleeps.",
+ "extensions": [
+  {
+   "name": "timers",
+   "tools": [
+    {
+     "name": "wait",
+     "description": "The wait tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "sleep": 60000
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "wait",
+     "arguments": {}
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Wait a minute"
+   },
+   "as": "a",
+   "wait": false
+  },
+  {
+   "advance": 0
+  },
+  {
+   "abort": true
+  },
+  {
+   "wait": "a"
+  }
+ ]
+}

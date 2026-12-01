@@ -1,0 +1,88 @@
+{
+ "description": "A tool parks until a signal arrives; the host delivers it.",
+ "signals": [
+  {
+   "name": "scenario.approval",
+   "version": 1,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "approved": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "approved"
+    ]
+   }
+  }
+ ],
+ "extensions": [
+  {
+   "name": "approval",
+   "tools": [
+    {
+     "name": "ask",
+     "description": "The ask tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "output": "asking\n"
+      },
+      {
+       "waitSignal": {
+        "name": "scenario.approval",
+        "key": "decision"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "ask",
+     "arguments": {
+      "question": "Deploy?"
+     }
+    }
+   ]
+  },
+  "Approved."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Ask for approval"
+   },
+   "as": "s1",
+   "wait": false
+  },
+  {
+   "advance": 0
+  },
+  {
+   "signal": {
+    "callId": "call-1",
+    "name": "scenario.approval",
+    "key": "decision",
+    "value": {
+     "approved": true
+    }
+   }
+  },
+  {
+   "wait": "s1"
+  }
+ ]
+}

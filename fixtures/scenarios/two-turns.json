@@ -1,0 +1,21 @@
+{
+ "description": "Two inputs, one after the other, each answered with text.",
+ "responses": [
+  "Paris.",
+  "Berlin."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "And Germany?"
+   }
+  }
+ ]
+}

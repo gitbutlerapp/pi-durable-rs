@@ -1,0 +1,640 @@
+// Runs one scenario (fixtures/scenarios/<name>.json) on upstream TypeScript at the pin, on a fresh SQLite file, and
+// writes what the Rust scenario checks compare against (crates/pi-durable/tests/scenarios):
+//
+// - requests.jsonl: one line per faux provider request, {"index", "incarnation", "model", "context", "options",
+//   "events"}: the request's model ID, its transcript context and options as JSON, and every event the faux provider
+//   streamed for it.
+// - commits.jsonl: one line per batch Storage.commit() stored, in order, {"call", "seq", "writes"}: the index of the
+//   commit() call that carried it (group commit), the seq the storage gave it, and its StorageWrite list.
+// - dump.json: the normalized database dump after the run (normalizeDump below).
+// - events.jsonl: what the Session published, in order: {"type": "commit", "seq", "changes"} per CommitPublication,
+//   {"type": "live", "value"} per call of an observer of the root conversation's pi.live document, {"type": "report",
+//   "kind", "message"} per onReport, {"type": "crash", "afterCommit"} and {"type": "reopen"} around a crash.
+//
+// Usage: node oracle/run-scenario.mjs <cache dir> <scenario.json> <out dir>
+//
+// Determinism. The runner fixes everything a run could vary by:
+// - The clock: Date.now(), performance.now() and the Harness's `now` read one virtual clock that starts at
+//   scenario.clock.start (default 1767225600000, 2026-01-01T00:00:00Z) and moves only when a timer fires.
+// - Timers: every Harness timer goes through a fake `setTimer`. Whenever the run waits for something and nothing else
+//   can happen (no work for SCENARIO_IDLE_TURNS event loop turns), the earliest timer fires and the clock jumps to its
+//   deadline. Timers with the same deadline fire in the order they were armed.
+// - Randomness: Math.random() and crypto.getRandomValues() draw from mulberry32(scenario.seed, default 1), the
+//   generator below. The faux provider uses it only for chunk sizes, and scenarios fix the chunk size
+//   (faux.tokenSize, default {min: 3, max: 3}), so the streamed events do not depend on it.
+//
+// The scenario format is documented in fixtures/scenarios/README.md.
+
+import { registerHooks } from "node:module";
+import { pathToFileURL } from "node:url";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
+
+const SCENARIO_IDLE_TURNS = 20;
+// How many times settle() waits 10 ms of real time for work that runs outside the event loop before it gives up.
+const SCENARIO_STALL_POLLS = 1000;
+const DEFAULT_CLOCK_START = 1767225600000;
+
+// mulberry32: a 32-bit state, returns floats in [0, 1). The Rust harness stage uses the same generator.
+export function mulberry32(seed) {
+	let state = seed >>> 0;
+	return () => {
+		state = (state + 0x6d2b79f5) >>> 0;
+		let t = state;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+// JSON copy of a value as JSON.stringify sees it: drops functions and undefined, keeps key order.
+function json(value) {
+	return value === undefined ? null : JSON.parse(JSON.stringify(value));
+}
+
+// Byte order of the UTF-8 JSON text: the order Rust gets by comparing pi_js::stringify output as bytes.
+function compareJson(a, b) {
+	return Buffer.compare(Buffer.from(JSON.stringify(a)), Buffer.from(JSON.stringify(b)));
+}
+
+// Columns that hold JSON text, per table. The dump holds their parsed value as {"$json": value}.
+export const JSON_COLUMNS = {
+	conversations: ["record"],
+	document_revisions: ["content"],
+	documents: ["record"],
+	entries: ["record"],
+	submissions: ["record"],
+	tasks: ["record"],
+};
+
+// The normalized dump of a SQLite file: every table's columns and rows, rows in byte order of their JSON text, JSON
+// columns parsed, blobs as {"$blob": base64}; the schema rows of sqlite_master sorted the same way; user_version.
+export function dumpDatabase(path) {
+	const db = new DatabaseSync(path, { readOnly: true });
+	try {
+		const schema = db
+			.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
+			.all()
+			.map((row) => ({ type: row.type, name: row.name, tbl_name: row.tbl_name, sql: row.sql }));
+		const tables = {};
+		const names = schema.filter((row) => row.type === "table").map((row) => row.name);
+		for (const name of names.sort()) {
+			const columns = db.prepare(`PRAGMA table_info("${name}")`).all().map((column) => column.name);
+			const jsonColumns = new Set(JSON_COLUMNS[name] ?? []);
+			const rows = db
+				.prepare(`SELECT * FROM "${name}"`)
+				.all()
+				.map((row) => {
+					const out = {};
+					for (const column of columns) {
+						let value = row[column];
+						if (value instanceof Uint8Array) value = { $blob: Buffer.from(value).toString("base64") };
+						else if (typeof value === "bigint") value = Number(value);
+						else if (typeof value === "string" && jsonColumns.has(column)) value = { $json: JSON.parse(value) };
+						out[column] = value;
+					}
+					return out;
+				});
+			tables[name] = { columns, rows };
+		}
+		const userVersion = db.prepare("PRAGMA user_version").get().user_version;
+		return normalizeDump({ userVersion, schema, tables });
+	} finally {
+		db.close();
+	}
+}
+
+// Sorts what has no order of its own: schema rows and table rows, by their JSON text's bytes. Idempotent; the Rust
+// fixture check applies the same function to dump.json and expects it unchanged.
+export function normalizeDump(dump) {
+	const tables = {};
+	for (const name of Object.keys(dump.tables).sort()) {
+		const table = dump.tables[name];
+		tables[name] = { columns: table.columns, rows: [...table.rows].sort(compareJson) };
+	}
+	return { userVersion: dump.userVersion, schema: [...dump.schema].sort(compareJson), tables };
+}
+
+function isBareSpecifier(specifier) {
+	return !/^(\.{0,2}\/|[a-zA-Z][a-zA-Z0-9+.-]*:)/.test(specifier);
+}
+
+function installResolver(cacheDir) {
+	const cacheParent = pathToFileURL(join(cacheDir, "package.json")).href;
+	registerHooks({
+		resolve(specifier, context, nextResolve) {
+			if (isBareSpecifier(specifier) && !specifier.startsWith("node:")) {
+				const parent = context.parentURL;
+				if (!parent || !parent.startsWith(pathToFileURL(cacheDir).href)) {
+					return nextResolve(specifier, { ...context, parentURL: cacheParent });
+				}
+			}
+			return nextResolve(specifier, context);
+		},
+	});
+}
+
+// The virtual clock and the fake timers behind HarnessOptions.setTimer.
+class FakeTime {
+	constructor(start) {
+		this.start = start;
+		this.now = start;
+		this.timers = [];
+		this.armed = 0;
+	}
+	setTimer = (callback, delayMs) => {
+		const timer = { at: this.now + Math.max(0, delayMs), order: this.armed++, callback, cancelled: false };
+		this.timers.push(timer);
+		return () => {
+			timer.cancelled = true;
+		};
+	};
+	// The timer that fires next, or undefined when none is armed.
+	next() {
+		this.timers = this.timers.filter((timer) => !timer.cancelled);
+		this.timers.sort((a, b) => a.at - b.at || a.order - b.order);
+		return this.timers[0];
+	}
+	// Fires the earliest timer and moves the clock to it; false when none is armed.
+	fireNext() {
+		if (this.next() === undefined) return false;
+		const timer = this.timers.shift();
+		if (timer.at > this.now) this.now = timer.at;
+		timer.callback();
+		return true;
+	}
+	clear() {
+		this.timers = [];
+	}
+}
+
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+async function main() {
+	const [cacheArg, scenarioArg, outArg] = process.argv.slice(2);
+	if (!cacheArg || !scenarioArg || !outArg) {
+		throw new Error("usage: node oracle/run-scenario.mjs <cache dir> <scenario.json> <out dir>");
+	}
+	const cacheDir = resolve(cacheArg);
+	if (!existsSync(join(cacheDir, ".built"))) {
+		throw new Error(`upstream build missing at ${cacheDir}: run scripts/oracle-build.sh`);
+	}
+	installResolver(cacheDir);
+	const scenario = JSON.parse(readFileSync(scenarioArg, "utf8"));
+	const out = resolve(outArg);
+
+	// Fix the clock and the random generator before upstream code loads.
+	const time = new FakeTime(scenario.clock?.start ?? DEFAULT_CLOCK_START);
+	const random = mulberry32(scenario.seed ?? 1);
+	Date.now = () => time.now;
+	Object.defineProperty(performance, "now", { value: () => time.now - time.start, configurable: true });
+	Math.random = random;
+	Object.defineProperty(globalThis.crypto, "getRandomValues", {
+		value: (array) => {
+			const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+			for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(random() * 256);
+			return array;
+		},
+		configurable: true,
+	});
+
+	const { BACKGROUND_CONTEXT: context } = await import("@earendil-works/chord/context");
+	const { createModels, createProvider } = await import("@earendil-works/pi-ai/models");
+	const faux = await import("@earendil-works/pi-ai/providers/faux");
+	const durable = await import("@earendil-works/pi-durable");
+	const { openNodeSqliteStorage } = await import("@earendil-works/pi-durable/storage/sqlite/node");
+	const codemode = scenario.codemode ? await import("@earendil-works/pi-durable/codemode") : undefined;
+	const codemodeRuntime = scenario.codemode ? await import("@earendil-works/pi-codemode") : undefined;
+
+	const requests = [];
+	const commits = [];
+	const events = [];
+	let incarnation = 0;
+	let commitCalls = 0;
+
+	// Crash: once `afterCommit` batches are stored, every Storage call of that incarnation throws.
+	const crashAt = scenario.crash?.afterCommit;
+	let crashed = false;
+	let crashResolve;
+	const crash = new Promise((resolve) => {
+		crashResolve = resolve;
+	});
+	const crashError = () => new Error("scenario crash");
+
+	function recordingStorage(inner, own) {
+		return new Proxy(inner, {
+			get(target, property) {
+				if (property === "commit") {
+					return async (batches, receive, callContext) => {
+						if (own.dead) throw crashError();
+						const call = commitCalls++;
+						let allowed = batches;
+						const limit = own.crashes ? crashAt - commits.length : Number.POSITIVE_INFINITY;
+						if (batches.length > limit) allowed = batches.slice(0, Math.max(0, limit));
+						const writes = allowed.map((batch) => json(batch));
+						let result = { kind: "stored", stored: 0 };
+						if (allowed.length > 0) {
+							result = await target.commit(
+								allowed,
+								(index, seq) => {
+									commits.push({ call, seq, writes: writes[index] });
+									receive(index, seq);
+								},
+								callContext,
+							);
+						}
+						if (own.crashes && commits.length >= crashAt) {
+							own.dead = true;
+							crashed = true;
+							events.push({ type: "crash", afterCommit: crashAt });
+							crashResolve();
+							throw crashError();
+						}
+						return result;
+					};
+				}
+				const value = target[property];
+				if (typeof value !== "function") return value;
+				if (property === "close") return value.bind(target);
+				return (...args) => {
+					if (own.dead) throw crashError();
+					return value.apply(target, args);
+				};
+			},
+		});
+	}
+
+	function fauxSetup(responses) {
+		const core = faux.createFauxCore({
+			api: "faux",
+			tokenSize: scenario.faux?.tokenSize ?? { min: 3, max: 3 },
+			...(scenario.faux?.models === undefined ? {} : { models: scenario.faux.models }),
+		});
+		const own = incarnation;
+		const wrap = (stream) => (model, transcript, options) => {
+			const request = {
+				index: requests.length,
+				incarnation: own,
+				model: model.id,
+				context: json(transcript),
+				options: requestOptions(options),
+				events: [],
+			};
+			requests.push(request);
+			const result = stream(model, transcript, options);
+			const push = result.push.bind(result);
+			result.push = (event) => {
+				request.events.push(json(event));
+				push(event);
+			};
+			return result;
+		};
+		const provider = createProvider({
+			id: core.provider,
+			auth: { apiKey: { name: "Faux", resolve: async () => ({ auth: {} }) } },
+			models: core.models,
+			api: {
+				stream: wrap(core.stream),
+				streamSimple: wrap(core.streamSimple),
+				fetchDeferred: core.fetchDeferred,
+				cancelDeferred: core.cancelDeferred,
+			},
+		});
+		const models = createModels();
+		models.setProvider(provider);
+		core.setResponses(responses.map((response) => fauxResponse(faux, response)));
+		return { core, models };
+	}
+
+	const signals = new Map();
+	for (const definition of scenario.signals ?? []) {
+		signals.set(definition.name, durable.defineSignal(definition));
+	}
+
+	const registry = durable.createRegistry();
+	for (const extension of scenario.extensions ?? []) {
+		registry.install(buildExtension(durable, extension, signals));
+	}
+	if (scenario.codemode) {
+		// The VM runs on this thread (InlineCodemodeSandbox), not in a worker, so a script's run is ordinary event loop
+		// work and its clock is the virtual one. `models: false` unless the scenario sets it.
+		const options = scenario.codemode === true ? {} : scenario.codemode;
+		const wasm = await codemodeRuntime.loadQuickJSWasm();
+		registry.install(
+			codemode.createCodemodeExtension({
+				models: false,
+				...options,
+				sandbox: new codemodeRuntime.InlineCodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024, wasm }),
+			}),
+		);
+	}
+
+	const dir = join(tmpdir(), `pi-scenario-${process.pid}`);
+	rmSync(dir, { recursive: true, force: true });
+	mkdirSync(dir, { recursive: true });
+	const path = join(dir, "durable.sqlite");
+
+	// The Harness of the current incarnation, also while open() is still creating the root.
+	let opened;
+
+	async function open(responses, crashes) {
+		const own = { dead: false, crashes };
+		const storage = recordingStorage(await openNodeSqliteStorage(path), own);
+		const { core, models } = fauxSetup(responses);
+		const harness = await durable.Harness.open(
+			storage,
+			{
+				models,
+				registry,
+				settings: scenario.settings ?? {},
+				now: () => time.now,
+				setTimer: time.setTimer,
+				onReport: ({ error, ...info }) => {
+					if (own.dead) return;
+					events.push({ type: "report", kind: info.kind, message: error instanceof Error ? error.message : String(error) });
+				},
+			},
+			context,
+		);
+		opened = harness;
+		harness.observeCommits({
+			advance(publication) {
+				if (own.dead) return;
+				events.push({ type: "commit", seq: publication.seq, changes: json(publication.changes) });
+			},
+			end() {},
+		});
+		const root = await harness.root(context, {
+			agent: scenario.agent ?? { model: { provider: "faux", modelId: "faux-1" } },
+		});
+		await harness.observeDoc(
+			durable.LiveDoc,
+			root.id,
+			{
+				advance(call) {
+					if (own.dead || call.kind !== "value") return;
+					events.push({ type: "live", value: json(call.value) });
+				},
+				end() {},
+			},
+			context,
+		);
+		return { harness, root, own, core };
+	}
+
+	// Waits for `promise`, firing timers whenever nothing else can happen. Rejects when nothing can happen and no timer
+	// is armed, or once the scenario crashed.
+	async function settle(promise) {
+		let done = false;
+		let value;
+		let error;
+		let failed = false;
+		let stalls = 0;
+		promise.then(
+			(result) => {
+				done = true;
+				value = result;
+			},
+			(reason) => {
+				done = true;
+				failed = true;
+				error = reason;
+			},
+		);
+		for (;;) {
+			for (let index = 0; index < SCENARIO_IDLE_TURNS && !done && !crashed; index++) await turn();
+			if (done) {
+				if (failed) throw error;
+				return value;
+			}
+			if (crashed) throw crashError();
+			if (time.fireNext()) continue;
+			// Nothing is armed: work outside the event loop's own queues, such as file I/O, may still end in real time.
+			if (++stalls > SCENARIO_STALL_POLLS) throw new Error("scenario stalled: nothing can happen and no timer is armed");
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+	}
+
+	async function runSteps(state, steps) {
+		const named = new Map();
+		for (const step of steps) {
+			await runStep(state, step, named);
+		}
+	}
+
+	async function runStep(state, step, named) {
+		const { harness, root } = state;
+		const conversation = async () =>
+			step.conversation === undefined ? root : await settle(harness.conversation(step.conversation, context));
+		if (step.submit !== undefined) {
+			const target = await conversation();
+			const submission = await settle(target.submit(step.submit, context));
+			if (step.as !== undefined) named.set(step.as, submission);
+			if (step.wait !== false) await settle(submission.wait(context));
+		} else if (step.wait !== undefined) {
+			await settle(named.get(step.wait).wait(context));
+		} else if (step.idle !== undefined) {
+			await settle(harness.waitForIdle(context));
+		} else if (step.advance !== undefined) {
+			const until = time.now + step.advance;
+			for (;;) {
+				for (let index = 0; index < SCENARIO_IDLE_TURNS; index++) await turn();
+				const next = time.next();
+				if (next === undefined || next.at > until) break;
+				time.fireNext();
+			}
+			time.now = until;
+		} else if (step.signal !== undefined) {
+			const { callId, name, key, value } = step.signal;
+			const taskId = await settle(findToolTask(harness, callId, context));
+			const result = await settle(harness.signal(taskId, signals.get(name), key, value, context));
+			events.push({ type: "signal", callId, result });
+		} else if (step.compact !== undefined) {
+			const target = await conversation();
+			const id = await settle(target.compact(step.compact.instructions, context));
+			await settle(harness.waitForTask(id, context));
+		} else if (step.reset !== undefined) {
+			const target = await conversation();
+			await settle(target.reset(step.reset.handoff, context));
+		} else if (step.configure !== undefined) {
+			const target = await conversation();
+			await settle(target.configure(step.configure, context));
+		} else if (step.abort !== undefined) {
+			const target = await conversation();
+			await settle(target.abort(context, step.abort === true ? undefined : step.abort));
+		} else if (step.fork !== undefined) {
+			const target = await conversation();
+			const options = {
+				ownership: step.fork.ownership ?? { kind: "ownerless" },
+				...(step.fork.agent === undefined ? {} : { agent: step.fork.agent }),
+			};
+			const forked = await settle(target.fork(step.fork.at, options, context));
+			if (step.fork.submit !== undefined) {
+				const submission = await settle(forked.submit(step.fork.submit, context));
+				await settle(submission.wait(context));
+			}
+		} else if (step.respond !== undefined) {
+			state.core.appendResponses(step.respond.map((response) => fauxResponse(faux, response)));
+		} else {
+			throw new Error(`unknown step ${JSON.stringify(step)}`);
+		}
+	}
+
+	let state;
+	try {
+		state = await open(scenario.responses ?? [], crashAt !== undefined);
+		await runSteps(state, scenario.steps ?? []);
+		await settle(state.harness.waitForIdle(context));
+	} catch (error) {
+		if (!crashed) throw error;
+	}
+	if (crashAt !== undefined) {
+		if (!crashed) throw new Error(`scenario ${scenarioArg}: the run made only ${commits.length} commits, fewer than crash.afterCommit`);
+		// The crashed process is gone: drop its timers and wait for its Session to finish failing.
+		await opened?.close(context).catch(() => {});
+		for (let index = 0; index < SCENARIO_IDLE_TURNS; index++) await turn();
+		time.clear();
+		crashed = false;
+		incarnation++;
+		events.push({ type: "reopen" });
+		state = await open(scenario.crash.responses ?? [], false);
+		await runSteps(state, scenario.crash.steps ?? []);
+		await settle(state.harness.waitForIdle(context));
+	}
+	await settle(state.harness.close(context));
+
+	mkdirSync(out, { recursive: true });
+	const lines = (items) => items.map((item) => `${JSON.stringify(item)}\n`).join("");
+	writeFileSync(join(out, "requests.jsonl"), lines(requests));
+	writeFileSync(join(out, "commits.jsonl"), lines(commits));
+	writeFileSync(join(out, "events.jsonl"), lines(events));
+	writeFileSync(join(out, "dump.json"), `${JSON.stringify(dumpDatabase(path), null, 1)}\n`);
+	rmSync(dir, { recursive: true, force: true });
+}
+
+// Request options as JSON: callbacks and the abort signal left out.
+function requestOptions(options) {
+	const out = {};
+	for (const [key, value] of Object.entries(options ?? {})) {
+		if (key === "signal" || typeof value === "function") continue;
+		out[key] = json(value);
+	}
+	return out;
+}
+
+// A faux response from the scenario: a string (one text block) or {"content", "stopReason", "errorMessage"}, where
+// content is a string or a list of {"type": "text" | "thinking" | "toolCall", ...} blocks.
+function fauxResponse(faux, response) {
+	if (typeof response === "string") return () => faux.fauxAssistantMessage(response);
+	const content = typeof response.content === "string" ? response.content : response.content.map((block) => ({ ...block }));
+	const stopReason =
+		response.stopReason ??
+		(Array.isArray(content) && content.some((block) => block.type === "toolCall") ? "toolUse" : "stop");
+	// A step built at request time, so its timestamp is the clock at the request.
+	return () =>
+		faux.fauxAssistantMessage(content, {
+			stopReason,
+			...(response.errorMessage === undefined ? {} : { errorMessage: response.errorMessage }),
+			...(response.responseId === undefined ? {} : { responseId: response.responseId }),
+		});
+}
+
+// The live pi.tool task of a model call or a nested call with this call ID.
+async function findToolTask(harness, callId, context) {
+	const inspection = await harness.inspect(context);
+	for (const { record } of inspection.tasks) {
+		const input = record.input;
+		if (record.kind !== "pi.tool" || input === null || typeof input !== "object") continue;
+		if (input.callId === callId || input.call?.id === callId) return record.id;
+	}
+	throw new Error(`no live tool task for call ${callId}`);
+}
+
+function buildExtension(durable, spec, signals) {
+	return durable.defineExtension({
+		name: spec.name,
+		...(spec.sections === undefined
+			? {}
+			: {
+					sections: spec.sections.map((section) =>
+						durable.section(section.name, () => section.text, section.tag === undefined ? {} : { tag: section.tag }),
+					),
+				}),
+		...(spec.tools === undefined ? {} : { tools: spec.tools.map((tool) => buildTool(durable, tool, signals)) }),
+	});
+}
+
+// A tool from the scenario. `run` is a list of actions done in order; a park (sleep, waitSignal) records the next
+// action's index as its checkpoint, and the rerun after the wake goes on from there. Without a `return` action the
+// result is one text block, `<name> <arguments JSON>`, followed by a line per nested result and signal value.
+function buildTool(durable, spec, signals) {
+	const {
+		run = [],
+		name,
+		description = `The ${name} tool`,
+		parameters = { type: "object", properties: {}, additionalProperties: true },
+		...rest
+	} = spec;
+	return durable.defineTool({
+		...rest,
+		name,
+		description,
+		parameters,
+		async execute(args, api, callContext) {
+			const lines = [`${name} ${JSON.stringify(args)}`];
+			const start = api.checkpoint?.next ?? 0;
+			if (api.checkpoint?.lines !== undefined) lines.splice(0, lines.length, ...api.checkpoint.lines);
+			for (let index = start; index < run.length; index++) {
+				const action = run[index];
+				if (action.output !== undefined) {
+					api.output(action.output);
+				} else if (action.details !== undefined) {
+					await api.details(action.details, callContext);
+				} else if (action.diagnostic !== undefined) {
+					api.diagnostic(action.diagnostic);
+				} else if (action.call !== undefined) {
+					const calls = Array.isArray(action.call) ? action.call : [action.call];
+					const results = await Promise.all(
+						calls.map((call) =>
+							api.executeTool(call.name, call.args ?? {}, callContext, call.key === undefined ? undefined : { key: call.key }),
+						),
+					);
+					for (const result of results) lines.push(`nested ${JSON.stringify(result.structuredOutput ?? null)} ${result.isError}`);
+				} else if (action.sleep !== undefined) {
+					return { kind: "sleep", until: api.now() + action.sleep, checkpoint: { next: index + 1, lines } };
+				} else if (action.waitSignal !== undefined) {
+					const token = signals.get(action.waitSignal.name);
+					const state = await api.readSignal(token, action.waitSignal.key, callContext);
+					if (state === undefined) {
+						return {
+							kind: "sleep",
+							signals: [token.key(action.waitSignal.key)],
+							...(action.waitSignal.timeoutMs === undefined ? {} : { until: api.now() + action.waitSignal.timeoutMs }),
+							checkpoint: { next: index, lines },
+						};
+					}
+					lines.push(`signal ${JSON.stringify(state)}`);
+				} else if (action.throw !== undefined) {
+					throw new Error(action.throw);
+				} else if (action.return !== undefined) {
+					return action.return;
+				} else {
+					throw new Error(`unknown tool action ${JSON.stringify(action)}`);
+				}
+			}
+			return { output: [{ type: "text", text: lines.join("\n") }] };
+		},
+	});
+}
+
+if (import.meta.main ?? process.argv[1] === import.meta.filename) {
+	main().then(
+		() => process.exit(0),
+		(error) => {
+			process.stderr.write(`run-scenario: ${error?.stack ?? error}\n`);
+			process.exit(1);
+		},
+	);
+}

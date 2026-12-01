@@ -1,0 +1,25 @@
+{
+ "description": "The process dies after the request commit; a reopened Harness recovers the run and answers.",
+ "responses": [
+  "Never stored."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  }
+ ],
+ "crash": {
+  "afterCommit": 4,
+  "responses": [
+   "Paris."
+  ],
+  "steps": [
+   {
+    "idle": true
+   }
+  ]
+ }
+}

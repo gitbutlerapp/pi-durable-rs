@@ -1,0 +1,25 @@
+{
+ "description": "A passive entry write, then an input.",
+ "responses": [
+  "Noted."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "write",
+    "entry": {
+     "kind": "scenario.note",
+     "data": {
+      "text": "remember this"
+     }
+    }
+   }
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "Did you see the note?"
+   }
+  }
+ ]
+}

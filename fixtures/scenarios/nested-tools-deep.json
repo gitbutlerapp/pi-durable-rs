@@ -1,0 +1,82 @@
+{
+ "description": "Three levels of nested calls, with explicit keys.",
+ "extensions": [
+  {
+   "name": "nested",
+   "tools": [
+    {
+     "name": "echo",
+     "description": "The echo tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    },
+    {
+     "name": "middle",
+     "description": "The middle tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "call": {
+        "name": "echo",
+        "args": {
+         "level": 3
+        },
+        "key": "leaf"
+       }
+      }
+     ]
+    },
+    {
+     "name": "top",
+     "description": "The top tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "call": {
+        "name": "middle",
+        "args": {
+         "level": 2
+        },
+        "key": "mid"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "top",
+     "arguments": {
+      "level": 1
+     }
+    }
+   ]
+  },
+  "Deep done."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Go deep"
+   }
+  }
+ ]
+}

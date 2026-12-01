@@ -1,0 +1,66 @@
+{
+ "description": "A second input arrives while a tool sleeps and runs after the first run.",
+ "extensions": [
+  {
+   "name": "timers",
+   "tools": [
+    {
+     "name": "wait",
+     "description": "The wait tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "sleep": 1000
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "wait",
+     "arguments": {}
+    }
+   ]
+  },
+  "First done.",
+  "Second done."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "First"
+   },
+   "as": "a",
+   "wait": false
+  },
+  {
+   "advance": 0
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "Second",
+    "whenBusy": "followUp"
+   },
+   "as": "b",
+   "wait": false
+  },
+  {
+   "wait": "a"
+  },
+  {
+   "wait": "b"
+  }
+ ]
+}

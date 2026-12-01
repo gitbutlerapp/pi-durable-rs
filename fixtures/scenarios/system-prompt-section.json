@@ -1,0 +1,30 @@
+{
+ "description": "An extension section becomes the system prompt.",
+ "extensions": [
+  {
+   "name": "terse",
+   "sections": [
+    {
+     "name": "preamble",
+     "text": "You answer in one word.",
+     "tag": false
+    },
+    {
+     "name": "rules",
+     "text": "Never apologise."
+    }
+   ]
+  }
+ ],
+ "responses": [
+  "Paris."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  }
+ ]
+}

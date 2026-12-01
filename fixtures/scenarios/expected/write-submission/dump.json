@@ -1,0 +1,650 @@
+{
+ "userVersion": 0,
+ "schema": [
+  {
+   "type": "index",
+   "name": "conversations_by_owner_conversation",
+   "tbl_name": "conversations",
+   "sql": "CREATE INDEX conversations_by_owner_conversation ON conversations (owner_conversation_id, id)"
+  },
+  {
+   "type": "index",
+   "name": "conversations_by_owner_task",
+   "tbl_name": "conversations",
+   "sql": "CREATE INDEX conversations_by_owner_task ON conversations (owner_task_id, id)"
+  },
+  {
+   "type": "index",
+   "name": "document_revisions_by_kind",
+   "tbl_name": "document_revisions",
+   "sql": "CREATE INDEX document_revisions_by_kind ON document_revisions (document_id, kind, seq DESC)"
+  },
+  {
+   "type": "index",
+   "name": "documents_by_address",
+   "tbl_name": "documents",
+   "sql": "CREATE INDEX documents_by_address\n\t\t\tON documents (kind, scope_kind, owner_id, family, key_value, created_at DESC, retired_at)"
+  },
+  {
+   "type": "index",
+   "name": "documents_by_scope",
+   "tbl_name": "documents",
+   "sql": "CREATE INDEX documents_by_scope ON documents (scope_kind, owner_id, id)"
+  },
+  {
+   "type": "index",
+   "name": "documents_by_scope_kind",
+   "tbl_name": "documents",
+   "sql": "CREATE INDEX documents_by_scope_kind ON documents (scope_kind, owner_id, kind, id)"
+  },
+  {
+   "type": "index",
+   "name": "entries_by_conversation",
+   "tbl_name": "entries",
+   "sql": "CREATE INDEX entries_by_conversation ON entries (conversation_id, id DESC)"
+  },
+  {
+   "type": "index",
+   "name": "entry_heads_by_conversation",
+   "tbl_name": "entries",
+   "sql": "CREATE INDEX entry_heads_by_conversation ON entries (conversation_id, id DESC) WHERE head IS NOT NULL"
+  },
+  {
+   "type": "index",
+   "name": "submissions_by_conversation",
+   "tbl_name": "submissions",
+   "sql": "CREATE INDEX submissions_by_conversation ON submissions (conversation_id, id)"
+  },
+  {
+   "type": "index",
+   "name": "submissions_by_request",
+   "tbl_name": "submissions",
+   "sql": "CREATE INDEX submissions_by_request ON submissions (conversation_id, request_id)"
+  },
+  {
+   "type": "index",
+   "name": "submissions_by_status",
+   "tbl_name": "submissions",
+   "sql": "CREATE INDEX submissions_by_status ON submissions (status, id)"
+  },
+  {
+   "type": "index",
+   "name": "tasks_by_abort_requested",
+   "tbl_name": "tasks",
+   "sql": "CREATE INDEX tasks_by_abort_requested ON tasks (abort_requested, id)"
+  },
+  {
+   "type": "index",
+   "name": "tasks_by_background",
+   "tbl_name": "tasks",
+   "sql": "CREATE INDEX tasks_by_background ON tasks (background, id)"
+  },
+  {
+   "type": "index",
+   "name": "tasks_by_conversation",
+   "tbl_name": "tasks",
+   "sql": "CREATE INDEX tasks_by_conversation ON tasks (conversation_id, id)"
+  },
+  {
+   "type": "index",
+   "name": "tasks_by_kind",
+   "tbl_name": "tasks",
+   "sql": "CREATE INDEX tasks_by_kind ON tasks (kind, id)"
+  },
+  {
+   "type": "index",
+   "name": "tasks_by_status",
+   "tbl_name": "tasks",
+   "sql": "CREATE INDEX tasks_by_status ON tasks (status, id)"
+  },
+  {
+   "type": "table",
+   "name": "conversations",
+   "tbl_name": "conversations",
+   "sql": "CREATE TABLE conversations (\n\t\t\tid INTEGER PRIMARY KEY,\n\t\t\towner_conversation_id INTEGER,\n\t\t\towner_task_id INTEGER,\n\t\t\trecord TEXT NOT NULL CHECK (json_valid(record))\n\t\t) STRICT"
+  },
+  {
+   "type": "table",
+   "name": "document_revisions",
+   "tbl_name": "document_revisions",
+   "sql": "CREATE TABLE document_revisions (\n\t\t\tdocument_id INTEGER NOT NULL,\n\t\t\tseq INTEGER NOT NULL,\n\t\t\tkind TEXT NOT NULL CHECK (kind IN ('base', 'delta')),\n\t\t\tversion INTEGER NOT NULL,\n\t\t\tcontent TEXT NOT NULL CHECK (json_valid(content)),\n\t\t\tPRIMARY KEY (document_id, seq)\n\t\t) STRICT"
+  },
+  {
+   "type": "table",
+   "name": "documents",
+   "tbl_name": "documents",
+   "sql": "CREATE TABLE documents (\n\t\t\tid INTEGER PRIMARY KEY,\n\t\t\tkind TEXT NOT NULL,\n\t\t\tfamily INTEGER NOT NULL CHECK (family IN (0, 1)),\n\t\t\tkey_value TEXT NOT NULL,\n\t\t\tscope_kind TEXT NOT NULL CHECK (scope_kind IN ('session', 'conversation', 'task')),\n\t\t\towner_id INTEGER NOT NULL,\n\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\tretired_at INTEGER,\n\t\t\trecord TEXT NOT NULL CHECK (json_valid(record))\n\t\t) STRICT"
+  },
+  {
+   "type": "table",
+   "name": "durable_metadata",
+   "tbl_name": "durable_metadata",
+   "sql": "CREATE TABLE durable_metadata (\n\t\t\tsingleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n\t\t\tnext_id TEXT NOT NULL,\n\t\t\tnext_seq INTEGER NOT NULL\n\t\t) STRICT"
+  },
+  {
+   "type": "table",
+   "name": "durable_schema",
+   "tbl_name": "durable_schema",
+   "sql": "CREATE TABLE durable_schema (\n\t\t\tsingleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n\t\t\tversion INTEGER NOT NULL CHECK (version >= 0)\n\t\t) STRICT"
+  },
+  {
+   "type": "table",
+   "name": "entries",
+   "tbl_name": "entries",
+   "sql": "CREATE TABLE entries (\n\t\t\tid INTEGER PRIMARY KEY,\n\t\t\tconversation_id INTEGER NOT NULL,\n\t\t\thead INTEGER,\n\t\t\tcommit_seq INTEGER NOT NULL,\n\t\t\trecord TEXT NOT NULL CHECK (json_valid(record))\n\t\t) STRICT"
+  },
+  {
+   "type": "table",
+   "name": "record_ids",
+   "tbl_name": "record_ids",
+   "sql": "CREATE TABLE record_ids (\n\t\t\tid INTEGER PRIMARY KEY,\n\t\t\trecord_type TEXT NOT NULL CHECK (record_type IN ('conversation', 'entry', 'task', 'submission', 'document'))\n\t\t) STRICT"
+  },
+  {
+   "type": "table",
+   "name": "submissions",
+   "tbl_name": "submissions",
+   "sql": "CREATE TABLE submissions (\n\t\t\tid INTEGER PRIMARY KEY,\n\t\t\tconversation_id INTEGER NOT NULL,\n\t\t\trequest_id TEXT,\n\t\t\tstatus TEXT NOT NULL CHECK (status IN ('queued', 'placed', 'done', 'unanswered')),\n\t\t\trecord TEXT NOT NULL CHECK (json_valid(record))\n\t\t) STRICT"
+  },
+  {
+   "type": "table",
+   "name": "tasks",
+   "tbl_name": "tasks",
+   "sql": "CREATE TABLE \"tasks\" (\n\t\t\tid INTEGER PRIMARY KEY,\n\t\t\tconversation_id INTEGER NOT NULL,\n\t\t\tkind TEXT NOT NULL,\n\t\t\tstatus TEXT NOT NULL CHECK (status IN ('pending', 'running', 'waiting', 'sleeping', 'completing', 'terminal')),\n\t\t\tabort_requested INTEGER NOT NULL CHECK (abort_requested IN (0, 1)),\n\t\t\tbackground INTEGER NOT NULL CHECK (background IN (0, 1)),\n\t\t\trecord TEXT NOT NULL CHECK (json_valid(record))\n\t\t) STRICT"
+  }
+ ],
+ "tables": {
+  "conversations": {
+   "columns": [
+    "id",
+    "owner_conversation_id",
+    "owner_task_id",
+    "record"
+   ],
+   "rows": [
+    {
+     "id": 1,
+     "owner_conversation_id": null,
+     "owner_task_id": null,
+     "record": {
+      "$json": {
+       "id": 1
+      }
+     }
+    }
+   ]
+  },
+  "document_revisions": {
+   "columns": [
+    "document_id",
+    "seq",
+    "kind",
+    "version",
+    "content"
+   ],
+   "rows": [
+    {
+     "document_id": 2,
+     "seq": 6,
+     "kind": "base",
+     "version": 3,
+     "content": {
+      "$json": {}
+     }
+    },
+    {
+     "document_id": 3,
+     "seq": 1,
+     "kind": "base",
+     "version": 1,
+     "content": {
+      "$json": {
+       "items": []
+      }
+     }
+    },
+    {
+     "document_id": 4,
+     "seq": 6,
+     "kind": "base",
+     "version": 1,
+     "content": {
+      "$json": {
+       "models": {
+        "faux/faux-1": {
+         "input": 0,
+         "output": 2,
+         "cacheRead": 0,
+         "cacheWrite": 7,
+         "totalTokens": 9,
+         "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0
+         }
+        }
+       },
+       "tools": {}
+      }
+     }
+    },
+    {
+     "document_id": 5,
+     "seq": 1,
+     "kind": "base",
+     "version": 1,
+     "content": {
+      "$json": {
+       "sessionId": "019b76da-a800-7004-8ff7-ee8f23673f27"
+      }
+     }
+    },
+    {
+     "document_id": 6,
+     "seq": 1,
+     "kind": "base",
+     "version": 1,
+     "content": {
+      "$json": {
+       "model": {
+        "provider": "faux",
+        "modelId": "faux-1"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "documents": {
+   "columns": [
+    "id",
+    "kind",
+    "family",
+    "key_value",
+    "scope_kind",
+    "owner_id",
+    "created_at",
+    "retired_at",
+    "record"
+   ],
+   "rows": [
+    {
+     "id": 2,
+     "kind": "pi.live",
+     "family": 0,
+     "key_value": "",
+     "scope_kind": "conversation",
+     "owner_id": 1,
+     "created_at": 1,
+     "retired_at": null,
+     "record": {
+      "$json": {
+       "id": 2,
+       "kind": "pi.live",
+       "scope": {
+        "kind": "conversation",
+        "conversationId": 1
+       },
+       "history": "latest",
+       "fork": "initial",
+       "createdAt": 1
+      }
+     }
+    },
+    {
+     "id": 3,
+     "kind": "pi.inbox",
+     "family": 0,
+     "key_value": "",
+     "scope_kind": "conversation",
+     "owner_id": 1,
+     "created_at": 1,
+     "retired_at": null,
+     "record": {
+      "$json": {
+       "id": 3,
+       "kind": "pi.inbox",
+       "scope": {
+        "kind": "conversation",
+        "conversationId": 1
+       },
+       "history": "latest",
+       "fork": "initial",
+       "createdAt": 1
+      }
+     }
+    },
+    {
+     "id": 4,
+     "kind": "pi.usage",
+     "family": 0,
+     "key_value": "",
+     "scope_kind": "conversation",
+     "owner_id": 1,
+     "created_at": 1,
+     "retired_at": null,
+     "record": {
+      "$json": {
+       "id": 4,
+       "kind": "pi.usage",
+       "scope": {
+        "kind": "conversation",
+        "conversationId": 1
+       },
+       "history": "latest",
+       "fork": "initial",
+       "createdAt": 1
+      }
+     }
+    },
+    {
+     "id": 5,
+     "kind": "pi.provider",
+     "family": 0,
+     "key_value": "",
+     "scope_kind": "conversation",
+     "owner_id": 1,
+     "created_at": 1,
+     "retired_at": null,
+     "record": {
+      "$json": {
+       "id": 5,
+       "kind": "pi.provider",
+       "scope": {
+        "kind": "conversation",
+        "conversationId": 1
+       },
+       "history": "latest",
+       "fork": "initial",
+       "createdAt": 1
+      }
+     }
+    },
+    {
+     "id": 6,
+     "kind": "pi.agent",
+     "family": 0,
+     "key_value": "",
+     "scope_kind": "conversation",
+     "owner_id": 1,
+     "created_at": 1,
+     "retired_at": null,
+     "record": {
+      "$json": {
+       "id": 6,
+       "kind": "pi.agent",
+       "scope": {
+        "kind": "conversation",
+        "conversationId": 1
+       },
+       "history": "rewindable",
+       "fork": "asOf",
+       "createdAt": 1
+      }
+     }
+    }
+   ]
+  },
+  "durable_metadata": {
+   "columns": [
+    "singleton",
+    "next_id",
+    "next_seq"
+   ],
+   "rows": [
+    {
+     "singleton": 1,
+     "next_id": "13",
+     "next_seq": 7
+    }
+   ]
+  },
+  "durable_schema": {
+   "columns": [
+    "singleton",
+    "version"
+   ],
+   "rows": [
+    {
+     "singleton": 1,
+     "version": 3
+    }
+   ]
+  },
+  "entries": {
+   "columns": [
+    "id",
+    "conversation_id",
+    "head",
+    "commit_seq",
+    "record"
+   ],
+   "rows": [
+    {
+     "id": 12,
+     "conversation_id": 1,
+     "head": null,
+     "commit_seq": 6,
+     "record": {
+      "$json": {
+       "model": [
+        {
+         "role": "assistant",
+         "content": [
+          {
+           "type": "text",
+           "text": "Noted."
+          }
+         ],
+         "api": "faux",
+         "provider": "faux",
+         "model": "faux-1",
+         "usage": {
+          "input": 0,
+          "output": 2,
+          "cacheRead": 0,
+          "cacheWrite": 7,
+          "totalTokens": 9,
+          "cost": {
+           "input": 0,
+           "output": 0,
+           "cacheRead": 0,
+           "cacheWrite": 0,
+           "total": 0
+          }
+         },
+         "stopReason": "stop",
+         "timestamp": 1767225600000,
+         "durationMs": 0,
+         "thinkingLevel": "off"
+        }
+       ],
+       "kind": "pi.assistant",
+       "id": 12,
+       "conversationId": 1,
+       "byTaskId": 11
+      }
+     }
+    },
+    {
+     "id": 7,
+     "conversation_id": 1,
+     "head": null,
+     "commit_seq": 2,
+     "record": {
+      "$json": {
+       "kind": "scenario.note",
+       "data": {
+        "text": "remember this"
+       },
+       "id": 7,
+       "conversationId": 1
+      }
+     }
+    },
+    {
+     "id": 9,
+     "conversation_id": 1,
+     "head": null,
+     "commit_seq": 3,
+     "record": {
+      "$json": {
+       "model": [
+        {
+         "role": "user",
+         "content": "Did you see the note?",
+         "timestamp": 1767225600000
+        }
+       ],
+       "kind": "pi.user",
+       "id": 9,
+       "conversationId": 1
+      }
+     }
+    }
+   ]
+  },
+  "record_ids": {
+   "columns": [
+    "id",
+    "record_type"
+   ],
+   "rows": [
+    {
+     "id": 1,
+     "record_type": "conversation"
+    },
+    {
+     "id": 10,
+     "record_type": "submission"
+    },
+    {
+     "id": 11,
+     "record_type": "task"
+    },
+    {
+     "id": 12,
+     "record_type": "entry"
+    },
+    {
+     "id": 2,
+     "record_type": "document"
+    },
+    {
+     "id": 3,
+     "record_type": "document"
+    },
+    {
+     "id": 4,
+     "record_type": "document"
+    },
+    {
+     "id": 5,
+     "record_type": "document"
+    },
+    {
+     "id": 6,
+     "record_type": "document"
+    },
+    {
+     "id": 7,
+     "record_type": "entry"
+    },
+    {
+     "id": 8,
+     "record_type": "submission"
+    },
+    {
+     "id": 9,
+     "record_type": "entry"
+    }
+   ]
+  },
+  "submissions": {
+   "columns": [
+    "id",
+    "conversation_id",
+    "request_id",
+    "status",
+    "record"
+   ],
+   "rows": [
+    {
+     "id": 10,
+     "conversation_id": 1,
+     "request_id": null,
+     "status": "done",
+     "record": {
+      "$json": {
+       "conversationId": 1,
+       "type": "input",
+       "status": "done",
+       "entry": 9,
+       "id": 10,
+       "answer": 12
+      }
+     }
+    },
+    {
+     "id": 8,
+     "conversation_id": 1,
+     "request_id": null,
+     "status": "done",
+     "record": {
+      "$json": {
+       "conversationId": 1,
+       "type": "write",
+       "status": "done",
+       "entry": 7,
+       "id": 8
+      }
+     }
+    }
+   ]
+  },
+  "tasks": {
+   "columns": [
+    "id",
+    "conversation_id",
+    "kind",
+    "status",
+    "abort_requested",
+    "background",
+    "record"
+   ],
+   "rows": [
+    {
+     "id": 11,
+     "conversation_id": 1,
+     "kind": "pi.generation",
+     "status": "terminal",
+     "abort_requested": 0,
+     "background": 0,
+     "record": {
+      "$json": {
+       "id": 11,
+       "conversationId": 1,
+       "kind": "pi.generation",
+       "version": 3,
+       "input": {},
+       "background": false,
+       "abortRequested": false,
+       "state": {
+        "status": "terminal",
+        "outcome": {
+         "status": "completed",
+         "result": {
+          "entryId": 12
+         }
+        }
+       },
+       "startedAt": 1767225600000,
+       "endedAt": 1767225600000
+      }
+     }
+    }
+   ]
+  }
+ }
+}

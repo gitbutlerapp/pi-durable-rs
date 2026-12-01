@@ -1,0 +1,30 @@
+{
+ "description": "A compaction followed by a turn on the compacted context.",
+ "settings": {
+  "compaction": {
+   "keepRecentTokens": 1
+  }
+ },
+ "responses": [
+  "Paris.",
+  "Summary: the user asked for the capital of France.",
+  "Rome."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  },
+  {
+   "compact": {}
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "And Italy?"
+   }
+  }
+ ]
+}

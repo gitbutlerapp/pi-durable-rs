@@ -1,0 +1,53 @@
+{
+ "description": "A tool parks to sleep for five seconds, then finishes when the clock reaches its deadline.",
+ "extensions": [
+  {
+   "name": "timers",
+   "tools": [
+    {
+     "name": "wait",
+     "description": "The wait tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "output": "waiting\n"
+      },
+      {
+       "sleep": 5000
+      },
+      {
+       "output": "woke\n"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "wait",
+     "arguments": {
+      "ms": 5000
+     }
+    }
+   ]
+  },
+  "Waited."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Wait five seconds"
+   }
+  }
+ ]
+}

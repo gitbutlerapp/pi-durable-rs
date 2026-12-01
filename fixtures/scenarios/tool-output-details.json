@@ -1,0 +1,67 @@
+{
+ "description": "A tool streams output, sets details and adds a diagnostic.",
+ "extensions": [
+  {
+   "name": "shell",
+   "tools": [
+    {
+     "name": "run",
+     "description": "The run tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "output": "building...\n"
+      },
+      {
+       "details": {
+        "progress": 0.5
+       }
+      },
+      {
+       "output": "done\n"
+      },
+      {
+       "diagnostic": {
+        "severity": "warn",
+        "message": "slow build",
+        "code": "slow"
+       }
+      },
+      {
+       "details": {
+        "progress": 1
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "run",
+     "arguments": {
+      "cmd": "make"
+     }
+    }
+   ]
+  },
+  "Built."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Build it"
+   }
+  }
+ ]
+}

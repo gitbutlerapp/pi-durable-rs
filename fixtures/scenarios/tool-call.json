@@ -1,0 +1,54 @@
+{
+ "description": "The model calls one tool, then answers with its result.",
+ "extensions": [
+  {
+   "name": "files",
+   "tools": [
+    {
+     "name": "read",
+     "description": "The read tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "run": [
+      {
+       "output": "line one\n"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "read",
+     "arguments": {
+      "path": "notes.txt"
+     }
+    }
+   ]
+  },
+  "The file says line one."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "What is in notes.txt?"
+   }
+  }
+ ]
+}

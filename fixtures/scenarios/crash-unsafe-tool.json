@@ -1,0 +1,55 @@
+{
+ "description": "The process dies while a tool that is not replay-safe runs; it ends interrupted after reopen.",
+ "extensions": [
+  {
+   "name": "deploy",
+   "tools": [
+    {
+     "name": "deploy",
+     "description": "The deploy tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "sleep": 1000
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "deploy",
+     "arguments": {}
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Deploy"
+   }
+  }
+ ],
+ "crash": {
+  "afterCommit": 7,
+  "responses": [
+   "The deploy was interrupted."
+  ],
+  "steps": [
+   {
+    "idle": true
+   }
+  ]
+ }
+}

@@ -1,0 +1,66 @@
+{
+ "description": "A tool waits for a signal with a deadline that passes first.",
+ "signals": [
+  {
+   "name": "scenario.approval",
+   "version": 1,
+   "schema": {
+    "type": "object",
+    "properties": {
+     "approved": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "approved"
+    ]
+   }
+  }
+ ],
+ "extensions": [
+  {
+   "name": "approval",
+   "tools": [
+    {
+     "name": "ask",
+     "description": "The ask tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "waitSignal": {
+        "name": "scenario.approval",
+        "key": "decision",
+        "timeoutMs": 60000
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "ask",
+     "arguments": {}
+    }
+   ]
+  },
+  "Nobody answered."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Ask for approval"
+   }
+  }
+ ]
+}

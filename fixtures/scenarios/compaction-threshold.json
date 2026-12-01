@@ -1,0 +1,41 @@
+{
+ "description": "A small context window makes the Harness compact on its own after a run passes the threshold.",
+ "faux": {
+  "tokenSize": {
+   "min": 3,
+   "max": 3
+  },
+  "models": [
+   {
+    "id": "faux-1",
+    "contextWindow": 400,
+    "maxTokens": 100
+   }
+  ]
+ },
+ "settings": {
+  "compaction": {
+   "reserveTokens": 100,
+   "keepRecentTokens": 20
+  }
+ },
+ "responses": [
+  "First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. ",
+  "Second answer.",
+  "Summary: a long first answer."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot Say a lot "
+   }
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "Now something short"
+   }
+  }
+ ]
+}

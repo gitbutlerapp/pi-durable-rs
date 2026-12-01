@@ -1,0 +1,55 @@
+{
+ "description": "A tool result with control.handoff starts a new context.",
+ "extensions": [
+  {
+   "name": "control",
+   "tools": [
+    {
+     "name": "handoff",
+     "description": "The handoff tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "return": {
+        "output": [
+         {
+          "type": "text",
+          "text": "handing off"
+         }
+        ],
+        "control": {
+         "handoff": "Continue with the summary: all files read."
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "handoff",
+     "arguments": {}
+    }
+   ]
+  },
+  "Continuing from the handoff."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Hand off"
+   }
+  }
+ ]
+}

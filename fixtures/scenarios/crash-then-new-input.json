@@ -1,0 +1,31 @@
+{
+ "description": "The process dies at the commit of the first answer; after reopen a second input continues the transcript.",
+ "responses": [
+  "Paris."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  }
+ ],
+ "crash": {
+  "afterCommit": 5,
+  "responses": [
+   "Berlin."
+  ],
+  "steps": [
+   {
+    "idle": true
+   },
+   {
+    "submit": {
+     "type": "input",
+     "content": "And Germany?"
+    }
+   }
+  ]
+ }
+}

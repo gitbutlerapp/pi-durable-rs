@@ -1,0 +1,26 @@
+{
+ "description": "The process dies right after the root conversation's first commit; the reopened Harness takes the input.",
+ "responses": [],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  }
+ ],
+ "crash": {
+  "afterCommit": 1,
+  "responses": [
+   "Paris."
+  ],
+  "steps": [
+   {
+    "submit": {
+     "type": "input",
+     "content": "Capital of France?"
+    }
+   }
+  ]
+ }
+}

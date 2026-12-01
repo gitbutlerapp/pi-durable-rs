@@ -1,0 +1,88 @@
+{
+ "description": "A tool starts two nested calls at once.",
+ "extensions": [
+  {
+   "name": "nested",
+   "tools": [
+    {
+     "name": "echo",
+     "description": "The echo tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     }
+    },
+    {
+     "name": "read",
+     "description": "The read tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "run": [
+      {
+       "output": "line one\n"
+      }
+     ]
+    },
+    {
+     "name": "fanout",
+     "description": "The fanout tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "call": [
+        {
+         "name": "echo",
+         "args": {
+          "n": 1
+         }
+        },
+        {
+         "name": "read",
+         "args": {
+          "path": "z.txt"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "fanout",
+     "arguments": {}
+    }
+   ]
+  },
+  "Fan out done."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Fan out"
+   }
+  }
+ ]
+}

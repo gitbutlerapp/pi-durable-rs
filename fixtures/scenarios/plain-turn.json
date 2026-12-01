@@ -1,0 +1,14 @@
+{
+ "description": "One input answered with plain text.",
+ "responses": [
+  "Paris."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  }
+ ]
+}

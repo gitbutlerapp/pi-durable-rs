@@ -1,0 +1,14 @@
+{
+ "description": "A long answer streamed in many deltas, with progress in pi.live.",
+ "responses": [
+  "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. "
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Tell me a story."
+   }
+  }
+ ]
+}

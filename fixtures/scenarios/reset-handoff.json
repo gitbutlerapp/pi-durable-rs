@@ -1,0 +1,26 @@
+{
+ "description": "A reset with a handoff message starts a new context.",
+ "responses": [
+  "Paris.",
+  "Starting over."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  },
+  {
+   "reset": {
+    "handoff": "We were talking about capitals."
+   }
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "Go on"
+   }
+  }
+ ]
+}

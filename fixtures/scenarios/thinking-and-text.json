@@ -1,0 +1,25 @@
+{
+ "description": "An answer with a thinking block before the text.",
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "The user wants the capital of France, which is Paris."
+    },
+    {
+     "type": "text",
+     "text": "Paris."
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Capital of France?"
+   }
+  }
+ ]
+}
