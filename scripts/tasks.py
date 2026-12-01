@@ -396,7 +396,7 @@ def finish_port(data, t, state, summary):
     return outcome
 
 
-FIX_CLASSES = {"weakened-assertion", "missing-check", "format-differs", "error-text", "skip-unjustified"}
+FIX_CLASSES = {"weakened-assertion", "missing-check", "format-differs", "error-text", "skip-unjustified", "bug"}
 FINDING_RE = re.compile(r"^- \[([a-z-]+)\] (.+)$", re.M)
 
 
@@ -1012,10 +1012,12 @@ End with exactly this as your final message:
 
     AUDIT: clean | findings
     FINDINGS:
-    - [weakened-assertion|missing-check|format-differs|error-text|skip-unjustified|other] <rust file>:<line>: <what upstream does>; <what Rust does>
+    - [weakened-assertion|missing-check|format-differs|error-text|skip-unjustified|bug|other] <rust file>:<line>: <what upstream does>; <what Rust does>
     - (or none)
 
-[other] is for anything David should know that is not one of the other kinds. The rest become a fix task.
+[bug] is a defect with no upstream counterpart that an agent can fix without a decision: a race, a deadlock, a test
+that passes for the wrong reason, a gate or script that accepts wrong input. [other] is only for what needs a
+decision from David. Everything but [other] becomes a fix task.
 """
 
 
