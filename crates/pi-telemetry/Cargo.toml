@@ -18,7 +18,9 @@ tokio = { workspace = true }
 futures = { workspace = true }
 rand = { workspace = true }
 hex = { workspace = true }
+indexmap = { workspace = true }
 parking_lot = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }

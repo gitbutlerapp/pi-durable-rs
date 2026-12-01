@@ -134,3 +134,4 @@ Record each in the file's header and keep this list current.
 | Vendor SDKs (Anthropic, OpenAI) | Direct HTTP and SSE | pi-ai uses the SDKs only to build requests |
 | `node:sqlite` | rusqlite (bundled) | |
 | Model catalog generator | JSON data in `crates/pi-ai/data/` | The generator stays upstream; Rust reads its output |
+| `TelemetryContext.startSpan<T>`, `WeakMap` context identities | `start_span_dyn` with a boxed callback plus `TelemetryContextExt::start_span`; adapters downcast contexts | Generic trait methods are not object safe; the callback returns `Result<T, E>` with `E: AsSpanError` |

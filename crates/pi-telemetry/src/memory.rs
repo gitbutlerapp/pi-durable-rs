@@ -1,1 +1,730 @@
-//! Port of packages/telemetry/src/memory.ts at upstream 0b251093e. Task telemetry-memory: replace this stub.
+//! Port of packages/telemetry/src/memory.ts at upstream 0b251093e.
+//!
+//! early: needed by telemetry-core. Task telemetry-core ported the recorder (spans, propagation, measurements and
+//! their snapshots); task telemetry-memory adds the `TelemetryStore` part (`carrierId`, `storedSpans`, `getTrace`,
+//! `findTraces`, `findMetrics`).
+//!
+//! Deviations from upstream: the module's `WeakMap` from contexts to carriers is [`context_carrier`], which downcasts
+//! a context to this adapter's span and extracted-parent types; any recorder's contexts are found, as with the shared
+//! `WeakMap`. `InMemoryTelemetryContext::new` returns an `Arc`, so the recorder can hand itself out as its own
+//! `metrics`, `propagation` and root context.
+
+use std::any::Any;
+use std::sync::{Arc, LazyLock, Weak};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use futures::future::BoxFuture;
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+
+use crate::metrics::{
+    HistogramOptions, InstrumentOptions, MetricKind, TelemetryCounter, TelemetryHistogram,
+    TelemetryMetrics, TelemetryUpDownCounter,
+};
+use crate::noop::NOOP_TELEMETRY_CONTEXT;
+use crate::{
+    SpanAttributes, SpanCallback, SpanLink, SpanOptions, SpanStatus, TelemetryCarrier,
+    TelemetryContext, TelemetryPropagation, TelemetrySpan,
+};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordedTelemetryEvent {
+    pub name: String,
+    pub attributes: SpanAttributes,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordedTelemetryLink {
+    pub context: TelemetryCarrier,
+    pub attributes: SpanAttributes,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordedTelemetrySpan {
+    pub id: u64,
+    /// Local parent ID, or null for roots and parents owned by another recorder.
+    pub parent_id: Option<u64>,
+    pub context: TelemetryCarrier,
+    pub parent_context: Option<TelemetryCarrier>,
+    pub links: Vec<RecordedTelemetryLink>,
+    pub name: String,
+    pub attributes: SpanAttributes,
+    pub events: Vec<RecordedTelemetryEvent>,
+    pub status: SpanStatus,
+    pub settled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_sequence: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordedTelemetryMeasurement {
+    pub kind: MetricKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundaries: Option<Vec<f64>>,
+    pub value: f64,
+    pub attributes: SpanAttributes,
+    pub context: Option<TelemetryCarrier>,
+}
+
+#[derive(Debug, Clone)]
+struct MutableRecordedTelemetryEvent {
+    // Read by the store part (task telemetry-memory).
+    #[allow(dead_code)]
+    time_ms: f64,
+    name: String,
+    attributes: SpanAttributes,
+}
+
+#[derive(Debug, Clone)]
+struct MutableRecordedTelemetrySpan {
+    started_ms: f64,
+    clock: f64,
+    ended_ms: Option<f64>,
+    id: u64,
+    parent_id: Option<u64>,
+    context: TelemetryCarrier,
+    parent_context: Option<TelemetryCarrier>,
+    links: Vec<RecordedTelemetryLink>,
+    name: String,
+    attributes: SpanAttributes,
+    events: Vec<MutableRecordedTelemetryEvent>,
+    status: SpanStatus,
+    explicit_status: bool,
+    settled: bool,
+    end_sequence: Option<u64>,
+}
+
+#[derive(Clone)]
+struct InMemoryParent {
+    context: TelemetryCarrier,
+    local_id: Option<u64>,
+    /// The parent's index in the recorder's spans, for a local span.
+    span: Option<usize>,
+}
+
+const SCOPE_KEY: &str = "pi-memory-scope";
+const SPAN_KEY: &str = "pi-memory-span";
+const TRACE_KEY: &str = "pi-memory-trace";
+
+// The clock of span times: wall-clock milliseconds at microsecond resolution, from the monotonic high-resolution
+// clock anchored to the wall clock (`telemetryNow`, also Chord's SQLite store's).
+
+/// How far the anchored clock may part from `Date.now()` before it is anchored anew: more than `Date.now()`'s own
+/// truncation to whole milliseconds, less than any step worth following (a wall clock set, a sleep the monotonic
+/// clock did not count).
+const TOLERANCE_MS: f64 = 10.0;
+
+/// `performance.now()`'s zero and `performance.timeOrigin`, taken together the first time the clock is read.
+static TIME_ORIGIN: LazyLock<(Instant, f64)> = LazyLock::new(|| (Instant::now(), date_now()));
+
+/// The wall-clock time of `performance_now()`'s zero; the time origin until the first step is followed.
+static ANCHOR: LazyLock<Mutex<f64>> = LazyLock::new(|| Mutex::new(TIME_ORIGIN.1));
+
+/// `Date.now()`: whole milliseconds since the epoch.
+fn date_now() -> f64 {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    since.as_millis() as f64
+}
+
+/// `performance.now()`: monotonic milliseconds since the time origin.
+fn performance_now() -> f64 {
+    TIME_ORIGIN.0.elapsed().as_secs_f64() * 1000.0
+}
+
+/// Now as milliseconds since the epoch, rounded to the microsecond: `performance.now()` (monotonic, sub-millisecond)
+/// plus an anchor to the wall clock. While the two agree within 10 ms, times in one process keep their order and
+/// spacing to the microsecond; past that the clock follows `Date.now()` again, at whole milliseconds. Every adapter
+/// of this package and Chord's SQLite store stamp span starts with it, so their times agree.
+pub fn telemetry_now() -> f64 {
+    let clock = performance_now();
+    let wall = date_now();
+    let mut anchor = ANCHOR.lock();
+    if (*anchor + clock - wall).abs() > TOLERANCE_MS {
+        *anchor = wall - clock;
+    }
+    microseconds(*anchor + clock)
+}
+
+/// JavaScript's `Math.round`: halves round up, toward positive infinity.
+fn js_round(value: f64) -> f64 {
+    let floor = value.floor();
+    if value - floor >= 0.5 {
+        floor + 1.0
+    } else {
+        floor
+    }
+}
+
+/// `ms` rounded to the microsecond, as span times are.
+fn microseconds(ms: f64) -> f64 {
+    js_round(ms * 1000.0) / 1000.0
+}
+
+/// The carrier of a span or extracted parent of any in-memory recorder: upstream's `contextCarriers.get(context)`.
+fn context_carrier(context: &dyn TelemetryContext) -> Option<&TelemetryCarrier> {
+    let any: &dyn Any = context;
+    if let Some(span) = any.downcast_ref::<InMemorySpan>() {
+        return Some(&span.context);
+    }
+    any.downcast_ref::<InMemoryExtractedParent>()
+        .map(|parent| &parent.context)
+}
+
+struct InMemoryTelemetryState {
+    /// The recorder, which is the `metrics` and `propagation` of every span it starts.
+    recorder: Weak<InMemoryTelemetryContext>,
+    scope: String,
+    records: Mutex<InMemoryRecords>,
+}
+
+struct InMemoryRecords {
+    spans: Vec<MutableRecordedTelemetrySpan>,
+    measurements: Vec<InMemoryMeasurement>,
+    next_span_id: u64,
+    next_end_sequence: u64,
+}
+
+struct InMemoryMeasurement {
+    // Read by the store part (task telemetry-memory).
+    #[allow(dead_code)]
+    interval_ms: f64,
+    measurement: RecordedTelemetryMeasurement,
+}
+
+impl InMemoryTelemetryState {
+    fn metrics(&self) -> Option<Arc<dyn TelemetryMetrics>> {
+        self.recorder
+            .upgrade()
+            .map(|recorder| recorder as Arc<dyn TelemetryMetrics>)
+    }
+
+    fn propagation(&self) -> Option<Arc<dyn TelemetryPropagation>> {
+        self.recorder
+            .upgrade()
+            .map(|recorder| recorder as Arc<dyn TelemetryPropagation>)
+    }
+}
+
+/// Upstream drops `undefined` values and copies arrays; Rust attributes hold no `undefined` and clone deeply.
+fn copy_attributes(attributes: Option<&SpanAttributes>) -> SpanAttributes {
+    attributes.cloned().unwrap_or_default()
+}
+
+fn copy_link(link: &SpanLink) -> Option<RecordedTelemetryLink> {
+    context_carrier(&*link.context).map(|context| RecordedTelemetryLink {
+        context: context.clone(),
+        attributes: copy_attributes(link.attributes.as_ref()),
+    })
+}
+
+fn copy_status(status: &SpanStatus) -> SpanStatus {
+    status.clone()
+}
+
+fn create_span(
+    state: &InMemoryTelemetryState,
+    records: &mut InMemoryRecords,
+    parent: Option<&InMemoryParent>,
+    options: &SpanOptions,
+) -> MutableRecordedTelemetrySpan {
+    let name = options.name.clone();
+    let attributes = copy_attributes(options.attributes.as_ref());
+    let mut links = Vec::new();
+    for link in &options.links {
+        if let Some(copy) = copy_link(link) {
+            links.push(copy);
+        }
+    }
+    let id = records.next_span_id;
+    records.next_span_id += 1;
+    let trace = parent
+        .and_then(|parent| parent.context.get(TRACE_KEY).cloned())
+        .unwrap_or_else(|| format!("{}:{id}", state.scope));
+    MutableRecordedTelemetrySpan {
+        started_ms: telemetry_now(),
+        clock: performance_now(),
+        ended_ms: None,
+        id,
+        parent_id: parent.and_then(|parent| parent.local_id),
+        context: TelemetryCarrier::from([
+            (SCOPE_KEY.to_owned(), state.scope.clone()),
+            (SPAN_KEY.to_owned(), id.to_string()),
+            (TRACE_KEY.to_owned(), trace),
+        ]),
+        parent_context: parent.map(|parent| parent.context.clone()),
+        links,
+        name,
+        attributes,
+        events: Vec::new(),
+        status: SpanStatus::Ok,
+        explicit_status: false,
+        settled: false,
+        end_sequence: None,
+    }
+}
+
+/// A span started under a settled span: upstream's `{ ...noop, metrics, propagation, startSpan }`.
+struct InMemoryInertSpan {
+    state: Arc<InMemoryTelemetryState>,
+}
+
+impl TelemetryContext for InMemoryInertSpan {
+    fn metrics(&self) -> Option<Arc<dyn TelemetryMetrics>> {
+        self.state.metrics()
+    }
+
+    fn propagation(&self) -> Option<Arc<dyn TelemetryPropagation>> {
+        self.state.propagation()
+    }
+
+    fn start_span_dyn<'a>(
+        &'a self,
+        options: SpanOptions,
+        callback: SpanCallback<'a>,
+    ) -> BoxFuture<'a, ()> {
+        start_inert_span(self.state.clone(), options, callback)
+    }
+}
+
+impl TelemetrySpan for InMemoryInertSpan {
+    fn add_link(&self, link: &SpanLink) {
+        NOOP_TELEMETRY_CONTEXT.add_link(link);
+    }
+
+    fn add_event(&self, name: &str, attributes: Option<&SpanAttributes>) {
+        NOOP_TELEMETRY_CONTEXT.add_event(name, attributes);
+    }
+
+    fn set_attributes(&self, attributes: &SpanAttributes) {
+        NOOP_TELEMETRY_CONTEXT.set_attributes(attributes);
+    }
+
+    fn set_status(&self, status: &SpanStatus) {
+        NOOP_TELEMETRY_CONTEXT.set_status(status);
+    }
+}
+
+fn start_inert_span<'a>(
+    state: Arc<InMemoryTelemetryState>,
+    options: SpanOptions,
+    callback: SpanCallback<'a>,
+) -> BoxFuture<'a, ()> {
+    Box::pin(async move {
+        NOOP_TELEMETRY_CONTEXT
+            .start_span_dyn(
+                options,
+                Box::new(move |_noop| callback(Arc::new(InMemoryInertSpan { state }))),
+            )
+            .await;
+    })
+}
+
+/// A span this recorder records: index `index` of its spans.
+struct InMemorySpan {
+    state: Arc<InMemoryTelemetryState>,
+    index: usize,
+    context: TelemetryCarrier,
+}
+
+impl InMemorySpan {
+    /// Changes the recorded span unless it settled.
+    fn record(&self, action: impl FnOnce(&mut MutableRecordedTelemetrySpan)) {
+        let mut records = self.state.records.lock();
+        let recorded = &mut records.spans[self.index];
+        if !recorded.settled {
+            action(recorded);
+        }
+    }
+}
+
+impl TelemetryContext for InMemorySpan {
+    fn metrics(&self) -> Option<Arc<dyn TelemetryMetrics>> {
+        self.state.metrics()
+    }
+
+    fn propagation(&self) -> Option<Arc<dyn TelemetryPropagation>> {
+        self.state.propagation()
+    }
+
+    fn start_span_dyn<'a>(
+        &'a self,
+        options: SpanOptions,
+        callback: SpanCallback<'a>,
+    ) -> BoxFuture<'a, ()> {
+        let local_id = self.state.records.lock().spans[self.index].id;
+        let parent = InMemoryParent {
+            context: self.context.clone(),
+            local_id: Some(local_id),
+            span: Some(self.index),
+        };
+        start_in_memory_span(self.state.clone(), Some(parent), options, callback)
+    }
+}
+
+impl TelemetrySpan for InMemorySpan {
+    fn add_link(&self, link: &SpanLink) {
+        let copy = copy_link(link);
+        self.record(|recorded| recorded.links.extend(copy));
+    }
+
+    fn add_event(&self, name: &str, attributes: Option<&SpanAttributes>) {
+        let now = performance_now();
+        self.record(|recorded| {
+            recorded.events.push(MutableRecordedTelemetryEvent {
+                name: name.to_owned(),
+                time_ms: microseconds(now - recorded.clock),
+                attributes: copy_attributes(attributes),
+            });
+        });
+    }
+
+    fn set_attributes(&self, attributes: &SpanAttributes) {
+        self.record(|recorded| {
+            for (name, value) in attributes {
+                recorded.attributes.insert(name.clone(), value.clone());
+            }
+        });
+    }
+
+    fn set_status(&self, status: &SpanStatus) {
+        self.record(|recorded| {
+            recorded.status = copy_status(status);
+            recorded.explicit_status = true;
+        });
+    }
+}
+
+fn start_in_memory_span<'a>(
+    state: Arc<InMemoryTelemetryState>,
+    parent: Option<InMemoryParent>,
+    options: SpanOptions,
+    callback: SpanCallback<'a>,
+) -> BoxFuture<'a, ()> {
+    Box::pin(async move {
+        let parent_settled = parent
+            .as_ref()
+            .and_then(|parent| parent.span)
+            .is_some_and(|index| state.records.lock().spans[index].settled);
+        if parent_settled {
+            return start_inert_span(state, options, callback).await;
+        }
+
+        let (index, context) = {
+            let mut records = state.records.lock();
+            let recorded_span = create_span(&state, &mut records, parent.as_ref(), &options);
+            let context = recorded_span.context.clone();
+            records.spans.push(recorded_span);
+            (records.spans.len() - 1, context)
+        };
+
+        let span = Arc::new(InMemorySpan {
+            state: state.clone(),
+            index,
+            context,
+        });
+        let outcome = callback(span).await;
+
+        let mut records = state.records.lock();
+        let end_sequence = records.next_end_sequence;
+        records.next_end_sequence += 1;
+        let recorded_span = &mut records.spans[index];
+        if let Err(thrown) = outcome
+            && !recorded_span.explicit_status
+        {
+            recorded_span.status = SpanStatus::Error {
+                error: thrown.error,
+            };
+        }
+        recorded_span.settled = true;
+        recorded_span.ended_ms = Some(microseconds(
+            recorded_span.started_ms + performance_now() - recorded_span.clock,
+        ));
+        recorded_span.end_sequence = Some(end_sequence);
+    })
+}
+
+/// An instrument of one kind and name: upstream's `createMeasurementRecorder`.
+struct InMemoryInstrument {
+    state: Arc<InMemoryTelemetryState>,
+    kind: MetricKind,
+    name: String,
+    description: Option<String>,
+    unit: Option<String>,
+    boundaries: Option<Vec<f64>>,
+}
+
+fn create_measurement_recorder(
+    state: Arc<InMemoryTelemetryState>,
+    kind: MetricKind,
+    name: &str,
+    options: Option<&HistogramOptions>,
+) -> Arc<InMemoryInstrument> {
+    let description = options.and_then(|options| options.description.clone());
+    let unit = options.and_then(|options| options.unit.clone());
+    let boundaries = if kind == MetricKind::Histogram {
+        options.and_then(|options| options.boundaries.clone())
+    } else {
+        None
+    };
+    Arc::new(InMemoryInstrument {
+        state,
+        kind,
+        name: name.to_owned(),
+        description,
+        unit,
+        boundaries,
+    })
+}
+
+impl InMemoryInstrument {
+    fn measure(
+        &self,
+        value: f64,
+        attributes: Option<&SpanAttributes>,
+        context: Option<&dyn TelemetryContext>,
+    ) {
+        let carrier = context.and_then(context_carrier).cloned();
+        let interval_ms = (date_now() / 10_000.0).floor() * 10_000.0;
+        self.state
+            .records
+            .lock()
+            .measurements
+            .push(InMemoryMeasurement {
+                interval_ms,
+                measurement: RecordedTelemetryMeasurement {
+                    kind: self.kind,
+                    name: self.name.clone(),
+                    description: self.description.clone(),
+                    unit: self.unit.clone(),
+                    boundaries: self.boundaries.clone(),
+                    value,
+                    attributes: copy_attributes(attributes),
+                    context: carrier,
+                },
+            });
+    }
+}
+
+impl TelemetryCounter for InMemoryInstrument {
+    fn add(&self, value: f64, attributes: Option<&SpanAttributes>) {
+        self.measure(value, attributes, None);
+    }
+}
+
+impl TelemetryUpDownCounter for InMemoryInstrument {
+    fn add(&self, value: f64, attributes: Option<&SpanAttributes>) {
+        self.measure(value, attributes, None);
+    }
+}
+
+impl TelemetryHistogram for InMemoryInstrument {
+    fn record(
+        &self,
+        value: f64,
+        attributes: Option<&SpanAttributes>,
+        context: Option<&dyn TelemetryContext>,
+    ) {
+        self.measure(value, attributes, context);
+    }
+}
+
+/// A parent extracted from a carrier: upstream's `parent` object in `extract`.
+struct InMemoryExtractedParent {
+    state: Arc<InMemoryTelemetryState>,
+    context: TelemetryCarrier,
+    local_id: Option<u64>,
+}
+
+impl TelemetryContext for InMemoryExtractedParent {
+    fn metrics(&self) -> Option<Arc<dyn TelemetryMetrics>> {
+        self.state.metrics()
+    }
+
+    fn propagation(&self) -> Option<Arc<dyn TelemetryPropagation>> {
+        self.state.propagation()
+    }
+
+    fn start_span_dyn<'a>(
+        &'a self,
+        options: SpanOptions,
+        callback: SpanCallback<'a>,
+    ) -> BoxFuture<'a, ()> {
+        let parent = InMemoryParent {
+            context: self.context.clone(),
+            local_id: self.local_id,
+            span: None,
+        };
+        start_in_memory_span(self.state.clone(), Some(parent), options, callback)
+    }
+}
+
+/// A random UUID: `crypto.randomUUID()`.
+fn random_uuid() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// Backend-neutral reference implementation that records spans in process memory.
+/// Create a fresh instance to isolate tests or independent recording scopes.
+pub struct InMemoryTelemetryContext {
+    state: Arc<InMemoryTelemetryState>,
+}
+
+impl InMemoryTelemetryContext {
+    #[allow(clippy::new_ret_no_self)]
+    pub fn new() -> Arc<Self> {
+        Arc::new_cyclic(|recorder| Self {
+            state: Arc::new(InMemoryTelemetryState {
+                recorder: recorder.clone(),
+                scope: random_uuid(),
+                records: Mutex::new(InMemoryRecords {
+                    spans: Vec::new(),
+                    measurements: Vec::new(),
+                    next_span_id: 1,
+                    next_end_sequence: 1,
+                }),
+            }),
+        })
+    }
+
+    fn this(&self) -> Arc<Self> {
+        self.state
+            .recorder
+            .upgrade()
+            .expect("an in-memory recorder lives in its Arc")
+    }
+
+    /// Returns detached measurements in recording order, without aggregation.
+    pub fn get_metrics(&self) -> Vec<RecordedTelemetryMeasurement> {
+        let records = self.state.records.lock();
+        records
+            .measurements
+            .iter()
+            .map(|measurement| measurement.measurement.clone())
+            .collect()
+    }
+
+    /// Returns detached snapshots in span-start order.
+    pub fn get_spans(&self) -> Vec<RecordedTelemetrySpan> {
+        let records = self.state.records.lock();
+        records
+            .spans
+            .iter()
+            .map(|span| RecordedTelemetrySpan {
+                id: span.id,
+                parent_id: span.parent_id,
+                context: span.context.clone(),
+                parent_context: span.parent_context.clone(),
+                links: span.links.clone(),
+                name: span.name.clone(),
+                attributes: span.attributes.clone(),
+                events: span
+                    .events
+                    .iter()
+                    .map(|event| RecordedTelemetryEvent {
+                        name: event.name.clone(),
+                        attributes: event.attributes.clone(),
+                    })
+                    .collect(),
+                status: copy_status(&span.status),
+                settled: span.settled,
+                end_sequence: span.end_sequence,
+            })
+            .collect()
+    }
+}
+
+impl TelemetryContext for InMemoryTelemetryContext {
+    fn metrics(&self) -> Option<Arc<dyn TelemetryMetrics>> {
+        Some(self.this())
+    }
+
+    fn propagation(&self) -> Option<Arc<dyn TelemetryPropagation>> {
+        Some(self.this())
+    }
+
+    fn start_span_dyn<'a>(
+        &'a self,
+        options: SpanOptions,
+        callback: SpanCallback<'a>,
+    ) -> BoxFuture<'a, ()> {
+        start_in_memory_span(self.state.clone(), None, options, callback)
+    }
+}
+
+impl TelemetryPropagation for InMemoryTelemetryContext {
+    /// Returns a detached carrier for a known span or extracted parent, including settled spans.
+    fn inject(&self, context: &dyn TelemetryContext) -> Option<TelemetryCarrier> {
+        context_carrier(context).cloned()
+    }
+
+    /// Missing or non-string carrier identities fall back to this recorder's root context.
+    fn extract(&self, carrier: Option<&TelemetryCarrier>) -> Arc<dyn TelemetryContext> {
+        let field = |key: &str| carrier.and_then(|carrier| carrier.get(key)).cloned();
+        let (Some(scope), Some(span), Some(trace_id)) =
+            (field(SCOPE_KEY), field(SPAN_KEY), field(TRACE_KEY))
+        else {
+            return self.this();
+        };
+        let local_id = if scope == self.state.scope {
+            span.parse::<u64>().ok()
+        } else {
+            None
+        };
+        let context = TelemetryCarrier::from([
+            (SCOPE_KEY.to_owned(), scope),
+            (SPAN_KEY.to_owned(), span),
+            (TRACE_KEY.to_owned(), trace_id),
+        ]);
+        Arc::new(InMemoryExtractedParent {
+            state: self.state.clone(),
+            context,
+            local_id,
+        })
+    }
+}
+
+impl TelemetryMetrics for InMemoryTelemetryContext {
+    fn counter(
+        &self,
+        name: &str,
+        options: Option<&InstrumentOptions>,
+    ) -> Arc<dyn TelemetryCounter> {
+        let options = options.map(HistogramOptions::from);
+        create_measurement_recorder(
+            self.state.clone(),
+            MetricKind::Counter,
+            name,
+            options.as_ref(),
+        )
+    }
+
+    fn up_down_counter(
+        &self,
+        name: &str,
+        options: Option<&InstrumentOptions>,
+    ) -> Arc<dyn TelemetryUpDownCounter> {
+        let options = options.map(HistogramOptions::from);
+        create_measurement_recorder(
+            self.state.clone(),
+            MetricKind::UpDownCounter,
+            name,
+            options.as_ref(),
+        )
+    }
+
+    fn histogram(
+        &self,
+        name: &str,
+        options: Option<&HistogramOptions>,
+    ) -> Arc<dyn TelemetryHistogram> {
+        create_measurement_recorder(self.state.clone(), MetricKind::Histogram, name, options)
+    }
+}
