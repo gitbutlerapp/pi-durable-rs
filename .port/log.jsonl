@@ -1,1 +1,4 @@
 {"time": "2026-12-01T23:15:17+01:00", "event": "go", "project": "pi-durable-rust"}
+{"time": "2026-12-01T23:15:18+01:00", "event": "claim", "task": "setup-js-compat", "slot": 1, "attempt": 1}
+{"time": "2026-12-01T23:15:18+01:00", "event": "claim", "task": "telemetry-core", "slot": 2, "attempt": 1}
+{"time": "2026-12-01T23:15:18+01:00", "event": "claim", "task": "setup-oracle", "slot": 3, "attempt": 1}

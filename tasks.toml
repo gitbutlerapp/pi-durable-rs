@@ -28,10 +28,10 @@ skip_limit = 10
 check = "cargo test -p pi-js"
 done = "python3 scripts/check-task.py setup-js-compat"
 notes = "A small crate every port uses (a deviation from the upstream mirror, listed in PORTING.md): `stringify(&Value) -> String` matching JSON.stringify (insertion key order with serde_json preserve_order, numbers formatted like JS through the ryu-js crate: integers without .0, exponents as 1e+21, -0 as 0; JS string escaping), `number_to_string(f64)`, `utf16_len(&str)`, and UTF-16 index helpers for slicing at code unit offsets (with the surrogate pair rule JS uses when a cut splits a pair). Unit tests with known JavaScript outputs (generate them with node -e and paste them as literals; no oracle needed)."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
@@ -57,10 +57,10 @@ skip_limit = 10
 check = "cargo test -p pi-oracle"
 done = "python3 scripts/check-task.py setup-oracle"
 notes = "Write scripts/oracle-build.sh: export the pin with `git -C ~/code/pi archive <pin> | tar -x -C <main>/.cache/upstream/<pin>` (never touch ~/code/pi otherwise), run `npm ci --ignore-scripts`, `npm --prefix packages/ai run hydrate-model-data` (public catalogs, no credentials), then build only telemetry, schema, chord, codemode, mcp, ai (build:offline), durable in that order with `npm run build` per package. It is idempotent: a finished build leaves .cache/upstream/<pin>/.built and is skipped next time.\nWrite oracle/runner.mjs: a long-lived Node process reading JSON lines {id, module, export, args} on stdin, importing the module from the built cache (packages/<pkg>/dist/...), calling the export, and writing {id, ok, value | error} lines. Values cross as JSON; add a small codec for undefined, NaN, Infinity, -0 and bigint.\nWrite crates/pi-oracle (dev-only crate, add it to no runtime deps): `Oracle::shared()` starts one runner per test process, `call(module, export, args) -> Result<serde_json::Value>`; it fails with a clear message when the cache is missing (\"run scripts/oracle-build.sh\").\nDone: `cargo test -p pi-oracle` calls JSON.stringify-equivalent and a pi-schema export through the runner and passes."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]
@@ -330,10 +330,10 @@ skip_limit = 10
 check = "cargo test -p pi-telemetry --test pi_telemetry_upstream -- telemetry:: render:: metrics:: propagation::"
 done = "python3 scripts/check-task.py telemetry-core"
 notes = "propagation.test.ts spawns a worker process to check carrier propagation; in Rust use a child process of the test binary or a thread, keeping the cases."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
