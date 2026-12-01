@@ -6,17 +6,17 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 33 done, 0 failed, 0 deferred, 3 running, 92 todo, of 128.
+Tasks: 33 done, 0 failed, 0 deferred, 3 running, 93 todo, of 129.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
-- Phase 2: 4 of 20 done
+- Phase 2: 4 of 21 done
 - Phase 3: 11 of 27 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
+Ready: fix-durable-storage-memory-1, durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
 Running: ai-retry-http (agent 2413, slot 4), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2).
 
 ## For David
@@ -141,7 +141,7 @@ After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-storage-memory | running |  |  |
+| durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -194,9 +194,6 @@ After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 
 ## Last events
 
-- 2026-12-02T00:38:26+01:00 fix-added task=fix-durable-types-1, source=durable-types, findings=7
-- 2026-12-02T00:38:26+01:00 audit-done task=durable-types, findings=7, fix=fix-durable-types-1
-- 2026-12-02T00:38:26+01:00 finished task=audit:durable-types, state=done, outcome=AUDITED
 - 2026-12-02T00:39:32+01:00 done task=ai-models-src, commit=02131faf86c0faad44576f062d0f41d0f543c34f
 - 2026-12-02T00:39:32+01:00 finished task=ai-models-src, state=done, outcome=DONE
 - 2026-12-02T00:39:32+01:00 claim task=fix-durable-types-1, slot=2, attempt=1
@@ -224,3 +221,6 @@ After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 - 2026-12-02T00:47:49+01:00 done task=fix-ai-models-src-1, commit=b36008ae8c7ea5712b8369feed3ce32b369ebe41
 - 2026-12-02T00:47:49+01:00 for-david task=fix-ai-models-src-1, item=crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detailed User-Agent is `pi/<version> (<platform>; rust; <arch>)`, but upstream sends `node/<version>` or `bun/<version>` there. Rust has no Node or Bun version to report. I left it unchanged. David should decide whether this header value is acceptable.
 - 2026-12-02T00:47:49+01:00 finished task=fix-ai-models-src-1, state=done, outcome=DONE
+- 2026-12-02T00:47:49+01:00 fix-added task=fix-durable-storage-memory-1, source=durable-storage-memory, findings=1
+- 2026-12-02T00:47:49+01:00 audit-done task=durable-storage-memory, findings=1, fix=fix-durable-storage-memory-1
+- 2026-12-02T00:47:49+01:00 finished task=audit:durable-storage-memory, state=done, outcome=AUDITED

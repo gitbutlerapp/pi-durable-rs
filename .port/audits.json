@@ -77,10 +77,10 @@
   "result": "0 findings"
  },
  "durable-storage-memory": {
-  "status": "running",
+  "status": "done",
   "commit": "a3a792ff2d99c021f9cfb132eab4112395343a92",
-  "agent": 2419,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-durable-storage-memory-1"
  }
 }
