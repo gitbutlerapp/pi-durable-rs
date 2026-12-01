@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:56:39+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:58:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 14 done, 0 failed, 0 deferred, 4 running, 104 todo, of 122.
+Tasks: 16 done, 0 failed, 0 deferred, 3 running, 103 todo, of 122.
 - Phase 0: 4 of 4 done
-- Phase 1: 9 of 27 done
+- Phase 1: 11 of 27 done
 - Phase 2: 0 of 19 done
 - Phase 3: 1 of 23 done
 - Phase 4: 0 of 36 done
@@ -16,8 +16,8 @@ Tasks: 14 done, 0 failed, 0 deferred, 4 running, 104 todo, of 122.
 
 ## Next
 
-Ready: durable-env-core, ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations.
-Running: chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4), fix-ai-types-1 (agent 2394, slot 2), fix-schema-formats-1 (agent 2392, slot 1).
+Ready: ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config.
+Running: chord-watch (agent 2391, slot 3), durable-env-core (agent 2395, slot 4), fix-ai-types-1 (agent 2394, slot 2).
 
 ## For David
 
@@ -45,7 +45,7 @@ Found during the port:
 
 ## Score
 
-After chord-delta-core at 2026-12-01T23:56:13+01:00:
+After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 
 - Upstream cases: 178 of 3388 passing; 179 ported, 6 skipped, 1 ignored.
 - Differential tests: 0 of 0 passing.
@@ -53,7 +53,7 @@ After chord-delta-core at 2026-12-01T23:56:13+01:00:
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 14 |
+| 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -77,7 +77,7 @@ After chord-delta-core at 2026-12-01T23:56:13+01:00:
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-schema | 329 | 54 | 5 | 54 | 0 | 0 | 57 |
+| pi-schema | 329 | 54 | 5 | 54 | 0 | 0 | 62 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -91,6 +91,7 @@ After chord-delta-core at 2026-12-01T23:56:13+01:00:
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | chord-delta-core | crates/chord/tests/upstream/delta_append_text.rs | ignore `costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly` | deferred: Json strings are Arc<str>, so every append copies the whole string (O(length) per change); linear streaming needs a rope or shared-buffer string in Json, a value representation decision |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
+| fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 
 ## Audits
 
@@ -119,7 +120,9 @@ After chord-delta-core at 2026-12-01T23:56:13+01:00:
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
+| fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
+| fix-schema-formats-1 | 2026-12-01T23:58 | 1 | 8038b0996 |
 
 ## Failed and deferred
 
@@ -128,12 +131,6 @@ After chord-delta-core at 2026-12-01T23:56:13+01:00:
 
 ## Last events
 
-- 2026-12-01T23:38:37+01:00 started task=fix-schema-core-1, agent=2387
-- 2026-12-01T23:39:40+01:00 done task=fix-scenarios-record-1, commit=b4d916e2ed70c568f20871a1368ad6392acda1ac
-- 2026-12-01T23:39:40+01:00 finished task=fix-scenarios-record-1, state=done, outcome=DONE
-- 2026-12-01T23:39:40+01:00 claim task=chord-delta-core, slot=2, attempt=1
-- 2026-12-01T23:39:41+01:00 started task=chord-delta-core, agent=2388
-- 2026-12-01T23:48:16+01:00 done task=schema-formats, commit=2321846f736a1a0f904f8599daa2ab93df45dc4c
 - 2026-12-01T23:48:16+01:00 finished task=schema-formats, state=done, outcome=DONE
 - 2026-12-01T23:48:16+01:00 claim task=schema-compiler, slot=1, attempt=1
 - 2026-12-01T23:48:16+01:00 audit-claim task=schema-formats, attempt=1
@@ -158,3 +155,9 @@ After chord-delta-core at 2026-12-01T23:56:13+01:00:
 - 2026-12-01T23:56:30+01:00 finished task=chord-delta-core, state=done, outcome=DONE
 - 2026-12-01T23:56:30+01:00 claim task=fix-ai-types-1, slot=2, attempt=1
 - 2026-12-01T23:56:30+01:00 started task=fix-ai-types-1, agent=2394
+- 2026-12-01T23:57:50+01:00 done task=fix-schema-core-1, commit=0e3d32f4ceae166114386f9add1cd151a486fbf9
+- 2026-12-01T23:57:50+01:00 finished task=fix-schema-core-1, state=done, outcome=DONE
+- 2026-12-01T23:57:50+01:00 claim task=durable-env-core, slot=4, attempt=1
+- 2026-12-01T23:57:50+01:00 started task=durable-env-core, agent=2395
+- 2026-12-01T23:58:01+01:00 done task=fix-schema-formats-1, commit=8038b0996b770e0fa9532c3a2b3a1e3b3c47d118
+- 2026-12-01T23:58:01+01:00 finished task=fix-schema-formats-1, state=done, outcome=DONE

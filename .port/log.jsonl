@@ -98,3 +98,9 @@
 {"time": "2026-12-01T23:56:30+01:00", "event": "finished", "task": "chord-delta-core", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:56:30+01:00", "event": "claim", "task": "fix-ai-types-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-01T23:56:30+01:00", "event": "started", "task": "fix-ai-types-1", "agent": 2394}
+{"time": "2026-12-01T23:57:50+01:00", "event": "done", "task": "fix-schema-core-1", "commit": "0e3d32f4ceae166114386f9add1cd151a486fbf9", "tests": ["packages/schema/test/builders.test.ts: 9 of 9 cases ported, 9 passing, 0 skipped, 0 ignored", "packages/schema/test/shared.test.ts: 2 of 2 cases ported, 2 passing, 0 skipped, 0 ignored", "packages/schema/test/typebox-static.test.ts: 6 of 7 cases ported, 6 passing, 1 skipped, 0 ignored", "packages/schema/test/equal.test.ts: 1 of 1 cases ported, 1 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_schema_diff: 0 of 0 differential"]}
+{"time": "2026-12-01T23:57:50+01:00", "event": "finished", "task": "fix-schema-core-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-01T23:57:50+01:00", "event": "claim", "task": "durable-env-core", "slot": 4, "attempt": 1}
+{"time": "2026-12-01T23:57:50+01:00", "event": "started", "task": "durable-env-core", "agent": 2395}
+{"time": "2026-12-01T23:58:01+01:00", "event": "done", "task": "fix-schema-formats-1", "commit": "8038b0996b770e0fa9532c3a2b3a1e3b3c47d118", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; the 46 formats:: unit tests pass", "scenarios: 0/120 checks (main: 0/120); pi_schema_diff: 0 of 0 differential"]}
+{"time": "2026-12-01T23:58:01+01:00", "event": "finished", "task": "fix-schema-formats-1", "state": "done", "outcome": "DONE"}
