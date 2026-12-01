@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:35:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:35:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 29 done, 0 failed, 0 deferred, 4 running, 92 todo, of 125.
+Tasks: 29 done, 0 failed, 0 deferred, 4 running, 93 todo, of 126.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 2 of 19 done
-- Phase 3: 9 of 25 done
+- Phase 3: 9 of 26 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: codemode-declarations, durable-sqlite-schema, durable-env-node, durable-search, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
+Ready: fix-ai-streaming-json-1, codemode-declarations, durable-sqlite-schema, durable-env-node, durable-search, ca-config, mcp-protocol, ai-oauth-providers.
 Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-models-src (agent 2408, slot 2), ai-retry-http (agent 2413, slot 4).
 
 ## For David
@@ -185,7 +185,6 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 
 ## Last events
 
-- 2026-12-02T00:21:07+01:00 done task=fix-ai-models-schema-1, commit=fa021a0670fee7057503e07350dd9cca339a74d3
 - 2026-12-02T00:21:07+01:00 finished task=fix-ai-models-schema-1, state=done, outcome=DONE
 - 2026-12-02T00:21:07+01:00 claim task=ai-models-src, slot=2, attempt=1
 - 2026-12-02T00:21:07+01:00 started task=ai-models-src, agent=2408
@@ -215,3 +214,4 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 - 2026-12-02T00:35:36+01:00 finished task=ai-streaming-json, state=done, outcome=DONE
 - 2026-12-02T00:35:36+01:00 claim task=ai-retry-http, slot=4, attempt=1
 - 2026-12-02T00:35:36+01:00 started task=ai-retry-http, agent=2413
+- 2026-12-02T00:35:50+01:00 fix-added task=fix-ai-streaming-json-1, source=ai-streaming-json, findings=1

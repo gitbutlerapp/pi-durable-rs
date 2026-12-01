@@ -189,3 +189,4 @@
 {"time": "2026-12-02T00:35:36+01:00", "event": "finished", "task": "ai-streaming-json", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:35:36+01:00", "event": "claim", "task": "ai-retry-http", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T00:35:36+01:00", "event": "started", "task": "ai-retry-http", "agent": 2413}
+{"time": "2026-12-02T00:35:50+01:00", "event": "fix-added", "task": "fix-ai-streaming-json-1", "source": "ai-streaming-json", "findings": 1}
