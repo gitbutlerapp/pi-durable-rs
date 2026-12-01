@@ -42,10 +42,17 @@
   "result": "0 findings"
  },
  "ai-models-schema": {
-  "status": "running",
+  "status": "done",
   "commit": "60c197ed432e325463a483eec6d74269a725d12b",
-  "agent": 2404,
+  "agent": 0,
   "attempts": 1,
+  "result": "1 findings, fix task fix-ai-models-schema-1"
+ },
+ "ai-events-validation": {
+  "status": "todo",
+  "commit": "a108c2b841ca785d9566f62693b07d5f1aef53d4",
+  "agent": 0,
+  "attempts": 0,
   "result": ""
  }
 }

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:18:56+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:20:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 23 done, 0 failed, 0 deferred, 4 running, 96 todo, of 123.
+Tasks: 24 done, 0 failed, 0 deferred, 3 running, 97 todo, of 124.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
-- Phase 3: 5 of 23 done
+- Phase 3: 6 of 24 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff, chord-delta-pending.
-Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-events-validation (agent 2398, slot 2), ai-streaming-json (agent 2403, slot 4).
+Ready: fix-ai-models-schema-1, ai-models-src, ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers.
+Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
 
@@ -43,25 +43,26 @@ Found during the port:
 - 2026-12-01 chord-context-json: `withLinkedAbortSignal` from packages/chord/src/host/ctx.ts is out of scope. The abort-origin tests need it, so a minimal port of it lives in the test file crates/chord/tests/upstream/context/abort_origin.rs.
 - 2026-12-01 chord-delta-core: delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. `Json` strings are `Arc<str>`, so each append copies the whole string, which costs O(length) per change. A linear-cost stream needs a rope or shared-buffer string inside `Json`. That is a choice of value representation for David.
 - 2026-12-02 ai-transcript: 6 Anthropic cases in crates/pi-ai/tests/upstream/transcript_tool_changes.rs are ignored with class "phase 7", but they really need tasks ai-anthropic-src and ai-models-src, which are phase 3 tasks that come after this one. No ignore class fits that case, and "deferred" allows only 2 of 24. These cases must be un-ignored once those tasks land (see NOTES).
+- 2026-12-02 ai-events-validation: crates/pi-ai/tests/upstream/telemetry.rs (`stand_in` module) and telemetry_options.rs use stand-ins for createModels/createProvider (models.ts, task ai-models-src, which depends on this task), generateImages and the images registry (task ai-models-schema), and buildBaseOptions (task ai-api-shared). Switch them to the real APIs when those tasks land, and add back the buildBaseOptions assertion in the first telemetry-options case.
 
 ## Score
 
-After ai-auth at 2026-12-02T00:18:32+01:00:
+After ai-events-validation at 2026-12-02T00:19:47+01:00:
 
-- Upstream cases: 289 of 3388 passing; 319 ported, 5 skipped, 30 ignored.
+- Upstream cases: 354 of 3388 passing; 384 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 289 | 0 to 0 | 0 to 0 | 7 |
+| 2026-12-02 | 178 to 354 | 0 to 0 | 0 to 0 | 8 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 128 | 127 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 107 | 78 | 1 | 29 | 0/0 |
+| pi-ai | 649 | 172 | 143 | 1 | 29 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 4 | 4 | 0 | 0 | 0/0 |
@@ -74,7 +75,7 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 130 | 0 | 129 | 0 | 1 | 7 |
-| pi-ai | 649 | 129 | 1 | 98 | 0 | 31 | 51 |
+| pi-ai | 649 | 201 | 1 | 170 | 0 | 31 | 56 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 4 |
@@ -133,7 +134,8 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| ai-models-schema | running |  |  |
+| ai-events-validation | todo |  |  |
+| ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -160,6 +162,7 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
+| ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
 | ai-models-schema | 2026-12-02T00:17 | 1 | 60c197ed4 |
 | ai-transcript | 2026-12-02T00:16 | 1 | 2523dec26 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
@@ -176,12 +179,6 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 
 ## Last events
 
-- 2026-12-02T00:04:51+01:00 done task=durable-env-core, commit=395f94a12055e910986c6f069725b0ebfd322705
-- 2026-12-02T00:04:51+01:00 finished task=durable-env-core, state=done, outcome=DONE
-- 2026-12-02T00:04:52+01:00 claim task=ai-models-schema, slot=4, attempt=1
-- 2026-12-02T00:04:52+01:00 audit-claim task=durable-env-core, attempt=1
-- 2026-12-02T00:04:52+01:00 started task=ai-models-schema, agent=2399
-- 2026-12-02T00:04:52+01:00 started task=audit:durable-env-core, agent=2400
 - 2026-12-02T00:06:05+01:00 audit-done task=durable-env-core, findings=0, fix=
 - 2026-12-02T00:06:05+01:00 finished task=audit:durable-env-core, state=done, outcome=AUDITED
 - 2026-12-02T00:08:07+01:00 done task=fix-schema-compiler-1, commit=b79b81392819812ca3d8e14396287d34dd49963f
@@ -206,3 +203,9 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 - 2026-12-02T00:18:44+01:00 claim task=chord-sqlite, slot=1, attempt=1
 - 2026-12-02T00:18:44+01:00 started task=chord-sqlite, agent=2405
 - 2026-12-02T00:18:49+01:00 notes-added task=ai-models-src, text=switch the getAuth lazy load chain case to Models
+- 2026-12-02T00:19:40+01:00 fix-added task=fix-ai-models-schema-1, source=ai-models-schema, findings=1
+- 2026-12-02T00:19:40+01:00 audit-done task=ai-models-schema, findings=1, fix=fix-ai-models-schema-1
+- 2026-12-02T00:19:40+01:00 finished task=audit:ai-models-schema, state=done, outcome=AUDITED
+- 2026-12-02T00:20:03+01:00 done task=ai-events-validation, commit=a108c2b841ca785d9566f62693b07d5f1aef53d4
+- 2026-12-02T00:20:03+01:00 for-david task=ai-events-validation, item=crates/pi-ai/tests/upstream/telemetry.rs (`stand_in` module) and telemetry_options.rs use stand-ins for createModels/createProvider (models.ts, task ai-models-src, which depends on this task), generateImages and the images registry (task ai-models-schema), and buildBaseOptions (task ai-api-shared). Switch them to the real APIs when those tasks land, and add back the buildBaseOptions assertion in the first telemetry-options case.
+- 2026-12-02T00:20:03+01:00 finished task=ai-events-validation, state=done, outcome=DONE
