@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 13 done, 0 failed, 0 deferred, 3 running, 106 todo, of 122.
+Tasks: 13 done, 0 failed, 0 deferred, 4 running, 105 todo, of 122.
 - Phase 0: 4 of 4 done
 - Phase 1: 8 of 27 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 13 done, 0 failed, 0 deferred, 3 running, 106 todo, of 122.
 
 ## Next
 
-Ready: fix-schema-formats-1, fix-ai-types-1, durable-env-core, ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json.
-Running: chord-delta-core (agent 2388, slot 2), chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4).
+Ready: fix-ai-types-1, durable-env-core, ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite.
+Running: chord-delta-core (agent 2388, slot 2), chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4), fix-schema-formats-1 (agent 2392, slot 1).
 
 ## For David
 
@@ -95,7 +95,7 @@ After schema-compiler at 2026-12-01T23:55:16+01:00:
 | task | status | result | report |
 | --- | --- | --- | --- |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
-| schema-compiler | todo |  |  |
+| schema-compiler | running |  |  |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
@@ -125,10 +125,6 @@ After schema-compiler at 2026-12-01T23:55:16+01:00:
 
 ## Last events
 
-- 2026-12-01T23:38:09+01:00 notes-added task=fix-scenarios-record-1, text=two [other] audit findings that are gate bugs
-- 2026-12-01T23:38:18+01:00 done task=chord-context-json, commit=db3744a689e131fca78fb875cec79ccd0516bf16
-- 2026-12-01T23:38:18+01:00 for-david task=chord-context-json, item=`withLinkedAbortSignal` from packages/chord/src/host/ctx.ts is out of scope. The abort-origin tests need it, so a minimal port of it lives in the test file crates/chord/tests/upstream/context/abort_origin.rs.
-- 2026-12-01T23:38:18+01:00 finished task=chord-context-json, state=done, outcome=DONE
 - 2026-12-01T23:38:18+01:00 claim task=fix-scenarios-record-1, slot=2, attempt=1
 - 2026-12-01T23:38:19+01:00 started task=fix-scenarios-record-1, agent=2386
 - 2026-12-01T23:38:37+01:00 done task=codemode-quickjs-host, commit=8fa79ee0eefcdd7ae17836a541c814811375ce77
@@ -155,3 +151,7 @@ After schema-compiler at 2026-12-01T23:55:16+01:00:
 - 2026-12-01T23:52:09+01:00 finished task=audit:schema-formats, state=done, outcome=AUDITED
 - 2026-12-01T23:55:27+01:00 done task=schema-compiler, commit=5e528c0bde5a77984471eaf5ca26b2074718fae1
 - 2026-12-01T23:55:27+01:00 finished task=schema-compiler, state=done, outcome=DONE
+- 2026-12-01T23:55:27+01:00 claim task=fix-schema-formats-1, slot=1, attempt=1
+- 2026-12-01T23:55:27+01:00 audit-claim task=schema-compiler, attempt=1
+- 2026-12-01T23:55:27+01:00 started task=fix-schema-formats-1, agent=2392
+- 2026-12-01T23:55:27+01:00 started task=audit:schema-compiler, agent=2393

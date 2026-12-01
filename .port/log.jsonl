@@ -91,3 +91,5 @@
 {"time": "2026-12-01T23:55:27+01:00", "event": "finished", "task": "schema-compiler", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:55:27+01:00", "event": "claim", "task": "fix-schema-formats-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-01T23:55:27+01:00", "event": "audit-claim", "task": "schema-compiler", "attempt": 1}
+{"time": "2026-12-01T23:55:27+01:00", "event": "started", "task": "fix-schema-formats-1", "agent": 2392}
+{"time": "2026-12-01T23:55:27+01:00", "event": "started", "task": "audit:schema-compiler", "agent": 2393}
