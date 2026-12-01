@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 14 done, 0 failed, 0 deferred, 3 running, 105 todo, of 122.
+Tasks: 14 done, 0 failed, 0 deferred, 4 running, 104 todo, of 122.
 - Phase 0: 4 of 4 done
 - Phase 1: 9 of 27 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 14 done, 0 failed, 0 deferred, 3 running, 105 todo, of 122.
 
 ## Next
 
-Ready: fix-ai-types-1, durable-env-core, ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite.
-Running: chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4), fix-schema-formats-1 (agent 2392, slot 1).
+Ready: durable-env-core, ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations.
+Running: chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4), fix-ai-types-1 (agent 2394, slot 2), fix-schema-formats-1 (agent 2392, slot 1).
 
 ## For David
 
@@ -128,8 +128,6 @@ After chord-delta-core at 2026-12-01T23:56:13+01:00:
 
 ## Last events
 
-- 2026-12-01T23:38:37+01:00 finished task=codemode-quickjs-host, state=done, outcome=DONE
-- 2026-12-01T23:38:37+01:00 claim task=fix-schema-core-1, slot=4, attempt=1
 - 2026-12-01T23:38:37+01:00 started task=fix-schema-core-1, agent=2387
 - 2026-12-01T23:39:40+01:00 done task=fix-scenarios-record-1, commit=b4d916e2ed70c568f20871a1368ad6392acda1ac
 - 2026-12-01T23:39:40+01:00 finished task=fix-scenarios-record-1, state=done, outcome=DONE
@@ -158,3 +156,5 @@ After chord-delta-core at 2026-12-01T23:56:13+01:00:
 - 2026-12-01T23:56:30+01:00 done task=chord-delta-core, commit=43d38a430080578f79208c47be961a33d4dd6bcb
 - 2026-12-01T23:56:30+01:00 for-david task=chord-delta-core, item=delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. `Json` strings are `Arc<str>`, so each append copies the whole string, which costs O(length) per change. A linear-cost stream needs a rope or shared-buffer string inside `Json`. That is a choice of value representation for David.
 - 2026-12-01T23:56:30+01:00 finished task=chord-delta-core, state=done, outcome=DONE
+- 2026-12-01T23:56:30+01:00 claim task=fix-ai-types-1, slot=2, attempt=1
+- 2026-12-01T23:56:30+01:00 started task=fix-ai-types-1, agent=2394

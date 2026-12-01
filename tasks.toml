@@ -5641,7 +5641,7 @@ done = "python3 scripts/check-task.py fix-ai-types-1"
 notes = "Fix the findings of the audit of ai-types (.port/manual/ai-types.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai/src/utils/abort.rs: a second AbortController/AbortSignal/AbortReason. chord-context-json landed pi_js::abort (crates/pi-js/src/abort.rs) as the one shared type, and pi-durable passes the Chord context's signal to pi-ai, so both crates must use the same type. Delete utils/abort.rs and use pi_js::abort everywhere in pi-ai (types.rs, utils/diagnostics.rs, utils/sleep.rs, utils/abort_signals.rs, and any other user); add to pi_js::abort only what pi-ai needs and it lacks, with unit tests there.\n- [error-text] crates/pi-ai/src/utils/json_parse.rs: argumentsError carries serde_json's parse message where upstream carries V8's JSON.parse message (for example \"Unexpected end of JSON input\", \"Unexpected token } in JSON at position 5\" in Node 24's wording). This text is stored in tool results. Produce V8's text for the cases the tests and the oracle can show (check with the oracle in Node 24), and add those cases as tests."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2394
 slot = 2
 reason = ""
 

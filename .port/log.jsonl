@@ -97,3 +97,4 @@
 {"time": "2026-12-01T23:56:30+01:00", "event": "for-david", "task": "chord-delta-core", "item": "delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. `Json` strings are `Arc<str>`, so each append copies the whole string, which costs O(length) per change. A linear-cost stream needs a rope or shared-buffer string inside `Json`. That is a choice of value representation for David."}
 {"time": "2026-12-01T23:56:30+01:00", "event": "finished", "task": "chord-delta-core", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:56:30+01:00", "event": "claim", "task": "fix-ai-types-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-01T23:56:30+01:00", "event": "started", "task": "fix-ai-types-1", "agent": 2394}
