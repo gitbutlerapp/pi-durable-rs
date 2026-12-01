@@ -358,9 +358,8 @@ mod connection_error_cause_detail {
     }
 
     // Upstream calls the openai SDK, which wraps undici's failure as `"Connection error."` with the cause chain. Rust
-    // has no SDK: the same failure is a reqwest error to a closed port, wrapped the way the SDK wraps it. The deepest
-    // cause is the operating system's text (`Connection refused (os error 61)`), not Node's
-    // `connect ECONNREFUSED 127.0.0.1:<port>`.
+    // has no SDK: a provider sends the request with reqwest and turns the failure into the SDK's error with
+    // `SdkError::connection_error`, as this test does.
     #[tokio::test]
     async fn surfaces_the_reason_from_a_real_openai_sdk_connection_failure() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
@@ -373,13 +372,11 @@ mod connection_error_cause_detail {
             .send()
             .await
             .expect_err("nothing listens on the port");
-        let error = SdkError {
-            cause: Some(Arc::new(failure)),
-            ..sdk_error("Connection error.")
-        };
+        let error = SdkError::connection_error(&failure);
 
-        let formatted = format_provider_error(&normalize_provider_error(&error), None);
-        assert!(formatted.starts_with("Connection error.: "), "{formatted}");
-        assert!(formatted.to_lowercase().contains("refused"), "{formatted}");
+        assert_eq!(
+            format_provider_error(&normalize_provider_error(&error), None),
+            format!("Connection error.: connect ECONNREFUSED 127.0.0.1:{port}")
+        );
     }
 }

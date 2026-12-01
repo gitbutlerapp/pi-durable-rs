@@ -4,7 +4,8 @@
 //! - Upstream sends the requests through `createModels()` and `createProvider()` (models.ts, task ai-models-src,
 //!   which depends on this task). Until it lands, [`stand_in`] is a minimal Models runtime that dispatches as
 //!   `ModelsImpl.stream`/`streamSimple`/`streamDeferred` and `createProvider` do: `lazyStream` with
-//!   `observeModelRequest`, without auth resolution. Switch these tests to `pi_ai::models` once it exists.
+//!   `observeModelRequest`, without auth resolution. Task ai-api-shared switches these tests to `pi_ai::models`; each
+//!   case that goes through the stand-in says so in a `// stand-in until ai-api-shared` comment.
 //! - Events and messages are values: identity checks (`toBe`) compare values, and the stream's timing of the final
 //!   message (`durationMs`, set in place upstream) is left out of the comparison.
 //! - `vi.spyOn(performance, "now")` is a paused tokio clock; `vi.spyOn(telemetry, "histogram")` is a span whose
@@ -734,42 +735,50 @@ async fn records_usage_for_a_poll_only_when_final(reason: StopReason) {
 mod ai_telemetry {
     use super::*;
 
+    // stand-in until ai-api-shared: `Models.stream` and `createProvider`.
     #[tokio::test]
     async fn observes_stream_without_changing_delivered_events_or_results() {
         observes_without_changing_delivered_events_or_results(Method::Stream).await;
     }
 
+    // stand-in until ai-api-shared: `Models.streamSimple` and `createProvider`.
     #[tokio::test]
     async fn observes_streamsimple_without_changing_delivered_events_or_results() {
         observes_without_changing_delivered_events_or_results(Method::StreamSimple).await;
     }
 
+    // stand-in until ai-api-shared: `Models.streamDeferred` and `createProvider`.
     #[tokio::test]
     async fn observes_streamdeferred_without_changing_delivered_events_or_results() {
         observes_without_changing_delivered_events_or_results(Method::StreamDeferred).await;
     }
 
+    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn reports_error_status_without_error_attributes_or_events() {
         reports_status_without_error_attributes_or_events(StopReason::Error).await;
     }
 
+    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn reports_aborted_status_without_error_attributes_or_events() {
         reports_status_without_error_attributes_or_events(StopReason::Aborted).await;
     }
 
+    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn bounds_poll_error_messages_including_missing_messages_missing_false() {
         bounds_poll_error_messages(false).await;
     }
 
+    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn bounds_poll_error_messages_including_missing_messages_missing_true() {
         bounds_poll_error_messages(true).await;
     }
 
     // #9265
+    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn keeps_a_bounded_error_message_that_does_not_hold_the_provider_s_whole_message_alive() {
         let telemetry = InMemoryTelemetryContext::new();
@@ -799,6 +808,8 @@ mod ai_telemetry {
         assert!(serde_json::to_string(span).unwrap().len() < 2_000_000);
     }
 
+    // stand-in until ai-api-shared: `Models.complete` with no provider, its setup dispatch and the
+    // "Unknown provider: test" text.
     #[tokio::test]
     async fn includes_setup_failures_and_omits_non_scalar_native_reasoning() {
         let telemetry = InMemoryTelemetryContext::new();
@@ -881,6 +892,7 @@ mod ai_telemetry {
         assert!(!serde_json::to_string(span).unwrap().contains("argument-secret"));
     }
 
+    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn supports_a_tracing_only_span_without_metric_capabilities() {
         let adapter = InMemoryTelemetryContext::new();
@@ -900,6 +912,7 @@ mod ai_telemetry {
         assert_eq!(adapter.get_metrics(), vec![]);
     }
 
+    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn defaults_to_no_op_telemetry() {
         let (models, _) = setup(message(StopReason::Stop));
@@ -969,26 +982,31 @@ mod ai_telemetry {
         assert!(metrics[..2].iter().all(|measurement| measurement.context.is_some()));
     }
 
+    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn records_usage_for_a_pending_poll_only_when_final() {
         records_usage_for_a_poll_only_when_final(StopReason::Pending).await;
     }
 
+    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn records_usage_for_a_deferred_poll_only_when_final() {
         records_usage_for_a_poll_only_when_final(StopReason::Deferred).await;
     }
 
+    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn records_usage_for_a_stop_poll_only_when_final() {
         records_usage_for_a_poll_only_when_final(StopReason::Stop).await;
     }
 
+    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn records_usage_for_a_error_poll_only_when_final() {
         records_usage_for_a_poll_only_when_final(StopReason::Error).await;
     }
 
+    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn creates_instruments_once_per_metrics_object_across_root_and_child_requests() {
         let telemetry = InMemoryTelemetryContext::new();

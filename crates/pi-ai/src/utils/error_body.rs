@@ -20,6 +20,10 @@
 //!   object with a `pipe` method), or a class instance. JavaScript's prototype check becomes the variant.
 //! - The `cause` chain is `Error::source()`. A cause's `name` and `code` come from an [`SdkError`] cause; other causes
 //!   have the name `Error` and no code.
+//! - `String.prototype.trim` is [`js_trim`]: JavaScript's whitespace differs from Rust's (it includes U+FEFF and
+//!   leaves out U+0085).
+//! - Rust only: [`SdkError::connection_error`] builds the error the `openai` SDK throws when `fetch` fails before a
+//!   response, from reqwest's error, so a Rust provider's connection failure reads as upstream's.
 
 use std::error::Error;
 use std::fmt;
@@ -230,13 +234,12 @@ pub fn with_cause_detail(error: &(dyn Error + 'static)) -> String {
     };
     let sdk_cause = deepest.downcast_ref::<SdkError>();
     let deepest_message = deepest.to_string();
-    let mut detail = if deepest_message.is_empty() {
+    let detail = if deepest_message.is_empty() {
         sdk_cause.map_or("Error", SdkError::name).to_owned()
     } else {
         deepest_message
-    }
-    .trim()
-    .to_owned();
+    };
+    let mut detail = js_trim(&detail).to_owned();
     if let Some(code) = sdk_cause.and_then(|cause| cause.code.as_ref()) {
         let code = match code {
             DiagnosticErrorCode::String(code) => code.clone(),
@@ -276,7 +279,7 @@ fn extract_status(error: &SdkError) -> Option<f64> {
 /// is truncated to the cap.
 fn extract_body(error: &SdkError) -> Option<String> {
     let body_text = pick_body_text(error)?;
-    let trimmed = body_text.trim();
+    let trimmed = js_trim(&body_text);
     if trimmed.is_empty() {
         return None;
     }
@@ -360,6 +363,92 @@ pub fn safe_json_stringify(value: &Value) -> String {
     pi_js::stringify(value)
 }
 
+/// `String.prototype.trim`: strips JavaScript's whitespace and line terminators, which include U+FEFF and leave out
+/// U+0085, unlike `str::trim`.
+fn js_trim(text: &str) -> &str {
+    text.trim_matches(|c| {
+        matches!(
+            c,
+            '\u{9}'
+                | '\u{a}'
+                | '\u{b}'
+                | '\u{c}'
+                | '\u{d}'
+                | ' '
+                | '\u{a0}'
+                | '\u{1680}'
+                | '\u{2000}'..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+        )
+    })
+}
+
+impl SdkError {
+    /// Rust only: the error the `openai` SDK throws when `fetch` fails before a response. The SDK's
+    /// `APIConnectionError` (`"Connection error."`) wraps undici's `TypeError: fetch failed`, which wraps Node's
+    /// system error, such as `connect ECONNREFUSED 127.0.0.1:8080` with the code `ECONNREFUSED`. Rust providers call
+    /// HTTP directly and build the same chain from reqwest's error, so [`with_cause_detail`] gives upstream's text.
+    ///
+    /// The system error comes from the operating system error in reqwest's source chain. A failed connect is
+    /// `connect <code> <address>:<port>`, with the URL's host as the address (Node prints the resolved address, which is
+    /// the same for an IP host). Any other failure keeps the deepest source's text and has no code.
+    pub fn connection_error(error: &reqwest::Error) -> Self {
+        let mut deepest: &(dyn Error + 'static) = error;
+        let mut io_error = None;
+        while let Some(source) = deepest.source() {
+            deepest = source;
+            if let Some(io) = source.downcast_ref::<std::io::Error>() {
+                io_error = Some(io);
+            }
+        }
+        let address = error.url().and_then(|url| {
+            let host = match url.host()? {
+                url::Host::Domain(domain) => domain.to_owned(),
+                url::Host::Ipv4(ip) => ip.to_string(),
+                url::Host::Ipv6(ip) => ip.to_string(),
+            };
+            Some(format!("{host}:{}", url.port_or_known_default()?))
+        });
+        let code = io_error.and_then(|io| node_connect_error_code(io.kind()));
+        let system_error = match (code, address) {
+            (Some(code), Some(address)) if error.is_connect() => Self {
+                code: Some(DiagnosticErrorCode::String(code.to_owned())),
+                ..Self::new(format!("connect {code} {address}"))
+            },
+            _ => Self::new(deepest.to_string()),
+        };
+        let fetch_failed = Self {
+            name: "TypeError".to_owned(),
+            cause: Some(Arc::new(system_error)),
+            ..Self::new("fetch failed")
+        };
+        Self {
+            name: "APIConnectionError".to_owned(),
+            cause: Some(Arc::new(fetch_failed)),
+            ..Self::new("Connection error.")
+        }
+    }
+}
+
+/// Node's `error.code` for an operating system error of a failed connect.
+fn node_connect_error_code(kind: std::io::ErrorKind) -> Option<&'static str> {
+    use std::io::ErrorKind;
+    Some(match kind {
+        ErrorKind::ConnectionRefused => "ECONNREFUSED",
+        ErrorKind::ConnectionReset => "ECONNRESET",
+        ErrorKind::TimedOut => "ETIMEDOUT",
+        ErrorKind::HostUnreachable => "EHOSTUNREACH",
+        ErrorKind::NetworkUnreachable => "ENETUNREACH",
+        ErrorKind::AddrNotAvailable => "EADDRNOTAVAIL",
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,5 +460,27 @@ mod tests {
         error.body = Some(SdkErrorValue::Json(Value::String(" boom ".into())));
         let norm = normalize_provider_error(&error);
         assert_eq!(format_provider_error(&norm, None), "500: boom");
+    }
+
+    #[test]
+    fn trims_as_javascript_does() {
+        let mut error = SdkError::new("failed");
+        error.status_code = Some(500.0);
+        error.body = Some(SdkErrorValue::Json(Value::String("\u{feff}boom\u{85}".into())));
+        let norm = normalize_provider_error(&error);
+        assert_eq!(norm.body.as_deref(), Some("boom\u{85}"));
+
+        error.body = Some(SdkErrorValue::Json(Value::String("\u{feff} \u{3000}".into())));
+        assert_eq!(normalize_provider_error(&error).body, None);
+
+        let cause = SdkError::new("\u{feff}other side closed\u{85}");
+        let error = SdkError {
+            cause: Some(Arc::new(cause)),
+            ..SdkError::new("Connection error.")
+        };
+        assert_eq!(
+            with_cause_detail(&error),
+            "Connection error.: other side closed\u{85}"
+        );
     }
 }

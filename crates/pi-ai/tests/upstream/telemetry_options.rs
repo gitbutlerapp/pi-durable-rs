@@ -2,10 +2,11 @@
 //!
 //! Deviations:
 //! - The provider and Models dispatch goes through the stand-in of `crate::telemetry::stand_in` until task
-//!   ai-models-src ports models.ts. Image dispatch (`generateImages`, `registerImagesApiProvider`, task
-//!   ai-models-schema) is a stand-in here that passes the options as images.ts and `ModelsImpl.generateImages` do.
+//!   ai-api-shared moves these cases to `pi_ai::models`. The Models half of the image dispatch is a stand-in here
+//!   that passes the options as `ModelsImpl.generateImages` does. The direct half registers a provider with
+//!   `register_images_api_provider` and calls `pi_ai::images::generate_images`, as upstream does.
 //! - `buildBaseOptions` (api/simple-options.ts, task ai-api-shared) is not ported yet, so the first case checks the
-//!   option types only. The `@ts-expect-error` check of the removed `telemetryContext` field is a TypeScript type
+//!   option types only, until ai-api-shared restores the check. The `@ts-expect-error` check of the removed `telemetryContext` field is a TypeScript type
 //!   check: a Rust struct has no such field, so code that sets it does not compile.
 
 #![allow(
@@ -16,6 +17,8 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
+use pi_ai::images::generate_images;
+use pi_ai::images_api_registry::{ImagesApiProvider, ImagesError, ImagesFunction, register_images_api_provider};
 use pi_ai::types::{
     AssistantImages, AssistantMessage, AssistantMessageEvent, DeferredCancelOptions, DeferredFetchOptions,
     DeferredHandle, ImageModel, ImageModelOutput, ImagesContext, ImagesOptions, ImagesStopReason, Model,
@@ -92,36 +95,26 @@ fn same(observed: &Option<Arc<dyn TelemetrySpan>>, expected: &Arc<dyn TelemetryS
 /// The telemetry span each dispatched request received.
 type Observed = Arc<Mutex<Vec<Option<Arc<dyn TelemetrySpan>>>>>;
 
-type ImagesFn = Arc<dyn Fn(&ImageModel, &ImagesContext, &ProviderImagesOptions) -> AssistantImages + Send + Sync>;
-
-/// `generateImages()` of images.ts: dispatch on `model.api` with the caller's options.
-fn generate_images(
-    registered: &(String, ImagesFn),
-    model: &ImageModel,
-    context: &ImagesContext,
-    options: &ProviderImagesOptions,
-) -> AssistantImages {
-    assert_eq!(registered.0, model.api, "No API provider registered for api: {}", model.api);
-    (registered.1)(model, context, options)
-}
-
-/// `Models.generateImages()`: the provider's implementation gets the request options with the caller's fields.
-fn models_generate_images(
-    provider_images: &ImagesFn,
+// stand-in until ai-api-shared: `Models.generateImages()`, which passes the provider's implementation the request
+// options with the caller's fields.
+async fn models_generate_images(
+    provider_images: &ImagesFunction,
     model: &ImageModel,
     context: &ImagesContext,
     options: &ImagesOptions,
-) -> AssistantImages {
+) -> Result<AssistantImages, ImagesError> {
     let request_options = ProviderImagesOptions {
         base: options.clone(),
         extra: serde_json::Map::new(),
     };
-    provider_images(model, context, &request_options)
+    provider_images(model.clone(), context.clone(), Some(request_options)).await
 }
 
 mod providerrequestoptions_telemetry {
     use super::*;
 
+    // stand-in until ai-api-shared: `buildBaseOptions(model, context, { telemetry }).telemetry` is not checked, since
+    // api/simple-options.rs is a stub.
     #[test]
     fn is_inherited_by_every_request_option_surface_and_simple_stream_conversion() {
         let telemetry = telemetry();
@@ -150,6 +143,7 @@ mod providerrequestoptions_telemetry {
         assert!(same(&images.clone().telemetry, &telemetry));
     }
 
+    // stand-in until ai-api-shared: `createProvider` and `createModels` are `crate::telemetry::stand_in`.
     #[tokio::test]
     async fn survives_provider_and_models_stream_deferred_dispatch() {
         let telemetry = telemetry();
@@ -226,29 +220,42 @@ mod providerrequestoptions_telemetry {
     async fn survives_direct_and_models_image_dispatch() {
         let telemetry = telemetry();
         let observed = Arc::new(Mutex::new(Vec::<Option<Arc<dyn TelemetrySpan>>>::new()));
-        let implementation = |observed: &Observed| -> ImagesFn {
+        let implementation = |observed: &Observed| -> ImagesFunction {
             let observed = observed.clone();
             Arc::new(move |request_model, _context, options| {
-                observed.lock().push(options.telemetry.clone());
-                AssistantImages {
-                    api: request_model.api.clone(),
-                    provider: request_model.provider.clone(),
-                    model: request_model.id.clone(),
-                    output: Vec::new(),
-                    stop_reason: ImagesStopReason::Stop,
-                    timestamp: 0.0,
-                    ..AssistantImages::default()
-                }
+                observed.lock().push(options.and_then(|options| options.telemetry.clone()));
+                Box::pin(async move {
+                    Ok(AssistantImages {
+                        api: request_model.api.clone(),
+                        provider: request_model.provider.clone(),
+                        model: request_model.id.clone(),
+                        output: Vec::new(),
+                        stop_reason: ImagesStopReason::Stop,
+                        timestamp: 0.0,
+                        ..AssistantImages::default()
+                    })
+                })
             })
         };
-        let registered = (image_model().api, implementation(&observed));
+        register_images_api_provider(
+            ImagesApiProvider {
+                api: image_model().api,
+                generate_images: implementation(&observed),
+            },
+            None,
+        );
         let mut direct = ProviderImagesOptions::default();
         direct.telemetry = Some(telemetry.clone());
-        generate_images(&registered, &image_model(), &images_context(), &direct);
+        generate_images(image_model(), images_context(), Some(direct))
+            .await
+            .expect("the registered provider generates images");
 
+        // stand-in until ai-api-shared: `createModels().setProvider(createProvider({ images }))`.
         let mut options = ImagesOptions::default();
         options.telemetry = Some(telemetry.clone());
-        models_generate_images(&implementation(&observed), &image_model(), &images_context(), &options);
+        models_generate_images(&implementation(&observed), &image_model(), &images_context(), &options)
+            .await
+            .expect("the provider generates images");
 
         let observed = observed.lock();
         assert_eq!(observed.len(), 2);
