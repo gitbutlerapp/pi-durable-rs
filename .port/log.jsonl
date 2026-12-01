@@ -30,3 +30,5 @@
 {"time": "2026-12-01T23:25:08+01:00", "event": "finished", "task": "setup-catalog-data", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:25:08+01:00", "event": "claim", "task": "codemode-quickjs-host", "slot": 4, "attempt": 1}
 {"time": "2026-12-01T23:25:08+01:00", "event": "started", "task": "codemode-quickjs-host", "agent": 2380}
+{"time": "2026-12-01T23:26:42+01:00", "event": "done", "task": "telemetry-core", "commit": "114f2db58f3a897fb3b433b7ed43ccc8f4752af2", "tests": ["packages/telemetry/test/telemetry.test.ts: 5 of 5 cases ported, 5 passing, 0 skipped, 0 ignored", "packages/telemetry/test/render.test.ts: 10 of 10 cases ported, 10 passing, 0 skipped, 0 ignored", "packages/telemetry/test/metrics.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "packages/telemetry/test/propagation.test.ts: 6 of 6 cases ported, 6 passing, 0 skipped, 0 ignored", "scenarios: 0/0 checks (main: 0/0); pi-telemetry: 0 of 0 differential"]}
+{"time": "2026-12-01T23:26:42+01:00", "event": "finished", "task": "telemetry-core", "state": "done", "outcome": "DONE"}

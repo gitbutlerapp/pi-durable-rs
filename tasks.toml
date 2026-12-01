@@ -330,10 +330,10 @@ skip_limit = 10
 check = "cargo test -p pi-telemetry --test pi_telemetry_upstream -- telemetry:: render:: metrics:: propagation::"
 done = "python3 scripts/check-task.py telemetry-core"
 notes = "propagation.test.ts spawns a worker process to check carrier propagation; in Rust use a child process of the test binary or a thread, keeping the cases."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2372
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:25:15+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:26:42+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 4 done, 0 failed, 0 deferred, 4 running, 110 todo, of 118.
+Tasks: 5 done, 0 failed, 0 deferred, 3 running, 110 todo, of 118.
 - Phase 0: 4 of 4 done
-- Phase 1: 0 of 24 done
+- Phase 1: 1 of 24 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
 - Phase 4: 0 of 36 done
@@ -16,8 +16,8 @@ Tasks: 4 done, 0 failed, 0 deferred, 4 running, 110 todo, of 118.
 
 ## Next
 
-Ready: none.
-Running: scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2), codemode-quickjs-host (agent 2380, slot 4).
+Ready: chord-context-json, telemetry-memory.
+Running: scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), codemode-quickjs-host (agent 2380, slot 4).
 
 ## For David
 
@@ -37,15 +37,15 @@ Found during the port:
 
 ## Score
 
-After setup-catalog-data at 2026-12-01T23:24:59+01:00:
+After telemetry-core at 2026-12-01T23:26:28+01:00:
 
-- Upstream cases: 0 of 3388 passing; 0 ported, 0 skipped, 0 ignored.
+- Upstream cases: 25 of 3388 passing; 25 ported, 0 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 0 match TypeScript end to end; checks 0 of 0, provider 0/0, storage 0/0, harness 0/0.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 0 | 0 to 0 | 0 to 0 | 4 |
+| 2026-12-01 | 0 to 25 | 0 to 0 | 0 to 0 | 5 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -57,7 +57,7 @@ After setup-catalog-data at 2026-12-01T23:24:59+01:00:
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-telemetry | 33 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
 ## Tests per crate
 
@@ -70,7 +70,7 @@ After setup-catalog-data at 2026-12-01T23:24:59+01:00:
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-telemetry | 33 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
 
@@ -89,6 +89,7 @@ None.
 | setup-js-compat | 2026-12-01T23:19 | 1 | a4b35302e |
 | setup-oracle | 2026-12-01T23:23 | 1 | 2b22a20cf |
 | setup-catalog-data | 2026-12-01T23:25 | 1 | c0dd2520f |
+| telemetry-core | 2026-12-01T23:26 | 1 | 114f2db58 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 
 ## Failed and deferred
@@ -98,8 +99,6 @@ None.
 
 ## Last events
 
-- 2026-12-01T23:15:18+01:00 claim task=telemetry-core, slot=2, attempt=1
-- 2026-12-01T23:15:18+01:00 claim task=setup-oracle, slot=3, attempt=1
 - 2026-12-01T23:15:18+01:00 started task=setup-js-compat, agent=2371
 - 2026-12-01T23:15:18+01:00 started task=telemetry-core, agent=2372
 - 2026-12-01T23:15:18+01:00 started task=setup-oracle, agent=2373
@@ -128,3 +127,5 @@ None.
 - 2026-12-01T23:25:08+01:00 finished task=setup-catalog-data, state=done, outcome=DONE
 - 2026-12-01T23:25:08+01:00 claim task=codemode-quickjs-host, slot=4, attempt=1
 - 2026-12-01T23:25:08+01:00 started task=codemode-quickjs-host, agent=2380
+- 2026-12-01T23:26:42+01:00 done task=telemetry-core, commit=114f2db58f3a897fb3b433b7ed43ccc8f4752af2
+- 2026-12-01T23:26:42+01:00 finished task=telemetry-core, state=done, outcome=DONE
