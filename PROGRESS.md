@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 36 done, 0 failed, 0 deferred, 3 running, 91 todo, of 130.
+Tasks: 36 done, 0 failed, 0 deferred, 4 running, 90 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 6 of 21 done
@@ -16,8 +16,8 @@ Tasks: 36 done, 0 failed, 0 deferred, 3 running, 91 todo, of 130.
 
 ## Next
 
-Ready: durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config.
-Running: durable-harness-skeleton (agent 2422, slot 3), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-ai-retry-http-1 (agent 2421, slot 4).
+Ready: codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol.
+Running: durable-harness-skeleton (agent 2422, slot 3), durable-storage-conformance (agent 2423, slot 2), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-ai-retry-http-1 (agent 2421, slot 4).
 
 ## For David
 
@@ -199,8 +199,6 @@ After fix-durable-types-1 at 2026-12-02T00:52:12+01:00:
 
 ## Last events
 
-- 2026-12-02T00:43:57+01:00 started task=fix-ai-models-src-1, agent=2416
-- 2026-12-02T00:43:57+01:00 started task=audit:durable-session-helpers, agent=2417
 - 2026-12-02T00:45:26+01:00 audit-done task=durable-session-helpers, findings=0, fix=
 - 2026-12-02T00:45:26+01:00 finished task=audit:durable-session-helpers, state=done, outcome=AUDITED
 - 2026-12-02T00:45:39+01:00 done task=durable-storage-memory, commit=a3a792ff2d99c021f9cfb132eab4112395343a92
@@ -229,3 +227,5 @@ After fix-durable-types-1 at 2026-12-02T00:52:12+01:00:
 - 2026-12-02T00:50:40+01:00 started task=durable-harness-skeleton, agent=2422
 - 2026-12-02T00:52:31+01:00 done task=fix-durable-types-1, commit=9bf24ab8f36e1e74ba01fe231b3c176627374c57
 - 2026-12-02T00:52:31+01:00 finished task=fix-durable-types-1, state=done, outcome=DONE
+- 2026-12-02T00:52:31+01:00 claim task=durable-storage-conformance, slot=2, attempt=1
+- 2026-12-02T00:52:31+01:00 started task=durable-storage-conformance, agent=2423
