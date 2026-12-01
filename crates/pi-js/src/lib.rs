@@ -2,12 +2,15 @@
 //!
 //! No upstream counterpart: this crate is a deviation from the upstream mirror (PORTING.md, "Deviations from
 //! upstream"). Ported code calls it wherever TypeScript uses `JSON.stringify`, `Number.prototype.toString`,
-//! `Number.prototype.toFixed`, or `.length`, `.slice` and `.substring` on strings.
+//! `Number.prototype.toFixed`, or `.length`, `.slice` and `.substring` on strings, and `AbortController` and
+//! `AbortSignal` wherever TypeScript uses those globals.
 
+pub mod abort;
 mod json;
 mod number;
 mod utf16;
 
+pub use abort::{AbortController, AbortReason, AbortSignal, DomException};
 pub use json::{stringify, stringify_pretty, stringify_with_gap, to_string, to_string_pretty};
 pub use number::{number_to_fixed, number_to_string};
 pub use utf16::{

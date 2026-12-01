@@ -1,0 +1,558 @@
+//! `AbortController` and `AbortSignal` as the DOM standard defines them and Node implements them.
+//!
+//! Chord's context (`chord::context`), pi-ai and pi-durable pass one signal between them, as upstream passes the
+//! JavaScript global, so the type lives here, in the crate every ported crate depends on.
+//!
+//! JavaScript semantics kept:
+//! - `abort(reason)` aborts once: later calls do nothing. Without a reason the signal's reason is a `DOMException`
+//!   named `AbortError` with the message "This operation was aborted".
+//! - Listeners run synchronously inside `abort`, in the order they were added, each once. A listener added to a signal
+//!   that is aborted already never runs.
+//! - [`AbortSignal::any`] follows the standard's dependent signals: a signal made from dependent signals depends on
+//!   their sources instead, every source keeps only a weak reference to its dependents, and aborting a source first
+//!   sets the reason of every live dependent, then runs the source's listeners, then each dependent's.
+//!
+//! Differences:
+//! - A reason is an [`AbortReason`]: either an error (JavaScript's `instanceof Error`) or any other value. Identity
+//!   (`===`) is [`AbortReason::ptr_eq`] and [`AbortSignal`]'s `PartialEq`.
+//! - A dependent signal that nothing holds is dropped with its listeners. Node keeps a dependent signal that has
+//!   listeners alive for as long as its sources live.
+//! - [`AbortSignal::attach`] keeps data per signal for as long as the signal lives, which JavaScript code does with a
+//!   `WeakMap` keyed by the signal.
+//! - [`AbortSignal::wait`] is a future that ends when the signal aborts, for `select!` where JavaScript adds a
+//!   listener that settles a promise.
+
+use std::any::{Any, TypeId};
+use std::error::Error;
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::task::{Context, Poll, Waker};
+
+/// An error value: what JavaScript's `instanceof Error` accepts.
+trait ErrorValue: Error + Send + Sync + 'static {
+    fn as_any(&self) -> &dyn Any;
+}
+
+impl<T: Error + Send + Sync + 'static> ErrorValue for T {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+#[derive(Clone)]
+enum ReasonValue {
+    Error(Arc<dyn ErrorValue>),
+    Other(Arc<dyn Any + Send + Sync>),
+}
+
+/// The reason of an aborted signal: `signal.reason`, any JavaScript value.
+#[derive(Clone)]
+pub struct AbortReason(ReasonValue);
+
+impl AbortReason {
+    /// A reason that is an error, as `abort(new Error(...))` gives.
+    pub fn error<E: Error + Send + Sync + 'static>(error: E) -> Self {
+        Self::from_error_arc(Arc::new(error))
+    }
+
+    /// An error reason that is this very object, so [`AbortReason::ptr_eq`] can find it again.
+    pub fn from_error_arc<E: Error + Send + Sync + 'static>(error: Arc<E>) -> Self {
+        Self(ReasonValue::Error(error))
+    }
+
+    /// A reason that is no error, as `abort("child")` gives.
+    pub fn value<T: Any + Send + Sync>(value: T) -> Self {
+        Self::from_value_arc(Arc::new(value))
+    }
+
+    /// A reason that is this very object and no error.
+    pub fn from_value_arc<T: Any + Send + Sync>(value: Arc<T>) -> Self {
+        Self(ReasonValue::Other(value))
+    }
+
+    /// `reason instanceof Error`.
+    pub fn is_error(&self) -> bool {
+        matches!(self.0, ReasonValue::Error(_))
+    }
+
+    /// The reason as an error, when it is one.
+    pub fn as_error(&self) -> Option<&(dyn Error + Send + Sync + 'static)> {
+        match &self.0 {
+            ReasonValue::Error(error) => Some(&**error as &(dyn Error + Send + Sync + 'static)),
+            ReasonValue::Other(_) => None,
+        }
+    }
+
+    /// The reason as a `T`, when it is one.
+    pub fn downcast_ref<T: Any>(&self) -> Option<&T> {
+        match &self.0 {
+            ReasonValue::Error(error) => (**error).as_any().downcast_ref(),
+            ReasonValue::Other(value) => value.downcast_ref(),
+        }
+    }
+
+    /// Whether both are the same object, JavaScript's `===` on objects.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        self.data_ptr() == other.data_ptr()
+    }
+
+    fn data_ptr(&self) -> *const () {
+        match &self.0 {
+            ReasonValue::Error(error) => Arc::as_ptr(error).cast(),
+            ReasonValue::Other(value) => Arc::as_ptr(value).cast(),
+        }
+    }
+}
+
+impl fmt::Debug for AbortReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            ReasonValue::Error(error) => write!(f, "AbortReason({error:?})"),
+            ReasonValue::Other(value) => {
+                if let Some(text) = value.downcast_ref::<&str>() {
+                    write!(f, "AbortReason({text:?})")
+                } else if let Some(text) = value.downcast_ref::<String>() {
+                    write!(f, "AbortReason({text:?})")
+                } else {
+                    f.write_str("AbortReason(..)")
+                }
+            }
+        }
+    }
+}
+
+impl fmt::Display for AbortReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            ReasonValue::Error(error) => fmt::Display::fmt(error, f),
+            ReasonValue::Other(value) => {
+                if let Some(text) = value.downcast_ref::<&str>() {
+                    f.write_str(text)
+                } else if let Some(text) = value.downcast_ref::<String>() {
+                    f.write_str(text)
+                } else {
+                    f.write_str("[object Object]")
+                }
+            }
+        }
+    }
+}
+
+/// `new DOMException(message, name)`: an error with a name, such as `AbortError`. Its text is the message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DomException {
+    pub message: String,
+    pub name: String,
+}
+
+impl DomException {
+    pub fn new(message: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            name: name.into(),
+        }
+    }
+}
+
+impl fmt::Display for DomException {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl Error for DomException {}
+
+/// Identifies a listener added with [`AbortSignal::add_abort_listener`], to remove it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AbortListenerId(u64);
+
+type Listener = Box<dyn FnOnce() + Send>;
+
+#[derive(Default)]
+struct SignalState {
+    reason: Option<AbortReason>,
+    listeners: Vec<(AbortListenerId, Listener)>,
+    next_listener: u64,
+    /// Signals made by `AbortSignal.any` from this one: aborted with it.
+    dependents: Vec<Weak<SignalInner>>,
+    /// For a signal made by `AbortSignal.any`, the signals it was made from.
+    sources: Option<Vec<Weak<SignalInner>>>,
+    attachments: Vec<(TypeId, Box<dyn Any + Send + Sync>)>,
+}
+
+#[derive(Default)]
+struct SignalInner {
+    state: Mutex<SignalState>,
+}
+
+impl SignalInner {
+    fn lock(&self) -> MutexGuard<'_, SignalState> {
+        // A listener that panicked poisons nothing this module relies on: every update is complete before it runs.
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// `AbortSignal`: a handle to one signal. Clones are the same signal; `==` is JavaScript's `===`.
+#[derive(Clone)]
+pub struct AbortSignal {
+    inner: Arc<SignalInner>,
+}
+
+impl AbortSignal {
+    fn new() -> Self {
+        Self {
+            inner: Arc::new(SignalInner::default()),
+        }
+    }
+
+    /// `signal.aborted`.
+    pub fn aborted(&self) -> bool {
+        self.inner.lock().reason.is_some()
+    }
+
+    /// `signal.reason`: `None` while the signal is not aborted.
+    pub fn reason(&self) -> Option<AbortReason> {
+        self.inner.lock().reason.clone()
+    }
+
+    /// `signal.throwIfAborted()`.
+    pub fn throw_if_aborted(&self) -> Result<(), AbortReason> {
+        self.reason().map_or(Ok(()), Err)
+    }
+
+    /// `signal.addEventListener("abort", listener, { once: true })`. A listener added to an aborted signal never runs.
+    pub fn add_abort_listener(&self, listener: impl FnOnce() + Send + 'static) -> AbortListenerId {
+        let mut state = self.inner.lock();
+        let id = AbortListenerId(state.next_listener);
+        state.next_listener += 1;
+        if state.reason.is_none() {
+            state.listeners.push((id, Box::new(listener)));
+        }
+        id
+    }
+
+    /// `signal.removeEventListener("abort", listener)`.
+    pub fn remove_abort_listener(&self, id: AbortListenerId) {
+        self.inner
+            .lock()
+            .listeners
+            .retain(|(listener, _)| *listener != id);
+    }
+
+    /// `AbortSignal.any(signals)`: a signal aborted with the reason of the first of `signals` to abort, aborted
+    /// already when one of them is.
+    pub fn any(signals: &[AbortSignal]) -> AbortSignal {
+        let result = AbortSignal::new();
+        for signal in signals {
+            if let Some(reason) = signal.reason() {
+                result.inner.lock().reason = Some(reason);
+                return result;
+            }
+        }
+        let mut sources: Vec<Arc<SignalInner>> = Vec::new();
+        for signal in signals {
+            let own_sources = signal.inner.lock().sources.clone();
+            let candidates = match own_sources {
+                None => vec![signal.inner.clone()],
+                Some(own) => own.iter().filter_map(Weak::upgrade).collect(),
+            };
+            for source in candidates {
+                if !sources.iter().any(|known| Arc::ptr_eq(known, &source)) {
+                    sources.push(source);
+                }
+            }
+        }
+        let weak_result = Arc::downgrade(&result.inner);
+        for source in &sources {
+            let mut state = source.lock();
+            // Drop entries of dependents that are gone, so a long-lived source keeps only live ones.
+            state
+                .dependents
+                .retain(|dependent| dependent.strong_count() > 0);
+            state.dependents.push(weak_result.clone());
+        }
+        result.inner.lock().sources = Some(sources.iter().map(Arc::downgrade).collect());
+        result
+    }
+
+    /// A future that ends once the signal aborts, at once if it is aborted already.
+    pub fn wait(&self) -> WaitAborted {
+        WaitAborted {
+            signal: self.clone(),
+            listener: None,
+        }
+    }
+
+    /// Whether both handles are the same signal.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+
+    /// A reference that does not keep the signal alive, as JavaScript's `WeakRef`.
+    pub fn downgrade(&self) -> WeakAbortSignal {
+        WeakAbortSignal(Arc::downgrade(&self.inner))
+    }
+
+    /// Keeps `value` with this signal for as long as the signal lives, replacing an earlier value of the same type.
+    /// JavaScript code keeps such data in a `WeakMap` keyed by the signal; a private type keeps it private.
+    pub fn attach<T: Any + Send + Sync>(&self, value: T) {
+        let mut state = self.inner.lock();
+        let type_id = TypeId::of::<T>();
+        state.attachments.retain(|(id, _)| *id != type_id);
+        state.attachments.push((type_id, Box::new(value)));
+    }
+
+    /// The value of type `T` attached to this signal.
+    pub fn attached<T: Any + Clone>(&self) -> Option<T> {
+        let state = self.inner.lock();
+        state
+            .attachments
+            .iter()
+            .find(|(id, _)| *id == TypeId::of::<T>())
+            .and_then(|(_, value)| value.downcast_ref::<T>().cloned())
+    }
+
+    /// The standard's "signal abort": sets the reason of this signal and its live dependents, then runs this signal's
+    /// listeners, then each dependent's.
+    fn signal_abort(&self, reason: AbortReason) {
+        let (listeners, dependents) = {
+            let mut state = self.inner.lock();
+            if state.reason.is_some() {
+                return;
+            }
+            state.reason = Some(reason.clone());
+            (
+                std::mem::take(&mut state.listeners),
+                std::mem::take(&mut state.dependents),
+            )
+        };
+        let mut dependent_listeners = Vec::new();
+        for dependent in dependents.iter().filter_map(Weak::upgrade) {
+            let mut state = dependent.lock();
+            if state.reason.is_none() {
+                state.reason = Some(reason.clone());
+                dependent_listeners.push(std::mem::take(&mut state.listeners));
+            }
+        }
+        for (_, listener) in listeners {
+            listener();
+        }
+        for listeners in dependent_listeners {
+            for (_, listener) in listeners {
+                listener();
+            }
+        }
+    }
+}
+
+impl PartialEq for AbortSignal {
+    fn eq(&self, other: &Self) -> bool {
+        self.ptr_eq(other)
+    }
+}
+
+impl Eq for AbortSignal {}
+
+impl fmt::Debug for AbortSignal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AbortSignal")
+            .field("ptr", &Arc::as_ptr(&self.inner))
+            .field("reason", &self.reason())
+            .finish()
+    }
+}
+
+/// A weak reference to an [`AbortSignal`].
+#[derive(Clone)]
+pub struct WeakAbortSignal(Weak<SignalInner>);
+
+impl WeakAbortSignal {
+    /// `weakRef.deref()`.
+    pub fn upgrade(&self) -> Option<AbortSignal> {
+        self.0.upgrade().map(|inner| AbortSignal { inner })
+    }
+}
+
+impl fmt::Debug for WeakAbortSignal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WeakAbortSignal")
+    }
+}
+
+/// `AbortController`: owns a signal and aborts it.
+#[derive(Clone, Debug)]
+pub struct AbortController {
+    signal: AbortSignal,
+}
+
+impl AbortController {
+    /// `new AbortController()`.
+    pub fn new() -> Self {
+        Self {
+            signal: AbortSignal::new(),
+        }
+    }
+
+    /// `controller.signal`.
+    pub fn signal(&self) -> &AbortSignal {
+        &self.signal
+    }
+
+    /// `controller.abort(reason)`. `None` is `abort()`: the reason becomes a `DOMException` named `AbortError`.
+    pub fn abort(&self, reason: Option<AbortReason>) {
+        let reason = reason.unwrap_or_else(|| {
+            AbortReason::error(DomException::new(
+                "This operation was aborted",
+                "AbortError",
+            ))
+        });
+        self.signal.signal_abort(reason);
+    }
+}
+
+impl Default for AbortController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The future of [`AbortSignal::wait`].
+pub struct WaitAborted {
+    signal: AbortSignal,
+    listener: Option<(AbortListenerId, Arc<Mutex<Option<Waker>>>)>,
+}
+
+impl Future for WaitAborted {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if self.signal.aborted() {
+            return Poll::Ready(());
+        }
+        match &self.listener {
+            Some((_, waker)) => {
+                *waker
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(cx.waker().clone());
+            }
+            None => {
+                let waker = Arc::new(Mutex::new(Some(cx.waker().clone())));
+                let woken = waker.clone();
+                let id = self.signal.add_abort_listener(move || {
+                    let waker = woken
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .take();
+                    if let Some(waker) = waker {
+                        waker.wake();
+                    }
+                });
+                self.listener = Some((id, waker));
+            }
+        }
+        // The signal may have aborted between the check and adding the listener, which then never runs.
+        if self.signal.aborted() {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
+}
+
+impl Drop for WaitAborted {
+    fn drop(&mut self) {
+        if let Some((id, _)) = self.listener.take() {
+            self.signal.remove_abort_listener(id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn abort_runs_listeners_once_and_keeps_the_first_reason() {
+        let controller = AbortController::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        controller.signal().add_abort_listener(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        controller.abort(Some(AbortReason::value("first")));
+        controller.abort(Some(AbortReason::value("second")));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            controller.signal().reason().unwrap().downcast_ref::<&str>(),
+            Some(&"first")
+        );
+    }
+
+    #[test]
+    fn abort_without_a_reason_gives_an_abort_error() {
+        let controller = AbortController::new();
+        controller.abort(None);
+        let reason = controller.signal().reason().unwrap();
+        assert!(reason.is_error());
+        let exception = reason.downcast_ref::<DomException>().unwrap();
+        assert_eq!(exception.name, "AbortError");
+        assert_eq!(exception.message, "This operation was aborted");
+    }
+
+    #[test]
+    fn removed_listeners_do_not_run() {
+        let controller = AbortController::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        let id = controller.signal().add_abort_listener(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        controller.signal().remove_abort_listener(id);
+        controller.abort(None);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn any_follows_the_sources_of_dependent_signals() {
+        let parent = AbortController::new();
+        let first = AbortController::new();
+        let second = AbortController::new();
+        let outer = AbortSignal::any(&[parent.signal().clone(), first.signal().clone()]);
+        let inner = AbortSignal::any(&[outer.clone(), second.signal().clone()]);
+        let weak_outer = outer.downgrade();
+        drop(outer);
+        assert!(weak_outer.upgrade().is_none());
+        parent.abort(Some(AbortReason::value("parent")));
+        assert_eq!(
+            inner.reason().unwrap().downcast_ref::<&str>(),
+            Some(&"parent")
+        );
+    }
+
+    #[test]
+    fn any_of_an_aborted_signal_is_aborted() {
+        let controller = AbortController::new();
+        controller.abort(Some(AbortReason::value(1)));
+        let combined = AbortSignal::any(&[
+            AbortController::new().signal().clone(),
+            controller.signal().clone(),
+        ]);
+        assert!(combined.aborted());
+    }
+
+    #[test]
+    fn wait_ends_when_the_signal_aborts() {
+        let controller = AbortController::new();
+        let mut wait = Box::pin(controller.signal().wait());
+        let waker = Waker::noop();
+        let mut cx = Context::from_waker(waker);
+        assert!(wait.as_mut().poll(&mut cx).is_pending());
+        controller.abort(None);
+        assert!(wait.as_mut().poll(&mut cx).is_ready());
+    }
+}

@@ -127,6 +127,8 @@ Record each in the file's header and keep this list current.
 | Upstream | Rust | Why |
 | --- | --- | --- |
 | `JSON.stringify`, `.length` | `pi-js` crate | JavaScript number formatting and UTF-16 lengths |
+| `AbortController`, `AbortSignal` globals | `pi_js::abort` | One signal type shared by chord, pi-ai and pi-durable; reasons are `AbortReason` |
+| `copyJson(unknown)`, `isJsonValue(unknown)` | `chord::json` on any `Serialize` value | `None` is `undefined`; cycles and prototypes don't exist in Rust values |
 | Chord drafts as Proxies | Explicit draft API | No Proxies in Rust; ops and values stay the same |
 | `quickjs-wasi` JS glue, Node workers | wasmtime host in `pi-codemode/src/runtime/host.rs`, threads | Same `quickjs.wasm`, same VM fingerprint |
 | `diff` package | `similar` | Same diff text for the tested cases |
