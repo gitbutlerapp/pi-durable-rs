@@ -57,10 +57,10 @@ skip_limit = 10
 check = "cargo test -p pi-oracle"
 done = "python3 scripts/check-task.py setup-oracle"
 notes = "Write scripts/oracle-build.sh: export the pin with `git -C ~/code/pi archive <pin> | tar -x -C <main>/.cache/upstream/<pin>` (never touch ~/code/pi otherwise), run `npm ci --ignore-scripts`, `npm --prefix packages/ai run hydrate-model-data` (public catalogs, no credentials), then build only telemetry, schema, chord, codemode, mcp, ai (build:offline), durable in that order with `npm run build` per package. It is idempotent: a finished build leaves .cache/upstream/<pin>/.built and is skipped next time.\nWrite oracle/runner.mjs: a long-lived Node process reading JSON lines {id, module, export, args} on stdin, importing the module from the built cache (packages/<pkg>/dist/...), calling the export, and writing {id, ok, value | error} lines. Values cross as JSON; add a small codec for undefined, NaN, Infinity, -0 and bigint.\nWrite crates/pi-oracle (dev-only crate, add it to no runtime deps): `Oracle::shared()` starts one runner per test process, `call(module, export, args) -> Result<serde_json::Value>`; it fails with a clear message when the cache is missing (\"run scripts/oracle-build.sh\").\nDone: `cargo test -p pi-oracle` calls JSON.stringify-equivalent and a pi-schema export through the runner and passes."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2373
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
