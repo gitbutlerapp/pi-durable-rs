@@ -28,10 +28,10 @@
   "result": "2 findings, fix task fix-schema-formats-1"
  },
  "schema-compiler": {
-  "status": "todo",
+  "status": "running",
   "commit": "5e528c0bde5a77984471eaf5ca26b2074718fae1",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

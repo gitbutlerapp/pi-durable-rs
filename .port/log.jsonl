@@ -89,3 +89,5 @@
 {"time": "2026-12-01T23:52:09+01:00", "event": "finished", "task": "audit:schema-formats", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-01T23:55:27+01:00", "event": "done", "task": "schema-compiler", "commit": "5e528c0bde5a77984471eaf5ca26b2074718fae1", "tests": ["packages/schema/test/validator.test.ts: 36 of 40 cases ported, 36 passing, 4 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_schema_diff: 0 of 0 differential"]}
 {"time": "2026-12-01T23:55:27+01:00", "event": "finished", "task": "schema-compiler", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-01T23:55:27+01:00", "event": "claim", "task": "fix-schema-formats-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-01T23:55:27+01:00", "event": "audit-claim", "task": "schema-compiler", "attempt": 1}
