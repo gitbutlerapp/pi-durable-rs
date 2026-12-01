@@ -386,10 +386,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- context:: context::abort_origin:: json::"
 done = "python3 scripts/check-task.py chord-context-json"
 notes = "JSON text and UTF-16 lengths come from the pi-js crate; json.rs ports Chord's own helpers on top of it."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
