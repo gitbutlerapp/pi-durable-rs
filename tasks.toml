@@ -181,7 +181,7 @@ done = "python3 scripts/check-task.py schema-core"
 notes = "TypeBox's Static<> becomes Rust types: builders emit the same JSON Schema values; typebox-static.test.ts cases that only check TypeScript types become checks of the emitted schema, or are skipped with a reason."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2374
 slot = 1
 reason = ""
 

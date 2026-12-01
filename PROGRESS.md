@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 1 done, 0 failed, 0 deferred, 2 running, 114 todo, of 117.
+Tasks: 1 done, 0 failed, 0 deferred, 3 running, 113 todo, of 117.
 - Phase 0: 1 of 3 done
 - Phase 1: 0 of 24 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 1 done, 0 failed, 0 deferred, 2 running, 114 todo, of 117.
 
 ## Next
 
-Ready: schema-core.
-Running: setup-oracle (agent 2373, slot 3), telemetry-core (agent 2372, slot 2).
+Ready: none.
+Running: setup-oracle (agent 2373, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2).
 
 ## For David
 
@@ -76,7 +76,7 @@ None.
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| setup-js-compat | todo |  |  |
+| setup-js-compat | running |  |  |
 
 ## Done
 
@@ -100,3 +100,7 @@ None.
 - 2026-12-01T23:15:18+01:00 started task=setup-oracle, agent=2373
 - 2026-12-01T23:19:03+01:00 done task=setup-js-compat, commit=a4b35302e7fa00bdda42c9b7e443368110ef60f6
 - 2026-12-01T23:19:03+01:00 finished task=setup-js-compat, state=done, outcome=DONE
+- 2026-12-01T23:19:03+01:00 claim task=schema-core, slot=1, attempt=1
+- 2026-12-01T23:19:03+01:00 audit-claim task=setup-js-compat, attempt=1
+- 2026-12-01T23:19:03+01:00 started task=schema-core, agent=2374
+- 2026-12-01T23:19:03+01:00 started task=audit:setup-js-compat, agent=2375
