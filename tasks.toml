@@ -2474,7 +2474,7 @@ done = "python3 scripts/check-task.py ai-retry-http"
 notes = "HTTP is reqwest with rustls (workspace dependency); node-http-proxy maps to reqwest proxy settings with the same NO_PROXY rules."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2413
 slot = 4
 reason = ""
 
