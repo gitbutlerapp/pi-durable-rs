@@ -2111,10 +2111,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- text:: json_parse:: uuid:: message_types:: lax_message_content::"
 done = "python3 scripts/check-task.py ai-types"
 notes = "Message, AssistantMessage, content blocks and their JSON shapes are stored in durable's database: serde field names, optional fields and tag values must equal upstream exactly."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]
