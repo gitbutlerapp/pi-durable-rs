@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:38:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:39:40+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 9 done, 0 failed, 0 deferred, 4 running, 107 todo, of 120.
+Tasks: 10 done, 0 failed, 0 deferred, 3 running, 107 todo, of 120.
 - Phase 0: 4 of 4 done
-- Phase 1: 5 of 26 done
+- Phase 1: 6 of 26 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
 - Phase 4: 0 of 36 done
@@ -17,7 +17,7 @@ Tasks: 9 done, 0 failed, 0 deferred, 4 running, 107 todo, of 120.
 ## Next
 
 Ready: chord-delta-core, chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
-Running: schema-formats (agent 2382, slot 1), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4), fix-scenarios-record-1 (agent 2386, slot 2).
+Running: schema-formats (agent 2382, slot 1), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4).
 
 ## For David
 
@@ -44,7 +44,7 @@ Found during the port:
 
 ## Score
 
-After codemode-quickjs-host at 2026-12-01T23:38:25+01:00:
+After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 
 - Upstream cases: 60 of 3388 passing; 60 ported, 1 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
@@ -52,7 +52,7 @@ After codemode-quickjs-host at 2026-12-01T23:38:25+01:00:
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 60 | 0 to 0 | 0 to 0 | 9 |
+| 2026-12-01 | 0 to 60 | 0 to 0 | 0 to 0 | 10 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -106,6 +106,7 @@ After codemode-quickjs-host at 2026-12-01T23:38:25+01:00:
 | chord-context-json | 2026-12-01T23:38 | 1 | db3744a68 |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
+| fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
 
 ## Failed and deferred
 
@@ -114,8 +115,6 @@ After codemode-quickjs-host at 2026-12-01T23:38:25+01:00:
 
 ## Last events
 
-- 2026-12-01T23:34:50+01:00 started task=audit:schema-core, agent=2383
-- 2026-12-01T23:35:04+01:00 done task=scenarios-record, commit=679e4cfe7e61ca12d45dc6405471d2bdfe1bb461
 - 2026-12-01T23:35:04+01:00 finished task=scenarios-record, state=done, outcome=DONE
 - 2026-12-01T23:35:04+01:00 claim task=ai-types, slot=3, attempt=1
 - 2026-12-01T23:35:04+01:00 audit-claim task=scenarios-record, attempt=1
@@ -144,3 +143,5 @@ After codemode-quickjs-host at 2026-12-01T23:38:25+01:00:
 - 2026-12-01T23:38:37+01:00 finished task=codemode-quickjs-host, state=done, outcome=DONE
 - 2026-12-01T23:38:37+01:00 claim task=fix-schema-core-1, slot=4, attempt=1
 - 2026-12-01T23:38:37+01:00 started task=fix-schema-core-1, agent=2387
+- 2026-12-01T23:39:40+01:00 done task=fix-scenarios-record-1, commit=b4d916e2ed70c568f20871a1368ad6392acda1ac
+- 2026-12-01T23:39:40+01:00 finished task=fix-scenarios-record-1, state=done, outcome=DONE
