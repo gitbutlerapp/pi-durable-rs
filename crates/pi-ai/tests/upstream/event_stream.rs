@@ -143,7 +143,9 @@ mod assistantmessageeventstream_timing {
         assert!(answer.duration_ms.expect("timed") >= 15.0);
         let mut iterator = done_stream.iter();
         match iterator.next().await {
-            Some(AssistantMessageEvent::Done { message, .. }) => assert_eq!(message.duration_ms, answer.duration_ms),
+            Some(AssistantMessageEvent::Done { message, .. }) => {
+                assert_eq!(message.duration_ms, answer.duration_ms)
+            }
             other => panic!("expected done, got {other:?}"),
         }
 
@@ -183,7 +185,8 @@ mod assistantmessageeventstream_timing {
     }
 
     #[test]
-    fn leaves_a_message_untimed_when_it_started_before_the_stream_such_as_a_fetched_deferred_result() {
+    fn leaves_a_message_untimed_when_it_started_before_the_stream_such_as_a_fetched_deferred_result()
+     {
         let fetched = message(now_ms() - 60_000.0, None);
         let stream = AssistantMessageEventStream::new();
         stream.push(done(fetched));

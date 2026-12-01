@@ -10,8 +10,10 @@
 //!   closure that panics is that throw: `Models` catches the panic.
 //! - Chat, image and classifier models are separate types, so `assertChatModel` and `assertImageModel` have nothing to
 //!   check: the type system rules out a model of the wrong type. `ProviderModel<TApi>` is `AnyModel`.
-//! - Stored and fetched models of a type this version does not know cannot exist in Rust: `AnyModel` fails to read
-//!   them. `withKnownModelTypes` and the `hasKnownModelType` filter keep every model.
+//! - `AnyModel` holds only the types this version knows, so `hasKnownModelType` runs where models are read from
+//!   JSON instead of on `AnyModel`s: `ModelsStoreEntry` reads its `models` with [`deserialize_known_models`], and a
+//!   `fetchModels` that parses a remote catalog reads it with [`known_models`]. Both drop models of unknown types and
+//!   keep the rest, as `withKnownModelTypes` and the filter of fetched models do upstream.
 //! - `ModelsPublication.persist` is `Option<ModelsPersist>`: `None` leaves storage unchanged (upstream omits it),
 //!   `ModelsPersist::Delete` is upstream's `null`.
 //! - `ModelsApiStreamOptions<TApi>` and the other `Models*Options` are [`ModelsOptions`] over the provider options
@@ -208,22 +210,33 @@ pub type ModelsDeferredCancelOptions = ModelsOptions<DeferredCancelOptions>;
 pub type ModelsImagesOptions = ModelsOptions<ImagesOptions>;
 pub type ModelsClassifierOptions = ModelsOptions<ClassifierOptions>;
 
+const KNOWN_MODEL_TYPES: [&str; 3] = ["chat", "image", "classifier"];
+
 /// Models from stores and remote sources may have types that only newer versions know.
-fn has_known_model_type(_model: &AnyModel) -> bool {
-    // `AnyModel` holds only known types; a stored model of another type fails to read.
-    true
+fn has_known_model_type(model: &Value) -> bool {
+    // `getModelType`: a model without `type` (or with `type: null`) is a chat model.
+    match model.get("type") {
+        None | Some(Value::Null) => true,
+        Some(Value::String(r#type)) => KNOWN_MODEL_TYPES.contains(&r#type.as_str()),
+        Some(_) => false,
+    }
 }
 
-/// Drops stored models whose type this version does not know.
-fn with_known_model_types(entry: ModelsStoreEntry) -> ModelsStoreEntry {
-    ModelsStoreEntry {
-        models: entry
-            .models
-            .into_iter()
-            .filter(has_known_model_type)
-            .collect(),
-        ..entry
-    }
+/// Reads models from a store or a remote source, dropping those whose type this version does not know.
+pub fn known_models(models: Vec<Value>) -> Result<Vec<AnyModel>, serde_json::Error> {
+    models
+        .into_iter()
+        .filter(has_known_model_type)
+        .map(serde_json::from_value)
+        .collect()
+}
+
+/// `deserialize_with` for a list of stored or fetched models: [`known_models`].
+pub fn deserialize_known_models<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<AnyModel>, D::Error> {
+    let models = <Vec<Value> as serde::Deserialize>::deserialize(deserializer)?;
+    known_models(models).map_err(serde::de::Error::custom)
 }
 
 /// What the network phase of `refreshModels` needs.
@@ -974,7 +987,8 @@ impl ModelsInner {
         });
         refresh_models(RefreshModelsContext {
             credential,
-            stored: stored.map(with_known_model_types),
+            // `withKnownModelTypes` ran when the store read the entry (`deserialize_known_models`).
+            stored,
             publish,
             allow_network,
             force: if allow_network { force } else { None },
@@ -1380,7 +1394,8 @@ impl ModelsInner {
         };
         let api_key = provider_options.request().api_key.clone().or(auth.api_key);
         let mut request_model = model.clone();
-        if let Some(base_url) = auth.base_url {
+        // Upstream replaces the base URL only when `auth.baseUrl` is truthy, so an empty one keeps the model's.
+        if let Some(base_url) = auth.base_url.filter(|base_url| !base_url.is_empty()) {
             request_model.set_base_url(base_url);
         }
         let session_headers = get_open_code_session_headers(
@@ -1991,7 +2006,8 @@ pub struct CreateProviderOptions {
     /// Models without `type` are chat models.
     pub models: Vec<AnyModel>,
     /// Fetch a dynamic model overlay of every type. createProvider restores and
-    /// publishes it transactionally and drops models of unknown types.
+    /// publishes it transactionally. A fetcher that parses a remote catalog reads it with [`known_models`], which
+    /// drops models of unknown types.
     pub fetch_models: Option<FetchModelsFn>,
     /// Credential-specific chat model availability. See `Provider.filterModels`.
     pub filter_models: Option<FilterModelsFn>,
@@ -2143,12 +2159,11 @@ pub fn create_provider(input: CreateProviderOptions) -> Result<Provider, CreateP
                 if !context.allow_network || context.signal.aborted() {
                     return Ok(());
                 }
-                let fetched = fetch_models(context.clone()).await?;
+                // `fetchModels` reads a remote catalog with `known_models`, which drops models of unknown types.
+                let refreshed = fetch_models(context.clone()).await?;
                 if context.signal.aborted() {
                     return Ok(());
                 }
-                let refreshed: Vec<AnyModel> =
-                    fetched.into_iter().filter(has_known_model_type).collect();
                 let persisted = refreshed.clone();
                 context
                     .publish(ModelsPublication {
@@ -2705,6 +2720,48 @@ mod tests {
         );
     }
 
+    fn base_url_auth(base_url: &'static str) -> ApiKeyAuth {
+        ApiKeyAuth {
+            resolve: Arc::new(move |_| {
+                async move {
+                    Ok(Some(AuthResult {
+                        auth: ModelAuth {
+                            base_url: Some(base_url.to_owned()),
+                            ..ModelAuth::default()
+                        },
+                        ..AuthResult::default()
+                    }))
+                }
+                .boxed()
+            }),
+            ..ambient_auth()
+        }
+    }
+
+    #[tokio::test]
+    async fn replaces_the_base_url_only_with_a_non_empty_auth_base_url() {
+        for (auth_base_url, expected) in [
+            ("https://auth.test/v2", "https://auth.test/v2"),
+            ("", "https://example.test/v1"),
+        ] {
+            let calls: Calls = Arc::default();
+            let models = create_models(None);
+            models.set_provider(test_provider(
+                "p",
+                Some(ProviderAuth {
+                    api_key: Some(base_url_auth(auth_base_url)),
+                    oauth: None,
+                }),
+                Some(calls.clone()),
+            ));
+            let message = models
+                .complete(&test_model("p", "model-a"), &context(), None)
+                .await;
+            assert_eq!(message.stop_reason, StopReason::Stop);
+            assert_eq!(calls.lock()[0].0.base_url, expected);
+        }
+    }
+
     #[tokio::test]
     async fn produces_an_error_stream_for_unknown_or_unconfigured_providers() {
         let models = create_models(None);
@@ -2880,13 +2937,17 @@ mod tests {
     }
 
     fn catalog_provider(url: String) -> Provider {
+        dynamic_provider(url, vec![AnyModel::Chat(test_model("dynamic", "baseline"))])
+    }
+
+    /// A provider over `baseline` that fetches its dynamic models from the catalog at `url`.
+    fn dynamic_provider(url: String, baseline: Vec<AnyModel>) -> Provider {
         let fetch_models: FetchModelsFn = Arc::new(move |context: RefreshModelsContext| {
             let url = url.clone();
             async move {
                 assert!(context.allow_network);
                 let body = reqwest::get(&url).await?.text().await?;
-                let models: Vec<AnyModel> = serde_json::from_str(&body)?;
-                Ok(models)
+                Ok(known_models(serde_json::from_str(&body)?)?)
             }
             .boxed()
         });
@@ -2896,7 +2957,7 @@ mod tests {
                 api_key: Some(ambient_auth()),
                 oauth: None,
             },
-            models: vec![AnyModel::Chat(test_model("dynamic", "baseline"))],
+            models: baseline,
             fetch_models: Some(fetch_models),
             api: Some(ProviderApi::Single(ProviderStreams {
                 stream: Arc::new(|model, _context, _options| respond(model, "ok")),
@@ -2955,6 +3016,72 @@ mod tests {
         assert!(result.errors.is_empty());
         assert_eq!(requests.load(Ordering::SeqCst), 1);
         assert_eq!(offline.get_models(Some("dynamic")).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn stored_and_fetched_models_of_unknown_types_are_dropped_instead_of_failing_the_refresh()
+    {
+        // model-types.test.ts, "stored and fetched models of unknown types".
+        let chat = |id: &str| serde_json::to_value(test_model("dynamic", id)).unwrap();
+        let image = |id: &str| {
+            serde_json::to_value(ImageModel {
+                id: id.to_owned(),
+                name: id.to_owned(),
+                api: "test-images".to_owned(),
+                provider: "dynamic".to_owned(),
+                ..ImageModel::default()
+            })
+            .unwrap()
+        };
+        let with_type = |mut model: Value, r#type: &str| {
+            model["type"] = Value::from(r#type);
+            model
+        };
+        let stored: ModelsStoreEntry = serde_json::from_value(serde_json::json!({
+            "models": [
+                chat("stored-chat"),
+                image("stored-image"),
+                with_type(chat("future-embedding"), "embedding"),
+                with_type(image("future-video"), "video"),
+            ],
+        }))
+        .unwrap();
+        let store: Arc<dyn ModelsStore> = Arc::new(InMemoryModelsStore::new());
+        store.write("dynamic", &stored, None).await.unwrap();
+
+        let fetched = serde_json::json!([
+            chat("fetched-chat"),
+            with_type(image("fetched-video"), "video")
+        ]);
+        let (url, _requests) = catalog_server(fetched.to_string()).await;
+        let models = create_models(Some(CreateModelsOptions {
+            models_store: Some(store.clone()),
+            ..CreateModelsOptions::default()
+        }));
+        models.set_provider(dynamic_provider(url, Vec::new()));
+
+        let ids = |models: &Arc<dyn MutableModels>| -> Vec<String> {
+            models
+                .get_all_models(Some("dynamic"))
+                .iter()
+                .map(|model| model.id().to_owned())
+                .collect()
+        };
+        let restored = models
+            .refresh(ModelsRefreshOptions {
+                allow_network: Some(false),
+                ..ModelsRefreshOptions::default()
+            })
+            .await;
+        assert!(restored.errors.is_empty(), "{:?}", restored.errors);
+        assert_eq!(ids(&models), ["stored-chat", "stored-image"]);
+
+        let refreshed = models.refresh(ModelsRefreshOptions::default()).await;
+        assert!(refreshed.errors.is_empty(), "{:?}", refreshed.errors);
+        assert_eq!(ids(&models), ["fetched-chat"]);
+        let persisted = store.read("dynamic", None).await.unwrap().unwrap();
+        let persisted_ids: Vec<&str> = persisted.models.iter().map(BaseModel::id).collect();
+        assert_eq!(persisted_ids, ["fetched-chat"]);
     }
 
     #[tokio::test]

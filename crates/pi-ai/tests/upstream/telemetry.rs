@@ -28,18 +28,22 @@ use futures::stream::{self, StreamExt};
 use parking_lot::Mutex;
 use pi_ai::telemetry::{AI_TELEMETRY_SCHEMA, ObservedRequestOptions, observe_model_request};
 use pi_ai::types::{
-    AssistantContent, AssistantMessage, AssistantMessageEvent, DeferredFetchOptions, DeferredHandle,
-    Model, ModelCost, ModelInputModality, ProviderStreamOptions, SimpleStreamOptions, StopReason,
-    TextContent, ThinkingContent, ThinkingLevel, ToolCall, Usage, UsageCost,
+    AssistantContent, AssistantMessage, AssistantMessageEvent, DeferredFetchOptions,
+    DeferredHandle, Model, ModelCost, ModelInputModality, ProviderStreamOptions,
+    SimpleStreamOptions, StopReason, TextContent, ThinkingContent, ThinkingLevel, ToolCall, Usage,
+    UsageCost,
 };
-use pi_ai::utils::event_stream::{AssistantMessageEventStream, LazySource, LazyStreamObserver, lazy_stream};
+use pi_ai::utils::event_stream::{
+    AssistantMessageEventStream, LazySource, LazyStreamObserver, lazy_stream,
+};
 use pi_telemetry::metrics::{
-    HistogramOptions, InstrumentOptions, MetricKind, TelemetryCounter, TelemetryHistogram, TelemetryMetrics,
-    TelemetryUpDownCounter,
+    HistogramOptions, InstrumentOptions, MetricKind, TelemetryCounter, TelemetryHistogram,
+    TelemetryMetrics, TelemetryUpDownCounter,
 };
 use pi_telemetry::{
-    AttributeValue, InMemoryTelemetryContext, RecordedTelemetryEvent, SpanAttributes, SpanCallback, SpanError,
-    SpanLink, SpanOptions, SpanStatus, TelemetryContext, TelemetryContextExt, TelemetryPropagation, TelemetrySpan,
+    AttributeValue, InMemoryTelemetryContext, RecordedTelemetryEvent, SpanAttributes, SpanCallback,
+    SpanError, SpanLink, SpanOptions, SpanStatus, TelemetryContext, TelemetryContextExt,
+    TelemetryPropagation, TelemetrySpan,
 };
 use serde_json::{Value, json};
 
@@ -47,10 +51,15 @@ use serde_json::{Value, json};
 pub(crate) mod stand_in {
     use super::*;
 
-    pub type StreamFn = Arc<dyn Fn(&Model, &ProviderStreamOptions) -> AssistantMessageEventStream + Send + Sync>;
-    pub type StreamSimpleFn = Arc<dyn Fn(&Model, &SimpleStreamOptions) -> AssistantMessageEventStream + Send + Sync>;
-    pub type FetchDeferredFn =
-        Arc<dyn Fn(&Model, &DeferredHandle, &DeferredFetchOptions) -> AssistantMessageEventStream + Send + Sync>;
+    pub type StreamFn =
+        Arc<dyn Fn(&Model, &ProviderStreamOptions) -> AssistantMessageEventStream + Send + Sync>;
+    pub type StreamSimpleFn =
+        Arc<dyn Fn(&Model, &SimpleStreamOptions) -> AssistantMessageEventStream + Send + Sync>;
+    pub type FetchDeferredFn = Arc<
+        dyn Fn(&Model, &DeferredHandle, &DeferredFetchOptions) -> AssistantMessageEventStream
+            + Send
+            + Sync,
+    >;
     pub type CancelDeferredFn =
         Arc<dyn Fn(&Model, &DeferredHandle, &pi_ai::types::DeferredCancelOptions) + Send + Sync>;
 
@@ -71,11 +80,19 @@ pub(crate) mod stand_in {
     }
 
     impl Provider {
-        pub fn stream(&self, model: &Model, options: &ProviderStreamOptions) -> AssistantMessageEventStream {
+        pub fn stream(
+            &self,
+            model: &Model,
+            options: &ProviderStreamOptions,
+        ) -> AssistantMessageEventStream {
             (self.api.stream)(model, options)
         }
 
-        pub fn stream_simple(&self, model: &Model, options: &SimpleStreamOptions) -> AssistantMessageEventStream {
+        pub fn stream_simple(
+            &self,
+            model: &Model,
+            options: &SimpleStreamOptions,
+        ) -> AssistantMessageEventStream {
             (self.api.stream_simple)(model, options)
         }
 
@@ -86,11 +103,13 @@ pub(crate) mod stand_in {
             options: &DeferredFetchOptions,
         ) -> AssistantMessageEventStream {
             let implementation = self.api.fetch_deferred.clone();
-            let (setup_model, handle, setup_options) = (model.clone(), handle.clone(), options.clone());
+            let (setup_model, handle, setup_options) =
+                (model.clone(), handle.clone(), options.clone());
             lazy_stream(
                 model,
                 async move {
-                    let implementation = implementation.ok_or("API does not support deferred responses")?;
+                    let implementation =
+                        implementation.ok_or("API does not support deferred responses")?;
                     Ok(implementation(&setup_model, &handle, &setup_options).into())
                 },
                 None,
@@ -154,10 +173,19 @@ pub(crate) mod stand_in {
                 let result: SetupResult = Ok(run(&provider, &setup_model).into());
                 result
             };
-            lazy_stream(model, setup, Some(observe_model_request(model, Some(&observed), poll)), signal)
+            lazy_stream(
+                model,
+                setup,
+                Some(observe_model_request(model, Some(&observed), poll)),
+                signal,
+            )
         }
 
-        pub fn stream(&self, model: &Model, options: ProviderStreamOptions) -> AssistantMessageEventStream {
+        pub fn stream(
+            &self,
+            model: &Model,
+            options: ProviderStreamOptions,
+        ) -> AssistantMessageEventStream {
             let observed = ObservedRequestOptions {
                 telemetry: options.telemetry.clone(),
                 reasoning: options.extra.get("reasoning").cloned(),
@@ -168,16 +196,24 @@ pub(crate) mod stand_in {
             })
         }
 
-        pub async fn complete(&self, model: &Model, options: ProviderStreamOptions) -> AssistantMessage {
+        pub async fn complete(
+            &self,
+            model: &Model,
+            options: ProviderStreamOptions,
+        ) -> AssistantMessage {
             self.stream(model, options).result().await
         }
 
-        pub fn stream_simple(&self, model: &Model, options: SimpleStreamOptions) -> AssistantMessageEventStream {
+        pub fn stream_simple(
+            &self,
+            model: &Model,
+            options: SimpleStreamOptions,
+        ) -> AssistantMessageEventStream {
             let observed = ObservedRequestOptions {
                 telemetry: options.telemetry.clone(),
-                reasoning: options
-                    .reasoning
-                    .map(|reasoning| serde_json::to_value(reasoning).expect("a thinking level is JSON")),
+                reasoning: options.reasoning.map(|reasoning| {
+                    serde_json::to_value(reasoning).expect("a thinking level is JSON")
+                }),
             };
             let signal = options.signal.clone();
             self.dispatch(model, observed, false, signal, move |provider, model| {
@@ -185,7 +221,11 @@ pub(crate) mod stand_in {
             })
         }
 
-        pub async fn complete_simple(&self, model: &Model, options: SimpleStreamOptions) -> AssistantMessage {
+        pub async fn complete_simple(
+            &self,
+            model: &Model,
+            options: SimpleStreamOptions,
+        ) -> AssistantMessage {
             self.stream_simple(model, options).result().await
         }
 
@@ -314,7 +354,9 @@ fn events(result: &AssistantMessage) -> Vec<AssistantMessageEvent> {
     };
     let partial = result.clone();
     vec![
-        AssistantMessageEvent::Start { partial: partial.clone() },
+        AssistantMessageEvent::Start {
+            partial: partial.clone(),
+        },
         AssistantMessageEvent::TextDelta {
             content_index: 0,
             delta: "text-secret".to_owned(),
@@ -399,7 +441,8 @@ fn setup(result: AssistantMessage) -> (Models, Vec<AssistantMessageEvent>) {
             stream
         }
     };
-    let (stream_respond, simple_respond, deferred_respond) = (respond.clone(), respond.clone(), respond);
+    let (stream_respond, simple_respond, deferred_respond) =
+        (respond.clone(), respond.clone(), respond);
     models.set_provider(Provider {
         id: model().provider,
         models: vec![model()],
@@ -482,7 +525,11 @@ impl TelemetryContext for WithMetrics {
         self.inner.propagation()
     }
 
-    fn start_span_dyn<'a>(&'a self, options: SpanOptions, callback: SpanCallback<'a>) -> BoxFuture<'a, ()> {
+    fn start_span_dyn<'a>(
+        &'a self,
+        options: SpanOptions,
+        callback: SpanCallback<'a>,
+    ) -> BoxFuture<'a, ()> {
         self.inner.start_span_dyn(options, callback)
     }
 }
@@ -513,16 +560,28 @@ struct SpyMetrics {
 }
 
 impl TelemetryMetrics for SpyMetrics {
-    fn counter(&self, name: &str, options: Option<&InstrumentOptions>) -> Arc<dyn TelemetryCounter> {
+    fn counter(
+        &self,
+        name: &str,
+        options: Option<&InstrumentOptions>,
+    ) -> Arc<dyn TelemetryCounter> {
         self.counters.lock().push(name.to_owned());
         self.inner.counter(name, options)
     }
 
-    fn up_down_counter(&self, name: &str, options: Option<&InstrumentOptions>) -> Arc<dyn TelemetryUpDownCounter> {
+    fn up_down_counter(
+        &self,
+        name: &str,
+        options: Option<&InstrumentOptions>,
+    ) -> Arc<dyn TelemetryUpDownCounter> {
         self.inner.up_down_counter(name, options)
     }
 
-    fn histogram(&self, name: &str, options: Option<&HistogramOptions>) -> Arc<dyn TelemetryHistogram> {
+    fn histogram(
+        &self,
+        name: &str,
+        options: Option<&HistogramOptions>,
+    ) -> Arc<dyn TelemetryHistogram> {
         self.histograms.lock().push(name.to_owned());
         self.inner.histogram(name, options)
     }
@@ -542,7 +601,9 @@ async fn observes_without_changing_delivered_events_or_results(method: Method) {
     telemetry
         .start_span(SpanOptions::new("caller"), |parent| async move {
             let stream = match method {
-                Method::StreamDeferred => models.stream_deferred(&model(), &handle(), deferred_options(&parent)),
+                Method::StreamDeferred => {
+                    models.stream_deferred(&model(), &handle(), deferred_options(&parent))
+                }
                 Method::Stream => {
                     let mut options = stream_options(&parent);
                     options.extra.insert("reasoning".to_owned(), json!("high"));
@@ -602,8 +663,14 @@ async fn observes_without_changing_delivered_events_or_results(method: Method) {
         span.events,
         vec![
             recorded_event("pi.ai.first_chunk", json!({})),
-            recorded_event("pi.ai.block", json!({ "type": "text", "index": 0, "chars": 11 })),
-            recorded_event("pi.ai.block", json!({ "type": "thinking", "index": 1, "chars": 15 })),
+            recorded_event(
+                "pi.ai.block",
+                json!({ "type": "text", "index": 0, "chars": 11 })
+            ),
+            recorded_event(
+                "pi.ai.block",
+                json!({ "type": "thinking", "index": 1, "chars": 15 })
+            ),
             recorded_event(
                 "pi.ai.block",
                 json!({ "type": "tool_call", "index": 2, "chars": 27, "tool": "lookup" })
@@ -611,7 +678,13 @@ async fn observes_without_changing_delivered_events_or_results(method: Method) {
         ]
     );
     let serialized = serde_json::to_string(span).unwrap();
-    for secret in ["text-secret", "thinking-secret", "argument-secret", "call-secret", "deferred-secret"] {
+    for secret in [
+        "text-secret",
+        "thinking-secret",
+        "argument-secret",
+        "call-secret",
+        "deferred-secret",
+    ] {
         assert!(!serialized.contains(secret), "{secret} in {serialized}");
     }
     let measurements = telemetry.get_metrics();
@@ -648,7 +721,11 @@ async fn reports_status_without_error_attributes_or_events(reason: StopReason) {
     let (models, _) = setup(result.clone());
     let received = telemetry
         .start_span(SpanOptions::new("caller"), |span| async move {
-            Ok::<_, Infallible>(models.complete_simple(&model(), simple_options(&span)).await)
+            Ok::<_, Infallible>(
+                models
+                    .complete_simple(&model(), simple_options(&span))
+                    .await,
+            )
         })
         .await
         .unwrap();
@@ -668,12 +745,28 @@ async fn reports_status_without_error_attributes_or_events(reason: StopReason) {
             SpanStatus::Ok
         }
     );
-    let stop = if reason == StopReason::Error { "error" } else { "aborted" };
+    let stop = if reason == StopReason::Error {
+        "error"
+    } else {
+        "aborted"
+    };
     assert_eq!(span.attributes["stop"], AttributeValue::from(stop));
-    assert!(!serde_json::to_string(&span.attributes).unwrap().contains("error-secret"));
-    assert!(!serde_json::to_string(&span.events).unwrap().contains("error-secret"));
+    assert!(
+        !serde_json::to_string(&span.attributes)
+            .unwrap()
+            .contains("error-secret")
+    );
+    assert!(
+        !serde_json::to_string(&span.events)
+            .unwrap()
+            .contains("error-secret")
+    );
     if reason == StopReason::Aborted {
-        assert!(!serde_json::to_string(span).unwrap().contains("error-secret"));
+        assert!(
+            !serde_json::to_string(span)
+                .unwrap()
+                .contains("error-secret")
+        );
     }
 }
 
@@ -686,7 +779,11 @@ async fn bounds_poll_error_messages(missing: bool) {
     let (models, _) = setup(result.clone());
     let received = telemetry
         .start_span(SpanOptions::new("caller"), |span| async move {
-            Ok::<_, Infallible>(models.fetch_deferred(&model(), &handle(), deferred_options(&span)).await)
+            Ok::<_, Infallible>(
+                models
+                    .fetch_deferred(&model(), &handle(), deferred_options(&span))
+                    .await,
+            )
         })
         .await
         .unwrap();
@@ -698,12 +795,24 @@ async fn bounds_poll_error_messages(missing: bool) {
         SpanStatus::Error {
             error: Some(SpanError {
                 name: "provider_error".to_owned(),
-                message: if missing { String::new() } else { "x".repeat(500) },
+                message: if missing {
+                    String::new()
+                } else {
+                    "x".repeat(500)
+                },
             }),
         }
     );
-    assert!(!serde_json::to_string(span).unwrap().contains("discarded-tail"));
-    assert!(!serde_json::to_string(&span.attributes).unwrap().contains("xxx"));
+    assert!(
+        !serde_json::to_string(span)
+            .unwrap()
+            .contains("discarded-tail")
+    );
+    assert!(
+        !serde_json::to_string(&span.attributes)
+            .unwrap()
+            .contains("xxx")
+    );
     assert!(!serde_json::to_string(&span.events).unwrap().contains("xxx"));
 }
 
@@ -712,7 +821,11 @@ async fn records_usage_for_a_poll_only_when_final(reason: StopReason) {
     let (models, _) = setup(message(reason));
     telemetry
         .start_span(SpanOptions::new("caller"), |span| async move {
-            Ok::<_, Infallible>(models.fetch_deferred(&model(), &handle(), deferred_options(&span)).await)
+            Ok::<_, Infallible>(
+                models
+                    .fetch_deferred(&model(), &handle(), deferred_options(&span))
+                    .await,
+            )
         })
         .await
         .unwrap();
@@ -788,7 +901,11 @@ mod ai_telemetry {
             let (models, _) = setup(result);
             telemetry
                 .start_span(SpanOptions::new("caller"), |span| async move {
-                    Ok::<_, Infallible>(models.fetch_deferred(&model(), &handle(), deferred_options(&span)).await)
+                    Ok::<_, Infallible>(
+                        models
+                            .fetch_deferred(&model(), &handle(), deferred_options(&span))
+                            .await,
+                    )
                 })
                 .await
                 .unwrap();
@@ -828,7 +945,10 @@ mod ai_telemetry {
         settled(&telemetry).await;
         let span = &telemetry.get_spans()[1];
         assert!(!span.attributes.contains_key("reasoning"));
-        assert_eq!(span.events, vec![recorded_event("pi.ai.first_chunk", json!({}))]);
+        assert_eq!(
+            span.events,
+            vec![recorded_event("pi.ai.first_chunk", json!({}))]
+        );
         assert_eq!(
             span.status,
             SpanStatus::Error {
@@ -838,8 +958,16 @@ mod ai_telemetry {
                 }),
             }
         );
-        assert!(!serde_json::to_string(&span.attributes).unwrap().contains("Unknown provider"));
-        assert!(!serde_json::to_string(span).unwrap().contains("native-secret"));
+        assert!(
+            !serde_json::to_string(&span.attributes)
+                .unwrap()
+                .contains("Unknown provider")
+        );
+        assert!(
+            !serde_json::to_string(span)
+                .unwrap()
+                .contains("native-secret")
+        );
     }
 
     // Upstream's tool call has an `arguments` getter that throws; a Rust observer only gets the event, and the check
@@ -884,12 +1012,25 @@ mod ai_telemetry {
         assert_eq!(
             span.events[1..],
             [
-                recorded_event("pi.ai.block", json!({ "type": "tool_call", "index": 3, "chars": 3, "tool": "lookup" })),
-                recorded_event("pi.ai.block", json!({ "type": "tool_call", "index": 2, "chars": 3, "tool": "lookup" })),
-                recorded_event("pi.ai.block", json!({ "type": "tool_call", "index": 4, "chars": 0, "tool": "lookup" })),
+                recorded_event(
+                    "pi.ai.block",
+                    json!({ "type": "tool_call", "index": 3, "chars": 3, "tool": "lookup" })
+                ),
+                recorded_event(
+                    "pi.ai.block",
+                    json!({ "type": "tool_call", "index": 2, "chars": 3, "tool": "lookup" })
+                ),
+                recorded_event(
+                    "pi.ai.block",
+                    json!({ "type": "tool_call", "index": 4, "chars": 0, "tool": "lookup" })
+                ),
             ]
         );
-        assert!(!serde_json::to_string(span).unwrap().contains("argument-secret"));
+        assert!(
+            !serde_json::to_string(span)
+                .unwrap()
+                .contains("argument-secret")
+        );
     }
 
     // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
@@ -903,7 +1044,11 @@ mod ai_telemetry {
                     inner: span,
                     metrics: None,
                 });
-                Ok::<_, Infallible>(models.complete_simple(&model(), simple_options(&telemetry)).await)
+                Ok::<_, Infallible>(
+                    models
+                        .complete_simple(&model(), simple_options(&telemetry))
+                        .await,
+                )
             })
             .await
             .unwrap();
@@ -917,7 +1062,10 @@ mod ai_telemetry {
     async fn defaults_to_no_op_telemetry() {
         let (models, _) = setup(message(StopReason::Stop));
         assert_eq!(
-            models.complete_simple(&model(), SimpleStreamOptions::default()).await.stop_reason,
+            models
+                .complete_simple(&model(), SimpleStreamOptions::default())
+                .await
+                .stop_reason,
             StopReason::Stop
         );
         assert!(AI_TELEMETRY_SCHEMA.spans["pi.ai.request"].start_attributes["provider"].required);
@@ -947,7 +1095,12 @@ mod ai_telemetry {
         settled(&telemetry).await;
         let metrics = telemetry.get_metrics();
         let summary = |name: &str, value: f64, attributes: Value, unit: &str| {
-            (name.to_owned(), value, super::attributes(attributes), Some(unit.to_owned()))
+            (
+                name.to_owned(),
+                value,
+                super::attributes(attributes),
+                Some(unit.to_owned()),
+            )
         };
         let mut expected = vec![
             summary(
@@ -963,7 +1116,12 @@ mod ai_telemetry {
                 "ms",
             ),
         ];
-        for (kind, value) in [("input", 11.0), ("output", 22.0), ("cache_read", 33.0), ("cache_write", 44.0)] {
+        for (kind, value) in [
+            ("input", 11.0),
+            ("output", 22.0),
+            ("cache_read", 33.0),
+            ("cache_write", 44.0),
+        ] {
             expected.push(summary(
                 "pi.ai.tokens",
                 value,
@@ -971,15 +1129,29 @@ mod ai_telemetry {
                 "token",
             ));
         }
-        expected.push(summary("pi.ai.cost", 1.0, json!({ "provider": "test", "model": "model" }), "USD"));
+        expected.push(summary(
+            "pi.ai.cost",
+            1.0,
+            json!({ "provider": "test", "model": "model" }),
+            "USD",
+        ));
         assert_eq!(
             metrics
                 .iter()
-                .map(|metric| (metric.name.clone(), metric.value, metric.attributes.clone(), metric.unit.clone()))
+                .map(|metric| (
+                    metric.name.clone(),
+                    metric.value,
+                    metric.attributes.clone(),
+                    metric.unit.clone()
+                ))
                 .collect::<Vec<_>>(),
             expected
         );
-        assert!(metrics[..2].iter().all(|measurement| measurement.context.is_some()));
+        assert!(
+            metrics[..2]
+                .iter()
+                .all(|measurement| measurement.context.is_some())
+        );
     }
 
     // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
@@ -1025,7 +1197,11 @@ mod ai_telemetry {
         let models = &models;
         telemetry
             .start_span(SpanOptions::new("caller"), |span| async move {
-                Ok::<_, Infallible>(models.complete_simple(&model(), simple_options(&spied(span))).await)
+                Ok::<_, Infallible>(
+                    models
+                        .complete_simple(&model(), simple_options(&spied(span)))
+                        .await,
+                )
             })
             .await
             .unwrap();
@@ -1041,7 +1217,11 @@ mod ai_telemetry {
             .unwrap();
         telemetry
             .start_span(SpanOptions::new("caller"), |span| async move {
-                Ok::<_, Infallible>(models.complete(&model(), stream_options(&spied(span))).await)
+                Ok::<_, Infallible>(
+                    models
+                        .complete(&model(), stream_options(&spied(span)))
+                        .await,
+                )
             })
             .await
             .unwrap();
@@ -1126,7 +1306,12 @@ mod lazystream_observation {
                 })
             },
         };
-        let stream = lazy_stream(&model(), async move { Ok(source) }, Some(Box::new(observer)), None);
+        let stream = lazy_stream(
+            &model(),
+            async move { Ok(source) },
+            Some(Box::new(observer)),
+            None,
+        );
         let _ = target.set(stream.clone());
         assert_eq!(untimed(&stream.result().await), result);
         for _ in 0..100 {
@@ -1154,7 +1339,12 @@ mod lazystream_observation {
                 Box::new(move |value| observed.lock().push(value.map(untimed)))
             },
         };
-        let stream = lazy_stream(&model(), async move { Ok(source) }, Some(Box::new(observer)), None);
+        let stream = lazy_stream(
+            &model(),
+            async move { Ok(source) },
+            Some(Box::new(observer)),
+            None,
+        );
         assert_eq!(untimed(&stream.result().await), result);
         for _ in 0..100 {
             if !observed.lock().is_empty() {
@@ -1181,7 +1371,12 @@ mod lazystream_observation {
                 Box::new(move |value| observed.lock().push(value.map(untimed)))
             },
         };
-        let stream = lazy_stream(&model(), async move { Ok(source) }, Some(Box::new(observer)), None);
+        let stream = lazy_stream(
+            &model(),
+            async move { Ok(source) },
+            Some(Box::new(observer)),
+            None,
+        );
         assert_eq!(untimed(&stream.result().await), result);
         assert_eq!(*observed.lock(), vec![Some(result)]);
     }
@@ -1204,7 +1399,11 @@ mod lazystream_observation {
                 let observed = observed.clone();
                 Box::new(move |result| {
                     let reason = result.map_or("missing".to_owned(), |result| {
-                        serde_json::to_value(result.stop_reason).unwrap().as_str().unwrap().to_owned()
+                        serde_json::to_value(result.stop_reason)
+                            .unwrap()
+                            .as_str()
+                            .unwrap()
+                            .to_owned()
                     });
                     observed.lock().push(reason);
                 })
@@ -1216,7 +1415,10 @@ mod lazystream_observation {
             Some(Box::new(observer)),
             None,
         );
-        assert_eq!(stream.result().await.error_message.as_deref(), Some("setup-secret"));
+        assert_eq!(
+            stream.result().await.error_message.as_deref(),
+            Some("setup-secret")
+        );
         assert_eq!(*observed.lock(), vec!["error", "error"]);
     }
 }

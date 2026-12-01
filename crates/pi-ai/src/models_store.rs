@@ -4,6 +4,8 @@
 //! - A rejected promise is a `ModelsStoreError`: the signal's abort reason (`throwIfAborted`), or the error of a
 //!   store that keeps entries elsewhere.
 //! - `structuredClone` is `Clone`: entries are plain data.
+//! - Reading an entry from JSON drops models of types this version does not know (`withKnownModelTypes` of
+//!   models.ts), since `AnyModel` cannot hold them.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -18,7 +20,9 @@ use crate::types::AnyModel;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelsStoreEntry {
-    /// Persisted models of every type.
+    /// Persisted models of every type. Reading drops models of types this version does not know
+    /// (`withKnownModelTypes` in models.ts).
+    #[serde(deserialize_with = "crate::models::deserialize_known_models")]
     pub models: Vec<AnyModel>,
     /// Unix timestamp from the remote catalog's Last-Modified header.
     #[serde(skip_serializing_if = "Option::is_none")]

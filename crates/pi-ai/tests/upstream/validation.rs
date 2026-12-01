@@ -55,7 +55,10 @@ mod validatetoolarguments {
         }));
         let tool_call = tool_call(json!({ "count": "42" }));
 
-        assert_eq!(validate_tool_arguments(&tool, &tool_call).unwrap(), json!({ "count": 42 }));
+        assert_eq!(
+            validate_tool_arguments(&tool, &tool_call).unwrap(),
+            json!({ "count": 42 })
+        );
     }
 
     #[test]
@@ -75,17 +78,30 @@ mod validatetoolarguments {
             (json!({ "type": "null" }), json!(""), json!(null)),
             (json!({ "type": "null" }), json!(0), json!(null)),
             (json!({ "type": "null" }), json!(false), json!(null)),
-            (json!({ "type": ["number", "string"] }), json!("1"), json!("1")),
-            (json!({ "type": ["boolean", "number"] }), json!("1"), json!(1)),
+            (
+                json!({ "type": ["number", "string"] }),
+                json!("1"),
+                json!("1"),
+            ),
+            (
+                json!({ "type": ["boolean", "number"] }),
+                json!("1"),
+                json!(1),
+            ),
             (json!({ "type": "boolean" }), json!("1"), json!(true)),
             (json!({ "type": "boolean" }), json!("0"), json!(false)),
             (json!({ "type": "null" }), json!("null"), json!(null)),
             (json!({ "type": "integer" }), json!("42.1"), json!(42)),
-            (json!({ "type": "array", "items": { "type": "number" } }), json!("7"), json!([7])),
+            (
+                json!({ "type": "array", "items": { "type": "number" } }),
+                json!("7"),
+                json!([7]),
+            ),
         ];
 
         for (schema, input, expected) in passing_cases {
-            let (tool, tool_call) = create_tool_call_with_plain_schema(schema.clone(), input.clone());
+            let (tool, tool_call) =
+                create_tool_call_with_plain_schema(schema.clone(), input.clone());
             assert_eq!(
                 validate_tool_arguments(&tool, &tool_call).unwrap(),
                 json!({ "value": expected }),
@@ -135,7 +151,10 @@ mod validatetoolarguments {
         }));
         let tool_call = tool_call(json!({ "value": null }));
 
-        assert_eq!(validate_tool_arguments(&tool, &tool_call).unwrap(), json!({ "value": null }));
+        assert_eq!(
+            validate_tool_arguments(&tool, &tool_call).unwrap(),
+            json!({ "value": null })
+        );
     }
 
     #[test]
@@ -149,23 +168,36 @@ mod validatetoolarguments {
         }));
         let tool_call = tool_call(json!({ "value": null }));
 
-        assert_eq!(validate_tool_arguments(&tool, &tool_call).unwrap(), json!({ "value": null }));
+        assert_eq!(
+            validate_tool_arguments(&tool, &tool_call).unwrap(),
+            json!({ "value": null })
+        );
     }
 
     #[test]
     fn preserves_a_value_that_already_matches_a_oneof_nullable_union_arm() {
-        let (tool, tool_call) =
-            create_tool_call_with_plain_schema(json!({ "oneOf": [{ "type": "number" }, { "type": "null" }] }), json!(null));
+        let (tool, tool_call) = create_tool_call_with_plain_schema(
+            json!({ "oneOf": [{ "type": "number" }, { "type": "null" }] }),
+            json!(null),
+        );
 
-        assert_eq!(validate_tool_arguments(&tool, &tool_call).unwrap(), json!({ "value": null }));
+        assert_eq!(
+            validate_tool_arguments(&tool, &tool_call).unwrap(),
+            json!({ "value": null })
+        );
     }
 
     #[test]
     fn still_coerces_nullable_unions_when_the_original_value_does_not_match_any_arm() {
-        let (tool, tool_call) =
-            create_tool_call_with_plain_schema(json!({ "anyOf": [{ "type": "number" }, { "type": "null" }] }), json!("42"));
+        let (tool, tool_call) = create_tool_call_with_plain_schema(
+            json!({ "anyOf": [{ "type": "number" }, { "type": "null" }] }),
+            json!("42"),
+        );
 
-        assert_eq!(validate_tool_arguments(&tool, &tool_call).unwrap(), json!({ "value": 42 }));
+        assert_eq!(
+            validate_tool_arguments(&tool, &tool_call).unwrap(),
+            json!({ "value": 42 })
+        );
     }
 
     #[test]
@@ -174,7 +206,10 @@ mod validatetoolarguments {
             json!({ "type": ["array", "null"], "items": { "type": "string" } }),
             json!(null),
         );
-        assert_eq!(validate_tool_arguments(&tool, &tool_call).unwrap(), json!({ "value": null }));
+        assert_eq!(
+            validate_tool_arguments(&tool, &tool_call).unwrap(),
+            json!({ "value": null })
+        );
     }
 
     #[test]
@@ -187,7 +222,8 @@ mod validatetoolarguments {
         ];
 
         for (schema, input) in failing_cases {
-            let (tool, tool_call) = create_tool_call_with_plain_schema(schema.clone(), input.clone());
+            let (tool, tool_call) =
+                create_tool_call_with_plain_schema(schema.clone(), input.clone());
             let error = validate_tool_arguments(&tool, &tool_call).expect_err("validation fails");
             assert!(
                 error.to_string().contains("Validation failed"),
@@ -198,7 +234,8 @@ mod validatetoolarguments {
 
     #[test]
     fn lists_pi_schema_s_errors_then_the_arguments_it_received() {
-        let (tool, tool_call) = create_tool_call_with_plain_schema(json!({ "type": "number" }), json!("many"));
+        let (tool, tool_call) =
+            create_tool_call_with_plain_schema(json!({ "type": "number" }), json!("many"));
         let error = validate_tool_arguments(&tool, &tool_call).expect_err("validation fails");
         assert!(error.to_string().contains(
             "Validation failed for tool \"echo\":\n  - value: expected number, got string\n\nReceived arguments:\n{\n  \"value\": \"many\"\n}"
@@ -207,7 +244,8 @@ mod validatetoolarguments {
 
     #[test]
     fn reports_a_missing_required_property_at_the_property() {
-        let (tool, mut tool_call) = create_tool_call_with_plain_schema(json!({ "type": "string" }), json!("x"));
+        let (tool, mut tool_call) =
+            create_tool_call_with_plain_schema(json!({ "type": "string" }), json!("x"));
         tool_call.arguments = serde_json::Map::new();
         let error = validate_tool_arguments(&tool, &tool_call).expect_err("validation fails");
         assert!(error.to_string().contains("  - value: missing"), "{error}");
@@ -217,7 +255,8 @@ mod validatetoolarguments {
     // value; the check is that changing it leaves the tool call as it was.
     #[test]
     fn returns_a_copy_of_the_arguments_also_when_nothing_is_coerced() {
-        let (tool, tool_call) = create_tool_call_with_plain_schema(json!({ "type": "string" }), json!("x"));
+        let (tool, tool_call) =
+            create_tool_call_with_plain_schema(json!({ "type": "string" }), json!("x"));
         let mut args = validate_tool_arguments(&tool, &tool_call).unwrap();
         assert_eq!(args, json!({ "value": "x" }));
         args["value"] = json!("changed");
@@ -236,7 +275,9 @@ mod validatetoolarguments {
 
         let error = validate_tool_arguments(&tool, &tool_call).expect_err("validation fails");
         assert!(
-            error.to_string().contains("Invalid arguments for tool \"echo\": Unexpected token"),
+            error
+                .to_string()
+                .contains("Invalid arguments for tool \"echo\": Unexpected token"),
             "{error}"
         );
     }

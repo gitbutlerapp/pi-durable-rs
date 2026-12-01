@@ -18,12 +18,15 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use pi_ai::images::generate_images;
-use pi_ai::images_api_registry::{ImagesApiProvider, ImagesError, ImagesFunction, register_images_api_provider};
+use pi_ai::images_api_registry::{
+    ImagesApiProvider, ImagesError, ImagesFunction, register_images_api_provider,
+};
 use pi_ai::types::{
-    AssistantImages, AssistantMessage, AssistantMessageEvent, DeferredCancelOptions, DeferredFetchOptions,
-    DeferredHandle, ImageModel, ImageModelOutput, ImagesContext, ImagesOptions, ImagesStopReason, Model,
-    ModelInputModality, ProviderImagesOptions, ProviderRequestOptions, ProviderStreamOptions, SimpleStreamOptions,
-    StopReason, StreamOptions, TextContent, TextOrImageContent,
+    AssistantImages, AssistantMessage, AssistantMessageEvent, DeferredCancelOptions,
+    DeferredFetchOptions, DeferredHandle, ImageModel, ImageModelOutput, ImagesContext,
+    ImagesOptions, ImagesStopReason, Model, ModelInputModality, ProviderImagesOptions,
+    ProviderRequestOptions, ProviderStreamOptions, SimpleStreamOptions, StopReason, StreamOptions,
+    TextContent, TextOrImageContent,
 };
 use pi_ai::utils::event_stream::AssistantMessageEventStream;
 use pi_telemetry::{NOOP_TELEMETRY_CONTEXT, TelemetrySpan};
@@ -89,7 +92,9 @@ fn completed_stream(request_model: &Model) -> AssistantMessageEventStream {
 }
 
 fn same(observed: &Option<Arc<dyn TelemetrySpan>>, expected: &Arc<dyn TelemetrySpan>) -> bool {
-    observed.as_ref().is_some_and(|observed| Arc::ptr_eq(observed, expected))
+    observed
+        .as_ref()
+        .is_some_and(|observed| Arc::ptr_eq(observed, expected))
 }
 
 /// The telemetry span each dispatched request received.
@@ -157,10 +162,16 @@ mod providerrequestoptions_telemetry {
         };
         let record = |observed: &Observed| {
             let observed = observed.clone();
-            move |telemetry: &Option<Arc<dyn TelemetrySpan>>| observed.lock().push(telemetry.clone())
+            move |telemetry: &Option<Arc<dyn TelemetrySpan>>| {
+                observed.lock().push(telemetry.clone())
+            }
         };
-        let (on_stream, on_simple, on_fetch, on_cancel) =
-            (record(&observed), record(&observed), record(&observed), record(&observed));
+        let (on_stream, on_simple, on_fetch, on_cancel) = (
+            record(&observed),
+            record(&observed),
+            record(&observed),
+            record(&observed),
+        );
         let api = ProviderApi {
             stream: Arc::new(move |request_model, options| {
                 on_stream(&options.telemetry);
@@ -196,8 +207,14 @@ mod providerrequestoptions_telemetry {
         };
 
         provider.stream(&model(), &stream_options).result().await;
-        provider.stream_simple(&model(), &simple_options).result().await;
-        provider.fetch_deferred(&model(), &handle, &fetch_options).result().await;
+        provider
+            .stream_simple(&model(), &simple_options)
+            .result()
+            .await;
+        provider
+            .fetch_deferred(&model(), &handle, &fetch_options)
+            .result()
+            .await;
         provider.cancel_deferred(&model(), &handle, &cancel_options);
 
         let mut models = Models::new();
@@ -206,9 +223,17 @@ mod providerrequestoptions_telemetry {
             models: vec![model()],
             api,
         });
-        models.stream(&model(), stream_options.clone()).result().await;
-        models.stream_simple(&model(), simple_options.clone()).result().await;
-        models.fetch_deferred(&model(), &handle, fetch_options.clone()).await;
+        models
+            .stream(&model(), stream_options.clone())
+            .result()
+            .await;
+        models
+            .stream_simple(&model(), simple_options.clone())
+            .result()
+            .await;
+        models
+            .fetch_deferred(&model(), &handle, fetch_options.clone())
+            .await;
         models.cancel_deferred(&model(), &handle, &cancel_options);
 
         let observed = observed.lock();
@@ -223,7 +248,9 @@ mod providerrequestoptions_telemetry {
         let implementation = |observed: &Observed| -> ImagesFunction {
             let observed = observed.clone();
             Arc::new(move |request_model, _context, options| {
-                observed.lock().push(options.and_then(|options| options.telemetry.clone()));
+                observed
+                    .lock()
+                    .push(options.and_then(|options| options.telemetry.clone()));
                 Box::pin(async move {
                     Ok(AssistantImages {
                         api: request_model.api.clone(),
@@ -253,9 +280,14 @@ mod providerrequestoptions_telemetry {
         // stand-in until ai-api-shared: `createModels().setProvider(createProvider({ images }))`.
         let mut options = ImagesOptions::default();
         options.telemetry = Some(telemetry.clone());
-        models_generate_images(&implementation(&observed), &image_model(), &images_context(), &options)
-            .await
-            .expect("the provider generates images");
+        models_generate_images(
+            &implementation(&observed),
+            &image_model(),
+            &images_context(),
+            &options,
+        )
+        .await
+        .expect("the provider generates images");
 
         let observed = observed.lock();
         assert_eq!(observed.len(), 2);

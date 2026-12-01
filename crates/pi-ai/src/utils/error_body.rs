@@ -377,13 +377,14 @@ fn js_trim(text: &str) -> &str {
                 | ' '
                 | '\u{a0}'
                 | '\u{1680}'
-                | '\u{2000}'..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
+                | '\u{2000}'
+                ..='\u{200a}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+                    | '\u{202f}'
+                    | '\u{205f}'
+                    | '\u{3000}'
+                    | '\u{feff}'
         )
     })
 }
@@ -466,11 +467,15 @@ mod tests {
     fn trims_as_javascript_does() {
         let mut error = SdkError::new("failed");
         error.status_code = Some(500.0);
-        error.body = Some(SdkErrorValue::Json(Value::String("\u{feff}boom\u{85}".into())));
+        error.body = Some(SdkErrorValue::Json(Value::String(
+            "\u{feff}boom\u{85}".into(),
+        )));
         let norm = normalize_provider_error(&error);
         assert_eq!(norm.body.as_deref(), Some("boom\u{85}"));
 
-        error.body = Some(SdkErrorValue::Json(Value::String("\u{feff} \u{3000}".into())));
+        error.body = Some(SdkErrorValue::Json(Value::String(
+            "\u{feff} \u{3000}".into(),
+        )));
         assert_eq!(normalize_provider_error(&error).body, None);
 
         let cause = SdkError::new("\u{feff}other side closed\u{85}");

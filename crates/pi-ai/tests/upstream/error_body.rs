@@ -42,7 +42,10 @@ mod normalizeprovidererror {
         let norm = normalize_provider_error(&error);
 
         assert_eq!(norm.status, Some(403.0));
-        assert_eq!(norm.body.as_deref(), Some(r#"{"error":"blocked by gateway WAF"}"#));
+        assert_eq!(
+            norm.body.as_deref(),
+            Some(r#"{"error":"blocked by gateway WAF"}"#)
+        );
         assert!(!norm.message_carries_body);
     }
 
@@ -59,7 +62,10 @@ mod normalizeprovidererror {
         let norm = normalize_provider_error(&error);
 
         assert_eq!(norm.status, Some(403.0));
-        assert_eq!(norm.body.as_deref(), Some(r#"{"error":"blocked by gateway WAF"}"#));
+        assert_eq!(
+            norm.body.as_deref(),
+            Some(r#"{"error":"blocked by gateway WAF"}"#)
+        );
         assert!(!norm.message_carries_body);
     }
 
@@ -95,7 +101,10 @@ mod normalizeprovidererror {
         let norm = normalize_provider_error(&error);
 
         assert_eq!(norm.status, Some(403.0));
-        assert_eq!(norm.body.as_deref(), Some(r#"{"message":"blocked by gateway WAF"}"#));
+        assert_eq!(
+            norm.body.as_deref(),
+            Some(r#"{"message":"blocked by gateway WAF"}"#)
+        );
         assert!(!norm.message_carries_body);
     }
 
@@ -111,14 +120,19 @@ mod normalizeprovidererror {
                 // `{ pipe: () => undefined, _events: { close: [null, null] } }`
                 body: Some(SdkErrorValue::Stream),
             }),
-            ..sdk_error("Invocation of model ID anthropic.claude-opus-5 with on-demand throughput isn't supported.")
+            ..sdk_error(
+                "Invocation of model ID anthropic.claude-opus-5 with on-demand throughput isn't supported.",
+            )
         };
 
         let norm = normalize_provider_error(&error);
 
         assert_eq!(norm.status, Some(400.0));
         assert_eq!(norm.body, None);
-        assert!(norm.message.contains("on-demand throughput isn't supported"));
+        assert!(
+            norm.message
+                .contains("on-demand throughput isn't supported")
+        );
         assert!(norm.message_carries_body);
     }
 
@@ -354,7 +368,10 @@ mod connection_error_cause_detail {
 
     #[test]
     fn leaves_errors_without_a_cause_unchanged() {
-        assert_eq!(with_cause_detail(&sdk_error("Connection error.")), "Connection error.");
+        assert_eq!(
+            with_cause_detail(&sdk_error("Connection error.")),
+            "Connection error."
+        );
     }
 
     // Upstream calls the openai SDK, which wraps undici's failure as `"Connection error."` with the cause chain. Rust

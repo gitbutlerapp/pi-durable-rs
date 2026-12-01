@@ -26,7 +26,15 @@ mod ssedecoder {
     #[test]
     fn gives_the_same_events_for_every_chunking_and_line_ending() {
         for separator in ["\n", "\r\n", "\r"] {
-            let text = [": keepalive", "event: delta", "data: {\"a\":", "data:  \"é\"}", "", "data: tail"].join(separator);
+            let text = [
+                ": keepalive",
+                "event: delta",
+                "data: {\"a\":",
+                "data:  \"é\"}",
+                "",
+                "data: tail",
+            ]
+            .join(separator);
             let bytes = text.as_bytes();
             for chunk_size in 1..=bytes.len() {
                 assert_eq!(
@@ -35,7 +43,12 @@ mod ssedecoder {
                         event(
                             Some("delta"),
                             "{\"a\":\n \"é\"}",
-                            &[": keepalive", "event: delta", "data: {\"a\":", "data:  \"é\"}"],
+                            &[
+                                ": keepalive",
+                                "event: delta",
+                                "data: {\"a\":",
+                                "data:  \"é\"}"
+                            ],
                         ),
                         event(None, "tail", &["data: tail"]),
                     ],

@@ -209,13 +209,20 @@ mod tests {
         let mut decoder = SseDecoder::new();
         assert!(decoder.push(b"\xef").is_empty());
         let events = decoder.push(b"\xbb\xbfevent: a\n\n");
-        assert_eq!(events[0].event.as_deref(), Some("a"), "a BOM split across chunks is dropped");
+        assert_eq!(
+            events[0].event.as_deref(),
+            Some("a"),
+            "a BOM split across chunks is dropped"
+        );
         let mut decoder = SseDecoder::new();
         let events = decoder.push(b"\xef\xbb\xbfevent: a\ndata: \xef\xbb\xbf1\n\n");
         assert_eq!(events[0].event.as_deref(), Some("a"));
         assert_eq!(events[0].data, "\u{feff}1");
         let events = decoder.push(b"\xef\xbb\xbfdata: 2\n\n");
-        assert!(events.is_empty(), "a BOM after the start is text: {events:?}");
+        assert!(
+            events.is_empty(),
+            "a BOM after the start is text: {events:?}"
+        );
         assert!(decoder.end().is_empty());
         let events = decoder.push(b"\xef\xbb\xbfdata: 3\n\n");
         assert_eq!(events[0].data, "3");
