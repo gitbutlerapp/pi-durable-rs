@@ -88,10 +88,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test catalog_data"
 done = "python3 scripts/check-task.py setup-catalog-data"
 notes = "Copy .cache/upstream/<pin>/packages/ai/src/providers/data/*.json (made by oracle-build.sh) to crates/pi-ai/data/ and write crates/pi-ai/data/SOURCE.md with the pin and the hydrate date. Add crates/pi-ai/tests/catalog_data.rs: every JSON file parses and the anthropic and openai-codex files have models. The data changes daily upstream; the sync process refreshes it later, not this task."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2378
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

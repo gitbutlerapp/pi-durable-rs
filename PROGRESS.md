@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:23:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:25:08+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 3 done, 0 failed, 0 deferred, 4 running, 111 todo, of 118.
-- Phase 0: 3 of 4 done
+Tasks: 4 done, 0 failed, 0 deferred, 3 running, 111 todo, of 118.
+- Phase 0: 4 of 4 done
 - Phase 1: 0 of 24 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
@@ -17,7 +17,7 @@ Tasks: 3 done, 0 failed, 0 deferred, 4 running, 111 todo, of 118.
 ## Next
 
 Ready: codemode-quickjs-host.
-Running: setup-catalog-data (agent 2378, slot 4), scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2).
+Running: scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2).
 
 ## For David
 
@@ -37,7 +37,7 @@ Found during the port:
 
 ## Score
 
-After setup-oracle at 2026-12-01T23:23:26+01:00:
+After setup-catalog-data at 2026-12-01T23:24:59+01:00:
 
 - Upstream cases: 0 of 3388 passing; 0 ported, 0 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
@@ -45,7 +45,7 @@ After setup-oracle at 2026-12-01T23:23:26+01:00:
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 0 | 0 to 0 | 0 to 0 | 3 |
+| 2026-12-01 | 0 to 0 | 0 to 0 | 0 to 0 | 4 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -88,6 +88,7 @@ None.
 | --- | --- | --- | --- |
 | setup-js-compat | 2026-12-01T23:19 | 1 | a4b35302e |
 | setup-oracle | 2026-12-01T23:23 | 1 | 2b22a20cf |
+| setup-catalog-data | 2026-12-01T23:25 | 1 | c0dd2520f |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 
 ## Failed and deferred
@@ -125,3 +126,5 @@ None.
 - 2026-12-01T23:23:40+01:00 claim task=setup-catalog-data, slot=4, attempt=1
 - 2026-12-01T23:23:40+01:00 started task=scenarios-record, agent=2377
 - 2026-12-01T23:23:40+01:00 started task=setup-catalog-data, agent=2378
+- 2026-12-01T23:25:08+01:00 done task=setup-catalog-data, commit=c0dd2520f4e3026de74f6607f74ed9dcf6fb940a
+- 2026-12-01T23:25:08+01:00 finished task=setup-catalog-data, state=done, outcome=DONE
