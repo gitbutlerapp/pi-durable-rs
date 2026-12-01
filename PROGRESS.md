@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 38 done, 0 failed, 0 deferred, 3 running, 89 todo, of 130.
+Tasks: 38 done, 0 failed, 0 deferred, 4 running, 88 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 6 of 21 done
@@ -16,8 +16,8 @@ Tasks: 38 done, 0 failed, 0 deferred, 3 running, 89 todo, of 130.
 
 ## Next
 
-Ready: ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers.
-Running: codemode-declarations (agent 2424, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-storage-conformance (agent 2423, slot 2).
+Ready: durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
+Running: codemode-declarations (agent 2424, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-storage-conformance (agent 2423, slot 2), ai-faux (agent 2425, slot 1).
 
 ## For David
 
@@ -204,8 +204,6 @@ After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 
 ## Last events
 
-- 2026-12-02T00:47:49+01:00 started task=fix-durable-storage-memory-1, agent=2420
-- 2026-12-02T00:49:45+01:00 fix-added task=fix-ai-retry-http-1, source=ai-retry-http, findings=2
 - 2026-12-02T00:49:48+01:00 done task=ai-retry-http, commit=2e3f4c6f29ac6a9a0cb2a19acedcfc4d2a020049
 - 2026-12-02T00:49:48+01:00 for-david task=ai-retry-http, item=In validation_probes.rs, 4 cases assert what Rust does instead of upstream's result: `bigint {"n":1}`, `bigint {"n":"12"}`, "BigInt from a JSON string" and "Undefined from JSON null". No serde_json::Value can be a bigint or undefined, so pi-schema's `bigint` and `undefined` types accept no value and Rust rejects these arguments. Upstream converts them to `1n`/`12n`/`42n`, or drops the property. I did this on purpose, with a `js-only` comment at each case. Skipping them would have gone over the file's skip limit of 1, which check-task computes from 7 cases because it counts each loop as one case. David should decide two things: whether pi-schema needs a way to represent bigint and undefined, and whether this test should be ported this way or skipped.
 - 2026-12-02T00:49:48+01:00 finished task=ai-retry-http, state=done, outcome=DONE
@@ -234,3 +232,5 @@ After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 - 2026-12-02T00:56:11+01:00 partial-added task=codemode-declarations, text=packages/codemode/test/portable.test.ts: every case tests InlineCodemodeSandbox or RemoteCodemodeSandbox (runtime/inline
 - 2026-12-02T00:56:22+01:00 done task=fix-ai-streaming-json-1, commit=660c15cfbd9a789a3bbf58a3d6e4584fda8957c9
 - 2026-12-02T00:56:22+01:00 finished task=fix-ai-streaming-json-1, state=done, outcome=DONE
+- 2026-12-02T00:56:22+01:00 claim task=ai-faux, slot=1, attempt=1
+- 2026-12-02T00:56:22+01:00 started task=ai-faux, agent=2425

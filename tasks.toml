@@ -2565,7 +2565,7 @@ done = "python3 scripts/check-task.py ai-faux"
 notes = ""
 status = "running"
 attempts = 1
-agent = 0
+agent = 2425
 slot = 1
 reason = ""
 
