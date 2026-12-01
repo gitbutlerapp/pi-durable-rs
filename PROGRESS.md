@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:37:35+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:37:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 7 done, 0 failed, 0 deferred, 4 running, 108 todo, of 119.
+Tasks: 7 done, 0 failed, 0 deferred, 4 running, 109 todo, of 120.
 - Phase 0: 4 of 4 done
-- Phase 1: 3 of 25 done
+- Phase 1: 3 of 26 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
 - Phase 4: 0 of 36 done
@@ -16,7 +16,7 @@ Tasks: 7 done, 0 failed, 0 deferred, 4 running, 108 todo, of 119.
 
 ## Next
 
-Ready: fix-schema-core-1, codemode-declarations, telemetry-memory.
+Ready: fix-scenarios-record-1, fix-schema-core-1, codemode-declarations, telemetry-memory.
 Running: schema-formats (agent 2382, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4), ai-types (agent 2384, slot 3).
 
 ## For David
@@ -37,23 +37,26 @@ Found during the port:
 - 2026-12-01 schema-core: audit finding [other] crates/pi-schema/tests/upstream/typebox_static.rs:162 and 179: the header (line 6) says these schemas are what TypeBox 1.x's builders return. TypeBox 1.3.27's `Type.Tuple` emits `{ type: "array", additionalItems: false, items, minItems }` with no `maxItems`, but the test adds `"maxItems": 2`. So the `[1, 2, 3]` rejection at line 165 passes because of the added `maxItems`, and the test never checks `additionalItems: false` on TypeBox's real JSON.
 - 2026-12-01 schema-core: audit finding [other] crates/pi-schema/src/shared.rs:72: `Drop for SharedRegex` holds the `REGEXES` lock while it upgrades the entry that replaced it. If another thread drops its last `Arc` of that new regex between the upgrade and the release of the temporary, the new regex is dropped inside the lock. Its `Drop` then locks the same mutex again and the thread deadlocks. The window is narrow but real. Upstream has no such case, since its cleanup is single-threaded and runs in a FinalizationRegistry.
 - 2026-12-01 schema-core: audit finding [other] crates/pi-schema/src/annotations.rs:90-95 (with compiler.rs:97, 386, 799): each compiled validator has one dynamic scope, an `Arc<Mutex<Vec<String>>>` that every call shares. Checks are `Send + Sync`, so two threads checking values with the same validator push and pop each other's URIs. That can resolve a `$dynamicRef` against the wrong scope. Upstream is single-threaded, so the scope is always per call. A per-call or thread-local scope avoids this.
+- 2026-12-01 scenarios-record: audit finding [other] crates/pi-durable/tests/scenarios/main.rs:282: TypeScript has no equivalent, since this is the target's own gate. `required_kinds` accepts any name in `PI_SCENARIOS_REQUIRE`. A misspelled kind, such as `provder`, matches no check, so a task check command with a typo passes without requiring anything. Unknown kinds should fail the target.
+- 2026-12-01 scenarios-record: audit finding [other] crates/pi-durable/tests/scenarios/main.rs:298 and :344: TypeScript has no equivalent here either. An entry in `protected.txt` is only checked when a scenario with that name exists. If a scenario is renamed or removed (and `scripts/record-scenarios.sh` deletes the expected files of removed scenarios), its protected checks drop out without any message. Protected entries that name no scenario or check should fail the target.
+- 2026-12-01 scenarios-record: audit finding [other] fixtures/scenarios/: the task asked for MCP through the in-memory transport "if it fits". No scenario covers MCP, and neither the README nor the commit says why it was left out. The other categories are all covered across the 31 scenarios, including codemode, structured output, signals, sleep and five crash-and-resume runs.
 
 ## Score
 
-After scenarios-record at 2026-12-01T23:34:52+01:00:
+After chord-context-json at 2026-12-01T23:37:37+01:00:
 
-- Upstream cases: 43 of 3388 passing; 43 ported, 1 skipped, 0 ignored.
+- Upstream cases: 60 of 3388 passing; 60 ported, 1 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 43 | 0 to 0 | 0 to 0 | 7 |
+| 2026-12-01 | 0 to 60 | 0 to 0 | 0 to 0 | 8 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 0 | 0 | 0 | 0 | 0/0 |
+| chord | 299 | 17 | 17 | 0 | 0 | 0/0 |
 | pi-ai | 649 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
@@ -66,7 +69,7 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 0 | 0 | 18 | 0 | 0 | 0 |
+| chord | 299 | 18 | 0 | 18 | 0 | 0 | 0 |
 | pi-ai | 649 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -85,7 +88,7 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| scenarios-record | running |  |  |
+| scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 
@@ -108,12 +111,6 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 ## Last events
 
-- 2026-12-01T23:23:40+01:00 claim task=setup-catalog-data, slot=4, attempt=1
-- 2026-12-01T23:23:40+01:00 started task=scenarios-record, agent=2377
-- 2026-12-01T23:23:40+01:00 started task=setup-catalog-data, agent=2378
-- 2026-12-01T23:25:08+01:00 done task=setup-catalog-data, commit=c0dd2520f4e3026de74f6607f74ed9dcf6fb940a
-- 2026-12-01T23:25:08+01:00 finished task=setup-catalog-data, state=done, outcome=DONE
-- 2026-12-01T23:25:08+01:00 claim task=codemode-quickjs-host, slot=4, attempt=1
 - 2026-12-01T23:25:08+01:00 started task=codemode-quickjs-host, agent=2380
 - 2026-12-01T23:26:42+01:00 done task=telemetry-core, commit=114f2db58f3a897fb3b433b7ed43ccc8f4752af2
 - 2026-12-01T23:26:42+01:00 finished task=telemetry-core, state=done, outcome=DONE
@@ -138,3 +135,9 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 - 2026-12-01T23:37:26+01:00 audit-done task=schema-core, findings=5, fix=fix-schema-core-1
 - 2026-12-01T23:37:26+01:00 finished task=audit:schema-core, state=done, outcome=AUDITED
 - 2026-12-01T23:37:35+01:00 notes-added task=fix-schema-core-1, text=the audit's three [other] findings
+- 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] crates/pi-durable/tests/scenarios/main.rs:282: TypeScript has no equivalent, since this is the target's own gate. `required_kinds` accepts any name in `PI_SCENARIOS_REQUIRE`. A misspelled kind, such as `provder`, matches no check, so a task check command with a typo passes without requiring anything. Unknown kinds should fail the target.
+- 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] crates/pi-durable/tests/scenarios/main.rs:298 and :344: TypeScript has no equivalent here either. An entry in `protected.txt` is only checked when a scenario with that name exists. If a scenario is renamed or removed (and `scripts/record-scenarios.sh` deletes the expected files of removed scenarios), its protected checks drop out without any message. Protected entries that name no scenario or check should fail the target.
+- 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] fixtures/scenarios/: the task asked for MCP through the in-memory transport "if it fits". No scenario covers MCP, and neither the README nor the commit says why it was left out. The other categories are all covered across the 31 scenarios, including codemode, structured output, signals, sleep and five crash-and-resume runs.
+- 2026-12-01T23:37:49+01:00 fix-added task=fix-scenarios-record-1, source=scenarios-record, findings=1
+- 2026-12-01T23:37:49+01:00 audit-done task=scenarios-record, findings=4, fix=fix-scenarios-record-1
+- 2026-12-01T23:37:49+01:00 finished task=audit:scenarios-record, state=done, outcome=AUDITED

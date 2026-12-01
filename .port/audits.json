@@ -14,10 +14,10 @@
   "result": "5 findings, fix task fix-schema-core-1"
  },
  "scenarios-record": {
-  "status": "running",
+  "status": "done",
   "commit": "679e4cfe7e61ca12d45dc6405471d2bdfe1bb461",
-  "agent": 2385,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "4 findings, fix task fix-scenarios-record-1"
  }
 }
