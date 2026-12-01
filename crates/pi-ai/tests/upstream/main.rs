@@ -23,6 +23,7 @@ mod compat_schema;
 mod constrained_sampling;
 mod context_estimate;
 mod env_api_keys;
+mod env_lock;
 mod error_body;
 mod event_stream;
 mod faux_provider;

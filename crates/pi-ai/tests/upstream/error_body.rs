@@ -379,6 +379,8 @@ mod connection_error_cause_detail {
     // `SdkError::connection_error`, as this test does.
     #[tokio::test]
     async fn surfaces_the_reason_from_a_real_openai_sdk_connection_failure() {
+        // The client reads the proxy variables other modules set (crate::env_lock).
+        let _env = crate::env_lock::lock_env_async().await;
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
         let port = listener.local_addr().expect("an address").port();
         drop(listener);

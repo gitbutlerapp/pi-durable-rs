@@ -174,6 +174,9 @@ mod oauth_through_models_getauth_lazy_load_chain {
 
     #[tokio::test]
     async fn resolves_stored_anthropic_oauth_credentials_via_the_lazy_flow_import() {
+        // The default auth context reads ANTHROPIC_API_KEY and the other variables env_api_keys sets
+        // (crate::env_lock).
+        let _env = crate::env_lock::lock_env_async().await;
         let credentials = InMemoryCredentialStore::new();
         credentials
             .modify(

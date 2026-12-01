@@ -1,7 +1,9 @@
 //! Port of packages/ai/test/oauth-callback-server.test.ts at upstream 0b251093e.
 //!
 //! `nativeFetch` is a reqwest client without proxies. Upstream's `afterEach` closes the servers a test started;
-//! here each server closes when the test drops it.
+//! here each server closes when the test drops it. The cases that send requests hold the target's environment lock
+//! (`crate::env_lock`): reqwest resolves `localhost` with `getaddrinfo`, which reads the C environment that other
+//! modules change.
 
 use std::sync::Arc;
 
@@ -115,6 +117,7 @@ mod oauth_callback_server {
 
     #[tokio::test]
     async fn ignores_stray_requests_and_resolves_with_the_completed_code() {
+        let _env = crate::env_lock::lock_env_async().await;
         let server = start(options()).await;
         assert!(
             regex::Regex::new(r"^http://127\.0\.0\.1:\d+/callback$")
@@ -187,6 +190,7 @@ mod oauth_callback_server {
 
     #[tokio::test]
     async fn uses_the_redirect_host_and_skips_the_state_check_when_none_is_expected() {
+        let _env = crate::env_lock::lock_env_async().await;
         let server = start(OAuthCallbackServerOptions {
             redirect_host: Some("localhost".into()),
             state: None,
@@ -209,6 +213,7 @@ mod oauth_callback_server {
 
     #[tokio::test]
     async fn shows_completion_failures_on_the_page_and_rejects_the_wait() {
+        let _env = crate::env_lock::lock_env_async().await;
         let server = start(OAuthCallbackServerOptions {
             complete: Arc::new(|_| async { Err(auth_error("token exchange failed")) }.boxed()),
             ..options()
@@ -231,6 +236,7 @@ mod oauth_callback_server {
 
     #[tokio::test]
     async fn rejects_the_wait_when_the_provider_redirects_with_an_error() {
+        let _env = crate::env_lock::lock_env_async().await;
         let server = start(options()).await;
         let failure = page(
             native_fetch(&callback_url(
@@ -256,6 +262,7 @@ mod oauth_callback_server {
 
     #[tokio::test]
     async fn completes_only_the_first_callback() {
+        let _env = crate::env_lock::lock_env_async().await;
         let finish_exchange: Arc<Mutex<Option<tokio::sync::oneshot::Sender<String>>>> =
             Arc::new(Mutex::new(None));
         let slot = finish_exchange.clone();
@@ -295,6 +302,7 @@ mod oauth_callback_server {
 
     #[tokio::test]
     async fn resolves_with_undefined_after_cancel() {
+        let _env = crate::env_lock::lock_env_async().await;
         let server = start(options()).await;
         server.cancel();
         assert_eq!(server.wait().await.unwrap(), None);
@@ -372,6 +380,7 @@ mod waitforcallbackormanualinput {
 
     #[tokio::test]
     async fn returns_the_browser_callback_and_aborts_the_manual_prompt() {
+        let _env = crate::env_lock::lock_env_async().await;
         let manual_signal: Arc<Mutex<Option<AbortSignal>>> = Arc::new(Mutex::new(None));
         let seen = manual_signal.clone();
         let server = start_oauth_callback_server(identity_options())

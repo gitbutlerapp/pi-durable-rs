@@ -1,13 +1,13 @@
 //! Port of packages/ai/test/env-api-keys.test.ts at upstream 0b251093e.
 //!
-//! The cases change the process environment, which every thread of the test process shares. Each case holds
-//! `ENV_LOCK` and an `EnvRestore` guard, which puts the variables back as upstream's `afterEach` does.
-
-use std::sync::{Mutex, MutexGuard};
+//! The cases change the process environment, which every thread of the test process shares. Each case holds the
+//! target's environment lock (`crate::env_lock`) through an `EnvRestore` guard, which puts the variables back as
+//! upstream's `afterEach` does.
 
 use pi_ai::env_api_keys::{find_env_keys, get_env_api_key};
+use tokio::sync::MutexGuard;
 
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+use crate::env_lock::{lock_env, remove_var, set_var};
 
 const VARIABLES: [&str; 7] = [
     "COPILOT_GITHUB_TOKEN",
@@ -19,16 +19,15 @@ const VARIABLES: [&str; 7] = [
     "ANTHROPIC_API_KEY",
 ];
 
-/// The original values, restored on drop (`afterEach`).
+/// The original values, restored on drop (`afterEach`). `drop` runs before the fields drop, so the lock is still held
+/// while it restores them.
 struct EnvRestore {
     original: Vec<(&'static str, Option<String>)>,
     _lock: MutexGuard<'static, ()>,
 }
 
 fn env_restore() -> EnvRestore {
-    let lock = ENV_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let lock = lock_env();
     let original = VARIABLES
         .iter()
         .map(|name| (*name, std::env::var(name).ok()))
@@ -51,13 +50,11 @@ impl Drop for EnvRestore {
 }
 
 fn set(name: &str, value: &str) {
-    // SAFETY: the cases that change the environment hold ENV_LOCK, and no other test reads these variables.
-    unsafe { std::env::set_var(name, value) }
+    set_var(name, value);
 }
 
 fn remove(name: &str) {
-    // SAFETY: as in `set`.
-    unsafe { std::env::remove_var(name) }
+    remove_var(name);
 }
 
 fn strings(values: &[&str]) -> Option<Vec<String>> {

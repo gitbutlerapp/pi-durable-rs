@@ -80,11 +80,8 @@ fn cases() -> Vec<Case> {
             schema: json!({"type":"object","properties":{"u":{"type":"undefined"}}}),
             args: vec![json!({}), json!({"u":null})],
         },
-        Case {
-            name: "bigint",
-            schema: json!({"type":"object","required":["n"],"properties":{"n":{"type":"bigint"}}}),
-            args: vec![json!({"n":1}), json!({"n":"12"})],
-        },
+        // js-only: the `bigint` case (Type.Object({ n: Type.BigInt() }) with { n: 1 } and { n: "12" }) is left out.
+        // Upstream converts both arguments to the bigints 1n and 12n; no serde_json::Value is a bigint.
         Case {
             name: "refine",
             schema: json!({"type":"object","required":["n"],"properties":{"n":{"type":"number"}}}),
@@ -538,16 +535,6 @@ static EXPECTED: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|
         ("codec {\"c\":12}", "ok {\"c\":\"12\"}"),
         ("undefined-optional {}", "ok {}"),
         ("undefined-optional {\"u\":null}", "ok {}"),
-        // js-only: upstream converts to the bigints 1n and 12n. No serde_json::Value is a bigint, so pi-schema's
-        // `bigint` type accepts no value (crates/pi-schema/src/checks.rs) and these arguments are rejected.
-        (
-            "bigint {\"n\":1}",
-            "REJECT - n: expected bigint, got integer",
-        ),
-        (
-            "bigint {\"n\":\"12\"}",
-            "REJECT - n: expected bigint, got string",
-        ),
         ("refine {\"n\":5}", "ok {\"n\":5}"),
         ("refine {\"n\":-5}", "ok {\"n\":-5}"),
         ("template-literal {\"t\":\"id-12\"}", "ok {\"t\":\"id-12\"}"),
@@ -942,8 +929,8 @@ mod reviewer_probes {
     probe!(codec_c_12_2, "codec {\"c\":12}");
     probe!(undefined_optional, "undefined-optional {}");
     probe!(undefined_optional_u_null, "undefined-optional {\"u\":null}");
-    probe!(bigint_n_1, "bigint {\"n\":1}");
-    probe!(bigint_n_12, "bigint {\"n\":\"12\"}");
+    // js-only, left out of the loop (see `cases`): `bigint {"n":1}` and `bigint {"n":"12"}`, which upstream converts
+    // to the bigints 1n and 12n. No serde_json::Value is a bigint.
     probe!(refine_n_5, "refine {\"n\":5}");
     probe!(refine_n_5_2, "refine {\"n\":-5}");
     probe!(
@@ -1265,22 +1252,9 @@ mod reviewer_probes_sol {
     /// `[name, schema, arg, result]` of the case `name`.
     fn sol_case(name: &str) -> (&'static str, Value, Value, &'static str) {
         let cases: Vec<(&'static str, Value, Value, &'static str)> = vec![
-            // Type.BigInt and Type.Undefined have no JSON form: arguments convert to them, as TypeBox converted them.
-            // js-only: upstream's outcomes are `ok {"n":"42n"}` and `ok {}`. No serde_json::Value is a bigint or
-            // undefined, so pi-schema's `bigint` and `undefined` types accept no value (crates/pi-schema/src/checks.rs)
-            // and convert nothing (coerce.rs): Rust rejects both arguments.
-            (
-                "BigInt from a JSON string",
-                json!({"type":"object","required":["n"],"properties":{"n":{"type":"bigint"}}}),
-                json!({"n":"42"}),
-                "REJECT - n: expected bigint, got string",
-            ),
-            (
-                "Undefined from JSON null",
-                json!({"type":"object","required":["n"],"properties":{"n":{"type":"undefined"}}}),
-                json!({"n":null}),
-                "REJECT - n: expected undefined, got null",
-            ),
+            // js-only: the cases "BigInt from a JSON string" (upstream: ok {"n":"42n"}) and "Undefined from JSON null"
+            // (upstream: ok {}) are left out. Type.BigInt and Type.Undefined have no JSON form, and no
+            // serde_json::Value is a bigint or undefined.
             // TypeBox-only: its additionalProperties also converted declared properties; pi-schema converts only undeclared ones.
             (
                 "additionalProperties on declared properties",
@@ -1364,8 +1338,9 @@ mod reviewer_probes_sol {
         };
     }
 
-    sol!(bigint_from_a_json_string, "BigInt from a JSON string");
-    sol!(undefined_from_json_null, "Undefined from JSON null");
+    // js-only, left out of the loop (see `sol_case`): "BigInt from a JSON string", which upstream converts to the
+    // bigint 42n, and "Undefined from JSON null", where upstream converts null to undefined and drops the property.
+    // No serde_json::Value is a bigint or undefined.
     sol!(
         additionalproperties_on_declared_properties,
         "additionalProperties on declared properties"
