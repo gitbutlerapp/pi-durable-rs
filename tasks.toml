@@ -2182,7 +2182,7 @@ done = "python3 scripts/check-task.py ai-auth"
 notes = "Never open a browser: the authorization URL goes to a caller-supplied callback, and tests pass a fake that records it. The callback server binds 127.0.0.1 on an ephemeral port in tests."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2396
 slot = 1
 reason = ""
 

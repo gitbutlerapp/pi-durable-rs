@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:58:01+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:58:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 16 done, 0 failed, 0 deferred, 3 running, 103 todo, of 122.
+Tasks: 16 done, 0 failed, 0 deferred, 4 running, 102 todo, of 122.
 - Phase 0: 4 of 4 done
 - Phase 1: 11 of 27 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 16 done, 0 failed, 0 deferred, 3 running, 103 todo, of 122.
 
 ## Next
 
-Ready: ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config.
-Running: chord-watch (agent 2391, slot 3), durable-env-core (agent 2395, slot 4), fix-ai-types-1 (agent 2394, slot 2).
+Ready: ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config, mcp-protocol.
+Running: chord-watch (agent 2391, slot 3), durable-env-core (agent 2395, slot 4), ai-auth (agent 2396, slot 1), fix-ai-types-1 (agent 2394, slot 2).
 
 ## For David
 
@@ -131,8 +131,6 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 
 ## Last events
 
-- 2026-12-01T23:48:16+01:00 finished task=schema-formats, state=done, outcome=DONE
-- 2026-12-01T23:48:16+01:00 claim task=schema-compiler, slot=1, attempt=1
 - 2026-12-01T23:48:16+01:00 audit-claim task=schema-formats, attempt=1
 - 2026-12-01T23:48:16+01:00 started task=schema-compiler, agent=2389
 - 2026-12-01T23:48:16+01:00 started task=audit:schema-formats, agent=2390
@@ -161,3 +159,5 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 - 2026-12-01T23:57:50+01:00 started task=durable-env-core, agent=2395
 - 2026-12-01T23:58:01+01:00 done task=fix-schema-formats-1, commit=8038b0996b770e0fa9532c3a2b3a1e3b3c47d118
 - 2026-12-01T23:58:01+01:00 finished task=fix-schema-formats-1, state=done, outcome=DONE
+- 2026-12-01T23:58:01+01:00 claim task=ai-auth, slot=1, attempt=1
+- 2026-12-01T23:58:02+01:00 started task=ai-auth, agent=2396
