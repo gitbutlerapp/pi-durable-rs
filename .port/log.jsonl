@@ -197,3 +197,5 @@
 {"time": "2026-12-02T00:39:32+01:00", "event": "finished", "task": "ai-models-src", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:39:32+01:00", "event": "claim", "task": "fix-durable-types-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T00:39:32+01:00", "event": "audit-claim", "task": "ai-models-src", "attempt": 1}
+{"time": "2026-12-02T00:39:32+01:00", "event": "started", "task": "fix-durable-types-1", "agent": 2414}
+{"time": "2026-12-02T00:39:32+01:00", "event": "started", "task": "audit:ai-models-src", "agent": 2415}

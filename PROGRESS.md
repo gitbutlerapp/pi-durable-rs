@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 30 done, 0 failed, 0 deferred, 3 running, 94 todo, of 127.
+Tasks: 30 done, 0 failed, 0 deferred, 4 running, 93 todo, of 127.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 2 of 20 done
@@ -16,8 +16,8 @@ Tasks: 30 done, 0 failed, 0 deferred, 3 running, 94 todo, of 127.
 
 ## Next
 
-Ready: fix-durable-types-1, fix-ai-streaming-json-1, durable-harness-skeleton, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
-Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-retry-http (agent 2413, slot 4).
+Ready: fix-ai-streaming-json-1, durable-harness-skeleton, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
+Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-retry-http (agent 2413, slot 4), fix-durable-types-1 (agent 2414, slot 2).
 
 ## For David
 
@@ -136,7 +136,7 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 | --- | --- | --- | --- |
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
-| ai-models-src | todo |  |  |
+| ai-models-src | running |  |  |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -187,10 +187,6 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 
 ## Last events
 
-- 2026-12-02T00:23:03+01:00 finished task=audit:ai-events-validation, state=done, outcome=AUDITED
-- 2026-12-02T00:23:09+01:00 notes-added task=fix-ai-events-validation-1, text=models stand-ins stay for ai-api-shared
-- 2026-12-02T00:30:21+01:00 done task=chord-sqlite, commit=9de0dfa07c00ade352ec89d50c88c182abd8dc8e
-- 2026-12-02T00:30:21+01:00 finished task=chord-sqlite, state=done, outcome=DONE
 - 2026-12-02T00:30:21+01:00 claim task=fix-ai-events-validation-1, slot=1, attempt=1
 - 2026-12-02T00:30:21+01:00 started task=fix-ai-events-validation-1, agent=2409
 - 2026-12-02T00:30:29+01:00 notes-added task=durable-sqlite-schema, text=node:sqlite binds numbers as REAL
@@ -217,3 +213,7 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 - 2026-12-02T00:38:26+01:00 finished task=audit:durable-types, state=done, outcome=AUDITED
 - 2026-12-02T00:39:32+01:00 done task=ai-models-src, commit=02131faf86c0faad44576f062d0f41d0f543c34f
 - 2026-12-02T00:39:32+01:00 finished task=ai-models-src, state=done, outcome=DONE
+- 2026-12-02T00:39:32+01:00 claim task=fix-durable-types-1, slot=2, attempt=1
+- 2026-12-02T00:39:32+01:00 audit-claim task=ai-models-src, attempt=1
+- 2026-12-02T00:39:32+01:00 started task=fix-durable-types-1, agent=2414
+- 2026-12-02T00:39:32+01:00 started task=audit:ai-models-src, agent=2415
