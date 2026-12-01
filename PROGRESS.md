@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:48:26+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:50:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 11 done, 0 failed, 0 deferred, 4 running, 105 todo, of 120.
+Tasks: 12 done, 0 failed, 0 deferred, 3 running, 105 todo, of 120.
 - Phase 0: 4 of 4 done
 - Phase 1: 7 of 26 done
 - Phase 2: 0 of 19 done
-- Phase 3: 0 of 22 done
+- Phase 3: 1 of 22 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
-Running: schema-compiler (agent 2389, slot 1), chord-delta-core (agent 2388, slot 2), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4).
+Ready: chord-watch, durable-env-core, ai-auth, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config.
+Running: schema-compiler (agent 2389, slot 1), chord-delta-core (agent 2388, slot 2), fix-schema-core-1 (agent 2387, slot 4).
 
 ## For David
 
@@ -44,21 +44,21 @@ Found during the port:
 
 ## Score
 
-After schema-formats at 2026-12-01T23:48:03+01:00:
+After ai-types at 2026-12-01T23:50:25+01:00:
 
-- Upstream cases: 60 of 3388 passing; 60 ported, 1 skipped, 0 ignored.
+- Upstream cases: 78 of 3388 passing; 78 ported, 2 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 60 | 0 to 0 | 0 to 0 | 11 |
+| 2026-12-01 | 0 to 78 | 0 to 0 | 0 to 0 | 12 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 17 | 17 | 0 | 0 | 0/0 |
-| pi-ai | 649 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-ai | 649 | 18 | 18 | 1 | 0 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0/0 |
@@ -71,7 +71,7 @@ After schema-formats at 2026-12-01T23:48:03+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 18 | 0 | 18 | 0 | 0 | 0 |
-| pi-ai | 649 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-ai | 649 | 23 | 1 | 23 | 0 | 0 | 18 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -84,6 +84,7 @@ After schema-formats at 2026-12-01T23:48:03+01:00:
 | task | file | kind | reason |
 | --- | --- | --- | --- |
 | schema-core | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
+| ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 
 ## Audits
 
@@ -107,6 +108,7 @@ After schema-formats at 2026-12-01T23:48:03+01:00:
 | telemetry-core | 2026-12-01T23:26 | 1 | 114f2db58 |
 | chord-context-json | 2026-12-01T23:38 | 1 | db3744a68 |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
+| ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
 
@@ -117,8 +119,6 @@ After schema-formats at 2026-12-01T23:48:03+01:00:
 
 ## Last events
 
-- 2026-12-01T23:37:26+01:00 fix-added task=fix-schema-core-1, source=schema-core, findings=2
-- 2026-12-01T23:37:26+01:00 audit-done task=schema-core, findings=5, fix=fix-schema-core-1
 - 2026-12-01T23:37:26+01:00 finished task=audit:schema-core, state=done, outcome=AUDITED
 - 2026-12-01T23:37:35+01:00 notes-added task=fix-schema-core-1, text=the audit's three [other] findings
 - 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] crates/pi-durable/tests/scenarios/main.rs:282: TypeScript has no equivalent, since this is the target's own gate. `required_kinds` accepts any name in `PI_SCENARIOS_REQUIRE`. A misspelled kind, such as `provder`, matches no check, so a task check command with a typo passes without requiring anything. Unknown kinds should fail the target.
@@ -147,3 +147,5 @@ After schema-formats at 2026-12-01T23:48:03+01:00:
 - 2026-12-01T23:48:16+01:00 audit-claim task=schema-formats, attempt=1
 - 2026-12-01T23:48:16+01:00 started task=schema-compiler, agent=2389
 - 2026-12-01T23:48:16+01:00 started task=audit:schema-formats, agent=2390
+- 2026-12-01T23:50:44+01:00 done task=ai-types, commit=304f69311b8b717e228b7087cc46aa534a8f2ddd
+- 2026-12-01T23:50:44+01:00 finished task=ai-types, state=done, outcome=DONE
