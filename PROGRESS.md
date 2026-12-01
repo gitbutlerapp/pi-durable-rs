@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:56:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:56:24+01:00; do not edit.
 
 ## Status
 
@@ -63,6 +63,7 @@ After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 | 2026-12-02 | 178 to 474 | 0 to 0 | 0 to 0 | 22 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
+- Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -204,9 +205,6 @@ After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 
 ## Last events
 
-- 2026-12-02T00:49:48+01:00 done task=ai-retry-http, commit=2e3f4c6f29ac6a9a0cb2a19acedcfc4d2a020049
-- 2026-12-02T00:49:48+01:00 for-david task=ai-retry-http, item=In validation_probes.rs, 4 cases assert what Rust does instead of upstream's result: `bigint {"n":1}`, `bigint {"n":"12"}`, "BigInt from a JSON string" and "Undefined from JSON null". No serde_json::Value can be a bigint or undefined, so pi-schema's `bigint` and `undefined` types accept no value and Rust rejects these arguments. Upstream converts them to `1n`/`12n`/`42n`, or drops the property. I did this on purpose, with a `js-only` comment at each case. Skipping them would have gone over the file's skip limit of 1, which check-task computes from 7 cases because it counts each loop as one case. David should decide two things: whether pi-schema needs a way to represent bigint and undefined, and whether this test should be ported this way or skipped.
-- 2026-12-02T00:49:48+01:00 finished task=ai-retry-http, state=done, outcome=DONE
 - 2026-12-02T00:49:48+01:00 claim task=fix-ai-retry-http-1, slot=4, attempt=1
 - 2026-12-02T00:49:48+01:00 started task=fix-ai-retry-http-1, agent=2421
 - 2026-12-02T00:50:40+01:00 done task=fix-durable-storage-memory-1, commit=696292167ebb2f197d57c4ab3794b33e725730f0
@@ -234,3 +232,6 @@ After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 - 2026-12-02T00:56:22+01:00 finished task=fix-ai-streaming-json-1, state=done, outcome=DONE
 - 2026-12-02T00:56:22+01:00 claim task=ai-faux, slot=1, attempt=1
 - 2026-12-02T00:56:22+01:00 started task=ai-faux, agent=2425
+- 2026-12-02T00:56:22+01:00 stall key=flat:660c15cfbd9a789a3bbf58a3d6e4584fda8957c9, text=the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1)
+- 2026-12-02T00:56:24+01:00 notes-added task=ai-anthropic-src, text=partial arguments through shared_object_value
+- 2026-12-02T00:56:24+01:00 notes-added task=ai-codex-src, text=partial arguments through shared_object_value

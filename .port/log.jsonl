@@ -256,3 +256,6 @@
 {"time": "2026-12-02T00:56:22+01:00", "event": "finished", "task": "fix-ai-streaming-json-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:56:22+01:00", "event": "claim", "task": "ai-faux", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T00:56:22+01:00", "event": "started", "task": "ai-faux", "agent": 2425}
+{"time": "2026-12-02T00:56:22+01:00", "event": "stall", "key": "flat:660c15cfbd9a789a3bbf58a3d6e4584fda8957c9", "text": "the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1)"}
+{"time": "2026-12-02T00:56:24+01:00", "event": "notes-added", "task": "ai-anthropic-src", "text": "partial arguments through shared_object_value"}
+{"time": "2026-12-02T00:56:24+01:00", "event": "notes-added", "task": "ai-codex-src", "text": "partial arguments through shared_object_value"}
