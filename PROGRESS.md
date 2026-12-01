@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 23 done, 0 failed, 0 deferred, 3 running, 97 todo, of 123.
+Tasks: 23 done, 0 failed, 0 deferred, 4 running, 96 todo, of 123.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
@@ -16,8 +16,8 @@ Tasks: 23 done, 0 failed, 0 deferred, 3 running, 97 todo, of 123.
 
 ## Next
 
-Ready: chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
-Running: durable-types (agent 2402, slot 3), ai-events-validation (agent 2398, slot 2), ai-streaming-json (agent 2403, slot 4).
+Ready: codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff, chord-delta-pending.
+Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-events-validation (agent 2398, slot 2), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
 
@@ -176,8 +176,6 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 
 ## Last events
 
-- 2026-12-02T00:04:19+01:00 finished task=fix-ai-types-1, state=done, outcome=DONE
-- 2026-12-02T00:04:19+01:00 claim task=ai-events-validation, slot=2, attempt=1
 - 2026-12-02T00:04:19+01:00 started task=ai-events-validation, agent=2398
 - 2026-12-02T00:04:51+01:00 done task=durable-env-core, commit=395f94a12055e910986c6f069725b0ebfd322705
 - 2026-12-02T00:04:51+01:00 finished task=durable-env-core, state=done, outcome=DONE
@@ -206,3 +204,5 @@ After ai-auth at 2026-12-02T00:18:32+01:00:
 - 2026-12-02T00:17:46+01:00 notes-added task=ai-anthropic-tests-2, text=share the env lock with env_api_keys
 - 2026-12-02T00:18:44+01:00 done task=ai-auth, commit=8428e403f9f1a6e256acca7d29d47799c5e6df00
 - 2026-12-02T00:18:44+01:00 finished task=ai-auth, state=done, outcome=DONE
+- 2026-12-02T00:18:44+01:00 claim task=chord-sqlite, slot=1, attempt=1
+- 2026-12-02T00:18:44+01:00 started task=chord-sqlite, agent=2405
