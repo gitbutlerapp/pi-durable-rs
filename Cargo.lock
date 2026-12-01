@@ -1832,6 +1832,7 @@ name = "pi-schema"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "icu_normalizer",
  "idna",
  "indexmap",
  "percent-encoding",

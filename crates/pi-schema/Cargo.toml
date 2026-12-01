@@ -16,6 +16,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 regress = { workspace = true }
 chrono = { workspace = true }
+icu_normalizer = { workspace = true }
 idna = { workspace = true }
 url = { workspace = true }
 percent-encoding = { workspace = true }
