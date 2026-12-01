@@ -1,1 +1,1003 @@
-//! Port of packages/chord/src/watch.ts at upstream 0b251093e. Task chord-watch: replace this stub.
+//! Port of packages/chord/src/watch.ts at upstream 0b251093e.
+//!
+//! Deviations from upstream:
+//! - The handle interfaces (`WatchHandle`, `Watchable`, `NativeWatchable`, `NativeWatchHandle`) are traits. Their
+//!   `closed` property and `stop()` return futures of the end; `stop()` ends the watch when called, before its future
+//!   is polled, as upstream's does before its promise settles. `Watchable::watch` rejects with an [`AbortReason`].
+//! - A value that is JavaScript's `unknown` (a failure, a listener's rejection) is a [`pi_js::abort::AbortReason`],
+//!   the crate's type for any thrown JavaScript value: an error or another value, compared by identity with
+//!   `AbortReason::ptr_eq`. `listener_error` always holds an error, as upstream's `Error` does.
+//! - A listener is an async closure returning `Result<(), AbortReason>`; `Err` is a throw or a rejection. Its future
+//!   is `Send`, as the watch runs it on a task of its own.
+//! - `queueMicrotask` is `tokio::spawn`: a watch delivers on the tokio runtime of the thread that feeds or starts it,
+//!   never inline. Delivery state sits behind a mutex that is never held across an await or a callback.
+//! - `Watch` and `NativeWatch` are cheap handles to one shared watch (`Clone`); the abstract `WatchLifecycle` is a
+//!   struct generic over the pending frames of each kind ([`Frames`]).
+//! - `Watch<T>` needs `T: Into<Json>` for the root replacement `[["r", value]]`, where upstream casts the value.
+//!   A value call's `ops` is an `Arc<[Op]>`, so a lone frame's call reaches the listener with the very ops the source
+//!   made (identity is `Arc::ptr_eq`). The lone call is kept as its parts, the newest value and the batch, instead of
+//!   as one object.
+//! - `NativeWatch` keeps its pending values in a `VecDeque`, which takes a backlog in constant time per value and
+//!   frees taken slots at once, what upstream's array with a read index does by hand.
+//! - The abort listener holds the watch weakly, so a watch nothing references is freed although its signal lives on.
+//! - `start` and `observeAbort` return [`WatchError`] where upstream throws.
+
+use std::collections::VecDeque;
+use std::future::Future;
+use std::sync::{Arc, Weak};
+
+use futures::future::BoxFuture;
+use parking_lot::Mutex;
+use pi_js::abort::{AbortListenerId, AbortReason, AbortSignal};
+use serde::{Serialize, Serializer};
+
+use crate::context::{Context, without_abort_signal};
+use crate::delta::{Json, Op, PendingOps, PendingTake};
+
+/// Terminal result of one watch, tagged by `kind`. A watch ends only for good; a failure its source recovers from is a
+/// `failed` call ([`WatchCall`]), and the watch stays open.
+///
+/// - `stopped`: `stop()` was called.
+/// - `aborted`: the context the watch was acquired with was aborted.
+/// - `ended`: the source closed (its owner ended or closed).
+/// - `listener_error`: the listener threw or rejected with `error`.
+/// - `failed`: the source failed for good with `error`.
+#[derive(Debug, Clone)]
+pub enum WatchEnd {
+    Stopped,
+    Aborted,
+    Ended,
+    /// Always an error: a rejection with another value is wrapped in a [`PlainError`].
+    ListenerError {
+        error: AbortReason,
+    },
+    Failed {
+        error: AbortReason,
+    },
+}
+
+impl WatchEnd {
+    /// The `kind` tag.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Stopped => "stopped",
+            Self::Aborted => "aborted",
+            Self::Ended => "ended",
+            Self::ListenerError { .. } => "listener_error",
+            Self::Failed { .. } => "failed",
+        }
+    }
+}
+
+/// Values equal as vitest's `toEqual` compares ends: by kind, and errors by identity.
+impl PartialEq for WatchEnd {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::ListenerError { error: left }, Self::ListenerError { error: right })
+            | (Self::Failed { error: left }, Self::Failed { error: right }) => left.ptr_eq(right),
+            _ => {
+                self.kind() == other.kind()
+                    && !matches!(self, Self::ListenerError { .. } | Self::Failed { .. })
+            }
+        }
+    }
+}
+
+/// One call of a JSON watch's listener, and one frame a source hands its watch, tagged by `kind`:
+///
+/// - `value`: the newest value, the ops that turn the previous value into it, and whether the document the watch
+///   follows was retired since the previous value call. A retirement does not end the watch: `value` is then what the
+///   address shows after it (the source decides; a Durable document keeps the last value the watch was given, with no
+///   ops), and a document created there later arrives as `[["r", value]]`, possibly in the same call.
+/// - `failed`: the source cannot compute its value now, with `error`; the watch stays open, and the next value arrives
+///   as `[["r", value]]`. `WatchHandle.value` keeps the last value.
+///
+/// Plain data: the frame's context is the listener's second argument, never part of the call.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WatchCall<T> {
+    Value {
+        value: T,
+        ops: Arc<[Op]>,
+        retired: bool,
+    },
+    Failed {
+        #[serde(serialize_with = "serialize_unknown")]
+        error: AbortReason,
+    },
+}
+
+/// One call of a native watch's listener: the new value, or a failure its source may recover from, as in
+/// [`WatchCall`].
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum NativeWatchCall<T> {
+    Value {
+        value: T,
+    },
+    Failed {
+        #[serde(serialize_with = "serialize_unknown")]
+        error: AbortReason,
+    },
+}
+
+/// `JSON.stringify` of a thrown value: an error has no enumerable own properties (`{}`), a string is itself.
+fn serialize_unknown<S: Serializer>(error: &AbortReason, serializer: S) -> Result<S::Ok, S::Error> {
+    if let Some(text) = error.downcast_ref::<String>() {
+        return serializer.serialize_str(text);
+    }
+    if let Some(text) = error.downcast_ref::<&str>() {
+        return serializer.serialize_str(text);
+    }
+    serializer
+        .serialize_map(Some(0))
+        .and_then(serde::ser::SerializeMap::end)
+}
+
+/// The listener a watch calls, one call at a time. `Err` is a throw or a rejection.
+pub type Listener<C> =
+    Arc<dyn Fn(C, Context) -> BoxFuture<'static, Result<(), AbortReason>> + Send + Sync>;
+
+/// A future of a watch's end.
+pub type Closed = BoxFuture<'static, WatchEnd>;
+
+/// Serialized observation of an immutable value: one listener call at a time; changes made meanwhile arrive folded into
+/// the next call.
+pub trait WatchHandle<T>: Send + Sync {
+    /// Acquisition revision before start; latest delivered immutable revision afterward (a `failed` call keeps it).
+    fn value(&self) -> T;
+    /// Install the sole asynchronous listener. Never invokes it inline.
+    fn start(&self, listener: Listener<WatchCall<T>>) -> Result<(), WatchError>;
+    /// Idempotently stop future callbacks and return this watch's terminal result.
+    fn stop(&self) -> Closed;
+    /// Settle when the watch terminates; an already-running callback remains caller-owned.
+    fn closed(&self) -> Closed;
+}
+
+/// A value that changes and can be watched: documents, derives, members of references. Values are immutable by
+/// convention (JSON for state); each watch starts at the current value and then gets the changes, folded while its
+/// listener is busy.
+#[async_trait::async_trait]
+pub trait Watchable<T>: Send + Sync {
+    /// The current value.
+    fn value(&self) -> T;
+    /// A watch holding the current value, then its changes; aborting the context ends it.
+    async fn watch(&self, context: &Context) -> Result<Arc<dyn WatchHandle<T>>, AbortReason>;
+}
+
+/// An in-process value that changes and can be watched (it may hold anything, errors and functions included): a change
+/// is a new value by identity, delivered without ops.
+#[async_trait::async_trait]
+pub trait NativeWatchable<T>: Send + Sync {
+    /// The current value.
+    fn value(&self) -> T;
+    /// A watch holding the current value, then one frame per new value; aborting the context ends it.
+    async fn watch(&self, context: &Context) -> Result<Arc<dyn NativeWatchHandle<T>>, AbortReason>;
+}
+
+/// Serialized observation of an in-process value: as [`WatchHandle`], but each new value is its own call, in order,
+/// without ops.
+pub trait NativeWatchHandle<T>: Send + Sync {
+    /// Acquisition value before start; latest delivered value afterward (a `failed` call keeps it).
+    fn value(&self) -> T;
+    /// Install the sole asynchronous listener. Never invokes it inline.
+    fn start(&self, listener: Listener<NativeWatchCall<T>>) -> Result<(), WatchError>;
+    /// Idempotently stop future callbacks and return this watch's terminal result.
+    fn stop(&self) -> Closed;
+    /// Settle when the watch terminates; an already-running callback remains caller-owned.
+    fn closed(&self) -> Closed;
+}
+
+/// What upstream throws from `start` and `observeAbort`, with its messages.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum WatchError {
+    #[error("Watch is already started")]
+    AlreadyStarted,
+    #[error("Watch is stopped")]
+    Stopped,
+    #[error("Watch abort is already installed")]
+    AbortAlreadyInstalled,
+}
+
+/// `new Error(String(error))`: what a listener's rejection with a value that is no error becomes.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct PlainError {
+    pub message: String,
+}
+
+/// The source's `detach`: called once, on termination.
+type Detach = Box<dyn FnOnce() + Send>;
+
+/// The source's `report`: gets a listener's throw, which also ends the watch.
+type Report = Box<dyn FnOnce(AbortReason) + Send>;
+
+/// The calls of both watch kinds: a value call updates the watch's value.
+trait FramesCall<T> {
+    fn value(&self) -> Option<&T>;
+}
+
+impl<T> FramesCall<T> for WatchCall<T> {
+    fn value(&self) -> Option<&T> {
+        match self {
+            Self::Value { value, .. } => Some(value),
+            Self::Failed { .. } => None,
+        }
+    }
+}
+
+impl<T> FramesCall<T> for NativeWatchCall<T> {
+    fn value(&self) -> Option<&T> {
+        match self {
+            Self::Value { value } => Some(value),
+            Self::Failed { .. } => None,
+        }
+    }
+}
+
+/// What each watch kind keeps pending: upstream's abstract members of `WatchLifecycle`. Each call is kept apart from
+/// its frame's context, so the call a listener gets carries nothing but its data.
+trait Frames<T>: Send + 'static {
+    type Call: FramesCall<T> + Send + 'static;
+
+    /// The context of the newest frame the next call covers, or `None` when nothing is pending.
+    fn pending_context(&self) -> Option<&Context>;
+
+    /// Take the next call; called only while something is pending.
+    fn next(&mut self) -> Self::Call;
+
+    /// Drop everything pending and every reference into the source; called once, on termination.
+    fn release(&mut self);
+}
+
+/// The lifecycle both handles share: serialized delivery and termination. A source feeds it and ends it explicitly;
+/// termination drops every reference the watch holds into its source, so a stopped watch that is still referenced
+/// keeps nothing but its last value alive.
+struct WatchLifecycle<T, F: Frames<T>> {
+    state: Mutex<LifecycleState<T, F>>,
+    closed: tokio::sync::watch::Sender<Option<WatchEnd>>,
+}
+
+struct LifecycleState<T, F: Frames<T>> {
+    detach: Option<Detach>,
+    report: Option<Report>,
+    value: T,
+    listener: Option<Listener<F::Call>>,
+    started: bool,
+    scheduled: bool,
+    running: bool,
+    /// Set by `end_after_delivery()`: the source sends nothing more; the watch ends `ended` once it delivered the rest.
+    ending: bool,
+    /// Set once, by `terminate()`.
+    end: Option<WatchEnd>,
+    abort: Option<(AbortSignal, AbortListenerId)>,
+    frames: F,
+}
+
+impl<T, F: Frames<T>> LifecycleState<T, F> {
+    /// Whether the watch still takes frames: it has not ended, and its source has not ended.
+    fn open(&self) -> bool {
+        self.end.is_none() && !self.ending
+    }
+}
+
+/// What a termination hands back to run outside the lock: the source's detach and the abort listener to remove.
+struct Terminated {
+    detach: Option<Detach>,
+    abort: Option<(AbortSignal, AbortListenerId)>,
+}
+
+impl<T, F> WatchLifecycle<T, F>
+where
+    T: Clone + Send + 'static,
+    F: Frames<T>,
+{
+    fn new(value: T, detach: Detach, report: Report, frames: F) -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new(LifecycleState {
+                detach: Some(detach),
+                report: Some(report),
+                value,
+                listener: None,
+                started: false,
+                scheduled: false,
+                running: false,
+                ending: false,
+                end: None,
+                abort: None,
+                frames,
+            }),
+            closed: tokio::sync::watch::channel(None).0,
+        })
+    }
+
+    fn value(&self) -> T {
+        self.state.lock().value.clone()
+    }
+
+    fn closed(&self) -> Closed {
+        let mut closed = self.closed.subscribe();
+        Box::pin(async move {
+            let end = match closed.wait_for(Option::is_some).await {
+                Ok(end) => end.clone(),
+                Err(_) => None,
+            };
+            match end {
+                Some(end) => end,
+                // The watch was dropped without ending: like a promise nothing settles, this never resolves.
+                None => std::future::pending().await,
+            }
+        })
+    }
+
+    fn start(self: &Arc<Self>, listener: Listener<F::Call>) -> Result<(), WatchError> {
+        let mut state = self.state.lock();
+        if state.started {
+            return Err(WatchError::AlreadyStarted);
+        }
+        if state.end.is_some() {
+            return Err(WatchError::Stopped);
+        }
+        state.started = true;
+        state.listener = Some(listener);
+        self.schedule(&mut state);
+        Ok(())
+    }
+
+    fn stop(self: &Arc<Self>) -> Closed {
+        self.terminate(WatchEnd::Stopped);
+        self.closed()
+    }
+
+    /// End the watch `aborted` when `signal` aborts; installed once.
+    fn observe_abort(self: &Arc<Self>, signal: &AbortSignal) -> Result<(), WatchError> {
+        {
+            let state = self.state.lock();
+            if state.abort.is_some() {
+                return Err(WatchError::AbortAlreadyInstalled);
+            }
+            if state.end.is_some() {
+                return Ok(());
+            }
+        }
+        let watch: Weak<Self> = Arc::downgrade(self);
+        let id = signal.add_abort_listener(move || {
+            if let Some(watch) = watch.upgrade() {
+                watch.abort();
+            }
+        });
+        self.state.lock().abort = Some((signal.clone(), id));
+        if signal.aborted() {
+            self.abort();
+        }
+        Ok(())
+    }
+
+    /// End the watch `aborted`: its acquisition context was aborted.
+    fn abort(self: &Arc<Self>) {
+        self.terminate(WatchEnd::Aborted);
+    }
+
+    /// End the watch with `end` at once, dropping what is pending: the source closed (`ended`), or failed for good
+    /// (`failed`). A failure the source may recover from is a `failed` call instead (`fail()`).
+    fn end(self: &Arc<Self>, end: WatchEnd) {
+        self.terminate(end);
+    }
+
+    /// The source sends nothing more after its last frames, such as a retirement: take no more frames, deliver what is
+    /// pending, then end `ended`, after the running call returns, if one runs. Until then the watch stays attached, so
+    /// `end()`, `stop()`, an abort, and a throwing listener still end it first; a watch never started keeps what is
+    /// pending until one of them or `start()`.
+    fn end_after_delivery(self: &Arc<Self>) {
+        let mut state = self.state.lock();
+        if state.end.is_some() || state.ending {
+            return;
+        }
+        state.ending = true;
+        if !state.running && state.frames.pending_context().is_none() {
+            let terminated = self.terminate_locked(&mut state, WatchEnd::Ended);
+            drop(state);
+            self.finish(terminated, WatchEnd::Ended);
+        }
+    }
+
+    /// Feed the pending frames under the lock, then deliver them once started, never inline.
+    fn feed(self: &Arc<Self>, feed: impl FnOnce(&mut F)) {
+        let mut state = self.state.lock();
+        if !state.open() {
+            return;
+        }
+        feed(&mut state.frames);
+        if state.started {
+            self.schedule(&mut state);
+        }
+    }
+
+    fn schedule(self: &Arc<Self>, state: &mut LifecycleState<T, F>) {
+        if state.scheduled || state.running || state.end.is_some() {
+            return;
+        }
+        state.scheduled = true;
+        let watch = self.clone();
+        tokio::spawn(async move {
+            watch.state.lock().scheduled = false;
+            watch.drain().await;
+        });
+    }
+
+    /// Deliver until nothing is pending; what arrives during a call is taken after it returns. A watch whose source
+    /// ended ends once it delivered the rest and its last call returned.
+    async fn drain(self: &Arc<Self>) {
+        {
+            let mut state = self.state.lock();
+            if state.running || state.end.is_some() || !state.started {
+                return;
+            }
+            state.running = true;
+        }
+        loop {
+            let (listener, call, frame_context) = {
+                let mut state = self.state.lock();
+                // Every way out that leaves the watch open clears `running` under the lock that found nothing to do,
+                // so a frame fed meanwhile schedules a new drain.
+                let listener = match &state.listener {
+                    Some(listener) if state.end.is_none() => listener.clone(),
+                    _ => {
+                        state.running = false;
+                        return;
+                    }
+                };
+                let Some(frame_context) = state.frames.pending_context().cloned() else {
+                    state.running = false;
+                    if state.ending {
+                        let terminated = self.terminate_locked(&mut state, WatchEnd::Ended);
+                        drop(state);
+                        self.finish(terminated, WatchEnd::Ended);
+                    }
+                    return;
+                };
+                let call = state.frames.next();
+                if let Some(value) = call.value() {
+                    state.value = value.clone();
+                }
+                (listener, call, frame_context)
+            };
+            let result = listener(call, without_abort_signal(&frame_context)).await;
+            drop(listener);
+            if let Err(error) = result {
+                let report = {
+                    let mut state = self.state.lock();
+                    if state.end.is_some() {
+                        None
+                    } else {
+                        Some(state.report.take())
+                    }
+                };
+                if let Some(report) = report {
+                    if let Some(report) = report {
+                        report(error.clone());
+                    }
+                    self.terminate(WatchEnd::ListenerError {
+                        error: to_error(error),
+                    });
+                }
+                self.state.lock().running = false;
+                return;
+            }
+        }
+    }
+
+    /// End the watch, once: detach, drop what is pending and every reference into the source, and settle `closed`. A
+    /// callback already running keeps running.
+    fn terminate(self: &Arc<Self>, end: WatchEnd) {
+        let mut state = self.state.lock();
+        if state.end.is_some() {
+            return;
+        }
+        let terminated = self.terminate_locked(&mut state, end.clone());
+        drop(state);
+        self.finish(terminated, end);
+    }
+
+    /// The part of `terminate` that runs under the lock; the caller checked that the watch has not ended.
+    fn terminate_locked(&self, state: &mut LifecycleState<T, F>, end: WatchEnd) -> Terminated {
+        state.end = Some(end);
+        state.report = None;
+        state.listener = None;
+        state.frames.release();
+        Terminated {
+            detach: state.detach.take(),
+            abort: state.abort.take(),
+        }
+    }
+
+    /// The part of `terminate` that runs outside the lock, as it calls into the signal and the source.
+    fn finish(&self, terminated: Terminated, end: WatchEnd) {
+        if let Some((signal, id)) = terminated.abort {
+            signal.remove_abort_listener(id);
+        }
+        if let Some(detach) = terminated.detach {
+            detach();
+        }
+        self.closed.send_replace(Some(end));
+    }
+}
+
+fn to_error(error: AbortReason) -> AbortReason {
+    if error.is_error() {
+        return error;
+    }
+    AbortReason::error(PlainError {
+        message: error.to_string(),
+    })
+}
+
+/// A listener from an async closure.
+fn listener<C, L, Fut>(listener: L) -> Listener<C>
+where
+    L: Fn(C, Context) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<(), AbortReason>> + Send + 'static,
+{
+    Arc::new(move |call, context| Box::pin(listener(call, context)))
+}
+
+/// The pending frames of a JSON watch.
+struct JsonFrames<T> {
+    ops: PendingOps,
+    /// The source's call while it is the only frame pending, as its ops and retirement (its value is the newest
+    /// value): the call passes them on, with no allocation. A second frame drops it, so its ops stay only as long as
+    /// `PendingOps` keeps them (folded, or dropped by an overflow).
+    lone: Option<(Arc<[Op]>, bool)>,
+    /// The newest frame's value and context, while a call is pending; the context also marks that one is.
+    newest_value: Option<T>,
+    newest_context: Option<Context>,
+    /// A pending frame was a retirement.
+    retired: bool,
+    /// The newest frame was a failure: the next call is this.
+    failure: Option<AbortReason>,
+    /// A failure came after the last value call: the next value call replaces the root, and ops are not kept.
+    replace: bool,
+}
+
+impl<T> JsonFrames<T> {
+    fn new() -> Self {
+        Self {
+            ops: PendingOps::new(),
+            lone: None,
+            newest_value: None,
+            newest_context: None,
+            retired: false,
+            failure: None,
+            replace: false,
+        }
+    }
+
+    fn advance(&mut self, value: T, ops: Arc<[Op]>, retired: bool, context: Context) {
+        if self.replace {
+            self.failure = None;
+        } else {
+            self.ops.push(&ops);
+            self.lone = if self.newest_context.is_none() {
+                Some((ops, retired))
+            } else {
+                None
+            };
+        }
+        self.newest_value = Some(value);
+        self.newest_context = Some(context);
+        if retired {
+            self.retired = true;
+        }
+    }
+
+    fn fail(&mut self, error: AbortReason, context: Context) {
+        self.ops.take();
+        self.lone = None;
+        self.newest_value = None;
+        self.failure = Some(error);
+        self.newest_context = Some(context);
+        self.replace = true;
+    }
+
+    /// The pending failure, or the value after one as a root replacement (no ops were kept since the failure).
+    fn next_after_failure(&mut self) -> WatchCall<T>
+    where
+        T: Clone + Into<Json>,
+    {
+        self.newest_context = None;
+        if let Some(error) = self.failure.take() {
+            return WatchCall::Failed { error };
+        }
+        let value = self
+            .newest_value
+            .take()
+            .expect("a pending value call has a value");
+        let retired = std::mem::take(&mut self.retired);
+        self.replace = false;
+        let ops: Arc<[Op]> = Arc::from([Op::Replace(value.clone().into())]);
+        WatchCall::Value {
+            value,
+            ops,
+            retired,
+        }
+    }
+}
+
+impl<T> Frames<T> for JsonFrames<T>
+where
+    T: Clone + Into<Json> + Send + 'static,
+{
+    type Call = WatchCall<T>;
+
+    fn pending_context(&self) -> Option<&Context> {
+        self.newest_context.as_ref()
+    }
+
+    fn next(&mut self) -> WatchCall<T> {
+        // After a failure the call is that failure, or the value after it; otherwise one field read decides.
+        if self.replace {
+            return self.next_after_failure();
+        }
+        let lone = self.lone.take();
+        // Set with the context, which says a frame is pending.
+        let value = self
+            .newest_value
+            .take()
+            .expect("a pending value call has a value");
+        let batch = self.ops.take();
+        let retired = std::mem::take(&mut self.retired);
+        self.newest_context = None;
+        // One frame never folds or overflows: its call is the listener's.
+        if let Some((ops, retired)) = lone {
+            return WatchCall::Value {
+                value,
+                ops,
+                retired,
+            };
+        }
+        let ops = match batch {
+            PendingTake::Ops(ops) => ops,
+            PendingTake::Replace => Arc::from([Op::Replace(value.clone().into())]),
+        };
+        WatchCall::Value {
+            value,
+            ops,
+            retired,
+        }
+    }
+
+    fn release(&mut self) {
+        self.ops.take();
+        self.lone = None;
+        self.newest_value = None;
+        self.newest_context = None;
+        self.retired = false;
+        self.failure = None;
+        self.replace = false;
+    }
+}
+
+/// The watch handle of a JSON source. Frames that arrive before `start()` or while the listener runs wait in one
+/// `PendingOps` queue; the next call gets the newest value, the folded ops of every frame since the previous call (or
+/// `[["r", newest]]` after the queue overflowed), `retired` when any of them was a retirement, and the newest frame's
+/// context. A frame delivered alone is passed on as the source made it. A failure (`fail()`) drops the pending frames
+/// and waits as one `failed` call; a value after it replaces it, and the first value call after a failure is
+/// `[["r", value]]`. `detach` unsubscribes it from its source on termination; `report` gets a listener's throw, which
+/// also ends the watch.
+pub struct Watch<T>
+where
+    T: Clone + Into<Json> + Send + 'static,
+{
+    lifecycle: Arc<WatchLifecycle<T, JsonFrames<T>>>,
+}
+
+impl<T> Clone for Watch<T>
+where
+    T: Clone + Into<Json> + Send + 'static,
+{
+    fn clone(&self) -> Self {
+        Self {
+            lifecycle: self.lifecycle.clone(),
+        }
+    }
+}
+
+impl<T> Watch<T>
+where
+    T: Clone + Into<Json> + Send + 'static,
+{
+    pub fn new(
+        value: T,
+        detach: impl FnOnce() + Send + 'static,
+        report: impl FnOnce(AbortReason) + Send + 'static,
+    ) -> Self {
+        Self {
+            lifecycle: WatchLifecycle::new(
+                value,
+                Box::new(detach),
+                Box::new(report),
+                JsonFrames::new(),
+            ),
+        }
+    }
+
+    /// Whether both handles are the same watch.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.lifecycle, &other.lifecycle)
+    }
+
+    pub fn value(&self) -> T {
+        self.lifecycle.value()
+    }
+
+    pub fn closed(&self) -> Closed {
+        self.lifecycle.closed()
+    }
+
+    /// Install the sole asynchronous listener. Never invokes it inline.
+    pub fn start<L, Fut>(&self, listener: L) -> Result<(), WatchError>
+    where
+        L: Fn(WatchCall<T>, Context) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), AbortReason>> + Send + 'static,
+    {
+        self.lifecycle.start(self::listener(listener))
+    }
+
+    pub fn stop(&self) -> Closed {
+        self.lifecycle.stop()
+    }
+
+    /// End the watch `aborted` when `signal` aborts; installed once.
+    pub fn observe_abort(&self, signal: &AbortSignal) -> Result<(), WatchError> {
+        self.lifecycle.observe_abort(signal)
+    }
+
+    /// End the watch `aborted`: its acquisition context was aborted.
+    pub fn abort(&self) {
+        self.lifecycle.abort();
+    }
+
+    /// End the watch with `end` at once, dropping what is pending: the source closed (`ended`), or failed for good
+    /// (`failed`). A failure the source may recover from is a `failed` call instead (`fail()`).
+    pub fn end(&self, end: WatchEnd) {
+        self.lifecycle.end(end);
+    }
+
+    /// The source sends nothing more after its last frames: deliver what is pending, then end `ended`.
+    pub fn end_after_delivery(&self) {
+        self.lifecycle.end_after_delivery();
+    }
+
+    /// Queue the frame `call`. A value's ops turn the previous value into it, and `retired` says the document the
+    /// watch follows was retired, which the next value call reports however many frames it folds; a failure is
+    /// `fail()`.
+    pub fn advance(&self, call: WatchCall<T>, context: &Context) {
+        match call {
+            WatchCall::Failed { error } => self.fail(error, context),
+            WatchCall::Value {
+                value,
+                ops,
+                retired,
+            } => self.lifecycle.feed(|frames| {
+                frames.advance(value, ops, retired, context.clone());
+            }),
+        }
+    }
+
+    /// Queue a failure the source may recover from: the pending frames are dropped (`value` keeps the last delivered
+    /// value), the listener gets `{ kind: "failed", error }`, and the next value arrives as `[["r", value]]`.
+    pub fn fail(&self, error: AbortReason, context: &Context) {
+        self.lifecycle.feed(|frames| {
+            frames.fail(error, context.clone());
+        });
+    }
+}
+
+impl<T> WatchHandle<T> for Watch<T>
+where
+    T: Clone + Into<Json> + Send + 'static,
+{
+    fn value(&self) -> T {
+        self.lifecycle.value()
+    }
+
+    fn start(&self, listener: Listener<WatchCall<T>>) -> Result<(), WatchError> {
+        self.lifecycle.start(listener)
+    }
+
+    fn stop(&self) -> Closed {
+        self.lifecycle.stop()
+    }
+
+    fn closed(&self) -> Closed {
+        self.lifecycle.closed()
+    }
+}
+
+/// Maximum values retained behind one unavailable native watch listener.
+const MAX_PENDING_NATIVE_VALUES: usize = 100;
+
+/// `replace` of a [`NativeWatch`]: the value its pending values collapse to.
+pub type Replace<T> = Box<dyn Fn() -> T + Send>;
+
+/// The pending frames of a native watch.
+struct NativeFrames<T> {
+    /// Pending values in order, each with its frame's context.
+    pending: VecDeque<(T, Context)>,
+    replace: Option<Replace<T>>,
+    /// A pending failure and its frame's context; nothing else is pending meanwhile.
+    failure: Option<(AbortReason, Context)>,
+}
+
+impl<T> NativeFrames<T> {
+    fn advance(&mut self, value: T, context: Context) {
+        self.failure = None;
+        if self.pending.len() < MAX_PENDING_NATIVE_VALUES {
+            self.pending.push_back((value, context));
+        } else {
+            self.pending.clear();
+            let value = match &self.replace {
+                Some(replace) => replace(),
+                None => value,
+            };
+            self.pending.push_back((value, context));
+        }
+    }
+
+    fn fail(&mut self, error: AbortReason, context: Context) {
+        self.pending.clear();
+        self.failure = Some((error, context));
+    }
+}
+
+impl<T: Send + 'static> Frames<T> for NativeFrames<T> {
+    type Call = NativeWatchCall<T>;
+
+    fn pending_context(&self) -> Option<&Context> {
+        match &self.failure {
+            Some((_, context)) => Some(context),
+            None => self.pending.front().map(|(_, context)| context),
+        }
+    }
+
+    fn next(&mut self) -> NativeWatchCall<T> {
+        if let Some((error, _)) = self.failure.take() {
+            return NativeWatchCall::Failed { error };
+        }
+        let (value, _) = self
+            .pending
+            .pop_front()
+            .expect("a pending native call has a value");
+        NativeWatchCall::Value { value }
+    }
+
+    fn release(&mut self) {
+        self.pending = VecDeque::new();
+        self.replace = None;
+        self.failure = None;
+    }
+}
+
+/// The watch handle of a native source: every value in order, one call each; past 100 pending values they collapse to
+/// one, `replace()` or by default the newest value. A failure (`fail()`) drops the pending values and waits as one
+/// `failed` call; a value after it replaces it. `detach` and `report` as for [`Watch`].
+pub struct NativeWatch<T>
+where
+    T: Clone + Send + 'static,
+{
+    lifecycle: Arc<WatchLifecycle<T, NativeFrames<T>>>,
+}
+
+impl<T> Clone for NativeWatch<T>
+where
+    T: Clone + Send + 'static,
+{
+    fn clone(&self) -> Self {
+        Self {
+            lifecycle: self.lifecycle.clone(),
+        }
+    }
+}
+
+impl<T> NativeWatch<T>
+where
+    T: Clone + Send + 'static,
+{
+    pub fn new(
+        value: T,
+        detach: impl FnOnce() + Send + 'static,
+        report: impl FnOnce(AbortReason) + Send + 'static,
+        replace: Option<Replace<T>>,
+    ) -> Self {
+        let frames = NativeFrames {
+            pending: VecDeque::new(),
+            replace,
+            failure: None,
+        };
+        Self {
+            lifecycle: WatchLifecycle::new(value, Box::new(detach), Box::new(report), frames),
+        }
+    }
+
+    /// Whether both handles are the same watch.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.lifecycle, &other.lifecycle)
+    }
+
+    pub fn value(&self) -> T {
+        self.lifecycle.value()
+    }
+
+    pub fn closed(&self) -> Closed {
+        self.lifecycle.closed()
+    }
+
+    /// Install the sole asynchronous listener. Never invokes it inline.
+    pub fn start<L, Fut>(&self, listener: L) -> Result<(), WatchError>
+    where
+        L: Fn(NativeWatchCall<T>, Context) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), AbortReason>> + Send + 'static,
+    {
+        self.lifecycle.start(self::listener(listener))
+    }
+
+    pub fn stop(&self) -> Closed {
+        self.lifecycle.stop()
+    }
+
+    /// End the watch `aborted` when `signal` aborts; installed once.
+    pub fn observe_abort(&self, signal: &AbortSignal) -> Result<(), WatchError> {
+        self.lifecycle.observe_abort(signal)
+    }
+
+    /// End the watch `aborted`: its acquisition context was aborted.
+    pub fn abort(&self) {
+        self.lifecycle.abort();
+    }
+
+    /// End the watch with `end` at once, dropping what is pending.
+    pub fn end(&self, end: WatchEnd) {
+        self.lifecycle.end(end);
+    }
+
+    /// The source sends nothing more after its last frames: deliver what is pending, then end `ended`.
+    pub fn end_after_delivery(&self) {
+        self.lifecycle.end_after_delivery();
+    }
+
+    /// Queue `value`, the source's new value; it replaces a pending failure.
+    pub fn advance(&self, value: T, context: &Context) {
+        self.lifecycle.feed(|frames| {
+            frames.advance(value, context.clone());
+        });
+    }
+
+    /// Queue a failure the source may recover from: the pending values are dropped (`value` keeps the last delivered
+    /// value), and the listener gets `{ kind: "failed", error }`.
+    pub fn fail(&self, error: AbortReason, context: &Context) {
+        self.lifecycle.feed(|frames| {
+            frames.fail(error, context.clone());
+        });
+    }
+}
+
+impl<T> NativeWatchHandle<T> for NativeWatch<T>
+where
+    T: Clone + Send + 'static,
+{
+    fn value(&self) -> T {
+        self.lifecycle.value()
+    }
+
+    fn start(&self, listener: Listener<NativeWatchCall<T>>) -> Result<(), WatchError> {
+        self.lifecycle.start(listener)
+    }
+
+    fn stop(&self) -> Closed {
+        self.lifecycle.stop()
+    }
+
+    fn closed(&self) -> Closed {
+        self.lifecycle.closed()
+    }
+}

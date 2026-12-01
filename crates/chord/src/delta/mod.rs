@@ -749,7 +749,8 @@ pub use tracker::{Change, Prepared, Tracker, TrackerError, append_text, track};
 
 // ─── Pending ops of a slow consumer ──────────────────────────────────────────
 
-// `PendingOps` and `PendingTake` are re-exported here once task chord-delta-pending ports pending.ts.
+// early: needed by chord-watch, which ported pending.ts ahead of task chord-delta-pending.
+pub use pending::{PendingOps, PendingTake};
 
 // ─── Path safety ─────────────────────────────────────────────────────────────
 
