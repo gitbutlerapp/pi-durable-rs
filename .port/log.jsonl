@@ -250,3 +250,4 @@
 {"time": "2026-12-02T00:54:54+01:00", "event": "finished", "task": "fix-ai-retry-http-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:54:54+01:00", "event": "claim", "task": "codemode-declarations", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T00:54:54+01:00", "event": "started", "task": "codemode-declarations", "agent": 2424}
+{"time": "2026-12-02T00:54:54+01:00", "event": "stall", "key": "flat:c28ec3c7a2b464d3085b916efdba02126695eb70", "text": "the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1)"}

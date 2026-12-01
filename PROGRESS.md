@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:54:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:55:03+01:00; do not edit.
 
 ## Status
 
@@ -62,6 +62,7 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 474 | 0 to 0 | 0 to 0 | 21 |
 
+- Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -202,7 +203,6 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 
 ## Last events
 
-- 2026-12-02T00:47:49+01:00 fix-added task=fix-durable-storage-memory-1, source=durable-storage-memory, findings=1
 - 2026-12-02T00:47:49+01:00 audit-done task=durable-storage-memory, findings=1, fix=fix-durable-storage-memory-1
 - 2026-12-02T00:47:49+01:00 finished task=audit:durable-storage-memory, state=done, outcome=AUDITED
 - 2026-12-02T00:47:49+01:00 claim task=fix-durable-storage-memory-1, slot=3, attempt=1
@@ -232,3 +232,4 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 - 2026-12-02T00:54:54+01:00 finished task=fix-ai-retry-http-1, state=done, outcome=DONE
 - 2026-12-02T00:54:54+01:00 claim task=codemode-declarations, slot=4, attempt=1
 - 2026-12-02T00:54:54+01:00 started task=codemode-declarations, agent=2424
+- 2026-12-02T00:54:54+01:00 stall key=flat:c28ec3c7a2b464d3085b916efdba02126695eb70, text=the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1)
