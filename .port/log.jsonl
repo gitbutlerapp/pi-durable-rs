@@ -52,3 +52,4 @@
 {"time": "2026-12-01T23:37:26+01:00", "event": "fix-added", "task": "fix-schema-core-1", "source": "schema-core", "findings": 2}
 {"time": "2026-12-01T23:37:26+01:00", "event": "audit-done", "task": "schema-core", "findings": 5, "fix": "fix-schema-core-1"}
 {"time": "2026-12-01T23:37:26+01:00", "event": "finished", "task": "audit:schema-core", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-01T23:37:35+01:00", "event": "notes-added", "task": "fix-schema-core-1", "text": "the audit's three [other] findings"}

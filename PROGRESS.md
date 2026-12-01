@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:37:26+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:37:35+01:00; do not edit.
 
 ## Status
 
@@ -66,7 +66,7 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 0 | 0 | 0 | 0 | 0 | 0 |
+| chord | 299 | 0 | 0 | 18 | 0 | 0 | 0 |
 | pi-ai | 649 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -108,7 +108,6 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 ## Last events
 
-- 2026-12-01T23:23:40+01:00 claim task=scenarios-record, slot=3, attempt=1
 - 2026-12-01T23:23:40+01:00 claim task=setup-catalog-data, slot=4, attempt=1
 - 2026-12-01T23:23:40+01:00 started task=scenarios-record, agent=2377
 - 2026-12-01T23:23:40+01:00 started task=setup-catalog-data, agent=2378
@@ -138,3 +137,4 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 - 2026-12-01T23:37:26+01:00 fix-added task=fix-schema-core-1, source=schema-core, findings=2
 - 2026-12-01T23:37:26+01:00 audit-done task=schema-core, findings=5, fix=fix-schema-core-1
 - 2026-12-01T23:37:26+01:00 finished task=audit:schema-core, state=done, outcome=AUDITED
+- 2026-12-01T23:37:35+01:00 notes-added task=fix-schema-core-1, text=the audit's three [other] findings
