@@ -211,3 +211,5 @@
 {"time": "2026-12-02T00:43:57+01:00", "event": "started", "task": "audit:durable-session-helpers", "agent": 2417}
 {"time": "2026-12-02T00:45:26+01:00", "event": "audit-done", "task": "durable-session-helpers", "findings": 0, "fix": ""}
 {"time": "2026-12-02T00:45:26+01:00", "event": "finished", "task": "audit:durable-session-helpers", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T00:45:39+01:00", "event": "done", "task": "durable-storage-memory", "commit": "a3a792ff2d99c021f9cfb132eab4112395343a92", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. 37 unit tests across the seven ported files pass, 13 of them for memory storage.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0"]}
+{"time": "2026-12-02T00:45:39+01:00", "event": "finished", "task": "durable-storage-memory", "state": "done", "outcome": "DONE"}

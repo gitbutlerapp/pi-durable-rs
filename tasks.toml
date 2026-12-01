@@ -1533,10 +1533,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- storage::memory:: storage::scan:: testing::assertions:: testing::commit_writes:: testing:: testing::runner:: testing::types::"
 done = "python3 scripts/check-task.py durable-storage-memory"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2412
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

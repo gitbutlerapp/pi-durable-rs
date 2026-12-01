@@ -75,5 +75,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "0 findings"
+ },
+ "durable-storage-memory": {
+  "status": "todo",
+  "commit": "a3a792ff2d99c021f9cfb132eab4112395343a92",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
