@@ -37,31 +37,52 @@ pub(crate) fn can_parse(value: &str, base: Option<&Url>) -> bool {
 /// Node accepts a host that is ASCII after percent decoding without checking its `xn--` labels: `http://xn--abc.com`
 /// parses. The `url` crate decodes such labels as punycode and fails on an invalid one. On that failure the value is
 /// parsed again with every `xn--` (in any case, or with percent escapes such as `%78n--`) turned into `xx--`, which
-/// leaves every other part of the URL valid or invalid as before. The host was ASCII if the new host, which the
-/// parser lowercased, appears as it is in the percent decoded and lowercased new value. A host with other
-/// characters, which UTS 46 mapped or removed, does not, and Node checks such a host in full, so that value stays
-/// rejected.
+/// leaves every other part of the URL valid or invalid as before. Tabs and newlines go first, as the parser removes
+/// them before it reads the value, so `x\tn--` is an `xn--` too. The host was ASCII if the narrowed value still
+/// parses with every non-ASCII character and every percent escape of a byte from 0x80 up replaced by `^`, a
+/// forbidden host code point that the other parts of a URL take. A host with other characters, which UTS 46 mapped
+/// or removed, then fails, and Node checks such a host in full, so that value stays rejected.
 fn parse_ace_tolerant(value: &str, base: Option<&Url>) -> bool {
     let parse = |value: &str| Url::options().base_url(base).parse(value);
     match parse(value) {
         Ok(_) => true,
         Err(ParseError::IdnaError) => {
+            let value: String = value.chars().filter(|char| !matches!(char, '\t' | '\n' | '\r')).collect();
             // The `n` of every `xn--`, also when written with percent escapes, becomes `x`.
-            let narrowed = ACE_PREFIX.replace_all_with(value, |found| {
+            let narrowed = ACE_PREFIX.replace_all_with(&value, |found| {
                 let n = found.group(1).expect("group 1 always takes part");
                 format!("{}x{}", &value[found.start()..n.start], &value[n.end..found.end()])
             });
-            if narrowed == value {
-                return false;
-            }
-            let Ok(url) = parse(&narrowed) else {
-                return false;
-            };
-            let decoded = percent_encoding::percent_decode_str(&narrowed).decode_utf8_lossy().to_lowercase();
-            url.host_str().is_none_or(|host| decoded.contains(host))
+            narrowed != value && parse(&narrowed).is_ok() && parse(&hide_non_ascii(&narrowed)).is_ok()
         }
         Err(_) => false,
     }
+}
+
+/// The value with every non-ASCII character and every percent escape of a byte from 0x80 up (`%80` to `%FF`, which
+/// percent decoding turns into non-ASCII) replaced by `^`.
+fn hide_non_ascii(value: &str) -> String {
+    let mut hidden = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(char) = rest.chars().next() {
+        let bytes = rest.as_bytes();
+        let non_ascii_escape = char == '%'
+            && bytes.len() >= 3
+            && matches!(bytes[1], b'8' | b'9' | b'a'..=b'f' | b'A'..=b'F')
+            && bytes[2].is_ascii_hexdigit();
+        let skip = if non_ascii_escape {
+            3
+        } else if !char.is_ascii() {
+            char.len_utf8()
+        } else {
+            hidden.push(char);
+            rest = &rest[1..];
+            continue;
+        };
+        hidden.push('^');
+        rest = &rest[skip..];
+    }
+    hidden
 }
 
 /// Returns true if the value is a valid Uniform Resource Locator (<https://datatracker.ietf.org/doc/html/rfc3986>,
@@ -95,6 +116,24 @@ mod tests {
         assert!(!is_url("http://\u{fc}.xn--abc.com"));
         assert!(!is_url("http://xn--abc\u{ad}.com"));
         assert!(is_url("http://%78N%2D-abc.com"));
+    }
+
+    // Each value's result is Node 22's `URL.canParse`.
+    #[test]
+    fn only_the_host_decides_whether_xn_labels_go_unchecked() {
+        assert!(!is_url("http://xn--abc\u{ad}.com/xx--abc.com"));
+        assert!(!is_url("http://a%C3%BC.xn--abc.com"));
+        assert!(!is_url("file://xn--abc\u{ad}.com/xx--abc.com"));
+        assert!(is_url("http://x\tn--abc.com"));
+        assert!(is_url("http://xn--abc.com/\u{fc}"));
+        assert!(is_url("http://\u{fc}@xn--abc.com/"));
+        assert!(is_url("http://xn--abc.com?\u{fc}#\u{fc}"));
+        assert!(is_url("http://xn--abc.com/%C3%BC"));
+        assert!(is_url("http:xn--abc.com"));
+        assert!(is_url("file://xn--abc.com/"));
+        let base = Url::parse("http://e.com").expect("valid base");
+        assert!(!can_parse("//xn--abc\u{ad}.com/xx--abc.com", Some(&base)));
+        assert!(can_parse("//xn--abc.com/\u{fc}", Some(&base)));
     }
 
     #[test]

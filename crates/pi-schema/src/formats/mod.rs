@@ -93,10 +93,11 @@ pub static FORMATS: LazyLock<HashMap<String, FormatCheck>> = LazyLock::new(|| {
 /// `RegExp.prototype.test` of a regular expression with the `i` flag and without `u`, whose pattern holds only ASCII.
 ///
 /// Without `u`, JavaScript folds case with `toUpperCase` and never maps a non-ASCII character to an ASCII one, so the
-/// Kelvin sign (U+212A) and the long s (U+017F) match no ASCII letter. `regress` folds them to `k` and `s`. Both
-/// become U+FFFD, which like them matches only negated classes and `.` of an ASCII pattern.
+/// Kelvin sign (U+212A), the long s (U+017F) and the dotless i (U+0131) match no ASCII letter. `regress` folds them to
+/// `k`, `s` and `i`. All three become U+FFFD, which like them matches only negated classes and `.` of an ASCII
+/// pattern.
 pub(crate) fn test_ignore_case(re: &regress::Regex, value: &str) -> bool {
-    const FOLDS_TO_ASCII: [char; 2] = ['\u{212a}', '\u{17f}'];
+    const FOLDS_TO_ASCII: [char; 3] = ['\u{212a}', '\u{17f}', '\u{131}'];
     if !value.contains(FOLDS_TO_ASCII) {
         return re.find(value).is_some();
     }
@@ -115,12 +116,30 @@ mod tests {
     fn ignore_case_keeps_non_ascii_apart_from_ascii() {
         let letter = regress::Regex::with_flags("^[a-z]$", "i").expect("valid pattern");
         let other = regress::Regex::with_flags("^[^a-z]$", "i").expect("valid pattern");
-        for char in ["\u{212a}", "\u{17f}"] {
+        for char in ["\u{212a}", "\u{17f}", "\u{131}"] {
             assert!(!test_ignore_case(&letter, char), "{char}");
             assert!(test_ignore_case(&other, char), "{char}");
         }
         assert!(test_ignore_case(&letter, "K"));
         assert!(!test_ignore_case(&other, "k"));
+    }
+
+    // Node: `/^[a-z]$/i` matches no character from U+0080 up, and the email check rejects a dotless i in `IPv6:`.
+    #[test]
+    fn ignore_case_matches_no_non_ascii_character_against_an_ascii_letter() {
+        let letter = regress::Regex::with_flags("^[a-z]$", "i").expect("valid pattern");
+        let letters: Vec<regress::Regex> = ('a'..='z')
+            .map(|char| regress::Regex::with_flags(&format!("^{char}$"), "i").expect("valid pattern"))
+            .collect();
+        for char in (0x80..=0x10ffff).filter_map(char::from_u32) {
+            let value = char.to_string();
+            assert!(!test_ignore_case(&letter, &value), "U+{:04X}", char as u32);
+            for re in &letters {
+                assert!(!test_ignore_case(re, &value), "U+{:04X}", char as u32);
+            }
+        }
+        assert!(!typebox::email::is_email("a@[\u{131}Pv6:::1]"));
+        assert!(typebox::email::is_email("a@[iPv6:::1]"));
     }
 
     #[test]
