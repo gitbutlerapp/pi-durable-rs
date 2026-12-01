@@ -1,5 +1,4 @@
 //! Port of packages/schema/src/resolver.ts at upstream 0b251093e.
-//! early: needed by schema-core (its builder tests compile schemas); task schema-compiler owns this file.
 //!
 //! Reference resolution of one compile: schema resources, anchors and JSON Pointers over the root schema and the
 //! registered documents. A Resolver lives only while a schema compiles (or while its errors are explained).

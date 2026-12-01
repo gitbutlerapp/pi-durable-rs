@@ -1,5 +1,4 @@
 //! Port of packages/schema/src/checks.ts at upstream 0b251093e.
-//! early: needed by schema-core (its builder tests compile schemas); task schema-compiler owns this file.
 //!
 //! Check factories: each returns a closure that captures only its arguments, never the compiler, so a compiled
 //! schema keeps no compile-time state alive.

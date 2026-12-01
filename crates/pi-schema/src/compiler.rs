@@ -1,5 +1,4 @@
 //! Port of packages/schema/src/compiler.ts at upstream 0b251093e.
-//! early: needed by schema-core (its builder tests compile schemas); task schema-compiler owns this file.
 //!
 //! The compiler: a schema to one check closure, built once. Keywords group by the type they constrain, so a value
 //! is classified once per schema, and the common shapes (closed objects, arrays of one item schema, tagged unions,

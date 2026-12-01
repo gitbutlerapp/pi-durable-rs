@@ -2,8 +2,6 @@
 //!
 //! JSON Schema validation (drafts 2020-12 and 7) without eval: compile() builds a schema into plain closures once.
 //! The builders return plain JSON Schema objects typed with the values they accept.
-//!
-//! Not exported yet: `CoercingValidator` (task schema-coerce ports coerce.ts).
 
 pub mod annotations;
 pub mod builders;
@@ -24,4 +22,4 @@ pub use builders::{
 };
 pub use checks::deep_equal as equal;
 pub use types::{Check, CompileError, CompileOptions, Draft, FormatCheck, JsonSchema, ParseResult, ValidationError};
-pub use validator::{Validator, compile};
+pub use validator::{CoercingValidator, Validator, compile};
