@@ -28,10 +28,10 @@ skip_limit = 10
 check = "cargo test -p pi-js"
 done = "python3 scripts/check-task.py setup-js-compat"
 notes = "A small crate every port uses (a deviation from the upstream mirror, listed in PORTING.md): `stringify(&Value) -> String` matching JSON.stringify (insertion key order with serde_json preserve_order, numbers formatted like JS through the ryu-js crate: integers without .0, exponents as 1e+21, -0 as 0; JS string escaping), `number_to_string(f64)`, `utf16_len(&str)`, and UTF-16 index helpers for slicing at code unit offsets (with the surrogate pair rule JS uses when a cut splits a pair). Unit tests with known JavaScript outputs (generate them with node -e and paste them as literals; no oracle needed)."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2371
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

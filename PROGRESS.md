@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:15:18+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:19:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 0 done, 0 failed, 0 deferred, 3 running, 114 todo, of 117.
-- Phase 0: 0 of 3 done
+Tasks: 1 done, 0 failed, 0 deferred, 2 running, 114 todo, of 117.
+- Phase 0: 1 of 3 done
 - Phase 1: 0 of 24 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
@@ -16,8 +16,8 @@ Tasks: 0 done, 0 failed, 0 deferred, 3 running, 114 todo, of 117.
 
 ## Next
 
-Ready: none.
-Running: setup-js-compat (agent 2371, slot 1), setup-oracle (agent 2373, slot 3), telemetry-core (agent 2372, slot 2).
+Ready: schema-core.
+Running: setup-oracle (agent 2373, slot 3), telemetry-core (agent 2372, slot 2).
 
 ## For David
 
@@ -33,20 +33,40 @@ Standing items (RUNBOOK.md, 'Nothing waits on David'):
 
 ## Score
 
-No landing recorded a score yet.
+After setup-js-compat at 2026-12-01T23:18:52+01:00:
+
+- Upstream cases: 0 of 3388 passing; 0 ported, 0 skipped, 0 ignored.
+- Differential tests: 0 of 0 passing.
+- Scenarios: 0 of 0 match TypeScript end to end; checks 0 of 0, provider 0/0, storage 0/0, harness 0/0.
+
+| day | upstream passing | differential | scenario checks | landings |
+| --- | --- | --- | --- | --- |
+| 2026-12-01 | 0 to 0 | 0 to 0 | 0 to 0 | 1 |
+
+
+| crate | cases | ported | passing | skipped | ignored | differential |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| chord | 299 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-ai | 649 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-durable | 1523 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-schema | 329 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-telemetry | 33 | 0 | 0 | 0 | 0 | 0/0 |
 
 ## Tests per crate
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 0 | 0 | - | - | - | 0 |
-| pi-ai | 649 | 0 | 0 | - | - | - | 0 |
-| pi-codemode | 109 | 0 | 0 | - | - | - | 0 |
-| pi-coding-agent | 269 | 0 | 0 | - | - | - | 0 |
-| pi-durable | 1523 | 0 | 0 | - | - | - | 0 |
-| pi-mcp | 177 | 0 | 0 | - | - | - | 0 |
-| pi-schema | 329 | 0 | 0 | - | - | - | 0 |
-| pi-telemetry | 33 | 0 | 0 | - | - | - | 0 |
+| chord | 299 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-ai | 649 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-schema | 329 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-telemetry | 33 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ## Skips and ignores
 
@@ -54,12 +74,15 @@ None.
 
 ## Audits
 
-None yet.
+| task | status | result | report |
+| --- | --- | --- | --- |
+| setup-js-compat | todo |  |  |
 
 ## Done
 
 | task | landed | attempts | commit |
 | --- | --- | --- | --- |
+| setup-js-compat | 2026-12-01T23:19 | 1 | a4b35302e |
 
 ## Failed and deferred
 
@@ -75,3 +98,5 @@ None yet.
 - 2026-12-01T23:15:18+01:00 started task=setup-js-compat, agent=2371
 - 2026-12-01T23:15:18+01:00 started task=telemetry-core, agent=2372
 - 2026-12-01T23:15:18+01:00 started task=setup-oracle, agent=2373
+- 2026-12-01T23:19:03+01:00 done task=setup-js-compat, commit=a4b35302e7fa00bdda42c9b7e443368110ef60f6
+- 2026-12-01T23:19:03+01:00 finished task=setup-js-compat, state=done, outcome=DONE
