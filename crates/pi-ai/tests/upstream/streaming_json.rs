@@ -10,6 +10,9 @@
 //! - `allocatedBytes()` of upstream's test/memory-helpers.ts, which has no task, is a counting global allocator below
 //!   that counts the bytes the current thread allocates. `WeakRef` and garbage collection are `Weak` and drop.
 //! - Prototype checks of the `__proto__` case are JavaScript only; the case checks the own `__proto__` member.
+//! - Snapshots are `SharedJson`; the cases compare them as `serde_json::Value`s (`value_of`).
+//! - `shows_partial_arguments_on_the_same_deltas_as_upstream_for_a_large_open_string` is not an upstream case: it
+//!   checks the preview's cadence against a run recorded from upstream.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::{Cell, RefCell};
@@ -22,7 +25,8 @@ use serde_json::{Map, Value, json};
 
 use pi_ai::utils::json_parse::{json_parse, parse_streaming_json, parse_tool_call_arguments};
 use pi_ai::utils::streaming_json::{
-    JsonChange, JsonPathSegment, StreamingJsonParser, ToolCallArgumentsStream,
+    JsonChange, JsonPathSegment, SharedJson, StreamingJsonParser, ToolCallArgumentsStream,
+    shared_object_value,
 };
 
 // #9265: streamed tool-call arguments were re-parsed in full on every delta.
@@ -511,10 +515,15 @@ fn stream(text: &str, size: ChunkSize) -> Vec<Step> {
         read.push_str(piece);
         steps.push(Step {
             read: read.clone(),
-            snapshot: parser.snapshot().cloned(),
+            snapshot: value_of(parser.snapshot()),
         });
     }
     steps
+}
+
+/// A snapshot as a `serde_json::Value`, to compare with expected values.
+fn value_of(snapshot: Option<&SharedJson>) -> Option<Value> {
+    snapshot.map(SharedJson::to_value)
 }
 
 fn final_snapshot(text: &str) -> Option<Value> {
@@ -633,14 +642,18 @@ mod streamingjsonparser_differential_fuzzing {
 
     #[test]
     fn never_changes_a_snapshot_once_it_is_returned() {
-        // A snapshot is a reference the borrow checker keeps from changing; a copy taken right then stays equal to
-        // the value the parser hands out until its next piece.
         for text in random_documents(5, 150, true) {
             let mut parser = StreamingJsonParser::new();
+            let mut steps = Vec::new();
             for piece in pieces(&text, ChunkSize::Random(random(read32(&text)))) {
                 parser.append(piece);
-                let copy = parser.snapshot().cloned();
-                assert_eq!(parser.snapshot().cloned(), copy);
+                let snapshot = parser.snapshot().cloned();
+                // `structuredClone` of the snapshot when it was returned.
+                let copy = value_of(snapshot.as_ref());
+                steps.push((snapshot, copy));
+            }
+            for (snapshot, copy) in steps {
+                assert_eq!(value_of(snapshot.as_ref()), copy, "{}", label(&text));
             }
         }
     }
@@ -689,13 +702,13 @@ mod streamingjsonparser_strings {
                 let mut parser = StreamingJsonParser::new();
                 parser.append(&text[..split]);
                 assert_eq!(
-                    parser.snapshot().cloned(),
+                    value_of(parser.snapshot()),
                     reference_snapshot(&text[..split]),
                     "{}",
                     &text[..split]
                 );
                 parser.append(&text[split..]);
-                assert_eq!(parser.snapshot().cloned(), Some(json!({ "a": value })));
+                assert_eq!(value_of(parser.snapshot()), Some(json!({ "a": value })));
             }
         }
     }
@@ -711,14 +724,14 @@ mod streamingjsonparser_strings {
                 parser.append(&text[..split]);
                 parser.snapshot();
                 parser.append(&text[split..]);
-                assert_eq!(parser.snapshot().cloned(), Some(json!({ "a": "😀!" })));
+                assert_eq!(value_of(parser.snapshot()), Some(json!({ "a": "😀!" })));
             }
         }
         // A high surrogate whose low half has not arrived shows alone, like JSON.parse() of the escape; a Rust string
         // shows the lone half as U+FFFD.
         let mut parser = StreamingJsonParser::new();
         parser.append(r#"{"a":"\ud83d"#);
-        assert_eq!(parser.snapshot().cloned(), Some(json!({ "a": "\u{FFFD}" })));
+        assert_eq!(value_of(parser.snapshot()), Some(json!({ "a": "\u{FFFD}" })));
     }
 
     #[test]
@@ -726,7 +739,7 @@ mod streamingjsonparser_strings {
         let mut parser = StreamingJsonParser::new();
         parser.append("{\"code\":\"x\t\t  ");
         assert_eq!(
-            parser.snapshot().cloned(),
+            value_of(parser.snapshot()),
             Some(json!({ "code": "x\t\t  " }))
         );
     }
@@ -736,7 +749,7 @@ mod streamingjsonparser_strings {
         let mut parser = StreamingJsonParser::new();
         parser.append("{\"a\":\"x\ny \\d \\u12\"");
         assert_eq!(
-            parser.snapshot().cloned(),
+            value_of(parser.snapshot()),
             Some(json!({ "a": "x\ny \\d \\u12" }))
         );
     }
@@ -760,7 +773,7 @@ mod streamingjsonparser_strings {
         );
         let mut parser = StreamingJsonParser::new();
         parser.append(r#"{"text":"ab\u00"#);
-        assert_eq!(parser.snapshot().cloned(), Some(json!({ "text": "ab" })));
+        assert_eq!(value_of(parser.snapshot()), Some(json!({ "text": "ab" })));
     }
 
     #[test]
@@ -773,7 +786,7 @@ mod streamingjsonparser_strings {
                 assert!(partial.is_object() || partial.is_null() || partial.is_string());
             }
             parser.append(&text[split..]);
-            let value = parser.snapshot().cloned().unwrap();
+            let value = value_of(parser.snapshot()).unwrap();
             assert_eq!(value, json_parse(text).unwrap());
             assert!(value.as_object().unwrap().contains_key("__proto__"));
         }
@@ -1042,7 +1055,7 @@ mod streamingjsonparser_malformed_text {
             }
             // A space ends a number or literal at the end, which snapshots show and changes do not report yet.
             mirror.apply(parser.append(" "));
-            assert_eq!(mirror.value, parser.snapshot().cloned(), "{corrupted}");
+            assert_eq!(mirror.value, value_of(parser.snapshot()), "{corrupted}");
         }
     }
 }
@@ -1383,14 +1396,14 @@ mod streamingjsonparser_cost {
             let items = parser
                 .snapshot()
                 .and_then(|snapshot| snapshot.get("items"))
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len);
+                .and_then(SharedJson::as_array)
+                .map_or(0, <[_]>::len);
             // The preview only moves forward.
             assert!(items >= shown);
             shown = items;
         }
         assert_eq!(
-            parser.snapshot().cloned(),
+            value_of(parser.snapshot()),
             Some(json_parse(&large).unwrap())
         );
     }
@@ -1407,9 +1420,9 @@ mod streamingjsonparser_cost {
         }
         let mut value = parser.snapshot().unwrap();
         for _ in 0..depth {
-            value = &value[0];
+            value = &value.as_array().unwrap()[0];
         }
-        assert_eq!(value, &json!(1));
+        assert_eq!(value.to_value(), json!(1));
         assert!(
             started.elapsed().as_millis() < 5_000,
             "{:?}",
@@ -1432,6 +1445,96 @@ mod streamingjsonparser_cost {
             text.len()
         );
     }
+
+    /// Runs of deltas, alternating between deltas whose partial arguments changed and deltas whose did not, starting
+    /// with a change. Recorded with upstream's `ToolCallArgumentsStream` at the pin, from the oracle build:
+    ///
+    /// ```js
+    /// const args = new ToolCallArgumentsStream();
+    /// let previous;
+    /// const changed = [];
+    /// for (let index = 0; index < text.length; index += 32) {
+    ///     const partial = args.append(text.slice(index, index + 32));
+    ///     changed.push(partial !== previous);
+    ///     previous = partial;
+    /// }
+    /// ```
+    fn changed_runs(text: &str) -> Vec<usize> {
+        let mut args = ToolCallArgumentsStream::new();
+        let mut previous: Option<Arc<pi_ai::utils::streaming_json::SharedObject>> = None;
+        let mut runs: Vec<usize> = Vec::new();
+        let mut last = None;
+        for piece in pieces(text, ChunkSize::Fixed(32)) {
+            let partial = args.append(piece);
+            let changed = previous
+                .as_ref()
+                .is_none_or(|previous| !Arc::ptr_eq(previous, &partial));
+            previous = Some(partial);
+            if last == Some(changed) {
+                *runs.last_mut().unwrap() += 1;
+            } else {
+                runs.push(1);
+                last = Some(changed);
+            }
+        }
+        runs
+    }
+
+    // Not an upstream case: the partial arguments of toolcall_delta events change on the same deltas as upstream's,
+    // so a snapshot costs what upstream's costs and the preview of a large open string moves on every delta.
+    #[test]
+    fn shows_partial_arguments_on_the_same_deltas_as_upstream_for_a_large_open_string() {
+        let content = content();
+        let open_string = write_arguments(&content, 250_000);
+        assert_eq!(open_string.len(), 274642);
+        // Every one of the 8583 deltas changes the preview.
+        assert_eq!(changed_runs(&open_string), vec![8583]);
+
+        // A large open string at the end of an open array of 3000 numbers: the open array costs a copy per snapshot,
+        // so the preview moves on some deltas only.
+        let open_array = pi_js::stringify(&json!({
+            "items": (0..3000)
+                .map(Value::from)
+                .chain([Value::from(&content[..100_000])])
+                .collect::<Vec<_>>(),
+        }));
+        assert_eq!(open_array.len(), 123876);
+        const OPEN_ARRAY_RUNS: &str = concat!(
+        "120,1,1,1,1,1,1,1,1,1,1,1,1,2,1,1,1,1,1,1,1,1,1,2,1,1,1,1,1,2,1,1,1,1,1,2,1,1,1,2,1,1,1,2,1,1,1,2,1,",
+        "2,1,1,1,2,1,2,1,2,1,1,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,2,1,3,1,2,1,2,1,2,1,3,1,2,1,2,1,3,1,2,1,3,1,3,1,",
+        "2,1,3,1,3,1,2,1,3,1,3,1,3,1,3,1,3,1,3,1,3,1,3,1,4,1,3,1,3,1,4,1,3,1,4,1,3,1,4,1,3,1,4,1,4,1,4,1,4,1,",
+        "4,1,4,1,4,1,4,1,4,1,5,1,4,1,4,1,5,1,5,1,4,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,",
+        "5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,",
+        "5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,",
+        "5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,",
+        "5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,",
+        "5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,",
+        "5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,",
+        "5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,",
+        "5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,",
+        "4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,",
+        "5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,",
+        "5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,",
+        "4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,",
+        "5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,",
+        "5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,",
+        "4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,",
+        "5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,",
+        "5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,",
+        "5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,",
+        "5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,",
+        "5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,",
+        "5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,",
+        "5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,",
+        "5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,5,1,5,1,5,1,4,1,5,1,5,1,5,1,5,1,4,1",
+    );
+        let expected: Vec<usize> = OPEN_ARRAY_RUNS
+            .split(',')
+            .map(|run| run.parse().unwrap())
+            .collect();
+        assert_eq!(expected.iter().sum::<usize>(), 3872);
+        assert_eq!(changed_runs(&open_array), expected);
+    }
 }
 
 mod toolcallargumentsstream {
@@ -1440,9 +1543,9 @@ mod toolcallargumentsstream {
     #[test]
     fn shows_partial_arguments_as_an_object_and_finishes_with_one_full_parse() {
         let mut args = ToolCallArgumentsStream::new();
-        assert_eq!(*args.append("  "), Map::new());
+        assert_eq!(shared_object_value(&args.append("  ")), Map::new());
         assert_eq!(
-            Value::Object((*args.append(r#"{"path":"a.ts","content":"x"#)).clone()),
+            Value::Object(shared_object_value(&args.append(r#"{"path":"a.ts","content":"x"#))),
             json!({ "path": "a.ts", "content": "x" })
         );
         let before = args.append("y");
@@ -1464,7 +1567,7 @@ mod toolcallargumentsstream {
     #[test]
     fn shows_non_object_roots_as_no_arguments_yet() {
         let mut args = ToolCallArgumentsStream::new();
-        assert_eq!(*args.append("[1,2"), Map::new());
+        assert_eq!(shared_object_value(&args.append("[1,2")), Map::new());
         args.append("]");
         let error = args.finish().arguments_error.unwrap();
         assert!(
@@ -1480,13 +1583,13 @@ mod toolcallargumentsstream {
         let replaced = args.replace(r#"{"a":"xyz"}"#);
         assert_eq!(replaced.delta.as_deref(), Some(r#"yz"}"#));
         assert_eq!(
-            Value::Object((*replaced.arguments).clone()),
+            Value::Object(shared_object_value(&replaced.arguments)),
             json!({ "a": "xyz" })
         );
         let replaced = args.replace(r#"{"b":2}"#);
         assert_eq!(replaced.delta, None);
         assert_eq!(
-            Value::Object((*replaced.arguments).clone()),
+            Value::Object(shared_object_value(&replaced.arguments)),
             json!({ "b": 2 })
         );
         assert_eq!(args.text(), r#"{"b":2}"#);

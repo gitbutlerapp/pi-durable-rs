@@ -3,8 +3,9 @@
 //! Incremental, tolerant parsing of JSON text that arrives in pieces, such as streamed tool-call arguments.
 //!
 //! `StreamingJsonParser::append()` reads each piece once, so a stream costs time and memory linear in its length, and
-//! `snapshot()` returns the value of the text read so far. The rules for incomplete text follow
-//! `parse_streaming_json()`:
+//! `snapshot()` returns the value of the text read so far. Snapshots are `SharedJson` values and never change once
+//! returned: the parser copies the containers that are still open (the "open path") into every new snapshot and shares
+//! completed containers and strings. The rules for incomplete text follow `parse_streaming_json()`:
 //!
 //! - An unterminated string shows the characters read so far; an unterminated escape is held back until complete.
 //! - An unterminated container shows the members and elements read so far.
@@ -28,32 +29,35 @@
 //! numbers and literals are not reported until they end. A container nested more than 32 levels deep is reported as one
 //! `Set` of its whole value when it closes, so paths stay short.
 //!
-//! Cost: each `append()` earns copy credit proportional to its length plus a constant; `snapshot()` spends it and
-//! returns the previous snapshot while a fresh copy costs more than the credit. So a document that keeps a very large
-//! container open shows a preview that lags a little behind the text, and no input makes the total work grow faster
-//! than the text.
+//! Cost: copying the open path costs its member and element count. Each `append()` earns copy credit proportional to
+//! its length plus a constant; `snapshot()` spends it and returns the previous snapshot while the open path costs more
+//! than the credit. So a document that keeps a very large container open (thousands of elements) shows a preview that
+//! lags a little behind the text, and no input makes the total work grow faster than the text.
 //!
 //! Deviations:
-//! - Snapshots are `serde_json::Value`s, which can't share completed containers and strings as JavaScript objects do.
-//!   A fresh snapshot copies the whole value read so far, so its cost counts every value in it, and a string costs one
-//!   plus one per 8 UTF-16 code units, where upstream counts only the members and elements of the open containers.
-//!   A large document's preview therefore lags more than upstream's, and the total work stays linear in the text.
-//!   `snapshot()` returns a reference: the borrow checker keeps it from changing, and a caller that keeps it clones it.
-//! - `append()` returns the changes as a slice the parser owns until the next piece.
+//! - Snapshots are `SharedJson`, not `serde_json::Value`: a JSON tree whose containers sit behind `Arc` and whose
+//!   strings are prefixes of shared append-only buffers, so a snapshot shares what JavaScript shares (finished
+//!   containers, every string, the unterminated one included) and costs what upstream's costs. `SharedJson::to_value()`
+//!   converts a snapshot to a `serde_json::Value` at the edge, in time linear in its size.
+//!   `ToolCallArgumentsStream` returns the partial arguments as an `Arc<SharedObject>`, the same `Arc` while they did
+//!   not change (upstream compares object identity).
+//! - `append()` returns the changes as a slice the parser owns until the next piece. Their values are
+//!   `serde_json::Value`s.
 //! - A Rust string can't hold a lone surrogate. A `\uXXXX` escape of a high surrogate waits for the low half; changes
 //!   report the pair once it is complete, and an unpaired half becomes U+FFFD, as `String::from_utf16_lossy` writes
 //!   it. A snapshot shows a high surrogate whose low half has not arrived as U+FFFD, where upstream shows the lone half.
 //! - Numbers are the values `serde_json` reads from the token, so they equal what `json_parse()` returns for the same
 //!   text. A number out of the `f64` range, `Infinity` in JavaScript, reads as `null`, as `JSON.stringify` writes it.
-//! - `ToolCallArgumentsStream` returns the partial arguments as an `Arc`, a new one whenever they changed, so callers
-//!   can tell (upstream compares object identity).
-//! - Values are cloned and dropped without recursion, so a document nested 200,000 levels deep doesn't overflow the
-//!   stack.
+//! - Values are converted and dropped without recursion, so a document nested 200,000 levels deep doesn't overflow
+//!   the stack.
 //! - `__proto__` is an ordinary key in a Rust map; upstream's `setMember` works around JavaScript prototypes.
 
+use std::fmt;
 use std::sync::Arc;
 
-use serde::Serialize;
+use indexmap::IndexMap;
+use parking_lot::RwLock;
+use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use pi_js::utf16_len;
@@ -61,11 +65,280 @@ use pi_js::utf16_len;
 use crate::types::{JsonObject, JsonValue};
 use crate::utils::json_parse::{ParsedToolCallArguments, parse_tool_call_arguments};
 
+/// The members of a `SharedJson` object, in insertion order.
+pub type SharedObject = IndexMap<Arc<str>, SharedJson>;
+
+/// A JSON value whose containers and strings are shared, so a new snapshot shares everything the text read since did
+/// not change, as JavaScript objects are shared. A snapshot never changes once returned.
+#[derive(Clone, Default)]
+pub enum SharedJson {
+    #[default]
+    Null,
+    Bool(bool),
+    Number(serde_json::Number),
+    String(SharedString),
+    Array(Arc<Vec<SharedJson>>),
+    Object(Arc<SharedObject>),
+}
+
+/// A string of a snapshot: a prefix of an append-only buffer that the parser extends while the string is open, so
+/// every snapshot of an open string shares one buffer. The prefix never changes.
+#[derive(Clone)]
+pub struct SharedString {
+    buffer: Arc<RwLock<String>>,
+    /// The prefix's length in bytes.
+    len: usize,
+    /// A high surrogate whose low half has not arrived ends the string, shown as U+FFFD (see the module comment).
+    lone_surrogate: bool,
+}
+
+impl SharedString {
+    /// A finished string.
+    pub fn new(text: String) -> Self {
+        Self {
+            len: text.len(),
+            buffer: Arc::new(RwLock::new(text)),
+            lone_surrogate: false,
+        }
+    }
+
+    /// Run `read` on the text. A string that ends with a waiting high surrogate shows it as U+FFFD.
+    pub fn with_str<R>(&self, read: impl FnOnce(&str) -> R) -> R {
+        let buffer = self.buffer.read();
+        let prefix = &buffer[..self.len];
+        if self.lone_surrogate {
+            read(&format!("{prefix}{REPLACEMENT_CHARACTER}"))
+        } else {
+            read(prefix)
+        }
+    }
+}
+
+impl fmt::Display for SharedString {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.buffer.read()[..self.len])?;
+        if self.lone_surrogate {
+            f.write_str(REPLACEMENT_CHARACTER)?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Debug for SharedString {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.to_string(), f)
+    }
+}
+
+impl PartialEq for SharedString {
+    fn eq(&self, other: &Self) -> bool {
+        if self.lone_surrogate != other.lone_surrogate {
+            return false;
+        }
+        if Arc::ptr_eq(&self.buffer, &other.buffer) {
+            // Two prefixes of one buffer are equal exactly when they are equally long.
+            return self.len == other.len;
+        }
+        self.len == other.len && self.buffer.read()[..self.len] == other.buffer.read()[..other.len]
+    }
+}
+
+impl PartialEq<str> for SharedString {
+    fn eq(&self, other: &str) -> bool {
+        self.with_str(|text| text == other)
+    }
+}
+
+impl SharedJson {
+    pub fn is_null(&self) -> bool {
+        matches!(self, Self::Null)
+    }
+
+    pub fn is_object(&self) -> bool {
+        matches!(self, Self::Object(_))
+    }
+
+    pub fn is_string(&self) -> bool {
+        matches!(self, Self::String(_))
+    }
+
+    pub fn as_array(&self) -> Option<&[SharedJson]> {
+        match self {
+            Self::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    pub fn as_object(&self) -> Option<&SharedObject> {
+        match self {
+            Self::Object(members) => Some(members),
+            _ => None,
+        }
+    }
+
+    pub fn as_string(&self) -> Option<&SharedString> {
+        match self {
+            Self::String(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The member `key` of an object.
+    pub fn get(&self, key: &str) -> Option<&SharedJson> {
+        self.as_object()?.get(key)
+    }
+
+    /// JavaScript's `===`: containers by identity, primitives by value.
+    pub fn same(&self, other: &SharedJson) -> bool {
+        match (self, other) {
+            (Self::Array(left), Self::Array(right)) => Arc::ptr_eq(left, right),
+            (Self::Object(left), Self::Object(right)) => Arc::ptr_eq(left, right),
+            (Self::Array(_) | Self::Object(_), _) | (_, Self::Array(_) | Self::Object(_)) => false,
+            _ => self == other,
+        }
+    }
+
+    /// The `serde_json::Value` with the same content, built without recursion.
+    pub fn to_value(&self) -> Value {
+        build_value(Visit::Value(self))
+    }
+
+    fn from_scalar(value: Value) -> Self {
+        match value {
+            Value::Bool(value) => Self::Bool(value),
+            Value::Number(number) => Self::Number(number),
+            Value::String(text) => Self::String(SharedString::new(text)),
+            // Scalars only: containers never come through here.
+            Value::Null | Value::Array(_) | Value::Object(_) => Self::Null,
+        }
+    }
+}
+
+/// The members of `members` as a `JsonObject`, built without recursion.
+pub fn shared_object_value(members: &SharedObject) -> JsonObject {
+    match build_value(Visit::Object(members)) {
+        Value::Object(members) => members,
+        _ => Map::new(),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Visit<'a> {
+    Value(&'a SharedJson),
+    Object(&'a SharedObject),
+}
+
+fn build_value(root: Visit<'_>) -> Value {
+    enum Task<'a> {
+        Visit(Visit<'a>),
+        Array(usize),
+        Object(&'a SharedObject),
+    }
+    let mut tasks = vec![Task::Visit(root)];
+    let mut built: Vec<Value> = Vec::new();
+    while let Some(task) = tasks.pop() {
+        match task {
+            Task::Visit(Visit::Value(SharedJson::Array(items))) => {
+                tasks.push(Task::Array(items.len()));
+                tasks.extend(items.iter().rev().map(|item| Task::Visit(Visit::Value(item))));
+            }
+            Task::Visit(Visit::Value(SharedJson::Object(members))) => {
+                tasks.push(Task::Visit(Visit::Object(members)));
+            }
+            Task::Visit(Visit::Object(members)) => {
+                tasks.push(Task::Object(members));
+                tasks.extend(
+                    members
+                        .values()
+                        .rev()
+                        .map(|member| Task::Visit(Visit::Value(member))),
+                );
+            }
+            Task::Visit(Visit::Value(leaf)) => built.push(match leaf {
+                SharedJson::Bool(value) => Value::Bool(*value),
+                SharedJson::Number(number) => Value::Number(number.clone()),
+                SharedJson::String(text) => Value::String(text.to_string()),
+                _ => Value::Null,
+            }),
+            Task::Array(length) => {
+                let items = built.split_off(built.len() - length);
+                built.push(Value::Array(items));
+            }
+            Task::Object(members) => {
+                let values = built.split_off(built.len() - members.len());
+                built.push(Value::Object(
+                    members.keys().map(|key| key.to_string()).zip(values).collect(),
+                ));
+            }
+        }
+    }
+    built.pop().unwrap_or(Value::Null)
+}
+
+impl PartialEq for SharedJson {
+    /// Deep equality as `toEqual` checks it.
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Null, Self::Null) => true,
+            (Self::Bool(left), Self::Bool(right)) => left == right,
+            (Self::Number(left), Self::Number(right)) => left == right,
+            (Self::String(left), Self::String(right)) => left == right,
+            (Self::Array(left), Self::Array(right)) => Arc::ptr_eq(left, right) || left == right,
+            (Self::Object(left), Self::Object(right)) => Arc::ptr_eq(left, right) || left == right,
+            _ => false,
+        }
+    }
+}
+
+impl fmt::Debug for SharedJson {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&pi_js::stringify(&self.to_value()))
+    }
+}
+
+impl Serialize for SharedJson {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_value().serialize(serializer)
+    }
+}
+
+impl Drop for SharedJson {
+    /// Drop without recursion, so a deeply nested value doesn't overflow the stack: the children of containers only
+    /// this value holds move onto a list and drop one by one.
+    fn drop(&mut self) {
+        let mut stack = Vec::new();
+        detach_children(self, &mut stack);
+        while let Some(mut value) = stack.pop() {
+            detach_children(&mut value, &mut stack);
+        }
+    }
+}
+
+fn detach_children(value: &mut SharedJson, stack: &mut Vec<SharedJson>) {
+    match value {
+        SharedJson::Array(items) => {
+            if let Some(items) = Arc::get_mut(items) {
+                stack.extend(items.drain(..).filter(is_container));
+            }
+        }
+        SharedJson::Object(members) => {
+            if let Some(members) = Arc::get_mut(members) {
+                stack.extend(members.drain(..).map(|(_, member)| member).filter(is_container));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn is_container(value: &SharedJson) -> bool {
+    matches!(value, SharedJson::Array(_) | SharedJson::Object(_))
+}
+
 /// Where a value sits in its parent; absent for a value in an invalid position, which is read but dropped.
 #[derive(Clone, Debug)]
 enum Slot {
     Root,
-    Member(String),
+    Member(Arc<str>),
     Element(usize),
 }
 
@@ -91,20 +364,50 @@ pub enum JsonChange {
 /// An open object or array.
 #[derive(Debug)]
 enum JsonContainer {
-    Object(Map<String, Value>),
-    Array(Vec<Value>),
+    Object(SharedObject),
+    Array(Vec<SharedJson>),
 }
 
 impl JsonContainer {
-    fn into_value(self) -> Value {
+    fn into_value(self) -> SharedJson {
         match self {
-            Self::Object(members) => Value::Object(members),
-            Self::Array(elements) => Value::Array(elements),
+            Self::Object(members) => SharedJson::Object(Arc::new(members)),
+            Self::Array(elements) => SharedJson::Array(Arc::new(elements)),
         }
     }
 
     fn is_array(&self) -> bool {
         matches!(self, Self::Array(_))
+    }
+
+    /// `container.slice()` or `{ ...container }`: the members and elements are shared, so it costs their count. An
+    /// array gets room for the pending element a snapshot adds.
+    fn copy(&self) -> Self {
+        match self {
+            Self::Object(members) => Self::Object(members.clone()),
+            Self::Array(elements) => {
+                let mut copy = Vec::with_capacity(elements.len() + 1);
+                copy.extend_from_slice(elements);
+                Self::Array(copy)
+            }
+        }
+    }
+
+    /// `setSlot`: set the value at `slot`; nothing for a slot of the other kind of container.
+    fn set(&mut self, slot: &Slot, value: SharedJson) {
+        match (slot, self) {
+            (Slot::Element(index), Self::Array(elements)) => {
+                if let Some(element) = elements.get_mut(*index) {
+                    *element = value;
+                } else {
+                    elements.push(value);
+                }
+            }
+            (Slot::Member(key), Self::Object(members)) => {
+                members.insert(Arc::clone(key), value);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -126,10 +429,10 @@ struct Frame {
     path: Option<JsonPath>,
     /// Whether changes inside it are reported; when not, its whole value is reported as it closes.
     reports_inside: bool,
-    /// What a copy of the container costs; see `value_cost`.
-    cost: usize,
+    /// Members or elements; what a copy of the container costs.
+    size: usize,
     /// Objects: the key read last, where the member value goes.
-    key: Option<String>,
+    key: Option<Arc<str>>,
     phase: Phase,
 }
 
@@ -144,9 +447,10 @@ enum Target {
 struct OpenString {
     target: Target,
     slot: Option<Slot>,
-    text: String,
-    /// `text` in UTF-16 code units.
-    units: usize,
+    /// The text read so far, shared with the snapshots that show it.
+    text: Arc<RwLock<String>>,
+    /// `text`'s length in bytes; only the parser writes it.
+    len: usize,
     /// Escape read so far: "" for none, otherwise a backslash and up to five more characters.
     escape: String,
     /// A decoded high surrogate waiting for its low half.
@@ -157,10 +461,34 @@ struct OpenString {
     change: Option<usize>,
 }
 
+impl OpenString {
+    fn new(target: Target, slot: Option<Slot>, path: Option<JsonPath>) -> Self {
+        Self {
+            target,
+            slot,
+            text: Arc::new(RwLock::new(String::new())),
+            len: 0,
+            escape: String::new(),
+            high_surrogate: None,
+            path,
+            change: None,
+        }
+    }
+
+    /// The text read so far, as a snapshot shows it.
+    fn view(&self) -> SharedString {
+        SharedString {
+            buffer: Arc::clone(&self.text),
+            len: self.len,
+            lone_surrogate: self.high_surrogate.is_some(),
+        }
+    }
+}
+
 /// The value of an unterminated number or literal at the end of the text.
 struct Pending {
     slot: Slot,
-    value: Value,
+    value: SharedJson,
 }
 
 // Changes are reported at most this deep, so a path costs O(1) to build.
@@ -169,8 +497,6 @@ const MAX_REPORTED_DEPTH: usize = 32;
 // Copy credit per append and per appended character. The floor keeps small documents fresh at every snapshot.
 const CREDIT_PER_APPEND: usize = 256;
 const CREDIT_PER_CHARACTER: usize = 8;
-// A string's copy costs one plus one per this many UTF-16 code units (Rust only; see the module comment).
-const STRING_UNITS_PER_COST: usize = 8;
 // An unterminated number longer than this is not shown until it ends, so `snapshot()` stays cheap.
 const MAX_PENDING_SCALAR_LENGTH: usize = 64;
 
@@ -179,17 +505,17 @@ const REPLACEMENT_CHARACTER: &str = "\u{FFFD}";
 /// Incremental, tolerant JSON parser; see the module comment for its rules and costs.
 #[derive(Debug, Default)]
 pub struct StreamingJsonParser {
-    root: Option<Value>,
+    root: Option<SharedJson>,
     done: bool,
     stack: Vec<Frame>,
     string: Option<OpenString>,
     scalar: String,
     scalar_slot: Option<Slot>,
-    /// Sum of the frames' `cost` over the open path: what a fresh snapshot copies.
+    /// Sum of `size + 1` over the open path: what a fresh snapshot copies.
     path_cost: usize,
     credit: usize,
     dirty: bool,
-    snapshot: Option<Value>,
+    snapshot: Option<SharedJson>,
     /// Changes of the piece being read.
     changes: Vec<JsonChange>,
 }
@@ -227,36 +553,20 @@ impl StreamingJsonParser {
         &self.changes
     }
 
-    /// The value of the text read so far: `None` before a value starts. Returns the previous snapshot while the text
-    /// read since did not change the value, or while a fresh copy is not yet paid for (see the module comment).
-    pub fn snapshot(&mut self) -> Option<&JsonValue> {
-        if let Some(fresh) = self.fresh_snapshot()
-            && let Some(old) = std::mem::replace(&mut self.snapshot, fresh)
-        {
-            drop_deep(old);
+    /// The value of the text read so far: `None` before a value starts, otherwise a value that never changes
+    /// afterwards. Returns the previous snapshot while the text read since did not change the value, or while a fresh
+    /// copy of the open path is not yet paid for (see the module comment).
+    pub fn snapshot(&mut self) -> Option<&SharedJson> {
+        if self.dirty {
+            let pending = self.pending_scalar();
+            let cost = self.path_cost + usize::from(pending.is_some());
+            if cost <= self.credit {
+                self.credit -= cost;
+                self.dirty = false;
+                self.snapshot = self.copy_open_path(pending);
+            }
         }
         self.snapshot.as_ref()
-    }
-
-    /// A fresh snapshot when the value changed and the copy is paid for; `None` to keep the previous one.
-    fn fresh_snapshot(&mut self) -> Option<Option<Value>> {
-        if !self.dirty {
-            return None;
-        }
-        let pending = self.pending_scalar();
-        let cost = self.path_cost
-            + usize::from(pending.is_some())
-            + self
-                .string
-                .as_ref()
-                .filter(|open| open.target == Target::Value && open.slot.is_some())
-                .map_or(0, |open| open.units / STRING_UNITS_PER_COST);
-        if cost > self.credit {
-            return None;
-        }
-        self.credit -= cost;
-        self.dirty = false;
-        Some(self.copy_open_path(pending))
     }
 
     /// Read string characters from `start` until the string ends or the text does; returns the next index.
@@ -325,7 +635,7 @@ impl StreamingJsonParser {
         match char {
             ' ' | '\t' | '\n' | '\r' => {}
             '"' => self.start_string(),
-            '{' => self.open_container(JsonContainer::Object(Map::new())),
+            '{' => self.open_container(JsonContainer::Object(SharedObject::new())),
             '[' => self.open_container(JsonContainer::Array(Vec::new())),
             '}' | ']' => self.close_container(),
             ':' => {
@@ -367,7 +677,7 @@ impl StreamingJsonParser {
         if matches!(frame.phase, Phase::Value | Phase::Colon)
             && let Some(key) = &frame.key
         {
-            return Some(Slot::Member(key.clone()));
+            return Some(Slot::Member(Arc::clone(key)));
         }
         None
     }
@@ -378,44 +688,27 @@ impl StreamingJsonParser {
             && !frame.container.is_array()
             && matches!(frame.phase, Phase::Key | Phase::Comma)
         {
-            self.string = Some(OpenString {
-                target: Target::Key,
-                slot: None,
-                text: String::new(),
-                units: 0,
-                escape: String::new(),
-                high_surrogate: None,
-                path: None,
-                change: None,
-            });
+            self.string = Some(OpenString::new(Target::Key, None, None));
             return;
         }
         let slot = self.value_slot();
         let path = self.reported_path(slot.as_ref());
-        self.place(slot.as_ref(), Value::String(String::new()), 1);
-        let change = path.clone().map(|path| {
+        let mut open = OpenString::new(Target::Value, slot, path);
+        self.place(open.slot.as_ref(), SharedJson::String(open.view()));
+        open.change = open.path.clone().map(|path| {
             self.report(JsonChange::Set {
                 path,
                 value: Value::String(String::new()),
             })
         });
-        self.string = Some(OpenString {
-            target: Target::Value,
-            slot,
-            text: String::new(),
-            units: 0,
-            escape: String::new(),
-            high_surrogate: None,
-            path,
-            change,
-        });
+        self.string = Some(open);
     }
 
     /// The path of a value at `slot` in the innermost open container, when its changes are reported.
     fn reported_path(&self, slot: Option<&Slot>) -> Option<JsonPath> {
         let segment = match slot? {
             Slot::Root => return Some(Vec::new()),
-            Slot::Member(key) => JsonPathSegment::Key(key.clone()),
+            Slot::Member(key) => JsonPathSegment::Key(key.to_string()),
             Slot::Element(index) => JsonPathSegment::Index(*index),
         };
         let frame = self.stack.last()?;
@@ -509,11 +802,13 @@ impl StreamingJsonParser {
     }
 
     fn push_string(&mut self, open: &mut OpenString, text: &str) {
-        open.text.push_str(text);
-        open.units += utf16_len(text);
+        // Snapshots hold prefixes of the text, so it only grows.
+        open.text.write().push_str(text);
+        open.len += text.len();
         if open.target != Target::Value {
             return;
         }
+        // Upstream places the longer text in the open path here; a snapshot takes `open.view()` instead.
         if open.slot.is_some() {
             self.dirty = true;
         }
@@ -545,13 +840,12 @@ impl StreamingJsonParser {
         self.string = None;
         if open.target == Target::Key {
             if let Some(frame) = self.stack.last_mut() {
-                frame.key = Some(open.text);
+                frame.key = Some(Arc::from(open.text.read().as_str()));
                 frame.phase = Phase::Colon;
             }
             return;
         }
-        let cost = string_cost(open.units);
-        self.place(open.slot.as_ref(), Value::String(open.text), cost);
+        self.place(open.slot.as_ref(), SharedJson::String(open.view()));
         self.value_ended();
     }
 
@@ -566,7 +860,7 @@ impl StreamingJsonParser {
                     value: value.clone(),
                 });
             }
-            self.place(slot.as_ref(), value, 1);
+            self.place(slot.as_ref(), SharedJson::from_scalar(value));
         }
         self.value_ended();
     }
@@ -581,7 +875,7 @@ impl StreamingJsonParser {
         let value = pending_scalar_value(token)?;
         Some(Pending {
             slot: slot.clone(),
-            value,
+            value: SharedJson::from_scalar(value),
         })
     }
 
@@ -590,33 +884,30 @@ impl StreamingJsonParser {
         let path = self.reported_path(slot.as_ref());
         let is_array = container.is_array();
         // A placeholder until the container closes; snapshots put a copy of the open container there.
-        self.place(slot.as_ref(), Value::Null, 1);
+        self.place(slot.as_ref(), SharedJson::Null);
         let reports_inside = path
             .as_ref()
             .is_some_and(|path| path.len() < MAX_REPORTED_DEPTH);
-        // A fresh container: the working one keeps changing, and a change never does.
-        if let Some(path) = &path {
-            let value = if is_array {
-                Value::Array(Vec::new())
-            } else {
-                Value::Object(Map::new())
-            };
-            self.report(JsonChange::Set {
-                path: path.clone(),
-                value,
-            });
-        }
         self.stack.push(Frame {
             container,
             slot,
-            path,
+            path: path.clone(),
             reports_inside,
-            cost: 1,
+            size: 0,
             key: None,
             phase: if is_array { Phase::Value } else { Phase::Key },
         });
         self.path_cost += 1;
         self.dirty = true;
+        // A fresh container: the working one keeps changing, and a change never does.
+        if let Some(path) = path {
+            let value = if is_array {
+                Value::Array(Vec::new())
+            } else {
+                Value::Object(Map::new())
+            };
+            self.report(JsonChange::Set { path, value });
+        }
     }
 
     fn close_container(&mut self) {
@@ -624,7 +915,7 @@ impl StreamingJsonParser {
         let Some(frame) = self.stack.pop() else {
             return;
         };
-        self.path_cost -= frame.cost;
+        self.path_cost -= frame.size + 1;
         self.dirty = true;
         let value = frame.container.into_value();
         // Too deep to report inside: the whole value, final now that it is closed.
@@ -633,10 +924,11 @@ impl StreamingJsonParser {
         {
             self.report(JsonChange::Set {
                 path,
-                value: clone_deep(&value),
+                value: value.to_value(),
             });
         }
-        self.place(frame.slot.as_ref(), value, frame.cost);
+        // Upstream's open path holds the container itself; here it replaces the placeholder.
+        self.place(frame.slot.as_ref(), value);
         self.value_ended();
     }
 
@@ -653,76 +945,58 @@ impl StreamingJsonParser {
         }
     }
 
-    /// Set the value at `slot` in the open path; nothing for a value in an invalid position. `cost` is the value's
-    /// `value_cost`.
-    fn place(&mut self, slot: Option<&Slot>, value: Value, cost: usize) {
+    /// Set the value at `slot` in the open path; nothing for a value in an invalid position.
+    fn place(&mut self, slot: Option<&Slot>, value: SharedJson) {
         let Some(slot) = slot else {
-            drop_deep(value);
             return;
         };
         self.dirty = true;
-        let frame = match slot {
-            Slot::Root => {
-                if let Some(old) = self.root.replace(value) {
-                    drop_deep(old);
-                }
-                return;
-            }
-            _ => match self.stack.last_mut() {
-                Some(frame) => frame,
-                None => {
-                    drop_deep(value);
-                    return;
-                }
-            },
+        if let Slot::Root = slot {
+            self.root = Some(value);
+            return;
+        }
+        let Some(frame) = self.stack.last_mut() else {
+            return;
         };
-        let (added, removed, old) = match (slot, &mut frame.container) {
+        let added = match (slot, &mut frame.container) {
             (Slot::Element(index), JsonContainer::Array(elements)) => {
-                if *index >= elements.len() {
-                    elements.push(value);
-                    (cost, 0, None)
-                } else {
-                    let old = std::mem::replace(&mut elements[*index], value);
-                    (cost, value_cost(&old), Some(old))
+                match elements.get_mut(*index) {
+                    Some(element) => {
+                        *element = value;
+                        false
+                    }
+                    None => {
+                        elements.push(value);
+                        true
+                    }
                 }
             }
-            (Slot::Member(key), JsonContainer::Object(members)) => match members.get_mut(key) {
-                Some(existing) => {
-                    let old = std::mem::replace(existing, value);
-                    (cost, value_cost(&old), Some(old))
+            (Slot::Member(key), JsonContainer::Object(members)) => match members.get_mut(&**key) {
+                Some(member) => {
+                    *member = value;
+                    false
                 }
                 None => {
-                    let key_cost = utf16_len(key) / STRING_UNITS_PER_COST;
-                    members.insert(key.clone(), value);
-                    (cost + key_cost, 0, None)
+                    members.insert(Arc::clone(key), value);
+                    true
                 }
             },
-            _ => {
-                drop_deep(value);
-                return;
-            }
+            _ => false,
         };
-        frame.cost = frame.cost + added - removed;
-        self.path_cost = self.path_cost + added - removed;
-        if let Some(old) = old {
-            drop_deep(old);
+        if added {
+            frame.size += 1;
+            self.path_cost += 1;
         }
     }
 
     /// A fresh snapshot: copies of the open containers, innermost first, each holding the copy of its open child.
-    fn copy_open_path(&mut self, pending: Option<Pending>) -> Option<Value> {
+    fn copy_open_path(&self, pending: Option<Pending>) -> Option<SharedJson> {
+        // Upstream keeps the open string's text in the open path; here the snapshot takes a view of it.
         let open_string = self
             .string
             .as_ref()
             .filter(|open| open.target == Target::Value)
-            .and_then(|open| {
-                let slot = open.slot.clone()?;
-                let mut text = open.text.clone();
-                if open.high_surrogate.is_some() {
-                    text.push_str(REPLACEMENT_CHARACTER);
-                }
-                Some((slot, Value::String(text)))
-            });
+            .and_then(|open| Some((open.slot.clone()?, SharedJson::String(open.view()))));
         if self.stack.is_empty() {
             if let Some(Pending {
                 slot: Slot::Root,
@@ -734,32 +1008,23 @@ impl StreamingJsonParser {
             if let Some((Slot::Root, value)) = open_string {
                 return Some(value);
             }
-            // A finished root is final: nothing is read after it, so it moves into the snapshot.
-            if self.done {
-                return self.root.take();
-            }
-            return self.root.as_ref().map(clone_deep);
+            return self.root.clone();
         }
-        let mut child: Option<Value> = None;
+        let mut child: Option<SharedJson> = None;
         let mut child_slot: Option<Slot> = None;
         let mut innermost = Some((pending, open_string));
         for frame in self.stack.iter().rev() {
-            let mut copy = match &frame.container {
-                JsonContainer::Object(members) => JsonContainer::Object(clone_members(members)),
-                JsonContainer::Array(elements) => JsonContainer::Array(clone_elements(elements)),
-            };
+            let mut copy = frame.container.copy();
             if let Some((pending, open_string)) = innermost.take() {
                 if let Some(pending) = pending {
-                    set_slot(&mut copy, &pending.slot, pending.value);
+                    copy.set(&pending.slot, pending.value);
                 }
                 if let Some((slot, value)) = open_string {
-                    set_slot(&mut copy, &slot, value);
+                    copy.set(&slot, value);
                 }
             }
-            match (child.take(), &child_slot) {
-                (Some(value), Some(slot)) => set_slot(&mut copy, slot, value),
-                (Some(value), None) => drop_deep(value),
-                (None, _) => {}
+            if let (Some(value), Some(slot)) = (child.take(), &child_slot) {
+                copy.set(slot, value);
             }
             child = Some(copy.into_value());
             child_slot = frame.slot.clone();
@@ -768,24 +1033,12 @@ impl StreamingJsonParser {
         if matches!(child_slot, Some(Slot::Root)) {
             return child;
         }
-        if let Some(child) = child {
-            drop_deep(child);
-        }
-        self.root.as_ref().map(clone_deep)
+        self.root.clone()
     }
 }
 
 impl Drop for StreamingJsonParser {
     fn drop(&mut self) {
-        if let Some(root) = self.root.take() {
-            drop_deep(root);
-        }
-        if let Some(snapshot) = self.snapshot.take() {
-            drop_deep(snapshot);
-        }
-        for frame in self.stack.drain(..) {
-            drop_deep(frame.container.into_value());
-        }
         for change in self.changes.drain(..) {
             if let JsonChange::Set { value, .. } = change {
                 drop_deep(value);
@@ -799,7 +1052,7 @@ impl Drop for StreamingJsonParser {
 pub struct ToolCallArgumentsReplacement {
     /// The missing piece, when the complete text continues the text so far.
     pub delta: Option<String>,
-    pub arguments: Arc<JsonObject>,
+    pub arguments: Arc<SharedObject>,
 }
 
 /// The arguments of one streaming tool call: the raw text, for the one full parse when the call ends, and a
@@ -809,7 +1062,8 @@ pub struct ToolCallArgumentsReplacement {
 pub struct ToolCallArgumentsStream {
     text: String,
     parser: StreamingJsonParser,
-    arguments: Arc<JsonObject>,
+    snapshot: Option<SharedJson>,
+    arguments: Arc<SharedObject>,
 }
 
 impl ToolCallArgumentsStream {
@@ -823,7 +1077,7 @@ impl ToolCallArgumentsStream {
     }
 
     /// Append a piece of argument text; returns the partial arguments, a new `Arc` whenever they changed.
-    pub fn append(&mut self, delta: &str) -> Arc<JsonObject> {
+    pub fn append(&mut self, delta: &str) -> Arc<SharedObject> {
         self.text.push_str(delta);
         self.parser.append(delta);
         self.partial()
@@ -856,33 +1110,22 @@ impl ToolCallArgumentsStream {
         parse_tool_call_arguments(Some(&self.text))
     }
 
-    fn partial(&mut self) -> Arc<JsonObject> {
-        if let Some(snapshot) = self.parser.fresh_snapshot() {
+    fn partial(&mut self) -> Arc<SharedObject> {
+        let snapshot = self.parser.snapshot();
+        let unchanged = match (snapshot, &self.snapshot) {
+            (None, None) => true,
+            (Some(snapshot), Some(previous)) => snapshot.same(previous),
+            _ => false,
+        };
+        if !unchanged {
+            self.snapshot = snapshot.cloned();
             // Tool arguments are an object; any other partial value shows as no arguments yet.
-            let arguments = match snapshot {
-                Some(Value::Object(members)) => members,
-                other => {
-                    if let Some(other) = other {
-                        drop_deep(other);
-                    }
-                    Map::new()
-                }
+            self.arguments = match snapshot {
+                Some(SharedJson::Object(members)) => Arc::clone(members),
+                _ => Arc::default(),
             };
-            let old = std::mem::replace(&mut self.arguments, Arc::new(arguments));
-            if let Ok(old) = Arc::try_unwrap(old) {
-                drop_deep(Value::Object(old));
-            }
         }
         Arc::clone(&self.arguments)
-    }
-}
-
-impl Drop for ToolCallArgumentsStream {
-    fn drop(&mut self) {
-        let arguments = std::mem::take(&mut self.arguments);
-        if let Ok(arguments) = Arc::try_unwrap(arguments) {
-            drop_deep(Value::Object(arguments));
-        }
     }
 }
 
@@ -1009,111 +1252,12 @@ fn pending_scalar_value(token: &str) -> Option<Value> {
     }
 }
 
-fn set_slot(container: &mut JsonContainer, slot: &Slot, value: Value) {
-    match (slot, container) {
-        (Slot::Element(index), JsonContainer::Array(elements)) => {
-            if *index < elements.len() {
-                drop_deep(std::mem::replace(&mut elements[*index], value));
-            } else {
-                elements.push(value);
-            }
-        }
-        (Slot::Member(key), JsonContainer::Object(members)) => {
-            if let Some(old) = members.insert(key.clone(), value) {
-                drop_deep(old);
-            }
-        }
-        _ => drop_deep(value),
-    }
-}
-
-fn string_cost(units: usize) -> usize {
-    1 + units / STRING_UNITS_PER_COST
-}
-
-/// What a copy of `value` costs: one per value, plus the string costs of its strings and keys.
-fn value_cost(value: &Value) -> usize {
-    let mut cost = 0;
-    let mut stack = vec![value];
-    while let Some(value) = stack.pop() {
-        match value {
-            Value::String(text) => cost += string_cost(utf16_len(text)),
-            Value::Array(elements) => {
-                cost += 1;
-                stack.extend(elements);
-            }
-            Value::Object(members) => {
-                cost += 1;
-                for (key, member) in members {
-                    cost += utf16_len(key) / STRING_UNITS_PER_COST;
-                    stack.push(member);
-                }
-            }
-            _ => cost += 1,
-        }
-    }
-    cost
-}
-
-/// A copy of an open array's elements, with room for the pending element a snapshot adds.
-fn clone_elements(elements: &[Value]) -> Vec<Value> {
-    let mut copy = Vec::with_capacity(elements.len() + 1);
-    copy.extend(elements.iter().map(clone_deep));
-    copy
-}
-
-fn clone_members(members: &Map<String, Value>) -> Map<String, Value> {
-    let mut copy = Map::with_capacity(members.len() + 1);
-    for (key, member) in members {
-        copy.insert(key.clone(), clone_deep(member));
-    }
-    copy
-}
-
-/// `value.clone()` without recursion.
-fn clone_deep(value: &Value) -> Value {
-    enum Task<'a> {
-        Visit(&'a Value),
-        Array(usize),
-        Object(&'a Map<String, Value>),
-    }
-    match value {
-        Value::Array(elements) if elements.iter().all(is_leaf) => return value.clone(),
-        Value::Object(members) if members.values().all(is_leaf) => return value.clone(),
-        Value::Array(_) | Value::Object(_) => {}
-        _ => return value.clone(),
-    }
-    let mut tasks = vec![Task::Visit(value)];
-    let mut built: Vec<Value> = Vec::new();
-    while let Some(task) = tasks.pop() {
-        match task {
-            Task::Visit(Value::Array(elements)) => {
-                tasks.push(Task::Array(elements.len()));
-                tasks.extend(elements.iter().rev().map(Task::Visit));
-            }
-            Task::Visit(Value::Object(members)) => {
-                tasks.push(Task::Object(members));
-                tasks.extend(members.values().rev().map(Task::Visit));
-            }
-            Task::Visit(leaf) => built.push(leaf.clone()),
-            Task::Array(length) => {
-                let elements = built.split_off(built.len() - length);
-                built.push(Value::Array(elements));
-            }
-            Task::Object(members) => {
-                let values = built.split_off(built.len() - members.len());
-                built.push(Value::Object(members.keys().cloned().zip(values).collect()));
-            }
-        }
-    }
-    built.pop().unwrap_or(Value::Null)
-}
 
 fn is_leaf(value: &Value) -> bool {
     !matches!(value, Value::Array(_) | Value::Object(_))
 }
 
-/// Drop `value` without recursion, so a deeply nested value doesn't overflow the stack.
+/// Drop `value` without recursion, so a deeply nested change doesn't overflow the stack.
 fn drop_deep(value: Value) {
     match &value {
         Value::Array(elements) if elements.iter().all(is_leaf) => return,
