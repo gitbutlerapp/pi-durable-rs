@@ -235,3 +235,5 @@
 {"time": "2026-12-02T00:50:40+01:00", "event": "finished", "task": "fix-durable-storage-memory-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:50:40+01:00", "event": "claim", "task": "durable-harness-skeleton", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T00:50:40+01:00", "event": "started", "task": "durable-harness-skeleton", "agent": 2422}
+{"time": "2026-12-02T00:52:31+01:00", "event": "done", "task": "fix-durable-types-1", "commit": "9bf24ab8f36e1e74ba01fe231b3c176627374c57", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The check command ran 39 lib unit tests and all pass, 7 of them new.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
+{"time": "2026-12-02T00:52:31+01:00", "event": "finished", "task": "fix-durable-types-1", "state": "done", "outcome": "DONE"}
