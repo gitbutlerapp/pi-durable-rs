@@ -649,10 +649,10 @@ skip_limit = 10
 check = "cargo test -p pi-codemode --test pi_codemode_upstream -- declarations:: source:: portable::"
 done = "python3 scripts/check-task.py codemode-declarations"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
