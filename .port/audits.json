@@ -37,7 +37,7 @@
  "durable-env-core": {
   "status": "running",
   "commit": "395f94a12055e910986c6f069725b0ebfd322705",
-  "agent": 0,
+  "agent": 2400,
   "attempts": 1,
   "result": ""
  }

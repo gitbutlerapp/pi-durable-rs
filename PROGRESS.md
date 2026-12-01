@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:04:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:04:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 19 done, 0 failed, 0 deferred, 3 running, 101 todo, of 123.
+Tasks: 19 done, 0 failed, 0 deferred, 4 running, 100 todo, of 123.
 - Phase 0: 4 of 4 done
 - Phase 1: 12 of 28 done
 - Phase 2: 1 of 19 done
@@ -16,8 +16,8 @@ Tasks: 19 done, 0 failed, 0 deferred, 3 running, 101 todo, of 123.
 
 ## Next
 
-Ready: ai-models-schema, ai-transcript, durable-types, ai-streaming-json, chord-sqlite, codemode-declarations, durable-env-node, ca-config.
-Running: ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), fix-schema-compiler-1 (agent 2397, slot 3).
+Ready: ai-transcript, durable-types, ai-streaming-json, chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol.
+Running: ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), ai-models-schema (agent 2399, slot 4), fix-schema-compiler-1 (agent 2397, slot 3).
 
 ## For David
 
@@ -99,7 +99,7 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| durable-env-core | todo |  |  |
+| durable-env-core | running |  |  |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
@@ -137,10 +137,6 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 
 ## Last events
 
-- 2026-12-01T23:55:27+01:00 audit-claim task=schema-compiler, attempt=1
-- 2026-12-01T23:55:27+01:00 started task=fix-schema-formats-1, agent=2392
-- 2026-12-01T23:55:27+01:00 started task=audit:schema-compiler, agent=2393
-- 2026-12-01T23:56:30+01:00 done task=chord-delta-core, commit=43d38a430080578f79208c47be961a33d4dd6bcb
 - 2026-12-01T23:56:30+01:00 for-david task=chord-delta-core, item=delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. `Json` strings are `Arc<str>`, so each append copies the whole string, which costs O(length) per change. A linear-cost stream needs a rope or shared-buffer string inside `Json`. That is a choice of value representation for David.
 - 2026-12-01T23:56:30+01:00 finished task=chord-delta-core, state=done, outcome=DONE
 - 2026-12-01T23:56:30+01:00 claim task=fix-ai-types-1, slot=2, attempt=1
@@ -167,3 +163,7 @@ After durable-env-core at 2026-12-02T00:04:40+01:00:
 - 2026-12-02T00:04:19+01:00 started task=ai-events-validation, agent=2398
 - 2026-12-02T00:04:51+01:00 done task=durable-env-core, commit=395f94a12055e910986c6f069725b0ebfd322705
 - 2026-12-02T00:04:51+01:00 finished task=durable-env-core, state=done, outcome=DONE
+- 2026-12-02T00:04:52+01:00 claim task=ai-models-schema, slot=4, attempt=1
+- 2026-12-02T00:04:52+01:00 audit-claim task=durable-env-core, attempt=1
+- 2026-12-02T00:04:52+01:00 started task=ai-models-schema, agent=2399
+- 2026-12-02T00:04:52+01:00 started task=audit:durable-env-core, agent=2400

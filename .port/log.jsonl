@@ -122,3 +122,5 @@
 {"time": "2026-12-02T00:04:51+01:00", "event": "finished", "task": "durable-env-core", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:04:52+01:00", "event": "claim", "task": "ai-models-schema", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T00:04:52+01:00", "event": "audit-claim", "task": "durable-env-core", "attempt": 1}
+{"time": "2026-12-02T00:04:52+01:00", "event": "started", "task": "ai-models-schema", "agent": 2399}
+{"time": "2026-12-02T00:04:52+01:00", "event": "started", "task": "audit:durable-env-core", "agent": 2400}
