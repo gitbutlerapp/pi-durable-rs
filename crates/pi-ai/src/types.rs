@@ -17,8 +17,8 @@
 //!   JSON (`IsJsonCompatible`, `JsonRepresentation`) are not ported; serialize typed details with serde.
 //! - `TranscriptContext`'s brand is `#[non_exhaustive]`: only crate code (`normalizeContext`) builds one.
 //! - `Model`, `ImageModel` and `ClassifierModel` are not generic over their API; `api` is a string and `compat` a
-//!   JSON object until task ai-models-schema types the compat schemas. `BaseModel` is a trait over their shared
-//!   fields.
+//!   JSON object, which a provider reads as its API's compat type (`OpenAICompletionsCompat`, ...) with serde.
+//!   `BaseModel` is a trait over their shared fields.
 //! - Numbers are `f64`, as in JavaScript.
 //!
 //! Not ported:
@@ -27,8 +27,7 @@
 //! - `ProviderStreams`, `StreamFunction`: they return `AssistantMessageEventStream`, which task ai-events-validation
 //!   ports; `ProviderImages`, `ProviderClassifier`, `ImagesFunction`, `ClassifierFunction` come with them, with the
 //!   models runtime (task ai-models-src) that dispatches to them.
-//! - The re-exports of `providers/compat-schema.ts` (`AnthropicMessagesCompat`, `OpenAICompletionsCompat`, ...) and
-//!   of `AssistantMessageEventStream`: their files belong to tasks ai-models-schema and ai-events-validation.
+//! - The re-export of `AssistantMessageEventStream`: its file belongs to task ai-events-validation.
 
 use std::error::Error;
 use std::ops::{Deref, DerefMut};
@@ -46,6 +45,11 @@ use pi_telemetry::TelemetrySpan;
 use crate::utils::diagnostics::AssistantMessageDiagnostic;
 use crate::utils::identity::ClientIdentity;
 
+pub use crate::providers::compat_schema::{
+    AnthropicMessagesCompat, BedrockCompat, ChatTemplateKwargValue, GoogleCompat,
+    MistralConversationsCompat, OpenAICompletionsCompat, OpenAIResponsesCompat, OpenRouterRouting,
+    SessionAffinityFormat, SystemOneCompat, ThinkingTokenBudgetField, VercelGatewayRouting,
+};
 pub use crate::providers::model_schema::{
     CacheRetention, ModelCost, ModelCostRates, ModelCostTier, ModelImageInputLimits,
     ModelImageResizeOptions, ModelInputLimits, ModelInputModality, ModelPromptCache,
