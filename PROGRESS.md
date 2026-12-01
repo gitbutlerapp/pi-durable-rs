@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:45:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:48:16+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 10 done, 0 failed, 0 deferred, 4 running, 106 todo, of 120.
+Tasks: 11 done, 0 failed, 0 deferred, 3 running, 106 todo, of 120.
 - Phase 0: 4 of 4 done
-- Phase 1: 6 of 26 done
+- Phase 1: 7 of 26 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
 - Phase 4: 0 of 36 done
@@ -16,8 +16,8 @@ Tasks: 10 done, 0 failed, 0 deferred, 4 running, 106 todo, of 120.
 
 ## Next
 
-Ready: chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
-Running: schema-formats (agent 2382, slot 1), chord-delta-core (agent 2388, slot 2), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4).
+Ready: schema-compiler, chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
+Running: chord-delta-core (agent 2388, slot 2), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4).
 
 ## For David
 
@@ -44,7 +44,7 @@ Found during the port:
 
 ## Score
 
-After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
+After schema-formats at 2026-12-01T23:48:03+01:00:
 
 - Upstream cases: 60 of 3388 passing; 60 ported, 1 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
@@ -52,7 +52,7 @@ After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 60 | 0 to 0 | 0 to 0 | 10 |
+| 2026-12-01 | 0 to 60 | 0 to 0 | 0 to 0 | 11 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -76,7 +76,7 @@ After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-schema | 329 | 18 | 1 | 18 | 0 | 0 | 12 |
+| pi-schema | 329 | 18 | 1 | 18 | 0 | 0 | 56 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -91,6 +91,7 @@ After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 | --- | --- | --- | --- |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
+| schema-formats | todo |  |  |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 
 ## Done
@@ -102,6 +103,7 @@ After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 | setup-catalog-data | 2026-12-01T23:25 | 1 | c0dd2520f |
 | scenarios-record | 2026-12-01T23:35 | 1 | 679e4cfe7 |
 | schema-core | 2026-12-01T23:34 | 1 | ba7aedbe5 |
+| schema-formats | 2026-12-01T23:48 | 1 | 2321846f7 |
 | telemetry-core | 2026-12-01T23:26 | 1 | 114f2db58 |
 | chord-context-json | 2026-12-01T23:38 | 1 | db3744a68 |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
@@ -115,8 +117,6 @@ After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 
 ## Last events
 
-- 2026-12-01T23:35:04+01:00 audit-claim task=scenarios-record, attempt=1
-- 2026-12-01T23:35:05+01:00 started task=ai-types, agent=2384
 - 2026-12-01T23:35:05+01:00 started task=audit:scenarios-record, agent=2385
 - 2026-12-01T23:37:26+01:00 for-david task=schema-core, item=audit finding [other] crates/pi-schema/tests/upstream/typebox_static.rs:162 and 179: the header (line 6) says these schemas are what TypeBox 1.x's builders return. TypeBox 1.3.27's `Type.Tuple` emits `{ type: "array", additionalItems: false, items, minItems }` with no `maxItems`, but the test adds `"maxItems": 2`. So the `[1, 2, 3]` rejection at line 165 passes because of the added `maxItems`, and the test never checks `additionalItems: false` on TypeBox's real JSON.
 - 2026-12-01T23:37:26+01:00 for-david task=schema-core, item=audit finding [other] crates/pi-schema/src/shared.rs:72: `Drop for SharedRegex` holds the `REGEXES` lock while it upgrades the entry that replaced it. If another thread drops its last `Arc` of that new regex between the upgrade and the release of the temporary, the new regex is dropped inside the lock. Its `Drop` then locks the same mutex again and the thread deadlocks. The window is narrow but real. Upstream has no such case, since its cleanup is single-threaded and runs in a FinalizationRegistry.
@@ -145,3 +145,5 @@ After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 - 2026-12-01T23:39:40+01:00 finished task=fix-scenarios-record-1, state=done, outcome=DONE
 - 2026-12-01T23:39:40+01:00 claim task=chord-delta-core, slot=2, attempt=1
 - 2026-12-01T23:39:41+01:00 started task=chord-delta-core, agent=2388
+- 2026-12-01T23:48:16+01:00 done task=schema-formats, commit=2321846f736a1a0f904f8599daa2ab93df45dc4c
+- 2026-12-01T23:48:16+01:00 finished task=schema-formats, state=done, outcome=DONE
