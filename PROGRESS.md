@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:33:23+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:34:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 5 done, 0 failed, 0 deferred, 4 running, 109 todo, of 118.
+Tasks: 6 done, 0 failed, 0 deferred, 4 running, 108 todo, of 118.
 - Phase 0: 4 of 4 done
-- Phase 1: 1 of 24 done
+- Phase 1: 2 of 24 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
 - Phase 4: 0 of 36 done
@@ -16,8 +16,8 @@ Tasks: 5 done, 0 failed, 0 deferred, 4 running, 109 todo, of 118.
 
 ## Next
 
-Ready: telemetry-memory.
-Running: scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4).
+Ready: ai-types, codemode-declarations, telemetry-memory.
+Running: scenarios-record (agent 2377, slot 3), schema-formats (agent 2382, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4).
 
 ## For David
 
@@ -37,15 +37,15 @@ Found during the port:
 
 ## Score
 
-After telemetry-core at 2026-12-01T23:26:28+01:00:
+After scenarios-record at 2026-12-01T23:34:52+01:00:
 
-- Upstream cases: 25 of 3388 passing; 25 ported, 0 skipped, 0 ignored.
+- Upstream cases: 43 of 3388 passing; 43 ported, 1 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
-- Scenarios: 0 of 0 match TypeScript end to end; checks 0 of 0, provider 0/0, storage 0/0, harness 0/0.
+- Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 25 | 0 to 0 | 0 to 0 | 5 |
+| 2026-12-01 | 0 to 43 | 0 to 0 | 0 to 0 | 7 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -56,7 +56,7 @@ After telemetry-core at 2026-12-01T23:26:28+01:00:
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-schema | 329 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-schema | 329 | 18 | 18 | 1 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
 ## Tests per crate
@@ -69,17 +69,20 @@ After telemetry-core at 2026-12-01T23:26:28+01:00:
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-schema | 329 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-schema | 329 | 18 | 1 | 18 | 0 | 0 | 12 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
 
-None.
+| task | file | kind | reason |
+| --- | --- | --- | --- |
+| schema-core | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 
 ## Audits
 
 | task | status | result | report |
 | --- | --- | --- | --- |
+| schema-core | running |  |  |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 
 ## Done
@@ -89,6 +92,7 @@ None.
 | setup-js-compat | 2026-12-01T23:19 | 1 | a4b35302e |
 | setup-oracle | 2026-12-01T23:23 | 1 | 2b22a20cf |
 | setup-catalog-data | 2026-12-01T23:25 | 1 | c0dd2520f |
+| schema-core | 2026-12-01T23:34 | 1 | ba7aedbe5 |
 | telemetry-core | 2026-12-01T23:26 | 1 | 114f2db58 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 
@@ -99,12 +103,6 @@ None.
 
 ## Last events
 
-- 2026-12-01T23:15:18+01:00 started task=setup-oracle, agent=2373
-- 2026-12-01T23:19:03+01:00 done task=setup-js-compat, commit=a4b35302e7fa00bdda42c9b7e443368110ef60f6
-- 2026-12-01T23:19:03+01:00 finished task=setup-js-compat, state=done, outcome=DONE
-- 2026-12-01T23:19:03+01:00 claim task=schema-core, slot=1, attempt=1
-- 2026-12-01T23:19:03+01:00 audit-claim task=setup-js-compat, attempt=1
-- 2026-12-01T23:19:03+01:00 started task=schema-core, agent=2374
 - 2026-12-01T23:19:03+01:00 started task=audit:setup-js-compat, agent=2375
 - 2026-12-01T23:20:17+01:00 fix-added task=fix-setup-js-compat-1, source=setup-js-compat, findings=1
 - 2026-12-01T23:20:17+01:00 audit-done task=setup-js-compat, findings=1, fix=fix-setup-js-compat-1
@@ -129,3 +127,9 @@ None.
 - 2026-12-01T23:26:42+01:00 finished task=telemetry-core, state=done, outcome=DONE
 - 2026-12-01T23:26:42+01:00 claim task=chord-context-json, slot=2, attempt=1
 - 2026-12-01T23:26:42+01:00 started task=chord-context-json, agent=2381
+- 2026-12-01T23:34:50+01:00 done task=schema-core, commit=ba7aedbe5fe4ad5dcbac2c4567a456ca66396723
+- 2026-12-01T23:34:50+01:00 finished task=schema-core, state=done, outcome=DONE
+- 2026-12-01T23:34:50+01:00 claim task=schema-formats, slot=1, attempt=1
+- 2026-12-01T23:34:50+01:00 audit-claim task=schema-core, attempt=1
+- 2026-12-01T23:34:50+01:00 started task=schema-formats, agent=2382
+- 2026-12-01T23:34:50+01:00 started task=audit:schema-core, agent=2383

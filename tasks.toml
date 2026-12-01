@@ -179,10 +179,10 @@ skip_limit = 50
 check = "cargo test -p pi-schema --test pi_schema_upstream -- builders:: shared:: typebox_static:: equal::"
 done = "python3 scripts/check-task.py schema-core"
 notes = "TypeBox's Static<> becomes Rust types: builders emit the same JSON Schema values; typebox-static.test.ts cases that only check TypeScript types become checks of the emitted schema, or are skipped with a reason."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2374
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -274,10 +274,10 @@ skip_limit = 10
 check = "cargo test -p pi-schema --lib -- formats:: formats::typebox::date:: formats::typebox::date_time:: formats::typebox::duration:: formats::typebox::email:: formats::typebox::hostname:: formats::typebox::idn_email:: formats::typebox::idn_hostname:: formats::typebox::idna::format::bidi:: formats::typebox::idna::format::puny:: formats::typebox::idna::hostname:: formats::typebox::idna::idn_hostname:: formats::typebox::idna:: formats::typebox::idna::label::ascii:: formats::typebox::idna::label::puny:: formats::typebox::idna::label::unicode:: formats::typebox::idna::pattern::pattern:: formats::typebox::ipv4:: formats::typebox::ipv6:: formats::typebox::iri:: formats::typebox::iri_reference:: formats::typebox::json_pointer:: formats::typebox::json_pointer_uri_fragment:: formats::typebox::regex:: formats::typebox::relative_json_pointer:: formats::typebox::time:: formats::typebox::uri:: formats::typebox::uri_reference:: formats::typebox::uri_template:: formats::typebox::url:: formats::typebox::uuid::"
 done = "python3 scripts/check-task.py schema-formats"
 notes = "Unit tests in each format module, taken from test/fixtures/json-schema-test-suite/**/optional/format/*.json for that format. The conformance task runs the whole suite later."
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2382
+slot = 1
 reason = ""
 
 [[task]]

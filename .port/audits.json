@@ -5,5 +5,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "1 findings, fix task fix-setup-js-compat-1"
+ },
+ "schema-core": {
+  "status": "running",
+  "commit": "ba7aedbe5fe4ad5dcbac2c4567a456ca66396723",
+  "agent": 2383,
+  "attempts": 1,
+  "result": ""
  }
 }
