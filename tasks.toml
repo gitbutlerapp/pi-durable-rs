@@ -494,7 +494,7 @@ done = "python3 scripts/check-task.py chord-delta-core"
 notes = "Values are persistent JSON trees with Arc sharing (PLAN section 4, Chord delta). Op shapes on the wire (s, d, p, a, t, m, r) must equal upstream's; tests that observe JS identity (===) check Arc::ptr_eq."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2388
 slot = 2
 reason = ""
 

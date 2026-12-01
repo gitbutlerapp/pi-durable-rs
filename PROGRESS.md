@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:39:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:39:41+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 10 done, 0 failed, 0 deferred, 3 running, 107 todo, of 120.
+Tasks: 10 done, 0 failed, 0 deferred, 4 running, 106 todo, of 120.
 - Phase 0: 4 of 4 done
 - Phase 1: 6 of 26 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 10 done, 0 failed, 0 deferred, 3 running, 107 todo, of 120.
 
 ## Next
 
-Ready: chord-delta-core, chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
-Running: schema-formats (agent 2382, slot 1), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4).
+Ready: chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
+Running: schema-formats (agent 2382, slot 1), chord-delta-core (agent 2388, slot 2), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4).
 
 ## For David
 
@@ -115,8 +115,6 @@ After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 
 ## Last events
 
-- 2026-12-01T23:35:04+01:00 finished task=scenarios-record, state=done, outcome=DONE
-- 2026-12-01T23:35:04+01:00 claim task=ai-types, slot=3, attempt=1
 - 2026-12-01T23:35:04+01:00 audit-claim task=scenarios-record, attempt=1
 - 2026-12-01T23:35:05+01:00 started task=ai-types, agent=2384
 - 2026-12-01T23:35:05+01:00 started task=audit:scenarios-record, agent=2385
@@ -145,3 +143,5 @@ After fix-scenarios-record-1 at 2026-12-01T23:39:31+01:00:
 - 2026-12-01T23:38:37+01:00 started task=fix-schema-core-1, agent=2387
 - 2026-12-01T23:39:40+01:00 done task=fix-scenarios-record-1, commit=b4d916e2ed70c568f20871a1368ad6392acda1ac
 - 2026-12-01T23:39:40+01:00 finished task=fix-scenarios-record-1, state=done, outcome=DONE
+- 2026-12-01T23:39:40+01:00 claim task=chord-delta-core, slot=2, attempt=1
+- 2026-12-01T23:39:41+01:00 started task=chord-delta-core, agent=2388
