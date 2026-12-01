@@ -492,10 +492,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- delta:: delta_apply_immutable:: delta_clone:: delta_append_text:: delta_op_text_retention::"
 done = "python3 scripts/check-task.py chord-delta-core"
 notes = "Values are persistent JSON trees with Arc sharing (PLAN section 4, Chord delta). Op shapes on the wire (s, d, p, a, t, m, r) must equal upstream's; tests that observe JS identity (===) check Arc::ptr_eq."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
