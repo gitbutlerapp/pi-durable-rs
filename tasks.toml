@@ -6053,7 +6053,7 @@ done = "python3 scripts/check-task.py fix-ai-models-src-1"
 notes = "Fix the findings of the audit of ai-models-src (.port/audits/ai-models-src.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai/src/models.rs:212: upstream `hasKnownModelType`/`withKnownModelTypes` drop stored or fetched models whose `type` this version does not know, and keep the rest of the entry; Rust's `has_known_model_type` always returns true because `AnyModel`'s `Deserialize` (crates/pi-ai/src/types.rs:1641) errors on an unknown `type`, so one future-type model fails the whole store entry or fetched list instead of being skipped (the deviation note at models.rs:13 says such models \"cannot exist\", but they make the read fail).\n- [bug] crates/pi-ai/src/models.rs:1383: upstream `applyAuth` replaces the model's base URL only when `auth.baseUrl` is truthy (`auth.baseUrl ? { ...model, baseUrl } : model`); Rust sets it for any `Some`, so an auth result with `baseUrl: \"\"` sends the request to an empty base URL instead of the model's own."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2416
 slot = 3
 reason = ""
 

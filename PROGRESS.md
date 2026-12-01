@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 31 done, 0 failed, 0 deferred, 3 running, 94 todo, of 128.
+Tasks: 31 done, 0 failed, 0 deferred, 4 running, 93 todo, of 128.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 3 of 20 done
@@ -16,8 +16,8 @@ Tasks: 31 done, 0 failed, 0 deferred, 3 running, 94 todo, of 128.
 
 ## Next
 
-Ready: fix-ai-models-src-1, fix-ai-streaming-json-1, durable-harness-skeleton, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
-Running: durable-storage-memory (agent 2412, slot 1), ai-retry-http (agent 2413, slot 4), fix-durable-types-1 (agent 2414, slot 2).
+Ready: fix-ai-streaming-json-1, durable-harness-skeleton, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
+Running: durable-storage-memory (agent 2412, slot 1), ai-retry-http (agent 2413, slot 4), fix-durable-types-1 (agent 2414, slot 2), fix-ai-models-src-1 (agent 2416, slot 3).
 
 ## For David
 
@@ -139,7 +139,7 @@ After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
-| durable-session-helpers | todo |  |  |
+| durable-session-helpers | running |  |  |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -190,10 +190,6 @@ After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 
 ## Last events
 
-- 2026-12-02T00:34:16+01:00 claim task=durable-session-helpers, slot=3, attempt=1
-- 2026-12-02T00:34:16+01:00 audit-claim task=durable-types, attempt=1
-- 2026-12-02T00:34:16+01:00 started task=durable-session-helpers, agent=2410
-- 2026-12-02T00:34:16+01:00 started task=audit:durable-types, agent=2411
 - 2026-12-02T00:34:50+01:00 notes-added task=ai-api-shared, text=From fix-ai-events-validation-1 (dc24bdc): pi-schema (coerce.rs) and pi-ai (util
 - 2026-12-02T00:34:50+01:00 notes-added task=ai-anthropic-src, text=From fix-ai-events-validation-1 (dc24bdc): on a reqwest transport failure, build
 - 2026-12-02T00:34:50+01:00 done task=fix-ai-events-validation-1, commit=dc24bdc28f46bc3c3a2747e397368c210dd625a2
@@ -220,3 +216,7 @@ After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 - 2026-12-02T00:42:40+01:00 finished task=audit:ai-models-src, state=done, outcome=AUDITED
 - 2026-12-02T00:43:57+01:00 done task=durable-session-helpers, commit=aed6e2228539ad3d5f0b31f5cda2a76dd75c6b2f
 - 2026-12-02T00:43:57+01:00 finished task=durable-session-helpers, state=done, outcome=DONE
+- 2026-12-02T00:43:57+01:00 claim task=fix-ai-models-src-1, slot=3, attempt=1
+- 2026-12-02T00:43:57+01:00 audit-claim task=durable-session-helpers, attempt=1
+- 2026-12-02T00:43:57+01:00 started task=fix-ai-models-src-1, agent=2416
+- 2026-12-02T00:43:57+01:00 started task=audit:durable-session-helpers, agent=2417
