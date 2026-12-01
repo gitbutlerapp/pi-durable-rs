@@ -1206,7 +1206,6 @@ pub struct TranscriptContext {
 
 impl TranscriptContext {
     /// For `normalizeContext()`: the only way to make a transcript context.
-    #[allow(dead_code, reason = "normalizeContext comes with task ai-transcript")]
     pub(crate) fn new(messages: Vec<Message>) -> Self {
         Self { messages }
     }
