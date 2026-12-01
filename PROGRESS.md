@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:34:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:35:27+01:00; do not edit.
 
 ## Status
 
@@ -47,22 +47,22 @@ Found during the port:
 
 ## Score
 
-After fix-ai-events-validation-1 at 2026-12-02T00:34:33+01:00:
+After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 
-- Upstream cases: 374 of 3388 passing; 404 ported, 5 skipped, 30 ignored.
+- Upstream cases: 408 of 3388 passing; 438 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 374 | 0 to 0 | 0 to 0 | 12 |
+| 2026-12-02 | 178 to 408 | 0 to 0 | 0 to 0 | 13 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 172 | 143 | 1 | 29 | 0/0 |
+| pi-ai | 649 | 206 | 177 | 1 | 29 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 4 | 4 | 0 | 0 | 0/0 |
@@ -75,7 +75,7 @@ After fix-ai-events-validation-1 at 2026-12-02T00:34:33+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 201 | 1 | 170 | 0 | 31 | 58 |
+| pi-ai | 649 | 235 | 1 | 277 | 0 | 31 | 58 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 37 |
