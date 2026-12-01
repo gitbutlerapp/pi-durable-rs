@@ -231,3 +231,7 @@
 {"time": "2026-12-02T00:49:48+01:00", "event": "finished", "task": "ai-retry-http", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:49:48+01:00", "event": "claim", "task": "fix-ai-retry-http-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T00:49:48+01:00", "event": "started", "task": "fix-ai-retry-http-1", "agent": 2421}
+{"time": "2026-12-02T00:50:40+01:00", "event": "done", "task": "fix-durable-storage-memory-1", "commit": "696292167ebb2f197d57c4ab3794b33e725730f0", "tests": ["no upstream test files in this task: 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored (storage::memory lib tests 15 of 15 passing, 2 new)", "scenarios: 0/120 checks (main: 0/120); pi-durable: 0 of 0 differential"]}
+{"time": "2026-12-02T00:50:40+01:00", "event": "finished", "task": "fix-durable-storage-memory-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T00:50:40+01:00", "event": "claim", "task": "durable-harness-skeleton", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T00:50:40+01:00", "event": "started", "task": "durable-harness-skeleton", "agent": 2422}

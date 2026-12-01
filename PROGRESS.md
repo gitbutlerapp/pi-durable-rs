@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:49:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:50:54+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 34 done, 0 failed, 0 deferred, 4 running, 92 todo, of 130.
+Tasks: 35 done, 0 failed, 0 deferred, 4 running, 91 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
-- Phase 2: 4 of 21 done
+- Phase 2: 5 of 21 done
 - Phase 3: 12 of 28 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
-Running: fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2), fix-durable-storage-memory-1 (agent 2420, slot 3), fix-ai-retry-http-1 (agent 2421, slot 4).
+Ready: durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config.
+Running: durable-harness-skeleton (agent 2422, slot 3), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2), fix-ai-retry-http-1 (agent 2421, slot 4).
 
 ## For David
 
@@ -50,7 +50,7 @@ Found during the port:
 
 ## Score
 
-After ai-retry-http at 2026-12-02T00:49:11+01:00:
+After fix-durable-storage-memory-1 at 2026-12-02T00:50:28+01:00:
 
 - Upstream cases: 474 of 3388 passing; 504 ported, 6 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -59,7 +59,7 @@ After ai-retry-http at 2026-12-02T00:49:11+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 474 | 0 to 0 | 0 to 0 | 18 |
+| 2026-12-02 | 178 to 474 | 0 to 0 | 0 to 0 | 19 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -81,7 +81,7 @@ After ai-retry-http at 2026-12-02T00:49:11+01:00:
 | pi-ai | 649 | 284 | 2 | 536 | 0 | 31 | 98 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 9 | 0 | 9 | 0 | 0 | 79 |
+| pi-durable | 1523 | 9 | 0 | 9 | 0 | 0 | 81 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -189,6 +189,7 @@ After ai-retry-http at 2026-12-02T00:49:11+01:00:
 | fix-ai-models-schema-1 | 2026-12-02T00:21 | 1 | fa021a067 |
 | fix-ai-events-validation-1 | 2026-12-02T00:34 | 1 | dc24bdc28 |
 | fix-ai-models-src-1 | 2026-12-02T00:47 | 1 | b36008ae8 |
+| fix-durable-storage-memory-1 | 2026-12-02T00:50 | 1 | 696292167 |
 
 ## Failed and deferred
 
@@ -197,10 +198,6 @@ After ai-retry-http at 2026-12-02T00:49:11+01:00:
 
 ## Last events
 
-- 2026-12-02T00:42:40+01:00 audit-done task=ai-models-src, findings=3, fix=fix-ai-models-src-1
-- 2026-12-02T00:42:40+01:00 finished task=audit:ai-models-src, state=done, outcome=AUDITED
-- 2026-12-02T00:43:57+01:00 done task=durable-session-helpers, commit=aed6e2228539ad3d5f0b31f5cda2a76dd75c6b2f
-- 2026-12-02T00:43:57+01:00 finished task=durable-session-helpers, state=done, outcome=DONE
 - 2026-12-02T00:43:57+01:00 claim task=fix-ai-models-src-1, slot=3, attempt=1
 - 2026-12-02T00:43:57+01:00 audit-claim task=durable-session-helpers, attempt=1
 - 2026-12-02T00:43:57+01:00 started task=fix-ai-models-src-1, agent=2416
@@ -227,3 +224,7 @@ After ai-retry-http at 2026-12-02T00:49:11+01:00:
 - 2026-12-02T00:49:48+01:00 finished task=ai-retry-http, state=done, outcome=DONE
 - 2026-12-02T00:49:48+01:00 claim task=fix-ai-retry-http-1, slot=4, attempt=1
 - 2026-12-02T00:49:48+01:00 started task=fix-ai-retry-http-1, agent=2421
+- 2026-12-02T00:50:40+01:00 done task=fix-durable-storage-memory-1, commit=696292167ebb2f197d57c4ab3794b33e725730f0
+- 2026-12-02T00:50:40+01:00 finished task=fix-durable-storage-memory-1, state=done, outcome=DONE
+- 2026-12-02T00:50:40+01:00 claim task=durable-harness-skeleton, slot=3, attempt=1
+- 2026-12-02T00:50:40+01:00 started task=durable-harness-skeleton, agent=2422
