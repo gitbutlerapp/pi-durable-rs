@@ -223,3 +223,4 @@
 {"time": "2026-12-02T00:47:49+01:00", "event": "fix-added", "task": "fix-durable-storage-memory-1", "source": "durable-storage-memory", "findings": 1}
 {"time": "2026-12-02T00:47:49+01:00", "event": "audit-done", "task": "durable-storage-memory", "findings": 1, "fix": "fix-durable-storage-memory-1"}
 {"time": "2026-12-02T00:47:49+01:00", "event": "finished", "task": "audit:durable-storage-memory", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T00:47:49+01:00", "event": "claim", "task": "fix-durable-storage-memory-1", "slot": 3, "attempt": 1}
