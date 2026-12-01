@@ -110,3 +110,13 @@
 {"time": "2026-12-01T23:59:06+01:00", "event": "audit-done", "task": "schema-compiler", "findings": 5, "fix": "fix-schema-compiler-1"}
 {"time": "2026-12-01T23:59:06+01:00", "event": "finished", "task": "audit:schema-compiler", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-01T23:59:12+01:00", "event": "notes-added", "task": "fix-schema-compiler-1", "text": "dynamic scope finding already fixed by fix-schema-core-1"}
+{"time": "2026-12-02T00:03:39+01:00", "event": "done", "task": "chord-watch", "commit": "5aa44b854473c8413d0ff4e4b287d98954d43567", "tests": ["packages/chord/test/watch.test.ts: 46 of 46 cases ported, 46 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); chord_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T00:03:39+01:00", "event": "finished", "task": "chord-watch", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T00:03:39+01:00", "event": "claim", "task": "fix-schema-compiler-1", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T00:03:39+01:00", "event": "started", "task": "fix-schema-compiler-1", "agent": 2397}
+{"time": "2026-12-02T00:04:19+01:00", "event": "done", "task": "fix-ai-types-1", "commit": "e5d7851e78ec83b3e2fc367a17184ffca39d06c7", "tests": ["packages/ai/test/text.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "packages/ai/test/json-parse.test.ts: 8 of 8 cases ported, 8 passing, 0 skipped, 0 ignored", "packages/ai/test/uuid.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "packages/ai/test/message-types.test.ts: 1 of 2 cases ported, 1 passing, 1 skipped, 0 ignored", "packages/ai/test/lax-message-content.test.ts: 1 of 1 cases ported, 1 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T00:04:19+01:00", "event": "finished", "task": "fix-ai-types-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T00:04:19+01:00", "event": "claim", "task": "ai-events-validation", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T00:04:19+01:00", "event": "started", "task": "ai-events-validation", "agent": 2398}
+{"time": "2026-12-02T00:04:51+01:00", "event": "done", "task": "durable-env-core", "commit": "395f94a12055e910986c6f069725b0ebfd322705", "tests": ["packages/durable/test/env-line-scan.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T00:04:51+01:00", "event": "finished", "task": "durable-env-core", "state": "done", "outcome": "DONE"}

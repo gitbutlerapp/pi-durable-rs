@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:59:19+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:04:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 16 done, 0 failed, 0 deferred, 4 running, 103 todo, of 123.
+Tasks: 19 done, 0 failed, 0 deferred, 3 running, 101 todo, of 123.
 - Phase 0: 4 of 4 done
-- Phase 1: 11 of 28 done
-- Phase 2: 0 of 19 done
-- Phase 3: 1 of 23 done
+- Phase 1: 12 of 28 done
+- Phase 2: 1 of 19 done
+- Phase 3: 2 of 23 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: fix-schema-compiler-1, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config.
-Running: chord-watch (agent 2391, slot 3), durable-env-core (agent 2395, slot 4), ai-auth (agent 2396, slot 1), fix-ai-types-1 (agent 2394, slot 2).
+Ready: ai-models-schema, ai-transcript, durable-types, ai-streaming-json, chord-sqlite, codemode-declarations, durable-env-node, ca-config.
+Running: ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), fix-schema-compiler-1 (agent 2397, slot 3).
 
 ## For David
 
@@ -45,24 +45,25 @@ Found during the port:
 
 ## Score
 
-After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
+After durable-env-core at 2026-12-02T00:04:40+01:00:
 
-- Upstream cases: 178 of 3388 passing; 179 ported, 6 skipped, 1 ignored.
+- Upstream cases: 228 of 3388 passing; 229 ported, 6 skipped, 1 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
+| 2026-12-02 | 178 to 228 | 0 to 0 | 0 to 0 | 3 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 82 | 81 | 0 | 1 | 0/0 |
+| chord | 299 | 128 | 127 | 0 | 1 | 0/0 |
 | pi-ai | 649 | 18 | 18 | 1 | 0 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-durable | 1523 | 4 | 4 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 54 | 54 | 5 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -71,11 +72,11 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 84 | 0 | 83 | 0 | 1 | 5 |
-| pi-ai | 649 | 23 | 1 | 23 | 0 | 0 | 18 |
+| chord | 299 | 130 | 0 | 129 | 0 | 1 | 7 |
+| pi-ai | 649 | 23 | 1 | 23 | 0 | 0 | 19 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 4 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 54 | 5 | 54 | 0 | 0 | 62 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -92,11 +93,13 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 | chord-delta-core | crates/chord/tests/upstream/delta_append_text.rs | ignore `costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly` | deferred: Json strings are Arc<str>, so every append copies the whole string (O(length) per change); linear streaming needs a rope or shared-buffer string in Json, a value representation decision |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
+| fix-ai-types-1 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 
 ## Audits
 
 | task | status | result | report |
 | --- | --- | --- | --- |
+| durable-env-core | todo |  |  |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
@@ -117,11 +120,14 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 | chord-context-json | 2026-12-01T23:38 | 1 | db3744a68 |
 | schema-compiler | 2026-12-01T23:55 | 1 | 5e528c0bd |
 | chord-delta-core | 2026-12-01T23:56 | 1 | 43d38a430 |
+| chord-watch | 2026-12-02T00:03 | 1 | 5aa44b854 |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
+| durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
+| fix-ai-types-1 | 2026-12-02T00:04 | 1 | e5d7851e7 |
 | fix-schema-formats-1 | 2026-12-01T23:58 | 1 | 8038b0996 |
 
 ## Failed and deferred
@@ -131,16 +137,6 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 
 ## Last events
 
-- 2026-12-01T23:50:44+01:00 finished task=ai-types, state=done, outcome=DONE
-- 2026-12-01T23:50:44+01:00 claim task=chord-watch, slot=3, attempt=1
-- 2026-12-01T23:50:44+01:00 started task=chord-watch, agent=2391
-- 2026-12-01T23:50:57+01:00 fix-added task=fix-ai-types-1, source=ai-types, findings=2
-- 2026-12-01T23:52:09+01:00 fix-added task=fix-schema-formats-1, source=schema-formats, findings=2
-- 2026-12-01T23:52:09+01:00 audit-done task=schema-formats, findings=2, fix=fix-schema-formats-1
-- 2026-12-01T23:52:09+01:00 finished task=audit:schema-formats, state=done, outcome=AUDITED
-- 2026-12-01T23:55:27+01:00 done task=schema-compiler, commit=5e528c0bde5a77984471eaf5ca26b2074718fae1
-- 2026-12-01T23:55:27+01:00 finished task=schema-compiler, state=done, outcome=DONE
-- 2026-12-01T23:55:27+01:00 claim task=fix-schema-formats-1, slot=1, attempt=1
 - 2026-12-01T23:55:27+01:00 audit-claim task=schema-compiler, attempt=1
 - 2026-12-01T23:55:27+01:00 started task=fix-schema-formats-1, agent=2392
 - 2026-12-01T23:55:27+01:00 started task=audit:schema-compiler, agent=2393
@@ -161,3 +157,13 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 - 2026-12-01T23:59:06+01:00 audit-done task=schema-compiler, findings=5, fix=fix-schema-compiler-1
 - 2026-12-01T23:59:06+01:00 finished task=audit:schema-compiler, state=done, outcome=AUDITED
 - 2026-12-01T23:59:12+01:00 notes-added task=fix-schema-compiler-1, text=dynamic scope finding already fixed by fix-schema-core-1
+- 2026-12-02T00:03:39+01:00 done task=chord-watch, commit=5aa44b854473c8413d0ff4e4b287d98954d43567
+- 2026-12-02T00:03:39+01:00 finished task=chord-watch, state=done, outcome=DONE
+- 2026-12-02T00:03:39+01:00 claim task=fix-schema-compiler-1, slot=3, attempt=1
+- 2026-12-02T00:03:39+01:00 started task=fix-schema-compiler-1, agent=2397
+- 2026-12-02T00:04:19+01:00 done task=fix-ai-types-1, commit=e5d7851e78ec83b3e2fc367a17184ffca39d06c7
+- 2026-12-02T00:04:19+01:00 finished task=fix-ai-types-1, state=done, outcome=DONE
+- 2026-12-02T00:04:19+01:00 claim task=ai-events-validation, slot=2, attempt=1
+- 2026-12-02T00:04:19+01:00 started task=ai-events-validation, agent=2398
+- 2026-12-02T00:04:51+01:00 done task=durable-env-core, commit=395f94a12055e910986c6f069725b0ebfd322705
+- 2026-12-02T00:04:51+01:00 finished task=durable-env-core, state=done, outcome=DONE

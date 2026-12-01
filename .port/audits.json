@@ -33,5 +33,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "5 findings, fix task fix-schema-compiler-1"
+ },
+ "durable-env-core": {
+  "status": "todo",
+  "commit": "395f94a12055e910986c6f069725b0ebfd322705",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

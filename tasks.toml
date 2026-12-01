@@ -534,10 +534,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- watch::"
 done = "python3 scripts/check-task.py chord-watch"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2391
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -1264,10 +1264,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- env_line_scan::"
 done = "python3 scripts/check-task.py durable-env-core"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2395
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -2245,10 +2245,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- telemetry:: telemetry_options:: validation:: event_stream:: sse:: error_body::"
 done = "python3 scripts/check-task.py ai-events-validation"
 notes = ""
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2398
+slot = 2
 reason = ""
 
 [[task]]
@@ -5639,10 +5639,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- text:: json_parse:: uuid:: message_types:: lax_message_content::"
 done = "python3 scripts/check-task.py fix-ai-types-1"
 notes = "Fix the findings of the audit of ai-types (.port/manual/ai-types.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai/src/utils/abort.rs: a second AbortController/AbortSignal/AbortReason. chord-context-json landed pi_js::abort (crates/pi-js/src/abort.rs) as the one shared type, and pi-durable passes the Chord context's signal to pi-ai, so both crates must use the same type. Delete utils/abort.rs and use pi_js::abort everywhere in pi-ai (types.rs, utils/diagnostics.rs, utils/sleep.rs, utils/abort_signals.rs, and any other user); add to pi_js::abort only what pi-ai needs and it lacks, with unit tests there.\n- [error-text] crates/pi-ai/src/utils/json_parse.rs: argumentsError carries serde_json's parse message where upstream carries V8's JSON.parse message (for example \"Unexpected end of JSON input\", \"Unexpected token } in JSON at position 5\" in Node 24's wording). This text is stored in tool results. Produce V8's text for the cases the tests and the oracle can show (check with the oracle in Node 24), and add those cases as tests."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2394
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -5777,9 +5777,9 @@ skip_limit = 10
 check = "cargo test -p pi-schema --test pi_schema_upstream -- validator::"
 done = "python3 scripts/check-task.py fix-schema-compiler-1"
 notes = "Fix the findings of the audit of schema-compiler (.port/audits/schema-compiler.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [skip-unjustified] crates/pi-schema/tests/upstream/validator.rs:130: upstream's \"checks bytes as Uint8Array with length bounds\" also asserts `validator.check({ data: [1, 2] })` is false, and that value needs no Uint8Array; Rust skips the whole case as js-only, where the file's other partial cases (BigInt, Undefined) keep their portable assertions with a comment.\n- [error-text] crates/pi-schema/src/resolver.rs:298: upstream's `decodeURIComponent` throws `URIError: URI malformed` for a fragment with a bare or invalid escape (`#/$defs/a%`, `%zz`); Rust's `percent_decode_str` leaves such escapes as they are. It then resolves the literal key, or fails with \"Unresolved $ref #... in ...\" instead of \"URI malformed\".\n- [error-text] crates/pi-schema/src/resolver.rs:228: upstream's `pointer` uses `Object.hasOwn`, so a JSON Pointer can step into an array's `length` (`#/items/length`) and compile then fails with \"A schema must be an object or a boolean, got N\"; Rust accepts only numeric indexes and fails with \"Unresolved $ref #/items/length in ...\".\n- [bug] crates/pi-schema/src/compiler.rs:161: `fill_lookups` collects `anchors_named(&lookup.name)` before it compiles the targets and sets each lookup's `OnceLock` once. A registered document loaded while those targets compile adds `$dynamicAnchor`s of the same name that the filled lookup never holds. Upstream looks up `dynamicAnchors` lazily at check time and sees them. The fix is to fill until no new anchors appear.\n- [bug] crates/pi-schema/src/compiler.rs:96: one `Arc<Mutex<Vec<String>>>` dynamic scope is shared by every call of a compiled check (`scoped_check` in checks.rs:123, and the reads at compiler.rs:385 and :798). `Validator` is `Clone + Send + Sync`, so two threads checking values against a schema with a bookended `$dynamicRef` interleave their pushes and pops and resolve against each other's scope. Upstream runs on one JavaScript thread and has no such race. The fix is a per-call scope, for example thread-local or passed down the checks.\nNote from the supervisor: the last finding (the shared dynamic scope) is already fixed on main by fix-schema-core-1 (0e3d32f, DynamicScope in annotations.rs, with a two-thread test); the audit read the commit before it. Check it still holds after your changes and change nothing else for it.\n"
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2397
+slot = 3
 reason = ""
 
