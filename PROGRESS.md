@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 26 done, 0 failed, 0 deferred, 3 running, 96 todo, of 125.
+Tasks: 26 done, 0 failed, 0 deferred, 4 running, 95 todo, of 125.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 1 of 19 done
@@ -16,8 +16,8 @@ Tasks: 26 done, 0 failed, 0 deferred, 3 running, 96 todo, of 125.
 
 ## Next
 
-Ready: fix-ai-events-validation-1, ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: durable-types (agent 2402, slot 3), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4).
+Ready: ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
+Running: durable-types (agent 2402, slot 3), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4), fix-ai-events-validation-1 (agent 2409, slot 1).
 
 ## For David
 
@@ -181,8 +181,6 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 
 ## Last events
 
-- 2026-12-02T00:17:25+01:00 audit-claim task=ai-models-schema, attempt=1
-- 2026-12-02T00:17:26+01:00 started task=ai-streaming-json, agent=2403
 - 2026-12-02T00:17:26+01:00 started task=audit:ai-models-schema, agent=2404
 - 2026-12-02T00:17:46+01:00 notes-added task=ai-anthropic-tests-2, text=share the env lock with env_api_keys
 - 2026-12-02T00:18:44+01:00 done task=ai-auth, commit=8428e403f9f1a6e256acca7d29d47799c5e6df00
@@ -211,3 +209,5 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 - 2026-12-02T00:23:09+01:00 notes-added task=fix-ai-events-validation-1, text=models stand-ins stay for ai-api-shared
 - 2026-12-02T00:30:21+01:00 done task=chord-sqlite, commit=9de0dfa07c00ade352ec89d50c88c182abd8dc8e
 - 2026-12-02T00:30:21+01:00 finished task=chord-sqlite, state=done, outcome=DONE
+- 2026-12-02T00:30:21+01:00 claim task=fix-ai-events-validation-1, slot=1, attempt=1
+- 2026-12-02T00:30:21+01:00 started task=fix-ai-events-validation-1, agent=2409
