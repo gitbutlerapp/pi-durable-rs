@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:35:57+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:38:26+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 29 done, 0 failed, 0 deferred, 4 running, 93 todo, of 126.
+Tasks: 29 done, 0 failed, 0 deferred, 4 running, 94 todo, of 127.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
-- Phase 2: 2 of 19 done
+- Phase 2: 2 of 20 done
 - Phase 3: 9 of 26 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: fix-ai-streaming-json-1, codemode-declarations, durable-sqlite-schema, durable-env-node, durable-search, ca-config, mcp-protocol, ai-oauth-providers.
+Ready: fix-durable-types-1, fix-ai-streaming-json-1, codemode-declarations, durable-sqlite-schema, durable-env-node, durable-search, ca-config, mcp-protocol.
 Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-models-src (agent 2408, slot 2), ai-retry-http (agent 2413, slot 4).
 
 ## For David
@@ -137,7 +137,7 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
-| durable-types | running |  |  |
+| durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
@@ -185,9 +185,6 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 
 ## Last events
 
-- 2026-12-02T00:21:07+01:00 finished task=fix-ai-models-schema-1, state=done, outcome=DONE
-- 2026-12-02T00:21:07+01:00 claim task=ai-models-src, slot=2, attempt=1
-- 2026-12-02T00:21:07+01:00 started task=ai-models-src, agent=2408
 - 2026-12-02T00:23:03+01:00 fix-added task=fix-ai-events-validation-1, source=ai-events-validation, findings=6
 - 2026-12-02T00:23:03+01:00 audit-done task=ai-events-validation, findings=6, fix=fix-ai-events-validation-1
 - 2026-12-02T00:23:03+01:00 finished task=audit:ai-events-validation, state=done, outcome=AUDITED
@@ -215,3 +212,6 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 - 2026-12-02T00:35:36+01:00 claim task=ai-retry-http, slot=4, attempt=1
 - 2026-12-02T00:35:36+01:00 started task=ai-retry-http, agent=2413
 - 2026-12-02T00:35:50+01:00 fix-added task=fix-ai-streaming-json-1, source=ai-streaming-json, findings=1
+- 2026-12-02T00:38:26+01:00 fix-added task=fix-durable-types-1, source=durable-types, findings=7
+- 2026-12-02T00:38:26+01:00 audit-done task=durable-types, findings=7, fix=fix-durable-types-1
+- 2026-12-02T00:38:26+01:00 finished task=audit:durable-types, state=done, outcome=AUDITED

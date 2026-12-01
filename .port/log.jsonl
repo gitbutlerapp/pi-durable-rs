@@ -190,3 +190,6 @@
 {"time": "2026-12-02T00:35:36+01:00", "event": "claim", "task": "ai-retry-http", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T00:35:36+01:00", "event": "started", "task": "ai-retry-http", "agent": 2413}
 {"time": "2026-12-02T00:35:50+01:00", "event": "fix-added", "task": "fix-ai-streaming-json-1", "source": "ai-streaming-json", "findings": 1}
+{"time": "2026-12-02T00:38:26+01:00", "event": "fix-added", "task": "fix-durable-types-1", "source": "durable-types", "findings": 7}
+{"time": "2026-12-02T00:38:26+01:00", "event": "audit-done", "task": "durable-types", "findings": 7, "fix": "fix-durable-types-1"}
+{"time": "2026-12-02T00:38:26+01:00", "event": "finished", "task": "audit:durable-types", "state": "done", "outcome": "AUDITED"}
