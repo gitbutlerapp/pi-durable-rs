@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:20:18+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:21:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 24 done, 0 failed, 0 deferred, 4 running, 96 todo, of 124.
+Tasks: 25 done, 0 failed, 0 deferred, 3 running, 96 todo, of 124.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
-- Phase 3: 6 of 24 done
+- Phase 3: 7 of 24 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: ai-models-src, ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-streaming-json (agent 2403, slot 4), fix-ai-models-schema-1 (agent 2406, slot 2).
+Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
 
@@ -47,7 +47,7 @@ Found during the port:
 
 ## Score
 
-After ai-events-validation at 2026-12-02T00:19:47+01:00:
+After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 
 - Upstream cases: 354 of 3388 passing; 384 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -56,7 +56,7 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 354 | 0 to 0 | 0 to 0 | 8 |
+| 2026-12-02 | 178 to 354 | 0 to 0 | 0 to 0 | 9 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -171,6 +171,7 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 | fix-ai-types-1 | 2026-12-02T00:04 | 1 | e5d7851e7 |
 | fix-schema-formats-1 | 2026-12-01T23:58 | 1 | 8038b0996 |
 | fix-schema-compiler-1 | 2026-12-02T00:08 | 1 | b79b81392 |
+| fix-ai-models-schema-1 | 2026-12-02T00:21 | 1 | fa021a067 |
 
 ## Failed and deferred
 
@@ -179,8 +180,6 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 
 ## Last events
 
-- 2026-12-02T00:08:08+01:00 started task=ai-transcript, agent=2401
-- 2026-12-02T00:16:51+01:00 done task=ai-transcript, commit=2523dec265f95ad26f4fb236f36aee93a052d7c3
 - 2026-12-02T00:16:51+01:00 for-david task=ai-transcript, item=6 Anthropic cases in crates/pi-ai/tests/upstream/transcript_tool_changes.rs are ignored with class "phase 7", but they really need tasks ai-anthropic-src and ai-models-src, which are phase 3 tasks that come after this one. No ignore class fits that case, and "deferred" allows only 2 of 24. These cases must be un-ignored once those tasks land (see NOTES).
 - 2026-12-02T00:16:51+01:00 finished task=ai-transcript, state=done, outcome=DONE
 - 2026-12-02T00:16:51+01:00 claim task=durable-types, slot=3, attempt=1
@@ -209,3 +208,5 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 - 2026-12-02T00:20:03+01:00 started task=fix-ai-models-schema-1, agent=2406
 - 2026-12-02T00:20:03+01:00 started task=audit:ai-events-validation, agent=2407
 - 2026-12-02T00:20:10+01:00 notes-added task=ai-api-shared, text=replace ai-events-validation's telemetry test stand-ins
+- 2026-12-02T00:21:07+01:00 done task=fix-ai-models-schema-1, commit=fa021a0670fee7057503e07350dd9cca339a74d3
+- 2026-12-02T00:21:07+01:00 finished task=fix-ai-models-schema-1, state=done, outcome=DONE
