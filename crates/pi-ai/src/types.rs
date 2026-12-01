@@ -1,1 +1,1544 @@
-//! Port of packages/ai/src/types.ts at upstream 0b251093e. Task ai-types: replace this stub.
+//! Port of packages/ai/src/types.ts at upstream 0b251093e.
+//!
+//! Deviations:
+//! - String unions open to any string (`Api`, `ImageApi`, `ClassifierApi`, `ProviderId`) are `String`; the known
+//!   values are the `KNOWN_*` lists. Closed string unions are enums that serialize to the same strings.
+//! - Interfaces that extend another (`StreamOptions extends ProviderRequestOptions`) hold the base in a field named
+//!   `base` and deref to it, so `options.api_key` reads as upstream's `options.apiKey`.
+//! - `AbortSignal` is `crate::utils::abort::AbortSignal`. `fetch` takes and returns reqwest's request and response.
+//!   Callbacks are `Arc`ed closures that return boxed futures.
+//! - Objects with a literal tag (`{ type: "text", ... }`, `{ role: "user", ... }`) keep the tag as a field of a
+//!   one-value enum (`TextType::Text`), so each type serializes with its tag on its own, and the unions
+//!   (`Message`, `AssistantContent`, ...) read the tag to pick the type. Unions upstream writes inline get Rust names:
+//!   `TextOrImageContent`, `AssistantContent`, `UserMessageContent`, `SystemMessageContent`.
+//! - Message `content` that is `null` or missing reads as empty. Upstream's types require it, and
+//!   `transformMessages` normalizes such messages from untyped callers; Rust can only accept them while reading JSON.
+//! - `ToolResultMessage` is not generic: `details` is a `JsonValue`. The TypeScript-only checks that typed details are
+//!   JSON (`IsJsonCompatible`, `JsonRepresentation`) are not ported; serialize typed details with serde.
+//! - `TranscriptContext`'s brand is `#[non_exhaustive]`: only crate code (`normalizeContext`) builds one.
+//! - `Model`, `ImageModel` and `ClassifierModel` are not generic over their API; `api` is a string and `compat` a
+//!   JSON object until task ai-models-schema types the compat schemas. `BaseModel` is a trait over their shared
+//!   fields.
+//! - Numbers are `f64`, as in JavaScript.
+//!
+//! Not ported:
+//! - `ApiOptionsMap`, `ApiStreamOptions`: type-level mapping from an API name to its options type, which Rust can't
+//!   express over strings.
+//! - `ProviderStreams`, `StreamFunction`: they return `AssistantMessageEventStream`, which task ai-events-validation
+//!   ports; `ProviderImages`, `ProviderClassifier`, `ImagesFunction`, `ClassifierFunction` come with them, with the
+//!   models runtime (task ai-models-src) that dispatches to them.
+//! - The re-exports of `providers/compat-schema.ts` (`AnthropicMessagesCompat`, `OpenAICompletionsCompat`, ...) and
+//!   of `AssistantMessageEventStream`: their files belong to tasks ai-models-schema and ai-events-validation.
+
+use std::error::Error;
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
+
+use futures::future::BoxFuture;
+use indexmap::IndexMap;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
+
+use pi_telemetry::TelemetrySpan;
+
+use crate::utils::abort::AbortSignal;
+use crate::utils::diagnostics::AssistantMessageDiagnostic;
+use crate::utils::identity::ClientIdentity;
+
+pub use crate::providers::model_schema::{
+    CacheRetention, ModelCost, ModelCostRates, ModelCostTier, ModelImageInputLimits,
+    ModelImageResizeOptions, ModelInputLimits, ModelInputModality, ModelPromptCache,
+    ModelThinkingLevel, ThinkingLevel, ThinkingLevelMap,
+};
+
+// Rust-only serde helpers for the shapes TypeScript writes.
+
+/// For `field?: T | null`: with `#[serde(default, deserialize_with = "deserialize_some")]` on an
+/// `Option<Option<T>>`, a missing field is `None` and `null` is `Some(None)`; for an `Option<JsonValue>`, `null` is
+/// `Some(Value::Null)`.
+pub fn deserialize_some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+/// For a required field that untyped callers may leave `null` (message `content`): `null` reads as the default.
+pub fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
+/// A one-value enum for a literal tag field, such as `type: "text"`.
+macro_rules! tag {
+    ($(#[$meta:meta])* $name:ident::$variant:ident = $value:literal) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        pub enum $name {
+            #[default]
+            #[serde(rename = $value)]
+            $variant,
+        }
+    };
+}
+
+/// Serde for a union of types that each carry their tag: serializes the member as is, and reads the tag field to
+/// pick the member when deserializing.
+macro_rules! tagged_union {
+    ($name:ident, $tag:literal, { $($value:literal => $variant:ident),+ $(,)? }) => {
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                match self {
+                    $(Self::$variant(inner) => inner.serialize(serializer),)+
+                }
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let value = Value::deserialize(deserializer)?;
+                let tag = match value.get($tag).and_then(Value::as_str) {
+                    Some(tag) => tag.to_owned(),
+                    None => return Err(D::Error::custom(concat!("missing string field \"", $tag, "\""))),
+                };
+                match tag.as_str() {
+                    $($value => serde_json::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
+                    other => Err(D::Error::custom(format!(concat!("unknown ", $tag, " {:?}"), other))),
+                }
+            }
+        }
+    };
+}
+
+/// The APIs pi-ai knows. `Api` accepts any string.
+pub const KNOWN_APIS: &[&str] = &[
+    "openai-completions",
+    "mistral-conversations",
+    "openai-responses",
+    "azure-openai-responses",
+    "openai-codex-responses",
+    "anthropic-messages",
+    "bedrock-converse-stream",
+    "google-generative-ai",
+    "google-vertex",
+    "pi-messages",
+];
+
+pub type Api = String;
+
+/// The image APIs pi-ai knows. `ImageApi` accepts any string.
+pub const KNOWN_IMAGE_APIS: &[&str] = &["openrouter-chat-images", "openrouter-images", "pi-image"];
+
+pub type ImageApi = String;
+
+/// The classifier APIs pi-ai knows. `ClassifierApi` accepts any string.
+pub const KNOWN_CLASSIFIER_APIS: &[&str] = &[
+    "typesafe-system-one",
+    "cloudflare-workers-ai-system-one",
+    "llama-cpp-classify",
+    "openai-decisions",
+    "pi-decision",
+];
+
+pub type ClassifierApi = String;
+
+/// The providers pi-ai knows. `ProviderId` accepts any string.
+pub const KNOWN_PROVIDERS: &[&str] = &[
+    "amazon-bedrock",
+    "ant-ling",
+    "anthropic",
+    "google",
+    "google-vertex",
+    "openai",
+    "azure",
+    "openai-codex",
+    "radius",
+    "typesafe",
+    "nvidia",
+    "deepseek",
+    "github-copilot",
+    "xai",
+    "groq",
+    "cerebras",
+    "openrouter",
+    "vercel-ai-gateway",
+    "zai",
+    "zai-coding-cn",
+    "mistral",
+    "minimax",
+    "minimax-cn",
+    "moonshotai",
+    "moonshotai-cn",
+    "huggingface",
+    "fireworks",
+    "together",
+    "baseten",
+    "opencode",
+    "opencode-go",
+    "kimi-coding",
+    "meta",
+    "cloudflare-workers-ai",
+    "cloudflare-ai-gateway",
+    "qwen-token-plan",
+    "qwen-token-plan-cn",
+    "qwen-token-plan-individual",
+    "qwen-token-plan-individual-cn",
+    "xiaomi",
+    "xiaomi-token-plan-cn",
+    "xiaomi-token-plan-ams",
+    "xiaomi-token-plan-sgp",
+];
+
+pub type ProviderId = String;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolChoice {
+    Auto,
+    None,
+}
+
+pub type SamplingParams = JsonObject;
+pub type SamplingParamsByThinkingLevel = IndexMap<ModelThinkingLevel, SamplingParams>;
+
+/// Token budgets for each thinking level (token-based providers only)
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ThinkingBudgets {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minimal: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub low: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub medium: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub high: Option<f64>,
+}
+
+// Base options all providers share
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Transport {
+    Sse,
+    Websocket,
+    WebsocketCached,
+    Auto,
+}
+
+/// Provider-scoped environment overrides. Values take precedence over process.env.
+pub type ProviderEnv = IndexMap<String, String>;
+pub type ProviderHeaders = IndexMap<String, Option<String>>;
+/// `typeof globalThis.fetch`: sends a request and resolves to its response.
+pub type FetchFunction = Arc<
+    dyn Fn(
+            reqwest::Request,
+        ) -> BoxFuture<'static, Result<reqwest::Response, Box<dyn Error + Send + Sync>>>
+        + Send
+        + Sync,
+>;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProviderResponse {
+    pub status: f64,
+    pub headers: IndexMap<String, String>,
+}
+
+/// `onPayload`: returns the payload to send instead, or `None` to keep it unchanged.
+pub type OnPayload<TModel> =
+    Arc<dyn Fn(Value, &TModel) -> BoxFuture<'static, Option<Value>> + Send + Sync>;
+/// `onResponse`.
+pub type OnResponse<TModel> =
+    Arc<dyn Fn(ProviderResponse, &TModel) -> BoxFuture<'static, ()> + Send + Sync>;
+/// `onProviderStreamEvent`.
+pub type OnProviderStreamEvent = Arc<dyn Fn(Value, &Model) -> BoxFuture<'static, ()> + Send + Sync>;
+
+/// Authentication, HTTP transport, and lifecycle callbacks shared by provider requests.
+pub struct ProviderRequestOptions<TModel = Model> {
+    pub signal: Option<AbortSignal>,
+    /// Explicit parent span for telemetry produced by this logical request.
+    pub telemetry: Option<Arc<dyn TelemetrySpan>>,
+    pub api_key: Option<String>,
+    /// Optional fetch implementation for provider HTTP requests.
+    /// Defaults to `globalThis.fetch`. Provider adapters that cannot inject a custom implementation may reject it.
+    /// This does not affect WebSocket transports.
+    pub fetch: Option<FetchFunction>,
+    /// Provider-scoped environment values. These take precedence over process.env for
+    /// provider configuration such as regional settings, endpoint placeholders, and
+    /// proxy variables.
+    pub env: Option<ProviderEnv>,
+    /// Optional callback for inspecting or replacing provider payloads before sending.
+    /// Return undefined to keep the payload unchanged.
+    pub on_payload: Option<OnPayload<TModel>>,
+    /// Optional callback invoked after each HTTP response is received, including error responses and
+    /// responses to retried attempts. Coverage depends on provider and transport: some report empty headers or
+    /// only some responses.
+    pub on_response: Option<OnResponse<TModel>>,
+    /// Optional custom HTTP headers to include in API requests.
+    /// Merged with provider defaults; caller values override default headers.
+    /// On AWS Bedrock these are injected via a Smithy `build`-step middleware so
+    /// they are covered by SigV4 signing; reserved headers (`x-amz-*`,
+    /// `authorization`, `host`) are silently ignored to preserve SigV4 / bearer auth.
+    /// A null value suppresses a provider/API default header with the same name.
+    pub headers: Option<ProviderHeaders>,
+    /// How the request identifies the calling app: `User-Agent` and provider attribution headers.
+    /// Absent fields use pi-ai's defaults: a detailed `User-Agent` and no attribution.
+    pub identity: Option<ClientIdentity>,
+    /// HTTP request timeout in milliseconds for providers/SDKs that support it.
+    /// For example, OpenAI and Anthropic SDK clients default to 10 minutes.
+    pub timeout_ms: Option<f64>,
+    /// Maximum retry attempts for providers/SDKs that support client-side retries.
+    /// For example, OpenAI and Anthropic SDK clients default to 2.
+    pub max_retries: Option<f64>,
+    /// Maximum delay in milliseconds to wait for a retry when the server requests a long wait.
+    /// If the server's requested delay exceeds this value, the request fails immediately
+    /// with an error containing the requested delay, allowing higher-level retry logic
+    /// to handle it with user visibility.
+    /// Default: 60000 (60 seconds). Set to 0 to disable the cap.
+    pub max_retry_delay_ms: Option<f64>,
+}
+
+impl<TModel> Default for ProviderRequestOptions<TModel> {
+    fn default() -> Self {
+        Self {
+            signal: None,
+            telemetry: None,
+            api_key: None,
+            fetch: None,
+            env: None,
+            on_payload: None,
+            on_response: None,
+            headers: None,
+            identity: None,
+            timeout_ms: None,
+            max_retries: None,
+            max_retry_delay_ms: None,
+        }
+    }
+}
+
+impl<TModel> Clone for ProviderRequestOptions<TModel> {
+    fn clone(&self) -> Self {
+        Self {
+            signal: self.signal.clone(),
+            telemetry: self.telemetry.clone(),
+            api_key: self.api_key.clone(),
+            fetch: self.fetch.clone(),
+            env: self.env.clone(),
+            on_payload: self.on_payload.clone(),
+            on_response: self.on_response.clone(),
+            headers: self.headers.clone(),
+            identity: self.identity.clone(),
+            timeout_ms: self.timeout_ms,
+            max_retries: self.max_retries,
+            max_retry_delay_ms: self.max_retry_delay_ms,
+        }
+    }
+}
+
+/// Implements `Deref` and `DerefMut` to a struct's `base` field: upstream's `interface X extends Base`.
+macro_rules! extends {
+    ($name:ty => $base:ty) => {
+        impl Deref for $name {
+            type Target = $base;
+
+            fn deref(&self) -> &$base {
+                &self.base
+            }
+        }
+
+        impl DerefMut for $name {
+            fn deref_mut(&mut self) -> &mut $base {
+                &mut self.base
+            }
+        }
+    };
+}
+
+/// `ProviderRequestOptions<Model<Api>>` plus streaming options. Its `on_response` (on `base`) is invoked for
+/// successful responses before their body stream is consumed.
+#[derive(Clone, Default)]
+pub struct StreamOptions {
+    pub base: ProviderRequestOptions<Model>,
+    /// Optional observer for each parsed provider stream event before Pi normalization.
+    /// Event data is adapter-owned and must be treated as read-only.
+    /// Adapter support is explicit; unsupported adapters do not invoke it.
+    pub on_provider_stream_event: Option<OnProviderStreamEvent>,
+    pub temperature: Option<f64>,
+    /// Arbitrary sampling parameters merged into the request body as-is, after the named request
+    /// fields, so keys here override them. Lets custom OpenAI-compatible servers (llama.cpp, vLLM,
+    /// SGLang, ...) receive parameters pi does not model, e.g. `top_p`, `top_k`, `min_p`,
+    /// `repetition_penalty`. Merged over `Model.samplingParams` per key. Only applied by
+    /// OpenAI-compatible adapters (completions, responses, Azure responses); other APIs ignore it.
+    pub sampling_params: Option<SamplingParams>,
+    pub max_tokens: Option<f64>,
+    /// Preferred transport for providers that support multiple transports.
+    /// Providers that do not support this option ignore it.
+    pub transport: Option<Transport>,
+    /// Prompt cache retention preference. Providers map this to their supported values.
+    /// Default: "short".
+    pub cache_retention: Option<CacheRetention>,
+    /// Optional session identifier for providers that support session-based caching.
+    /// Providers can use this to enable prompt caching, request routing, or other
+    /// session-aware features. Ignored by providers that don't support it.
+    pub session_id: Option<String>,
+    /// Do not use or record server-side continuation state for this request (for example
+    /// Anthropic message threads). Set this for replays such as cache warming, which must not
+    /// replace the state of the real conversation. Providers that do not keep continuation
+    /// state ignore it.
+    pub disable_continuation: Option<bool>,
+    /// WebSocket connect timeout in milliseconds for providers that support
+    /// WebSocket transports. This covers the connection/open handshake only;
+    /// stream idleness after connection uses timeoutMs.
+    pub websocket_connect_timeout_ms: Option<f64>,
+    /// Optional metadata to include in API requests.
+    /// Providers extract the fields they understand and ignore the rest.
+    /// For example, Anthropic uses `user_id` for abuse tracking and rate limiting.
+    pub metadata: Option<JsonObject>,
+}
+
+extends!(StreamOptions => ProviderRequestOptions<Model>);
+
+/// `StreamOptions & Record<string, unknown>`: stream options plus provider-specific ones by name.
+#[derive(Clone, Default)]
+pub struct ProviderStreamOptions {
+    pub base: StreamOptions,
+    pub extra: JsonObject,
+}
+
+extends!(ProviderStreamOptions => StreamOptions);
+
+#[derive(Clone, Default)]
+pub struct DeferredFetchOptions {
+    pub base: ProviderRequestOptions<Model>,
+    /// Maximum provider long-poll duration in milliseconds.
+    /// Defaults to 0, which performs one status check.
+    pub wait: Option<f64>,
+}
+
+extends!(DeferredFetchOptions => ProviderRequestOptions<Model>);
+
+/// Request options for best-effort deferred-response cancellation.
+pub type DeferredCancelOptions = ProviderRequestOptions<Model>;
+
+#[derive(Clone, Default)]
+pub struct ClassifierOptions {
+    pub base: ProviderRequestOptions<ClassifierModel>,
+    /// Divides the answer logits by this value before they are normalized into probabilities.
+    /// Values above 1 soften the distribution; values below 1 sharpen it. Must be positive.
+    /// APIs that cannot apply it ignore it.
+    pub temperature: Option<f64>,
+    /// Optional session identifier.
+    pub session_id: Option<String>,
+}
+
+extends!(ClassifierOptions => ProviderRequestOptions<ClassifierModel>);
+
+#[derive(Clone, Default)]
+pub struct ImagesOptions {
+    pub base: ProviderRequestOptions<ImageModel>,
+    /// Desired aspect ratio, e.g. `"1:1"`, `"16:9"`, `"4:3"`, `"9:16"`. Sent to the provider unchanged; supported values depend on the model.
+    pub aspect_ratio: Option<String>,
+    /// Desired resolution, e.g. `"1K"`, `"2K"`, `"4K"`. Sent to the provider unchanged; supported values depend on the model.
+    pub size: Option<String>,
+    /// Optional session identifier.
+    pub session_id: Option<String>,
+    /// Optional metadata to include in API requests.
+    /// Providers extract the fields they understand and ignore the rest.
+    pub metadata: Option<JsonObject>,
+}
+
+extends!(ImagesOptions => ProviderRequestOptions<ImageModel>);
+
+/// `ImagesOptions & Record<string, unknown>`.
+#[derive(Clone, Default)]
+pub struct ProviderImagesOptions {
+    pub base: ImagesOptions,
+    pub extra: JsonObject,
+}
+
+extends!(ProviderImagesOptions => ImagesOptions);
+
+/// The window of `deferred: { window }`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DeferredWindow {
+    #[serde(rename = "15m")]
+    Minutes15,
+    #[serde(rename = "1h")]
+    Hour1,
+    #[serde(rename = "24h")]
+    Hours24,
+}
+
+/// `deferred?: boolean | { window?: "15m" | "1h" | "24h" }`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeferredOption {
+    Enabled(bool),
+    Window {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        window: Option<DeferredWindow>,
+    },
+}
+
+// Unified options with reasoning passed to streamSimple() and completeSimple()
+#[derive(Clone, Default)]
+pub struct SimpleStreamOptions {
+    pub base: StreamOptions,
+    /// Provider-neutral tool selection for simple requests. When omitted, adapters use provider-specific behavior.
+    pub tool_choice: Option<ToolChoice>,
+    pub reasoning: Option<ThinkingLevel>,
+    /// Ask a capable provider to return a durable handle and continue the request asynchronously.
+    pub deferred: Option<DeferredOption>,
+    /// Custom token budgets for thinking levels (token-based providers only)
+    pub thinking_budgets: Option<ThinkingBudgets>,
+}
+
+extends!(SimpleStreamOptions => StreamOptions);
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextSignatureV1 {
+    pub v: TextSignatureVersion,
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<TextSignaturePhase>,
+}
+
+/// `v: 1`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TextSignatureVersion;
+
+impl Serialize for TextSignatureVersion {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(1)
+    }
+}
+
+impl<'de> Deserialize<'de> for TextSignatureVersion {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match f64::deserialize(deserializer)? {
+            1.0 => Ok(TextSignatureVersion),
+            other => Err(D::Error::custom(format!("expected v 1, got {other}"))),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextSignaturePhase {
+    Commentary,
+    FinalAnswer,
+}
+
+tag!(TextType::Text = "text");
+tag!(ThinkingType::Thinking = "thinking");
+tag!(ImageType::Image = "image");
+tag!(ToolCallType::ToolCall = "toolCall");
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextContent {
+    pub r#type: TextType,
+    pub text: String,
+    /// e.g., for OpenAI responses, message metadata (legacy id string or TextSignatureV1 JSON)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_signature: Option<String>,
+}
+
+impl TextContent {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            r#type: TextType::Text,
+            text: text.into(),
+            text_signature: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThinkingContent {
+    pub r#type: ThinkingType,
+    pub thinking: String,
+    /// Provider-specific opaque or serialized reasoning replay data
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_signature: Option<String>,
+    /// When true, the thinking content was redacted by safety filters. The opaque
+    /// encrypted payload is stored in `thinkingSignature` so it can be passed back
+    /// to the API for multi-turn continuity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redacted: Option<bool>,
+}
+
+impl ThinkingContent {
+    pub fn new(thinking: impl Into<String>) -> Self {
+        Self {
+            r#type: ThinkingType::Thinking,
+            thinking: thinking.into(),
+            thinking_signature: None,
+            redacted: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageContent {
+    pub r#type: ImageType,
+    /// base64 encoded image data
+    pub data: String,
+    /// e.g., "image/jpeg", "image/png"
+    pub mime_type: String,
+}
+
+impl ImageContent {
+    pub fn new(data: impl Into<String>, mime_type: impl Into<String>) -> Self {
+        Self {
+            r#type: ImageType::Image,
+            data: data.into(),
+            mime_type: mime_type.into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCall {
+    pub r#type: ToolCallType,
+    pub id: String,
+    pub name: String,
+    pub arguments: JsonObject,
+    /// Google-specific: opaque signature for reusing thought context
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thought_signature: Option<String>,
+    /// OpenAI Responses namespace for calls to dynamically loaded or namespaced tools.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
+    /// Set when the model's complete arguments text was not a valid JSON object. `arguments` is then `{}`.
+    /// Describes the problem and includes the text the model sent; tool argument validation fails with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments_error: Option<String>,
+}
+
+impl ToolCall {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, arguments: JsonObject) -> Self {
+        Self {
+            r#type: ToolCallType::ToolCall,
+            id: id.into(),
+            name: name.into(),
+            arguments,
+            thought_signature: None,
+            namespace: None,
+            arguments_error: None,
+        }
+    }
+}
+
+/// `TextContent | ImageContent`: user message, tool result and image API content.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TextOrImageContent {
+    Text(TextContent),
+    Image(ImageContent),
+}
+
+tagged_union!(TextOrImageContent, "type", { "text" => Text, "image" => Image });
+
+/// `TextContent | ThinkingContent | ToolCall`: assistant message content.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AssistantContent {
+    Text(TextContent),
+    Thinking(ThinkingContent),
+    ToolCall(ToolCall),
+}
+
+tagged_union!(AssistantContent, "type", {
+    "text" => Text,
+    "thinking" => Thinking,
+    "toolCall" => ToolCall,
+});
+
+/// Costs of a `Usage`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageCost {
+    /// Catalog-derived input cost.
+    pub input: f64,
+    /// Catalog-derived output cost.
+    pub output: f64,
+    /// Catalog-derived cache-read cost.
+    pub cache_read: f64,
+    /// Catalog-derived cache-write cost.
+    pub cache_write: f64,
+    /// Best available total: provider-reported billed cost when supported, otherwise the catalog estimate.
+    pub total: f64,
+    /// True when `total` is the billed cost reported by the provider. False when it is a catalog estimate; absent also means false.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_from_provider: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    pub input: f64,
+    pub output: f64,
+    pub cache_read: f64,
+    pub cache_write: f64,
+    /// Subset of `cacheWrite` written with 1h retention. Only Anthropic reports this split.
+    #[serde(rename = "cacheWrite1h", skip_serializing_if = "Option::is_none")]
+    pub cache_write_1h: Option<f64>,
+    /// Reasoning/thinking tokens, when the provider reports them. This is a subset of
+    /// `output`: `output` already includes these tokens. Set to a number (possibly 0) by
+    /// providers that expose a reasoning breakdown; left undefined by providers that don't.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<f64>,
+    /// Image output tokens, when the provider reports them. This is a subset of `output`,
+    /// like `reasoning`; the rest of `output` is text and reasoning. Left undefined by
+    /// providers that don't report the split.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_output: Option<f64>,
+    pub total_tokens: f64,
+    pub cost: UsageCost,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StopReason {
+    Pending,
+    #[default]
+    Stop,
+    Length,
+    ToolUse,
+    Error,
+    Aborted,
+    Deferred,
+}
+
+pub type JsonValue = Value;
+pub type JsonObject = serde_json::Map<String, Value>;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeferredHandle {
+    pub provider: String,
+    pub model_id: String,
+    pub api: String,
+    /// Provider token, such as a response id or batch id plus row id.
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poll_after_ms: Option<f64>,
+    /// Provider conversion data required to reconstruct the final assistant message.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_some",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub data: Option<JsonValue>,
+}
+
+tag!(SystemRole::System = "system");
+tag!(UserRole::User = "user");
+tag!(AssistantRole::Assistant = "assistant");
+tag!(ToolResultRole::ToolResult = "toolResult");
+
+/// `string | TextContent[]`: a system message's content.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SystemMessageContent {
+    Text(String),
+    Blocks(Vec<TextContent>),
+}
+
+impl Default for SystemMessageContent {
+    fn default() -> Self {
+        Self::Blocks(Vec::new())
+    }
+}
+
+/// System instructions and tool declarations at one point in the transcript.
+///
+/// The leading system message is the system prompt. Later system messages change it:
+/// `content` adds instructions from that point on, `sections` replace or remove named
+/// prompt sections, and `toolsAdded`/`toolsRemoved` change the tool set. Replaying
+/// every system message in order yields the current prompt and tools. Providers that
+/// accept system messages mid-conversation send each one in place; other providers
+/// rebuild the leading system message from the replayed state.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemMessage {
+    pub role: SystemRole,
+    /// Instruction text. On the leading message this is the base prompt; later, additional instructions.
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub content: SystemMessageContent,
+    /// Named, ordered prompt sections rendered verbatim after `content`. The leading message
+    /// declares them; later messages replace sections by name, and `null` removes one. Keep
+    /// each section self-delimiting (a tag, a heading) so the model can relate an update to
+    /// the original. Avoid integer-like names; JSON objects reorder those.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sections: Option<IndexMap<String, Option<String>>>,
+    /// Complete definitions of tools that become available at this point.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools_added: Option<Vec<Tool>>,
+    /// Tools that stop being available at this point.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools_removed: Option<Vec<ToolReference>>,
+    /// Unix timestamp in milliseconds
+    pub timestamp: f64,
+}
+
+/// `string | (TextContent | ImageContent)[]`: a user message's content.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UserMessageContent {
+    Text(String),
+    Blocks(Vec<TextOrImageContent>),
+}
+
+impl Default for UserMessageContent {
+    fn default() -> Self {
+        Self::Blocks(Vec::new())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserMessage {
+    pub role: UserRole,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub content: UserMessageContent,
+    /// Unix timestamp in milliseconds
+    pub timestamp: f64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantMessage {
+    pub role: AssistantRole,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub content: Vec<AssistantContent>,
+    pub api: Api,
+    pub provider: ProviderId,
+    pub model: String,
+    /// Concrete model reported by the provider, when reported. May equal the requested `model`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub response_model: Option<String>,
+    /// Provider-specific response/message identifier when the upstream API exposes one
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub response_id: Option<String>,
+    /// Exact provider-native effort level used for this response. Absent for legacy or unmanaged responses.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider_thinking_level: Option<String>,
+    /// Pi thinking level the agent loop requested for this response. Absent outside the agent loop and for legacy responses.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_level: Option<ModelThinkingLevel>,
+    /// Redacted provider/runtime diagnostics for failures and recoveries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostics: Option<Vec<AssistantMessageDiagnostic>>,
+    pub usage: Usage,
+    pub stop_reason: StopReason,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deferred: Option<DeferredHandle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw_stop_reason: Option<String>,
+    /// Provider indication of whether the model explicitly ended its turn.
+    /// Preserved for debugging and does not currently affect agent control flow.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_turn: Option<bool>,
+    /// Unix timestamp in milliseconds when the request started.
+    pub timestamp: f64,
+    /// Milliseconds from `timestamp` until the response ended, measured with a monotonic clock. Set by
+    /// `AssistantMessageEventStream` on the final message of a response it saw start; absent for legacy messages and
+    /// for deferred results fetched later.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NestedToolCallStatus {
+    Ok,
+    Error,
+    /// The call was still running when the calling tool finished.
+    Unfinished,
+}
+
+/// A tool call that another tool made while it ran, for example from a codemode script.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NestedToolCallRecord {
+    pub id: String,
+    pub name: String,
+    /// Omitted when over the size limits; `argumentsBytes` then gives their size.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<JsonObject>,
+    /// UTF-8 size of the arguments as JSON, set when `arguments` is omitted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments_bytes: Option<f64>,
+    /// `unfinished`: the call was still running when the calling tool finished.
+    pub status: NestedToolCallStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<f64>,
+    /// Error text, truncated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Bounded record of the nested calls a tool made. Results are not recorded.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NestedToolCalls {
+    pub calls: Vec<NestedToolCallRecord>,
+    /// False when calls were dropped, arguments omitted, or calls had not finished.
+    pub complete: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolResultMessage {
+    pub role: ToolResultRole,
+    pub tool_call_id: String,
+    pub tool_name: String,
+    /// Supports text and images
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub content: Vec<TextOrImageContent>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_some",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub details: Option<JsonValue>,
+    /// Usage from the tool execution itself, if available. Not part of main LLM context accounting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    /// Calls this tool made to other tools. Kept for the session record; not sent to the model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nested_calls: Option<NestedToolCalls>,
+    pub is_error: bool,
+    /// Unix timestamp in milliseconds when the result was created.
+    pub timestamp: f64,
+    /// Milliseconds the tool's execution took, measured with a monotonic clock. Absent for legacy results.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "messages are passed by value as upstream passes objects"
+)]
+pub enum Message {
+    System(SystemMessage),
+    User(UserMessage),
+    Assistant(AssistantMessage),
+    ToolResult(ToolResultMessage),
+}
+
+tagged_union!(Message, "role", {
+    "system" => System,
+    "user" => User,
+    "assistant" => Assistant,
+    "toolResult" => ToolResult,
+});
+
+impl From<SystemMessage> for Message {
+    fn from(message: SystemMessage) -> Self {
+        Self::System(message)
+    }
+}
+
+impl From<UserMessage> for Message {
+    fn from(message: UserMessage) -> Self {
+        Self::User(message)
+    }
+}
+
+impl From<AssistantMessage> for Message {
+    fn from(message: AssistantMessage) -> Self {
+        Self::Assistant(message)
+    }
+}
+
+impl From<ToolResultMessage> for Message {
+    fn from(message: ToolResultMessage) -> Self {
+        Self::ToolResult(message)
+    }
+}
+
+pub type ImagesInputContent = TextOrImageContent;
+pub type ImagesOutputContent = TextOrImageContent;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ImagesContext {
+    pub input: Vec<ImagesInputContent>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImagesStopReason {
+    #[default]
+    Stop,
+    Error,
+    Aborted,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantImages {
+    pub api: ImageApi,
+    pub provider: ProviderId,
+    pub model: String,
+    pub output: Vec<ImagesOutputContent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub response_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    pub stop_reason: ImagesStopReason,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_message: Option<String>,
+    /// Unix timestamp in milliseconds
+    pub timestamp: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClassifierChoiceQuestion {
+    pub instructions: String,
+    pub criteria: IndexMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClassifierScoreQuestion {
+    pub instructions: String,
+    pub criteria: Vec<String>,
+}
+
+/// The criteria of a `ClassifierBoolQuestion`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClassifierBoolCriteria {
+    pub r#true: String,
+    pub r#false: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClassifierBoolQuestion {
+    pub instructions: String,
+    pub criteria: ClassifierBoolCriteria,
+}
+
+/// Tagged by `type`: `choice`, `score` or `bool`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ClassifierQuestion {
+    Choice(ClassifierChoiceQuestion),
+    Score(ClassifierScoreQuestion),
+    Bool(ClassifierBoolQuestion),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ClassifierContext {
+    pub state: JsonObject,
+    /// Images judged together with `state`. Only models whose `input` includes `"image"` accept them;
+    /// other models return an error result.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub images: Option<Vec<ImageContent>>,
+    pub questions: IndexMap<String, ClassifierQuestion>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClassifierChoiceAnswer {
+    pub choice: String,
+    pub probabilities: IndexMap<String, f64>,
+    pub confidence: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClassifierScoreAnswer {
+    pub score: f64,
+    pub confidence: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClassifierBoolAnswer {
+    pub probability: f64,
+}
+
+/// Tagged by `type`: `choice`, `score` or `bool`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ClassifierAnswer {
+    Choice(ClassifierChoiceAnswer),
+    Score(ClassifierScoreAnswer),
+    Bool(ClassifierBoolAnswer),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClassifierStopReason {
+    #[default]
+    Stop,
+    Error,
+    Aborted,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassifierResult {
+    pub api: ClassifierApi,
+    pub provider: ProviderId,
+    pub model: String,
+    pub answers: IndexMap<String, ClassifierAnswer>,
+    /// Token usage and its cost, when the service reports token counts. The cost is the model's catalog price,
+    /// or the billed amount (`cost.totalFromProvider`) when the service reports one, such as OpenRouter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    /// Provider-specific response identifier when the service reports one, such as OpenRouter's generation ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub response_id: Option<String>,
+    pub stop_reason: ClassifierStopReason,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_message: Option<String>,
+    /// Unix timestamp in milliseconds
+    pub timestamp: f64,
+}
+
+/// OpenAI grammar variants for constrained sampling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrammarFormat {
+    OpenaiLark,
+    OpenaiRegex,
+}
+
+pub type GrammarVariants = IndexMap<GrammarFormat, String>;
+
+/// `strict` of a `json_schema` constrained sampling config.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JsonSchemaStrictness {
+    Prefer,
+    Require,
+}
+
+/// Optional provider-side constrained sampling configs for a tool.
+///
+/// The `json_schema` value roughly maps to the concept of `strict` in APIs which is
+/// implemented as json-schema constrained sampling by APIs. Grammar variants let
+/// callers provide provider-specific encodings of the same intended language.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ConstrainedSamplingConfig {
+    JsonSchema { strict: JsonSchemaStrictness },
+    Grammar { variants: GrammarVariants },
+}
+
+/// `false | ConstrainedSamplingConfig`: a tool's `constrainedSampling`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToolConstrainedSampling {
+    /// `false`.
+    Disabled,
+    Config(ConstrainedSamplingConfig),
+}
+
+impl Serialize for ToolConstrainedSampling {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Disabled => serializer.serialize_bool(false),
+            Self::Config(config) => config.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ToolConstrainedSampling {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match Value::deserialize(deserializer)? {
+            Value::Bool(false) => Ok(Self::Disabled),
+            value => serde_json::from_value(value)
+                .map(Self::Config)
+                .map_err(D::Error::custom),
+        }
+    }
+}
+
+/// A tool the model may call. `parameters` is the JSON Schema of its arguments: pi-schema's builders (which also type
+/// the arguments, see `Static` in `@earendil-works/pi-schema`), TypeBox schemas, or any JSON Schema object.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tool {
+    pub name: String,
+    pub description: String,
+    pub parameters: JsonValue,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub constrained_sampling: Option<ToolConstrainedSampling>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ToolReference {
+    pub name: String,
+}
+
+/// Request input accepted by the public stream entry points (`Models.stream()`,
+/// `streamSimple()`, ...). `systemPrompt` and `tools` are shorthand for a leading
+/// system message; `normalizeContext()` folds them into one before the request
+/// reaches a provider.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Context {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_prompt: Option<String>,
+    pub messages: Vec<Message>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<Tool>>,
+}
+
+/// Normalized request context passed to providers and API implementations. The
+/// prompt and tool declarations are carried by the transcript's system messages.
+/// Only `normalizeContext()` produces this type, so a raw `Context` cannot reach
+/// provider code by accident.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct TranscriptContext {
+    pub messages: Vec<Message>,
+}
+
+impl TranscriptContext {
+    /// For `normalizeContext()`: the only way to make a transcript context.
+    #[allow(dead_code, reason = "normalizeContext comes with task ai-transcript")]
+    pub(crate) fn new(messages: Vec<Message>) -> Self {
+        Self { messages }
+    }
+}
+
+/// Event protocol for AssistantMessageEventStream.
+///
+/// Successful streams emit `start` before partial updates and terminate with
+/// `done`. A stream may terminate directly with `error` when request setup fails
+/// before generation starts; after `start`, failures also terminate with `error`.
+/// Direct `streamSimple()` calls throw synchronously when request auth is missing.
+/// Updates and `done` must never appear before `start`.
+///
+/// `partial` is the shared live response-so-far helper, not an event-time
+/// snapshot. Text and thinking blocks are empty when their `*_start` event is
+/// emitted and grow only through their corresponding `*_delta` events until the
+/// authoritative `*_end`. Redacted thinking may be complete at start and emit no
+/// deltas. Tool-call arguments at `toolcall_start` are provider-specific;
+/// `toolcall_delta` carries subsequent JSON updates.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AssistantMessageEvent {
+    Start {
+        partial: AssistantMessage,
+    },
+    #[serde(rename_all = "camelCase")]
+    TextStart {
+        content_index: usize,
+        partial: AssistantMessage,
+    },
+    #[serde(rename_all = "camelCase")]
+    TextDelta {
+        content_index: usize,
+        delta: String,
+        partial: AssistantMessage,
+    },
+    #[serde(rename_all = "camelCase")]
+    TextEnd {
+        content_index: usize,
+        content: String,
+        partial: AssistantMessage,
+    },
+    #[serde(rename_all = "camelCase")]
+    ThinkingStart {
+        content_index: usize,
+        partial: AssistantMessage,
+    },
+    #[serde(rename_all = "camelCase")]
+    ThinkingDelta {
+        content_index: usize,
+        delta: String,
+        partial: AssistantMessage,
+    },
+    #[serde(rename_all = "camelCase")]
+    ThinkingEnd {
+        content_index: usize,
+        content: String,
+        partial: AssistantMessage,
+    },
+    #[serde(rename = "toolcall_start", rename_all = "camelCase")]
+    ToolcallStart {
+        content_index: usize,
+        partial: AssistantMessage,
+    },
+    #[serde(rename = "toolcall_delta", rename_all = "camelCase")]
+    ToolcallDelta {
+        content_index: usize,
+        delta: String,
+        partial: AssistantMessage,
+    },
+    #[serde(rename = "toolcall_end", rename_all = "camelCase")]
+    ToolcallEnd {
+        content_index: usize,
+        tool_call: ToolCall,
+        partial: AssistantMessage,
+    },
+    /// `reason` is `stop`, `length`, `toolUse` or `deferred`.
+    Done {
+        reason: StopReason,
+        message: AssistantMessage,
+    },
+    /// `reason` is `aborted` or `error`.
+    Error {
+        reason: StopReason,
+        error: AssistantMessage,
+    },
+}
+
+/// Fields shared by every catalog entry, regardless of what you can do with it.
+pub trait BaseModel {
+    fn id(&self) -> &str;
+    fn name(&self) -> &str;
+    fn api(&self) -> &str;
+    fn provider(&self) -> &str;
+    fn base_url(&self) -> &str;
+    fn input(&self) -> &[ModelInputModality];
+    /// Provider input limits and cache-safe preprocessing metadata.
+    fn input_limits(&self) -> Option<&ModelInputLimits>;
+    fn cost(&self) -> &ModelCost;
+    fn headers(&self) -> Option<&IndexMap<String, String>>;
+}
+
+macro_rules! impl_base_model {
+    ($name:ty) => {
+        impl BaseModel for $name {
+            fn id(&self) -> &str {
+                &self.id
+            }
+            fn name(&self) -> &str {
+                &self.name
+            }
+            fn api(&self) -> &str {
+                &self.api
+            }
+            fn provider(&self) -> &str {
+                &self.provider
+            }
+            fn base_url(&self) -> &str {
+                &self.base_url
+            }
+            fn input(&self) -> &[ModelInputModality] {
+                &self.input
+            }
+            fn input_limits(&self) -> Option<&ModelInputLimits> {
+                self.input_limits.as_ref()
+            }
+            fn cost(&self) -> &ModelCost {
+                &self.cost
+            }
+            fn headers(&self) -> Option<&IndexMap<String, String>> {
+                self.headers.as_ref()
+            }
+        }
+    };
+}
+
+tag!(ChatModelType::Chat = "chat");
+tag!(ImageModelType::Image = "image");
+tag!(ClassifierModelType::Classifier = "classifier");
+
+/// Chat model: usable with `stream()` and friends.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    pub id: String,
+    pub name: String,
+    pub api: Api,
+    pub provider: ProviderId,
+    pub base_url: String,
+    pub input: Vec<ModelInputModality>,
+    /// Provider input limits and cache-safe preprocessing metadata.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    pub cost: ModelCost,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    /// Optional: chat is the default model type, so models without `type` are chat
+    /// models. Narrow mixed model lists with `isModelType()` instead of comparing
+    /// `type` directly.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<ChatModelType>,
+    pub reasoning: bool,
+    /// Maps pi thinking levels to provider/model-specific values.
+    /// Missing keys use provider defaults. null marks a level as unsupported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_level_map: Option<ThinkingLevelMap>,
+    /// Prompt cache lifetimes per retention tier. Unset when the provider's cache behavior is unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_cache: Option<ModelPromptCache>,
+    pub context_window: f64,
+    pub max_tokens: f64,
+    /// Default sampling parameters for this model. See {@link StreamOptions.samplingParams}; per-request keys override these.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sampling_params: Option<SamplingParams>,
+    /// Sampling parameter overrides selected by the effective pi thinking level.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sampling_params_by_thinking_level: Option<SamplingParamsByThinkingLevel>,
+    /// Compatibility overrides for OpenAI-compatible APIs. If not set, auto-detected from baseUrl.
+    /// Its shape depends on `api` (`OpenAICompletionsCompat`, `AnthropicMessagesCompat`, ...).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<JsonObject>,
+}
+
+impl_base_model!(Model);
+
+/// Output modality of an image model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImageModelOutput {
+    Text,
+    Image,
+}
+
+/// Image-generation model: usable with `generateImages()` only.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageModel {
+    pub id: String,
+    pub name: String,
+    pub api: ImageApi,
+    pub provider: ProviderId,
+    pub base_url: String,
+    pub input: Vec<ModelInputModality>,
+    /// Provider input limits and cache-safe preprocessing metadata.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    pub cost: ModelCost,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    pub r#type: ImageModelType,
+    /// Output modalities. Always includes `"image"`; `"text"` means the model can also return text blocks.
+    pub output: Vec<ImageModelOutput>,
+}
+
+impl_base_model!(ImageModel);
+
+/// Structured classifier model: usable with `classify()` only.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassifierModel {
+    pub id: String,
+    pub name: String,
+    pub api: ClassifierApi,
+    pub provider: ProviderId,
+    pub base_url: String,
+    pub input: Vec<ModelInputModality>,
+    /// Provider input limits and cache-safe preprocessing metadata.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    pub cost: ModelCost,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    pub r#type: ClassifierModelType,
+    pub context_window: f64,
+    /// Compatibility overrides for System One APIs. If not set, auto-detected from provider, baseUrl, and id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<JsonObject>,
+}
+
+impl_base_model!(ClassifierModel);
+
+/// What a catalog entry is for. Decides which `Models` operation accepts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ModelType {
+    Chat,
+    Image,
+    Classifier,
+}
+
+/// Anything a provider can list: `ModelTypeMap[ModelType]`. Narrow with `isModelType()`.
+#[derive(Clone, Debug, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "models are passed by value as upstream passes objects"
+)]
+pub enum AnyModel {
+    Chat(Model),
+    Image(ImageModel),
+    Classifier(ClassifierModel),
+}
+
+impl AnyModel {
+    pub fn model_type(&self) -> ModelType {
+        match self {
+            Self::Chat(_) => ModelType::Chat,
+            Self::Image(_) => ModelType::Image,
+            Self::Classifier(_) => ModelType::Classifier,
+        }
+    }
+}
+
+impl Serialize for AnyModel {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Chat(model) => model.serialize(serializer),
+            Self::Image(model) => model.serialize(serializer),
+            Self::Classifier(model) => model.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for AnyModel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        // A model without `type` is a chat model.
+        let result = match value.get("type").and_then(Value::as_str) {
+            None | Some("chat") => serde_json::from_value(value).map(Self::Chat),
+            Some("image") => serde_json::from_value(value).map(Self::Image),
+            Some("classifier") => serde_json::from_value(value).map(Self::Classifier),
+            Some(other) => return Err(D::Error::custom(format!("unknown model type {other:?}"))),
+        };
+        result.map_err(D::Error::custom)
+    }
+}
+
+impl BaseModel for AnyModel {
+    fn id(&self) -> &str {
+        self.base().id()
+    }
+    fn name(&self) -> &str {
+        self.base().name()
+    }
+    fn api(&self) -> &str {
+        self.base().api()
+    }
+    fn provider(&self) -> &str {
+        self.base().provider()
+    }
+    fn base_url(&self) -> &str {
+        self.base().base_url()
+    }
+    fn input(&self) -> &[ModelInputModality] {
+        self.base().input()
+    }
+    fn input_limits(&self) -> Option<&ModelInputLimits> {
+        self.base().input_limits()
+    }
+    fn cost(&self) -> &ModelCost {
+        self.base().cost()
+    }
+    fn headers(&self) -> Option<&IndexMap<String, String>> {
+        self.base().headers()
+    }
+}
+
+impl AnyModel {
+    fn base(&self) -> &dyn BaseModel {
+        match self {
+            Self::Chat(model) => model,
+            Self::Image(model) => model,
+            Self::Classifier(model) => model,
+        }
+    }
+}
