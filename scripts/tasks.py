@@ -88,6 +88,11 @@ def events():
     return [json.loads(line) for line in LOG.read_text().splitlines() if line.strip()]
 
 
+def toml_string(v):
+    # A TOML basic string. json.dumps's default escapes non-BMP characters as surrogate pairs, which TOML rejects.
+    return json.dumps(v, ensure_ascii=False)
+
+
 def set_fields(task_id, **fields):
     # tasks.toml is generated with one `key = value` line per field, so a field is replaced within its task block.
     text = TASKS.read_text()
@@ -95,7 +100,7 @@ def set_fields(task_id, **fields):
     for i, block in enumerate(blocks):
         if re.search(rf'^id = "{re.escape(task_id)}"$', block, re.M):
             for key, value in fields.items():
-                literal = json.dumps(value)
+                literal = toml_string(value)
                 block, n = re.subn(rf"^{key} = .*$", lambda _: f"{key} = {literal}", block, count=1, flags=re.M)
                 if n != 1:
                     sys.exit(f"field {key} missing in task {task_id}")
@@ -470,8 +475,8 @@ def toml_value(v):
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, list):
-        return "[\n" + "".join(f"  {json.dumps(x)},\n" for x in v) + "]" if v else "[]"
-    return json.dumps(v)
+        return "[\n" + "".join(f"  {toml_string(x)},\n" for x in v) + "]" if v else "[]"
+    return toml_string(v)
 
 
 # ---------------------------------------------------------------------------------------------------------------
