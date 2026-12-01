@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 34 done, 0 failed, 0 deferred, 3 running, 93 todo, of 130.
+Tasks: 34 done, 0 failed, 0 deferred, 4 running, 92 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 4 of 21 done
@@ -16,8 +16,8 @@ Tasks: 34 done, 0 failed, 0 deferred, 3 running, 93 todo, of 130.
 
 ## Next
 
-Ready: fix-ai-retry-http-1, durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
-Running: fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2), fix-durable-storage-memory-1 (agent 2420, slot 3).
+Ready: durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
+Running: fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2), fix-durable-storage-memory-1 (agent 2420, slot 3), fix-ai-retry-http-1 (agent 2421, slot 4).
 
 ## For David
 
@@ -197,8 +197,6 @@ After ai-retry-http at 2026-12-02T00:49:11+01:00:
 
 ## Last events
 
-- 2026-12-02T00:42:40+01:00 for-david task=ai-models-src, item=audit finding [other] crates/pi-ai/src/utils/identity.rs:125: upstream's detailed `User-Agent` is `pi/<version> (<platform>; node/<version>; <arch>)` (or `bun/<version>`); Rust sends `pi/<version> (<platform>; rust; <arch>)`. The file documents this as a deviation, and Rust has no Node or Bun version to report. Whether this header value is acceptable is for David to decide.
-- 2026-12-02T00:42:40+01:00 fix-added task=fix-ai-models-src-1, source=ai-models-src, findings=2
 - 2026-12-02T00:42:40+01:00 audit-done task=ai-models-src, findings=3, fix=fix-ai-models-src-1
 - 2026-12-02T00:42:40+01:00 finished task=audit:ai-models-src, state=done, outcome=AUDITED
 - 2026-12-02T00:43:57+01:00 done task=durable-session-helpers, commit=aed6e2228539ad3d5f0b31f5cda2a76dd75c6b2f
@@ -227,3 +225,5 @@ After ai-retry-http at 2026-12-02T00:49:11+01:00:
 - 2026-12-02T00:49:48+01:00 done task=ai-retry-http, commit=2e3f4c6f29ac6a9a0cb2a19acedcfc4d2a020049
 - 2026-12-02T00:49:48+01:00 for-david task=ai-retry-http, item=In validation_probes.rs, 4 cases assert what Rust does instead of upstream's result: `bigint {"n":1}`, `bigint {"n":"12"}`, "BigInt from a JSON string" and "Undefined from JSON null". No serde_json::Value can be a bigint or undefined, so pi-schema's `bigint` and `undefined` types accept no value and Rust rejects these arguments. Upstream converts them to `1n`/`12n`/`42n`, or drops the property. I did this on purpose, with a `js-only` comment at each case. Skipping them would have gone over the file's skip limit of 1, which check-task computes from 7 cases because it counts each loop as one case. David should decide two things: whether pi-schema needs a way to represent bigint and undefined, and whether this test should be ported this way or skipped.
 - 2026-12-02T00:49:48+01:00 finished task=ai-retry-http, state=done, outcome=DONE
+- 2026-12-02T00:49:48+01:00 claim task=fix-ai-retry-http-1, slot=4, attempt=1
+- 2026-12-02T00:49:48+01:00 started task=fix-ai-retry-http-1, agent=2421
