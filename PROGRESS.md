@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 33 done, 0 failed, 0 deferred, 3 running, 93 todo, of 129.
+Tasks: 33 done, 0 failed, 0 deferred, 4 running, 92 todo, of 129.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 4 of 21 done
@@ -16,8 +16,8 @@ Tasks: 33 done, 0 failed, 0 deferred, 3 running, 93 todo, of 129.
 
 ## Next
 
-Ready: fix-durable-storage-memory-1, durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
-Running: ai-retry-http (agent 2413, slot 4), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2).
+Ready: durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
+Running: ai-retry-http (agent 2413, slot 4), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2), fix-durable-storage-memory-1 (agent 2420, slot 3).
 
 ## For David
 
@@ -194,8 +194,6 @@ After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 
 ## Last events
 
-- 2026-12-02T00:39:32+01:00 done task=ai-models-src, commit=02131faf86c0faad44576f062d0f41d0f543c34f
-- 2026-12-02T00:39:32+01:00 finished task=ai-models-src, state=done, outcome=DONE
 - 2026-12-02T00:39:32+01:00 claim task=fix-durable-types-1, slot=2, attempt=1
 - 2026-12-02T00:39:32+01:00 audit-claim task=ai-models-src, attempt=1
 - 2026-12-02T00:39:32+01:00 started task=fix-durable-types-1, agent=2414
@@ -224,3 +222,5 @@ After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 - 2026-12-02T00:47:49+01:00 fix-added task=fix-durable-storage-memory-1, source=durable-storage-memory, findings=1
 - 2026-12-02T00:47:49+01:00 audit-done task=durable-storage-memory, findings=1, fix=fix-durable-storage-memory-1
 - 2026-12-02T00:47:49+01:00 finished task=audit:durable-storage-memory, state=done, outcome=AUDITED
+- 2026-12-02T00:47:49+01:00 claim task=fix-durable-storage-memory-1, slot=3, attempt=1
+- 2026-12-02T00:47:49+01:00 started task=fix-durable-storage-memory-1, agent=2420

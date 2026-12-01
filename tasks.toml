@@ -6098,7 +6098,7 @@ done = "python3 scripts/check-task.py fix-durable-storage-memory-1"
 notes = "Fix the findings of the audit of durable-storage-memory (.port/audits/durable-storage-memory.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/storage/memory.rs:479: upstream's `commit()` runs `prepareCommit()` and `apply()` back to back in single-threaded JavaScript, so no other commit can change state between the check and the write; Rust releases the mutex after checking (`drop(inner)`, line 479) and takes it again in `apply` (line 488) without checking again, so two concurrent `commit()` calls (line 738, `prepare_commit` at line 749) on a multi-threaded runtime can both pass `check_global_ids` and `check_document_actions` against the same state and the same `next_seq`, then both apply: a duplicate seq, an overwritten record, a duplicate ID in the sorted index vectors, and `next_seq` set from a stale seq (line 722)"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2420
 slot = 3
 reason = ""
 
