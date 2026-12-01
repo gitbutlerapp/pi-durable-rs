@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:35:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:35:36+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 28 done, 0 failed, 0 deferred, 4 running, 93 todo, of 125.
+Tasks: 29 done, 0 failed, 0 deferred, 3 running, 93 todo, of 125.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 2 of 19 done
-- Phase 3: 8 of 25 done
+- Phase 3: 9 of 25 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: ai-retry-http, codemode-declarations, durable-sqlite-schema, durable-env-node, durable-search, ca-config, mcp-protocol, ai-oauth-providers.
-Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4).
+Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-models-src (agent 2408, slot 2).
 
 ## For David
 
@@ -168,6 +168,7 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
 | ai-models-schema | 2026-12-02T00:17 | 1 | 60c197ed4 |
 | ai-transcript | 2026-12-02T00:16 | 1 | 2523dec26 |
+| ai-streaming-json | 2026-12-02T00:35 | 1 | 06850f21e |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -184,8 +185,6 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 
 ## Last events
 
-- 2026-12-02T00:20:03+01:00 audit-claim task=ai-events-validation, attempt=1
-- 2026-12-02T00:20:03+01:00 started task=fix-ai-models-schema-1, agent=2406
 - 2026-12-02T00:20:03+01:00 started task=audit:ai-events-validation, agent=2407
 - 2026-12-02T00:20:10+01:00 notes-added task=ai-api-shared, text=replace ai-events-validation's telemetry test stand-ins
 - 2026-12-02T00:21:07+01:00 done task=fix-ai-models-schema-1, commit=fa021a0670fee7057503e07350dd9cca339a74d3
@@ -214,3 +213,5 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 - 2026-12-02T00:34:50+01:00 finished task=fix-ai-events-validation-1, state=done, outcome=DONE
 - 2026-12-02T00:34:50+01:00 claim task=durable-storage-memory, slot=1, attempt=1
 - 2026-12-02T00:34:50+01:00 started task=durable-storage-memory, agent=2412
+- 2026-12-02T00:35:36+01:00 done task=ai-streaming-json, commit=06850f21eb3066dfd5d9459a79bd042ef21d35f8
+- 2026-12-02T00:35:36+01:00 finished task=ai-streaming-json, state=done, outcome=DONE
