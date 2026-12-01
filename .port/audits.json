@@ -63,10 +63,10 @@
   "result": "7 findings, fix task fix-durable-types-1"
  },
  "ai-models-src": {
-  "status": "todo",
+  "status": "running",
   "commit": "02131faf86c0faad44576f062d0f41d0f543c34f",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
