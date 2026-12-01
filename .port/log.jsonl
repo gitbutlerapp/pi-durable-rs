@@ -143,3 +143,5 @@
 {"time": "2026-12-02T00:17:26+01:00", "event": "started", "task": "ai-streaming-json", "agent": 2403}
 {"time": "2026-12-02T00:17:26+01:00", "event": "started", "task": "audit:ai-models-schema", "agent": 2404}
 {"time": "2026-12-02T00:17:46+01:00", "event": "notes-added", "task": "ai-anthropic-tests-2", "text": "share the env lock with env_api_keys"}
+{"time": "2026-12-02T00:18:44+01:00", "event": "done", "task": "ai-auth", "commit": "8428e403f9f1a6e256acca7d29d47799c5e6df00", "tests": ["packages/ai/test/oauth-auth.test.ts: 13 of 13 cases ported, 5 passing, 0 skipped, 8 ignored", "packages/ai/test/oauth-callback-server.test.ts: 12 of 12 cases ported, 12 passing, 0 skipped, 0 ignored", "packages/ai/test/oauth-device-code.test.ts: 5 of 5 cases ported, 5 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T00:18:44+01:00", "event": "finished", "task": "ai-auth", "state": "done", "outcome": "DONE"}

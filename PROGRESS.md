@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:17:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:18:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 22 done, 0 failed, 0 deferred, 4 running, 97 todo, of 123.
+Tasks: 23 done, 0 failed, 0 deferred, 3 running, 97 todo, of 123.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
-- Phase 3: 4 of 23 done
+- Phase 3: 5 of 23 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol, schema-coerce, chord-delta-diff, chord-delta-pending.
-Running: durable-types (agent 2402, slot 3), ai-auth (agent 2396, slot 1), ai-events-validation (agent 2398, slot 2), ai-streaming-json (agent 2403, slot 4).
+Ready: chord-sqlite, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
+Running: durable-types (agent 2402, slot 3), ai-events-validation (agent 2398, slot 2), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
 
@@ -46,22 +46,22 @@ Found during the port:
 
 ## Score
 
-After ai-models-schema at 2026-12-02T00:17:04+01:00:
+After ai-auth at 2026-12-02T00:18:32+01:00:
 
-- Upstream cases: 267 of 3388 passing; 289 ported, 5 skipped, 22 ignored.
+- Upstream cases: 289 of 3388 passing; 319 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 267 | 0 to 0 | 0 to 0 | 6 |
+| 2026-12-02 | 178 to 289 | 0 to 0 | 0 to 0 | 7 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 128 | 127 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 77 | 56 | 1 | 21 | 0/0 |
+| pi-ai | 649 | 107 | 78 | 1 | 29 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 4 | 4 | 0 | 0 | 0/0 |
@@ -74,7 +74,7 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 130 | 0 | 129 | 0 | 1 | 7 |
-| pi-ai | 649 | 99 | 1 | 76 | 0 | 23 | 34 |
+| pi-ai | 649 | 129 | 1 | 98 | 0 | 31 | 51 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 4 |
@@ -92,6 +92,14 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | chord-delta-core | crates/chord/tests/upstream/delta_append_text.rs | ignore `costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly` | deferred: Json strings are Arc<str>, so every append copies the whole string (O(length) per change); linear streaming needs a rope or shared-buffer string in Json, a value representation decision |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
+| ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
+| ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `openai_exposes_chatgpt_oauth_alongside_api_key_auth` | phase 7: providers/openai.ts and the openai-chatgpt OAuth flow |
+| ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `openrouter_derives_the_api_key_and_keeps_the_permanent_credential_on_refresh` | phase 7: openrouter OAuth flow |
+| ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `xai_toauth_derives_the_api_key_from_the_access_token` | phase 7: xai OAuth flow |
+| ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_toauth_derives_baseurl_from_the_token_proxy_endpoint` | phase 7: github-copilot OAuth flow |
+| ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_toauth_falls_back_to_the_enterprise_domain_then_the_individual_endpoint` | phase 7: github-copilot OAuth flow |
+| ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_refresh_preserves_the_enterprise_domain` | phase 7: github-copilot OAuth flow |
+| ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `resolves_stored_github_copilot_oauth_credentials_including_per_credential_baseurl` | phase 7: providers/github-copilot.ts and the github-copilot OAuth flow |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `sends_anthropic_updates_and_tool_changes_in_native_system_messages` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `redefines_an_anthropic_tool_by_value_under_the_same_name` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `sends_the_current_anthropic_tool_list_without_an_initial_tool` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
@@ -151,6 +159,7 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
+| ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-models-schema | 2026-12-02T00:17 | 1 | 60c197ed4 |
 | ai-transcript | 2026-12-02T00:16 | 1 | 2523dec26 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
@@ -167,8 +176,6 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 
 ## Last events
 
-- 2026-12-02T00:03:39+01:00 started task=fix-schema-compiler-1, agent=2397
-- 2026-12-02T00:04:19+01:00 done task=fix-ai-types-1, commit=e5d7851e78ec83b3e2fc367a17184ffca39d06c7
 - 2026-12-02T00:04:19+01:00 finished task=fix-ai-types-1, state=done, outcome=DONE
 - 2026-12-02T00:04:19+01:00 claim task=ai-events-validation, slot=2, attempt=1
 - 2026-12-02T00:04:19+01:00 started task=ai-events-validation, agent=2398
@@ -197,3 +204,5 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 - 2026-12-02T00:17:26+01:00 started task=ai-streaming-json, agent=2403
 - 2026-12-02T00:17:26+01:00 started task=audit:ai-models-schema, agent=2404
 - 2026-12-02T00:17:46+01:00 notes-added task=ai-anthropic-tests-2, text=share the env lock with env_api_keys
+- 2026-12-02T00:18:44+01:00 done task=ai-auth, commit=8428e403f9f1a6e256acca7d29d47799c5e6df00
+- 2026-12-02T00:18:44+01:00 finished task=ai-auth, state=done, outcome=DONE
