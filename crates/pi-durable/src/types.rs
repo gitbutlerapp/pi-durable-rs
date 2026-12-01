@@ -21,6 +21,10 @@
 //! - `TaskRuntime` declares only what types this crate has today. `registry`, `agent()`, `settings`, `models` and
 //!   `conversation()` use harness types that durable-harness-skeleton declares; it adds them.
 //! - `Draft<T>` is Chord's untyped [`Draft`].
+//! - Upstream stores records in the key order its spreads build, which differs between records of one type. Entry,
+//!   entry draft, submission and task records keep theirs in a [`KeyOrder`] field: the order they were read with, or
+//!   the one the code that makes them sets ([`EntryDraft::into_record`], [`TypedEntryDraft::with_kind`],
+//!   [`SubmissionCreate::with_id`]). `DocumentContent` writes `version` before `kind`, as the Session does.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -52,6 +56,106 @@ where
     T: Deserialize<'de>,
 {
     T::deserialize(deserializer).map(Some)
+}
+
+/// The order of a stored record's keys, as the TypeScript object that was stored had them.
+///
+/// JavaScript objects keep their keys in insertion order, and upstream builds records with spreads, so one record type
+/// is stored with its keys in more than one order. A typed `Tx.appendEntry()` puts `kind` after the draft's fields and
+/// an untyped one keeps the draft's order (transaction.ts `appendEntry`). A submission created with its `entry` has it
+/// before `id`, and one placed later has it after `id` (transaction.ts `applySubmissionChange`). A record read from
+/// storage keeps the order it was read with, and the code that makes a record sets the order upstream gives it.
+///
+/// A record writes the keys its order lists first, in that order, then its other keys in the record type's default
+/// order, as JavaScript appends keys an object did not have. Without an order a record writes the default order.
+/// Equality ignores the order, as `toEqual` does.
+#[derive(Debug, Clone, Default)]
+pub struct KeyOrder(Option<Arc<[String]>>);
+
+impl KeyOrder {
+    /// The order `keys` give.
+    pub fn new<'a>(keys: impl IntoIterator<Item = &'a str>) -> Self {
+        Self(Some(keys.into_iter().map(str::to_owned).collect()))
+    }
+
+    /// The keys in order; empty without an order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.0
+            .iter()
+            .flat_map(|keys| keys.iter().map(String::as_str))
+    }
+
+    /// `object` with its keys in this order, then the keys this order does not list in `default` order, then any
+    /// others as they are.
+    fn arrange(
+        &self,
+        mut object: serde_json::Map<String, JsonValue>,
+        default: &[&str],
+    ) -> serde_json::Map<String, JsonValue> {
+        let mut arranged = serde_json::Map::with_capacity(object.len());
+        for key in self.keys().chain(default.iter().copied()) {
+            if let Some(value) = object.remove(key) {
+                arranged.insert(key.to_owned(), value);
+            }
+        }
+        arranged.extend(object);
+        arranged
+    }
+}
+
+impl PartialEq for KeyOrder {
+    /// Always equal: key order is not part of a record's value.
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+/// Writes the JSON object a record's derived serializer made with its keys in `order`, else in `default` order.
+fn serialize_in_order<S: serde::Serializer>(
+    fields: Result<JsonValue, serde_json::Error>,
+    order: &KeyOrder,
+    default: &[&str],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match fields.map_err(serde::ser::Error::custom)? {
+        JsonValue::Object(object) => order.arrange(object, default).serialize(serializer),
+        other => other.serialize(serializer),
+    }
+}
+
+/// Reads a JSON object with a record's derived deserializer, and the order of its keys.
+fn deserialize_in_order<'de, D, T>(
+    deserializer: D,
+    fields: impl FnOnce(JsonValue) -> Result<T, serde_json::Error>,
+) -> Result<(T, KeyOrder), D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let object = serde_json::Map::<String, JsonValue>::deserialize(deserializer)?;
+    let order = KeyOrder::new(object.keys().map(String::as_str));
+    let record = fields(JsonValue::Object(object)).map_err(serde::de::Error::custom)?;
+    Ok((record, order))
+}
+
+/// Implements `Serialize` and `Deserialize` for a record whose derived impls are generated with
+/// `#[serde(remote = "Self")]` and whose `key_order` field holds its [`KeyOrder`].
+macro_rules! keep_key_order {
+    ($record:ident $(<$($param:ident),*>)?, $default:expr) => {
+        impl$(<$($param: Serialize),*>)? Serialize for $record$(<$($param),*>)? {
+            fn serialize<Ser: serde::Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+                let fields = $record::serialize(self, serde_json::value::Serializer);
+                serialize_in_order(fields, &self.key_order, $default, serializer)
+            }
+        }
+
+        impl<'de $($(, $param: serde::de::DeserializeOwned)*)?> Deserialize<'de> for $record$(<$($param),*>)? {
+            fn deserialize<De: Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
+                let (mut record, order) = deserialize_in_order(deserializer, $record::deserialize)?;
+                record.key_order = order;
+                Ok(record)
+            }
+        }
+    };
 }
 
 /// Erased nominal number identifying one durable record kind.
@@ -910,7 +1014,7 @@ pub struct ContextEdit {
 
 /// Immutable transcript event with separate model-facing and application-facing payloads.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Self", rename_all = "camelCase")]
 pub struct EntryRecord {
     pub id: EntryId,
     pub conversation_id: ConversationId,
@@ -935,7 +1039,25 @@ pub struct EntryRecord {
     /// Task that appended this entry, when it was produced by durable work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_task_id: Option<TaskId>,
+    /// The order of the stored keys: the draft's, then `id`, `conversationId`, `head` and `byTaskId`.
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
+
+/// `#appendEntry` (transaction.ts) writes the draft's fields, then `id`, `conversationId`, `head` and `byTaskId`. A
+/// typed append's draft is `{ ...draft, kind }`, so `kind` follows the content fields.
+const ENTRY_KEY_ORDER: &[&str] = &[
+    "model",
+    "data",
+    "edits",
+    "kind",
+    "id",
+    "conversationId",
+    "head",
+    "byTaskId",
+];
+
+keep_key_order!(EntryRecord, ENTRY_KEY_ORDER);
 
 /// `EntryDraft.head`: an earlier entry, or `"self"` to start active context at the newly assigned entry ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -973,7 +1095,7 @@ impl<'de> Deserialize<'de> for DraftHead {
 
 /// Entry content supplied before the Session assigns identity and task attribution.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Self", rename_all = "camelCase")]
 pub struct EntryDraft {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -989,7 +1111,15 @@ pub struct EntryDraft {
     pub head: Option<DraftHead>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edits: Option<Vec<ContextEdit>>,
+    /// The order of the draft's keys, which the entry record keeps.
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
+
+/// An untyped draft's keys in the order its type declares them.
+const ENTRY_DRAFT_KEY_ORDER: &[&str] = &["kind", "model", "data", "head", "edits"];
+
+keep_key_order!(EntryDraft, ENTRY_DRAFT_KEY_ORDER);
 
 impl EntryDraft {
     /// A draft of `kind` with nothing else.
@@ -1000,6 +1130,37 @@ impl EntryDraft {
             data: None,
             head: None,
             edits: None,
+            key_order: KeyOrder::default(),
+        }
+    }
+
+    /// The record `#appendEntry` (transaction.ts) makes of the draft: its fields in its order, then `id`,
+    /// `conversationId`, `head` (`"self"` is `id`) and `byTaskId`.
+    pub fn into_record(
+        self,
+        id: EntryId,
+        conversation_id: ConversationId,
+        by_task_id: Option<TaskId>,
+    ) -> EntryRecord {
+        let content = self
+            .key_order
+            .keys()
+            .chain(ENTRY_DRAFT_KEY_ORDER.iter().copied());
+        let tail = ["id", "conversationId", "head", "byTaskId"];
+        let key_order = KeyOrder::new(content.filter(|key| *key != "head").chain(tail));
+        EntryRecord {
+            id,
+            conversation_id,
+            kind: self.kind,
+            model: self.model,
+            data: self.data,
+            head: self.head.map(|head| match head {
+                DraftHead::Entry(head) => head,
+                DraftHead::SelfEntry => id,
+            }),
+            edits: self.edits,
+            by_task_id,
+            key_order,
         }
     }
 }
@@ -1039,6 +1200,21 @@ pub struct TypedEntryDraft<D> {
     pub head: Option<DraftHead>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edits: Option<Vec<ContextEdit>>,
+}
+
+impl<D: Serialize> TypedEntryDraft<D> {
+    /// The untyped draft a typed `Tx.appendEntry()` appends, `{ ...draft, kind }` (transaction.ts `appendEntry`):
+    /// `kind` comes after the draft's fields.
+    pub fn with_kind(self, kind: &str) -> Result<EntryDraft, serde_json::Error> {
+        Ok(EntryDraft {
+            kind: kind.to_owned(),
+            model: self.model,
+            data: self.data.map(serde_json::to_value).transpose()?,
+            head: self.head,
+            edits: self.edits,
+            key_order: KeyOrder::new(["model", "data", "head", "edits", "kind"]),
+        })
+    }
 }
 
 /// Typed entry kind with a narrowing guard.
@@ -1120,7 +1296,7 @@ impl SubmissionStatus {
 /// - write: `queued` none; `done` `entry`; `unanswered` `reason`, maybe `detail`.
 /// - continue: `placed` none; `done` `answer`; `unanswered` `reason`, maybe `detail`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Self", rename_all = "camelCase")]
 pub struct SubmissionRecord {
     /// Adapter-owned context of the admission span; absent without propagation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1148,7 +1324,29 @@ pub struct SubmissionRecord {
         skip_serializing_if = "Option::is_none"
     )]
     pub detail: Option<JsonValue>,
+    /// The order of the stored keys: the create's, then `id`, then the fields placement and settlement add.
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
+
+/// `createSubmission` (transaction.ts) writes `{ ...create, id }`, and the creates of submissions.ts start with
+/// `conversationId`, `requestId`, `trace` and `notify`. Placement adds `entry` after `id`, and settlement `answer`, or
+/// `reason` and `detail` (transaction.ts `applySubmissionChange`).
+const SUBMISSION_KEY_ORDER: &[&str] = &[
+    "conversationId",
+    "requestId",
+    "trace",
+    "notify",
+    "type",
+    "status",
+    "entry",
+    "id",
+    "answer",
+    "reason",
+    "detail",
+];
+
+keep_key_order!(SubmissionRecord, SUBMISSION_KEY_ORDER);
 
 /// Terminal status staged for a submission; identity, type, and entry come from its current record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1197,8 +1395,25 @@ pub struct SubmissionCreate {
 }
 
 impl SubmissionCreate {
-    /// The record with `id`.
+    /// The record with `id`, `{ ...create, id }`: `id` follows the create's fields.
     pub fn with_id(self, id: SubmissionId) -> SubmissionRecord {
+        // The keys of submissions.ts `admit`'s creates, `{ ...fields, type, status, entry }`, that this one has.
+        let present = [
+            ("conversationId", true),
+            ("requestId", self.request_id.is_some()),
+            ("trace", self.trace.is_some()),
+            ("notify", self.notify.is_some()),
+            ("type", true),
+            ("status", true),
+            ("entry", self.entry.is_some()),
+            ("answer", self.answer.is_some()),
+            ("reason", self.reason.is_some()),
+            ("detail", self.detail.is_some()),
+        ];
+        let created = present
+            .into_iter()
+            .filter_map(|(key, present)| present.then_some(key));
+        let key_order = KeyOrder::new(created.chain(["id"]));
         SubmissionRecord {
             trace: self.trace,
             id,
@@ -1211,6 +1426,7 @@ impl SubmissionCreate {
             answer: self.answer,
             reason: self.reason,
             detail: self.detail,
+            key_order,
         }
     }
 }
@@ -1395,7 +1611,7 @@ pub enum AbortReasonKind {
 /// Upstream's union keeps `memos` to live states; here it is one field, and a `completing` or `terminal` record
 /// holds none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Self", rename_all = "camelCase")]
 pub struct TaskRecord<I = JsonValue, S = JsonValue, R = JsonValue> {
     /// Adapter-owned context that created this task; phase invocations extract it as their parent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1444,7 +1660,35 @@ pub struct TaskRecord<I = JsonValue, S = JsonValue, R = JsonValue> {
     /// Small first-writer-wins values retained while the task can run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memos: Option<Memos>,
+    /// The order of the stored keys, as creation and later replacements left them.
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
+
+/// `Tx.createTask` (transaction.ts) writes `id`, `conversationId`, `kind`, `version`, `input`, `trace`, `links`, `owner`,
+/// `background`, `abortRequested`, `abandonOnRestart` and `state`. Replacements add `startedAt` and `endedAt`
+/// (`#stampTimes`), `restarts` and `memos` (scheduler.ts), and `abortReason` last (scheduler.ts `withAbortMark`).
+const TASK_KEY_ORDER: &[&str] = &[
+    "id",
+    "conversationId",
+    "kind",
+    "version",
+    "input",
+    "trace",
+    "links",
+    "owner",
+    "background",
+    "abortRequested",
+    "abandonOnRestart",
+    "state",
+    "startedAt",
+    "endedAt",
+    "restarts",
+    "memos",
+    "abortReason",
+];
+
+keep_key_order!(TaskRecord<I, S, R>, TASK_KEY_ORDER);
 
 /// A task's memos: name to JSON value.
 pub type Memos = serde_json::Map<String, JsonValue>;
@@ -1678,11 +1922,34 @@ pub struct DocumentQuery {
 }
 
 /// Complete checkpoint or Chord operation batch selected by the owning Session.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+///
+/// Written as the Session writes it (transaction.ts `planDocument`), `{ version, kind, value }` and
+/// `{ version, kind, ops }`, with `version` before the tag.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum DocumentContent {
     Base { version: u32, value: JsonObject },
     Delta { version: u32, ops: Vec<Op> },
+}
+
+impl Serialize for DocumentContent {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(3))?;
+        match self {
+            Self::Base { version, value } => {
+                map.serialize_entry("version", version)?;
+                map.serialize_entry("kind", "base")?;
+                map.serialize_entry("value", value)?;
+            }
+            Self::Delta { version, ops } => {
+                map.serialize_entry("version", version)?;
+                map.serialize_entry("kind", "delta")?;
+                map.serialize_entry("ops", ops)?;
+            }
+        }
+        map.end()
+    }
 }
 
 impl DocumentContent {
@@ -2274,12 +2541,14 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    /// Parses `sample`, writes the record as TypeScript's `JSON.stringify` would, and checks the JSON is the same
-    /// value.
+    /// Parses `sample`, writes the record as TypeScript's `JSON.stringify` would, and checks the text is the
+    /// sample's, key order included.
     fn round_trip<T: Serialize + serde::de::DeserializeOwned>(sample: JsonValue) {
         let record: T = serde_json::from_value(sample.clone()).expect("the sample parses");
-        let text = pi_js::to_string(&record).unwrap();
-        assert_eq!(serde_json::from_str::<JsonValue>(&text).unwrap(), sample);
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            pi_js::stringify(&sample)
+        );
     }
 
     // Samples are records from the scenarios' TypeScript runs (fixtures/scenarios/expected) and upstream tests.
@@ -2331,6 +2600,252 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&draft).unwrap(),
             json!({ "kind": "pi.reset", "head": "self" })
+        );
+    }
+
+    /// `stringify` of `value`, which is in the order TypeScript wrote it.
+    fn text(value: JsonValue) -> String {
+        pi_js::stringify(&value)
+    }
+
+    fn user_message() -> Vec<Message> {
+        serde_json::from_value(json!([{ "role": "user", "content": "hi", "timestamp": 1 }]))
+            .unwrap()
+    }
+
+    #[test]
+    fn entry_records_keep_the_order_their_draft_gives() {
+        // A typed append: `{ ...draft, kind }`.
+        let typed = TypedEntryDraft::<JsonValue> {
+            model: Some(user_message()),
+            data: Some(json!({ "diagnostics": [] })),
+            head: None,
+            edits: None,
+        };
+        let record = typed.with_kind("pi.tool-result").unwrap().into_record(
+            EntryId(13),
+            ConversationId(1),
+            Some(TaskId(12)),
+        );
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(json!({
+                "model": [{ "role": "user", "content": "hi", "timestamp": 1 }], "data": { "diagnostics": [] },
+                "kind": "pi.tool-result", "id": 13, "conversationId": 1, "byTaskId": 12
+            }))
+        );
+        let reset = TypedEntryDraft::<NoData> {
+            model: Some(user_message()),
+            data: None,
+            head: Some(DraftHead::SelfEntry),
+            edits: None,
+        };
+        let record = reset.with_kind("pi.reset").unwrap().into_record(
+            EntryId(11),
+            ConversationId(1),
+            Some(TaskId(9)),
+        );
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(json!({
+                "model": [{ "role": "user", "content": "hi", "timestamp": 1 }],
+                "kind": "pi.reset", "id": 11, "conversationId": 1, "head": 11, "byTaskId": 9
+            }))
+        );
+        // An untyped append keeps the draft's order: the declared one for a draft Rust makes.
+        let draft = EntryDraft {
+            model: Some(user_message()),
+            head: Some(DraftHead::SelfEntry),
+            ..EntryDraft::new("pi.reset")
+        };
+        let record = draft.into_record(EntryId(11), ConversationId(1), None);
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(json!({
+                "kind": "pi.reset", "model": [{ "role": "user", "content": "hi", "timestamp": 1 }],
+                "id": 11, "conversationId": 1, "head": 11
+            }))
+        );
+        // And the order of a draft read as JSON, such as `{ ...pickInputEntry(entry), model }` (inbox.ts).
+        let draft: EntryDraft = serde_json::from_value(json!({
+            "kind": "app.input", "data": { "x": 1 }, "model": [{ "role": "user", "content": "hi", "timestamp": 1 }]
+        }))
+        .unwrap();
+        let record = draft.into_record(EntryId(7), ConversationId(1), None);
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(json!({
+                "kind": "app.input", "data": { "x": 1 },
+                "model": [{ "role": "user", "content": "hi", "timestamp": 1 }], "id": 7, "conversationId": 1
+            }))
+        );
+    }
+
+    #[test]
+    fn key_order_is_not_part_of_equality() {
+        let first: EntryRecord =
+            serde_json::from_value(json!({ "kind": "k", "data": 1, "id": 7, "conversationId": 1 }))
+                .unwrap();
+        let second: EntryRecord =
+            serde_json::from_value(json!({ "id": 7, "conversationId": 1, "kind": "k", "data": 1 }))
+                .unwrap();
+        assert_eq!(first, second);
+        assert_ne!(
+            pi_js::to_string(&first).unwrap(),
+            pi_js::to_string(&second).unwrap()
+        );
+    }
+
+    #[test]
+    fn submission_records_add_fields_after_their_creation() {
+        let create = |status, entry, reason: Option<&str>| SubmissionCreate {
+            trace: None,
+            conversation_id: ConversationId(1),
+            request_id: None,
+            notify: None,
+            type_: SubmissionType::Input,
+            status,
+            entry,
+            answer: None,
+            reason: reason.map(str::to_owned),
+            detail: None,
+        };
+        // Created placed at its entry, then answered.
+        let mut record =
+            create(SubmissionStatus::Placed, Some(EntryId(7)), None).with_id(SubmissionId(8));
+        record.status = SubmissionStatus::Done;
+        record.answer = Some(EntryId(20));
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(
+                json!({ "conversationId": 1, "type": "input", "status": "done", "entry": 7, "id": 8, "answer": 20 })
+            )
+        );
+        // Created queued, then placed and answered: `entry` follows `id`.
+        let mut record = create(SubmissionStatus::Queued, None, None).with_id(SubmissionId(8));
+        record.status = SubmissionStatus::Placed;
+        record.entry = Some(EntryId(9));
+        record.status = SubmissionStatus::Done;
+        record.answer = Some(EntryId(20));
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(
+                json!({ "conversationId": 1, "type": "input", "status": "done", "id": 8, "entry": 9, "answer": 20 })
+            )
+        );
+        // Created unanswered: `reason` precedes `id`.
+        let mut stale = create(SubmissionStatus::Unanswered, None, Some("stale"));
+        stale.type_ = SubmissionType::Write;
+        assert_eq!(
+            pi_js::to_string(&stale.with_id(SubmissionId(4))).unwrap(),
+            text(
+                json!({ "conversationId": 1, "type": "write", "status": "unanswered", "reason": "stale", "id": 4 })
+            )
+        );
+        // A record read from storage writes a field it did not have last.
+        let mut record: SubmissionRecord = serde_json::from_value(
+            json!({ "conversationId": 1, "type": "input", "status": "placed", "id": 8, "entry": 7 }),
+        )
+        .unwrap();
+        record.status = SubmissionStatus::Unanswered;
+        record.reason = Some("aborted".to_owned());
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(
+                json!({ "conversationId": 1, "type": "input", "status": "unanswered", "id": 8, "entry": 7,
+                         "reason": "aborted" })
+            )
+        );
+    }
+
+    #[test]
+    fn task_records_write_creation_order() {
+        let carrier = |value: &str| {
+            TelemetryCarrier::from_iter([("traceparent".to_owned(), value.to_owned())])
+        };
+        let mut record: TaskRecord = TaskRecord {
+            trace: Some(carrier("00-1-2-01")),
+            links: Some(vec![carrier("00-3-4-01")]),
+            id: TaskId(9),
+            conversation_id: ConversationId(1),
+            kind: "pi.generation".to_owned(),
+            version: 3,
+            input: json!({}),
+            owner: None,
+            background: false,
+            abort_requested: false,
+            abort_reason: None,
+            abandon_on_restart: None,
+            state: TaskState::Pending {
+                checkpoint: json!({ "phase": "prepare" }),
+                wake: None,
+            },
+            started_at: None,
+            ended_at: None,
+            restarts: None,
+            memos: None,
+            key_order: KeyOrder::default(),
+        };
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(json!({
+                "id": 9, "conversationId": 1, "kind": "pi.generation", "version": 3, "input": {},
+                "trace": { "traceparent": "00-1-2-01" }, "links": [{ "traceparent": "00-3-4-01" }],
+                "background": false, "abortRequested": false,
+                "state": { "status": "pending", "checkpoint": { "phase": "prepare" } }
+            }))
+        );
+        // `withAbortMark` (scheduler.ts) adds `abortReason` last.
+        record.abort_requested = true;
+        record.abort_reason = Some(AbortReasonKind::Restart);
+        record.started_at = Some(5.0);
+        record.trace = None;
+        record.links = None;
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(json!({
+                "id": 9, "conversationId": 1, "kind": "pi.generation", "version": 3, "input": {},
+                "background": false, "abortRequested": true,
+                "state": { "status": "pending", "checkpoint": { "phase": "prepare" } },
+                "startedAt": 5, "abortReason": "restart"
+            }))
+        );
+        // A record read from storage keeps its order and writes new fields last.
+        let mut record: TaskRecord = serde_json::from_value(json!({
+            "id": 12, "conversationId": 1, "kind": "pi.tool", "version": 4, "input": {}, "owner": 9,
+            "background": false, "abortRequested": false,
+            "state": { "status": "running", "checkpoint": { "phase": "parked" } },
+            "startedAt": 1, "memos": {}
+        }))
+        .unwrap();
+        record.restarts = Some(1);
+        assert_eq!(
+            pi_js::to_string(&record).unwrap(),
+            text(json!({
+                "id": 12, "conversationId": 1, "kind": "pi.tool", "version": 4, "input": {}, "owner": 9,
+                "background": false, "abortRequested": false,
+                "state": { "status": "running", "checkpoint": { "phase": "parked" } },
+                "startedAt": 1, "memos": {}, "restarts": 1
+            }))
+        );
+    }
+
+    #[test]
+    fn document_content_writes_version_before_kind() {
+        let base = DocumentContent::Base {
+            version: 3,
+            value: Json::from(json!({ "a": 1 })),
+        };
+        assert_eq!(
+            pi_js::to_string(&base).unwrap(),
+            text(json!({ "version": 3, "kind": "base", "value": { "a": 1 } }))
+        );
+        let delta: DocumentContent =
+            serde_json::from_value(json!({ "kind": "delta", "version": 1, "ops": [["d", ["x"]]] }))
+                .unwrap();
+        assert_eq!(
+            pi_js::to_string(&delta).unwrap(),
+            text(json!({ "version": 1, "kind": "delta", "ops": [["d", ["x"]]] }))
         );
     }
 
@@ -2435,9 +2950,9 @@ mod tests {
             json!({ "type": "document.create",
                     "record": { "id": 2, "kind": "pi.live", "scope": { "kind": "conversation", "conversationId": 1 },
                                 "history": "latest", "fork": "initial" },
-                    "content": { "kind": "base", "version": 3, "value": {} } }),
+                    "content": { "version": 3, "kind": "base", "value": {} } }),
             json!({ "type": "document.change", "id": 2,
-                    "content": { "kind": "delta", "version": 3, "ops": [["s", ["run"], 1], ["d", ["x"]]] } }),
+                    "content": { "version": 3, "kind": "delta", "ops": [["s", ["run"], 1], ["d", ["x"]]] } }),
             json!({ "type": "document.copy",
                     "record": { "id": 16, "kind": "pi.agent",
                                 "scope": { "kind": "conversation", "conversationId": 15 },

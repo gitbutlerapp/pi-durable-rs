@@ -123,20 +123,61 @@ impl fmt::Debug for AbortReason {
     }
 }
 
+/// An error's message, or JavaScript's `String(value)` of any other value: strings as they are, numbers as JavaScript
+/// writes them, booleans, JSON values as `String()` converts them, and `[object Object]` for every other value.
 impl fmt::Display for AbortReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
             ReasonValue::Error(error) => fmt::Display::fmt(error, f),
-            ReasonValue::Other(value) => {
-                if let Some(text) = value.downcast_ref::<&str>() {
-                    f.write_str(text)
-                } else if let Some(text) = value.downcast_ref::<String>() {
-                    f.write_str(text)
-                } else {
-                    f.write_str("[object Object]")
-                }
-            }
+            ReasonValue::Other(value) => f.write_str(&value_string(&**value)),
         }
+    }
+}
+
+/// JavaScript's `String(value)` of a reason that is no error.
+fn value_string(value: &(dyn Any + Send + Sync)) -> String {
+    macro_rules! numbers {
+        ($($number:ty),*) => {
+            $(if let Some(number) = value.downcast_ref::<$number>() {
+                return crate::number_to_string(*number as f64);
+            })*
+        };
+    }
+    if let Some(text) = value.downcast_ref::<&str>() {
+        return (*text).to_owned();
+    }
+    if let Some(text) = value.downcast_ref::<String>() {
+        return text.clone();
+    }
+    if let Some(flag) = value.downcast_ref::<bool>() {
+        return flag.to_string();
+    }
+    if let Some(json) = value.downcast_ref::<serde_json::Value>() {
+        return json_string(json);
+    }
+    numbers!(
+        f64, f32, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
+    );
+    "[object Object]".to_owned()
+}
+
+/// JavaScript's `String(value)` of a JSON value: an array joins its items with `,`, `null` items as empty strings.
+fn json_string(value: &serde_json::Value) -> String {
+    use serde_json::Value;
+    match value {
+        Value::Null => "null".to_owned(),
+        Value::Bool(flag) => flag.to_string(),
+        Value::Number(number) => crate::number_to_string(number.as_f64().unwrap_or(f64::NAN)),
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Null => String::new(),
+                item => json_string(item),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".to_owned(),
     }
 }
 
@@ -475,6 +516,34 @@ impl Drop for WaitAborted {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn reasons_display_as_javascript_string_does() {
+        assert_eq!(AbortReason::value("child").to_string(), "child");
+        assert_eq!(AbortReason::value(String::from("text")).to_string(), "text");
+        assert_eq!(AbortReason::value(5_u8).to_string(), "5");
+        assert_eq!(AbortReason::value(1.5_f64).to_string(), "1.5");
+        assert_eq!(AbortReason::value(1e21_f64).to_string(), "1e+21");
+        assert_eq!(AbortReason::value(true).to_string(), "true");
+        let json = serde_json::json!([1, null, "a", [2, 3], {}]);
+        assert_eq!(
+            AbortReason::value(json).to_string(),
+            "1,,a,2,3,[object Object]"
+        );
+        assert_eq!(
+            AbortReason::value(serde_json::Value::Null).to_string(),
+            "null"
+        );
+        assert_eq!(
+            AbortReason::value(serde_json::json!({ "a": 1 })).to_string(),
+            "[object Object]"
+        );
+        let error = AbortReason::error(DomException::new(
+            "This operation was aborted",
+            "AbortError",
+        ));
+        assert_eq!(error.to_string(), "This operation was aborted");
+    }
 
     #[test]
     fn abort_runs_listeners_once_and_keeps_the_first_reason() {

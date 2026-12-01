@@ -743,6 +743,7 @@ pub(crate) mod tests {
             ended_at: None,
             restarts: None,
             memos: None,
+            key_order: Default::default(),
         }
     }
 

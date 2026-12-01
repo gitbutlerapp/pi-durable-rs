@@ -77,6 +77,7 @@ mod tests {
             head: None,
             edits: None,
             by_task_id: None,
+            key_order: Default::default(),
         };
         assert!(USER_ENTRY.is(Some(&record)));
         assert!(!ASSISTANT_ENTRY.is(Some(&record)));
@@ -93,9 +94,9 @@ mod tests {
     fn built_in_data_round_trips() {
         let data = serde_json::json!({ "diagnostics": [{ "severity": "error", "code": "aborted", "message": "m" }] });
         let parsed: ToolResultData = serde_json::from_value(data.clone()).unwrap();
-        assert_eq!(serde_json::to_value(parsed).unwrap(), data);
+        assert_eq!(pi_js::to_string(&parsed).unwrap(), pi_js::stringify(&data));
         let data = serde_json::json!({ "reason": "manual" });
         let parsed: CompactionData = serde_json::from_value(data.clone()).unwrap();
-        assert_eq!(serde_json::to_value(parsed).unwrap(), data);
+        assert_eq!(pi_js::to_string(&parsed).unwrap(), pi_js::stringify(&data));
     }
 }

@@ -5,6 +5,7 @@
 //!   task. A tokio timer never keeps a process alive, so every timer is what an unreferenced Node timer is, and the
 //!   native timer declines no background timer: Rust never runs in Cloudflare Workers.
 //! - A host `setTimer` that throws returns `Err` with the thrown value.
+//! - `setTimeout`'s delay rules (1 ms for NaN or a delay below 1, whole fractional delays) are `set_timeout`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,23 +21,33 @@ const MAX_TIMER_DELAY: f64 = 2_147_483_647.0;
 /// The default `HarnessOptions.setTimer`: a tokio sleep, waiting out delays beyond `setTimeout`'s limit in steps.
 /// Needs a tokio runtime.
 pub fn native_timer(callback: TimerCallback, delay_ms: f64, _options: SetTimerOptions) -> Disarm {
-    // `setTimeout` treats NaN and negative delays as 0.
-    let delay_ms = if delay_ms.is_nan() {
-        0.0
-    } else {
-        delay_ms.max(0.0)
-    };
     let handle = tokio::spawn(async move {
-        let mut remaining = delay_ms;
+        // `Math.max(0, NaN)` is NaN, which `set_timeout` turns into 1 ms like any delay below 1.
+        let mut remaining = if delay_ms.is_nan() {
+            delay_ms
+        } else {
+            delay_ms.max(0.0)
+        };
         while remaining > MAX_TIMER_DELAY {
-            tokio::time::sleep(Duration::from_millis(MAX_TIMER_DELAY as u64)).await;
+            set_timeout(MAX_TIMER_DELAY).await;
             remaining -= MAX_TIMER_DELAY;
         }
-        // `setTimeout` waits whole milliseconds.
-        tokio::time::sleep(Duration::from_millis(remaining as u64)).await;
+        set_timeout(remaining).await;
         callback();
     });
     Box::new(move || handle.abort())
+}
+
+/// Waits as Node's `setTimeout(callback, delayMs)` does before it calls back. Node turns a delay that is NaN, below 1
+/// or above `MAX_TIMER_DELAY` into 1 ms, keeps a fractional delay, and fires only once the whole delay has passed on
+/// its millisecond clock: 1.7 ms fires after 2 ms, never after 1.
+async fn set_timeout(delay_ms: f64) {
+    let delay_ms = if (1.0..=MAX_TIMER_DELAY).contains(&delay_ms) {
+        delay_ms
+    } else {
+        1.0
+    };
+    tokio::time::sleep(Duration::from_millis(delay_ms.ceil() as u64)).await;
 }
 
 /// `native_timer` as a host `SetTimer`.
@@ -160,6 +171,33 @@ mod tests {
         assert_eq!(*count.lock(), 0);
     }
 
+    /// Node's `setTimeout` fires a delay below 1 ms, NaN or a negative delay after 1 ms, and a fractional delay
+    /// only after the whole of it.
+    #[tokio::test(start_paused = true)]
+    async fn native_timers_never_fire_early() {
+        let options = SetTimerOptions { background: false };
+        async fn advance(ms: u64) {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            for _ in 0..10 {
+                tokio::task::yield_now().await;
+            }
+        }
+        for delay in [0.0, -5.0, f64::NAN, 0.4] {
+            let (count, callback) = counter();
+            let _disarm = native_timer(callback, delay, options);
+            advance(0).await;
+            assert_eq!(*count.lock(), 0, "delay {delay} fired at once");
+            advance(1).await;
+            assert_eq!(*count.lock(), 1, "delay {delay}");
+        }
+        let (count, callback) = counter();
+        let _disarm = native_timer(callback, 1.7, options);
+        advance(1).await;
+        assert_eq!(*count.lock(), 0, "1.7 ms fired after 1 ms");
+        advance(1).await;
+        assert_eq!(*count.lock(), 1);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn declined_foreground_timers_fall_back_and_report_once() {
         let (seen, report) = reports();
@@ -191,7 +229,7 @@ mod tests {
         let _disarm = timers.foreground(callback, 0.0);
         let (_, callback) = counter();
         assert!(timers.background(callback, 0.0).is_none());
-        tokio::time::sleep(Duration::from_millis(1)).await;
+        tokio::time::sleep(Duration::from_millis(2)).await;
         assert_eq!(*count.lock(), 1);
         assert_eq!(
             *seen.lock(),

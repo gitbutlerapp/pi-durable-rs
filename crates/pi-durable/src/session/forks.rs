@@ -189,6 +189,7 @@ mod tests {
                     head: None,
                     edits: None,
                     by_task_id: None,
+                    key_order: Default::default(),
                 },
                 commit_seq: Seq(4),
             },

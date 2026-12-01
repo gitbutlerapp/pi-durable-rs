@@ -17,12 +17,15 @@ pub type SettledSubmissionRecord = SubmissionRecord;
 pub type SettledTask<R = JsonValue> = TaskRecord<JsonValue, JsonValue, R>;
 
 /// Remark about a call for the model and the UI, such as truncation or a spill path; never part of the tool's data.
+///
+/// Fields in the order upstream writes them, `{ severity, code, message }` (tool.ts and codemode.ts), not the order
+/// the type declares them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolDiagnostic {
     pub severity: ToolDiagnosticSeverity,
-    pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    pub message: String,
 }
 
 /// `ToolDiagnostic.severity`.

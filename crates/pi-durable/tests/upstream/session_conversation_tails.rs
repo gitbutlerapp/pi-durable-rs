@@ -25,6 +25,7 @@ fn entry(id: u64, conversation_id: u64, head: Option<u64>) -> StorageWrite {
         head: head.map(entry_id),
         edits: None,
         by_task_id: None,
+        key_order: Default::default(),
     };
     StorageWrite::Entry { value }
 }

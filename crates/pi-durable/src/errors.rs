@@ -197,7 +197,12 @@ mod tests {
             "Read-only Harness: x refused"
         );
         assert_eq!(error_message(&AbortReason::value("plain")), "plain");
-        assert_eq!(error_message(&AbortReason::value(5_u8)), "[object Object]");
+        assert_eq!(error_message(&AbortReason::value(5_u8)), "5");
+        assert_eq!(error_message(&AbortReason::value(false)), "false");
+        assert_eq!(
+            error_message(&AbortReason::value(serde_json::json!({ "code": 1 }))),
+            "[object Object]"
+        );
     }
 
     #[test]

@@ -350,6 +350,7 @@ mod tests {
                         head: None,
                         edits: None,
                         by_task_id: None,
+                        key_order: Default::default(),
                     },
                 },
                 StorageWrite::Submission {
@@ -365,6 +366,7 @@ mod tests {
                         answer: None,
                         reason: None,
                         detail: None,
+                        key_order: Default::default(),
                     },
                 },
                 StorageWrite::DocumentRetire { id: DocumentId(4) },

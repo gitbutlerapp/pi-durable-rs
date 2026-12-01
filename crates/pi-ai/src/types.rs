@@ -974,9 +974,6 @@ pub struct AssistantMessage {
     /// Exact provider-native effort level used for this response. Absent for legacy or unmanaged responses.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_thinking_level: Option<String>,
-    /// Pi thinking level the agent loop requested for this response. Absent outside the agent loop and for legacy responses.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thinking_level: Option<ModelThinkingLevel>,
     /// Redacted provider/runtime diagnostics for failures and recoveries.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagnostics: Option<Vec<AssistantMessageDiagnostic>>,
@@ -999,6 +996,12 @@ pub struct AssistantMessage {
     /// for deferred results fetched later.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<f64>,
+    /// Pi thinking level the agent loop requested for this response. Absent outside the agent loop and for legacy responses.
+    ///
+    /// Last: the agent loop sets it on the finished message (durable generation.ts `message.thinkingLevel = ...`), after
+    /// the stream set `durationMs`, and JSON keeps that order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_level: Option<ModelThinkingLevel>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1061,11 +1064,13 @@ pub struct ToolResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nested_calls: Option<NestedToolCalls>,
     pub is_error: bool,
-    /// Unix timestamp in milliseconds when the result was created.
-    pub timestamp: f64,
     /// Milliseconds the tool's execution took, measured with a monotonic clock. Absent for legacy results.
+    ///
+    /// Before `timestamp`, the order durable tool.ts `appendToolResult` writes them in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<f64>,
+    /// Unix timestamp in milliseconds when the result was created.
+    pub timestamp: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
