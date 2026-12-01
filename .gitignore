@@ -1,0 +1,9 @@
+/target
+/.cache
+__pycache__/
+# .port/ is scratch except what scripts/tasks.py commits (SUPERVISOR_FILES).
+/.port/*
+!/.port/log.jsonl
+!/.port/score.jsonl
+!/.port/audits.json
+!/.port/audits/

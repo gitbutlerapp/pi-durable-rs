@@ -1,0 +1,136 @@
+# Porting conventions
+
+How to turn an upstream TypeScript file into Rust in this repository. Every task follows these rules; a reviewer, the
+sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the reasons.
+
+## Files
+
+- One Rust file per upstream file, at the path `sync/paths.toml` and `tasks.toml` give:
+  `packages/durable/src/harness/scheduler.ts` is `crates/pi-durable/src/harness/scheduler.rs`, `src/index.ts` is
+  `lib.rs`, `foo/index.ts` is `foo/mod.rs`, dashes become underscores, and a Rust keyword gets a trailing underscore.
+  Upstream tests go to `crates/<crate>/tests/upstream/<same path>.rs`, one module per file, in the test target
+  `<crate>_upstream`.
+- The scaffold made every file with its module declarations. Replace the stub text, keep the first line
+  (`//! Port of <upstream path> at upstream <pin>.`, minus the stub sentence) and keep the `pub mod`/`mod` lines the
+  scaffold wrote in `lib.rs`, `mod.rs` and `main.rs` files. Never add or remove modules: if you think a file is
+  missing, it belongs to another task or is out of scope (`sync/paths.toml` says which).
+- Keep upstream's order of declarations and its names in Rust casing (`defineDoc` is `define_doc`, `HarnessOptions`
+  stays `HarnessOptions`). The sync agents later port upstream diffs hunk by hunk; a file that follows upstream's
+  structure makes that mechanical.
+- A file marked partial in `tasks.toml` ports only the named part. Its header lists the upstream items left out and
+  why, as `//! Not ported: <item>: <reason>` lines.
+- Tool tasks (kind `tool` in tasks.toml) write the files their notes name: scripts, `oracle/`, `fixtures/`,
+  `crates/pi-oracle`, `crates/pi-js`, and the test modules the scaffold made for them under `tests/diff/` and
+  `tests/compat/`. They add modules only inside files they own.
+- Need an item from a file whose task is not done yet? Port only that item into that file, marked
+  `// early: needed by <your task id>`, and say so under CHANGED OUTSIDE TASK FILES. Its owner finishes the file.
+
+## Types and values
+
+- Records, documents, messages and every type that is stored or sent over the wire derive `Serialize`/`Deserialize`
+  with upstream's field names (`#[serde(rename_all = "camelCase")]`), the same optional fields
+  (`#[serde(skip_serializing_if = "Option::is_none")]` where TypeScript omits `undefined`), and tagged unions as
+  `#[serde(tag = "kind")]` (or the tag name upstream uses). The stored JSON must equal what TypeScript writes.
+- JSON values are `serde_json::Value` (the workspace enables `preserve_order`, so key order follows insertion like
+  JavaScript objects). JSON text that TypeScript makes with `JSON.stringify` comes from `pi_js::stringify`, never
+  `serde_json::to_string`, because number formatting differs (`1e21` versus `1e+21`, `1.0` versus `1`).
+- JavaScript numbers are `f64`. Use an integer type only where upstream guarantees an integer (ids, counts, seq) and
+  serializes it as one.
+- String lengths and offsets that upstream computes with `.length`, `.slice` or `.substring` are UTF-16 code units:
+  use `pi_js::utf16_len` and the UTF-16 helpers. This matters for output limits, the delta `t` op, token estimates and
+  truncation.
+- Errors: a `thiserror` enum per module where upstream throws typed errors, with the same codes and message text byte
+  for byte. Messages reach models and tests compare them.
+- `Promise<T>` is `async fn`. Cancellation is the Chord context (`chord::context::Context`), passed as upstream passes
+  it, last among required arguments.
+- Callbacks a host passes (tool `execute`, hooks, `migrate`, observers) are boxed async closures or traits with
+  `async_trait`.
+
+## Runtime
+
+- The Harness core (Session, scheduler, task state, publication, observers) runs on one thread with a current-thread
+  tokio runtime per Harness, mirroring JavaScript's event loop (PLAN section 4, "Harness concurrency"). I/O runs on
+  the shared runtime and reports back over channels. SQLite runs on its own thread (Chord's rusqlite driver).
+- Node `worker_threads` become threads or `spawn_blocking`. Node streams become tokio streams.
+- HTTP is reqwest with rustls; WebSocket is tokio-tungstenite; servers in tests are hyper on `127.0.0.1:0`.
+
+## Dependencies
+
+- Every crate's dependencies are already declared (see its `Cargo.toml`), with their features in the workspace
+  `Cargo.toml`. Use them before adding anything.
+- A new dependency goes into `[workspace.dependencies]` (with all features it will need) and into your crate's
+  `Cargo.toml` as `{ workspace = true }`, each line in alphabetical position. On a rebase conflict in these files,
+  keep both sides' lines. Never add features in a crate's `Cargo.toml`.
+- No new dependency on Node at runtime. Node is allowed only in `oracle/`, `scripts/` and test fixtures that upstream
+  also runs with Node (MCP stdio test servers).
+
+## Tests
+
+- Port every upstream case in your test files as one Rust test, in the same order, inside a module per `describe`
+  block where upstream nests them. `async` cases use `#[tokio::test]`. `python3 scripts/check-task.py <id> --names`
+  prints the exact path each case must have; check-task fails on a missing one. The name of a case or describe title:
+  lower case, every run of characters other than `a-z` and `0-9` becomes one `_`, no `_` at either end, `t_` before a
+  leading digit, `_` after a Rust keyword. A second case of the same name in the same module gets `_2`, then `_3`.
+  `it("keeps order on retry")` in `describe("Session", ...)` is `session::keeps_order_on_retry`.
+- Cases with a computed title (`it.each`, a title built in a loop or a template with `${...}`) and computed describe
+  titles have no fixed name: port each case the source produces as its own test, with a name that says which input it
+  covers. check-task counts them: the tests that match no name must be at least as many as such cases in the source.
+- Keep the assertions upstream makes. Where upstream checks a JavaScript object with `toEqual`, compare the
+  `serde_json::Value` or the struct. Where it checks identity (`toBe` on objects), compare `Arc::ptr_eq`.
+- Test helpers from upstream support files (`session-support.ts`) live in their own module
+  (`tests/upstream/session_support.rs`), used as `crate::session_support::...`.
+- No network except localhost, no real home directory (use `tempfile`), no real time where upstream uses fake timers
+  (use `tokio::time::pause`).
+- Source-only tasks (no upstream tests) add unit tests in a `#[cfg(test)] mod tests` per file they port, at least one
+  per file, so the check command runs something.
+
+### Skips
+
+A case is left out only for one of these reasons, always visibly, so check-task can check it and PROGRESS.md lists
+it. There are two forms.
+
+A skip line where the test would be, for a case with no Rust test at all. The title is the upstream title exactly,
+character for character:
+
+```rust
+// skip: <exact upstream case title>: js-only: <why>
+// skip: <exact upstream case title>: out-of-scope: <why>
+```
+
+- `js-only`: it tests a JavaScript-only property with no Rust meaning (Proxy traps, prototypes, `instanceof`, module
+  loading, V8 garbage collection, `Buffer` availability, TypeScript types). Prefer porting the observable behaviour
+  (an `Arc` count instead of a GC check) when there is one.
+- `out-of-scope`: only in files tasks.toml marks partial, for the cases the partial note leaves out.
+
+An ignored test, for a case that is ported but can't run now. The reason starts with its class:
+
+- `#[ignore = "credentials: <ENV VAR>"]`: it needs API keys or tokens. It runs once David provides them.
+- `#[ignore = "phase 7: <provider or module>"]`: it needs a provider or module that comes in phase 7.
+- `#[ignore = "deferred: <reason>"]`: a storage format difference you cannot resolve without changing the format, or
+  another behaviour that needs David. List it under DEFERRED in your summary.
+- `#[ignore = "upstream-skips: <reason>"]`: upstream skips the case too (`it.skip`).
+
+check-task fails on a skip or ignore of another class, and when `js-only` skips plus `deferred` ignores exceed the
+task's `skip_limit` percent of a file's cases (10 unless tasks.toml says more; at least one is always allowed). Never
+skip or ignore a case because it fails. A failing case is a bug to fix, or the task is not done.
+
+## Differential and compatibility tests
+
+- `pi_oracle::Oracle::shared()` runs upstream TypeScript built at the pin from `<main checkout>/.cache/upstream/<pin>/`.
+  Build it once with `scripts/oracle-build.sh` (idempotent, shared by all slots).
+- Property tests use `proptest` with `PROPTEST_CASES` defaulting to 2000; `scripts/deep-diff.sh` runs 100,000.
+
+## Deviations from upstream
+
+Record each in the file's header and keep this list current.
+
+| Upstream | Rust | Why |
+| --- | --- | --- |
+| `JSON.stringify`, `.length` | `pi-js` crate | JavaScript number formatting and UTF-16 lengths |
+| Chord drafts as Proxies | Explicit draft API | No Proxies in Rust; ops and values stay the same |
+| `quickjs-wasi` JS glue, Node workers | wasmtime host in `pi-codemode/src/runtime/host.rs`, threads | Same `quickjs.wasm`, same VM fingerprint |
+| `diff` package | `similar` | Same diff text for the tested cases |
+| photon, image worker threads | `pi-images` crate, `spawn_blocking` | Same code as upstream's pi-images |
+| Vendor SDKs (Anthropic, OpenAI) | Direct HTTP and SSE | pi-ai uses the SDKs only to build requests |
+| `node:sqlite` | rusqlite (bundled) | |
+| Model catalog generator | JSON data in `crates/pi-ai/data/` | The generator stays upstream; Rust reads its output |

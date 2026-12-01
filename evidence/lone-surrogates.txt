@@ -1,0 +1,5 @@
+entries: 1 rows with a \ud escape, 0 with a lone surrogate
+tasks: 0 rows with a \ud escape, 0 with a lone surrogate
+documents: 0 rows with a \ud escape, 0 with a lone surrogate
+document_revisions: 0 rows with a \ud escape, 0 with a lone surrogate
+submissions: 0 rows with a \ud escape, 0 with a lone surrogate

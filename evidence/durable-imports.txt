@@ -1,0 +1,56 @@
+== @earendil-works/chord (7 files, 34 names)
+ChordStore Claimant DocumentAddress DocumentContent DocumentEntry DocumentHistory DocumentPoint DocumentRecord EncodedRow Order OwnerTable RegistryValue SeriesCommit StagedWrite Step Store StoreOwnerTables StoreWrite WhereNode defineTable evolveTable findDocument findDocumentEntry insertDocument int json listDocumentEntries loadContent readDocument readDocumentEntry retireRecord str unknown writeContent
+== @earendil-works/chord/context (45 files, 6 names)
+BACKGROUND_CONTEXT Context awaitWithContext withAbortSignal withTelemetry withoutAbortSignal
+== @earendil-works/chord/delta (21 files, 15 names)
+Change Draft NonEmptyPath Op Path PendingOps Prepared Tracker appendText apply applyImmutable applyImmutableBatches overlap ownedSlice track
+== @earendil-works/chord/json (34 files, 4 names)
+JsonRepresentation JsonValue copyJson isJsonValue
+== @earendil-works/chord/output (3 files, 8 names)
+OutputBuffer OutputLimits PROGRESS_BYTES_PER_SECOND Progress ProgressClock boundOutput characterEnd utf8ByteLength
+== @earendil-works/chord/sqlite (11 files, 7 names)
+BOUND_LIMIT SqliteDatabase SqliteExecutor SqliteMigration SqliteValue applySqliteMigrations validateSqliteSchemaPrefix
+== @earendil-works/chord/sqlite/cloudflare (1 files, 2 names)
+DurableObjectSqliteDatabase DurableObjectSqliteStorage
+== @earendil-works/chord/sqlite/node (1 files, 3 names)
+NodeSqliteDatabase NodeSqliteDatabaseOptions openNodeSqliteDatabase
+== @earendil-works/chord/watch (6 files, 5 names)
+NativeWatchCall Watch WatchCall WatchEnd WatchHandle
+== @earendil-works/pi-ai (17 files, 27 names)
+AnyModel Api AssistantMessage AssistantMessageEvent CacheRetention ClassifierContext ClientIdentity DeferredHandle ImageContent ImagesContext Message Model ModelThinkingLevel ModelType ModelTypeMap Models SimpleStreamOptions SystemMessage TextContent ThinkingBudgets Tool ToolCall ToolReference ToolResultMessage Transport Usage UserMessage
+== @earendil-works/pi-ai/session-resources (1 files, 1 names)
+cleanupSessionResources
+== @earendil-works/pi-ai/utils/estimate (1 files, 2 names)
+calculateContextTokens estimateMessageTokens
+== @earendil-works/pi-ai/utils/identity (1 files, 4 names)
+ClientIdentity PI_ATTRIBUTION mergeClientIdentity withClientIdentity
+== @earendil-works/pi-ai/utils/overflow (1 files, 1 names)
+isContextOverflow
+== @earendil-works/pi-ai/utils/retry (2 files, 2 names)
+isRetryableAssistantError retryDelayMs
+== @earendil-works/pi-ai/utils/streaming-json (1 files, 2 names)
+JsonChange StreamingJsonParser
+== @earendil-works/pi-ai/utils/transcript (2 files, 3 names)
+declarationsEqual getCurrentTools toToolDeclaration
+== @earendil-works/pi-ai/utils/uuid (1 files, 1 names)
+uuidv7
+== @earendil-works/pi-ai/utils/validation (1 files, 1 names)
+validateToolArguments
+== @earendil-works/pi-codemode (1 files, 1 names)
+CodemodeJsonSchema
+== @earendil-works/pi-codemode/declarations (3 files, 3 names)
+renderToolSample resolveSchemaRef toCodemodeIdentifier
+== @earendil-works/pi-codemode/portable (2 files, 6 names)
+CodemodeHostCall CodemodeOutcome CodemodeOutputItem CodemodeResult CodemodeRun CodemodeSandboxBase
+== @earendil-works/pi-codemode/source (1 files, 2 names)
+CODEMODE_SOURCE_GRAMMAR parseCodemodeSource
+== @earendil-works/pi-images (2 files, 3 names)
+ImageJob compileImages openImageJob
+== @earendil-works/pi-images/pi-images.wasm (1 files, 1 names)
+piImagesWasm
+== @earendil-works/pi-schema (10 files, 15 names)
+Properties Static Validator arr bool compile int lit num obj opt str union unknown unsafe
+== @earendil-works/pi-schema/formats (1 files, 1 names)
+formats
+== @earendil-works/pi-telemetry (8 files, 9 names)
+NOOP_TELEMETRY_CONTEXT NOOP_TELEMETRY_METRICS SpanAttributes TelemetryCarrier TelemetryContext TelemetrySpan createTypedMetrics createTypedSpanStarter defineTelemetrySchema

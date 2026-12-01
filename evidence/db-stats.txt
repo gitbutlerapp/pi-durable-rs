@@ -1,0 +1,113 @@
+singleton  version
+---------  -------
+        1        2
+singleton  next_id  next_seq
+---------  -------  --------
+        1  561632    1438627
+         name
+-----------------------
+entry images into files
+        t             n       bytes
+------------------  ------  ----------
+conversations         2795       35572
+entries             266636  1027310949
+tasks               255892    85367735
+submissions          10794     1022228
+documents            25513     3402526
+document_revisions   28288    79312403
+record_ids          561630           0
+record_type   count(*)
+------------  --------
+conversation      2795
+document         25513
+entry           266636
+submission       10794
+task            255892
+journal_mode
+------------
+wal
+page_size
+---------
+     4096
+user_version
+------------
+           0
+auto_vacuum
+-----------
+          0
+     kind         n     heads       avgbytes
+--------------  ------  -----  ------------------
+pi.tool-result  131778      0  2822.4924114799132
+pi.assistant    120163      0  3285.4308813861171
+app.input         9045      0  13400.450414593699
+pi.system         3961      0  34035.476647311283
+pi.user           1421      0  868.27515833919779
+pi.compaction      268    268  12410.063432835821
+     kind         status   count(*)
+---------------  --------  --------
+"pi.tool"        terminal    136835
+"pi.generation"  terminal    118773
+"pi.compaction"  terminal       277
+"pi.generation"  waiting          3
+"pi.tool"        running          3
+"pi.generation"  running          1
+            kind                scope_kind   family   n    retired
+-----------------------------  ------------  ------  ----  -------
+"pi.tool.nested-call"          task               1  5058     5058
+"pi.agent"                     conversation       0  2795        0
+"pi.inbox"                     conversation       0  2795        0
+"pi.live"                      conversation       0  2795        0
+"pi.provider"                  conversation       0  2795        0
+"pi.usage"                     conversation       0  2795        0
+"app.factory.finished-agent"   session            1  2363        0
+"app.factory.agent-work"       session            1  1446     1444
+"pi.codemode.journal"          task               0   701      701
+"pi.codemode.run"              task               0   701      701
+"app.chat"                     session            1   416       59
+"app.watches.requested"        session            1   216        0
+"app.watches.watch"            session            1   216        0
+"pi.codemode.store"            conversation       0   176        0
+"app.questions"                conversation       0   159        0
+"app.watches.earlier-firings"  session            1    52        0
+"app.stats.day"                session            1    13        0
+"app.factory.settled-crash"    session            1     6        0
+"app.account-usage"            session            0     1        0
+"app.app-launch-list"          session            0     1        0
+"app.chat-ids"                 session            0     1        0
+"app.chats"                    session            0     1        1
+"app.drafts"                   session            0     1        0
+"app.factory"                  session            0     1        0
+"app.idle-compactions"         session            0     1        0
+"app.projects"                 session            0     1        0
+"app.reads"                    session            0     1        0
+"app.servers"                  session            0     1        0
+"app.settings"                 session            0     1        0
+"app.stats"                    session            0     1        0
+"app.subscription-usage"       session            0     1        0
+"app.watches"                  session            0     1        0
+"app.watches.index"            session            0     1        0
+kind   count(*)  avg(length(content))
+-----  --------  --------------------
+base      24208    3222.3491820885656
+delta      4080    320.04264705882355
+  status    count(*)
+----------  --------
+done           10547
+placed             5
+unanswered       242
+            kind               maxbytes       avgbytes
+-----------------------------  --------  ------------------
+"app.factory"                   2009101           2009101.0
+"app.stats.day"                  312699  101031.61538461539
+"app.factory.finished-agent"     104116  29591.129073212018
+"app.reads"                       46404             46404.0
+"app.watches"                     45921             45921.0
+"app.factory.agent-work"           5829              5190.5
+"app.watches.earlier-firings"      5506  918.03846153846155
+"app.watches.watch"                5466  1070.9259259259259
+max_entry
+---------
+   201551
+max_task
+--------
+ 2522328

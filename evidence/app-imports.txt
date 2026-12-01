@@ -1,0 +1,60 @@
+== @earendil-works/chord/context (28 files, 2 names)
+BACKGROUND_CONTEXT Context
+  files: accounts/usage.ts agent.ts app.ts appLaunchList.ts browser/tools.ts chatMoves/moves.ts chats.ts conversationTools.ts conversations.ts drafts.ts export.ts factory/factory.ts factory/migrations.ts idleCompaction.ts projects.ts proposals.ts questions.ts queue.ts reads.ts server/server.ts servers.ts settings.ts shellRuns.ts stats/history.ts stats/recorder.ts tools.ts watches/store.ts wokenRuns.ts
+== @earendil-works/chord/delta (1 files, 1 names)
+Draft
+  files: queue.ts
+== @earendil-works/chord/json (2 files, 1 names)
+JsonValue
+  files: protocol.generated.ts watches/watches.ts
+== @earendil-works/pi-ai (36 files, 36 names)
+Api AssistantMessage AssistantMessageEvent AssistantMessageEventStream AuthInteraction AuthPrompt CACHE_WARMING_MAX_AGE_MS CACHE_WARMING_MAX_IDLE_AGE_MS CacheRetention CacheWarmingPhase Context Credential CredentialInfo CredentialStore ImageContent LoginOptions Message Model Models ModelsSimpleStreamOptions OAuthAuth OAuthCredential TextContent ThinkingContent ToolCall Usage UserMessage clampThinkingLevel createAssistantMessageEventStream createModels evaluateCacheWarming getCacheWarmingDelayMs getCacheWarmingRequestOptions getPromptCacheTtlMs getSupportedThinkingLevels isCacheWarmingReplayable
+  files: accounts/accounts.ts accounts/identity.ts accounts/limits.ts accounts/lineup.ts accounts/router.ts accounts/setup.ts accounts/signIn.ts accounts/store.ts agent.ts app.ts browser/tools.ts cacheWarming.ts catalog.ts chats.ts compaction.ts export.ts factory/agentText.ts factory/factory.ts factory/state.ts faux.ts icons.ts idleCompaction.ts imageFiles.ts imageMigration.ts images.ts memory.ts model.ts modelImages.ts questions.ts retention.ts searchTerms.ts seeds.ts sender.ts snapshot.ts titles.ts whatsNew.ts
+== @earendil-works/pi-ai/providers/faux (2 files, 6 names)
+FauxProviderHandle FauxResponseFactory fauxAssistantMessage fauxProvider fauxText fauxToolCall
+  files: faux.ts seeds.ts
+== @earendil-works/pi-ai/utils/estimate (3 files, 2 names)
+calculateContextTokens estimateMessageTokens
+  files: activeContext.ts idleCompaction.ts snapshot.ts
+== @earendil-works/pi-ai/utils/oauth-page (1 files, 2 names)
+oauthErrorHtml oauthSuccessHtml
+  files: accounts/relay.ts
+== @earendil-works/pi-codemode (2 files, 1 names)
+CodemodeSandbox
+  files: app.ts extensions.ts
+== @earendil-works/pi-coding-agent (2 files, 6 names)
+CONFIG_DIR_NAME ModelRuntime SettingsManager formatSkillsForPrompt loadProjectContextFiles loadSkills
+  files: agent.ts catalog.ts
+== @earendil-works/pi-durable (66 files, 58 names)
+AgentChange AgentDoc AgentState AssistantEntry CommitObservation CommitPublication CompactionEntry CompactionPolicy Conversation ConversationId ConversationRetryPolicy ConversationView ConversationWatch Cursor DEFAULT_COMPACTION_POLICY DocumentCommitChange EntryDraft EntryId EntryRecord Extension GenerationTask Harness HarnessSettings InboxDoc InboxItem InboxState InputEntry InputSubmissionDraft LiveDoc LiveState ModelRef ProviderDoc Registry Report SetTimer SignalResult SubmissionDraft SubmissionId SubmissionRecord TaskId TaskInspection ToolExecutionApi ToolPark ToolRegistration ToolResultEntry ToolSlot ToolTask Tx UserEntry configure createRegistry defineDoc defineDocFamily defineExtension defineSignal defineTool hook section
+  files: accounts/router.ts accounts/usage.ts activeContext.ts addressedTools.ts agent.ts app.ts appLaunchList.ts browser/tools.ts cacheWarming.ts chatMoves/model.ts chatMoves/moves.ts chats.ts compaction.ts conversationTools.ts conversations.ts draftMoves.ts drafts.ts export.ts extensions.ts factory/agentIndex.ts factory/crashes.ts factory/deliveries.ts factory/factory.ts factory/migrations.ts factory/reportChecks.ts factory/roles.ts factory/state.ts factory/tools.ts icons.ts idleCompaction.ts lists.ts mcp/servers.ts memory.ts model.ts modelImages.ts pages.ts projects.ts proposals.ts questions.ts queue.ts reads.ts runFailure.ts search.ts searchTerms.ts seeds.ts sender.ts server/chatMoves.ts server/client.ts server/conversations.ts server/server.ts server/stats.ts server/watchedConversation.ts servers.ts settings.ts snapshot.ts stats/history.ts stats/recorder.ts terminals/tools.ts titles.ts tools.ts ui.ts watches/store.ts watches/tools.ts watches/watches.ts whatsNew.ts wokenRuns.ts
+== @earendil-works/pi-durable/codemode (1 files, 1 names)
+createCodemodeExtension
+  files: extensions.ts
+== @earendil-works/pi-durable/env (2 files, 9 names)
+ExecutionEnv ExecutionError Result ShellExecOptions ShellExecResult StreamDecoder err getOrThrow ok
+  files: shellRuns.ts tools.ts
+== @earendil-works/pi-durable/env/node (1 files, 1 names)
+NodeExecutionEnv
+  files: agent.ts
+== @earendil-works/pi-durable/images (1 files, 1 names)
+createPhotonImages
+  files: imageShrinkingChild.ts
+== @earendil-works/pi-durable/storage/sqlite/node (1 files, 1 names)
+openNodeSqliteStorage
+  files: agent.ts
+== @earendil-works/pi-durable/tool-search (3 files, 2 names)
+TOOL_SEARCH_TOOL_NAME createToolSearchExtension
+  files: browser/tools.ts extensions.ts mcp/servers.ts
+== @earendil-works/pi-durable/tools (2 files, 7 names)
+ImageLimits ImageProcessor PreparedImage createBashTool createEditTool createReadTool createWriteTool
+  files: imageShrinking.ts tools.ts
+== @earendil-works/pi-mcp (5 files, 16 names)
+CallToolResult McpAuthRequiredError McpClient McpHttpServerConfig McpSessionExpiredError McpStdioServerConfig McpTransport StdioTransport StreamableHttpTransport Tool createMcpToolName mcpNamespace mcpServerSummary normalizeMcpInputSchema toLlmContent validateMcpServerConfig
+  files: chatMoves/model.ts mcp/config.ts mcp/credentials.ts mcp/server.ts mcp/servers.ts
+== @earendil-works/pi-mcp/oauth (2 files, 8 names)
+McpAuthProvider McpClientMetadataDocuments McpOAuthAuthorizationRequiredError McpOAuthServerStore McpOAuthSettings McpOAuthState McpRefreshLockBusyError createMcpAuthProvider
+  files: mcp/credentials.ts mcp/server.ts
+== @earendil-works/pi-schema (12 files, 15 names)
+Properties Static StaticObject arr bool compile int lit nullable num obj oneOf opt str union
+  files: addressedTools.ts agent.ts appLaunchList.ts browser/tools.ts conversationTools.ts factory/tools.ts proposals.ts questions.ts terminals/tools.ts tools.ts ui.ts watches/tools.ts

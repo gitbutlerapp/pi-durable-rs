@@ -1,0 +1,76 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+version = "0.0.0"
+publish = false
+license = "MIT"
+
+# Every dependency is declared here with its features, and crates use `{ workspace = true }` without adding features,
+# so `cargo test -p <crate>` and `cargo test --workspace` build dependencies identically and nothing rebuilds between
+# them. A task that needs a new dependency adds it here and in its crate (RUNBOOK.md, "Shared files").
+[workspace.dependencies]
+pi-js = { path = "crates/pi-js" }
+pi-telemetry = { path = "crates/pi-telemetry" }
+pi-schema = { path = "crates/pi-schema" }
+chord = { path = "crates/chord" }
+pi-codemode = { path = "crates/pi-codemode" }
+pi-ai = { path = "crates/pi-ai" }
+pi-oracle = { path = "crates/pi-oracle" }
+
+async-trait = "0.1"
+base64 = "0.23"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+futures = "0.3"
+hex = "0.4"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "http1"] }
+idna = "1"
+ignore = "0.4"
+indexmap = { version = "2", features = ["serde"] }
+libc = "0.2"
+notify = "9"
+parking_lot = "0.13"
+percent-encoding = "2"
+rand = "0.10"
+regex = "1"
+regress = "0.12"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "stream", "http2"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+ryu-js = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "raw_value"] }
+sha2 = "0.11"
+similar = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+tracing = "0.1"
+url = { version = "2", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+wasmtime = "51"
+
+pretty_assertions = "1"
+proptest = "1"
+tempfile = "3"
+
+# The scaffold declares every crate's dependencies up front so tasks rarely edit manifests; until the port is done
+# many are unused. Phase 6 removes the unused ones and drops these two lines.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+unused_workspace_dependencies = "allow"
+
+# Module paths mirror upstream's files (PORTING.md), so foo/foo.rs happens.
+[workspace.lints.clippy]
+module_inception = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1

@@ -1,0 +1,16 @@
+# Upstream commit each crate is synced to. The port keeps every crate at the pin until the daily sync starts
+# (RUNBOOK.md, 'After the port'); scripts/tasks.py preflight checks that nothing moved it.
+
+[pin]
+commit = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+date = "2026-12-01T20:53:04+01:00"
+
+[crates]
+pi-telemetry = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+pi-schema = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+chord = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+pi-codemode = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+pi-ai = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+pi-durable = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+pi-mcp = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"
+pi-coding-agent = "0b251093e152f0c5c2f022c1df5d287b3ad156d8"

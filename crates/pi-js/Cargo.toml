@@ -1,0 +1,22 @@
+[package]
+name = "pi-js"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ryu-js = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+pi-oracle = { workspace = true }

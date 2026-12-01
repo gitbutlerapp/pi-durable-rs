@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Lands a task from its slot onto main, keeping main green: under the land lock it squashes the branch into one commit,
+# rebases it on main, runs the whole workspace's build, clippy and tests plus the task's check, records test counts,
+# protects newly matching scenario checks, fast-forwards main, and appends the score to .port/score.jsonl. Run it in
+# the slot: scripts/land.sh <task id>.
+# Exit codes: 0 landed; 2 usage; 3 rebase conflict (resolve and rerun); 4 workspace check failed after the rebase (fix
+# and rerun); 5 the main checkout is dirty or not on main (the agent reports; the supervisor's guard saves the stray
+# files); 6 the lock is held by someone else for too long.
+set -euo pipefail
+. "$(dirname "$0")/dev-env.sh"
+
+id="${1:?usage: scripts/land.sh <task id>}"
+slot="$(git rev-parse --show-toplevel)"
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+main="$(dirname "$common")"
+lock="$common/land.lock"
+branch="task/$id"
+
+[[ "$slot" != "$main" ]] || { echo "run land.sh in your slot, not in the main checkout"; exit 2; }
+[[ "$(git branch --show-current)" == "$branch" ]] || { echo "the slot is not on $branch; run scripts/slot.sh $id"; exit 2; }
+title="$(python3 scripts/tasks.py show "$id" | sed -n 's/^title: //p')"
+
+# Uncommitted work is committed as wip first, so the squash includes it.
+if [[ -n "$(git status --porcelain)" ]]; then
+  git add -A && git commit -qm "wip($id): before landing"
+fi
+
+# The lock is a directory: mkdir is atomic. A lock older than 40 minutes belongs to a dead lander and is removed.
+waited=0
+until mkdir "$lock" 2>/dev/null; do
+  if [[ -n "$(find "$lock" -maxdepth 0 -mmin +40 2>/dev/null)" ]]; then
+    echo "removing stale lock: $(cat "$lock/owner" 2>/dev/null || true)"; rm -rf "$lock"; continue
+  fi
+  (( waited < 2700 )) || { echo "land lock held for 45 minutes by $(cat "$lock/owner" 2>/dev/null)"; exit 6; }
+  (( waited % 60 == 0 )) && echo "waiting for the land lock, held by: $(cat "$lock/owner" 2>/dev/null)"
+  sleep 10; waited=$((waited + 10))
+done
+echo "$id $$ $(date -Iseconds) $slot" > "$lock/owner"
+trap 'rm -rf "$lock"' EXIT
+
+# Main may have uncommitted supervisor files (tasks.toml, PROGRESS.md, .port/); anything else means something is wrong.
+dirty="$(git -C "$main" status --porcelain -- . ':!tasks.toml' ':!PROGRESS.md' ':!.port')"
+[[ -z "$dirty" ]] || { echo "MAIN CHECKOUT DIRTY: unexpected changes there:"; echo "$dirty"; echo "Stop and report RESULT: failed with NOTES: MAIN CHECKOUT DIRTY. The supervisor saves these files and restarts the task without counting the attempt."; exit 5; }
+[[ "$(git -C "$main" branch --show-current)" == "main" ]] || { echo "main checkout is not on main"; exit 5; }
+
+# Squash onto the merge base, then rebase the single commit on main. Cargo.lock conflicts resolve by regenerating it.
+base="$(git merge-base HEAD main)"
+if [[ "$(git rev-list --count "$base..HEAD")" -eq 0 ]]; then echo "nothing to land on $branch"; exit 4; fi
+git reset -q --soft "$base"
+git commit -qm "port($id): $title"
+if ! git rebase -q main; then
+  conflicts="$(git diff --name-only --diff-filter=U)"
+  if [[ "$conflicts" == "Cargo.lock" ]]; then
+    git checkout -q --theirs Cargo.lock  # during a rebase, "theirs" is the commit being replayed
+    cargo metadata --format-version 1 >/dev/null
+    git add Cargo.lock
+    GIT_EDITOR=true git rebase --continue || { git rebase --abort; echo "rebase conflict after Cargo.lock"; exit 3; }
+  else
+    git rebase --abort
+    echo "REBASE CONFLICT in:"; echo "$conflicts"
+    echo "resolve with: git rebase main (in the slot), keep both sides' intent, git rebase --continue, then land again"
+    exit 3
+  fi
+fi
+
+log="$common/port/land-$id.log"
+mkdir -p "$(dirname "$log")"
+run() { echo "== $*"; "$@" >>"$log" 2>&1 || { tail -n 150 "$log"; echo "LAND CHECK FAILED: $*  (full log: $log)"; exit 4; }; }
+: > "$log"
+run cargo build --workspace --all-targets --quiet
+run cargo clippy --workspace --all-targets --quiet -- -D warnings
+run cargo test --workspace --no-fail-fast
+python3 scripts/counts.py "$log" > "$common/port/counts.json.new" && mv "$common/port/counts.json.new" "$common/port/counts.json"
+run python3 scripts/check-task.py "$id" --no-progress
+
+# The score (RUNBOOK.md, "Score"). Scenario checks that match now join the protected list in this same commit, so the
+# scoreboard target fails any later landing that breaks them. The amend changes only that list.
+python3 scripts/score.py protect "$log" || echo "score.py protect failed; landing without new protected checks"
+if [[ -n "$(git status --porcelain -- fixtures/scenarios/protected.txt)" ]]; then
+  git add fixtures/scenarios/protected.txt
+  git commit -q --amend --no-edit
+fi
+
+git -C "$main" merge -q --ff-only "$branch" || { echo "fast-forward of main failed"; exit 5; }
+mkdir -p "$main/.port"
+python3 scripts/score.py record "$log" --task "$id" --commit "$(git rev-parse HEAD)" --out "$main/.port/score.jsonl" \
+  || echo "score.py record failed; the landing stands"
+echo "LANDED $(git rev-parse HEAD) port($id): $title"

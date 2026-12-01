@@ -1,0 +1,58 @@
+=== chord
+host                          19789 lines   60 files
+node                          16877 lines   80 files
+store                         13585 lines   59 files
+remote                         4952 lines   11 files
+delta                          4022 lines    7 files
+contracts                      3944 lines   19 files
+link                           2861 lines   13 files
+documents                      2585 lines   13 files
+jobs                           2553 lines   10 files
+surfaces                       1995 lines   18 files
+(root)                         1918 lines    7 files
+sync                           1581 lines    8 files
+state                          1579 lines   10 files
+registries                      914 lines    7 files
+data                            784 lines    9 files
+tui                             769 lines    8 files
+telemetry-ingest                742 lines    5 files
+web                             562 lines    7 files
+sqlite                          529 lines    6 files
+telemetry-sqlite                479 lines    4 files
+react                           212 lines    3 files
+context                         187 lines    2 files
+=== durable
+harness                       12511 lines   25 files
+storage                        6304 lines   23 files
+session                        4716 lines    7 files
+testing                        3347 lines    8 files
+(root)                         2873 lines   11 files
+env                            2408 lines    5 files
+codemode                       1740 lines    5 files
+tools                          1618 lines   11 files
+images                          900 lines   16 files
+tool-search                     112 lines    2 files
+=== ai
+api                           14637 lines   53 files
+providers                      4237 lines   98 files
+(root)                         4099 lines   21 files
+auth                           3829 lines   19 files
+utils                          3276 lines   30 files
+compat                           49 lines    1 files
+=== codemode
+runtime                        2061 lines    8 files
+(root)                          990 lines    9 files
+=== schema
+(root)                         3170 lines   12 files
+formats                        1682 lines   31 files
+=== telemetry
+(root)                         1217 lines    5 files
+testing                         413 lines    3 files
+=== mcp
+oauth                          2172 lines   11 files
+(root)                         1775 lines   10 files
+transports                     1175 lines    6 files
+protocol                        677 lines    5 files
+testing                           1 lines    1 files
+=== agent
+(root)                         2549 lines    6 files
