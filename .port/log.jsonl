@@ -173,3 +173,15 @@
 {"time": "2026-12-02T00:30:21+01:00", "event": "started", "task": "fix-ai-events-validation-1", "agent": 2409}
 {"time": "2026-12-02T00:30:29+01:00", "event": "notes-added", "task": "durable-sqlite-schema", "text": "node:sqlite binds numbers as REAL"}
 {"time": "2026-12-02T00:30:29+01:00", "event": "notes-added", "task": "durable-sqlite-storage", "text": "node:sqlite binds numbers as REAL"}
+{"time": "2026-12-02T00:34:16+01:00", "event": "done", "task": "durable-types", "commit": "be8fdb19e8f40bde1e90963a53b33e059bc972aa", "tests": ["(no upstream test files; upstream_cases 0): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; 33 unit tests in the task's modules, all passing", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
+{"time": "2026-12-02T00:34:16+01:00", "event": "finished", "task": "durable-types", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T00:34:16+01:00", "event": "claim", "task": "durable-session-helpers", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T00:34:16+01:00", "event": "audit-claim", "task": "durable-types", "attempt": 1}
+{"time": "2026-12-02T00:34:16+01:00", "event": "started", "task": "durable-session-helpers", "agent": 2410}
+{"time": "2026-12-02T00:34:16+01:00", "event": "started", "task": "audit:durable-types", "agent": 2411}
+{"time": "2026-12-02T00:34:50+01:00", "event": "notes-added", "task": "ai-api-shared", "text": "From fix-ai-events-validation-1 (dc24bdc): pi-schema (coerce.rs) and pi-ai (util"}
+{"time": "2026-12-02T00:34:50+01:00", "event": "notes-added", "task": "ai-anthropic-src", "text": "From fix-ai-events-validation-1 (dc24bdc): on a reqwest transport failure, build"}
+{"time": "2026-12-02T00:34:50+01:00", "event": "done", "task": "fix-ai-events-validation-1", "commit": "dc24bdc28f46bc3c3a2747e397368c210dd625a2", "tests": ["packages/ai/test/telemetry.test.ts: 15 of 15 cases ported, 15 passing, 0 skipped, 0 ignored", "packages/ai/test/telemetry-options.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "packages/ai/test/validation.test.ts: 13 of 13 cases ported, 13 passing, 0 skipped, 0 ignored", "packages/ai/test/event-stream.test.ts: 9 of 9 cases ported, 9 passing, 0 skipped, 0 ignored", "packages/ai/test/sse.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "packages/ai/test/error-body.test.ts: 21 of 21 cases ported, 21 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T00:34:50+01:00", "event": "finished", "task": "fix-ai-events-validation-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T00:34:50+01:00", "event": "claim", "task": "durable-storage-memory", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T00:34:50+01:00", "event": "started", "task": "durable-storage-memory", "agent": 2412}

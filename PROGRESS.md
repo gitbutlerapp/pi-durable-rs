@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:30:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:34:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 26 done, 0 failed, 0 deferred, 4 running, 95 todo, of 125.
+Tasks: 28 done, 0 failed, 0 deferred, 4 running, 93 todo, of 125.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
-- Phase 2: 1 of 19 done
-- Phase 3: 7 of 25 done
+- Phase 2: 2 of 19 done
+- Phase 3: 8 of 25 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
-Running: durable-types (agent 2402, slot 3), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4), fix-ai-events-validation-1 (agent 2409, slot 1).
+Ready: ai-retry-http, codemode-declarations, durable-sqlite-schema, durable-env-node, durable-search, ca-config, mcp-protocol, ai-oauth-providers.
+Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
 
@@ -47,7 +47,7 @@ Found during the port:
 
 ## Score
 
-After chord-sqlite at 2026-12-02T00:30:06+01:00:
+After fix-ai-events-validation-1 at 2026-12-02T00:34:33+01:00:
 
 - Upstream cases: 374 of 3388 passing; 404 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -56,7 +56,7 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 374 | 0 to 0 | 0 to 0 | 10 |
+| 2026-12-02 | 178 to 374 | 0 to 0 | 0 to 0 | 12 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -75,10 +75,10 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 201 | 1 | 170 | 0 | 31 | 56 |
+| pi-ai | 649 | 201 | 1 | 170 | 0 | 31 | 58 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 4 |
+| pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 37 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -137,6 +137,7 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
+| durable-types | running |  |  |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
@@ -161,6 +162,7 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 | chord-sqlite | 2026-12-02T00:30 | 1 | 9de0dfa07 |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
+| durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
@@ -173,6 +175,7 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 | fix-schema-formats-1 | 2026-12-01T23:58 | 1 | 8038b0996 |
 | fix-schema-compiler-1 | 2026-12-02T00:08 | 1 | b79b81392 |
 | fix-ai-models-schema-1 | 2026-12-02T00:21 | 1 | fa021a067 |
+| fix-ai-events-validation-1 | 2026-12-02T00:34 | 1 | dc24bdc28 |
 
 ## Failed and deferred
 
@@ -181,18 +184,6 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 
 ## Last events
 
-- 2026-12-02T00:18:44+01:00 done task=ai-auth, commit=8428e403f9f1a6e256acca7d29d47799c5e6df00
-- 2026-12-02T00:18:44+01:00 finished task=ai-auth, state=done, outcome=DONE
-- 2026-12-02T00:18:44+01:00 claim task=chord-sqlite, slot=1, attempt=1
-- 2026-12-02T00:18:44+01:00 started task=chord-sqlite, agent=2405
-- 2026-12-02T00:18:49+01:00 notes-added task=ai-models-src, text=switch the getAuth lazy load chain case to Models
-- 2026-12-02T00:19:40+01:00 fix-added task=fix-ai-models-schema-1, source=ai-models-schema, findings=1
-- 2026-12-02T00:19:40+01:00 audit-done task=ai-models-schema, findings=1, fix=fix-ai-models-schema-1
-- 2026-12-02T00:19:40+01:00 finished task=audit:ai-models-schema, state=done, outcome=AUDITED
-- 2026-12-02T00:20:03+01:00 done task=ai-events-validation, commit=a108c2b841ca785d9566f62693b07d5f1aef53d4
-- 2026-12-02T00:20:03+01:00 for-david task=ai-events-validation, item=crates/pi-ai/tests/upstream/telemetry.rs (`stand_in` module) and telemetry_options.rs use stand-ins for createModels/createProvider (models.ts, task ai-models-src, which depends on this task), generateImages and the images registry (task ai-models-schema), and buildBaseOptions (task ai-api-shared). Switch them to the real APIs when those tasks land, and add back the buildBaseOptions assertion in the first telemetry-options case.
-- 2026-12-02T00:20:03+01:00 finished task=ai-events-validation, state=done, outcome=DONE
-- 2026-12-02T00:20:03+01:00 claim task=fix-ai-models-schema-1, slot=2, attempt=1
 - 2026-12-02T00:20:03+01:00 audit-claim task=ai-events-validation, attempt=1
 - 2026-12-02T00:20:03+01:00 started task=fix-ai-models-schema-1, agent=2406
 - 2026-12-02T00:20:03+01:00 started task=audit:ai-events-validation, agent=2407
@@ -211,3 +202,15 @@ After chord-sqlite at 2026-12-02T00:30:06+01:00:
 - 2026-12-02T00:30:21+01:00 started task=fix-ai-events-validation-1, agent=2409
 - 2026-12-02T00:30:29+01:00 notes-added task=durable-sqlite-schema, text=node:sqlite binds numbers as REAL
 - 2026-12-02T00:30:29+01:00 notes-added task=durable-sqlite-storage, text=node:sqlite binds numbers as REAL
+- 2026-12-02T00:34:16+01:00 done task=durable-types, commit=be8fdb19e8f40bde1e90963a53b33e059bc972aa
+- 2026-12-02T00:34:16+01:00 finished task=durable-types, state=done, outcome=DONE
+- 2026-12-02T00:34:16+01:00 claim task=durable-session-helpers, slot=3, attempt=1
+- 2026-12-02T00:34:16+01:00 audit-claim task=durable-types, attempt=1
+- 2026-12-02T00:34:16+01:00 started task=durable-session-helpers, agent=2410
+- 2026-12-02T00:34:16+01:00 started task=audit:durable-types, agent=2411
+- 2026-12-02T00:34:50+01:00 notes-added task=ai-api-shared, text=From fix-ai-events-validation-1 (dc24bdc): pi-schema (coerce.rs) and pi-ai (util
+- 2026-12-02T00:34:50+01:00 notes-added task=ai-anthropic-src, text=From fix-ai-events-validation-1 (dc24bdc): on a reqwest transport failure, build
+- 2026-12-02T00:34:50+01:00 done task=fix-ai-events-validation-1, commit=dc24bdc28f46bc3c3a2747e397368c210dd625a2
+- 2026-12-02T00:34:50+01:00 finished task=fix-ai-events-validation-1, state=done, outcome=DONE
+- 2026-12-02T00:34:50+01:00 claim task=durable-storage-memory, slot=1, attempt=1
+- 2026-12-02T00:34:50+01:00 started task=durable-storage-memory, agent=2412

@@ -54,5 +54,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "6 findings, fix task fix-ai-events-validation-1"
+ },
+ "durable-types": {
+  "status": "running",
+  "commit": "be8fdb19e8f40bde1e90963a53b33e059bc972aa",
+  "agent": 2411,
+  "attempts": 1,
+  "result": ""
  }
 }
