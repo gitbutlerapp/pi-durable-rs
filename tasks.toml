@@ -386,10 +386,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- context:: context::abort_origin:: json::"
 done = "python3 scripts/check-task.py chord-context-json"
 notes = "JSON text and UTF-16 lengths come from the pi-js crate; json.rs ports Chord's own helpers on top of it."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2381
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -5554,9 +5554,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_scenarios"
 done = "python3 scripts/check-task.py fix-scenarios-record-1"
 notes = "Fix the findings of the audit of scenarios-record (.port/audits/scenarios-record.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] oracle/run-scenario.mjs:522: `JSON.stringify` leaves out option keys whose value is `undefined`, and the `json()` helper at line 53 says it drops undefined. `requestOptions` calls `json(value)` on each option value, and that returns `null` for `undefined`. So every `requests.jsonl` records `\"apiKey\":null,\"headers\":null,\"env\":null` for options TypeScript never set. The provider and harness stages would then have to send explicit nulls in Rust to match. The fix is to skip keys whose value is `undefined`, the same way it skips `signal` and functions.\nAlso fix these two, which the audit filed as [other] but are bugs in the score gate:\n- [bug] crates/pi-durable/tests/scenarios/main.rs:282: required_kinds accepts any name in PI_SCENARIOS_REQUIRE, so a misspelled kind (provder) requires nothing and the check passes. Unknown kinds must fail the target.\n- [bug] crates/pi-durable/tests/scenarios/main.rs:298 and :344: a protected.txt entry is only checked when its scenario exists, so a renamed or removed scenario drops its protected checks silently. Entries that name no scenario or check must fail the target.\n"
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2386
+slot = 2
 reason = ""
 

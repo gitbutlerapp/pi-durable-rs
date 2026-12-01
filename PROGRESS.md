@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:38:09+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:38:26+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 7 done, 0 failed, 0 deferred, 4 running, 109 todo, of 120.
+Tasks: 8 done, 0 failed, 0 deferred, 4 running, 108 todo, of 120.
 - Phase 0: 4 of 4 done
-- Phase 1: 3 of 26 done
+- Phase 1: 4 of 26 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
 - Phase 4: 0 of 36 done
@@ -16,8 +16,8 @@ Tasks: 7 done, 0 failed, 0 deferred, 4 running, 109 todo, of 120.
 
 ## Next
 
-Ready: fix-scenarios-record-1, fix-schema-core-1, codemode-declarations, telemetry-memory.
-Running: schema-formats (agent 2382, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4), ai-types (agent 2384, slot 3).
+Ready: fix-schema-core-1, chord-delta-core, chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
+Running: schema-formats (agent 2382, slot 1), codemode-quickjs-host (agent 2380, slot 4), ai-types (agent 2384, slot 3), fix-scenarios-record-1 (agent 2386, slot 2).
 
 ## For David
 
@@ -40,10 +40,11 @@ Found during the port:
 - 2026-12-01 scenarios-record: audit finding [other] crates/pi-durable/tests/scenarios/main.rs:282: TypeScript has no equivalent, since this is the target's own gate. `required_kinds` accepts any name in `PI_SCENARIOS_REQUIRE`. A misspelled kind, such as `provder`, matches no check, so a task check command with a typo passes without requiring anything. Unknown kinds should fail the target.
 - 2026-12-01 scenarios-record: audit finding [other] crates/pi-durable/tests/scenarios/main.rs:298 and :344: TypeScript has no equivalent here either. An entry in `protected.txt` is only checked when a scenario with that name exists. If a scenario is renamed or removed (and `scripts/record-scenarios.sh` deletes the expected files of removed scenarios), its protected checks drop out without any message. Protected entries that name no scenario or check should fail the target.
 - 2026-12-01 scenarios-record: audit finding [other] fixtures/scenarios/: the task asked for MCP through the in-memory transport "if it fits". No scenario covers MCP, and neither the README nor the commit says why it was left out. The other categories are all covered across the 31 scenarios, including codemode, structured output, signals, sleep and five crash-and-resume runs.
+- 2026-12-01 chord-context-json: `withLinkedAbortSignal` from packages/chord/src/host/ctx.ts is out of scope. The abort-origin tests need it, so a minimal port of it lives in the test file crates/chord/tests/upstream/context/abort_origin.rs.
 
 ## Score
 
-After chord-context-json at 2026-12-01T23:37:37+01:00:
+After codemode-quickjs-host at 2026-12-01T23:38:25+01:00:
 
 - Upstream cases: 60 of 3388 passing; 60 ported, 1 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
@@ -51,7 +52,7 @@ After chord-context-json at 2026-12-01T23:37:37+01:00:
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 60 | 0 to 0 | 0 to 0 | 8 |
+| 2026-12-01 | 0 to 60 | 0 to 0 | 0 to 0 | 9 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -71,7 +72,7 @@ After chord-context-json at 2026-12-01T23:37:37+01:00:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 18 | 0 | 18 | 0 | 0 | 0 |
 | pi-ai | 649 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -102,6 +103,7 @@ After chord-context-json at 2026-12-01T23:37:37+01:00:
 | scenarios-record | 2026-12-01T23:35 | 1 | 679e4cfe7 |
 | schema-core | 2026-12-01T23:34 | 1 | ba7aedbe5 |
 | telemetry-core | 2026-12-01T23:26 | 1 | 114f2db58 |
+| chord-context-json | 2026-12-01T23:38 | 1 | db3744a68 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 
 ## Failed and deferred
@@ -111,11 +113,6 @@ After chord-context-json at 2026-12-01T23:37:37+01:00:
 
 ## Last events
 
-- 2026-12-01T23:26:42+01:00 done task=telemetry-core, commit=114f2db58f3a897fb3b433b7ed43ccc8f4752af2
-- 2026-12-01T23:26:42+01:00 finished task=telemetry-core, state=done, outcome=DONE
-- 2026-12-01T23:26:42+01:00 claim task=chord-context-json, slot=2, attempt=1
-- 2026-12-01T23:26:42+01:00 started task=chord-context-json, agent=2381
-- 2026-12-01T23:34:50+01:00 done task=schema-core, commit=ba7aedbe5fe4ad5dcbac2c4567a456ca66396723
 - 2026-12-01T23:34:50+01:00 finished task=schema-core, state=done, outcome=DONE
 - 2026-12-01T23:34:50+01:00 claim task=schema-formats, slot=1, attempt=1
 - 2026-12-01T23:34:50+01:00 audit-claim task=schema-core, attempt=1
@@ -141,3 +138,8 @@ After chord-context-json at 2026-12-01T23:37:37+01:00:
 - 2026-12-01T23:37:49+01:00 audit-done task=scenarios-record, findings=4, fix=fix-scenarios-record-1
 - 2026-12-01T23:37:49+01:00 finished task=audit:scenarios-record, state=done, outcome=AUDITED
 - 2026-12-01T23:38:09+01:00 notes-added task=fix-scenarios-record-1, text=two [other] audit findings that are gate bugs
+- 2026-12-01T23:38:18+01:00 done task=chord-context-json, commit=db3744a689e131fca78fb875cec79ccd0516bf16
+- 2026-12-01T23:38:18+01:00 for-david task=chord-context-json, item=`withLinkedAbortSignal` from packages/chord/src/host/ctx.ts is out of scope. The abort-origin tests need it, so a minimal port of it lives in the test file crates/chord/tests/upstream/context/abort_origin.rs.
+- 2026-12-01T23:38:18+01:00 finished task=chord-context-json, state=done, outcome=DONE
+- 2026-12-01T23:38:18+01:00 claim task=fix-scenarios-record-1, slot=2, attempt=1
+- 2026-12-01T23:38:19+01:00 started task=fix-scenarios-record-1, agent=2386

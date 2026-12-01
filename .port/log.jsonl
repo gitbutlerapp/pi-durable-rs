@@ -60,3 +60,8 @@
 {"time": "2026-12-01T23:37:49+01:00", "event": "audit-done", "task": "scenarios-record", "findings": 4, "fix": "fix-scenarios-record-1"}
 {"time": "2026-12-01T23:37:49+01:00", "event": "finished", "task": "audit:scenarios-record", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-01T23:38:09+01:00", "event": "notes-added", "task": "fix-scenarios-record-1", "text": "two [other] audit findings that are gate bugs"}
+{"time": "2026-12-01T23:38:18+01:00", "event": "done", "task": "chord-context-json", "commit": "db3744a689e131fca78fb875cec79ccd0516bf16", "tests": ["packages/chord/test/context.test.ts: 9 of 9 cases ported, 9 passing, 0 skipped, 0 ignored", "packages/chord/test/context/abort-origin.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "packages/chord/test/json.test.ts: 5 of 5 cases ported, 5 passing, 0 skipped, 0 ignored", "scenarios: 0/0 checks (main: 0/120); chord_diff: 0 of 0 differential"]}
+{"time": "2026-12-01T23:38:18+01:00", "event": "for-david", "task": "chord-context-json", "item": "`withLinkedAbortSignal` from packages/chord/src/host/ctx.ts is out of scope. The abort-origin tests need it, so a minimal port of it lives in the test file crates/chord/tests/upstream/context/abort_origin.rs."}
+{"time": "2026-12-01T23:38:18+01:00", "event": "finished", "task": "chord-context-json", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-01T23:38:18+01:00", "event": "claim", "task": "fix-scenarios-record-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-01T23:38:19+01:00", "event": "started", "task": "fix-scenarios-record-1", "agent": 2386}
