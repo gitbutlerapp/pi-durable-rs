@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:17:41+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:17:46+01:00; do not edit.
 
 ## Status
 
@@ -167,7 +167,6 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 
 ## Last events
 
-- 2026-12-02T00:03:39+01:00 claim task=fix-schema-compiler-1, slot=3, attempt=1
 - 2026-12-02T00:03:39+01:00 started task=fix-schema-compiler-1, agent=2397
 - 2026-12-02T00:04:19+01:00 done task=fix-ai-types-1, commit=e5d7851e78ec83b3e2fc367a17184ffca39d06c7
 - 2026-12-02T00:04:19+01:00 finished task=fix-ai-types-1, state=done, outcome=DONE
@@ -197,3 +196,4 @@ After ai-models-schema at 2026-12-02T00:17:04+01:00:
 - 2026-12-02T00:17:25+01:00 audit-claim task=ai-models-schema, attempt=1
 - 2026-12-02T00:17:26+01:00 started task=ai-streaming-json, agent=2403
 - 2026-12-02T00:17:26+01:00 started task=audit:ai-models-schema, agent=2404
+- 2026-12-02T00:17:46+01:00 notes-added task=ai-anthropic-tests-2, text=share the env lock with env_api_keys

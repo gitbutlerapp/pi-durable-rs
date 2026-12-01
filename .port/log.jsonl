@@ -142,3 +142,4 @@
 {"time": "2026-12-02T00:17:25+01:00", "event": "audit-claim", "task": "ai-models-schema", "attempt": 1}
 {"time": "2026-12-02T00:17:26+01:00", "event": "started", "task": "ai-streaming-json", "agent": 2403}
 {"time": "2026-12-02T00:17:26+01:00", "event": "started", "task": "audit:ai-models-schema", "agent": 2404}
+{"time": "2026-12-02T00:17:46+01:00", "event": "notes-added", "task": "ai-anthropic-tests-2", "text": "share the env lock with env_api_keys"}
