@@ -16,3 +16,4 @@
 {"time": "2026-12-01T23:20:17+01:00", "event": "finished", "task": "audit:setup-js-compat", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-01T23:20:17+01:00", "event": "step-error", "error": "TOMLDecodeError('Escaped character is not a Unicode scalar value (at line 5469, column 449)')"}
 {"time": "2026-12-01T23:20:42+01:00", "event": "claim", "task": "fix-setup-js-compat-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-01T23:20:42+01:00", "event": "started", "task": "fix-setup-js-compat-1", "agent": 2376}

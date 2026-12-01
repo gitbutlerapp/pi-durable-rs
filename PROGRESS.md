@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:19:13+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:20:42+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 1 done, 0 failed, 0 deferred, 3 running, 113 todo, of 117.
-- Phase 0: 1 of 3 done
+Tasks: 1 done, 0 failed, 0 deferred, 4 running, 113 todo, of 118.
+- Phase 0: 1 of 4 done
 - Phase 1: 0 of 24 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
@@ -17,7 +17,7 @@ Tasks: 1 done, 0 failed, 0 deferred, 3 running, 113 todo, of 117.
 ## Next
 
 Ready: none.
-Running: setup-oracle (agent 2373, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2).
+Running: setup-oracle (agent 2373, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2), fix-setup-js-compat-1 (agent 2376, slot 4).
 
 ## For David
 
@@ -76,7 +76,7 @@ None.
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| setup-js-compat | running |  |  |
+| setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 
 ## Done
 
@@ -104,3 +104,9 @@ None.
 - 2026-12-01T23:19:03+01:00 audit-claim task=setup-js-compat, attempt=1
 - 2026-12-01T23:19:03+01:00 started task=schema-core, agent=2374
 - 2026-12-01T23:19:03+01:00 started task=audit:setup-js-compat, agent=2375
+- 2026-12-01T23:20:17+01:00 fix-added task=fix-setup-js-compat-1, source=setup-js-compat, findings=1
+- 2026-12-01T23:20:17+01:00 audit-done task=setup-js-compat, findings=1, fix=fix-setup-js-compat-1
+- 2026-12-01T23:20:17+01:00 finished task=audit:setup-js-compat, state=done, outcome=AUDITED
+- 2026-12-01T23:20:17+01:00 step-error error=TOMLDecodeError('Escaped character is not a Unicode scalar value (at line 5469, column 449)')
+- 2026-12-01T23:20:42+01:00 claim task=fix-setup-js-compat-1, slot=4, attempt=1
+- 2026-12-01T23:20:42+01:00 started task=fix-setup-js-compat-1, agent=2376
