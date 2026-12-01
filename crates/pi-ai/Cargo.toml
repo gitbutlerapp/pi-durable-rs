@@ -50,3 +50,7 @@ path = "tests/upstream/main.rs"
 [[test]]
 name = "pi_ai_diff"
 path = "tests/diff/main.rs"
+
+[[test]]
+name = "catalog_data"
+path = "tests/catalog_data.rs"
