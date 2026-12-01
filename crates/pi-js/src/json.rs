@@ -9,8 +9,9 @@
 //!   `{}` for empty arrays and objects.
 //!
 //! Strings escape `"`, `\`, `\b`, `\f`, `\n`, `\r`, `\t` and other characters below U+0020 as `\u00xx` with lower case
-//! hex, and nothing else. A Rust string holds no lone surrogates, so the `\udxxx` escapes of well-formed
-//! `JSON.stringify` never occur.
+//! hex, and nothing else. JavaScript also escapes a lone surrogate as `\udxxx`. A Rust string holds none: the UTF-16
+//! helpers turn the half of a pair that a cut keeps into U+FFFD, which this module writes as is. So for a string cut
+//! inside a surrogate pair the JSON differs from TypeScript's (`"a\u{FFFD}"` against `"a\ud83d"`, see `utf16.rs`).
 
 use serde::Serialize;
 use serde_json::{Map, Value};

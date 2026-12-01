@@ -1,9 +1,14 @@
 //! String lengths and offsets in UTF-16 code units, as JavaScript's `.length`, `.slice` and `.substring` count them.
 //!
 //! A cut inside a surrogate pair (a character above U+FFFF, two code units) leaves JavaScript with a lone surrogate.
-//! A Rust string cannot hold one, so each half that a cut keeps becomes U+FFFD. That is also what JavaScript's string
-//! turns into once it is written as UTF-8 (`Buffer.from`, `TextEncoder`, a file, SQLite): `"a😀".slice(0, 2)` is
-//! `"a\ud83d"` in JavaScript and `"a\u{FFFD}"` here, and both store as the bytes `61 ef bf bd`.
+//! A Rust string cannot hold one, so each half that a cut keeps becomes U+FFFD (PLAN.md, section 3, item 6: Rust
+//! never writes lone surrogates). `"a😀".slice(0, 2)` is `"a\ud83d"` in JavaScript and `"a\u{FFFD}"` here.
+//!
+//! Written as UTF-8 text (`Buffer.from`, `TextEncoder`, a file, SQLite), both give the bytes `61 ef bf bd`. Written
+//! through `JSON.stringify` they differ: JavaScript writes the escape `"a\ud83d"` (bytes `22 61 5c 75 64 38 33 64 22`)
+//! and `pi_js::stringify` writes `"a\u{FFFD}"` (bytes `22 61 ef bf bd 22`). JavaScript also gets the character back
+//! when it joins the two halves again, and Rust doesn't. The test
+//! `json_of_a_split_pair_matches_javascript` records this as deferred.
 
 /// `s.length`: the number of UTF-16 code units.
 pub fn utf16_len(s: &str) -> usize {
@@ -122,11 +127,27 @@ mod tests {
     }
 
     #[test]
-    fn a_split_pair_stores_as_javascript_stores_it() {
+    fn a_split_pair_written_as_utf8_matches_javascript() {
         // Buffer.from("a😀".slice(0, 2)).toString("hex") is "61efbfbd".
         assert_eq!(
             utf16_slice("a😀", 0, Some(2)).as_bytes(),
             [0x61, 0xef, 0xbf, 0xbd]
+        );
+    }
+
+    #[test]
+    #[ignore = "deferred: a Rust String cannot hold a lone surrogate (PLAN.md, section 3, item 6), so JSON of a split pair differs"]
+    fn json_of_a_split_pair_matches_javascript() {
+        // JSON.stringify("a😀".slice(0, 2)) is "a\ud83d" as 6 ASCII bytes, hex 22615c756438336422 (Node 24).
+        let json = crate::stringify(&serde_json::Value::String(utf16_slice("a😀", 0, Some(2))));
+        assert_eq!(json, r#""a\ud83d""#);
+        // JSON.stringify({ t: "a😀bé".substring(2, 4) }) is {"t":"\ude00b"}.
+        let json = crate::stringify(&serde_json::json!({ "t": utf16_substring("a😀bé", 2, Some(4)) }));
+        assert_eq!(json, r#"{"t":"\ude00b"}"#);
+        // "a😀".slice(0, 2) + "a😀".slice(2) is "a😀".
+        assert_eq!(
+            utf16_slice("a😀", 0, Some(2)) + &utf16_slice("a😀", 2, None),
+            "a😀"
         );
     }
 
