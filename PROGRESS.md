@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:51:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:52:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 12 done, 0 failed, 0 deferred, 4 running, 105 todo, of 121.
+Tasks: 12 done, 0 failed, 0 deferred, 4 running, 106 todo, of 122.
 - Phase 0: 4 of 4 done
-- Phase 1: 7 of 26 done
+- Phase 1: 7 of 27 done
 - Phase 2: 0 of 19 done
 - Phase 3: 1 of 23 done
 - Phase 4: 0 of 36 done
@@ -16,7 +16,7 @@ Tasks: 12 done, 0 failed, 0 deferred, 4 running, 105 todo, of 121.
 
 ## Next
 
-Ready: fix-ai-types-1, durable-env-core, ai-auth, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config.
+Ready: fix-schema-formats-1, fix-ai-types-1, durable-env-core, ai-auth, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations.
 Running: schema-compiler (agent 2389, slot 1), chord-delta-core (agent 2388, slot 2), chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4).
 
 ## For David
@@ -92,7 +92,7 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 | --- | --- | --- | --- |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
-| schema-formats | running |  |  |
+| schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 
 ## Done
@@ -119,9 +119,6 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 
 ## Last events
 
-- 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] crates/pi-durable/tests/scenarios/main.rs:298 and :344: TypeScript has no equivalent here either. An entry in `protected.txt` is only checked when a scenario with that name exists. If a scenario is renamed or removed (and `scripts/record-scenarios.sh` deletes the expected files of removed scenarios), its protected checks drop out without any message. Protected entries that name no scenario or check should fail the target.
-- 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] fixtures/scenarios/: the task asked for MCP through the in-memory transport "if it fits". No scenario covers MCP, and neither the README nor the commit says why it was left out. The other categories are all covered across the 31 scenarios, including codemode, structured output, signals, sleep and five crash-and-resume runs.
-- 2026-12-01T23:37:49+01:00 fix-added task=fix-scenarios-record-1, source=scenarios-record, findings=1
 - 2026-12-01T23:37:49+01:00 audit-done task=scenarios-record, findings=4, fix=fix-scenarios-record-1
 - 2026-12-01T23:37:49+01:00 finished task=audit:scenarios-record, state=done, outcome=AUDITED
 - 2026-12-01T23:38:09+01:00 notes-added task=fix-scenarios-record-1, text=two [other] audit findings that are gate bugs
@@ -149,3 +146,6 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 - 2026-12-01T23:50:44+01:00 claim task=chord-watch, slot=3, attempt=1
 - 2026-12-01T23:50:44+01:00 started task=chord-watch, agent=2391
 - 2026-12-01T23:50:57+01:00 fix-added task=fix-ai-types-1, source=ai-types, findings=2
+- 2026-12-01T23:52:09+01:00 fix-added task=fix-schema-formats-1, source=schema-formats, findings=2
+- 2026-12-01T23:52:09+01:00 audit-done task=schema-formats, findings=2, fix=fix-schema-formats-1
+- 2026-12-01T23:52:09+01:00 finished task=audit:schema-formats, state=done, outcome=AUDITED

@@ -84,3 +84,6 @@
 {"time": "2026-12-01T23:50:44+01:00", "event": "claim", "task": "chord-watch", "slot": 3, "attempt": 1}
 {"time": "2026-12-01T23:50:44+01:00", "event": "started", "task": "chord-watch", "agent": 2391}
 {"time": "2026-12-01T23:50:57+01:00", "event": "fix-added", "task": "fix-ai-types-1", "source": "ai-types", "findings": 2}
+{"time": "2026-12-01T23:52:09+01:00", "event": "fix-added", "task": "fix-schema-formats-1", "source": "schema-formats", "findings": 2}
+{"time": "2026-12-01T23:52:09+01:00", "event": "audit-done", "task": "schema-formats", "findings": 2, "fix": "fix-schema-formats-1"}
+{"time": "2026-12-01T23:52:09+01:00", "event": "finished", "task": "audit:schema-formats", "state": "done", "outcome": "AUDITED"}

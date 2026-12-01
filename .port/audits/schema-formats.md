@@ -1,0 +1,8 @@
+# Audit of schema-formats at 2321846f7
+
+AUDIT: findings
+FINDINGS:
+- [bug] crates/pi-schema/src/formats/mod.rs:99: In JavaScript, a regex with the `i` flag and without `u` never matches a non-ASCII character against an ASCII letter, so the email regex's literal `IPv6:` rejects `a@[\u{131}Pv6:::1]` (checked in Node: `/I/i.test("\u0131")` is false, and the email regex test is false). `test_ignore_case` handles only U+212A and U+017F. `regress` expands a literal `I` with its legacy uppercase table, where U+0131 (dotless i) uppercases to `I` (regress unicode.rs `unfold_uppercase_char`, TO_UPPERCASE entry 0x131). So `is_email("a@[\u{131}Pv6:::1]")` (email.rs:15) returns true in Rust where upstream returns false. U+0131 should become U+FFFD too, or the literal folding should be fixed some other way.
+- [bug] crates/pi-schema/src/formats/typebox/url.rs:61: Node rejects `URL.canParse("http://xn--abc\u{ad}.com/xx--abc.com")` (checked: false), because the host fails its IDNA check. Rust looks for the narrowed host anywhere in the whole percent-decoded value, not only in the host part of the value. The path `/xx--abc.com` contains the mapped host `xx--abc.com`, so `parse_ace_tolerant`, and with it `is_url` and `is_iri`, return true. The no-path form, which the file's own test asserts is rejected, shows the narrowed parse succeeds and only this contains check decides the result. The check should compare against the host part of the narrowed value only.
+
+All regex sources and flags equal upstream's byte for byte. I compared them with a script for every typebox file, `pattern.ts` and `bidi.ts`. None of these files have upstream tests, and no `// skip:` or `#[ignore]` lines exist.
