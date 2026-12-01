@@ -592,10 +592,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- sqlite::database:: sqlite::migrations:: sqlite::node::"
 done = "python3 scripts/check-task.py chord-sqlite"
 notes = "node.ts becomes a rusqlite driver on its own thread (PLAN section 4). WAL, synchronous=NORMAL, BEGIN IMMEDIATE and the busy timeout as upstream."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
