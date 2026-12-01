@@ -621,7 +621,9 @@ upstream_tests = [
   "packages/codemode/test/portable.test.ts",
 ]
 upstream_data = []
-partial = []
+partial = [
+  "packages/codemode/test/portable.test.ts: every case tests InlineCodemodeSandbox or RemoteCodemodeSandbox (runtime/inline.ts, runtime/remote.ts), which are out (Cloudflare and thread-less runtimes); each case is an out-of-scope skip",
+]
 rust_src = [
   "crates/pi-codemode/src/declarations.rs",
   "crates/pi-codemode/src/source.rs",

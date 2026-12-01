@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:55:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:56:11+01:00; do not edit.
 
 ## Status
 
@@ -51,7 +51,7 @@ Found during the port:
 
 ## Score
 
-After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
+After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 
 - Upstream cases: 474 of 3388 passing; 504 ported, 6 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -60,7 +60,7 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 474 | 0 to 0 | 0 to 0 | 21 |
+| 2026-12-02 | 178 to 474 | 0 to 0 | 0 to 0 | 22 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 
@@ -80,7 +80,7 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 286 | 2 | 532 | 0 | 31 | 98 |
+| pi-ai | 649 | 287 | 2 | 533 | 0 | 31 | 98 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 9 | 0 | 9 | 0 | 0 | 87 |
@@ -203,7 +203,6 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 
 ## Last events
 
-- 2026-12-02T00:47:49+01:00 audit-done task=durable-storage-memory, findings=1, fix=fix-durable-storage-memory-1
 - 2026-12-02T00:47:49+01:00 finished task=audit:durable-storage-memory, state=done, outcome=AUDITED
 - 2026-12-02T00:47:49+01:00 claim task=fix-durable-storage-memory-1, slot=3, attempt=1
 - 2026-12-02T00:47:49+01:00 started task=fix-durable-storage-memory-1, agent=2420
@@ -233,3 +232,4 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 - 2026-12-02T00:54:54+01:00 claim task=codemode-declarations, slot=4, attempt=1
 - 2026-12-02T00:54:54+01:00 started task=codemode-declarations, agent=2424
 - 2026-12-02T00:54:54+01:00 stall key=flat:c28ec3c7a2b464d3085b916efdba02126695eb70, text=the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1)
+- 2026-12-02T00:56:11+01:00 partial-added task=codemode-declarations, text=packages/codemode/test/portable.test.ts: every case tests InlineCodemodeSandbox or RemoteCodemodeSandbox (runtime/inline
