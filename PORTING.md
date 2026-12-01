@@ -138,3 +138,4 @@ Record each in the file's header and keep this list current.
 | `node:sqlite` | rusqlite (bundled) | |
 | Model catalog generator | JSON data in `crates/pi-ai/data/` | The generator stays upstream; Rust reads its output |
 | `TelemetryContext.startSpan<T>`, `WeakMap` context identities | `start_span_dyn` with a boxed callback plus `TelemetryContextExt::start_span`; adapters downcast contexts | Generic trait methods are not object safe; the callback returns `Result<T, E>` with `E: AsSpanError` |
+| `globalThis.fetch`, `vi.stubGlobal("fetch", ...)` | `pi_ai::types::global_fetch`, `stub_global_fetch` | Code that calls the global (OAuth flows) gets a process-wide fetch that tests replace; stubs are serialized |

@@ -245,6 +245,52 @@ pub type FetchFunction = Arc<
         + Sync,
 >;
 
+// early: needed by ai-auth. `globalThis.fetch` for code that calls the global (OAuth flows), with
+// `vi.stubGlobal("fetch", ...)` as `stub_global_fetch`.
+static GLOBAL_FETCH: parking_lot::RwLock<Option<FetchFunction>> = parking_lot::RwLock::new(None);
+
+/// `globalThis.fetch`: a stub set with `stub_global_fetch`, or a shared reqwest client.
+pub fn global_fetch() -> FetchFunction {
+    if let Some(fetch) = GLOBAL_FETCH.read().clone() {
+        return fetch;
+    }
+    static CLIENT: std::sync::LazyLock<reqwest::Client> =
+        std::sync::LazyLock::new(reqwest::Client::new);
+    Arc::new(|request| {
+        Box::pin(async move {
+            CLIENT
+                .execute(request)
+                .await
+                .map_err(|error| Box::new(error) as Box<dyn Error + Send + Sync>)
+        })
+    })
+}
+
+static GLOBAL_FETCH_STUB_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// Restores the previous `globalThis.fetch` when dropped (`vi.unstubAllGlobals()`).
+#[must_use = "the stub is removed when the guard is dropped"]
+pub struct GlobalFetchStub {
+    previous: Option<FetchFunction>,
+    _serialized: parking_lot::MutexGuard<'static, ()>,
+}
+
+impl Drop for GlobalFetchStub {
+    fn drop(&mut self) {
+        *GLOBAL_FETCH.write() = self.previous.take();
+    }
+}
+
+/// `vi.stubGlobal("fetch", fetch)`. The stub is process-wide, so stubs are serialized: a second call blocks its
+/// thread until the first stub's guard drops, as upstream's `describe.sequential` files run one test at a time.
+pub fn stub_global_fetch(fetch: FetchFunction) -> GlobalFetchStub {
+    let serialized = GLOBAL_FETCH_STUB_LOCK.lock();
+    GlobalFetchStub {
+        previous: GLOBAL_FETCH.write().replace(fetch),
+        _serialized: serialized,
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProviderResponse {
     pub status: f64,
