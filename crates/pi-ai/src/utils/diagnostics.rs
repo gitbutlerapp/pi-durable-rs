@@ -1,15 +1,17 @@
 //! Port of packages/ai/src/utils/diagnostics.ts at upstream 0b251093e.
 //!
 //! Deviation: thrown values are Rust errors. An error's `name` is the upstream class name for the error types that
-//! have one (`ModelsError`, an `AbortReason`'s own name) and `Error` for the rest; `stack` is always absent.
+//! have one (`ModelsError`, a `DomException`'s own name such as `AbortError`) and `Error` for the rest; `stack` is
+//! always absent.
 
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use pi_js::abort::DomException;
+
 use crate::types::{AssistantMessage, JsonObject};
-use crate::utils::abort::AbortReason;
 use crate::utils::models_error::ModelsError;
 
 /// `code?: string | number`.
@@ -46,8 +48,8 @@ fn error_name(error: &(dyn Error + 'static)) -> String {
     if error.downcast_ref::<ModelsError>().is_some() {
         return "ModelsError".to_owned();
     }
-    if let Some(reason) = error.downcast_ref::<AbortReason>() {
-        return reason.name.clone();
+    if let Some(exception) = error.downcast_ref::<DomException>() {
+        return exception.name.clone();
     }
     "Error".to_owned()
 }
@@ -138,8 +140,11 @@ mod tests {
         );
 
         let mut message = AssistantMessage::default();
-        let diagnostic =
-            create_assistant_message_diagnostic("retry", &AbortReason::abort_error(), None);
+        let diagnostic = create_assistant_message_diagnostic(
+            "retry",
+            &DomException::new("This operation was aborted", "AbortError"),
+            None,
+        );
         append_assistant_message_diagnostic(&mut message, diagnostic);
         let diagnostics = message.diagnostics.unwrap();
         assert_eq!(

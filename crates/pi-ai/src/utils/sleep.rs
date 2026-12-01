@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::utils::abort::{AbortReason, AbortSignal};
+use pi_js::abort::{AbortReason, AbortSignal};
 
 /// Waits `ms` milliseconds; fails with the signal's reason when it aborts first or already has.
 pub async fn sleep(ms: f64, signal: &AbortSignal) -> Result<(), AbortReason> {
@@ -15,22 +15,28 @@ pub async fn sleep(ms: f64, signal: &AbortSignal) -> Result<(), AbortReason> {
     };
     tokio::select! {
         () = tokio::time::sleep(delay) => Ok(()),
-        reason = signal.wait_aborted() => Err(reason),
+        () = signal.wait() => signal.throw_if_aborted(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::utils::abort::AbortController;
+    use pi_js::abort::{AbortController, DomException};
 
     #[tokio::test]
     async fn sleeps_until_the_delay_or_the_abort() {
         let controller = AbortController::new();
-        assert_eq!(sleep(1.0, &controller.signal()).await, Ok(()));
-        let signal = controller.signal();
+        assert!(sleep(1.0, controller.signal()).await.is_ok());
+        let signal = controller.signal().clone();
         let slept = sleep(60_000.0, &signal);
         controller.abort(None);
-        assert_eq!(slept.await, Err(AbortReason::abort_error()));
+        let reason = slept.await.unwrap_err();
+        assert_eq!(
+            reason
+                .downcast_ref::<DomException>()
+                .map(|error| error.name.as_str()),
+            Some("AbortError")
+        );
     }
 }

@@ -1,6 +1,6 @@
 //! Port of packages/ai/src/utils/abort-signals.ts at upstream 0b251093e.
 
-use crate::utils::abort::{AbortController, AbortListenerId, AbortSignal};
+use pi_js::abort::{AbortController, AbortListenerId, AbortSignal};
 
 pub struct CombinedAbortSignal {
     pub signal: Option<AbortSignal>,
@@ -11,7 +11,7 @@ impl CombinedAbortSignal {
     /// Removes the listeners the combined signal added to its sources.
     pub fn cleanup(&self) {
         for (signal, listener) in &self.cleanup {
-            signal.remove_listener(*listener);
+            signal.remove_abort_listener(*listener);
         }
     }
 }
@@ -45,16 +45,18 @@ pub fn combine_abort_signals(signals: &[Option<&AbortSignal>]) -> CombinedAbortS
             break;
         }
         let listener_controller = controller.clone();
-        let listener = signal.add_listener(move |reason| {
-            if !listener_controller.signal().aborted() {
-                listener_controller.abort(Some(reason.clone()));
+        // A listener holds a weak reference: the source signal must not keep itself alive through its own listener.
+        let source = signal.downgrade();
+        let listener = signal.add_abort_listener(move || {
+            if let Some(source) = source.upgrade() {
+                abort(&listener_controller, &source);
             }
         });
         listeners.push((signal.clone(), listener));
     }
 
     CombinedAbortSignal {
-        signal: Some(controller.signal()),
+        signal: Some(controller.signal().clone()),
         cleanup: listeners,
     }
 }
@@ -62,14 +64,14 @@ pub fn combine_abort_signals(signals: &[Option<&AbortSignal>]) -> CombinedAbortS
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::utils::abort::AbortReason;
+    use pi_js::abort::AbortReason;
 
     #[test]
     fn combines_present_signals() {
         assert!(combine_abort_signals(&[None, None]).signal.is_none());
 
         let first = AbortController::new();
-        let first_signal = first.signal();
+        let first_signal = first.signal().clone();
         let single = combine_abort_signals(&[None, Some(&first_signal)]);
         assert!(
             single
@@ -79,18 +81,22 @@ mod tests {
         );
 
         let second = AbortController::new();
-        let second_signal = second.signal();
+        let second_signal = second.signal().clone();
         let combined = combine_abort_signals(&[Some(&first_signal), Some(&second_signal)]);
-        second.abort(Some(AbortReason::new("Error", "second")));
-        assert_eq!(
-            combined.signal.as_ref().and_then(AbortSignal::reason),
-            Some(AbortReason::new("Error", "second"))
+        let reason = AbortReason::value("second");
+        second.abort(Some(reason.clone()));
+        assert!(
+            combined
+                .signal
+                .as_ref()
+                .and_then(AbortSignal::reason)
+                .is_some_and(|combined| combined.ptr_eq(&reason))
         );
 
         let third = AbortController::new();
-        let third_signal = third.signal();
+        let third_signal = third.signal().clone();
         let fourth = AbortController::new();
-        let fourth_signal = fourth.signal();
+        let fourth_signal = fourth.signal().clone();
         let cleaned = combine_abort_signals(&[Some(&third_signal), Some(&fourth_signal)]);
         cleaned.cleanup();
         third.abort(None);

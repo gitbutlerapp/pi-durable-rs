@@ -5,7 +5,7 @@
 //!   values are the `KNOWN_*` lists. Closed string unions are enums that serialize to the same strings.
 //! - Interfaces that extend another (`StreamOptions extends ProviderRequestOptions`) hold the base in a field named
 //!   `base` and deref to it, so `options.api_key` reads as upstream's `options.apiKey`.
-//! - `AbortSignal` is `crate::utils::abort::AbortSignal`. `fetch` takes and returns reqwest's request and response.
+//! - `AbortSignal` is `pi_js::abort::AbortSignal`, the signal type chord and pi-durable use too. `fetch` takes and returns reqwest's request and response.
 //!   Callbacks are `Arc`ed closures that return boxed futures.
 //! - Objects with a literal tag (`{ type: "text", ... }`, `{ role: "user", ... }`) keep the tag as a field of a
 //!   one-value enum (`TextType::Text`), so each type serializes with its tag on its own, and the unions
@@ -40,9 +40,9 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
+use pi_js::abort::AbortSignal;
 use pi_telemetry::TelemetrySpan;
 
-use crate::utils::abort::AbortSignal;
 use crate::utils::diagnostics::AssistantMessageDiagnostic;
 use crate::utils::identity::ClientIdentity;
 
