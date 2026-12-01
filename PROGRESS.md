@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:20:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:22:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 1 done, 0 failed, 0 deferred, 4 running, 113 todo, of 118.
-- Phase 0: 1 of 4 done
+Tasks: 2 done, 0 failed, 0 deferred, 3 running, 113 todo, of 118.
+- Phase 0: 2 of 4 done
 - Phase 1: 0 of 24 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
@@ -17,7 +17,7 @@ Tasks: 1 done, 0 failed, 0 deferred, 4 running, 113 todo, of 118.
 ## Next
 
 Ready: none.
-Running: setup-oracle (agent 2373, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2), fix-setup-js-compat-1 (agent 2376, slot 4).
+Running: setup-oracle (agent 2373, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2).
 
 ## For David
 
@@ -31,9 +31,13 @@ Standing items (RUNBOOK.md, 'Nothing waits on David'):
 - Storage format surprises and unmapped upstream files, listed under 'Found during the port' when they happen.
 - Starting the daily upstream sync (RUNBOOK.md, 'After the port').
 
+Found during the port:
+
+- 2026-12-01 fix-setup-js-compat-1: When a cut splits a surrogate pair, the JSON differs from TypeScript's. JSON.stringify("a😀".slice(0, 2)) writes the escape "a\ud83d", and Rust writes "a" followed by U+FFFD as UTF-8, because a Rust String cannot hold a lone surrogate. PLAN.md section 3 item 6 already says Rust never writes lone surrogates. The test utf16::tests::json_of_a_split_pair_matches_javascript holds Node 24's expected output and is ignored as deferred. To match TypeScript, David would have to approve a string type that can carry lone surrogates, either a WTF-16 type or private-use sentinel characters that pi_js::stringify escapes. That type would also be needed in every record type that holds strings.
+
 ## Score
 
-After setup-js-compat at 2026-12-01T23:18:52+01:00:
+After fix-setup-js-compat-1 at 2026-12-01T23:22:36+01:00:
 
 - Upstream cases: 0 of 3388 passing; 0 ported, 0 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
@@ -41,7 +45,7 @@ After setup-js-compat at 2026-12-01T23:18:52+01:00:
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 0 | 0 to 0 | 0 to 0 | 1 |
+| 2026-12-01 | 0 to 0 | 0 to 0 | 0 to 0 | 2 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -83,6 +87,7 @@ None.
 | task | landed | attempts | commit |
 | --- | --- | --- | --- |
 | setup-js-compat | 2026-12-01T23:19 | 1 | a4b35302e |
+| fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 
 ## Failed and deferred
 
@@ -110,3 +115,6 @@ None.
 - 2026-12-01T23:20:17+01:00 step-error error=TOMLDecodeError('Escaped character is not a Unicode scalar value (at line 5469, column 449)')
 - 2026-12-01T23:20:42+01:00 claim task=fix-setup-js-compat-1, slot=4, attempt=1
 - 2026-12-01T23:20:42+01:00 started task=fix-setup-js-compat-1, agent=2376
+- 2026-12-01T23:22:49+01:00 done task=fix-setup-js-compat-1, commit=04c80d033a1b58a08ab519859353d4afdbe3a34b
+- 2026-12-01T23:22:49+01:00 for-david task=fix-setup-js-compat-1, item=When a cut splits a surrogate pair, the JSON differs from TypeScript's. JSON.stringify("a😀".slice(0, 2)) writes the escape "a\ud83d", and Rust writes "a" followed by U+FFFD as UTF-8, because a Rust String cannot hold a lone surrogate. PLAN.md section 3 item 6 already says Rust never writes lone surrogates. The test utf16::tests::json_of_a_split_pair_matches_javascript holds Node 24's expected output and is ignored as deferred. To match TypeScript, David would have to approve a string type that can carry lone surrogates, either a WTF-16 type or private-use sentinel characters that pi_js::stringify escapes. That type would also be needed in every record type that holds strings.
+- 2026-12-01T23:22:49+01:00 finished task=fix-setup-js-compat-1, state=done, outcome=DONE
