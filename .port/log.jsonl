@@ -83,3 +83,4 @@
 {"time": "2026-12-01T23:50:44+01:00", "event": "finished", "task": "ai-types", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:50:44+01:00", "event": "claim", "task": "chord-watch", "slot": 3, "attempt": 1}
 {"time": "2026-12-01T23:50:44+01:00", "event": "started", "task": "chord-watch", "agent": 2391}
+{"time": "2026-12-01T23:50:57+01:00", "event": "fix-added", "task": "fix-ai-types-1", "source": "ai-types", "findings": 2}

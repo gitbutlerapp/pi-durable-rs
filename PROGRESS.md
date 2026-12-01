@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:50:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:50:57+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 12 done, 0 failed, 0 deferred, 4 running, 104 todo, of 120.
+Tasks: 12 done, 0 failed, 0 deferred, 4 running, 105 todo, of 121.
 - Phase 0: 4 of 4 done
 - Phase 1: 7 of 26 done
 - Phase 2: 0 of 19 done
-- Phase 3: 1 of 22 done
+- Phase 3: 1 of 23 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-env-core, ai-auth, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config, chord-output.
+Ready: fix-ai-types-1, durable-env-core, ai-auth, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config.
 Running: schema-compiler (agent 2389, slot 1), chord-delta-core (agent 2388, slot 2), chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4).
 
 ## For David
@@ -119,7 +119,6 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 
 ## Last events
 
-- 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] crates/pi-durable/tests/scenarios/main.rs:282: TypeScript has no equivalent, since this is the target's own gate. `required_kinds` accepts any name in `PI_SCENARIOS_REQUIRE`. A misspelled kind, such as `provder`, matches no check, so a task check command with a typo passes without requiring anything. Unknown kinds should fail the target.
 - 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] crates/pi-durable/tests/scenarios/main.rs:298 and :344: TypeScript has no equivalent here either. An entry in `protected.txt` is only checked when a scenario with that name exists. If a scenario is renamed or removed (and `scripts/record-scenarios.sh` deletes the expected files of removed scenarios), its protected checks drop out without any message. Protected entries that name no scenario or check should fail the target.
 - 2026-12-01T23:37:49+01:00 for-david task=scenarios-record, item=audit finding [other] fixtures/scenarios/: the task asked for MCP through the in-memory transport "if it fits". No scenario covers MCP, and neither the README nor the commit says why it was left out. The other categories are all covered across the 31 scenarios, including codemode, structured output, signals, sleep and five crash-and-resume runs.
 - 2026-12-01T23:37:49+01:00 fix-added task=fix-scenarios-record-1, source=scenarios-record, findings=1
@@ -149,3 +148,4 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 - 2026-12-01T23:50:44+01:00 finished task=ai-types, state=done, outcome=DONE
 - 2026-12-01T23:50:44+01:00 claim task=chord-watch, slot=3, attempt=1
 - 2026-12-01T23:50:44+01:00 started task=chord-watch, agent=2391
+- 2026-12-01T23:50:57+01:00 fix-added task=fix-ai-types-1, source=ai-types, findings=2
