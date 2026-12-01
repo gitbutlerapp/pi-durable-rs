@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:58:18+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:59:06+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 16 done, 0 failed, 0 deferred, 4 running, 102 todo, of 122.
+Tasks: 16 done, 0 failed, 0 deferred, 4 running, 103 todo, of 123.
 - Phase 0: 4 of 4 done
-- Phase 1: 11 of 27 done
+- Phase 1: 11 of 28 done
 - Phase 2: 0 of 19 done
 - Phase 3: 1 of 23 done
 - Phase 4: 0 of 36 done
@@ -16,7 +16,7 @@ Tasks: 16 done, 0 failed, 0 deferred, 4 running, 102 todo, of 122.
 
 ## Next
 
-Ready: ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config, mcp-protocol.
+Ready: fix-schema-compiler-1, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations, ca-config.
 Running: chord-watch (agent 2391, slot 3), durable-env-core (agent 2395, slot 4), ai-auth (agent 2396, slot 1), fix-ai-types-1 (agent 2394, slot 2).
 
 ## For David
@@ -98,7 +98,7 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 | task | status | result | report |
 | --- | --- | --- | --- |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
-| schema-compiler | running |  |  |
+| schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
@@ -131,9 +131,6 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 
 ## Last events
 
-- 2026-12-01T23:48:16+01:00 audit-claim task=schema-formats, attempt=1
-- 2026-12-01T23:48:16+01:00 started task=schema-compiler, agent=2389
-- 2026-12-01T23:48:16+01:00 started task=audit:schema-formats, agent=2390
 - 2026-12-01T23:50:44+01:00 done task=ai-types, commit=304f69311b8b717e228b7087cc46aa534a8f2ddd
 - 2026-12-01T23:50:44+01:00 finished task=ai-types, state=done, outcome=DONE
 - 2026-12-01T23:50:44+01:00 claim task=chord-watch, slot=3, attempt=1
@@ -161,3 +158,6 @@ After fix-schema-formats-1 at 2026-12-01T23:57:53+01:00:
 - 2026-12-01T23:58:01+01:00 finished task=fix-schema-formats-1, state=done, outcome=DONE
 - 2026-12-01T23:58:01+01:00 claim task=ai-auth, slot=1, attempt=1
 - 2026-12-01T23:58:02+01:00 started task=ai-auth, agent=2396
+- 2026-12-01T23:59:06+01:00 fix-added task=fix-schema-compiler-1, source=schema-compiler, findings=5
+- 2026-12-01T23:59:06+01:00 audit-done task=schema-compiler, findings=5, fix=fix-schema-compiler-1
+- 2026-12-01T23:59:06+01:00 finished task=audit:schema-compiler, state=done, outcome=AUDITED
