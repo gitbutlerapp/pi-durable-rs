@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 5 done, 0 failed, 0 deferred, 3 running, 110 todo, of 118.
+Tasks: 5 done, 0 failed, 0 deferred, 4 running, 109 todo, of 118.
 - Phase 0: 4 of 4 done
 - Phase 1: 1 of 24 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 5 done, 0 failed, 0 deferred, 3 running, 110 todo, of 118.
 
 ## Next
 
-Ready: chord-context-json, telemetry-memory.
-Running: scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), codemode-quickjs-host (agent 2380, slot 4).
+Ready: telemetry-memory.
+Running: scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4).
 
 ## For David
 
@@ -99,8 +99,6 @@ None.
 
 ## Last events
 
-- 2026-12-01T23:15:18+01:00 started task=setup-js-compat, agent=2371
-- 2026-12-01T23:15:18+01:00 started task=telemetry-core, agent=2372
 - 2026-12-01T23:15:18+01:00 started task=setup-oracle, agent=2373
 - 2026-12-01T23:19:03+01:00 done task=setup-js-compat, commit=a4b35302e7fa00bdda42c9b7e443368110ef60f6
 - 2026-12-01T23:19:03+01:00 finished task=setup-js-compat, state=done, outcome=DONE
@@ -129,3 +127,5 @@ None.
 - 2026-12-01T23:25:08+01:00 started task=codemode-quickjs-host, agent=2380
 - 2026-12-01T23:26:42+01:00 done task=telemetry-core, commit=114f2db58f3a897fb3b433b7ed43ccc8f4752af2
 - 2026-12-01T23:26:42+01:00 finished task=telemetry-core, state=done, outcome=DONE
+- 2026-12-01T23:26:42+01:00 claim task=chord-context-json, slot=2, attempt=1
+- 2026-12-01T23:26:42+01:00 started task=chord-context-json, agent=2381
