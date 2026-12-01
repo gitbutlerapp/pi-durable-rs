@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:37:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:38:09+01:00; do not edit.
 
 ## Status
 
@@ -111,7 +111,6 @@ After chord-context-json at 2026-12-01T23:37:37+01:00:
 
 ## Last events
 
-- 2026-12-01T23:25:08+01:00 started task=codemode-quickjs-host, agent=2380
 - 2026-12-01T23:26:42+01:00 done task=telemetry-core, commit=114f2db58f3a897fb3b433b7ed43ccc8f4752af2
 - 2026-12-01T23:26:42+01:00 finished task=telemetry-core, state=done, outcome=DONE
 - 2026-12-01T23:26:42+01:00 claim task=chord-context-json, slot=2, attempt=1
@@ -141,3 +140,4 @@ After chord-context-json at 2026-12-01T23:37:37+01:00:
 - 2026-12-01T23:37:49+01:00 fix-added task=fix-scenarios-record-1, source=scenarios-record, findings=1
 - 2026-12-01T23:37:49+01:00 audit-done task=scenarios-record, findings=4, fix=fix-scenarios-record-1
 - 2026-12-01T23:37:49+01:00 finished task=audit:scenarios-record, state=done, outcome=AUDITED
+- 2026-12-01T23:38:09+01:00 notes-added task=fix-scenarios-record-1, text=two [other] audit findings that are gate bugs
