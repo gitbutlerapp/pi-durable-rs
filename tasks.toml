@@ -435,7 +435,7 @@ done = "python3 scripts/check-task.py schema-compiler"
 notes = "Regex patterns are ECMAScript: use fancy-regex or regress (workspace dependency) and document which. Error messages and paths must equal upstream byte for byte; they reach models as tool errors."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2389
 slot = 1
 reason = ""
 

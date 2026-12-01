@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 11 done, 0 failed, 0 deferred, 3 running, 106 todo, of 120.
+Tasks: 11 done, 0 failed, 0 deferred, 4 running, 105 todo, of 120.
 - Phase 0: 4 of 4 done
 - Phase 1: 7 of 26 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 11 done, 0 failed, 0 deferred, 3 running, 106 todo, of 120.
 
 ## Next
 
-Ready: schema-compiler, chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
-Running: chord-delta-core (agent 2388, slot 2), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4).
+Ready: chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
+Running: schema-compiler (agent 2389, slot 1), chord-delta-core (agent 2388, slot 2), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4).
 
 ## For David
 
@@ -91,7 +91,7 @@ After schema-formats at 2026-12-01T23:48:03+01:00:
 | --- | --- | --- | --- |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
-| schema-formats | todo |  |  |
+| schema-formats | running |  |  |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 
 ## Done
@@ -117,10 +117,6 @@ After schema-formats at 2026-12-01T23:48:03+01:00:
 
 ## Last events
 
-- 2026-12-01T23:35:05+01:00 started task=audit:scenarios-record, agent=2385
-- 2026-12-01T23:37:26+01:00 for-david task=schema-core, item=audit finding [other] crates/pi-schema/tests/upstream/typebox_static.rs:162 and 179: the header (line 6) says these schemas are what TypeBox 1.x's builders return. TypeBox 1.3.27's `Type.Tuple` emits `{ type: "array", additionalItems: false, items, minItems }` with no `maxItems`, but the test adds `"maxItems": 2`. So the `[1, 2, 3]` rejection at line 165 passes because of the added `maxItems`, and the test never checks `additionalItems: false` on TypeBox's real JSON.
-- 2026-12-01T23:37:26+01:00 for-david task=schema-core, item=audit finding [other] crates/pi-schema/src/shared.rs:72: `Drop for SharedRegex` holds the `REGEXES` lock while it upgrades the entry that replaced it. If another thread drops its last `Arc` of that new regex between the upgrade and the release of the temporary, the new regex is dropped inside the lock. Its `Drop` then locks the same mutex again and the thread deadlocks. The window is narrow but real. Upstream has no such case, since its cleanup is single-threaded and runs in a FinalizationRegistry.
-- 2026-12-01T23:37:26+01:00 for-david task=schema-core, item=audit finding [other] crates/pi-schema/src/annotations.rs:90-95 (with compiler.rs:97, 386, 799): each compiled validator has one dynamic scope, an `Arc<Mutex<Vec<String>>>` that every call shares. Checks are `Send + Sync`, so two threads checking values with the same validator push and pop each other's URIs. That can resolve a `$dynamicRef` against the wrong scope. Upstream is single-threaded, so the scope is always per call. A per-call or thread-local scope avoids this.
 - 2026-12-01T23:37:26+01:00 fix-added task=fix-schema-core-1, source=schema-core, findings=2
 - 2026-12-01T23:37:26+01:00 audit-done task=schema-core, findings=5, fix=fix-schema-core-1
 - 2026-12-01T23:37:26+01:00 finished task=audit:schema-core, state=done, outcome=AUDITED
@@ -147,3 +143,7 @@ After schema-formats at 2026-12-01T23:48:03+01:00:
 - 2026-12-01T23:39:41+01:00 started task=chord-delta-core, agent=2388
 - 2026-12-01T23:48:16+01:00 done task=schema-formats, commit=2321846f736a1a0f904f8599daa2ab93df45dc4c
 - 2026-12-01T23:48:16+01:00 finished task=schema-formats, state=done, outcome=DONE
+- 2026-12-01T23:48:16+01:00 claim task=schema-compiler, slot=1, attempt=1
+- 2026-12-01T23:48:16+01:00 audit-claim task=schema-formats, attempt=1
+- 2026-12-01T23:48:16+01:00 started task=schema-compiler, agent=2389
+- 2026-12-01T23:48:16+01:00 started task=audit:schema-formats, agent=2390

@@ -77,3 +77,5 @@
 {"time": "2026-12-01T23:48:16+01:00", "event": "finished", "task": "schema-formats", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:48:16+01:00", "event": "claim", "task": "schema-compiler", "slot": 1, "attempt": 1}
 {"time": "2026-12-01T23:48:16+01:00", "event": "audit-claim", "task": "schema-formats", "attempt": 1}
+{"time": "2026-12-01T23:48:16+01:00", "event": "started", "task": "schema-compiler", "agent": 2389}
+{"time": "2026-12-01T23:48:16+01:00", "event": "started", "task": "audit:schema-formats", "agent": 2390}
