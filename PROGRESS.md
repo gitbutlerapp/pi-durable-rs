@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:44:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:45:26+01:00; do not edit.
 
 ## Status
 
@@ -48,7 +48,7 @@ Found during the port:
 
 ## Score
 
-After durable-session-helpers at 2026-12-02T00:43:44+01:00:
+After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 
 - Upstream cases: 413 of 3388 passing; 443 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -57,7 +57,7 @@ After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 413 | 0 to 0 | 0 to 0 | 15 |
+| 2026-12-02 | 178 to 413 | 0 to 0 | 0 to 0 | 16 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -79,7 +79,7 @@ After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 | pi-ai | 649 | 235 | 1 | 277 | 0 | 31 | 93 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 9 | 0 | 9 | 0 | 0 | 48 |
+| pi-durable | 1523 | 9 | 0 | 9 | 0 | 0 | 79 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -139,7 +139,7 @@ After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
-| durable-session-helpers | running |  |  |
+| durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -190,8 +190,6 @@ After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 
 ## Last events
 
-- 2026-12-02T00:34:50+01:00 notes-added task=ai-api-shared, text=From fix-ai-events-validation-1 (dc24bdc): pi-schema (coerce.rs) and pi-ai (util
-- 2026-12-02T00:34:50+01:00 notes-added task=ai-anthropic-src, text=From fix-ai-events-validation-1 (dc24bdc): on a reqwest transport failure, build
 - 2026-12-02T00:34:50+01:00 done task=fix-ai-events-validation-1, commit=dc24bdc28f46bc3c3a2747e397368c210dd625a2
 - 2026-12-02T00:34:50+01:00 finished task=fix-ai-events-validation-1, state=done, outcome=DONE
 - 2026-12-02T00:34:50+01:00 claim task=durable-storage-memory, slot=1, attempt=1
@@ -220,3 +218,5 @@ After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 - 2026-12-02T00:43:57+01:00 audit-claim task=durable-session-helpers, attempt=1
 - 2026-12-02T00:43:57+01:00 started task=fix-ai-models-src-1, agent=2416
 - 2026-12-02T00:43:57+01:00 started task=audit:durable-session-helpers, agent=2417
+- 2026-12-02T00:45:26+01:00 audit-done task=durable-session-helpers, findings=0, fix=
+- 2026-12-02T00:45:26+01:00 finished task=audit:durable-session-helpers, state=done, outcome=AUDITED

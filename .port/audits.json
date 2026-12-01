@@ -70,10 +70,10 @@
   "result": "3 findings, fix task fix-ai-models-src-1"
  },
  "durable-session-helpers": {
-  "status": "running",
+  "status": "done",
   "commit": "aed6e2228539ad3d5f0b31f5cda2a76dd75c6b2f",
-  "agent": 2417,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  }
 }

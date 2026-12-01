@@ -209,3 +209,5 @@
 {"time": "2026-12-02T00:43:57+01:00", "event": "audit-claim", "task": "durable-session-helpers", "attempt": 1}
 {"time": "2026-12-02T00:43:57+01:00", "event": "started", "task": "fix-ai-models-src-1", "agent": 2416}
 {"time": "2026-12-02T00:43:57+01:00", "event": "started", "task": "audit:durable-session-helpers", "agent": 2417}
+{"time": "2026-12-02T00:45:26+01:00", "event": "audit-done", "task": "durable-session-helpers", "findings": 0, "fix": ""}
+{"time": "2026-12-02T00:45:26+01:00", "event": "finished", "task": "audit:durable-session-helpers", "state": "done", "outcome": "AUDITED"}
