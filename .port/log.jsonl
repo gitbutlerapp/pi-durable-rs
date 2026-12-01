@@ -24,3 +24,5 @@
 {"time": "2026-12-01T23:23:40+01:00", "event": "finished", "task": "setup-oracle", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:23:40+01:00", "event": "claim", "task": "scenarios-record", "slot": 3, "attempt": 1}
 {"time": "2026-12-01T23:23:40+01:00", "event": "claim", "task": "setup-catalog-data", "slot": 4, "attempt": 1}
+{"time": "2026-12-01T23:23:40+01:00", "event": "started", "task": "scenarios-record", "agent": 2377}
+{"time": "2026-12-01T23:23:40+01:00", "event": "started", "task": "setup-catalog-data", "agent": 2378}

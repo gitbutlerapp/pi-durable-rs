@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 3 done, 0 failed, 0 deferred, 2 running, 113 todo, of 118.
+Tasks: 3 done, 0 failed, 0 deferred, 4 running, 111 todo, of 118.
 - Phase 0: 3 of 4 done
 - Phase 1: 0 of 24 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 3 done, 0 failed, 0 deferred, 2 running, 113 todo, of 118.
 
 ## Next
 
-Ready: scenarios-record, setup-catalog-data, codemode-quickjs-host.
-Running: schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2).
+Ready: codemode-quickjs-host.
+Running: setup-catalog-data (agent 2378, slot 4), scenarios-record (agent 2377, slot 3), schema-core (agent 2374, slot 1), telemetry-core (agent 2372, slot 2).
 
 ## For David
 
@@ -121,3 +121,7 @@ None.
 - 2026-12-01T23:22:49+01:00 finished task=fix-setup-js-compat-1, state=done, outcome=DONE
 - 2026-12-01T23:23:40+01:00 done task=setup-oracle, commit=2b22a20cfde7e5fe010d8dfe2224359a366cd2ad
 - 2026-12-01T23:23:40+01:00 finished task=setup-oracle, state=done, outcome=DONE
+- 2026-12-01T23:23:40+01:00 claim task=scenarios-record, slot=3, attempt=1
+- 2026-12-01T23:23:40+01:00 claim task=setup-catalog-data, slot=4, attempt=1
+- 2026-12-01T23:23:40+01:00 started task=scenarios-record, agent=2377
+- 2026-12-01T23:23:40+01:00 started task=setup-catalog-data, agent=2378
