@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 9 done, 0 failed, 0 deferred, 3 running, 108 todo, of 120.
+Tasks: 9 done, 0 failed, 0 deferred, 4 running, 107 todo, of 120.
 - Phase 0: 4 of 4 done
 - Phase 1: 5 of 26 done
 - Phase 2: 0 of 19 done
@@ -16,8 +16,8 @@ Tasks: 9 done, 0 failed, 0 deferred, 3 running, 108 todo, of 120.
 
 ## Next
 
-Ready: fix-schema-core-1, chord-delta-core, chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
-Running: schema-formats (agent 2382, slot 1), ai-types (agent 2384, slot 3), fix-scenarios-record-1 (agent 2386, slot 2).
+Ready: chord-delta-core, chord-watch, durable-env-core, chord-sqlite, codemode-declarations, chord-output, telemetry-memory.
+Running: schema-formats (agent 2382, slot 1), ai-types (agent 2384, slot 3), fix-schema-core-1 (agent 2387, slot 4), fix-scenarios-record-1 (agent 2386, slot 2).
 
 ## For David
 
@@ -114,8 +114,6 @@ After codemode-quickjs-host at 2026-12-01T23:38:25+01:00:
 
 ## Last events
 
-- 2026-12-01T23:34:50+01:00 audit-claim task=schema-core, attempt=1
-- 2026-12-01T23:34:50+01:00 started task=schema-formats, agent=2382
 - 2026-12-01T23:34:50+01:00 started task=audit:schema-core, agent=2383
 - 2026-12-01T23:35:04+01:00 done task=scenarios-record, commit=679e4cfe7e61ca12d45dc6405471d2bdfe1bb461
 - 2026-12-01T23:35:04+01:00 finished task=scenarios-record, state=done, outcome=DONE
@@ -144,3 +142,5 @@ After codemode-quickjs-host at 2026-12-01T23:38:25+01:00:
 - 2026-12-01T23:38:19+01:00 started task=fix-scenarios-record-1, agent=2386
 - 2026-12-01T23:38:37+01:00 done task=codemode-quickjs-host, commit=8fa79ee0eefcdd7ae17836a541c814811375ce77
 - 2026-12-01T23:38:37+01:00 finished task=codemode-quickjs-host, state=done, outcome=DONE
+- 2026-12-01T23:38:37+01:00 claim task=fix-schema-core-1, slot=4, attempt=1
+- 2026-12-01T23:38:37+01:00 started task=fix-schema-core-1, agent=2387
