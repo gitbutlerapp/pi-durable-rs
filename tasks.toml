@@ -5845,7 +5845,7 @@ done = "python3 scripts/check-task.py fix-ai-models-schema-1"
 notes = "Fix the findings of the audit of ai-models-schema (.port/audits/ai-models-schema.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-ai/src/utils/model_operations.rs:104 and :126: upstream `imageErrorResult` and `classifierErrorResult` set `errorMessage` to `error.message` for an Error, which is `\"\"` when the message is empty, and to `String(error)` for anything else; Rust uses `format_thrown_value(error)`, which falls back to the error's name (`\"Error\"`, `\"ModelsError\"`, `\"AbortError\"`) when the message is empty, so the `errorMessage` in the `AssistantImages`/`ClassifierResult` JSON differs for an error with an empty message. The deviation note at lines 6-7 (\"its message is `error.message`, as `format_thrown_value` gives it\") is wrong for that case. Use `error.to_string()` to match upstream."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2406
 slot = 2
 reason = ""
 

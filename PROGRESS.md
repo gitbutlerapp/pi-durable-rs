@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 24 done, 0 failed, 0 deferred, 3 running, 97 todo, of 124.
+Tasks: 24 done, 0 failed, 0 deferred, 4 running, 96 todo, of 124.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
@@ -16,8 +16,8 @@ Tasks: 24 done, 0 failed, 0 deferred, 3 running, 97 todo, of 124.
 
 ## Next
 
-Ready: fix-ai-models-schema-1, ai-models-src, ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers.
-Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-streaming-json (agent 2403, slot 4).
+Ready: ai-models-src, ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
+Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-streaming-json (agent 2403, slot 4), fix-ai-models-schema-1 (agent 2406, slot 2).
 
 ## For David
 
@@ -134,7 +134,7 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
-| ai-events-validation | todo |  |  |
+| ai-events-validation | running |  |  |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -179,10 +179,6 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 
 ## Last events
 
-- 2026-12-02T00:06:05+01:00 audit-done task=durable-env-core, findings=0, fix=
-- 2026-12-02T00:06:05+01:00 finished task=audit:durable-env-core, state=done, outcome=AUDITED
-- 2026-12-02T00:08:07+01:00 done task=fix-schema-compiler-1, commit=b79b81392819812ca3d8e14396287d34dd49963f
-- 2026-12-02T00:08:07+01:00 finished task=fix-schema-compiler-1, state=done, outcome=DONE
 - 2026-12-02T00:08:07+01:00 claim task=ai-transcript, slot=3, attempt=1
 - 2026-12-02T00:08:08+01:00 started task=ai-transcript, agent=2401
 - 2026-12-02T00:16:51+01:00 done task=ai-transcript, commit=2523dec265f95ad26f4fb236f36aee93a052d7c3
@@ -209,3 +205,7 @@ After ai-events-validation at 2026-12-02T00:19:47+01:00:
 - 2026-12-02T00:20:03+01:00 done task=ai-events-validation, commit=a108c2b841ca785d9566f62693b07d5f1aef53d4
 - 2026-12-02T00:20:03+01:00 for-david task=ai-events-validation, item=crates/pi-ai/tests/upstream/telemetry.rs (`stand_in` module) and telemetry_options.rs use stand-ins for createModels/createProvider (models.ts, task ai-models-src, which depends on this task), generateImages and the images registry (task ai-models-schema), and buildBaseOptions (task ai-api-shared). Switch them to the real APIs when those tasks land, and add back the buildBaseOptions assertion in the first telemetry-options case.
 - 2026-12-02T00:20:03+01:00 finished task=ai-events-validation, state=done, outcome=DONE
+- 2026-12-02T00:20:03+01:00 claim task=fix-ai-models-schema-1, slot=2, attempt=1
+- 2026-12-02T00:20:03+01:00 audit-claim task=ai-events-validation, attempt=1
+- 2026-12-02T00:20:03+01:00 started task=fix-ai-models-schema-1, agent=2406
+- 2026-12-02T00:20:03+01:00 started task=audit:ai-events-validation, agent=2407
