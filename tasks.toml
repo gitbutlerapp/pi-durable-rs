@@ -2180,10 +2180,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- oauth_auth:: oauth_callback_server:: oauth_device_code::"
 done = "python3 scripts/check-task.py ai-auth"
 notes = "Never open a browser: the authorization URL goes to a caller-supplied callback, and tests pass a fake that records it. The callback server binds 127.0.0.1 on an ephemeral port in tests."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
