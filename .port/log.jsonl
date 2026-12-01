@@ -252,3 +252,5 @@
 {"time": "2026-12-02T00:54:54+01:00", "event": "started", "task": "codemode-declarations", "agent": 2424}
 {"time": "2026-12-02T00:54:54+01:00", "event": "stall", "key": "flat:c28ec3c7a2b464d3085b916efdba02126695eb70", "text": "the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1)"}
 {"time": "2026-12-02T00:56:11+01:00", "event": "partial-added", "task": "codemode-declarations", "text": "packages/codemode/test/portable.test.ts: every case tests InlineCodemodeSandbox or RemoteCodemodeSandbox (runtime/inline"}
+{"time": "2026-12-02T00:56:22+01:00", "event": "done", "task": "fix-ai-streaming-json-1", "commit": "660c15cfbd9a789a3bbf58a3d6e4584fda8957c9", "tests": ["packages/ai/test/streaming-json.test.ts: 31 of 31 cases ported, 31 passing, 0 skipped, 0 ignored", "packages/ai/test/context-estimate.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T00:56:22+01:00", "event": "finished", "task": "fix-ai-streaming-json-1", "state": "done", "outcome": "DONE"}

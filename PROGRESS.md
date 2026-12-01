@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:56:11+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:56:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 37 done, 0 failed, 0 deferred, 4 running, 89 todo, of 130.
+Tasks: 38 done, 0 failed, 0 deferred, 3 running, 89 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 6 of 21 done
-- Phase 3: 13 of 28 done
+- Phase 3: 14 of 28 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers.
-Running: codemode-declarations (agent 2424, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-storage-conformance (agent 2423, slot 2), fix-ai-streaming-json-1 (agent 2418, slot 1).
+Running: codemode-declarations (agent 2424, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-storage-conformance (agent 2423, slot 2).
 
 ## For David
 
@@ -191,6 +191,7 @@ After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 | fix-schema-compiler-1 | 2026-12-02T00:08 | 1 | b79b81392 |
 | fix-ai-models-schema-1 | 2026-12-02T00:21 | 1 | fa021a067 |
 | fix-ai-events-validation-1 | 2026-12-02T00:34 | 1 | dc24bdc28 |
+| fix-ai-streaming-json-1 | 2026-12-02T00:56 | 1 | 660c15cfb |
 | fix-durable-types-1 | 2026-12-02T00:52 | 1 | 9bf24ab8f |
 | fix-ai-models-src-1 | 2026-12-02T00:47 | 1 | b36008ae8 |
 | fix-durable-storage-memory-1 | 2026-12-02T00:50 | 1 | 696292167 |
@@ -203,8 +204,6 @@ After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 
 ## Last events
 
-- 2026-12-02T00:47:49+01:00 finished task=audit:durable-storage-memory, state=done, outcome=AUDITED
-- 2026-12-02T00:47:49+01:00 claim task=fix-durable-storage-memory-1, slot=3, attempt=1
 - 2026-12-02T00:47:49+01:00 started task=fix-durable-storage-memory-1, agent=2420
 - 2026-12-02T00:49:45+01:00 fix-added task=fix-ai-retry-http-1, source=ai-retry-http, findings=2
 - 2026-12-02T00:49:48+01:00 done task=ai-retry-http, commit=2e3f4c6f29ac6a9a0cb2a19acedcfc4d2a020049
@@ -233,3 +232,5 @@ After fix-ai-streaming-json-1 at 2026-12-02T00:55:58+01:00:
 - 2026-12-02T00:54:54+01:00 started task=codemode-declarations, agent=2424
 - 2026-12-02T00:54:54+01:00 stall key=flat:c28ec3c7a2b464d3085b916efdba02126695eb70, text=the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1)
 - 2026-12-02T00:56:11+01:00 partial-added task=codemode-declarations, text=packages/codemode/test/portable.test.ts: every case tests InlineCodemodeSandbox or RemoteCodemodeSandbox (runtime/inline
+- 2026-12-02T00:56:22+01:00 done task=fix-ai-streaming-json-1, commit=660c15cfbd9a789a3bbf58a3d6e4584fda8957c9
+- 2026-12-02T00:56:22+01:00 finished task=fix-ai-streaming-json-1, state=done, outcome=DONE
