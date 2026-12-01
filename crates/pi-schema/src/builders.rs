@@ -113,6 +113,12 @@ impl<T> HasStatic for Schema<T> {
     type Static = T;
 }
 
+/// A plain schema object the builders did not make has no recorded type (upstream's `unknown`): its values are JSON
+/// values.
+impl HasStatic for Value {
+    type Static = Value;
+}
+
 /// The type of the values `S` accepts: the type a builder recorded.
 ///
 /// Upstream also reads TypeBox's static types (`TypeBoxStatic`); a TypeBox schema in Rust is a JSON value, whose

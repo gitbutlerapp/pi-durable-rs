@@ -13,11 +13,12 @@
 //! - Numbers are `f64`, so `Bound` is `f64` and bigint bounds (TypeBox's `Type.BigInt`) are plain numbers.
 
 use std::collections::HashSet;
-use std::sync::{Arc, LazyLock, Mutex, OnceLock, Weak};
+use std::sync::{Arc, LazyLock, OnceLock, Weak};
 
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use crate::annotations::DynamicScope;
 use crate::shared::SharedRegex;
 use crate::types::{Check, FormatCheck};
 
@@ -120,13 +121,8 @@ pub fn indirect(slot: Slot) -> Check {
 }
 
 /// `check` with `uri` pushed onto the dynamic scope while it runs (only for schemas with `$dynamicRef`).
-pub fn scoped_check(scope: Arc<Mutex<Vec<String>>>, uri: String, check: Check) -> Check {
-    Arc::new(move |v| {
-        scope.lock().expect("dynamic scope").push(uri.clone());
-        let ok = check(v);
-        scope.lock().expect("dynamic scope").pop();
-        ok
-    })
+pub fn scoped_check(scope: DynamicScope, uri: String, check: Check) -> Check {
+    Arc::new(move |v| scope.enter(&uri, || check(v)))
 }
 
 /// Any of the named types.

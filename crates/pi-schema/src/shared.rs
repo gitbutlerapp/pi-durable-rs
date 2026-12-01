@@ -6,7 +6,9 @@
 //!
 //! Deviations: the regex engine is `regress`, which implements ECMAScript regular expressions. Upstream's `WeakRef`
 //! and `FinalizationRegistry` become `Weak` and the `Drop` of `SharedRegex`. An invalid pattern is an error
-//! (`InvalidRegex`) where upstream's `RegExp` constructor throws a SyntaxError.
+//! (`InvalidRegex`) where upstream's `RegExp` constructor throws a SyntaxError. Its message is V8's: `v8_reason` maps
+//! regress's reason to the text V8 gives for the same pattern, for the errors both engines report; a reason with no
+//! V8 counterpart (regress's own nesting and size limits) keeps regress's text.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
@@ -55,7 +57,7 @@ pub fn shared_regex(source: &str) -> Result<Arc<SharedRegex>, InvalidRegex> {
         Ok(re) => re,
         Err(_) => regress::Regex::with_flags(source, "").map_err(|error| InvalidRegex {
             pattern: source.to_string(),
-            reason: error.to_string(),
+            reason: v8_reason(source, &error.text),
         })?,
     };
     let shared = Arc::new(SharedRegex { source: source.to_string(), re });
@@ -66,13 +68,175 @@ pub fn shared_regex(source: &str) -> Result<Arc<SharedRegex>, InvalidRegex> {
 static REGEXES: LazyLock<Mutex<HashMap<String, Weak<SharedRegex>>>> = LazyLock::new(Default::default);
 
 // The FinalizationRegistry's cleanup: the entry goes once its regex is gone, unless another took its place.
+//
+// It reads the entry's strong count instead of upgrading it: an upgraded `Arc` dropped here, while the lock is held,
+// could be the last one of the regex that replaced this one, whose own `Drop` would then lock again and deadlock.
 impl Drop for SharedRegex {
     fn drop(&mut self) {
         let mut regexes = REGEXES.lock().expect("regex cache");
-        if regexes.get(&self.source).and_then(Weak::upgrade).is_none() {
+        if regexes.get(&self.source).is_some_and(|entry| entry.strong_count() == 0) {
             regexes.remove(&self.source);
         }
     }
+}
+
+/// The reason V8 gives for an invalid `pattern` (compiled without flags), from the reason regress gives.
+///
+/// Some regress reasons stand for several V8 ones (an unbalanced parenthesis is an unterminated group or an unmatched
+/// `)`), which `PatternScan` tells apart.
+fn v8_reason(pattern: &str, regress: &str) -> String {
+    let reason = match regress {
+        "Unbalanced parenthesis" if PatternScan::new(pattern).unmatched_close => "Unmatched ')'",
+        "Unbalanced parenthesis" => "Unterminated group",
+        "Unbalanced bracket" => "Unterminated character class",
+        "Invalid atom character" | "Invalid braced quantifier" => "Nothing to repeat",
+        "Quantifier not allowed here" if PatternScan::new(pattern).quantified_lookbehind => "Invalid quantifier",
+        "Quantifier not allowed here" => "Nothing to repeat",
+        "Invalid quantifier" => "numbers out of order in {} quantifier",
+        "Incomplete escape" => "\\ at end of pattern",
+        "Invalid group modifier" => PatternScan::new(pattern).modifier_reason(),
+        "Invalid token at named capture group identifier" => PatternScan::new(pattern).group_name_reason(),
+        "Invalid named backreference syntax" => PatternScan::new(pattern).named_reference_reason(),
+        "Duplicate capture group name" => "Duplicate capture group name",
+        _ if regress.starts_with("Range values reversed") => "Range out of order in character class",
+        _ if regress.starts_with("Backreference to invalid named capture group") => "Invalid named capture referenced",
+        _ => regress,
+    };
+    reason.to_string()
+}
+
+/// Where a pattern's groups and named references are, outside character classes and escapes.
+struct PatternScan {
+    chars: Vec<char>,
+    /// The index of every `(?` that opens a group.
+    special_groups: Vec<usize>,
+    /// The index of the `k` of every `\k`.
+    named_references: Vec<usize>,
+    /// A `)` closes no group.
+    unmatched_close: bool,
+    /// A quantifier follows a lookbehind.
+    quantified_lookbehind: bool,
+}
+
+impl PatternScan {
+    fn new(pattern: &str) -> Self {
+        let chars: Vec<char> = pattern.chars().collect();
+        let mut scan = PatternScan {
+            chars: Vec::new(),
+            special_groups: Vec::new(),
+            named_references: Vec::new(),
+            unmatched_close: false,
+            quantified_lookbehind: false,
+        };
+        // Per open group, whether it is a lookbehind.
+        let mut open: Vec<bool> = Vec::new();
+        let mut in_class = false;
+        let mut i = 0;
+        while i < chars.len() {
+            match chars[i] {
+                '\\' => {
+                    if !in_class && chars.get(i + 1) == Some(&'k') {
+                        scan.named_references.push(i + 1);
+                    }
+                    i += 1;
+                }
+                ']' if in_class => in_class = false,
+                _ if in_class => {}
+                '[' => in_class = true,
+                '(' => {
+                    if chars.get(i + 1) == Some(&'?') {
+                        scan.special_groups.push(i);
+                    }
+                    let rest: String = chars[i..chars.len().min(i + 4)].iter().collect();
+                    open.push(rest == "(?<=" || rest == "(?<!");
+                }
+                ')' => match open.pop() {
+                    None => {
+                        scan.unmatched_close = true;
+                        break;
+                    }
+                    Some(lookbehind) => {
+                        let quantifier = matches!(chars.get(i + 1), Some('*' | '+' | '?'))
+                            || (chars.get(i + 1) == Some(&'{') && chars.get(i + 2).is_some_and(char::is_ascii_digit));
+                        scan.quantified_lookbehind |= lookbehind && quantifier;
+                    }
+                },
+                _ => {}
+            }
+            i += 1;
+        }
+        scan.chars = chars;
+        scan
+    }
+
+    /// The text after index `i`.
+    fn after(&self, i: usize) -> &[char] {
+        self.chars.get(i + 1..).unwrap_or(&[])
+    }
+
+    /// V8's reason for the first `(?` group that is no lookaround, named or non-capturing group and no valid group
+    /// with modifiers, such as `(?i:a)`.
+    fn modifier_reason(&self) -> &'static str {
+        for &i in &self.special_groups {
+            let rest = &self.after(i)[1..];
+            if matches!(rest.first(), Some(':' | '=' | '!' | '<')) {
+                continue;
+            }
+            let flags: Vec<char> = rest.iter().copied().take_while(|c| matches!(c, 'i' | 'm' | 's' | '-')).collect();
+            if rest.get(flags.len()) != Some(&':') {
+                return "Invalid group";
+            }
+            let letters: Vec<char> = flags.iter().copied().filter(|c| *c != '-').collect();
+            let dashes = flags.len() - letters.len();
+            if dashes > 1 {
+                return "Multiple dashes in flag group";
+            }
+            if letters.iter().enumerate().any(|(n, c)| letters[..n].contains(c)) {
+                return "Repeated flag in flag group";
+            }
+            if letters.is_empty() {
+                return "Invalid flag group";
+            }
+        }
+        "Invalid group"
+    }
+
+    /// V8's reason for the first `(?` that opens no valid group: a bad name after `(?<`, or nothing after `(?`.
+    fn group_name_reason(&self) -> &'static str {
+        for &i in &self.special_groups {
+            let rest = &self.after(i)[1..];
+            match rest.first() {
+                None => return "Invalid group",
+                Some('<') if !matches!(rest.get(1), Some('=' | '!')) && !valid_group_name(&rest[1..]) => {
+                    return "Invalid capture group name";
+                }
+                _ => {}
+            }
+        }
+        "Invalid capture group name"
+    }
+
+    /// V8's reason for the first `\k` with no well-formed `<name>` after it.
+    fn named_reference_reason(&self) -> &'static str {
+        for &i in &self.named_references {
+            let rest = self.after(i);
+            match rest.first() {
+                Some('<') if valid_group_name(&rest[1..]) => {}
+                Some('<') => return "Invalid capture group name",
+                _ => return "Invalid named reference",
+            }
+        }
+        "Invalid named reference"
+    }
+}
+
+/// Whether `rest` starts with a group name and its closing `>`: an identifier start (a letter, `$`, `_`) followed by
+/// identifier parts.
+fn valid_group_name(rest: &[char]) -> bool {
+    let Some(end) = rest.iter().position(|c| *c == '>') else { return false };
+    let name = &rest[..end];
+    name.first().is_some_and(|c| c.is_alphabetic() || matches!(c, '$' | '_'))
+        && name.iter().all(|c| c.is_alphanumeric() || matches!(c, '$' | '_' | '\u{200c}' | '\u{200d}'))
 }
 
 /// The number of cached regular expressions (for tests).
@@ -84,4 +248,49 @@ pub fn shared_regex_count() -> usize {
 /// one process, so the total count also moves with other tests' schemas).
 pub fn shared_regex_count_with_prefix(prefix: &str) -> usize {
     REGEXES.lock().expect("regex cache").keys().filter(|k| k.starts_with(prefix)).count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invalid_pattern_s_error_is_v8_s() {
+        // Each message is what `new RegExp(pattern)` throws in Node 24 (V8) for the pattern.
+        let cases = [
+            ("(", "Unterminated group"),
+            ("((a)", "Unterminated group"),
+            ("(?!a", "Unterminated group"),
+            (")", "Unmatched ')'"),
+            ("a)(", "Unmatched ')'"),
+            ("[a", "Unterminated character class"),
+            ("*", "Nothing to repeat"),
+            ("a**", "Nothing to repeat"),
+            ("{1}", "Nothing to repeat"),
+            ("a{1,2}{3}", "Nothing to repeat"),
+            ("^*", "Nothing to repeat"),
+            ("(?<=a)*", "Invalid quantifier"),
+            ("(?<!a){2}", "Invalid quantifier"),
+            ("a{2,1}", "numbers out of order in {} quantifier"),
+            ("[z-a]", "Range out of order in character class"),
+            ("a\\", "\\ at end of pattern"),
+            ("(?x)", "Invalid group"),
+            ("(?i)", "Invalid group"),
+            ("(?)", "Invalid group"),
+            ("(?", "Invalid group"),
+            ("(?-:a)", "Invalid flag group"),
+            ("(?i-m-s:a)", "Multiple dashes in flag group"),
+            ("(?im-i:a)", "Repeated flag in flag group"),
+            ("(?<a", "Invalid capture group name"),
+            ("(?<1a>x)", "Invalid capture group name"),
+            ("(?<a>x)(?<a>y)", "Duplicate capture group name"),
+            ("(?<a>x)\\k<b>", "Invalid named capture referenced"),
+            ("(?<a>x)\\k", "Invalid named reference"),
+            ("(?<a>.)\\k<a", "Invalid capture group name"),
+        ];
+        for (pattern, reason) in cases {
+            let error = shared_regex(pattern).unwrap_err();
+            assert_eq!(error.to_string(), format!("Invalid regular expression: /{pattern}/: {reason}"));
+        }
+    }
 }

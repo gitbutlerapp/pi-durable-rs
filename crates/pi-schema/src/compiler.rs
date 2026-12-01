@@ -16,12 +16,12 @@
 //! - `RESTART` is `CompileError::Restart`.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 use serde_json::Value;
 
 use crate::annotations::{
-    ANNOTATING_FALSE, ANNOTATING_TRUE, AnnotatingCheck, AnnotatingSlot, annotate_all, annotate_any, annotate_array,
+    ANNOTATING_FALSE, ANNOTATING_TRUE, AnnotatingCheck, AnnotatingSlot, DynamicScope, annotate_all, annotate_any, annotate_array,
     annotate_dependent, annotate_if, annotate_object, ignore_annotations, indirect_annotating, isolate_annotations,
     scoped_annotating, unevaluated_items, unevaluated_properties, with_fresh_annotations,
 };
@@ -93,7 +93,7 @@ pub struct Compiler<'a> {
     /// Whether checks track the dynamic scope (the schema has a bookended `$dynamicRef`).
     pub dynamic: bool,
     schema: &'a JsonSchema,
-    scope: Arc<Mutex<Vec<String>>>,
+    scope: DynamicScope,
     cache: HashMap<*const Value, Check>,
     annotating_cache: HashMap<*const Value, AnnotatingCheck>,
     /// The nodes whose checks are being built, whose cache entries are still their indirections.
@@ -116,7 +116,7 @@ impl<'a> Compiler<'a> {
             formats: options.formats.as_ref(),
             dynamic,
             schema,
-            scope: Arc::new(Mutex::new(Vec::new())),
+            scope: DynamicScope::new(),
             cache: HashMap::new(),
             annotating_cache: HashMap::new(),
             building: HashSet::new(),
@@ -382,14 +382,11 @@ impl<'a> Compiler<'a> {
         self.pending.push(PendingLookup { name, found: found.clone() });
         let scope = self.scope.clone();
         Ok(Arc::new(move |v| {
-            let uris = scope.lock().expect("dynamic scope").clone();
             let found: &HashMap<String, Weak<DynCheck>> = found.get().expect("dynamic lookups are filled at compile");
-            for uri in &uris {
-                if let Some(check) = found.get(uri).and_then(Weak::upgrade) {
-                    return check(v);
-                }
+            match scope.find(|uri| found.get(uri).and_then(Weak::upgrade)) {
+                Some(check) => check(v),
+                None => fallback(v),
             }
-            fallback(v)
         }))
     }
 
@@ -795,15 +792,12 @@ impl<'a> Compiler<'a> {
         self.pending_annotating.push(PendingLookup { name, found: found.clone() });
         let scope = self.scope.clone();
         Ok(Arc::new(move |v, a| {
-            let uris = scope.lock().expect("dynamic scope").clone();
             let found: &HashMap<String, Weak<DynAnnotating>> =
                 found.get().expect("dynamic lookups are filled at compile");
-            for uri in &uris {
-                if let Some(check) = found.get(uri).and_then(Weak::upgrade) {
-                    return check(v, a);
-                }
+            match scope.find(|uri| found.get(uri).and_then(Weak::upgrade)) {
+                Some(check) => check(v, a),
+                None => fallback(v, a),
             }
-            fallback(v, a)
         }))
     }
 }

@@ -124,7 +124,7 @@ mod builders {
         ]));
         assert_static::<_, Option<String>>(&nullable::<String>(str()));
         // A schema the builders did not make has no recorded type: its values are JSON values.
-        assert_static::<_, Value>(&unsafe_::<Value>(json!({ "type": "string" })));
+        assert_static::<_, Value>(&json!({ "type": "string" }));
     }
 
     #[test]

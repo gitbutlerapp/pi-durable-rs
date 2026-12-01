@@ -4,7 +4,9 @@
 //! type-checks). Rust has no TypeBox and no TypeScript types; a TypeBox schema reaches Rust as the JSON TypeBox
 //! emits. Each case becomes a check of that JSON: compile() accepts the values of the static type upstream expects
 //! and rejects values outside it. The schemas below are what TypeBox 1.x's builders return (`~kind`, `~optional`
-//! and `~readonly` included; compile() ignores them as unknown keywords).
+//! and `~readonly` included; compile() ignores them as unknown keywords). The tuples are TypeBox 1.3.27's
+//! `Type.Tuple` output, `{ type: "array", additionalItems: false, items, minItems }` with no `maxItems`, so a
+//! value longer than the tuple fails on `additionalItems: false`, as upstream's compile() rejects it.
 
 use pi_schema::{CompileOptions, Validator, compile};
 use serde_json::{Value, json};
@@ -159,7 +161,6 @@ mod static_of_typebox_schemas {
             ],
             "additionalItems": false,
             "minItems": 2,
-            "maxItems": 2,
         });
         accepts(&tuple, &[json!([1, 2]), json!([1, null])]);
         rejects(&tuple, &[json!([1]), json!([1, 2, 3]), json!(["1", 2])]);
@@ -176,7 +177,6 @@ mod static_of_typebox_schemas {
                         "items": [string(), { "~kind": "Enum", "enum": ["x", "y"] }],
                         "additionalItems": false,
                         "minItems": 2,
-                        "maxItems": 2,
                     },
                 },
             },

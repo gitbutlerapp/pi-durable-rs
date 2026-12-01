@@ -4,11 +4,14 @@
 //! properties and items a schema evaluated. Only schemas that use those keywords compile into these closures.
 //!
 //! Deviations: a recursive reference goes through a `Weak` slot (`indirect_annotating`), where upstream's closure
-//! holds the slot strongly and relies on the garbage collector for the cycle. The dynamic scope is shared behind a
-//! `Mutex`, since checks are `Send + Sync`.
+//! holds the slot strongly and relies on the garbage collector for the cycle. Upstream's dynamic scope is one array
+//! per compile, which is per call since JavaScript runs one check at a time; checks here are `Send + Sync`, so the
+//! scope (`DynamicScope`) is kept per thread, and two threads checking with one validator each see their own call's.
 
-use std::collections::HashSet;
-use std::sync::{Arc, LazyLock, Mutex, OnceLock, Weak};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, OnceLock, Weak};
 
 use serde_json::Value;
 
@@ -86,14 +89,62 @@ pub fn with_fresh_annotations(check: AnnotatingCheck) -> Check {
     Arc::new(move |v| check(v, &mut new_annotations()))
 }
 
+/// The dynamic scope of one compiled schema: the URIs of the schema resources the running check is inside, outermost
+/// first. Each thread has its own, so it is the scope of the one call running on that thread.
+#[derive(Clone, Debug)]
+pub struct DynamicScope {
+    id: u64,
+}
+
+thread_local! {
+    // The URIs per compiled schema (by `DynamicScope::id`) on this thread. An entry goes once its last URI is popped.
+    static SCOPES: RefCell<HashMap<u64, Vec<String>>> = RefCell::default();
+}
+
+impl DynamicScope {
+    /// A new, empty scope.
+    pub fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        DynamicScope { id: NEXT.fetch_add(1, Ordering::Relaxed) }
+    }
+
+    /// Runs `f` with `uri` pushed onto the scope. The URI is popped also when `f` panics.
+    pub fn enter<R>(&self, uri: &str, f: impl FnOnce() -> R) -> R {
+        SCOPES.with_borrow_mut(|scopes| scopes.entry(self.id).or_default().push(uri.to_string()));
+        let _pop = PopOnDrop(self.id);
+        f()
+    }
+
+    /// The first `Some` that `f` gives for the scope's URIs, outermost first. `f` must not enter a scope.
+    pub fn find<T>(&self, mut f: impl FnMut(&str) -> Option<T>) -> Option<T> {
+        SCOPES.with_borrow(|scopes| scopes.get(&self.id)?.iter().find_map(|uri| f(uri)))
+    }
+}
+
+impl Default for DynamicScope {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+struct PopOnDrop(u64);
+
+impl Drop for PopOnDrop {
+    fn drop(&mut self) {
+        SCOPES.with_borrow_mut(|scopes| {
+            if let Some(uris) = scopes.get_mut(&self.0) {
+                uris.pop();
+                if uris.is_empty() {
+                    scopes.remove(&self.0);
+                }
+            }
+        });
+    }
+}
+
 /// `check` with `uri` pushed onto the dynamic scope while it runs.
-pub fn scoped_annotating(scope: Arc<Mutex<Vec<String>>>, uri: String, check: AnnotatingCheck) -> AnnotatingCheck {
-    Arc::new(move |v, a| {
-        scope.lock().expect("dynamic scope").push(uri.clone());
-        let ok = check(v, a);
-        scope.lock().expect("dynamic scope").pop();
-        ok
-    })
+pub fn scoped_annotating(scope: DynamicScope, uri: String, check: AnnotatingCheck) -> AnnotatingCheck {
+    Arc::new(move |v, a| scope.enter(&uri, || check(v, a)))
 }
 
 /// unevaluated* sees only the annotations of its own schema, never those of its siblings in the parent.
@@ -283,8 +334,12 @@ pub fn unevaluated_items(check: Check) -> AnnotatingCheck {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::Barrier;
+
     use serde_json::json;
+
+    use super::*;
+    use crate::{CompileOptions, compile};
 
     #[test]
     fn unevaluated_properties_sees_only_evaluated_names() {
@@ -293,5 +348,64 @@ mod tests {
         let all = annotate_all(Arc::new(|_| true), vec![object, unevaluated_properties(never)]);
         assert!(all(&json!({ "a": 1 }), &mut new_annotations()));
         assert!(!all(&json!({ "a": 1, "b": 2 }), &mut new_annotations()));
+    }
+
+    #[test]
+    fn a_dynamic_scope_is_per_thread() {
+        let scope = DynamicScope::new();
+        let entered = Barrier::new(2);
+        let checked = Barrier::new(2);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                scope.enter("a", || {
+                    entered.wait();
+                    checked.wait();
+                    assert_eq!(scope.find(|uri| Some(uri.to_string())), Some("a".to_string()));
+                })
+            });
+            entered.wait();
+            assert_eq!(scope.find(|uri| Some(uri.to_string())), None);
+            scope.enter("b", || assert_eq!(scope.find(|uri| Some(uri.to_string())), Some("b".to_string())));
+            checked.wait();
+        });
+        assert_eq!(scope.find(|uri| Some(uri.to_string())), None);
+    }
+
+    #[test]
+    fn two_threads_resolve_a_dynamic_ref_against_their_own_scope() {
+        // The `$dynamicRef` in `list` resolves to the outermost `items` anchor in scope: `strict`'s (strings) when
+        // `list` is entered through `strict`, `list`'s own (anything) when it is entered from the root.
+        let schema = json!({
+            "$id": "https://example.com/root",
+            "properties": { "strict": { "$ref": "strict" }, "loose": { "$ref": "list" } },
+            "$defs": {
+                "strict": {
+                    "$id": "strict",
+                    "$ref": "list",
+                    "$defs": { "items": { "$dynamicAnchor": "items", "type": "string" } },
+                },
+                "list": {
+                    "$id": "list",
+                    "type": "array",
+                    "items": { "$dynamicRef": "#items" },
+                    "$defs": { "items": { "$dynamicAnchor": "items" } },
+                },
+            },
+        });
+        let validator = compile(&schema, &CompileOptions::default()).unwrap();
+        assert!(!validator.check(&json!({ "strict": ["a", 1] })));
+        assert!(validator.check(&json!({ "loose": ["a", 1] })));
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                for _ in 0..20_000 {
+                    assert!(!validator.check(&json!({ "strict": ["a", 1] })));
+                }
+            });
+            s.spawn(|| {
+                for _ in 0..20_000 {
+                    assert!(validator.check(&json!({ "loose": ["a", 1] })));
+                }
+            });
+        });
     }
 }
