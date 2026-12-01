@@ -1576,10 +1576,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- memory_storage::"
 done = "python3 scripts/check-task.py durable-storage-conformance"
 notes = "The suite is reusable: a function taking a storage factory, as upstream. Memory storage must pass all of it."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
