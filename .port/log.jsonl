@@ -239,3 +239,9 @@
 {"time": "2026-12-02T00:52:31+01:00", "event": "finished", "task": "fix-durable-types-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T00:52:31+01:00", "event": "claim", "task": "durable-storage-conformance", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T00:52:31+01:00", "event": "started", "task": "durable-storage-conformance", "agent": 2423}
+{"time": "2026-12-02T00:52:38+01:00", "event": "notes-added", "task": "durable-session-transaction", "text": "build records with the key-order helpers"}
+{"time": "2026-12-02T00:52:38+01:00", "event": "notes-added", "task": "durable-session-core", "text": "build records with the key-order helpers"}
+{"time": "2026-12-02T00:52:38+01:00", "event": "notes-added", "task": "durable-harness-scheduler-1", "text": "build records with the key-order helpers"}
+{"time": "2026-12-02T00:52:38+01:00", "event": "notes-added", "task": "durable-harness-tasks", "text": "build records with the key-order helpers"}
+{"time": "2026-12-02T00:52:38+01:00", "event": "notes-added", "task": "durable-harness-tool", "text": "build records with the key-order helpers"}
+{"time": "2026-12-02T00:52:38+01:00", "event": "notes-added", "task": "durable-harness-generation", "text": "build records with the key-order helpers"}

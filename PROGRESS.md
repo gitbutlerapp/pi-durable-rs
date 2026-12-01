@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:52:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:52:38+01:00; do not edit.
 
 ## Status
 
@@ -199,12 +199,6 @@ After fix-durable-types-1 at 2026-12-02T00:52:12+01:00:
 
 ## Last events
 
-- 2026-12-02T00:45:26+01:00 audit-done task=durable-session-helpers, findings=0, fix=
-- 2026-12-02T00:45:26+01:00 finished task=audit:durable-session-helpers, state=done, outcome=AUDITED
-- 2026-12-02T00:45:39+01:00 done task=durable-storage-memory, commit=a3a792ff2d99c021f9cfb132eab4112395343a92
-- 2026-12-02T00:45:39+01:00 finished task=durable-storage-memory, state=done, outcome=DONE
-- 2026-12-02T00:45:39+01:00 claim task=fix-ai-streaming-json-1, slot=1, attempt=1
-- 2026-12-02T00:45:39+01:00 audit-claim task=durable-storage-memory, attempt=1
 - 2026-12-02T00:45:39+01:00 started task=fix-ai-streaming-json-1, agent=2418
 - 2026-12-02T00:45:39+01:00 started task=audit:durable-storage-memory, agent=2419
 - 2026-12-02T00:47:49+01:00 done task=fix-ai-models-src-1, commit=b36008ae8c7ea5712b8369feed3ce32b369ebe41
@@ -229,3 +223,9 @@ After fix-durable-types-1 at 2026-12-02T00:52:12+01:00:
 - 2026-12-02T00:52:31+01:00 finished task=fix-durable-types-1, state=done, outcome=DONE
 - 2026-12-02T00:52:31+01:00 claim task=durable-storage-conformance, slot=2, attempt=1
 - 2026-12-02T00:52:31+01:00 started task=durable-storage-conformance, agent=2423
+- 2026-12-02T00:52:38+01:00 notes-added task=durable-session-transaction, text=build records with the key-order helpers
+- 2026-12-02T00:52:38+01:00 notes-added task=durable-session-core, text=build records with the key-order helpers
+- 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-scheduler-1, text=build records with the key-order helpers
+- 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-tasks, text=build records with the key-order helpers
+- 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-tool, text=build records with the key-order helpers
+- 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-generation, text=build records with the key-order helpers
