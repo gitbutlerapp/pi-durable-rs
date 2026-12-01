@@ -2472,10 +2472,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- retry:: provider_retry:: node_http_proxy:: validation_probes::"
 done = "python3 scripts/check-task.py ai-retry-http"
 notes = "HTTP is reqwest with rustls (workspace dependency); node-http-proxy maps to reqwest proxy settings with the same NO_PROXY rules."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2413
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
