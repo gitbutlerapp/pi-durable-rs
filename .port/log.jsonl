@@ -187,3 +187,4 @@
 {"time": "2026-12-02T00:34:50+01:00", "event": "started", "task": "durable-storage-memory", "agent": 2412}
 {"time": "2026-12-02T00:35:36+01:00", "event": "done", "task": "ai-streaming-json", "commit": "06850f21eb3066dfd5d9459a79bd042ef21d35f8", "tests": ["packages/ai/test/streaming-json.test.ts: 31 of 31 cases ported, 31 passing, 0 skipped, 0 ignored (the it.each \"reads %j\" case is 74 Rust tests, one per vector)", "packages/ai/test/context-estimate.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T00:35:36+01:00", "event": "finished", "task": "ai-streaming-json", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T00:35:36+01:00", "event": "claim", "task": "ai-retry-http", "slot": 4, "attempt": 1}
