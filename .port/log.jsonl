@@ -193,3 +193,5 @@
 {"time": "2026-12-02T00:38:26+01:00", "event": "fix-added", "task": "fix-durable-types-1", "source": "durable-types", "findings": 7}
 {"time": "2026-12-02T00:38:26+01:00", "event": "audit-done", "task": "durable-types", "findings": 7, "fix": "fix-durable-types-1"}
 {"time": "2026-12-02T00:38:26+01:00", "event": "finished", "task": "audit:durable-types", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T00:39:32+01:00", "event": "done", "task": "ai-models-src", "commit": "02131faf86c0faad44576f062d0f41d0f543c34f", "tests": ["(no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; 91 unit tests in the check filter pass (models, cache_warming, utils::identity, providers::all, anthropic, anthropic_models, openai_codex, openai_codex_models)", "scenarios: 0/120 checks (main: 0/120); pi-ai: 0 of 0 differential"]}
+{"time": "2026-12-02T00:39:32+01:00", "event": "finished", "task": "ai-models-src", "state": "done", "outcome": "DONE"}

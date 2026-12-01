@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:38:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:39:32+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 29 done, 0 failed, 0 deferred, 4 running, 94 todo, of 127.
+Tasks: 30 done, 0 failed, 0 deferred, 3 running, 94 todo, of 127.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 2 of 20 done
-- Phase 3: 9 of 26 done
+- Phase 3: 10 of 26 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: fix-durable-types-1, fix-ai-streaming-json-1, codemode-declarations, durable-sqlite-schema, durable-env-node, durable-search, ca-config, mcp-protocol.
-Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-models-src (agent 2408, slot 2), ai-retry-http (agent 2413, slot 4).
+Ready: fix-durable-types-1, fix-ai-streaming-json-1, durable-harness-skeleton, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
+Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-retry-http (agent 2413, slot 4).
 
 ## For David
 
@@ -47,7 +47,7 @@ Found during the port:
 
 ## Score
 
-After ai-streaming-json at 2026-12-02T00:35:18+01:00:
+After ai-models-src at 2026-12-02T00:39:15+01:00:
 
 - Upstream cases: 408 of 3388 passing; 438 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -56,7 +56,7 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 408 | 0 to 0 | 0 to 0 | 13 |
+| 2026-12-02 | 178 to 408 | 0 to 0 | 0 to 0 | 14 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -75,7 +75,7 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 235 | 1 | 277 | 0 | 31 | 58 |
+| pi-ai | 649 | 235 | 1 | 277 | 0 | 31 | 93 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 37 |
@@ -136,6 +136,7 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 | --- | --- | --- | --- |
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
+| ai-models-src | todo |  |  |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -168,6 +169,7 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
 | ai-models-schema | 2026-12-02T00:17 | 1 | 60c197ed4 |
 | ai-transcript | 2026-12-02T00:16 | 1 | 2523dec26 |
+| ai-models-src | 2026-12-02T00:39 | 1 | 02131faf8 |
 | ai-streaming-json | 2026-12-02T00:35 | 1 | 06850f21e |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
@@ -185,8 +187,6 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 
 ## Last events
 
-- 2026-12-02T00:23:03+01:00 fix-added task=fix-ai-events-validation-1, source=ai-events-validation, findings=6
-- 2026-12-02T00:23:03+01:00 audit-done task=ai-events-validation, findings=6, fix=fix-ai-events-validation-1
 - 2026-12-02T00:23:03+01:00 finished task=audit:ai-events-validation, state=done, outcome=AUDITED
 - 2026-12-02T00:23:09+01:00 notes-added task=fix-ai-events-validation-1, text=models stand-ins stay for ai-api-shared
 - 2026-12-02T00:30:21+01:00 done task=chord-sqlite, commit=9de0dfa07c00ade352ec89d50c88c182abd8dc8e
@@ -215,3 +215,5 @@ After ai-streaming-json at 2026-12-02T00:35:18+01:00:
 - 2026-12-02T00:38:26+01:00 fix-added task=fix-durable-types-1, source=durable-types, findings=7
 - 2026-12-02T00:38:26+01:00 audit-done task=durable-types, findings=7, fix=fix-durable-types-1
 - 2026-12-02T00:38:26+01:00 finished task=audit:durable-types, state=done, outcome=AUDITED
+- 2026-12-02T00:39:32+01:00 done task=ai-models-src, commit=02131faf86c0faad44576f062d0f41d0f543c34f
+- 2026-12-02T00:39:32+01:00 finished task=ai-models-src, state=done, outcome=DONE
