@@ -2419,7 +2419,7 @@ done = "python3 scripts/check-task.py ai-models-src"
 notes = "Unit tests: create a Models runtime from the checked-in data, look up anthropic and openai-codex models, refresh from a local fake catalog server.\nFrom ai-auth (8428e40): the oauth-auth case for the Models.getAuth lazy load chain goes through resolve_provider_auth for now; switch it to create_models(...).get_auth(...) as upstream does once Models exists, and keep it passing.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2408
 slot = 2
 reason = ""
 

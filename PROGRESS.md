@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 25 done, 0 failed, 0 deferred, 3 running, 96 todo, of 124.
+Tasks: 25 done, 0 failed, 0 deferred, 4 running, 95 todo, of 124.
 - Phase 0: 4 of 4 done
 - Phase 1: 13 of 28 done
 - Phase 2: 1 of 19 done
@@ -16,8 +16,8 @@ Tasks: 25 done, 0 failed, 0 deferred, 3 running, 96 todo, of 124.
 
 ## Next
 
-Ready: ai-models-src, ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-streaming-json (agent 2403, slot 4).
+Ready: ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
+Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
 
@@ -180,8 +180,6 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 
 ## Last events
 
-- 2026-12-02T00:16:51+01:00 for-david task=ai-transcript, item=6 Anthropic cases in crates/pi-ai/tests/upstream/transcript_tool_changes.rs are ignored with class "phase 7", but they really need tasks ai-anthropic-src and ai-models-src, which are phase 3 tasks that come after this one. No ignore class fits that case, and "deferred" allows only 2 of 24. These cases must be un-ignored once those tasks land (see NOTES).
-- 2026-12-02T00:16:51+01:00 finished task=ai-transcript, state=done, outcome=DONE
 - 2026-12-02T00:16:51+01:00 claim task=durable-types, slot=3, attempt=1
 - 2026-12-02T00:16:51+01:00 started task=durable-types, agent=2402
 - 2026-12-02T00:17:00+01:00 notes-added task=ai-anthropic-tests-1, text=un-ignore ai-transcript's 6 Anthropic cases
@@ -210,3 +208,5 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 - 2026-12-02T00:20:10+01:00 notes-added task=ai-api-shared, text=replace ai-events-validation's telemetry test stand-ins
 - 2026-12-02T00:21:07+01:00 done task=fix-ai-models-schema-1, commit=fa021a0670fee7057503e07350dd9cca339a74d3
 - 2026-12-02T00:21:07+01:00 finished task=fix-ai-models-schema-1, state=done, outcome=DONE
+- 2026-12-02T00:21:07+01:00 claim task=ai-models-src, slot=2, attempt=1
+- 2026-12-02T00:21:07+01:00 started task=ai-models-src, agent=2408
