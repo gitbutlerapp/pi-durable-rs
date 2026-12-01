@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 37 done, 0 failed, 0 deferred, 3 running, 90 todo, of 130.
+Tasks: 37 done, 0 failed, 0 deferred, 4 running, 89 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 6 of 21 done
@@ -16,8 +16,8 @@ Tasks: 37 done, 0 failed, 0 deferred, 3 running, 90 todo, of 130.
 
 ## Next
 
-Ready: codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol.
-Running: durable-harness-skeleton (agent 2422, slot 3), durable-storage-conformance (agent 2423, slot 2), fix-ai-streaming-json-1 (agent 2418, slot 1).
+Ready: ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers.
+Running: codemode-declarations (agent 2424, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-storage-conformance (agent 2423, slot 2), fix-ai-streaming-json-1 (agent 2418, slot 1).
 
 ## For David
 
@@ -202,8 +202,6 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 
 ## Last events
 
-- 2026-12-02T00:47:49+01:00 for-david task=fix-ai-models-src-1, item=crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detailed User-Agent is `pi/<version> (<platform>; rust; <arch>)`, but upstream sends `node/<version>` or `bun/<version>` there. Rust has no Node or Bun version to report. I left it unchanged. David should decide whether this header value is acceptable.
-- 2026-12-02T00:47:49+01:00 finished task=fix-ai-models-src-1, state=done, outcome=DONE
 - 2026-12-02T00:47:49+01:00 fix-added task=fix-durable-storage-memory-1, source=durable-storage-memory, findings=1
 - 2026-12-02T00:47:49+01:00 audit-done task=durable-storage-memory, findings=1, fix=fix-durable-storage-memory-1
 - 2026-12-02T00:47:49+01:00 finished task=audit:durable-storage-memory, state=done, outcome=AUDITED
@@ -232,3 +230,5 @@ After fix-ai-retry-http-1 at 2026-12-02T00:54:38+01:00:
 - 2026-12-02T00:54:54+01:00 done task=fix-ai-retry-http-1, commit=c28ec3c7a2b464d3085b916efdba02126695eb70
 - 2026-12-02T00:54:54+01:00 for-david task=fix-ai-retry-http-1, item=none new. The bigint/undefined conversion question is already listed for David.
 - 2026-12-02T00:54:54+01:00 finished task=fix-ai-retry-http-1, state=done, outcome=DONE
+- 2026-12-02T00:54:54+01:00 claim task=codemode-declarations, slot=4, attempt=1
+- 2026-12-02T00:54:54+01:00 started task=codemode-declarations, agent=2424
