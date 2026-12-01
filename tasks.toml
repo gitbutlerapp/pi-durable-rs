@@ -5473,3 +5473,61 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-schema-core-1"
+title = "Fix audit findings in schema-core"
+phase = 1
+kind = "fix"
+crate = "pi-schema"
+depends_on = []
+upstream_src = [
+  "packages/schema/src/types.ts",
+  "packages/schema/src/shared.ts",
+  "packages/schema/src/annotations.ts",
+  "packages/schema/src/builders.ts",
+  "packages/schema/src/typebox-static.ts",
+  "packages/schema/src/index.ts",
+]
+upstream_tests = [
+  "packages/schema/test/builders.test.ts",
+  "packages/schema/test/shared.test.ts",
+  "packages/schema/test/typebox-static.test.ts",
+  "packages/schema/test/equal.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-schema/src/types.rs",
+  "crates/pi-schema/src/shared.rs",
+  "crates/pi-schema/src/annotations.rs",
+  "crates/pi-schema/src/builders.rs",
+  "crates/pi-schema/src/typebox_static.rs",
+  "crates/pi-schema/src/lib.rs",
+]
+rust_tests = [
+  "crates/pi-schema/tests/upstream/builders.rs",
+  "crates/pi-schema/tests/upstream/shared.rs",
+  "crates/pi-schema/tests/upstream/typebox_static.rs",
+  "crates/pi-schema/tests/upstream/equal.rs",
+]
+test_modules = [
+  "builders",
+  "shared",
+  "typebox_static",
+  "equal",
+]
+upstream_cases = 0
+src_lines = 660
+test_lines = 328
+priority = 20
+audit = false
+skip_limit = 50
+check = "cargo test -p pi-schema --test pi_schema_upstream -- builders:: shared:: typebox_static:: equal::"
+done = "python3 scripts/check-task.py fix-schema-core-1"
+notes = "Fix the findings of the audit of schema-core (.port/audits/schema-core.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [error-text] crates/pi-schema/src/shared.rs:58: upstream's error comes from V8. For pattern `(` it reads \"Invalid regular expression: /(/: Unterminated group\". Rust keeps the same prefix but uses regress's reason text (`error.to_string()`), so the same pattern gives \"Invalid regular expression: /(/: Unbalanced parenthesis\". The module header names the error type as a deviation but not the different text.\n- [weakened-assertion] crates/pi-schema/tests/upstream/builders.rs:127: upstream checks that a plain schema object the builders did not make has no recorded type (`Static<{ type: \"string\" }>` is `unknown`). Rust instead checks `Static` of `unsafe_::<Value>(...)`, which only confirms the type the test itself passed in. `HasStatic` has no impl for `serde_json::Value`, so `Static<Value>` does not exist. This contradicts builders.rs:118 and typebox_static.rs:18, which say such a schema's values are `Value`. The fix is `impl HasStatic for Value { type Static = Value; }` plus a test that `Static<Value>` is `Value`."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
