@@ -5,9 +5,12 @@
 //!
 //! Deviations: upstream keys its maps by schema object identity; Rust keys them by the address of the borrowed
 //! `Value`, which stays put while the Resolver borrows the schema. `new URL(ref, base)` is the `url` crate, which
-//! implements the same WHATWG URL Standard.
+//! implements the same WHATWG URL Standard. A JSON Pointer that steps into an array's `length` (`Object.hasOwn`
+//! holds for it) yields a number with no place in the schema; `length_value` keeps one `Value` per distinct length
+//! for the life of the process, so the target can be borrowed like every other.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex};
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -225,6 +228,7 @@ impl<'a> Resolver<'a> {
             let key = raw.replace("~1", "/").replace("~0", "~");
             let next = match node {
                 Value::Object(o) => o.get(&key),
+                Value::Array(list) if key == "length" => Some(length_value(list.len())),
                 Value::Array(list) => array_index(&key).and_then(|i| list.get(i)),
                 _ => None,
             };
@@ -246,6 +250,14 @@ impl<'a> Resolver<'a> {
 fn array_index(key: &str) -> Option<usize> {
     let i: usize = key.parse().ok()?;
     (i.to_string() == key).then_some(i)
+}
+
+// An array's `length` as a number with a 'static address: one leaked `Value` per distinct length, only for a
+// pointer into `length`, which no valid schema has.
+fn length_value(len: usize) -> &'static Value {
+    static LENGTHS: LazyLock<Mutex<HashMap<usize, &'static Value>>> = LazyLock::new(Default::default);
+    let mut lengths = LENGTHS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    lengths.entry(len).or_insert_with(|| Box::leak(Box::new(Value::from(len))))
 }
 
 const SCHEMA_KEYWORDS: [&str; 12] = [
@@ -294,12 +306,31 @@ pub fn document_of(uri: &str) -> &str {
     }
 }
 
-/// `decodeURIComponent`: percent escapes decoded as UTF-8, a malformed one an error.
+/// `decodeURIComponent`: percent escapes decoded as UTF-8. An escape without two hex digits, or escapes that are no
+/// UTF-8, throw `URIError: URI malformed`.
 fn decode_uri_component(s: &str) -> Result<String, CompileError> {
-    percent_encoding::percent_decode_str(s)
-        .decode_utf8()
-        .map(|s| s.into_owned())
-        .map_err(|_| CompileError::Invalid("URI malformed".to_string()))
+    let malformed = || CompileError::Invalid("URI malformed".to_string());
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'%' {
+            // Copy up to the next escape; `%` is ASCII, so the slice ends on a char boundary.
+            let end = s[i..].find('%').map_or(s.len(), |n| i + n);
+            out.push_str(&s[i..end]);
+            i = end;
+            continue;
+        }
+        // A run of escapes decodes as one UTF-8 sequence, as decodeURIComponent reads a lead byte's continuations.
+        let mut run = Vec::new();
+        while i < bytes.len() && bytes[i] == b'%' {
+            let hex = s.get(i + 1..i + 3).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit())).ok_or_else(malformed)?;
+            run.push(u8::from_str_radix(hex, 16).map_err(|_| malformed())?);
+            i += 3;
+        }
+        out.push_str(std::str::from_utf8(&run).map_err(|_| malformed())?);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -311,5 +342,14 @@ mod tests {
         assert_eq!(resolve_uri("#/$defs/a", DEFAULT_BASE), "https://json-schema.invalid/root.json#/$defs/a");
         assert_eq!(resolve_uri("other.json", DEFAULT_BASE), "https://json-schema.invalid/other.json");
         assert_eq!(document_of("urn:x#y"), "urn:x");
+    }
+
+    #[test]
+    fn decodes_uri_components_as_javascript_does() {
+        assert_eq!(decode_uri_component("/$defs/a%20b%C3%A9").unwrap(), "/$defs/a b\u{e9}");
+        assert_eq!(decode_uri_component("caf\u{e9}%2F").unwrap(), "caf\u{e9}/");
+        for malformed in ["a%", "a%2", "%zz", "%C3", "%C3x", "%C3%28", "%ED%A0%80", "%C0%AF", "%80"] {
+            assert_eq!(decode_uri_component(malformed).unwrap_err().to_string(), "URI malformed", "{malformed}");
+        }
     }
 }

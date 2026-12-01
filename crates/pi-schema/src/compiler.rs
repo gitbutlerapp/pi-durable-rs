@@ -10,9 +10,10 @@
 //!   same node through a `View` that hides those keywords, since a copy would have no stable address.
 //! - A recursive reference goes through a `Weak` slot (`checks::indirect`). When the compile made one, the root check
 //!   also holds every cached check, so a slot's target lives as long as the root and no cycle of `Arc`s forms.
-//! - `$dynamicRef` targets are compiled once the root check is built, for every `$dynamicAnchor` of the name, where
-//!   upstream compiles each on first use while a value is checked. The checks are the same; a schema whose anchors
-//!   fail to compile fails at compile() instead of at check time.
+//! - `$dynamicRef` targets are compiled once the root check is built, for every `$dynamicAnchor` of the name, until
+//!   compiling them loads no document with more anchors. Upstream compiles each on first use while a value is
+//!   checked. The checks are the same; a schema whose anchors fail to compile fails at compile() instead of at
+//!   check time.
 //! - `RESTART` is `CompileError::Restart`.
 
 use std::collections::{HashMap, HashSet};
@@ -79,8 +80,11 @@ impl<'a, 's> View<'a, 's> {
 /// A `$dynamicRef` lookup filled once the root check is built: the check of the anchor of `name` per resource URI.
 struct PendingLookup<C: ?Sized> {
     name: String,
-    found: Arc<OnceLock<HashMap<String, Weak<C>>>>,
+    found: Arc<OnceLock<Found<C>>>,
 }
+
+/// The check of the anchor of a lookup's name, per resource URI.
+type Found<C> = HashMap<String, Weak<C>>;
 
 type DynCheck = dyn Fn(&Value) -> bool + Send + Sync;
 type DynAnnotating = dyn Fn(&Value, &mut crate::annotations::Annotations) -> bool + Send + Sync;
@@ -151,27 +155,42 @@ impl<'a> Compiler<'a> {
         Ok(root)
     }
 
-    // Compiles the targets of the `$dynamicRef` lookups; their own `$dynamicRef`s may add more.
+    // Compiles the targets of the `$dynamicRef` lookups. A target's own `$dynamicRef`s add lookups, and a target that
+    // references a registered document adds that document's `$dynamicAnchor`s, so it compiles until neither grows;
+    // upstream reads the anchors when a value is checked and sees every document loaded by then.
     fn fill_lookups(&mut self) -> Result<(), CompileError> {
         // The lookups hold their checks weakly, so the root must keep the cached checks.
         self.indirected |= !self.pending.is_empty() || !self.pending_annotating.is_empty();
-        while !self.pending.is_empty() || !self.pending_annotating.is_empty() {
-            for lookup in std::mem::take(&mut self.pending) {
-                let mut found = HashMap::new();
+        let mut lookups: Vec<(PendingLookup<DynCheck>, Found<DynCheck>)> = Vec::new();
+        let mut annotating: Vec<(PendingLookup<DynAnnotating>, Found<DynAnnotating>)> = Vec::new();
+        loop {
+            let anchors = self.r.dynamic_anchors.len();
+            let added = !self.pending.is_empty() || !self.pending_annotating.is_empty();
+            lookups.extend(std::mem::take(&mut self.pending).into_iter().map(|l| (l, HashMap::new())));
+            annotating.extend(std::mem::take(&mut self.pending_annotating).into_iter().map(|l| (l, HashMap::new())));
+            for (lookup, found) in &mut lookups {
                 for (uri, target, base) in self.anchors_named(&lookup.name) {
-                    let check = self.check(target, &base)?;
-                    found.insert(uri, Arc::downgrade(&check));
+                    if let std::collections::hash_map::Entry::Vacant(entry) = found.entry(uri) {
+                        entry.insert(Arc::downgrade(&self.check(target, &base)?));
+                    }
                 }
-                let _ = lookup.found.set(found);
             }
-            for lookup in std::mem::take(&mut self.pending_annotating) {
-                let mut found = HashMap::new();
+            for (lookup, found) in &mut annotating {
                 for (uri, target, base) in self.anchors_named(&lookup.name) {
-                    let check = self.annotating(target, &base)?;
-                    found.insert(uri, Arc::downgrade(&check));
+                    if let std::collections::hash_map::Entry::Vacant(entry) = found.entry(uri) {
+                        entry.insert(Arc::downgrade(&self.annotating(target, &base)?));
+                    }
                 }
-                let _ = lookup.found.set(found);
             }
+            if !added && self.r.dynamic_anchors.len() == anchors {
+                break;
+            }
+        }
+        for (lookup, found) in lookups {
+            let _ = lookup.found.set(found);
+        }
+        for (lookup, found) in annotating {
+            let _ = lookup.found.set(found);
         }
         Ok(())
     }
@@ -934,5 +953,79 @@ mod tests {
         assert!(check(&json!([[null], []])));
         assert!(!check(&json!([[1]])));
         assert!(crate::resolver::is_schema_object(&schema));
+    }
+
+    // Expected values from upstream at the pin, run with node.
+    #[test]
+    fn a_dynamic_lookup_sees_the_anchors_of_documents_its_targets_load() {
+        // `r.json#a` (x) compiles only as a lookup target, after the lookup of `b` from qref is filled; it loads
+        // other.json, whose `b` anchor is the outermost in scope when qref is checked through it.
+        let schema = json!({
+            "$id": "https://ex.test/r.json",
+            "$defs": {
+                "x": { "$dynamicAnchor": "a", "$ref": "other.json" },
+                "qref": { "$dynamicRef": "w.json#b" },
+            },
+            "properties": {
+                "first": { "$ref": "#/$defs/qref" },
+                "second": { "$dynamicRef": "z.json#a" },
+            },
+        });
+        let schemas = [
+            ("https://ex.test/z.json", json!({ "$id": "https://ex.test/z.json", "$dynamicAnchor": "a", "type": "boolean" })),
+            ("https://ex.test/w.json", json!({ "$id": "https://ex.test/w.json", "$dynamicAnchor": "b", "type": "number" })),
+            (
+                "https://ex.test/other.json",
+                json!({
+                    "$id": "https://ex.test/other.json",
+                    "$ref": "r.json#/$defs/qref",
+                    "$defs": { "b": { "$dynamicAnchor": "b", "type": "string" } },
+                }),
+            ),
+        ];
+        let options = CompileOptions {
+            schemas: Some(schemas.into_iter().map(|(uri, s)| (uri.to_string(), s)).collect()),
+            ..CompileOptions::default()
+        };
+        let validator = crate::compile(&schema, &options).unwrap();
+        for (value, valid) in [
+            (json!({ "second": "s" }), true),
+            (json!({ "second": 1 }), false),
+            (json!({ "second": true }), false),
+            (json!({ "first": 1 }), true),
+            (json!({ "first": "s" }), false),
+        ] {
+            assert_eq!(validator.check(&value), valid, "{value}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_escape_in_a_ref_fragment_is_a_malformed_uri() {
+        let options = CompileOptions::default();
+        let reject = CompileOptions { unresolved_refs: Some(crate::types::UnresolvedRefs::Reject), ..CompileOptions::default() };
+        for schema in [
+            json!({ "$defs": { "a": { "type": "string" } }, "$ref": "#/$defs/a%" }),
+            json!({ "$defs": { "a%zz": { "type": "string" } }, "$ref": "#/$defs/a%zz" }),
+        ] {
+            assert_eq!(crate::compile(&schema, &options).err().unwrap().to_string(), "URI malformed");
+            // With `unresolvedRefs: "reject"` the reference names nothing and is `false`.
+            assert!(!crate::compile(&schema, &reject).unwrap().check(&json!("a")));
+        }
+    }
+
+    #[test]
+    fn a_pointer_into_an_array_length_names_a_number() {
+        let reject = CompileOptions { unresolved_refs: Some(crate::types::UnresolvedRefs::Reject), ..CompileOptions::default() };
+        for schema in [
+            json!({ "items": [1], "$ref": "#/items/length" }),
+            json!({ "prefixItems": [{ "type": "string" }], "$ref": "#/prefixItems/length" }),
+        ] {
+            for options in [CompileOptions::default(), reject.clone()] {
+                assert_eq!(
+                    crate::compile(&schema, &options).err().unwrap().to_string(),
+                    "A schema must be an object or a boolean, got 1"
+                );
+            }
+        }
     }
 }

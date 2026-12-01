@@ -127,7 +127,13 @@ mod values {
         assert!(!validator.check(&json!({})));
     }
 
-    // skip: checks bytes as Uint8Array with length bounds: js-only: a Uint8Array has no serde_json::Value, so no value is bytes and no byte length exists
+    #[test]
+    fn checks_bytes_as_uint8array_with_length_bounds() {
+        // No serde_json::Value is a Uint8Array, so only the assertion on an array remains.
+        let validator = compiled(&json!({ "type": "object", "properties": { "data": { "type": "bytes", "maxLength": 4 } } }));
+        assert!(!validator.check(&json!({ "data": [1, 2] })));
+    }
+
     // skip: does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object
 
     #[test]
