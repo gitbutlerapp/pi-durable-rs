@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 32 done, 0 failed, 0 deferred, 3 running, 93 todo, of 128.
+Tasks: 32 done, 0 failed, 0 deferred, 4 running, 92 todo, of 128.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 4 of 20 done
@@ -16,8 +16,8 @@ Tasks: 32 done, 0 failed, 0 deferred, 3 running, 93 todo, of 128.
 
 ## Next
 
-Ready: fix-ai-streaming-json-1, durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
-Running: ai-retry-http (agent 2413, slot 4), fix-durable-types-1 (agent 2414, slot 2), fix-ai-models-src-1 (agent 2416, slot 3).
+Ready: durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
+Running: ai-retry-http (agent 2413, slot 4), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2), fix-ai-models-src-1 (agent 2416, slot 3).
 
 ## For David
 
@@ -140,7 +140,7 @@ After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-storage-memory | todo |  |  |
+| durable-storage-memory | running |  |  |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -192,10 +192,6 @@ After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 
 ## Last events
 
-- 2026-12-02T00:34:50+01:00 claim task=durable-storage-memory, slot=1, attempt=1
-- 2026-12-02T00:34:50+01:00 started task=durable-storage-memory, agent=2412
-- 2026-12-02T00:35:36+01:00 done task=ai-streaming-json, commit=06850f21eb3066dfd5d9459a79bd042ef21d35f8
-- 2026-12-02T00:35:36+01:00 finished task=ai-streaming-json, state=done, outcome=DONE
 - 2026-12-02T00:35:36+01:00 claim task=ai-retry-http, slot=4, attempt=1
 - 2026-12-02T00:35:36+01:00 started task=ai-retry-http, agent=2413
 - 2026-12-02T00:35:50+01:00 fix-added task=fix-ai-streaming-json-1, source=ai-streaming-json, findings=1
@@ -222,3 +218,7 @@ After durable-storage-memory at 2026-12-02T00:45:22+01:00:
 - 2026-12-02T00:45:26+01:00 finished task=audit:durable-session-helpers, state=done, outcome=AUDITED
 - 2026-12-02T00:45:39+01:00 done task=durable-storage-memory, commit=a3a792ff2d99c021f9cfb132eab4112395343a92
 - 2026-12-02T00:45:39+01:00 finished task=durable-storage-memory, state=done, outcome=DONE
+- 2026-12-02T00:45:39+01:00 claim task=fix-ai-streaming-json-1, slot=1, attempt=1
+- 2026-12-02T00:45:39+01:00 audit-claim task=durable-storage-memory, attempt=1
+- 2026-12-02T00:45:39+01:00 started task=fix-ai-streaming-json-1, agent=2418
+- 2026-12-02T00:45:39+01:00 started task=audit:durable-storage-memory, agent=2419

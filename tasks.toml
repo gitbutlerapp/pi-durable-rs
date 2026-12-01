@@ -5951,7 +5951,7 @@ done = "python3 scripts/check-task.py fix-ai-streaming-json-1"
 notes = "Fix the findings of the audit of ai-streaming-json (.port/manual/ai-streaming-json.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-ai/src/utils/streaming_json.rs: upstream's snapshot shares finished containers and strings, so its credit cost counts only the open containers' members and the preview (the parsed partial tool-call arguments in every toolcall_delta event) moves on every delta. Rust copies the whole value per snapshot and counts every value, so while a 250 KB string is open the preview moves about every 4 KB. The partial arguments in toolcall_delta events then differ from TypeScript's for large arguments, and the harness scenarios compare live events. Make the snapshot share finished parts (an Arc-based persistent value, as chord::delta::Json does, converted at the edge, or another structure) so the cost model and the update cadence are upstream's exactly, with upstream's credit constants. Add a test that the preview changes on the same deltas as upstream's for a large open string (record the expected sequence with the oracle). If this cannot be done without a change of the public value type that other crates already use, report RESULT: deferred with the reason."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2418
 slot = 1
 reason = ""
 
