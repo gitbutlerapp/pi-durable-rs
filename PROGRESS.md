@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:23:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:30:21+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 25 done, 0 failed, 0 deferred, 4 running, 96 todo, of 125.
+Tasks: 26 done, 0 failed, 0 deferred, 3 running, 96 todo, of 125.
 - Phase 0: 4 of 4 done
-- Phase 1: 13 of 28 done
+- Phase 1: 14 of 28 done
 - Phase 2: 1 of 19 done
 - Phase 3: 7 of 25 done
 - Phase 4: 0 of 36 done
@@ -17,7 +17,7 @@ Tasks: 25 done, 0 failed, 0 deferred, 4 running, 96 todo, of 125.
 ## Next
 
 Ready: fix-ai-events-validation-1, ai-retry-http, codemode-declarations, durable-env-node, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: chord-sqlite (agent 2405, slot 1), durable-types (agent 2402, slot 3), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4).
+Running: durable-types (agent 2402, slot 3), ai-models-src (agent 2408, slot 2), ai-streaming-json (agent 2403, slot 4).
 
 ## For David
 
@@ -47,21 +47,21 @@ Found during the port:
 
 ## Score
 
-After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
+After chord-sqlite at 2026-12-02T00:30:06+01:00:
 
-- Upstream cases: 354 of 3388 passing; 384 ported, 5 skipped, 30 ignored.
+- Upstream cases: 374 of 3388 passing; 404 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 354 | 0 to 0 | 0 to 0 | 9 |
+| 2026-12-02 | 178 to 374 | 0 to 0 | 0 to 0 | 10 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 128 | 127 | 0 | 1 | 0/0 |
+| chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
 | pi-ai | 649 | 172 | 143 | 1 | 29 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
@@ -74,7 +74,7 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 130 | 0 | 129 | 0 | 1 | 7 |
+| chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
 | pi-ai | 649 | 201 | 1 | 170 | 0 | 31 | 56 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -158,6 +158,7 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 | schema-compiler | 2026-12-01T23:55 | 1 | 5e528c0bd |
 | chord-delta-core | 2026-12-01T23:56 | 1 | 43d38a430 |
 | chord-watch | 2026-12-02T00:03 | 1 | 5aa44b854 |
+| chord-sqlite | 2026-12-02T00:30 | 1 | 9de0dfa07 |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
@@ -180,8 +181,6 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 
 ## Last events
 
-- 2026-12-02T00:17:25+01:00 finished task=ai-models-schema, state=done, outcome=DONE
-- 2026-12-02T00:17:25+01:00 claim task=ai-streaming-json, slot=4, attempt=1
 - 2026-12-02T00:17:25+01:00 audit-claim task=ai-models-schema, attempt=1
 - 2026-12-02T00:17:26+01:00 started task=ai-streaming-json, agent=2403
 - 2026-12-02T00:17:26+01:00 started task=audit:ai-models-schema, agent=2404
@@ -210,3 +209,5 @@ After fix-ai-models-schema-1 at 2026-12-02T00:21:00+01:00:
 - 2026-12-02T00:23:03+01:00 audit-done task=ai-events-validation, findings=6, fix=fix-ai-events-validation-1
 - 2026-12-02T00:23:03+01:00 finished task=audit:ai-events-validation, state=done, outcome=AUDITED
 - 2026-12-02T00:23:09+01:00 notes-added task=fix-ai-events-validation-1, text=models stand-ins stay for ai-api-shared
+- 2026-12-02T00:30:21+01:00 done task=chord-sqlite, commit=9de0dfa07c00ade352ec89d50c88c182abd8dc8e
+- 2026-12-02T00:30:21+01:00 finished task=chord-sqlite, state=done, outcome=DONE
