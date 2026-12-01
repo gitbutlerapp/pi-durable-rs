@@ -40,3 +40,5 @@
 {"time": "2026-12-01T23:34:50+01:00", "event": "audit-claim", "task": "schema-core", "attempt": 1}
 {"time": "2026-12-01T23:34:50+01:00", "event": "started", "task": "schema-formats", "agent": 2382}
 {"time": "2026-12-01T23:34:50+01:00", "event": "started", "task": "audit:schema-core", "agent": 2383}
+{"time": "2026-12-01T23:35:04+01:00", "event": "done", "task": "scenarios-record", "commit": "679e4cfe7e61ca12d45dc6405471d2bdfe1bb461", "tests": ["(no upstream test files in this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/0); pi-durable: 0 of 0 differential. All 40 fixture checks pass. Provider, storage and harness report \"not yet\", as the task intends."]}
+{"time": "2026-12-01T23:35:04+01:00", "event": "finished", "task": "scenarios-record", "state": "done", "outcome": "DONE"}

@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:34:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:35:04+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 6 done, 0 failed, 0 deferred, 4 running, 108 todo, of 118.
+Tasks: 7 done, 0 failed, 0 deferred, 3 running, 108 todo, of 118.
 - Phase 0: 4 of 4 done
-- Phase 1: 2 of 24 done
+- Phase 1: 3 of 24 done
 - Phase 2: 0 of 19 done
 - Phase 3: 0 of 22 done
 - Phase 4: 0 of 36 done
@@ -17,7 +17,7 @@ Tasks: 6 done, 0 failed, 0 deferred, 4 running, 108 todo, of 118.
 ## Next
 
 Ready: ai-types, codemode-declarations, telemetry-memory.
-Running: scenarios-record (agent 2377, slot 3), schema-formats (agent 2382, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4).
+Running: schema-formats (agent 2382, slot 1), chord-context-json (agent 2381, slot 2), codemode-quickjs-host (agent 2380, slot 4).
 
 ## For David
 
@@ -82,6 +82,7 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
+| scenarios-record | todo |  |  |
 | schema-core | running |  |  |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 
@@ -92,6 +93,7 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 | setup-js-compat | 2026-12-01T23:19 | 1 | a4b35302e |
 | setup-oracle | 2026-12-01T23:23 | 1 | 2b22a20cf |
 | setup-catalog-data | 2026-12-01T23:25 | 1 | c0dd2520f |
+| scenarios-record | 2026-12-01T23:35 | 1 | 679e4cfe7 |
 | schema-core | 2026-12-01T23:34 | 1 | ba7aedbe5 |
 | telemetry-core | 2026-12-01T23:26 | 1 | 114f2db58 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
@@ -103,8 +105,6 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 
 ## Last events
 
-- 2026-12-01T23:19:03+01:00 started task=audit:setup-js-compat, agent=2375
-- 2026-12-01T23:20:17+01:00 fix-added task=fix-setup-js-compat-1, source=setup-js-compat, findings=1
 - 2026-12-01T23:20:17+01:00 audit-done task=setup-js-compat, findings=1, fix=fix-setup-js-compat-1
 - 2026-12-01T23:20:17+01:00 finished task=audit:setup-js-compat, state=done, outcome=AUDITED
 - 2026-12-01T23:20:17+01:00 step-error error=TOMLDecodeError('Escaped character is not a Unicode scalar value (at line 5469, column 449)')
@@ -133,3 +133,5 @@ After scenarios-record at 2026-12-01T23:34:52+01:00:
 - 2026-12-01T23:34:50+01:00 audit-claim task=schema-core, attempt=1
 - 2026-12-01T23:34:50+01:00 started task=schema-formats, agent=2382
 - 2026-12-01T23:34:50+01:00 started task=audit:schema-core, agent=2383
+- 2026-12-01T23:35:04+01:00 done task=scenarios-record, commit=679e4cfe7e61ca12d45dc6405471d2bdfe1bb461
+- 2026-12-01T23:35:04+01:00 finished task=scenarios-record, state=done, outcome=DONE
