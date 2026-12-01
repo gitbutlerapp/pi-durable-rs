@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:52:16+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:55:27+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 12 done, 0 failed, 0 deferred, 4 running, 106 todo, of 122.
+Tasks: 13 done, 0 failed, 0 deferred, 3 running, 106 todo, of 122.
 - Phase 0: 4 of 4 done
-- Phase 1: 7 of 27 done
+- Phase 1: 8 of 27 done
 - Phase 2: 0 of 19 done
 - Phase 3: 1 of 23 done
 - Phase 4: 0 of 36 done
@@ -16,8 +16,8 @@ Tasks: 12 done, 0 failed, 0 deferred, 4 running, 106 todo, of 122.
 
 ## Next
 
-Ready: fix-schema-formats-1, fix-ai-types-1, durable-env-core, ai-auth, ai-transcript, ai-streaming-json, chord-sqlite, codemode-declarations.
-Running: schema-compiler (agent 2389, slot 1), chord-delta-core (agent 2388, slot 2), chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4).
+Ready: fix-schema-formats-1, fix-ai-types-1, durable-env-core, ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json.
+Running: chord-delta-core (agent 2388, slot 2), chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4).
 
 ## For David
 
@@ -44,15 +44,15 @@ Found during the port:
 
 ## Score
 
-After ai-types at 2026-12-01T23:50:25+01:00:
+After schema-compiler at 2026-12-01T23:55:16+01:00:
 
-- Upstream cases: 78 of 3388 passing; 78 ported, 2 skipped, 0 ignored.
+- Upstream cases: 114 of 3388 passing; 114 ported, 6 skipped, 0 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 78 | 0 to 0 | 0 to 0 | 12 |
+| 2026-12-01 | 0 to 114 | 0 to 0 | 0 to 0 | 13 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -63,7 +63,7 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-schema | 329 | 18 | 18 | 1 | 0 | 0/0 |
+| pi-schema | 329 | 54 | 54 | 5 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
 ## Tests per crate
@@ -76,7 +76,7 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-schema | 329 | 18 | 1 | 18 | 0 | 0 | 56 |
+| pi-schema | 329 | 54 | 5 | 54 | 0 | 0 | 57 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -84,6 +84,10 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 | task | file | kind | reason |
 | --- | --- | --- | --- |
 | schema-core | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
+| schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | checks bytes as Uint8Array with length bounds: js-only: a Uint8Array has no serde_json::Value, so no value is bytes and no byte length exists |
+| schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
+| schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
+| schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 
 ## Audits
@@ -91,6 +95,7 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 | task | status | result | report |
 | --- | --- | --- | --- |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
+| schema-compiler | todo |  |  |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
@@ -107,6 +112,7 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 | schema-formats | 2026-12-01T23:48 | 1 | 2321846f7 |
 | telemetry-core | 2026-12-01T23:26 | 1 | 114f2db58 |
 | chord-context-json | 2026-12-01T23:38 | 1 | db3744a68 |
+| schema-compiler | 2026-12-01T23:55 | 1 | 5e528c0bd |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
@@ -119,8 +125,6 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 
 ## Last events
 
-- 2026-12-01T23:37:49+01:00 audit-done task=scenarios-record, findings=4, fix=fix-scenarios-record-1
-- 2026-12-01T23:37:49+01:00 finished task=audit:scenarios-record, state=done, outcome=AUDITED
 - 2026-12-01T23:38:09+01:00 notes-added task=fix-scenarios-record-1, text=two [other] audit findings that are gate bugs
 - 2026-12-01T23:38:18+01:00 done task=chord-context-json, commit=db3744a689e131fca78fb875cec79ccd0516bf16
 - 2026-12-01T23:38:18+01:00 for-david task=chord-context-json, item=`withLinkedAbortSignal` from packages/chord/src/host/ctx.ts is out of scope. The abort-origin tests need it, so a minimal port of it lives in the test file crates/chord/tests/upstream/context/abort_origin.rs.
@@ -149,3 +153,5 @@ After ai-types at 2026-12-01T23:50:25+01:00:
 - 2026-12-01T23:52:09+01:00 fix-added task=fix-schema-formats-1, source=schema-formats, findings=2
 - 2026-12-01T23:52:09+01:00 audit-done task=schema-formats, findings=2, fix=fix-schema-formats-1
 - 2026-12-01T23:52:09+01:00 finished task=audit:schema-formats, state=done, outcome=AUDITED
+- 2026-12-01T23:55:27+01:00 done task=schema-compiler, commit=5e528c0bde5a77984471eaf5ca26b2074718fae1
+- 2026-12-01T23:55:27+01:00 finished task=schema-compiler, state=done, outcome=DONE
