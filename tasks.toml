@@ -2518,10 +2518,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- streaming_json:: context_estimate::"
 done = "python3 scripts/check-task.py ai-streaming-json"
 notes = "Estimates count UTF-16 code units like upstream."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]

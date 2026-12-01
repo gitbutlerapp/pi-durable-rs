@@ -42,10 +42,10 @@
   "result": "0 findings"
  },
  "ai-models-schema": {
-  "status": "todo",
+  "status": "running",
   "commit": "60c197ed432e325463a483eec6d74269a725d12b",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

@@ -138,3 +138,5 @@
 {"time": "2026-12-02T00:17:00+01:00", "event": "notes-added", "task": "ai-anthropic-tests-1", "text": "un-ignore ai-transcript's 6 Anthropic cases"}
 {"time": "2026-12-02T00:17:25+01:00", "event": "done", "task": "ai-models-schema", "commit": "60c197ed432e325463a483eec6d74269a725d12b", "tests": ["packages/ai/test/compat-schema.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "packages/ai/test/env-api-keys.test.ts: 7 of 7 cases ported, 7 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T00:17:25+01:00", "event": "finished", "task": "ai-models-schema", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T00:17:25+01:00", "event": "claim", "task": "ai-streaming-json", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T00:17:25+01:00", "event": "audit-claim", "task": "ai-models-schema", "attempt": 1}
