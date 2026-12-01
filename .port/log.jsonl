@@ -203,3 +203,5 @@
 {"time": "2026-12-02T00:42:40+01:00", "event": "fix-added", "task": "fix-ai-models-src-1", "source": "ai-models-src", "findings": 2}
 {"time": "2026-12-02T00:42:40+01:00", "event": "audit-done", "task": "ai-models-src", "findings": 3, "fix": "fix-ai-models-src-1"}
 {"time": "2026-12-02T00:42:40+01:00", "event": "finished", "task": "audit:ai-models-src", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T00:43:57+01:00", "event": "done", "task": "durable-session-helpers", "commit": "aed6e2228539ad3d5f0b31f5cda2a76dd75c6b2f", "tests": ["packages/durable/test/session-conversation-tails.test.ts: 5 of 5 cases ported, 5 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi-durable: 0 of 0 differential"]}
+{"time": "2026-12-02T00:43:57+01:00", "event": "finished", "task": "durable-session-helpers", "state": "done", "outcome": "DONE"}

@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:42:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:43:57+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 30 done, 0 failed, 0 deferred, 4 running, 94 todo, of 128.
+Tasks: 31 done, 0 failed, 0 deferred, 3 running, 94 todo, of 128.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
-- Phase 2: 2 of 20 done
+- Phase 2: 3 of 20 done
 - Phase 3: 10 of 27 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
@@ -17,7 +17,7 @@ Tasks: 30 done, 0 failed, 0 deferred, 4 running, 94 todo, of 128.
 ## Next
 
 Ready: fix-ai-models-src-1, fix-ai-streaming-json-1, durable-harness-skeleton, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
-Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-retry-http (agent 2413, slot 4), fix-durable-types-1 (agent 2414, slot 2).
+Running: durable-storage-memory (agent 2412, slot 1), ai-retry-http (agent 2413, slot 4), fix-durable-types-1 (agent 2414, slot 2).
 
 ## For David
 
@@ -48,16 +48,16 @@ Found during the port:
 
 ## Score
 
-After ai-models-src at 2026-12-02T00:39:15+01:00:
+After durable-session-helpers at 2026-12-02T00:43:44+01:00:
 
-- Upstream cases: 408 of 3388 passing; 438 ported, 5 skipped, 30 ignored.
+- Upstream cases: 413 of 3388 passing; 443 ported, 5 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 408 | 0 to 0 | 0 to 0 | 14 |
+| 2026-12-02 | 178 to 413 | 0 to 0 | 0 to 0 | 15 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -66,7 +66,7 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 | pi-ai | 649 | 206 | 177 | 1 | 29 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 4 | 4 | 0 | 0 | 0/0 |
+| pi-durable | 1523 | 9 | 9 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -79,7 +79,7 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 | pi-ai | 649 | 235 | 1 | 277 | 0 | 31 | 93 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 4 | 0 | 4 | 0 | 0 | 37 |
+| pi-durable | 1523 | 9 | 0 | 9 | 0 | 0 | 48 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -139,6 +139,7 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
+| durable-session-helpers | todo |  |  |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -165,6 +166,7 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
+| durable-session-helpers | 2026-12-02T00:43 | 1 | aed6e2228 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
@@ -188,8 +190,6 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 
 ## Last events
 
-- 2026-12-02T00:34:16+01:00 done task=durable-types, commit=be8fdb19e8f40bde1e90963a53b33e059bc972aa
-- 2026-12-02T00:34:16+01:00 finished task=durable-types, state=done, outcome=DONE
 - 2026-12-02T00:34:16+01:00 claim task=durable-session-helpers, slot=3, attempt=1
 - 2026-12-02T00:34:16+01:00 audit-claim task=durable-types, attempt=1
 - 2026-12-02T00:34:16+01:00 started task=durable-session-helpers, agent=2410
@@ -218,3 +218,5 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 - 2026-12-02T00:42:40+01:00 fix-added task=fix-ai-models-src-1, source=ai-models-src, findings=2
 - 2026-12-02T00:42:40+01:00 audit-done task=ai-models-src, findings=3, fix=fix-ai-models-src-1
 - 2026-12-02T00:42:40+01:00 finished task=audit:ai-models-src, state=done, outcome=AUDITED
+- 2026-12-02T00:43:57+01:00 done task=durable-session-helpers, commit=aed6e2228539ad3d5f0b31f5cda2a76dd75c6b2f
+- 2026-12-02T00:43:57+01:00 finished task=durable-session-helpers, state=done, outcome=DONE

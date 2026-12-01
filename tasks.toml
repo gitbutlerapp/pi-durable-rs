@@ -1415,10 +1415,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- session_conversation_tails::"
 done = "python3 scripts/check-task.py durable-session-helpers"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2410
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
