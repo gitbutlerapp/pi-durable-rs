@@ -75,3 +75,5 @@
 {"time": "2026-12-01T23:39:41+01:00", "event": "started", "task": "chord-delta-core", "agent": 2388}
 {"time": "2026-12-01T23:48:16+01:00", "event": "done", "task": "schema-formats", "commit": "2321846f736a1a0f904f8599daa2ab93df45dc4c", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The check command runs 44 unit tests across the format modules, and all pass. They include every string case of the JSON-Schema-Test-Suite's optional/format files for drafts 2020-12 and 7: 829 cases over 19 formats, with no conflict between the drafts.", "scenarios: 0/120 checks (main: 0/120); pi_schema_diff: 0 of 0 differential"]}
 {"time": "2026-12-01T23:48:16+01:00", "event": "finished", "task": "schema-formats", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-01T23:48:16+01:00", "event": "claim", "task": "schema-compiler", "slot": 1, "attempt": 1}
+{"time": "2026-12-01T23:48:16+01:00", "event": "audit-claim", "task": "schema-formats", "attempt": 1}

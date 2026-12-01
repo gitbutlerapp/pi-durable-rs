@@ -433,10 +433,10 @@ skip_limit = 10
 check = "cargo test -p pi-schema --test pi_schema_upstream -- validator::"
 done = "python3 scripts/check-task.py schema-compiler"
 notes = "Regex patterns are ECMAScript: use fancy-regex or regress (workspace dependency) and document which. Error messages and paths must equal upstream byte for byte; they reach models as tool errors."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]

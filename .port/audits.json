@@ -21,10 +21,10 @@
   "result": "4 findings, fix task fix-scenarios-record-1"
  },
  "schema-formats": {
-  "status": "todo",
+  "status": "running",
   "commit": "2321846f736a1a0f904f8599daa2ab93df45dc4c",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
