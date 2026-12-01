@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:48:09+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:49:45+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 33 done, 0 failed, 0 deferred, 4 running, 92 todo, of 129.
+Tasks: 33 done, 0 failed, 0 deferred, 4 running, 93 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 4 of 21 done
-- Phase 3: 11 of 27 done
+- Phase 3: 11 of 28 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
+Ready: fix-ai-retry-http-1, durable-harness-skeleton, durable-storage-conformance, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
 Running: ai-retry-http (agent 2413, slot 4), fix-ai-streaming-json-1 (agent 2418, slot 1), fix-durable-types-1 (agent 2414, slot 2), fix-durable-storage-memory-1 (agent 2420, slot 3).
 
 ## For David
@@ -49,22 +49,22 @@ Found during the port:
 
 ## Score
 
-After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
+After ai-retry-http at 2026-12-02T00:49:11+01:00:
 
-- Upstream cases: 413 of 3388 passing; 443 ported, 5 skipped, 30 ignored.
+- Upstream cases: 474 of 3388 passing; 504 ported, 6 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 413 | 0 to 0 | 0 to 0 | 17 |
+| 2026-12-02 | 178 to 474 | 0 to 0 | 0 to 0 | 18 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 206 | 177 | 1 | 29 | 0/0 |
+| pi-ai | 649 | 267 | 238 | 2 | 29 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 9 | 9 | 0 | 0 | 0/0 |
@@ -77,7 +77,7 @@ After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 235 | 1 | 277 | 0 | 31 | 95 |
+| pi-ai | 649 | 284 | 2 | 536 | 0 | 31 | 98 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 9 | 0 | 9 | 0 | 0 | 79 |
@@ -194,7 +194,6 @@ After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 
 ## Last events
 
-- 2026-12-02T00:39:32+01:00 claim task=fix-durable-types-1, slot=2, attempt=1
 - 2026-12-02T00:39:32+01:00 audit-claim task=ai-models-src, attempt=1
 - 2026-12-02T00:39:32+01:00 started task=fix-durable-types-1, agent=2414
 - 2026-12-02T00:39:32+01:00 started task=audit:ai-models-src, agent=2415
@@ -224,3 +223,4 @@ After fix-ai-models-src-1 at 2026-12-02T00:47:37+01:00:
 - 2026-12-02T00:47:49+01:00 finished task=audit:durable-storage-memory, state=done, outcome=AUDITED
 - 2026-12-02T00:47:49+01:00 claim task=fix-durable-storage-memory-1, slot=3, attempt=1
 - 2026-12-02T00:47:49+01:00 started task=fix-durable-storage-memory-1, agent=2420
+- 2026-12-02T00:49:45+01:00 fix-added task=fix-ai-retry-http-1, source=ai-retry-http, findings=2

@@ -225,3 +225,4 @@
 {"time": "2026-12-02T00:47:49+01:00", "event": "finished", "task": "audit:durable-storage-memory", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T00:47:49+01:00", "event": "claim", "task": "fix-durable-storage-memory-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T00:47:49+01:00", "event": "started", "task": "fix-durable-storage-memory-1", "agent": 2420}
+{"time": "2026-12-02T00:49:45+01:00", "event": "fix-added", "task": "fix-ai-retry-http-1", "source": "ai-retry-http", "findings": 2}
