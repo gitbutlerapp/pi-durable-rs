@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:55:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-01T23:56:30+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 13 done, 0 failed, 0 deferred, 4 running, 105 todo, of 122.
+Tasks: 14 done, 0 failed, 0 deferred, 3 running, 105 todo, of 122.
 - Phase 0: 4 of 4 done
-- Phase 1: 8 of 27 done
+- Phase 1: 9 of 27 done
 - Phase 2: 0 of 19 done
 - Phase 3: 1 of 23 done
 - Phase 4: 0 of 36 done
@@ -17,7 +17,7 @@ Tasks: 13 done, 0 failed, 0 deferred, 4 running, 105 todo, of 122.
 ## Next
 
 Ready: fix-ai-types-1, durable-env-core, ai-auth, ai-events-validation, ai-models-schema, ai-transcript, ai-streaming-json, chord-sqlite.
-Running: chord-delta-core (agent 2388, slot 2), chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4), fix-schema-formats-1 (agent 2392, slot 1).
+Running: chord-watch (agent 2391, slot 3), fix-schema-core-1 (agent 2387, slot 4), fix-schema-formats-1 (agent 2392, slot 1).
 
 ## For David
 
@@ -41,23 +41,24 @@ Found during the port:
 - 2026-12-01 scenarios-record: audit finding [other] crates/pi-durable/tests/scenarios/main.rs:298 and :344: TypeScript has no equivalent here either. An entry in `protected.txt` is only checked when a scenario with that name exists. If a scenario is renamed or removed (and `scripts/record-scenarios.sh` deletes the expected files of removed scenarios), its protected checks drop out without any message. Protected entries that name no scenario or check should fail the target.
 - 2026-12-01 scenarios-record: audit finding [other] fixtures/scenarios/: the task asked for MCP through the in-memory transport "if it fits". No scenario covers MCP, and neither the README nor the commit says why it was left out. The other categories are all covered across the 31 scenarios, including codemode, structured output, signals, sleep and five crash-and-resume runs.
 - 2026-12-01 chord-context-json: `withLinkedAbortSignal` from packages/chord/src/host/ctx.ts is out of scope. The abort-origin tests need it, so a minimal port of it lives in the test file crates/chord/tests/upstream/context/abort_origin.rs.
+- 2026-12-01 chord-delta-core: delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. `Json` strings are `Arc<str>`, so each append copies the whole string, which costs O(length) per change. A linear-cost stream needs a rope or shared-buffer string inside `Json`. That is a choice of value representation for David.
 
 ## Score
 
-After schema-compiler at 2026-12-01T23:55:16+01:00:
+After chord-delta-core at 2026-12-01T23:56:13+01:00:
 
-- Upstream cases: 114 of 3388 passing; 114 ported, 6 skipped, 0 ignored.
+- Upstream cases: 178 of 3388 passing; 179 ported, 6 skipped, 1 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
-| 2026-12-01 | 0 to 114 | 0 to 0 | 0 to 0 | 13 |
+| 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 14 |
 
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 17 | 17 | 0 | 0 | 0/0 |
+| chord | 299 | 82 | 81 | 0 | 1 | 0/0 |
 | pi-ai | 649 | 18 | 18 | 1 | 0 | 0/0 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
@@ -70,7 +71,7 @@ After schema-compiler at 2026-12-01T23:55:16+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 18 | 0 | 18 | 0 | 0 | 0 |
+| chord | 299 | 84 | 0 | 83 | 0 | 1 | 5 |
 | pi-ai | 649 | 23 | 1 | 23 | 0 | 0 | 18 |
 | pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -88,6 +89,7 @@ After schema-compiler at 2026-12-01T23:55:16+01:00:
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
+| chord-delta-core | crates/chord/tests/upstream/delta_append_text.rs | ignore `costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly` | deferred: Json strings are Arc<str>, so every append copies the whole string (O(length) per change); linear streaming needs a rope or shared-buffer string in Json, a value representation decision |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 
 ## Audits
@@ -113,6 +115,7 @@ After schema-compiler at 2026-12-01T23:55:16+01:00:
 | telemetry-core | 2026-12-01T23:26 | 1 | 114f2db58 |
 | chord-context-json | 2026-12-01T23:38 | 1 | db3744a68 |
 | schema-compiler | 2026-12-01T23:55 | 1 | 5e528c0bd |
+| chord-delta-core | 2026-12-01T23:56 | 1 | 43d38a430 |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
@@ -125,9 +128,6 @@ After schema-compiler at 2026-12-01T23:55:16+01:00:
 
 ## Last events
 
-- 2026-12-01T23:38:18+01:00 claim task=fix-scenarios-record-1, slot=2, attempt=1
-- 2026-12-01T23:38:19+01:00 started task=fix-scenarios-record-1, agent=2386
-- 2026-12-01T23:38:37+01:00 done task=codemode-quickjs-host, commit=8fa79ee0eefcdd7ae17836a541c814811375ce77
 - 2026-12-01T23:38:37+01:00 finished task=codemode-quickjs-host, state=done, outcome=DONE
 - 2026-12-01T23:38:37+01:00 claim task=fix-schema-core-1, slot=4, attempt=1
 - 2026-12-01T23:38:37+01:00 started task=fix-schema-core-1, agent=2387
@@ -155,3 +155,6 @@ After schema-compiler at 2026-12-01T23:55:16+01:00:
 - 2026-12-01T23:55:27+01:00 audit-claim task=schema-compiler, attempt=1
 - 2026-12-01T23:55:27+01:00 started task=fix-schema-formats-1, agent=2392
 - 2026-12-01T23:55:27+01:00 started task=audit:schema-compiler, agent=2393
+- 2026-12-01T23:56:30+01:00 done task=chord-delta-core, commit=43d38a430080578f79208c47be961a33d4dd6bcb
+- 2026-12-01T23:56:30+01:00 for-david task=chord-delta-core, item=delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. `Json` strings are `Arc<str>`, so each append copies the whole string, which costs O(length) per change. A linear-cost stream needs a rope or shared-buffer string inside `Json`. That is a choice of value representation for David.
+- 2026-12-01T23:56:30+01:00 finished task=chord-delta-core, state=done, outcome=DONE
