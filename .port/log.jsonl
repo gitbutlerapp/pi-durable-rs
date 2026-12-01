@@ -22,3 +22,5 @@
 {"time": "2026-12-01T23:22:49+01:00", "event": "finished", "task": "fix-setup-js-compat-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-01T23:23:40+01:00", "event": "done", "task": "setup-oracle", "commit": "2b22a20cfde7e5fe010d8dfe2224359a366cd2ad", "tests": ["(no upstream test files; tool task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. `cargo test -p pi-oracle` runs 9 unit tests through the runner and all 9 pass.", "scenarios: 0/0 checks (main: 0/0); pi-oracle: 0 of 0 differential"]}
 {"time": "2026-12-01T23:23:40+01:00", "event": "finished", "task": "setup-oracle", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-01T23:23:40+01:00", "event": "claim", "task": "scenarios-record", "slot": 3, "attempt": 1}
+{"time": "2026-12-01T23:23:40+01:00", "event": "claim", "task": "setup-catalog-data", "slot": 4, "attempt": 1}
