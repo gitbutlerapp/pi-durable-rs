@@ -5444,3 +5444,32 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-setup-js-compat-1"
+title = "Fix audit findings in setup-js-compat"
+phase = 0
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 19
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-js"
+done = "python3 scripts/check-task.py fix-setup-js-compat-1"
+notes = "Fix the findings of the audit of setup-js-compat (.port/audits/setup-js-compat.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-js/src/utf16.rs:76 (with the doc claim at utf16.rs:3-6 and json.rs:12-13): upstream's `JSON.stringify(\"a😀\".slice(0, 2))` writes `\"a\\ud83d\"`, a lone surrogate escaped as 6 ASCII bytes (`22 61 5c 75 64 38 33 64 22`, checked with Node 24), and joining the two slices again gets the emoji back; Rust's `utf16_slice` and `utf16_substring` replace each kept half of a split pair with U+FFFD, so `pi_js::stringify` writes `\"a\\u{FFFD}\"` (bytes `ef bf bd`), stored JSON differs from TypeScript's wherever a cut splits a pair, and the docs say both store the same."
+status = "running"
+attempts = 1
+agent = 0
+slot = 4
+reason = ""
+

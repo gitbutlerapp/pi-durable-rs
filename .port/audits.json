@@ -1,9 +1,9 @@
 {
  "setup-js-compat": {
-  "status": "running",
+  "status": "done",
   "commit": "a4b35302e7fa00bdda42c9b7e443368110ef60f6",
-  "agent": 2375,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-setup-js-compat-1"
  }
 }
