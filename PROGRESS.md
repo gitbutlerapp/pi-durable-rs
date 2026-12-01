@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:39:43+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T00:42:40+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 30 done, 0 failed, 0 deferred, 4 running, 93 todo, of 127.
+Tasks: 30 done, 0 failed, 0 deferred, 4 running, 94 todo, of 128.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 2 of 20 done
-- Phase 3: 10 of 26 done
+- Phase 3: 10 of 27 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: fix-ai-streaming-json-1, durable-harness-skeleton, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared.
+Ready: fix-ai-models-src-1, fix-ai-streaming-json-1, durable-harness-skeleton, codemode-declarations, ai-faux, durable-sqlite-schema, durable-env-node, durable-search.
 Running: durable-session-helpers (agent 2410, slot 3), durable-storage-memory (agent 2412, slot 1), ai-retry-http (agent 2413, slot 4), fix-durable-types-1 (agent 2414, slot 2).
 
 ## For David
@@ -44,6 +44,7 @@ Found during the port:
 - 2026-12-01 chord-delta-core: delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. `Json` strings are `Arc<str>`, so each append copies the whole string, which costs O(length) per change. A linear-cost stream needs a rope or shared-buffer string inside `Json`. That is a choice of value representation for David.
 - 2026-12-02 ai-transcript: 6 Anthropic cases in crates/pi-ai/tests/upstream/transcript_tool_changes.rs are ignored with class "phase 7", but they really need tasks ai-anthropic-src and ai-models-src, which are phase 3 tasks that come after this one. No ignore class fits that case, and "deferred" allows only 2 of 24. These cases must be un-ignored once those tasks land (see NOTES).
 - 2026-12-02 ai-events-validation: crates/pi-ai/tests/upstream/telemetry.rs (`stand_in` module) and telemetry_options.rs use stand-ins for createModels/createProvider (models.ts, task ai-models-src, which depends on this task), generateImages and the images registry (task ai-models-schema), and buildBaseOptions (task ai-api-shared). Switch them to the real APIs when those tasks land, and add back the buildBaseOptions assertion in the first telemetry-options case.
+- 2026-12-02 ai-models-src: audit finding [other] crates/pi-ai/src/utils/identity.rs:125: upstream's detailed `User-Agent` is `pi/<version> (<platform>; node/<version>; <arch>)` (or `bun/<version>`); Rust sends `pi/<version> (<platform>; rust; <arch>)`. The file documents this as a deviation, and Rust has no Node or Bun version to report. Whether this header value is acceptable is for David to decide.
 
 ## Score
 
@@ -136,7 +137,7 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 | --- | --- | --- | --- |
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
-| ai-models-src | running |  |  |
+| ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -187,10 +188,6 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 
 ## Last events
 
-- 2026-12-02T00:30:21+01:00 claim task=fix-ai-events-validation-1, slot=1, attempt=1
-- 2026-12-02T00:30:21+01:00 started task=fix-ai-events-validation-1, agent=2409
-- 2026-12-02T00:30:29+01:00 notes-added task=durable-sqlite-schema, text=node:sqlite binds numbers as REAL
-- 2026-12-02T00:30:29+01:00 notes-added task=durable-sqlite-storage, text=node:sqlite binds numbers as REAL
 - 2026-12-02T00:34:16+01:00 done task=durable-types, commit=be8fdb19e8f40bde1e90963a53b33e059bc972aa
 - 2026-12-02T00:34:16+01:00 finished task=durable-types, state=done, outcome=DONE
 - 2026-12-02T00:34:16+01:00 claim task=durable-session-helpers, slot=3, attempt=1
@@ -217,3 +214,7 @@ After ai-models-src at 2026-12-02T00:39:15+01:00:
 - 2026-12-02T00:39:32+01:00 audit-claim task=ai-models-src, attempt=1
 - 2026-12-02T00:39:32+01:00 started task=fix-durable-types-1, agent=2414
 - 2026-12-02T00:39:32+01:00 started task=audit:ai-models-src, agent=2415
+- 2026-12-02T00:42:40+01:00 for-david task=ai-models-src, item=audit finding [other] crates/pi-ai/src/utils/identity.rs:125: upstream's detailed `User-Agent` is `pi/<version> (<platform>; node/<version>; <arch>)` (or `bun/<version>`); Rust sends `pi/<version> (<platform>; rust; <arch>)`. The file documents this as a deviation, and Rust has no Node or Bun version to report. Whether this header value is acceptable is for David to decide.
+- 2026-12-02T00:42:40+01:00 fix-added task=fix-ai-models-src-1, source=ai-models-src, findings=2
+- 2026-12-02T00:42:40+01:00 audit-done task=ai-models-src, findings=3, fix=fix-ai-models-src-1
+- 2026-12-02T00:42:40+01:00 finished task=audit:ai-models-src, state=done, outcome=AUDITED

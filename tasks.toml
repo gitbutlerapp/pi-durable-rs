@@ -6004,3 +6004,56 @@ agent = 2414
 slot = 2
 reason = ""
 
+[[task]]
+id = "fix-ai-models-src-1"
+title = "Fix audit findings in ai-models-src"
+phase = 3
+kind = "fix"
+crate = "pi-ai"
+depends_on = []
+upstream_src = [
+  "packages/ai/src/models.ts",
+  "packages/ai/src/cache-warming.ts",
+  "packages/ai/src/index.ts",
+  "packages/ai/src/utils/identity.ts",
+  "packages/ai/src/providers/all.ts",
+  "packages/ai/src/providers/anthropic.ts",
+  "packages/ai/src/providers/anthropic.models.ts",
+  "packages/ai/src/providers/openai-codex.ts",
+  "packages/ai/src/providers/openai-codex.models.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = [
+  "packages/ai/src/providers/all.ts: register anthropic, openai-codex and faux now; the other providers come in phase 7",
+  "packages/ai/src/providers/anthropic.models.ts: loads crates/pi-ai/data/anthropic.json",
+  "packages/ai/src/providers/openai-codex.models.ts: loads crates/pi-ai/data/openai-codex.json",
+]
+rust_src = [
+  "crates/pi-ai/src/models.rs",
+  "crates/pi-ai/src/cache_warming.rs",
+  "crates/pi-ai/src/lib.rs",
+  "crates/pi-ai/src/utils/identity.rs",
+  "crates/pi-ai/src/providers/all.rs",
+  "crates/pi-ai/src/providers/anthropic.rs",
+  "crates/pi-ai/src/providers/anthropic_models.rs",
+  "crates/pi-ai/src/providers/openai_codex.rs",
+  "crates/pi-ai/src/providers/openai_codex_models.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 2064
+test_lines = 0
+priority = 29
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-ai --lib -- models:: cache_warming:: tests:: utils::identity:: providers::all:: providers::anthropic:: providers::anthropic_models:: providers::openai_codex:: providers::openai_codex_models::"
+done = "python3 scripts/check-task.py fix-ai-models-src-1"
+notes = "Fix the findings of the audit of ai-models-src (.port/audits/ai-models-src.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai/src/models.rs:212: upstream `hasKnownModelType`/`withKnownModelTypes` drop stored or fetched models whose `type` this version does not know, and keep the rest of the entry; Rust's `has_known_model_type` always returns true because `AnyModel`'s `Deserialize` (crates/pi-ai/src/types.rs:1641) errors on an unknown `type`, so one future-type model fails the whole store entry or fetched list instead of being skipped (the deviation note at models.rs:13 says such models \"cannot exist\", but they make the read fail).\n- [bug] crates/pi-ai/src/models.rs:1383: upstream `applyAuth` replaces the model's base URL only when `auth.baseUrl` is truthy (`auth.baseUrl ? { ...model, baseUrl } : model`); Rust sets it for any `Some`, so an auth result with `baseUrl: \"\"` sends the request to an empty base URL instead of the model's own."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
