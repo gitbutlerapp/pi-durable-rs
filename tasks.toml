@@ -6148,9 +6148,9 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- retry:: provider_retry:: node_http_proxy:: validation_probes::"
 done = "python3 scripts/check-task.py fix-ai-retry-http-1"
 notes = "Fix the findings of the audit of ai-retry-http (.port/manual/ai-retry-http.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-ai/tests/upstream/validation_probes.rs: four loop vectors (`bigint {\"n\":1}`, `bigint {\"n\":\"12\"}`, \"BigInt from a JSON string\", \"Undefined from JSON null\") assert the opposite of upstream's result (Rust rejects where upstream converts to 1n/12n/42n or drops the property). A test must never pin a known divergence as expected behaviour. Remove those four vectors from the loops and name them in a comment at the loop as js-only (no serde_json::Value is a bigint or undefined), the way other ported cases leave out JS-only assertions; the bigint/undefined question is already listed for David.\n- [bug] crates/pi-ai/tests/upstream/node_http_proxy.rs: the proxy tests set HTTPS_PROXY and NO_PROXY in the process environment under a lock of their own, while other modules of the pi_ai_upstream binary run in parallel and make real reqwest requests (error_body's connection failure to a closed localhost port; reqwest reads the proxy variables) or read environment variables (env_api_keys, later anthropic_auth_token). Put one environment lock in a shared helper of the pi_ai_upstream target and take it in every test that sets or depends on environment variables, including the reqwest-based ones; run the target 5 times to show it is stable."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
