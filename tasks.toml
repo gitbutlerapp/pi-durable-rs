@@ -942,7 +942,7 @@ done = "python3 scripts/check-task.py chord-delta-tracker"
 notes = "2,319 lines. TypeScript records writes through Proxies; Rust exposes set/delete/splice/push/append_text on typed paths and records the same ops. Write unit tests for the recorded ops of each mutation kind; the next task ports the upstream tests.\nFrom durable-session-tests-1 (b9c2e48): two pi-durable tests are #[ignore]d on the early tracker in crates/chord/src/delta/tracker.rs. In crates/pi-durable/tests/upstream/session_documents.rs, remove the ignore on both and make them pass with your tracker, and run `cargo test -p pi-durable --test pi_durable_upstream -- session_documents::` as well:\n- adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision: the tracker stores [\"s\",[\"other\",\"label\"],\"y\"] where upstream stores [\"s\",[\"other\"],{\"label\":\"y\"}].\n- writes_and_publishes_replayable_nonempty_structural_no_ops: shift then unshift is a no-op and writes no commit, where upstream writes a nonempty delta.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2530
 slot = 2
 reason = ""
 

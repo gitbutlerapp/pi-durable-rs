@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 114 done, 0 failed, 0 deferred, 3 running, 46 todo, of 163.
+Tasks: 114 done, 0 failed, 0 deferred, 4 running, 45 todo, of 163.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 114 done, 0 failed, 0 deferred, 3 running, 46 todo, of 163.
 
 ## Next
 
-Ready: chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills.
-Running: chord-delta-diff (agent 2527, slot 3), chord-delta-pending (agent 2528, slot 4), fix-durable-api-1 (agent 2526, slot 1).
+Ready: schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client.
+Running: chord-delta-diff (agent 2527, slot 3), chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
 
@@ -372,8 +372,6 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 
 ## Last events
 
-- 2026-12-02T05:01:17+01:00 started task=audit:durable-api, agent=2524
-- 2026-12-02T05:03:20+01:00 fix-added task=fix-durable-api-2, source=durable-api, findings=1
 - 2026-12-02T05:03:20+01:00 audit-done task=durable-api, findings=1, fix=fix-durable-api-2
 - 2026-12-02T05:03:20+01:00 finished task=audit:durable-api, state=done, outcome=AUDITED
 - 2026-12-02T05:03:56+01:00 done task=ca-model-runtime-src, commit=9c689af0b4e7143232490fdce9d53fd782b7f805
@@ -402,3 +400,5 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 - 2026-12-02T05:12:06+01:00 notes-added task=mcp-client, text=replace stand_in; auth_provider; proxy path
 - 2026-12-02T05:12:06+01:00 done task=mcp-streamable-http, commit=bfa7d35c34b96a6f601a36756f005865a113e9e4
 - 2026-12-02T05:12:06+01:00 finished task=mcp-streamable-http, state=done, outcome=DONE
+- 2026-12-02T05:12:06+01:00 claim task=chord-delta-tracker, slot=2, attempt=1
+- 2026-12-02T05:12:06+01:00 started task=chord-delta-tracker, agent=2530
