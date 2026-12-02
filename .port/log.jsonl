@@ -1673,3 +1673,4 @@
 {"time": "2026-12-02T19:51:47+01:00", "event": "finished", "task": "audit:fix-fix-durable-harness-tests-ownership-4-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T19:51:48+01:00", "event": "claim", "task": "fix-fix-fix-durable-harness-tests-ownership-4-1-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T19:51:49+01:00", "event": "started", "task": "fix-fix-fix-durable-harness-tests-ownership-4-1-1", "agent": 2836}
+{"time": "2026-12-02T19:52:14+01:00", "event": "notes-added", "task": "fix-fix-fix-durable-harness-tests-ownership-4-1-1", "text": "David's decision: drop the current-thread hold; run_on_core for tests needing upstream's order; audited"}

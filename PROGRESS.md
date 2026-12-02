@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:51:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:52:14+01:00; do not edit.
 
 ## Status
 
@@ -895,7 +895,6 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 
 ## Last events
 
-- 2026-12-02T19:19:51+01:00 fix-added task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, source=fix-fix-fix-durable-harness-tests-tools-1-1-1, findings=1
 - 2026-12-02T19:19:57+01:00 claim task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, slot=1, attempt=1
 - 2026-12-02T19:19:57+01:00 started task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, agent=2823
 - 2026-12-02T19:21:29+01:00 audit-done task=fix-durable-harness-tests-ownership-3, findings=0, fix=
@@ -925,3 +924,4 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 - 2026-12-02T19:51:47+01:00 finished task=audit:fix-fix-durable-harness-tests-ownership-4-1, state=done, outcome=AUDITED
 - 2026-12-02T19:51:48+01:00 claim task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, slot=4, attempt=1
 - 2026-12-02T19:51:49+01:00 started task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, agent=2836
+- 2026-12-02T19:52:14+01:00 notes-added task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, text=David's decision: drop the current-thread hold; run_on_core for tests needing upstream's order; audited
