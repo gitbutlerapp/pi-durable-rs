@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:01:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:01:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 130 done, 0 failed, 0 deferred, 3 running, 37 todo, of 170.
+Tasks: 130 done, 0 failed, 0 deferred, 4 running, 36 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 130 done, 0 failed, 0 deferred, 3 running, 37 todo, of 170.
 
 ## Next
 
-Ready: mcp-oauth-1, chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read.
-Running: diff-harness-scenarios (agent 2541, slot 3), ca-skills (agent 2546, slot 2), mcp-client (agent 2547, slot 4).
+Ready: chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2.
+Running: diff-harness-scenarios (agent 2541, slot 3), ca-skills (agent 2546, slot 2), mcp-client (agent 2547, slot 4), mcp-oauth-1 (agent 2548, slot 1).
 
 ## For David
 
@@ -405,8 +405,6 @@ After fix-durable-api-4 at 2026-12-02T06:01:32+01:00:
 
 ## Last events
 
-- 2026-12-02T05:42:05+01:00 started task=diff-harness-scenarios, agent=2541
-- 2026-12-02T05:42:10+01:00 fix-added task=fix-durable-api-4, source=durable-api, findings=2
 - 2026-12-02T05:43:58+01:00 done task=fix-ca-model-runtime-src-1, commit=1a45443fc8607c31733a2d0c9a02b9fb115e092b
 - 2026-12-02T05:43:58+01:00 finished task=fix-ca-model-runtime-src-1, state=done, outcome=DONE
 - 2026-12-02T05:43:58+01:00 done task=fix-chord-delta-core-1, commit=d7dade820604ab52b1cf9e517439ee6e33b1d88b
@@ -435,3 +433,5 @@ After fix-durable-api-4 at 2026-12-02T06:01:32+01:00:
 - 2026-12-02T06:01:39+01:00 started task=mcp-client, agent=2547
 - 2026-12-02T06:01:48+01:00 done task=fix-durable-api-4, commit=5f0b1161dc6aadb1e58b307228b6c4e39bac3e24
 - 2026-12-02T06:01:48+01:00 finished task=fix-durable-api-4, state=done, outcome=DONE
+- 2026-12-02T06:01:48+01:00 claim task=mcp-oauth-1, slot=1, attempt=1
+- 2026-12-02T06:01:49+01:00 started task=mcp-oauth-1, agent=2548

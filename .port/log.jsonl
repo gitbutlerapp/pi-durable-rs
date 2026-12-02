@@ -880,3 +880,4 @@
 {"time": "2026-12-02T06:01:48+01:00", "event": "done", "task": "fix-durable-api-4", "commit": "5f0b1161dc6aadb1e58b307228b6c4e39bac3e24", "tests": ["packages/durable/test/spec-usage.test.ts: 1 of 1 cases ported, 1 passing, 0 skipped, 0 ignored", "packages/durable/test/conversation-transcript.test.ts: 16 of 16 cases ported, 16 passing, 0 skipped, 0 ignored", "packages/durable/test/session-document-retention.test.ts: 21 of 21 cases ported, 21 passing, 0 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 76 of 76 differential"]}
 {"time": "2026-12-02T06:01:48+01:00", "event": "finished", "task": "fix-durable-api-4", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:01:48+01:00", "event": "claim", "task": "mcp-oauth-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T06:01:49+01:00", "event": "started", "task": "mcp-oauth-1", "agent": 2548}
