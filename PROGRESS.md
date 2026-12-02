@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:07:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:07:56+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 158 done, 0 failed, 0 deferred, 4 running, 23 todo, of 185.
+Tasks: 159 done, 0 failed, 0 deferred, 3 running, 23 todo, of 185.
 - Phase 0: 4 of 4 done
-- Phase 1: 36 of 37 done
+- Phase 1: 37 of 37 done
 - Phase 2: 34 of 35 done
 - Phase 3: 32 of 36 done
 - Phase 4: 37 of 55 done
@@ -17,7 +17,7 @@ Tasks: 158 done, 0 failed, 0 deferred, 4 running, 23 todo, of 185.
 ## Next
 
 Ready: ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
-Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), fix-schema-compiler-2 (agent 2581, slot 4), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
+Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
 
 ## For David
 
@@ -292,6 +292,9 @@ After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
 | fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_pi_s_built_in_tools_read_write_edit_bash` | credentials: ANTHROPIC_OAUTH_TOKEN |
 | fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_not_map_find_to_glob_find_is_not_a_cc_tool_name` | credentials: ANTHROPIC_OAUTH_TOKEN |
 | fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_custom_tools_that_don_t_match_any_cc_tool_names` | credentials: ANTHROPIC_OAUTH_TOKEN |
+| fix-schema-compiler-2 | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
+| fix-schema-compiler-2 | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
+| fix-schema-compiler-2 | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | fix-ai-types-3 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-durable-session-tests-4-1 | crates/pi-durable/tests/upstream/session_adoption.rs | ignore `publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved` | phase 7: JSONL storage |
 
@@ -510,6 +513,7 @@ After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
 | fix-diff-chord-delta-1 | 2026-12-02T06:59 | 1 | af58faa57 |
 | fix-fix-ca-skills-1-1 | 2026-12-02T07:30 | 1 | 768412753 |
 | fix-telemetry-memory-1 | 2026-12-02T07:21 | 1 | cda1fe90f |
+| fix-schema-compiler-2 | 2026-12-02T08:07 | 1 | ff1f81765 |
 | fix-diff-schema-1 | 2026-12-02T07:37 | 1 | e9e92caec |
 | fix-durable-session-tests-2-1 | 2026-12-02T07:35 | 1 | e4740394d |
 | fix-ai-types-3 | 2026-12-02T07:39 | 1 | d118f5a50 |
@@ -524,8 +528,6 @@ After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
 
 ## Last events
 
-- 2026-12-02T07:53:35+01:00 for-david task=durable-session-tests-4, item=none. The one ignored case, "publishes a JSONL commit once the storage reclaimed its sidecar and resolved", is `#[ignore = "phase 7: JSONL storage"]`. JSONL storage is a phase 7 item in sync/paths.toml, so it needs no decision from David.
-- 2026-12-02T07:53:35+01:00 finished task=durable-session-tests-4, state=done, outcome=DONE
 - 2026-12-02T07:53:35+01:00 claim task=ai-codex-tests-2, slot=2, attempt=1
 - 2026-12-02T07:53:35+01:00 audit-claim task=durable-session-tests-4, attempt=1
 - 2026-12-02T07:53:36+01:00 started task=ai-codex-tests-2, agent=2584
@@ -554,3 +556,5 @@ After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
 - 2026-12-02T08:06:05+01:00 finished task=fix-compat-golden-read-1, state=done, outcome=DONE
 - 2026-12-02T08:06:05+01:00 claim task=fix-fix-durable-session-tests-3-1-1, slot=1, attempt=1
 - 2026-12-02T08:07:40+01:00 started task=fix-fix-durable-session-tests-3-1-1, agent=2589
+- 2026-12-02T08:07:56+01:00 done task=fix-schema-compiler-2, commit=ff1f81765e3cd0ac3f86c3b2c81d1e295eb0d073
+- 2026-12-02T08:07:56+01:00 finished task=fix-schema-compiler-2, state=done, outcome=DONE
