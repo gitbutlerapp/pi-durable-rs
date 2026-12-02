@@ -955,3 +955,4 @@
 {"time": "2026-12-02T06:52:43+01:00", "event": "finished", "task": "schema-coerce-typebox", "state": "done", "outcome": "DEFERRED"}
 {"time": "2026-12-02T06:52:43+01:00", "event": "claim", "task": "fix-diff-chord-delta-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T06:53:18+01:00", "event": "started", "task": "fix-diff-chord-delta-1", "agent": 2563}
+{"time": "2026-12-02T06:53:34+01:00", "event": "notes-added", "task": "schema-coerce-typebox", "text": "decided: no bigint/undefined in pi-schema; skip_limit 16; requeued to land"}

@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:53:18+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:53:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 139 done, 0 failed, 1 deferred, 4 running, 31 todo, of 175.
+Tasks: 139 done, 0 failed, 0 deferred, 4 running, 32 todo, of 175.
 - Phase 0: 4 of 4 done
 - Phase 1: 30 of 34 done
 - Phase 2: 26 of 30 done
@@ -16,7 +16,7 @@ Tasks: 139 done, 0 failed, 1 deferred, 4 running, 31 todo, of 175.
 
 ## Next
 
-Ready: telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests.
+Ready: schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2.
 Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3), fix-diff-chord-delta-1 (agent 2563, slot 4).
 
 ## For David
@@ -425,11 +425,9 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 
 | task | status | reason | branch |
 | --- | --- | --- | --- |
-| schema-coerce-typebox | deferred | All work is committed on task/schema-coerce-typebox in slot-4, 3 wip commits on main 91268e5. Every non-skipped case passes. clippy is clean on pi-schema, and the whole pi-schema test suite passes. The only check-task failure is the skip limit: 33 js-only skips against 22 allowed at 10%. I didn't run land.sh, because it runs check-task and would fail. Once the limit is raised, a retry only needs to run `scripts/land.sh schema-coerce-typebox` from the slot. The `Type` helper in the test file returns the JSON that TypeBox 1.3.27 at the pin gives. I got it by running JSON.stringify on each builder with node against .cache/upstream/<pin>/node_modules/typebox, read only. Tuples have draft-7 `items` arrays, records use patternProperties, and optional properties are left out of `required`. The 3.14 literals needed `#![allow(clippy::approx_constant)]` at the top of the test file. The -0 change is visible to other crates that use pi-schema coercion, such as pi-ai tool arguments, but only for th | task/schema-coerce-typebox |
 
 ## Last events
 
-- 2026-12-02T06:32:37+01:00 fix-added task=fix-mcp-client-1, source=mcp-client, findings=9
 - 2026-12-02T06:32:37+01:00 audit-done task=mcp-client, findings=10, fix=fix-mcp-client-1
 - 2026-12-02T06:32:37+01:00 finished task=audit:mcp-client, state=done, outcome=AUDITED
 - 2026-12-02T06:32:46+01:00 notes-added task=fix-mcp-client-1, text=raw-object results, plain-fn methods, single-hold locks, export McpHttpErrorKind
@@ -459,3 +457,4 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 - 2026-12-02T06:52:43+01:00 finished task=schema-coerce-typebox, state=done, outcome=DEFERRED
 - 2026-12-02T06:52:43+01:00 claim task=fix-diff-chord-delta-1, slot=4, attempt=1
 - 2026-12-02T06:53:18+01:00 started task=fix-diff-chord-delta-1, agent=2563
+- 2026-12-02T06:53:34+01:00 notes-added task=schema-coerce-typebox, text=decided: no bigint/undefined in pi-schema; skip_limit 16; requeued to land
