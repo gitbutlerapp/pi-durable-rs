@@ -5669,9 +5669,33 @@ impl InvocationRuntime {
                 }
                 range
             });
-            let retention = scheduler.context_retention_ms();
-            let now = (scheduler.now)();
             let ended = this.invocation.ended();
+            // The settings are read where upstream's `this.#contextRetentionMs()` reads them, outside the state's lock
+            // as they are host code: once when the range is kept for an idle conversation, and once more for the
+            // expiry of a new idle period. `Some(new_expiry)` when it is kept idle.
+            let kept_idle = range.as_ref().and_then(|range| {
+                scheduler.with_state(|state| {
+                    let kept = state.contexts.get(&conversation_id);
+                    let keeps = !state.closing
+                        && !ended
+                        && kept.is_none_or(|kept| kept.range.bounds.tail <= range.bounds.tail)
+                        && state.inactive(conversation_id);
+                    keeps.then(|| {
+                        kept.is_none_or(|kept| {
+                            kept.idle_since.is_none() || kept.expires_at.is_none()
+                        })
+                    })
+                })
+            });
+            let retention = match kept_idle {
+                Some(_) => scheduler.context_retention_ms(),
+                None => 0.0,
+            };
+            let expiry_retention = match kept_idle {
+                Some(true) if retention > 0.0 => scheduler.context_retention_ms(),
+                _ => retention,
+            };
+            let now = (scheduler.now)();
             let expiry = scheduler.with_state(|state| {
                 // Keep it unless the invocation ended or a concurrent read already kept a newer range.
                 let Some(range) = range else { return false };
@@ -5703,7 +5727,7 @@ impl InvocationRuntime {
                 let idle_since = kept_since.unwrap_or(now);
                 let expires_at = match (kept_since, kept.and_then(|kept| kept.expires_at)) {
                     (Some(_), Some(expires_at)) => expires_at,
-                    _ => idle_since + retention,
+                    _ => idle_since + expiry_retention,
                 };
                 state.contexts.insert(
                     conversation_id,

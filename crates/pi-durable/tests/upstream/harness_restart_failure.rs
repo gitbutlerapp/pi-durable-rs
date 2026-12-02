@@ -1973,9 +1973,10 @@ mod the_restart_limit_on_the_normal_path_11139 {
                 // One generation round with one tool call, no more often than before the restart limit applied to every kind
                 // (#11327: 49; group commit coalesces some reconcile passes).
                 let per_round = resolutions.load(Ordering::SeqCst) as f64 / rounds as f64;
-                // Upstream counts 35 per round at the pin and Rust 43, both the same on every run: Rust's generation
-                // and tool runtimes read the settings more often than upstream's. The bound is upstream's.
+                // Upstream's bound, and the count it has at the pin, 35 per round on every run: Rust resolves the
+                // settings exactly where upstream does.
                 assert!(per_round <= 49.0, "{per_round} resolutions per round");
+                assert_eq!(per_round, 35.0, "resolutions per round");
                 harness.close(&context()).await.unwrap();
             })
             .await;

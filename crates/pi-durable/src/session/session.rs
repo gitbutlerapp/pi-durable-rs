@@ -7,13 +7,14 @@
 //! - The members a subclass overrides (`report`, `conversationCreated`, `membershipKeys`, `beforeClose`) are the
 //!   methods of [`SessionHooks`], which the Harness sets with [`SessionImpl::set_hooks`]; without hooks they do what
 //!   upstream's base class does. `writeAtClose` and `storage` are public.
-//! - The line (`#tail`) is a chain of shared futures. The outcome fence (`#fence`), a promise chain upstream, is the
-//!   set of jobs whose outcome is not settled and the deliveries waiting for them ([`SessionImpl::fence`]): a chain of
-//!   nested futures would poll as deep as it is long, and overflow the stack with tens of thousands of queued jobs,
-//!   where a promise chain does not. `#enqueue` and `#maintain`
-//!   register a job in line order when they are called, as upstream does, and spawn it as a task on the Session's
-//!   core (`core_thread`), so it runs as a promise chain does, whether or not anyone polls the handle they return. Dropping the
-//!   handle does not cancel the job. Their callbacks are therefore `'static`.
+//! - The line (`#tail`) is a [`LineTail`]: the job before starts the next one as it leaves the line. The outcome fence
+//!   (`#fence`), a promise chain upstream, is the set of jobs whose outcome is not settled and the deliveries waiting
+//!   for them ([`SessionImpl::fence`]): a chain of nested futures would poll as deep as it is long, and overflow the
+//!   stack with tens of thousands of queued jobs, where a promise chain does not. `#enqueue` and `#maintain` register a
+//!   job in line order when they are called, as upstream does, and spawn it as a task on the Session's core
+//!   (`core_thread`) when the line reaches it, as `#tail.then(...)` queues its callback then (`spawn_job`), so it runs
+//!   as a promise chain does, whether or not anyone polls the handle they return. Dropping the handle does not cancel
+//!   the job. Their callbacks are therefore `'static`.
 //! - `queueMicrotask` and `SETTLED.then` (the host dispatch of a commit) spawn a task on the core: it runs after the
 //!   publication that queued it, before the continuations of the waits that publication resolves.
 //! - Errors (`unknown`) are [`AbortReason`]s. The throw of a host observer (`advance` and `end`), a close listener, a
@@ -268,19 +269,38 @@ fn signal() -> (oneshot::Sender<()>, Signal) {
     (sender, receiver.map(|_| ()).boxed().shared())
 }
 
-fn settled() -> Signal {
-    futures::future::ready(()).boxed().shared()
-}
-
-/// Run a line job as its own task on the Session's core, and return a handle that resolves with its result. A
-/// JavaScript promise chain runs whether or not anyone awaits it; so does the job, in line order, whatever its caller
-/// polls. Dropping the handle does not cancel the job. A panic in the job resumes in whoever awaits the handle.
+/// Run a line job as its own task on the Session's core once the job before it is through its line part (`previous`),
+/// and return a handle that resolves with its result. A JavaScript promise chain runs whether or not anyone awaits it;
+/// so does the job, in line order, whatever its caller polls. Dropping the handle does not cancel the job. A panic in
+/// the job resumes in whoever awaits the handle.
+///
+/// The job starts as upstream's `this.#tail.then(async () => ...)` callback does. On a settled tail it is spawned now,
+/// so it runs after what is queued on the core already. Else it is spawned when the job before it leaves the line, and
+/// first yields [`LINE_HANDOFF_TICKS`] microtasks. A task spawned at the call instead would run at its place in the
+/// queue at the call, ahead of what the jobs before it queue as they run.
 fn spawn_job<R: Send + 'static>(
     core: &CoreHandle,
+    previous: &LineTail,
     job: impl Future<Output = R> + Send + 'static,
 ) -> BoxFuture<'static, R> {
-    let handle = core.spawn(job);
+    let (spawned, handle) = oneshot::channel();
+    let core = core.clone();
+    previous.then(move |handoff| {
+        let job = async move {
+            if handoff {
+                for _ in 0..LINE_HANDOFF_TICKS {
+                    crate::session::core_thread::microtask().await;
+                }
+            }
+            job.await
+        };
+        let _ = spawned.send(core.spawn(job));
+    });
     async move {
+        // Dropped unspawned only when the core stops before the job's turn: nothing settles it then.
+        let Ok(handle) = handle.await else {
+            return futures::future::pending().await;
+        };
         match handle.await {
             Ok(result) => result,
             Err(error) => match error.try_into_panic() {
@@ -291,6 +311,56 @@ fn spawn_job<R: Send + 'static>(
         }
     }
     .boxed()
+}
+
+/// The microtasks between a line job's end and the start of the job after it, which waited, in upstream's
+/// `#enqueue()`: `#onLine`'s `await work(...)` resumes (1), the async callback that returned `#onLine`'s promise
+/// adopts it (2), and `#tail = ran.then(ignore, ignore)` settles (1); the next callback is then queued. The Rust job
+/// hands over as its work returns, so the next job yields the 4 itself.
+const LINE_HANDOFF_TICKS: usize = 4;
+
+/// The end of the line: settles once the last job enqueued is through its line part, and then starts what waits for
+/// it, the next job.
+#[derive(Clone)]
+struct LineTail(Arc<Mutex<Option<Vec<LineStart>>>>);
+
+/// Starts a line job, told whether it waited for the job before it (a handoff) or found the line free.
+type LineStart = Box<dyn FnOnce(bool) + Send>;
+
+impl LineTail {
+    fn settled() -> Self {
+        Self(Arc::new(Mutex::new(None)))
+    }
+
+    /// A tail that settles when its [`LineDone`] is dropped.
+    fn pending() -> (LineDone, Self) {
+        let tail = Self(Arc::new(Mutex::new(Some(Vec::new()))));
+        (LineDone(tail.clone()), tail)
+    }
+
+    /// Call `start` once the tail settles: now with `false` if it has, else then with `true`.
+    fn then(&self, start: impl FnOnce(bool) + Send + 'static) {
+        let mut waiting = self.0.lock();
+        match &mut *waiting {
+            Some(waiting) => waiting.push(Box::new(start)),
+            None => {
+                drop(waiting);
+                start(false);
+            }
+        }
+    }
+}
+
+/// Settles its [`LineTail`] when dropped, and starts what waits for it.
+struct LineDone(LineTail);
+
+impl Drop for LineDone {
+    fn drop(&mut self) {
+        let waiting = self.0.0.lock().take();
+        for start in waiting.into_iter().flatten() {
+            start(true);
+        }
+    }
 }
 
 /// The default source of a report: a listener, which never fails what ran it.
@@ -478,7 +548,7 @@ struct State {
     close_listeners: JsMap<u64, Arc<CloseListener>>,
     next_listener: u64,
     /// The end of the last line job: the line runs one job at a time.
-    tail: Signal,
+    tail: LineTail,
     /// Line index of the next job; outcomes are delivered in this order.
     next_index: usize,
     /// The job on the line, while one runs: its index, and whether it waited at a gate.
@@ -667,7 +737,7 @@ impl SessionImpl {
                     internal_listeners: JsMap::new(),
                     close_listeners: JsMap::new(),
                     next_listener: 0,
-                    tail: settled(),
+                    tail: LineTail::settled(),
                     next_index: 0,
                     current: None,
                     unsettled: BTreeSet::new(),
@@ -2476,7 +2546,7 @@ impl SessionImpl {
             false,
         );
         // The rest of upstream's async frame, its `finally` included, runs whether or not anyone polls the result.
-        spawn_job(self.core(), async move {
+        spawn_job(self.core(), &LineTail::settled(), async move {
             let attached = attached.await;
             // Upstream's `finally { removeEventListener(...) }`. The guard also removes it when the runtime cancels
             // this job as it shuts down.
@@ -2820,7 +2890,7 @@ impl SessionImpl {
             let mut state = self.state.lock();
             let job = Job::new(state.next_index);
             state.next_index += 1;
-            let (line_done, tail) = signal();
+            let (line_done, tail) = LineTail::pending();
             let previous = std::mem::replace(&mut state.tail, tail);
             // Delivered later, after the outcomes before it.
             state.unsettled.insert(job.index);
@@ -2831,13 +2901,12 @@ impl SessionImpl {
             session: session.clone(),
             index: job.index,
         };
-        spawn_job(self.core(), async move {
+        spawn_job(self.core(), &previous, async move {
             let mut guard = JobGuard {
                 session: session.clone(),
                 job: job.clone(),
                 counted: false,
             };
-            previous.await;
             session.wait_for_room().await;
             guard.counted = true;
             let ran = session.on_line(&job, work).await;
@@ -2954,13 +3023,12 @@ impl SessionImpl {
             let mut state = self.state.lock();
             let job = Job::new(state.next_index);
             state.next_index += 1;
-            let (line_done, tail) = signal();
+            let (line_done, tail) = LineTail::pending();
             let previous = std::mem::replace(&mut state.tail, tail);
             (job, previous, line_done)
         };
         let session = self.arc();
-        spawn_job(self.core(), async move {
-            previous.await;
+        spawn_job(self.core(), &previous, async move {
             let result = session.on_line(&job, work).await;
             drop(line_done);
             result
@@ -4116,22 +4184,27 @@ pub(crate) mod tests {
     }
 
     /// A host `setTimer` that drops background timers, so no eviction timer keeps the Session alive, and arms
-    /// foreground ones natively.
+    /// foreground ones on the test's runtime ([`test_timer`]).
     fn no_eviction_timer() -> Option<SetTimer> {
+        let foreground = test_timer();
         Some(Arc::new(
-            |callback, delay_ms, options: crate::types::SetTimerOptions| {
+            move |callback, delay_ms, options: crate::types::SetTimerOptions| {
                 if options.background {
                     return Ok(Some(Box::new(|| {}) as crate::types::Disarm));
                 }
-                Ok(Some(crate::timers::native_timer(
-                    callback, delay_ms, options,
-                )))
+                foreground(callback, delay_ms, options)
             },
         ))
     }
 
+    /// A host `setTimer` whose timers sleep on the test's runtime, so they follow its paused clock: native timers sleep
+    /// on the core's runtime, whose clock a test cannot pause.
+    fn test_timer() -> SetTimer {
+        crate::timers::timer_on(tokio::runtime::Handle::current())
+    }
+
     /// The Session clock on tokio's clock, which a paused test advances: the clock of the test's runtime, also when
-    /// the core thread reads it, as the Session's timers sleep there.
+    /// the core thread reads it, as the Session's timers sleep there ([`test_timer`]).
     fn tokio_clock() -> Option<SessionClock> {
         let runtime = tokio::runtime::Handle::current();
         let start = tokio::time::Instant::now();
@@ -4934,7 +5007,13 @@ pub(crate) mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_held_change_is_stored_by_its_deadline() {
         let failing = Arc::new(Failing::new());
-        let session = create_session(failing.clone(), None);
+        let session = create_session(
+            failing.clone(),
+            Some(CreateSessionOptions {
+                set_timer: Some(test_timer()),
+                ..CreateSessionOptions::default()
+            }),
+        );
         steady(session.commit_with(
             change(|tx| {
                 async move {
@@ -5000,6 +5079,7 @@ pub(crate) mod tests {
     async fn a_pending_document_sweep_keeps_its_session_until_it_evicted_what_expired() {
         let (_memory, session) = steady(session_with_root_using(CreateSessionOptions {
             now: tokio_clock(),
+            set_timer: Some(test_timer()),
             document_retention_ms: Some(50.0),
             ..CreateSessionOptions::default()
         }))

@@ -169,7 +169,7 @@ pub static COMPACTION_TASK: LazyLock<
 
 /// `cutOffTooOften(task, runtime)`: the settings are read only for a task that was cut off at all.
 fn cut_off(task: &Running, runtime: &Runtime) -> bool {
-    task.restarts.is_some() && cut_off_too_often(task.restarts, runtime.settings().restart_limit)
+    cut_off_too_often(task.restarts, || runtime.settings().restart_limit)
 }
 
 async fn select(task: Running, runtime: Runtime, context: Context) -> Result<(), AbortReason> {

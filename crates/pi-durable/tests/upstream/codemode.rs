@@ -3,6 +3,9 @@
 //! Deviations from upstream:
 //! - The sandbox whose `start` upstream replaces to count VM starts is [`CountingSandbox`], a `CodemodeSandboxStart`
 //!   that wraps a `CodemodeSandbox`.
+//! - "times a script out across a restart, without admitting new calls" runs the Harness clock and the VM's timeout on
+//!   a [`ManualClock`] that its `between` step moves 400 ms, where upstream waits 400 ms of real time: the outcome then
+//!   does not depend on how long the host takes between the hold and the first Harness's close.
 //! - `CrashAfterWrite` and `SlowTempFiles` (codemode_models.rs) are [`HookedEnv`], a Node environment that delegates
 //!   every operation and runs a hook after `writeFile` or before `createTempDir`, where upstream subclasses it.
 //! - Documents are edited through drafts with the operations upstream's Proxy assignments record, and read as JSON.
@@ -169,26 +172,78 @@ async fn sqlite(path: &Path) -> Arc<dyn pi_durable::types::Storage> {
 /// What runs for each VM a [`CountingSandbox`] starts.
 type OnStart = Arc<dyn Fn(Arc<dyn CodemodeRun>) + Send + Sync>;
 
-/// A sandbox that counts the VMs it starts (`vm.starts`) and hands each run to `on_start`.
+/// A sandbox that counts the VMs it starts (`vm.starts`) and hands each run to `on_start`. With a `clock`, the VMs'
+/// timeouts run on it instead of on tokio's timer.
 pub struct CountingSandbox {
     pub sandbox: CodemodeSandbox,
     pub starts: AtomicUsize,
     pub on_start: Mutex<Option<OnStart>>,
+    pub clock: Mutex<Option<Arc<ManualClock>>>,
 }
 
 impl CodemodeSandboxStart for CountingSandbox {
     fn start(
         &self,
         code: &str,
-        options: CodemodeRunOptions,
+        mut options: CodemodeRunOptions,
     ) -> Result<Arc<dyn CodemodeRun>, CodemodeSandboxError> {
         self.starts.fetch_add(1, Ordering::SeqCst);
+        let clock = self.clock.lock().clone();
+        let timeout_ms = match &clock {
+            Some(_) => options.timeout_ms.take(),
+            None => None,
+        };
         let run = CodemodeSandboxStart::start(&self.sandbox, code, options)?;
+        if let (Some(clock), Some(timeout_ms)) = (clock, timeout_ms) {
+            clock.arm(timeout_ms, run.clone());
+        }
         let on_start = self.on_start.lock().clone();
         if let Some(on_start) = on_start {
             on_start(run.clone());
         }
         Ok(run)
+    }
+}
+
+/// A clock the test sets: the Harness clock of a test that installs it with `ChatSetup::set_now`, and the timer of the
+/// VMs a [`CountingSandbox`] with it starts. It moves only when the test advances it.
+pub struct ManualClock {
+    now: Mutex<f64>,
+    /// When each VM's timeout comes due, and its run.
+    timeouts: Mutex<Vec<(f64, Arc<dyn CodemodeRun>)>>,
+}
+
+impl ManualClock {
+    pub fn new(now: f64) -> Arc<Self> {
+        Arc::new(Self {
+            now: Mutex::new(now),
+            timeouts: Mutex::default(),
+        })
+    }
+
+    pub fn now(&self) -> f64 {
+        *self.now.lock()
+    }
+
+    fn arm(&self, timeout_ms: f64, run: Arc<dyn CodemodeRun>) {
+        let due = self.now() + timeout_ms;
+        self.timeouts.lock().push((due, run));
+    }
+
+    /// Move the clock `ms` forward. A VM timeout it passes must find its run finished: the tests that use the clock
+    /// end each run before they move it, and a VM's own timeout cannot be fired from outside the VM.
+    pub fn advance(&self, ms: f64) {
+        let now = {
+            let mut now = self.now.lock();
+            *now += ms;
+            *now
+        };
+        for (due, run) in self.timeouts.lock().iter() {
+            assert!(
+                *due > now || run.finished(),
+                "a VM timeout came due at {due} while its run was live"
+            );
+        }
     }
 }
 
@@ -313,6 +368,7 @@ fn codemode_chat(globals: Vec<CodemodeGlobal>) -> CodemodeChat {
         sandbox: sandbox(),
         starts: AtomicUsize::new(0),
         on_start: Mutex::new(None),
+        clock: Mutex::new(None),
     });
     let mut options = CodemodeToolOptions::new(sandbox.clone());
     options.globals = Some(globals);
@@ -1848,11 +1904,22 @@ mod durable_code_mode {
     #[tokio::test]
     async fn times_a_script_out_across_a_restart_without_admitting_new_calls() {
         let chat = codemode_chat(Vec::new());
+        // The Harness clock and the VM's timeout follow a clock the test moves: the 300 ms pass only in `between`, as
+        // upstream's 400 ms wait between the two Harnesses, and never while the first VM runs, however slow the host.
+        let clock = ManualClock::new(1_700_000_000_000.0);
+        *chat.sandbox.clock.lock() = Some(clock.clone());
+        chat.setup.set_now({
+            let clock = clock.clone();
+            move || clock.now()
+        });
         let restarted = restart(
             &chat,
             r#"// @options: {"timeout_ms": 300}
 			await tools.hold({}); await tools.echo({ text: "late" });"#,
-            step(|_, _| tokio::time::sleep(Duration::from_millis(400))),
+            step(move |_, _| {
+                clock.advance(400.0);
+                async {}
+            }),
             None,
         )
         .await;

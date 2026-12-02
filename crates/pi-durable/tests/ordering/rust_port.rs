@@ -19,9 +19,25 @@ use pi_js::AbortReason;
 
 use parking_lot::Mutex;
 
+use indexmap::IndexMap;
+use pi_ai::models::create_models;
+use pi_durable::harness::define::define_extension;
+use pi_durable::harness::registry::create_registry;
+use pi_durable::harness::types::{
+    AnyTask, CommitValue, Extension, Harness, HarnessModels, HarnessOptions, ToolRegistration,
+    downcast_commit,
+};
+use pi_durable::tasks::define_task;
+use pi_durable::types::{
+    CommitOptions, CommitPersistence, NextTaskState, PhaseHandler, TaskDefinition, TaskId,
+    TaskOptions, TaskOutcome, TaskOwnership, TaskState,
+};
+use serde_json::{Value as JsonValue, json};
+
+use crate::harness_support::JsonTask;
 use crate::support::{
-    Log, Publications, TestStorage, conversations, ctx, eventually, follow, new_session,
-    on_threads, tagged, tags_of,
+    Log, Publications, StorageEvent, TestStorage, conversations, ctx, eventually, follow,
+    new_session, on_threads, tagged, tags_of,
 };
 
 const CALLERS: usize = 6;
@@ -584,4 +600,253 @@ async fn a_call_from_a_blocking_thread_of_a_current_thread_runtime_settles() {
         );
         session.close(&ctx()).await.unwrap();
     }
+}
+
+/// Run `open` inside `block_on` on a current-thread runtime of a thread of its own, and return what it returns. The
+/// thread keeps the runtime alive, never driving it again, until the returned sender is dropped.
+async fn opened_on_an_idle_runtime<T: Send + 'static>(
+    open: impl FnOnce() -> BoxFuture<'static, T> + Send + 'static,
+) -> (T, std::sync::mpsc::Sender<()>) {
+    let (opened, receive) = tokio::sync::oneshot::channel();
+    let (keep, kept) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let value = runtime.block_on(open());
+        let _ = opened.send(value);
+        // The runtime stays alive and idle while this thread blocks.
+        let _ = kept.recv();
+        drop(runtime);
+    });
+    (receive.await.expect("the opener ran"), keep)
+}
+
+/// `future`, or a panic naming `what` after 10 s.
+async fn settles<T>(what: &str, future: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(10), future)
+        .await
+        .unwrap_or_else(|_| panic!("{what} settles while the opener's runtime is idle"))
+}
+
+/// core_thread.rs, "Nothing a Session needs runs on the runtime it was opened on": a Session opened inside `block_on`
+/// on a current-thread runtime, which stays alive and is never driven again, goes on with what the test's own runtime
+/// asks of it. Two commits that one storage call stores, published in two parts a macrotask apart; a commit held in
+/// memory, stored by its deadline's timer; a sweep that evicts the idle documents once their retention passed; and a
+/// commit the storage refuses. Each settles.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_whose_opener_keeps_its_current_thread_runtime_idle_goes_on() {
+    let storage = TestStorage::new();
+    let (session, opener) = opened_on_an_idle_runtime({
+        let storage = storage.clone();
+        move || {
+            async move {
+                SessionImpl::new(
+                    storage,
+                    SessionOptions {
+                        document_retention_ms: Some(Arc::new(|| Ok(Some(20.0)))),
+                        ..SessionOptions::default()
+                    },
+                )
+            }
+            .boxed()
+        }
+    })
+    .await;
+    let ids = settles("the setup commit", conversations(&session, 3)).await;
+    let line = Log::default();
+
+    // One storage call stores the second and third commits, held behind the first.
+    let (entered, release) = storage.hold_next();
+    let first = tagged(&session, ids[0], "first".to_owned(), &line, None);
+    entered.wait().await;
+    let second = tagged(&session, ids[1], "second".to_owned(), &line, None);
+    let third = tagged(&session, ids[2], "third".to_owned(), &line, None);
+    release.open();
+    settles("the held commit", first).await.unwrap();
+    settles("the first part", second).await.unwrap();
+    settles("the second part", third).await.unwrap();
+    assert!(
+        storage
+            .events
+            .lock()
+            .iter()
+            .any(|event| matches!(event, StorageEvent::CallStart { batches: 2, .. })),
+        "one storage call stored the second and third commits"
+    );
+
+    // Held in memory until its deadline.
+    let deferred = Some(CommitOptions {
+        persistence: Some(CommitPersistence::Deferred {
+            within_ms: Some(20.0),
+        }),
+    });
+    settles(
+        "the deferred commit",
+        tagged(&session, ids[0], "held".to_owned(), &line, deferred),
+    )
+    .await
+    .unwrap();
+    assert_eq!(session.document_cache_sizes().held, 1);
+    settles(
+        "the store at the deadline",
+        eventually(|| session.document_cache_sizes().held == 0),
+    )
+    .await;
+
+    // Every document is idle now; the sweep evicts them once 20 ms passed.
+    assert!(session.document_cache_sizes().cached > 0);
+    settles(
+        "the document sweep",
+        eventually(|| session.document_cache_sizes().cached == 0),
+    )
+    .await;
+
+    // A refused commit settles with the refusal.
+    storage.set_refuse(|_| true);
+    settles(
+        "the refused commit",
+        tagged(&session, ids[1], "refused".to_owned(), &line, None),
+    )
+    .await
+    .expect_err("the storage refuses the commit");
+    drop(session);
+    drop(opener);
+}
+
+/// Completes once a sleep of 20 ms on the Harness clock, the wall clock, has passed.
+fn napping() -> JsonTask {
+    let mut phases: IndexMap<String, PhaseHandler<JsonValue, JsonValue, JsonValue, ()>> =
+        IndexMap::new();
+    phases.insert(
+        "start".to_owned(),
+        Arc::new(|_task, runtime, context| {
+            async move {
+                let until = runtime.now()? + 20.0;
+                runtime
+                    .sleep_until(until, json!({ "phase": "after" }), &context)
+                    .await
+            }
+            .boxed()
+        }),
+    );
+    phases.insert(
+        "after".to_owned(),
+        Arc::new(|_task, runtime, context| {
+            async move {
+                runtime
+                    .commit(
+                        Box::new(|_tx, _current| {
+                            async {
+                                Ok(Some(NextTaskState::Terminal {
+                                    outcome: TaskOutcome::Completed {
+                                        result: JsonValue::Null,
+                                    },
+                                }))
+                            }
+                            .boxed()
+                        }),
+                        &context,
+                        None,
+                    )
+                    .await
+            }
+            .boxed()
+        }),
+    );
+    define_task(TaskDefinition {
+        name: "ordering.napping".to_owned(),
+        version: 1,
+        initial: Arc::new(|_| Ok(json!({ "phase": "start" }))),
+        phases,
+        abort: Arc::new(|_task, _runtime, _context| async { Ok(()) }.boxed()),
+        migrate: None,
+        hooks: None,
+    })
+    .expect("a valid task")
+}
+
+/// core_thread.rs, "Timers sleep on the core's own runtime": a Harness opened inside `block_on` on a current-thread
+/// runtime, which stays alive and is never driven again, runs a task that sleeps on the Harness's own timer: the task
+/// wakes when its deadline passes and completes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_harness_whose_opener_keeps_its_current_thread_runtime_idle_wakes_a_sleeping_task() {
+    let task = napping();
+    let (harness, opener) = opened_on_an_idle_runtime({
+        let task = task.clone();
+        move || {
+            async move {
+                let registry = create_registry::<ToolRegistration>();
+                let mut extension = Extension::new("napping");
+                extension.tasks = Some(Vec::from([AnyTask::from(task)]));
+                registry
+                    .install(Arc::new(define_extension(extension)))
+                    .expect("the extension installs");
+                let harness = <dyn Harness>::open(
+                    TestStorage::new(),
+                    HarnessOptions {
+                        telemetry: None,
+                        models: HarnessModels::Models(create_models(None)),
+                        identity: None,
+                        registry,
+                        settings: None,
+                        env: None,
+                        conversation_created: None,
+                        now: None,
+                        set_timer: None,
+                        on_wake: None,
+                        on_report: None,
+                        read_only: None,
+                    },
+                    &ctx(),
+                )
+                .await
+                .expect("the Harness opens");
+                harness.resume().expect("the scheduler resumes");
+                harness
+            }
+            .boxed()
+        }
+    })
+    .await;
+    let root = settles("the root", harness.root(&ctx(), None))
+        .await
+        .unwrap();
+    let created = settles(
+        "the task's creation",
+        root.commit(
+            Box::new(move |tx| {
+                async move {
+                    let id = tx
+                        .create_task(
+                            &task,
+                            JsonValue::Null,
+                            TaskOptions::new(TaskOwnership::Conversation),
+                        )
+                        .await?;
+                    Ok(Box::new(id) as CommitValue)
+                }
+                .boxed()
+            }),
+            &ctx(),
+            None,
+        ),
+    )
+    .await
+    .unwrap();
+    let id = downcast_commit::<TaskId>(created).expect("the task's ID");
+    let settled = settles("the sleeping task", harness.wait_for_task(id, &ctx()))
+        .await
+        .unwrap();
+    assert_eq!(
+        settled.state,
+        TaskState::Terminal {
+            outcome: TaskOutcome::Completed {
+                result: JsonValue::Null
+            }
+        }
+    );
+    settles("the close", harness.close(&ctx())).await.unwrap();
+    drop(opener);
 }

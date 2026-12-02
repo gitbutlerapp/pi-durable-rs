@@ -19,7 +19,10 @@
 //!   work admitted after reopen below a cancelled owner whose edge was not loaded" run the part with their first
 //!   Harness through `Harness::run_on_core`, as upstream's runs on the Harness's event loop: a caller off the core is
 //!   only resumed before the core's next step (PORTING.md, "Runtime"), and the `close()` after the awaited
-//!   `abortTask()` must seal before the drain starts the slow owner's abort handler.
+//!   `abortTask()` must seal before the drain starts the slow owner's abort handler. "runs a handle operation queued
+//!   behind the abort mark before the mark's publication and the cascade aborts it" runs its body after the open there
+//!   too: its `setTimeout(0)` before `stored.resolve()` is a macrotask of the core, so the submit starts before the
+//!   mark is published.
 
 use std::collections::HashMap;
 use std::pin::pin;
@@ -49,6 +52,7 @@ use pi_durable::harness::types::{
     ToolRegistration, ToolReplay, ToolReturn, downcast_commit,
 };
 use pi_durable::ids::id_from_number;
+use pi_durable::session::core_thread::macrotask;
 use pi_durable::session::session::create_session;
 use pi_durable::storage::memory::MemoryStorage;
 use pi_durable::tasks::define_task;
@@ -2573,72 +2577,80 @@ mod owned_conversations_from_tools_and_supervisors {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        root.submit(
-            draft(json!({ "type": "input", "content": "go" })),
-            &context(),
-        )
-        .await
-        .unwrap();
-        let (child, task_id) = ready.promise.clone().await.unwrap();
-        *hold_mark.lock() = Some(task_id);
-        // Hold the Session line, queue the abort mark behind it, then let the tool queue its submit.
-        let release = deferred::<()>();
-        let holding = {
-            let release = release.promise.clone();
-            root.commit(
-                Box::new(move |_tx| {
-                    async move {
-                        release.await?;
-                        Ok(Box::new(()) as CommitValue)
-                    }
-                    .boxed()
-                }),
-                &context(),
-                None,
-            )
-        };
-        let aborting = harness.abort_task(task_id, &context());
-        go.resolve(());
-        let submitting = queued.promise.clone().await.unwrap();
-        release.resolve(());
-        holding.await.unwrap();
-        // The submit starts while the mark's storage call is in flight.
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        stored.resolve(());
-        aborting.await.unwrap();
-        // Cancellation is checked when a job starts: the submit touches nothing the mark writes, so it starts before
-        // the mark is published and lands. The mark's cascade then aborts the run it started in the owned
-        // conversation.
-        let submission = submitting.await.unwrap();
-        let child_conversation = harness
-            .conversation(child, &context())
-            .await
-            .unwrap()
-            .unwrap();
-        child_conversation.wait_for_idle(&context()).await.unwrap();
-        assert_match(
-            &submission_status(harness.as_ref(), submission.id()).await,
-            &json!({ "status": "unanswered", "reason": "aborted" }),
-        );
-        let kinds: Vec<String> = child_conversation
-            .entries(EntryQuery::new(child), 10, None, &context())
-            .await
-            .unwrap()
-            .items
-            .into_iter()
-            .map(|entry| entry.kind)
-            .collect();
-        assert_eq!(kinds, ["pi.user"]);
-        let child_submissions: Vec<_> = harness
-            .inspect(&context())
-            .await
-            .unwrap()
-            .submissions
-            .into_iter()
-            .filter(|record| record.conversation_id == child)
-            .collect();
-        assert!(child_submissions.is_empty());
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the `setTimeout(0)` before
+        // `stored.resolve()` lets the submit start before the mark is published.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                root.submit(
+                    draft(json!({ "type": "input", "content": "go" })),
+                    &context(),
+                )
+                .await
+                .unwrap();
+                let (child, task_id) = ready.promise.clone().await.unwrap();
+                *hold_mark.lock() = Some(task_id);
+                // Hold the Session line, queue the abort mark behind it, then let the tool queue its submit.
+                let release = deferred::<()>();
+                let holding = {
+                    let release = release.promise.clone();
+                    root.commit(
+                        Box::new(move |_tx| {
+                            async move {
+                                release.await?;
+                                Ok(Box::new(()) as CommitValue)
+                            }
+                            .boxed()
+                        }),
+                        &context(),
+                        None,
+                    )
+                };
+                let aborting = harness.abort_task(task_id, &context());
+                go.resolve(());
+                let submitting = queued.promise.clone().await.unwrap();
+                release.resolve(());
+                holding.await.unwrap();
+                // The submit starts while the mark's storage call is in flight: a macrotask of the core, upstream's
+                // `setTimeout(0)` on the Harness's event loop.
+                macrotask().await;
+                stored.resolve(());
+                aborting.await.unwrap();
+                // Cancellation is checked when a job starts: the submit touches nothing the mark writes, so it starts before
+                // the mark is published and lands. The mark's cascade then aborts the run it started in the owned
+                // conversation.
+                let submission = submitting.await.unwrap();
+                let child_conversation = harness
+                    .conversation(child, &context())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                child_conversation.wait_for_idle(&context()).await.unwrap();
+                assert_match(
+                    &submission_status(harness.as_ref(), submission.id()).await,
+                    &json!({ "status": "unanswered", "reason": "aborted" }),
+                );
+                let kinds: Vec<String> = child_conversation
+                    .entries(EntryQuery::new(child), 10, None, &context())
+                    .await
+                    .unwrap()
+                    .items
+                    .into_iter()
+                    .map(|entry| entry.kind)
+                    .collect();
+                assert_eq!(kinds, ["pi.user"]);
+                let child_submissions: Vec<_> = harness
+                    .inspect(&context())
+                    .await
+                    .unwrap()
+                    .submissions
+                    .into_iter()
+                    .filter(|record| record.conversation_id == child)
+                    .collect();
+                assert!(child_submissions.is_empty());
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]

@@ -17,6 +17,12 @@
 //!   `AbortReason::ptr_eq`. `undefined` and `null` rejection values are `AbortReason::value(())` and
 //!   `AbortReason::value(JsonValue::Null)`.
 //! - Latency is a tokio sleep and `setTimeout(publish, 0)` a spawned task that yields once.
+//! - "publishes no part of a call after a failure that a continuation of an earlier part caused", "publishes no part
+//!   of a call after the Session fails in a continuation of an earlier part" and "publishes the parts of one call a
+//!   macrotask apart: what one resolves runs before the next is published" run their bodies on the Session's core with
+//!   `SessionImpl::run_on_core`, as upstream's run on its event loop: the continuation of an earlier part must run in
+//!   the writer's hop before the next part is published, and only a continuation on the core is sure to (PORTING.md,
+//!   "Runtime"). Their `.then` continuations are tasks of the core (`spawn_on_core`).
 //! - The randomized cases draw from the same generator, in `f64` as JavaScript computes it; the storage's latency
 //!   draws from it too, so the sequence each seed gives depends on the runtime's scheduling, as upstream's does.
 
@@ -37,6 +43,7 @@ use pi_durable::documents::{AnyDocToken, define_doc};
 use pi_durable::errors::SessionFailed;
 use pi_durable::ids::id_from_number;
 use pi_durable::session::cached_storage::spy_published;
+use pi_durable::session::core_thread::spawn_on_core;
 use pi_durable::session::session::{ObservedCommit, SessionHooks, SessionImpl, SessionOptions};
 use pi_durable::session::transaction::{SpyHook, Transaction, spy_adopt, spy_adopt_held};
 use pi_durable::types::{
@@ -1639,32 +1646,39 @@ mod group_commit_publication {
             published,
             ..
         } = open(3).await;
-        let (a, b, c) = (ids[0], ids[1], ids[2]);
-        let held = storage.hold();
-        let first = bump(&session, a, None);
-        held.entered().await;
-        let second = shared(bump(&session, b, None));
-        let third = bump(&session, c, None);
-        let seen_at_second: Arc<Mutex<Option<usize>>> = Arc::default();
-        {
-            let second = second.clone();
-            let seen_at_second = seen_at_second.clone();
-            let published = published.clone();
-            tokio::spawn(async move {
-                if second.await.is_ok() {
-                    *seen_at_second.lock() = Some(published.lock().len());
+        // The body runs on the Session's core, as upstream's runs on its event loop: the continuation of `second` runs
+        // before the next part is published, which holds only for a continuation on the core.
+        let on_core = session.clone();
+        on_core
+            .run_on_core(move || async move {
+                let (a, b, c) = (ids[0], ids[1], ids[2]);
+                let held = storage.hold();
+                let first = bump(&session, a, None);
+                held.entered().await;
+                let second = shared(bump(&session, b, None));
+                let third = bump(&session, c, None);
+                let seen_at_second: Arc<Mutex<Option<usize>>> = Arc::default();
+                {
+                    let second = second.clone();
+                    let seen_at_second = seen_at_second.clone();
+                    let published = published.clone();
+                    spawn_on_core(async move {
+                        if second.await.is_ok() {
+                            *seen_at_second.lock() = Some(published.lock().len());
+                        }
+                    });
                 }
-            });
-        }
-        flush().await;
-        held.release();
-        first.await.unwrap();
-        second.await.unwrap();
-        third.await.unwrap();
-        assert_eq!(storage.last_call().len(), 2);
-        assert_eq!(*seen_at_second.lock(), Some(2));
-        assert_eq!(published.lock().len(), 3);
-        session.close(&context()).await.unwrap();
+                flush().await;
+                held.release();
+                first.await.unwrap();
+                second.await.unwrap();
+                third.await.unwrap();
+                assert_eq!(storage.last_call().len(), 2);
+                assert_eq!(*seen_at_second.lock(), Some(2));
+                assert_eq!(published.lock().len(), 3);
+                session.close(&context()).await.unwrap();
+            })
+            .await;
     }
 }
 
@@ -1784,39 +1798,46 @@ mod group_commit_a_failure_between_two_publications {
             published,
             ..
         } = open(1).await;
-        let id = ids[0];
-        let held = storage.hold();
-        let lead = append(&session, id, "lead");
-        held.entered().await;
-        let one = shared(append(&session, id, "one"));
-        let two = shared(append(&session, id, "two"));
-        // What `one` resolves runs in the hop before `two` is published: a read there fails the Session.
-        let read = plain_error("read failed between publications");
-        *storage.task_failure.lock() = Some((read.clone(), false));
-        let failing = {
-            let one = one.clone();
-            let session = session.clone();
-            tokio::spawn(async move {
-                if one.await.is_ok() {
-                    let _ = commit(&session, None, |tx| {
-                        async move { tx.task(id_from_number::<TaskId>(999)).await }.boxed()
+        // The body runs on the Session's core, as upstream's runs on its event loop: the continuation of `one` runs in
+        // the writer's hop before `two` is published, which holds only for a continuation on the core.
+        let on_core = session.clone();
+        on_core
+            .run_on_core(move || async move {
+                let id = ids[0];
+                let held = storage.hold();
+                let lead = append(&session, id, "lead");
+                held.entered().await;
+                let one = shared(append(&session, id, "one"));
+                let two = shared(append(&session, id, "two"));
+                // What `one` resolves runs in the hop before `two` is published: a read there fails the Session.
+                let read = plain_error("read failed between publications");
+                *storage.task_failure.lock() = Some((read.clone(), false));
+                let failing = {
+                    let one = one.clone();
+                    let session = session.clone();
+                    spawn_on_core(async move {
+                        if one.await.is_ok() {
+                            let _ = commit(&session, None, |tx| {
+                                async move { tx.task(id_from_number::<TaskId>(999)).await }.boxed()
+                            })
+                            .await;
+                        }
                     })
-                    .await;
-                }
+                };
+                flush().await;
+                held.release();
+                let _ = lead.await;
+                let _ = one.clone().await;
+                let _ = two.clone().await;
+                failing.await.unwrap();
+                assert_eq!(entry_kinds(&published), ["lead", "one"]);
+                let outcome = two.await.unwrap_err();
+                let failed = outcome
+                    .downcast_ref::<SessionFailed>()
+                    .expect("SessionFailed");
+                assert!(failed.cause.ptr_eq(&read));
             })
-        };
-        flush().await;
-        held.release();
-        let _ = lead.await;
-        let _ = one.clone().await;
-        let _ = two.clone().await;
-        failing.await.unwrap();
-        assert_eq!(entry_kinds(&published), ["lead", "one"]);
-        let outcome = two.await.unwrap_err();
-        let failed = outcome
-            .downcast_ref::<SessionFailed>()
-            .expect("SessionFailed");
-        assert!(failed.cause.ptr_eq(&read));
+            .await;
     }
 
     #[tokio::test]
@@ -1830,29 +1851,36 @@ mod group_commit_a_failure_between_two_publications {
             published,
             ..
         } = open(1).await;
-        let id = ids[0];
-        let held = storage.hold();
-        let lead = append(&session, id, "lead");
-        held.entered().await;
-        let failure = plain_error("failed between publications");
-        let one = shared(append(&session, id, "one"));
-        {
-            let one = one.clone();
-            let session = session.clone();
-            tokio::spawn(async move {
-                if one.await.is_ok() {
-                    session.fail(failure, None, None, None);
+        // The body runs on the Session's core, as upstream's runs on its event loop: the continuation of `one` runs in
+        // the writer's hop before `two` is published, which holds only for a continuation on the core.
+        let on_core = session.clone();
+        on_core
+            .run_on_core(move || async move {
+                let id = ids[0];
+                let held = storage.hold();
+                let lead = append(&session, id, "lead");
+                held.entered().await;
+                let failure = plain_error("failed between publications");
+                let one = shared(append(&session, id, "one"));
+                {
+                    let one = one.clone();
+                    let session = session.clone();
+                    spawn_on_core(async move {
+                        if one.await.is_ok() {
+                            session.fail(failure, None, None, None);
+                        }
+                    });
                 }
-            });
-        }
-        let two = shared(append(&session, id, "two"));
-        flush().await;
-        held.release();
-        let _ = lead.await;
-        let _ = one.clone().await;
-        let _ = two.clone().await;
-        assert_eq!(entry_kinds(&published), ["lead", "one"]);
-        assert_session_failed(&two.await.unwrap_err());
+                let two = shared(append(&session, id, "two"));
+                flush().await;
+                held.release();
+                let _ = lead.await;
+                let _ = one.clone().await;
+                let _ = two.clone().await;
+                assert_eq!(entry_kinds(&published), ["lead", "one"]);
+                assert_session_failed(&two.await.unwrap_err());
+            })
+            .await;
     }
 
     #[tokio::test]

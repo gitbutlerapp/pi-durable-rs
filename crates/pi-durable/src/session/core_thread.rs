@@ -26,7 +26,10 @@
 //!   and the drivers (I/O completions, timers: the macrotasks), `global_queue_interval` and `event_interval` set to
 //!   their maximum. This is close to JavaScript's split, but no guarantee rests on it: one that spans several tasks
 //!   orders them explicitly.
-//! - Timers sleep on the runtime the Session was opened on (the shared runtime), and their callbacks run on the core.
+//! - Timers sleep on the core's own runtime and call back on the core, as upstream's `setTimeout` fires on the event
+//!   loop that always runs. Nothing a Session needs runs on the runtime it was opened on: a caller may keep that
+//!   runtime idle (a `block_on` that returned) and the Session goes on. That runtime only runs a guard task that ends
+//!   the core when the runtime shuts down.
 //!
 //! The thread stops once the Session is dropped or the runtime it was opened on shuts down, as a Session's tasks on
 //! that runtime ended with it before; the core's tasks are dropped then. A call into a stopped core blocks no thread:
@@ -39,6 +42,7 @@ use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::pin::Pin;
 use std::sync::Arc;
+#[cfg(feature = "test-hooks")]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::task::{Context, Poll, Waker};
@@ -50,7 +54,7 @@ use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
-use tokio::runtime::{Builder, Handle, RuntimeFlavor};
+use tokio::runtime::{Builder, Handle};
 use tokio::task::JoinHandle;
 
 /// Stack of the core thread: the futures of a deep task tree are polled on it.
@@ -110,7 +114,8 @@ pub struct Core {
 pub struct CoreHandle {
     runtime: Handle,
     thread: ThreadId,
-    /// The runtime the Session was opened on, where timers sleep; `None` when it was opened outside one.
+    /// The runtime the Session was opened on, which [`flush`] groups cores by; `None` when it was opened outside one.
+    #[cfg(feature = "test-hooks")]
     shared: Option<Handle>,
     /// The thread the Session was opened on.
     opener: ThreadId,
@@ -125,8 +130,6 @@ struct Inbox {
     receiver: Mutex<Receiver<Message>>,
     /// Wakes [`pump`].
     posted: tokio::sync::Notify,
-    /// Calls that entered from other threads so far ([`hop`]).
-    entered: AtomicU64,
     /// What [`flush`] reads to tell whether the core has run everything it can.
     #[cfg(feature = "test-hooks")]
     progress: Progress,
@@ -246,13 +249,13 @@ impl Core {
             sender: Mutex::new(Some(sender)),
             receiver: Mutex::new(receiver),
             posted: tokio::sync::Notify::new(),
-            entered: AtomicU64::new(0),
             #[cfg(feature = "test-hooks")]
             progress: Progress {
                 running: AtomicBool::new(true),
                 ..Progress::default()
             },
         });
+        #[cfg(feature = "test-hooks")]
         let handle_shared = shared.clone();
         let handle_inbox = inbox.clone();
         std::thread::Builder::new()
@@ -270,6 +273,7 @@ impl Core {
                 let handle = CoreHandle {
                     runtime: runtime.handle().clone(),
                     thread: std::thread::current().id(),
+                    #[cfg(feature = "test-hooks")]
                     shared: handle_shared,
                     opener,
                     inbox: handle_inbox,
@@ -316,6 +320,7 @@ impl Core {
             handle: CoreHandle {
                 runtime,
                 thread,
+                #[cfg(feature = "test-hooks")]
                 shared,
                 opener,
                 inbox,
@@ -416,7 +421,6 @@ impl CoreHandle {
         if self.on_core() {
             return call();
         }
-        self.inbox.entered.fetch_add(1, Ordering::SeqCst);
         // The entry takes the call when it runs; one the core drops unrun leaves it here.
         let call = Arc::new(Mutex::new(Some(call)));
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
@@ -455,8 +459,15 @@ impl CoreHandle {
         call()
     }
 
-    /// The runtime timers sleep on: the one the Session was opened on, else the core's own.
-    pub fn shared(&self) -> &Handle {
+    /// The core's own runtime, where its timers sleep ([`crate::timers::native_timer`]): nothing a Session needs runs
+    /// on the runtime it was opened on, so a caller that keeps that runtime idle stalls nothing.
+    pub fn runtime(&self) -> &Handle {
+        &self.runtime
+    }
+
+    /// The runtime the Session was opened on, else the core's own: what [`flush`] groups cores by.
+    #[cfg(feature = "test-hooks")]
+    fn opened_on(&self) -> &Handle {
         self.shared.as_ref().unwrap_or(&self.runtime)
     }
 }
@@ -717,34 +728,10 @@ pub async fn macrotask() {
 }
 
 /// Upstream writer's `hop()`, a macrotask between two publications, so what the first resolves runs before the second
-/// is published. The callers of calls it resolved resume within it, as [`Delivered`] hands their results over. A
-/// continuation that awaits something else the core resolves (such as a Session's `closed()`) is woken only: on a
-/// single-threaded host runtime (the one the Session was opened on) the hop also lets that runtime run what it has
-/// queued, and then runs on the core what it called, until a round brings nothing new to the core.
+/// is published. The callers of calls it resolved were woken when their results were handed over ([`Deliver::send`]);
+/// the hop never waits for them or for any other runtime to run, as upstream's event loop never waits on a host.
 pub async fn hop() {
-    let Some(core) = CoreHandle::current() else {
-        macrotask().await;
-        return;
-    };
-    let host = core
-        .shared
-        .clone()
-        .filter(|host| host.runtime_flavor() == RuntimeFlavor::CurrentThread);
-    loop {
-        let entered = core.inbox.entered.load(Ordering::SeqCst);
-        macrotask().await;
-        let Some(host) = &host else { return };
-        let (ran, done) = oneshot::channel::<()>();
-        drop(host.spawn(async move {
-            let _ = ran.send(());
-        }));
-        // A host runtime that shut down dropped the marker: nothing more comes from it.
-        let _ = done.await;
-        macrotask().await;
-        if core.inbox.entered.load(Ordering::SeqCst) == entered {
-            return;
-        }
-    }
+    macrotask().await;
 }
 
 /// `detach` as a caller on any thread may call it: on the core, at once there, else as a call on the core that the
@@ -870,7 +857,7 @@ pub async fn flush() {
 async fn flush_on_core(core: &CoreHandle) {
     let mut quiet = 0;
     for _ in 0..FLUSH_ROUNDS {
-        let mut cores = cores_of(core.shared().id());
+        let mut cores = cores_of(core.opened_on().id());
         if !cores
             .iter()
             .any(|(_, inbox)| Arc::ptr_eq(inbox, &core.inbox))

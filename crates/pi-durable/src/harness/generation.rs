@@ -444,7 +444,7 @@ fn unexpected(checkpoint: &GenerationCheckpoint, phase: &str) -> AbortReason {
 }
 
 fn cut_off(task: &Running, runtime: &Runtime) -> bool {
-    cut_off_too_often(task.restarts, runtime.settings().restart_limit)
+    cut_off_too_often(task.restarts, || runtime.settings().restart_limit)
 }
 
 fn queue_modes(runtime: &Runtime) -> QueueModes {

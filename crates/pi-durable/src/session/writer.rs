@@ -10,8 +10,7 @@
 //!   is `core_thread::start_now`: the flush runs inside `admit()` up to its first suspension, the storage call, as
 //!   upstream's does, and then goes on as a task of the core (PORTING.md, "Runtime"). After each storage call it takes
 //!   one microtask, as `await this.#send(parts)` resumes one later, before it takes the next batch.
-//! - `hop()` (a macrotask) is `core_thread::hop`, which also lets a single-threaded host runtime run the continuations
-//!   the last publication woke.
+//! - `hop()` (a macrotask) is `core_thread::hop`, a macrotask of the core: it never waits on a host's runtime.
 //! - Every host callback the writer reaches returns its throw as `Err`: Storage's `commit`, and its publication scope
 //!   through `WriterHost.publishing`. What upstream's two `catch`es still take is a throw the writer did not expect,
 //!   which in Rust is a panic, a bug in Durable's own code. They stay `catch_unwind`, as each guards shared state:

@@ -368,10 +368,10 @@ const COMPACTION_TASK_KIND: &str = "pi.compaction";
 pub const LIMITS_RESTARTS: [&str; 3] = [RUN_TASK_KINDS[0], TOOL_TASK_KIND, COMPACTION_TASK_KIND];
 
 /// Whether `task` was cut off `settings.restartLimit` times in a row, so its phase ends it instead of running.
-/// `restart_limit` is `runtime.settings.restartLimit`.
-pub fn cut_off_too_often(restarts: Option<u32>, restart_limit: f64) -> bool {
+/// `restart_limit` reads `runtime.settings.restartLimit`.
+pub fn cut_off_too_often(restarts: Option<u32>, restart_limit: impl FnOnce() -> f64) -> bool {
     // The settings are read only for a task that was cut off at all, so the normal path resolves nothing more.
-    restarts.is_some_and(|restarts| f64::from(restarts) >= restart_limit)
+    restarts.is_some_and(|restarts| f64::from(restarts) >= restart_limit())
 }
 
 /// Whether a task at the limit may still do the cleanup it does when it ends, such as converting a partial: only at
@@ -870,10 +870,12 @@ mod tests {
 
     #[test]
     fn restart_counts_against_the_limit() {
-        assert!(!cut_off_too_often(None, 5.0));
-        assert!(!cut_off_too_often(Some(4), 5.0));
-        assert!(cut_off_too_often(Some(5), 5.0));
-        assert!(!cut_off_too_often(Some(5), f64::INFINITY));
+        assert!(!cut_off_too_often(None, || unreachable!(
+            "no restarts read no settings"
+        )));
+        assert!(!cut_off_too_often(Some(4), || 5.0));
+        assert!(cut_off_too_often(Some(5), || 5.0));
+        assert!(!cut_off_too_often(Some(5), || f64::INFINITY));
         assert!(salvageable(None, 5.0));
         assert!(salvageable(Some(5), 5.0));
         assert!(!salvageable(Some(6), 5.0));

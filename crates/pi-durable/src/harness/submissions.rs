@@ -385,7 +385,13 @@ impl Submissions {
         async move {
             let found: BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>> =
                 found.await?;
-            found.await
+            let settled = found.await;
+            // Upstream's async `wait` returns `found.promise`, and its own promise adopts it two microtasks after it
+            // settles: work its settling queued, such as the reconcile pass the same publication schedules, runs first.
+            for _ in 0..2 {
+                crate::session::core_thread::microtask().await;
+            }
+            settled
         }
         .boxed()
     }

@@ -1977,8 +1977,20 @@ pub(crate) mod tests {
         downcast_commit::<TaskId>(value).unwrap()
     }
 
+    /// A test Harness whose clock and timers follow the test's paused tokio clock: its `now` is [`tokio_clock`] and
+    /// its `setTimer` sleeps on the test's runtime (`timers::timer_on`), as native timers sleep on the core's runtime,
+    /// whose clock the test cannot pause.
+    async fn open_harness_paused(storage: Arc<dyn Storage>) -> Opened {
+        let (mut options, parts) = harness_options(Vec::new(), None, None, tokio_clock(), None);
+        options.set_timer = Some(crate::timers::timer_on(tokio::runtime::Handle::current()));
+        let harness = <dyn Harness>::open(storage, options, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        parts.opened(harness)
+    }
+
     /// The Harness clock on tokio's clock, which a paused test advances, from 2026-01-01: the clock of the test's
-    /// runtime, also when the core thread reads it, as the Harness's timers sleep there.
+    /// runtime, also when the core thread reads it, as the Harness's timers sleep there ([`open_harness_paused`]).
     fn tokio_clock() -> Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync> {
         let runtime = tokio::runtime::Handle::current();
         let start = tokio::time::Instant::now();
@@ -2014,14 +2026,7 @@ pub(crate) mod tests {
         let memory = Arc::new(MemoryStorage::new());
         let Opened {
             harness, reports, ..
-        } = steady(open_harness_clocked(
-            memory.clone(),
-            Vec::new(),
-            None,
-            None,
-            tokio_clock(),
-        ))
-        .await;
+        } = steady(open_harness_paused(memory.clone())).await;
         let root = steady(harness.root(&BACKGROUND_CONTEXT, None))
             .await
             .unwrap();
@@ -2061,14 +2066,7 @@ pub(crate) mod tests {
         let failing = Arc::new(Failing::new());
         let Opened {
             harness, reports, ..
-        } = steady(open_harness_clocked(
-            failing.clone(),
-            Vec::new(),
-            None,
-            None,
-            tokio_clock(),
-        ))
-        .await;
+        } = steady(open_harness_paused(failing.clone())).await;
         steady(harness.root(&BACKGROUND_CONTEXT, None))
             .await
             .unwrap();
@@ -2097,14 +2095,8 @@ pub(crate) mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_dropped_harness_is_freed_once_nothing_is_pending() {
-        let Opened { harness, .. } = steady(open_harness_clocked(
-            Arc::new(MemoryStorage::new()),
-            Vec::new(),
-            None,
-            None,
-            tokio_clock(),
-        ))
-        .await;
+        let Opened { harness, .. } =
+            steady(open_harness_paused(Arc::new(MemoryStorage::new()))).await;
         let root = steady(harness.root(&BACKGROUND_CONTEXT, None))
             .await
             .unwrap();
@@ -2591,7 +2583,7 @@ pub(crate) mod tests {
                 assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
                 assert_eq!(
                     entries.last().unwrap(),
-                    r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":74}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
+                    r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":75}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
                 );
                 session_id
             })

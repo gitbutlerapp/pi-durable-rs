@@ -7,6 +7,12 @@
 //! - `toBe` on an error is [`AbortReason::ptr_eq`]; `toMatchObject({ name: "SessionFailed", cause })` downcasts to
 //!   `SessionFailed` and compares its cause by identity.
 //! - Calls upstream starts without awaiting are spawned on the test's runtime, so they run on as a promise does.
+//! - "ends storage calls underway with SessionFailed and closes once they have settled", "fails only the call for an
+//!   invalid request" and "ends an abort that joins a run ignoring its signal, and a reentrant report finds the Session
+//!   failed" run their bodies after the open through `Harness::run_on_core`, as upstream's run on the Harness's event
+//!   loop: their `setTimeout` waits are macrotasks or timers of the core, so the work they wait for, or check has not
+//!   happened, is the core's queued work, not whatever the core reached while the test's thread slept. The calls they
+//!   start without awaiting are tasks of the core (`spawn_on_core`).
 //! - Commit and close listeners, view observers and `onReport` are synchronous in Rust and return their throw as an
 //!   `Err`, so the case about listeners whose promise rejects checks that such an `Err` is reported. Unhandled
 //!   rejections do not exist in Rust; nothing is left to check for them.
@@ -45,6 +51,7 @@ use pi_durable::harness::types::{
 };
 use pi_durable::harness::view::ConversationView;
 use pi_durable::ids::id_from_number;
+use pi_durable::session::core_thread::{macrotask, spawn_on_core};
 use pi_durable::session::session::contained;
 use pi_durable::storage::memory::MemoryStorage;
 use pi_durable::tasks::define_task;
@@ -692,35 +699,40 @@ mod a_failed_storage_call {
     async fn ends_storage_calls_underway_with_sessionfailed_and_closes_once_they_have_settled() {
         let storage = Arc::new(TestStorage::new());
         let Started { harness, root, .. } = started(storage.clone()).await;
-        let release = deferred::<()>();
-        append_note(root.as_ref()).await.unwrap();
-        let entered = deferred::<()>();
-        *storage.held_range.lock() = Some(HeldRange {
-            entered: entered.clone(),
-            release: release.promise.clone(),
-        });
-        let reading = tokio::spawn(root.context(&context(), None));
-        entered.promise.clone().await.unwrap();
-        // Another call fails the Session while the context read is underway.
-        storage.failing.lock().insert("mintId".to_owned());
-        assert_rejects_with(append_note(root.as_ref()).await, &storage.error);
-        let closed = Arc::new(AtomicBool::new(false));
-        {
-            let (closed, ending) = (closed.clone(), harness.closed());
-            tokio::spawn(async move {
-                ending.await;
-                closed.store(true, Ordering::SeqCst);
-            });
-        }
-        for _ in 0..5 {
-            tokio::time::sleep(Duration::from_millis(0)).await;
-        }
-        assert!(!closed.load(Ordering::SeqCst));
-        // The read succeeds at the backend, yet its caller gets the failure: nothing it read is used.
-        release.resolve(());
-        assert_session_failed(reading.await.unwrap(), &storage.error);
-        assert_failed_end(harness.closed().await, &storage.error);
-        harness.close(&context()).await.unwrap();
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let release = deferred::<()>();
+                append_note(root.as_ref()).await.unwrap();
+                let entered = deferred::<()>();
+                *storage.held_range.lock() = Some(HeldRange {
+                    entered: entered.clone(),
+                    release: release.promise.clone(),
+                });
+                let reading = spawn_on_core(root.context(&context(), None));
+                entered.promise.clone().await.unwrap();
+                // Another call fails the Session while the context read is underway.
+                storage.failing.lock().insert("mintId".to_owned());
+                assert_rejects_with(append_note(root.as_ref()).await, &storage.error);
+                let closed = Arc::new(AtomicBool::new(false));
+                {
+                    let (closed, ending) = (closed.clone(), harness.closed());
+                    spawn_on_core(async move {
+                        ending.await;
+                        closed.store(true, Ordering::SeqCst);
+                    });
+                }
+                for _ in 0..5 {
+                    macrotask().await;
+                }
+                assert!(!closed.load(Ordering::SeqCst));
+                // The read succeeds at the backend, yet its caller gets the failure: nothing it read is used.
+                release.resolve(());
+                assert_session_failed(reading.await.unwrap(), &storage.error);
+                assert_failed_end(harness.closed().await, &storage.error);
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -1034,19 +1046,24 @@ mod a_failed_storage_call {
                 ),
             }
         }
-        append_note(root.as_ref()).await.unwrap();
-        let ended = Arc::new(AtomicBool::new(false));
-        {
-            let (ended, closed) = (ended.clone(), harness.closed());
-            tokio::spawn(async move {
-                closed.await;
-                ended.store(true, Ordering::SeqCst);
-            });
-        }
-        tokio::time::sleep(Duration::from_millis(0)).await;
-        assert!(!ended.load(Ordering::SeqCst));
-        assert!(reports.lock().is_empty());
-        harness.close(&context()).await.unwrap();
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                append_note(root.as_ref()).await.unwrap();
+                let ended = Arc::new(AtomicBool::new(false));
+                {
+                    let (ended, closed) = (ended.clone(), harness.closed());
+                    spawn_on_core(async move {
+                        closed.await;
+                        ended.store(true, Ordering::SeqCst);
+                    });
+                }
+                macrotask().await;
+                assert!(!ended.load(Ordering::SeqCst));
+                assert!(reports.lock().is_empty());
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -1143,25 +1160,30 @@ mod a_failed_storage_call {
             .await
             .unwrap();
         *harness_ref.lock() = Some(harness.clone());
-        let root = harness.root(&context(), None).await.unwrap();
-        let id = create_task(root.as_ref(), &stubborn).await;
-        harness.resume().unwrap();
-        entered.promise.clone().await.unwrap();
-        let held = storage.hold_commits();
-        let aborting = tokio::spawn(harness.abort_task(id, &context()));
-        held.entered().await;
-        held.release();
-        // The abort mark commits and the abort joins the run, which ignores its signal; then the Session fails.
-        let failure = plain_error("disk gone");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-        storage.fail_next_commit(failure.clone());
-        assert_rejects_with(append_note(root.as_ref()).await, &failure);
-        assert_session_failed(aborting.await.unwrap(), &failure);
-        let reentered = reentered.lock().take().expect("a reentrant wait");
-        assert_session_failed(reentered.await, &failure);
-        release.resolve(());
-        *harness_ref.lock() = None;
-        harness.close(&context()).await.unwrap();
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let root = harness.root(&context(), None).await.unwrap();
+                let id = create_task(root.as_ref(), &stubborn).await;
+                harness.resume().unwrap();
+                entered.promise.clone().await.unwrap();
+                let held = storage.hold_commits();
+                let aborting = spawn_on_core(harness.abort_task(id, &context()));
+                held.entered().await;
+                held.release();
+                // The abort mark commits and the abort joins the run, which ignores its signal; then the Session fails.
+                let failure = plain_error("disk gone");
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                storage.fail_next_commit(failure.clone());
+                assert_rejects_with(append_note(root.as_ref()).await, &failure);
+                assert_session_failed(aborting.await.unwrap(), &failure);
+                let reentered = reentered.lock().take().expect("a reentrant wait");
+                assert_session_failed(reentered.await, &failure);
+                release.resolve(());
+                *harness_ref.lock() = None;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]

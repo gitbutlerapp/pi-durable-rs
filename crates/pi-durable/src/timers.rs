@@ -6,9 +6,10 @@
 //!   native timer declines no background timer: Rust never runs in Cloudflare Workers.
 //! - A host `setTimer` that throws returns `Err` with the thrown value.
 //! - `setTimeout`'s delay rules (1 ms for NaN or a delay below 1, whole fractional delays) are `set_timeout`.
-//! - A timer armed on a core thread (`session::core_thread`) calls back on it: the native timer sleeps on the runtime
-//!   the Session was opened on and then calls back on the core, and a host timer that fires on another thread does the
-//!   same (`CoreHandle::enter`). A timer disarmed after it fired but before its callback ran does not call back, as a
+//! - A timer armed on a core thread (`session::core_thread`) calls back on it: the native timer sleeps on the core's own
+//!   runtime, as `setTimeout` fires on the event loop that always runs, never on the runtime the Session was opened on,
+//!   which its caller may keep idle; a host timer that fires on another thread calls back on the core too
+//!   (`CoreHandle::enter`). A timer disarmed after it fired but before its callback ran does not call back, as a
 //!   cleared JavaScript timer does not.
 
 use std::sync::Arc;
@@ -28,23 +29,13 @@ const MAX_TIMER_DELAY: f64 = 2_147_483_647.0;
 pub fn native_timer(callback: TimerCallback, delay_ms: f64, _options: SetTimerOptions) -> Disarm {
     let core = CoreHandle::current();
     let (callback, disarmed) = core_callback(callback);
-    let sleep = async move {
-        // `Math.max(0, NaN)` is NaN, which `set_timeout` turns into 1 ms like any delay below 1.
-        let mut remaining = if delay_ms.is_nan() {
-            delay_ms
-        } else {
-            delay_ms.max(0.0)
-        };
-        while remaining > MAX_TIMER_DELAY {
-            set_timeout(MAX_TIMER_DELAY).await;
-            remaining -= MAX_TIMER_DELAY;
-        }
-        set_timeout(remaining).await;
+    let fire = async move {
+        sleep(delay_ms).await;
         callback();
     };
     let handle = match &core {
-        Some(core) => core.shared().spawn(sleep),
-        None => tokio::spawn(sleep),
+        Some(core) => core.runtime().spawn(fire),
+        None => tokio::spawn(fire),
     };
     Box::new(move || {
         disarmed.store(true, Ordering::SeqCst);
@@ -78,6 +69,21 @@ fn disarming(disarm: Disarm, disarmed: Arc<AtomicBool>) -> Disarm {
     })
 }
 
+/// Waits out `delay_ms`, in steps of at most `MAX_TIMER_DELAY`.
+async fn sleep(delay_ms: f64) {
+    // `Math.max(0, NaN)` is NaN, which `set_timeout` turns into 1 ms like any delay below 1.
+    let mut remaining = if delay_ms.is_nan() {
+        delay_ms
+    } else {
+        delay_ms.max(0.0)
+    };
+    while remaining > MAX_TIMER_DELAY {
+        set_timeout(MAX_TIMER_DELAY).await;
+        remaining -= MAX_TIMER_DELAY;
+    }
+    set_timeout(remaining).await;
+}
+
 /// Waits as Node's `setTimeout(callback, delayMs)` does before it calls back. Node turns a delay that is NaN, below 1
 /// or above `MAX_TIMER_DELAY` into 1 ms, keeps a fractional delay, and fires only once the whole delay has passed on
 /// its millisecond clock: 1.7 ms fires after 2 ms, never after 1.
@@ -93,6 +99,21 @@ async fn set_timeout(delay_ms: f64) {
 /// `native_timer` as a host `SetTimer`.
 pub fn native_set_timer() -> SetTimer {
     Arc::new(|callback, delay_ms, options| Ok(Some(native_timer(callback, delay_ms, options))))
+}
+
+/// Rust only, for tests: a host `SetTimer` whose timers sleep on `runtime` and call back on the core that armed them.
+/// The native timers of a Session sleep on its core's runtime, whose clock a test cannot pause; a test that pauses its
+/// own runtime's clock passes this, so the Session's timers follow that clock.
+#[cfg(any(test, feature = "test-hooks"))]
+#[doc(hidden)]
+pub fn timer_on(runtime: tokio::runtime::Handle) -> SetTimer {
+    Arc::new(move |callback, delay_ms, _options| {
+        let handle = runtime.spawn(async move {
+            sleep(delay_ms).await;
+            callback();
+        });
+        Ok(Some(Box::new(move || handle.abort()) as Disarm))
+    })
 }
 
 /// The error reported when the host declines a foreground timer, upstream's plain `Error`.
