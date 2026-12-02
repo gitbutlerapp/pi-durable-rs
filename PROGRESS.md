@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:33:13+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:33:26+01:00; do not edit.
 
 ## Status
 
@@ -650,8 +650,6 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T13:24:43+01:00 finished task=fix-fix-diff-harness-crash-1-1, state=done, outcome=DONE
-- 2026-12-02T13:24:43+01:00 claim task=fix-durable-env-node-tests-1, slot=1, attempt=1
 - 2026-12-02T13:24:43+01:00 claim task=durable-harness-tests-scheduler, slot=2, attempt=1
 - 2026-12-02T13:24:43+01:00 audit-claim task=durable-harness-tests-runs, attempt=1
 - 2026-12-02T13:27:29+01:00 started task=fix-durable-env-node-tests-1, agent=2691
@@ -680,3 +678,5 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 - 2026-12-02T13:33:12+01:00 finished task=audit:durable-harness-tests-context, state=done, outcome=AUDITED
 - 2026-12-02T13:33:13+01:00 audit-claim task=fix-fix-diff-harness-crash-1-1, attempt=1
 - 2026-12-02T13:33:13+01:00 started task=audit:fix-fix-diff-harness-crash-1-1, agent=2702
+- 2026-12-02T13:33:26+01:00 notes-added task=fix-durable-harness-tests-context-1, text=decided: shared entries in ConversationView (Arc::ptr_eq), Weak leak check; audited
+- 2026-12-02T13:33:26+01:00 decision task=fix-durable-harness-tests-context-1, text=ConversationView shares entries across revisions (Arc), so upstream's toBe identity checks port as Arc::ptr_eq

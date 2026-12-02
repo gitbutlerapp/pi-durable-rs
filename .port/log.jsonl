@@ -1382,3 +1382,5 @@
 {"time": "2026-12-02T13:33:12+01:00", "event": "finished", "task": "audit:durable-harness-tests-context", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T13:33:13+01:00", "event": "audit-claim", "task": "fix-fix-diff-harness-crash-1-1", "attempt": 1}
 {"time": "2026-12-02T13:33:13+01:00", "event": "started", "task": "audit:fix-fix-diff-harness-crash-1-1", "agent": 2702}
+{"time": "2026-12-02T13:33:26+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-context-1", "text": "decided: shared entries in ConversationView (Arc::ptr_eq), Weak leak check; audited"}
+{"time": "2026-12-02T13:33:26+01:00", "event": "decision", "task": "fix-durable-harness-tests-context-1", "text": "ConversationView shares entries across revisions (Arc), so upstream's toBe identity checks port as Arc::ptr_eq"}
