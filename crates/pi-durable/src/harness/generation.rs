@@ -1853,7 +1853,9 @@ async fn stream_response(
                         change(move |tx, _| {
                             async move {
                                 let live = live_doc(tx, conversation_id).await?;
-                                if get(&live, "generation")?.is_none_or(|value| value.is_null()) {
+                                // Read without copying: the generation holds the growing partial.
+                                let generation = live.get("generation").map_err(type_error)?;
+                                if generation.is_none_or(|value| value.is_null()) {
                                     set(&live, "generation", json!({ "attempt": attempt }))?;
                                 }
                                 let generation = at(&live, "generation")?;
@@ -1914,7 +1916,9 @@ async fn stream_response(
                     in_flight = Some(flush(partial));
                 }
             }
-            event = iterator.next() => {
+            // The `Stream` impl takes an event only in the poll that returns it, so a branch above that wins drops
+            // none; the inherent `next()` takes it when the select builds its future.
+            event = futures::StreamExt::next(&mut iterator) => {
                 let Some(event) = event else { break };
                 // A partial without content, such as pi-ai's opening `start` event, shows nothing; a deferred
                 // response never gets past it, so it never leaves a partial.

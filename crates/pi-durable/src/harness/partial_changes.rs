@@ -5,12 +5,17 @@
 //! Deviations from upstream:
 //! - `commit()` takes the draft of `pi.live.generation` as a Chord [`Draft`] and returns the draft's `TypeError` as a
 //!   failure, where upstream's Proxy draft throws.
+//! - `commit()` assigns the message as JSON whose text and thinking strings share the message's `SharedText` buffers
+//!   (`message_json`), where upstream assigns the message object: converting it through `serde_json` copied every
+//!   text on every commit.
+
+use std::sync::Arc;
 
 use chord::delta::{Draft, Json, Seg, append_text};
 use indexmap::IndexMap;
 use pi_ai::types::{AssistantContent, AssistantMessage, AssistantMessageEvent, ToolCallArguments};
 use pi_ai::utils::streaming_json::{JsonChange, JsonPathSegment, StreamingJsonParser};
-use pi_js::AbortReason;
+use pi_js::{AbortReason, SharedText};
 
 use crate::harness::json::{AssignPlan, assign_json};
 
@@ -248,7 +253,7 @@ impl PartialChanges {
             call.committed = true;
             apply.push((index, changes));
         }
-        let value = Json::from(serde_json::to_value(&*message).map_err(AbortReason::error)?);
+        let value = message_json(message)?;
         assign_json(generation, "message", &value, Some(&commit.plan))
             .map_err(AbortReason::error)?;
         let Some(content) = generation
@@ -288,6 +293,46 @@ impl PartialChanges {
             }
         }
     }
+}
+
+/// `message` as JSON whose text and thinking strings share the message's buffers, as upstream assigns the message
+/// object itself: serializing them would copy every text whole on every commit.
+fn message_json(message: &mut PartialMessage) -> Result<Json, AbortReason> {
+    let mut texts: Vec<(usize, &'static str, SharedText)> = Vec::new();
+    for (index, block) in message.content.iter_mut().enumerate() {
+        match block {
+            AssistantContent::Text(block) => {
+                texts.push((index, "text", std::mem::take(&mut block.text)));
+            }
+            AssistantContent::Thinking(block) => {
+                texts.push((index, "thinking", std::mem::take(&mut block.thinking)));
+            }
+            _ => {}
+        }
+    }
+    let value = serde_json::to_value(&*message);
+    for (index, _, text) in &texts {
+        match &mut message.content[*index] {
+            AssistantContent::Text(block) => block.text = text.clone(),
+            AssistantContent::Thinking(block) => block.thinking = text.clone(),
+            _ => {}
+        }
+    }
+    let mut value = Json::from(value.map_err(AbortReason::error)?);
+    let Json::Object(members) = &mut value else {
+        return Ok(value);
+    };
+    let Some(Json::Array(content)) = Arc::make_mut(members).get_mut("content") else {
+        return Ok(value);
+    };
+    let content = Arc::make_mut(content);
+    for (index, field, text) in texts {
+        if let Some(Json::Object(block)) = content.get_mut(index) {
+            // The member exists, so it keeps its place.
+            Arc::make_mut(block).insert(field.to_owned(), Json::String(text));
+        }
+    }
+    Ok(value)
 }
 
 fn seg(segment: &JsonPathSegment) -> Seg {
