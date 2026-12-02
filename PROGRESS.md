@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:59:23+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:00:17+01:00; do not edit.
 
 ## Status
 
@@ -655,8 +655,6 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 
 ## Last events
 
-- 2026-12-02T13:36:11+01:00 audit-done task=fix-durable-harness-tests-ownership-1, findings=0, fix=
-- 2026-12-02T13:36:11+01:00 finished task=audit:fix-durable-harness-tests-ownership-1, state=done, outcome=AUDITED
 - 2026-12-02T13:36:11+01:00 audit-claim task=fix-fix-setup-js-compat-5-1, attempt=1
 - 2026-12-02T13:36:12+01:00 started task=audit:fix-fix-setup-js-compat-5-1, agent=2704
 - 2026-12-02T13:36:40+01:00 audit-done task=fix-fix-diff-harness-crash-1-1, findings=0, fix=
@@ -685,3 +683,5 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 - 2026-12-02T13:58:52+01:00 started task=fix-fix-diff-harness-crash-1-2, agent=2717
 - 2026-12-02T13:59:04+01:00 fix-added task=fix-durable-harness-tests-signals-1, source=durable-harness-tests-signals, findings=1
 - 2026-12-02T13:59:08+01:00 notes-added task=fix-durable-harness-tests-signals-1, text=call-time sweep of Tx and public async APIs; after the core-thread change (same files); audited
+- 2026-12-02T14:00:17+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=widened by David (chat 655638): JS event-loop ordering, guarantee list with multi-thread tests, multi-thread differential scenarios, permanent matrix, sqlite-storage-2 recheck; time box 420 minutes
+- 2026-12-02T14:00:17+01:00 decision task=fix-durable-harness-tests-ownership-4, text=David: the Rust Harness must follow upstream's ordering under multi-threaded callers; every multi-thread failure is a bug of this class, not a flake
