@@ -783,9 +783,11 @@ fn as_f64(n: &serde_json::Number) -> f64 {
     n.as_f64().unwrap_or(f64::NAN)
 }
 
-/// A JavaScript number as a JSON value: a whole number as an integer, as JavaScript writes 1 (not 1.0).
+/// A JavaScript number as a JSON value: a whole number as an integer, as JavaScript writes 1 (not 1.0). `-0` stays a
+/// float: an integer has no negative zero, and `Object.is(-0, 0)` is false (`Number("-0")` is `-0`).
+/// `pi_js::stringify` writes it as `0`, as `JSON.stringify` does.
 fn number(n: f64) -> Value {
-    if n.fract() == 0.0 && n.abs() <= MAX_SAFE_INTEGER {
+    if n.fract() == 0.0 && n.abs() <= MAX_SAFE_INTEGER && !(n == 0.0 && n.is_sign_negative()) {
         #[allow(clippy::cast_possible_truncation)]
         return Value::from(n as i64);
     }
@@ -800,5 +802,13 @@ mod tests {
     fn reads_big_int_strings_as_javascript_does() {
         assert_eq!(big_int_of_string("12n"), Some(12.0));
         assert_eq!(big_int_of_string("012"), None);
+    }
+
+    #[test]
+    fn keeps_negative_zero_and_writes_it_as_zero() {
+        let negative_zero = number(-0.0);
+        assert!(negative_zero.as_f64().is_some_and(f64::is_sign_negative));
+        assert_eq!(pi_js::stringify(&negative_zero), "0");
+        assert_eq!(number(0.0), Value::from(0));
     }
 }
