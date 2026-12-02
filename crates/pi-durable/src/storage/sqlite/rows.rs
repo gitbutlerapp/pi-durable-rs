@@ -7,10 +7,11 @@
 //!   or a family, all integers, and every such column is a STRICT INTEGER, which stores a bound REAL (node:sqlite's
 //!   binding of a JavaScript number) as the same integer.
 //! - `addressParts` takes any [`AddressFields`]: a `DocumentAddress`, `DocumentCreate` or `DocumentRecord`.
-//! - `parseJson` returns the parse error instead of throwing it; `encodeJson` is `pi_js::to_string`.
+//! - `parseJson` returns the parse error instead of throwing it; `encodeJson` is `pi_js::to_string`. `parseJson`
+//!   refuses a value nested more than `pi_js::depth::MAX_DEPTH` levels deep (see [`parse_json`]).
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use chord::sqlite::SqliteValue;
 
@@ -84,8 +85,32 @@ pub struct ScopeColumns {
 }
 
 /// Parses a stored JSON column.
+///
+/// Rust-only: serde_json refuses text nested more than 128 levels deep, where `JSON.parse` reads any depth. Such text
+/// is parsed again without that limit, on a stack that grows as it nests; a value nested more than
+/// `pi_js::depth::MAX_DEPTH` levels deep is then refused with `pi_js::StackOverflow` ("Maximum call stack size
+/// exceeded") and dropped without recursion, as every use of it upstream (`copyJson`, `JSON.stringify`) throws.
 pub fn parse_json<T: DeserializeOwned>(value: &str) -> Result<T, serde_json::Error> {
-    serde_json::from_str(value)
+    match serde_json::from_str(value) {
+        Err(error) if error.to_string().starts_with("recursion limit exceeded") => {
+            parse_deep_json(value)
+        }
+        parsed => parsed,
+    }
+}
+
+/// [`parse_json`] of text nested more than 128 levels deep.
+fn parse_deep_json<T: DeserializeOwned>(value: &str) -> Result<T, serde_json::Error> {
+    let mut deserializer = serde_json::Deserializer::from_str(value);
+    deserializer.disable_recursion_limit();
+    let parsed =
+        serde_json::Value::deserialize(serde_stacker::Deserializer::new(&mut deserializer))?;
+    deserializer.end()?;
+    if let Err(overflow) = pi_js::depth::check_depth(&parsed) {
+        pi_js::drop_deep(parsed);
+        return Err(serde::de::Error::custom(overflow));
+    }
+    T::deserialize(serde_stacker::Deserializer::new(parsed))
 }
 
 /// Encodes a value as a stored JSON column.

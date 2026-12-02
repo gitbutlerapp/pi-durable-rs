@@ -59,6 +59,7 @@ use indexmap::IndexMap;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
+pub(crate) use pi_js::drop_deep;
 use pi_js::utf16_len;
 
 use crate::types::{JsonObject, JsonValue, SharedText};
@@ -1308,34 +1309,5 @@ fn pending_scalar_value(token: &str) -> Option<Value> {
         NumberToken::Complete => Some(number_value(token)),
         NumberToken::WithoutExponentDigits(mantissa) => Some(number_value(&token[..mantissa])),
         NumberToken::Invalid => None,
-    }
-}
-
-fn is_leaf(value: &Value) -> bool {
-    !matches!(value, Value::Array(_) | Value::Object(_))
-}
-
-/// Drop `value` without recursion, so a deeply nested change doesn't overflow the stack.
-pub(crate) fn drop_deep(value: Value) {
-    match &value {
-        Value::Array(elements) if elements.iter().all(is_leaf) => return,
-        Value::Object(members) if members.values().all(is_leaf) => return,
-        Value::Array(_) | Value::Object(_) => {}
-        _ => return,
-    }
-    let mut stack = vec![value];
-    while let Some(mut value) = stack.pop() {
-        match &mut value {
-            Value::Array(elements) => {
-                stack.extend(elements.drain(..).filter(|value| !is_leaf(value)))
-            }
-            Value::Object(members) => stack.extend(
-                std::mem::take(members)
-                    .into_iter()
-                    .map(|(_, member)| member)
-                    .filter(|value| !is_leaf(value)),
-            ),
-            _ => {}
-        }
     }
 }

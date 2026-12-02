@@ -18,6 +18,8 @@
 //!   containers only the caller owns, and `apply_immutable` starts from a clone of the target.
 //! - `appendCopy` is the capacity reserved when a splice copies a shared array (see `splice_array`).
 //! - `ownedSlice` exists to stop V8 sliced strings from keeping their source alive; every Rust slice owns its text.
+//! - [`Json`]'s conversions from and to `serde_json::Value` and its equality add stack as a value nests
+//!   (`pi_js::depth::grow`), where a recursion past the thread's stack would abort the process.
 //! - Errors are [`DeltaError`]: upstream's `TypeError`, [`UnsafePathError`] and [`PathError`], with the same messages.
 //! - `UnsafePathError.segment` and `PathError.path` are the offending JSON, since a Rust segment cannot be negative.
 //! - A path segment or path id is a `usize`, so one of 2^64 or more (`1e21`) is refused as unsafe or as a bad id, where
@@ -298,15 +300,17 @@ impl Json {
             Self::Bool(value) => serde_json::Value::Bool(*value),
             Self::Number(number) => number_value(*number),
             Self::String(text) => serde_json::Value::String(text.to_string()),
-            Self::Array(items) => {
+            Self::Array(items) => pi_js::depth::grow(|| {
                 serde_json::Value::Array(items.iter().map(Json::to_value).collect())
-            }
-            Self::Object(members) => serde_json::Value::Object(
-                members
-                    .iter()
-                    .map(|(key, value)| (key.clone(), value.to_value()))
-                    .collect(),
-            ),
+            }),
+            Self::Object(members) => pi_js::depth::grow(|| {
+                serde_json::Value::Object(
+                    members
+                        .iter()
+                        .map(|(key, value)| (key.clone(), value.to_value()))
+                        .collect(),
+                )
+            }),
         }
     }
 }
@@ -330,8 +334,12 @@ impl PartialEq for Json {
             (Self::Bool(left), Self::Bool(right)) => left == right,
             (Self::Number(left), Self::Number(right)) => left == right,
             (Self::String(left), Self::String(right)) => left == right,
-            (Self::Array(left), Self::Array(right)) => Arc::ptr_eq(left, right) || left == right,
-            (Self::Object(left), Self::Object(right)) => Arc::ptr_eq(left, right) || left == right,
+            (Self::Array(left), Self::Array(right)) => {
+                Arc::ptr_eq(left, right) || pi_js::depth::grow(|| left == right)
+            }
+            (Self::Object(left), Self::Object(right)) => {
+                Arc::ptr_eq(left, right) || pi_js::depth::grow(|| left == right)
+            }
             _ => false,
         }
     }
@@ -363,14 +371,16 @@ impl From<serde_json::Value> for Json {
             serde_json::Value::Number(number) => Self::Number(number.as_f64().unwrap_or(f64::NAN)),
             serde_json::Value::String(text) => Self::String(text.into()),
             serde_json::Value::Array(items) => {
-                Self::array(items.into_iter().map(Json::from).collect())
+                pi_js::depth::grow(|| Self::array(items.into_iter().map(Json::from).collect()))
             }
-            serde_json::Value::Object(members) => Self::object(
-                members
-                    .into_iter()
-                    .map(|(key, value)| (key, Json::from(value)))
-                    .collect(),
-            ),
+            serde_json::Value::Object(members) => pi_js::depth::grow(|| {
+                Self::object(
+                    members
+                        .into_iter()
+                        .map(|(key, value)| (key, Json::from(value)))
+                        .collect(),
+                )
+            }),
         }
     }
 }

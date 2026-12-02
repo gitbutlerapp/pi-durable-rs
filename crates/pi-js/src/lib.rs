@@ -9,6 +9,7 @@
 //! partials and chord's JSON strings hold, where JavaScript keeps immutable strings that concatenation does not copy.
 
 pub mod abort;
+pub mod depth;
 pub mod globals;
 mod json;
 mod json_parse;
@@ -19,8 +20,10 @@ mod text_decoder;
 mod utf16;
 
 pub use abort::{AbortController, AbortReason, AbortSignal, DomException};
+pub use depth::{MAX_DEPTH, StackOverflow, drop_deep};
 pub use json::{
     array_index, stringify, stringify_pretty, stringify_with_gap, to_string, to_string_pretty,
+    try_stringify,
 };
 pub use json_parse::{JsonSyntaxError, json_parse};
 pub use number::{number_to_fixed, number_to_radix_string, number_to_string, string_to_number};

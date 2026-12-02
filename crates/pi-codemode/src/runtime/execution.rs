@@ -136,30 +136,17 @@ pub fn error_message(error: &dyn std::fmt::Display) -> String {
 
 /// The deepest nesting of arrays and objects a value crossing the bridge may have: `[]` is 1 level, `[[]]` 2. See
 /// the module's deviations.
-pub const MAX_VALUE_DEPTH: usize = 1_000;
+pub const MAX_VALUE_DEPTH: usize = pi_js::depth::MAX_DEPTH;
 
 /// The message of the `RangeError` V8 throws when it runs out of stack.
 const STACK_OVERFLOW: &str = "Maximum call stack size exceeded";
 
-/// A value nests deeper than `MAX_VALUE_DEPTH`: upstream's engine runs out of stack on it.
-#[derive(Debug)]
-struct StackOverflow;
+/// A value nests deeper than `MAX_VALUE_DEPTH`: upstream's engine runs out of stack on it. pi-js's shared error.
+use pi_js::depth::StackOverflow;
 
 /// Whether `value` nests deeper than `max` levels, found without recursion.
 fn nests_deeper_than(value: &Value, max: usize) -> bool {
-    let mut stack = vec![(value, 1)];
-    while let Some((value, depth)) = stack.pop() {
-        let children: Box<dyn Iterator<Item = &Value>> = match value {
-            Value::Array(items) => Box::new(items.iter()),
-            Value::Object(map) => Box::new(map.values()),
-            _ => continue,
-        };
-        if depth > max {
-            return true;
-        }
-        stack.extend(children.map(|child| (child, depth + 1)));
-    }
-    false
+    pi_js::depth::deeper_than(value, max)
 }
 
 /// Whether JSON text nests deeper than `MAX_VALUE_DEPTH`: the brackets outside strings.

@@ -4,6 +4,7 @@
 //! - `target` is a Chord [`Draft`] and `key` a [`Seg`]: Rust drafts are explicit handles, not Proxies. A key that
 //!   names an object member is `Seg::Key`, an array index `Seg::Index`; `fields` keys the same way.
 //! - The `__proto__` guard is not needed: a draft reads own members only.
+//! - The recursion adds stack as the value nests (`pi_js::depth::grow`), where upstream's runs on V8's stack.
 
 use chord::delta::{Draft, Json, Seg, TypeError, append_text};
 use indexmap::IndexMap;
@@ -50,7 +51,7 @@ pub fn assign_json(
             }
             for (name, child) in value.iter() {
                 let seg = Seg::Key(name.clone());
-                assign_json(&slots, seg.clone(), child, field(&seg))?;
+                pi_js::depth::grow(|| assign_json(&slots, seg.clone(), child, field(&seg)))?;
             }
             return Ok(());
         }
@@ -59,7 +60,7 @@ pub fn assign_json(
             for (index, child) in value.iter().enumerate() {
                 if index < current.len() {
                     let seg = Seg::Index(index);
-                    assign_json(&items, seg.clone(), child, field(&seg))?;
+                    pi_js::depth::grow(|| assign_json(&items, seg.clone(), child, field(&seg)))?;
                 } else {
                     items.push([child.clone()])?;
                 }

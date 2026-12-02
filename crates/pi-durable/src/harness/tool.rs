@@ -14,6 +14,12 @@
 //! - `copyJson` of values that are already serde values is a clone; `undefined` members do not exist.
 //! - The structured output validators are compiled per check instead of cached per schema object.
 //! - `performance.now()` is `pi_js::globals::performance_now`.
+//! - Values nested more than `pi_js::depth::MAX_DEPTH` levels deep fail with `pi_js::StackOverflow` ("Maximum call
+//!   stack size exceeded") where upstream's `copyJson` or `JSON.stringify` of them throws a RangeError: `details()`,
+//!   the arguments of `executeTool()`, and the details, structured output or park checkpoint a tool returns. Rust
+//!   finds the last ones as soon as `execute()` returns, drops them without recursion and fails the attempt as
+//!   upstream's settling commit fails, so the task faults; `afterTool` hooks and the structured output check that
+//!   upstream runs before that commit do not see them.
 //! - A nested call's `ToolTaskInput.call` is a [`NestedCallInput`]: a `ToolCall` whose `arguments` may be any JSON
 //!   value, as upstream stores what `executeTool()` got without checking it is an object. Validation refuses one that
 //!   is not; until then hooks and the rest of the task see the call as a `ToolCall` with arguments `{}` in its place.
@@ -1129,6 +1135,28 @@ fn invalid(message: &str) -> ToolExecutionResult {
     harness_error("invalid_arguments", message)
 }
 
+/// Rust-only: takes the details, structured output or park checkpoint a tool returned out of `returned` when one
+/// nests more than `MAX_DEPTH` levels deep, dropping it without recursion, and gives the RangeError upstream's
+/// `copyJson` or `JSON.stringify` of it throws in the commit that settles or parks the call.
+fn take_too_deep(returned: &mut ToolReturn) -> Result<(), pi_js::StackOverflow> {
+    let values: Vec<&mut Option<JsonValue>> = match returned {
+        ToolReturn::Result(result) => vec![&mut result.details, &mut result.structured_output],
+        ToolReturn::Park(
+            ToolPark::Sleep { checkpoint, .. } | ToolPark::Wait { checkpoint, .. },
+        ) => {
+            vec![checkpoint]
+        }
+    };
+    let mut outcome = Ok(());
+    for value in values {
+        if let Some(deep) = value.take_if(|value| pi_js::depth::check_depth(value).is_err()) {
+            pi_js::drop_deep(deep);
+            outcome = Err(pi_js::StackOverflow);
+        }
+    }
+    outcome
+}
+
 /// What a running tool reported through its api: output, the last details, and diagnostics.
 struct Reported {
     output: OutputBuffer,
@@ -1201,9 +1229,14 @@ async fn run(
             })
         }
     };
+    // Rust-only: values upstream's settling commit cannot copy, taken out before anything clones them.
+    let overflow = take_too_deep(&mut returned);
     // Details still waiting for a progress commit settle with the next commit, the park's or the result's.
     let pending = attempt.end().await?;
     let settled: Result<bool, AbortReason> = async {
+        if let Err(overflow) = overflow {
+            return Err(AbortReason::error(overflow));
+        }
         if let ToolReturn::Park(park_value) = &returned {
             let invalid = park(
                 runtime,
@@ -1609,6 +1642,11 @@ impl ToolExecutionApi for Api {
         self.assert_live()?;
         if let Some(signal) = context.abort_signal() {
             signal.throw_if_aborted()?;
+        }
+        // `copyJson(value)` throws for a value nested deeper than the stack holds.
+        if let Err(overflow) = pi_js::depth::check_depth(&value) {
+            pi_js::drop_deep(value);
+            return Err(AbortReason::error(overflow));
         }
         {
             let mut reported = self.reported.lock();
@@ -2663,6 +2701,11 @@ async fn start_nested_call(
     options: NestedCallOptions,
     context: &Context,
 ) -> Result<TaskId, AbortReason> {
+    // `copyJson(args)` throws for arguments nested deeper than the stack holds.
+    if let Err(overflow) = pi_js::depth::check_depth(&args) {
+        pi_js::drop_deep(args);
+        return Err(AbortReason::error(overflow));
+    }
     let NestedCallOptions {
         key,
         progress,
@@ -4645,6 +4688,501 @@ mod tests {
             );
             assert!(opened.reports.lock().is_empty());
             opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+    }
+
+    /// Values nested 100,000 levels deep, which upstream's `JSON.stringify`, `copyJson` and `structuredClone` cannot
+    /// walk: each run ends as upstream's run of the same tool and answers does. The upstream values were recorded with
+    /// oracle/run-scenario.mjs at the pin, for copies of fixtures/scenarios/tool-call.json and codemode-script.json
+    /// whose tool (or script) does what each test's tool does: per tool task its input and last state, per tool result
+    /// entry its JSON without `id`, `conversationId`, `byTaskId`, `timestamp` and `durationMs`, and the reports.
+    mod deep_values {
+        use std::sync::Arc;
+
+        use chord::context::BACKGROUND_CONTEXT;
+        use futures::FutureExt;
+        use pi_ai::providers::faux::{
+            FauxAssistantMessageOptions, FauxToolCallOptions, faux_assistant_message,
+            faux_tool_call,
+        };
+        use pi_ai::types::{AssistantMessage, StopReason, TextOrImageContent};
+        use pretty_assertions::assert_eq;
+        use serde_json::{Map, json};
+
+        use crate::codemode::codemode::{
+            CODEMODE_TOOL_NAME, CodemodeToolOptions, create_codemode_tool,
+        };
+        use crate::harness::harness::tests::{
+            Opened, entries_text, faux_agent, input, open_harness_on,
+        };
+        use crate::harness::types::{
+            RootOptions, ToolExecute, ToolExecutionResult, ToolRegistration, ToolReturn,
+        };
+        use crate::storage::memory::MemoryStorage;
+        use crate::types::{Storage, TaskQuery};
+        use chord::json::JsonValue;
+
+        const DEPTH: usize = 100_000;
+
+        /// `DEPTH` arrays inside one another.
+        fn deep() -> JsonValue {
+            nested(DEPTH)
+        }
+
+        /// `depth` arrays inside one another, built without recursion.
+        fn nested(depth: usize) -> JsonValue {
+            let mut value = json!([]);
+            for _ in 1..depth {
+                value = JsonValue::Array(vec![value]);
+            }
+            value
+        }
+
+        fn tool(name: &str, execute: ToolExecute) -> ToolRegistration {
+            ToolRegistration {
+                name: name.to_owned(),
+                description: format!("The {name} tool"),
+                parameters: json!({ "type": "object" }),
+                constrained_sampling: None,
+                replay: None,
+                execution_mode: None,
+                prepare_arguments: None,
+                structured_output_schema: None,
+                callers: None,
+                deferred: false,
+                output_limits: None,
+                execute,
+                cancel: None,
+            }
+        }
+
+        fn answer(
+            content: impl Into<pi_ai::providers::faux::FauxAssistantContent>,
+            stop: StopReason,
+        ) -> AssistantMessage {
+            faux_assistant_message(
+                content,
+                FauxAssistantMessageOptions {
+                    stop_reason: Some(stop),
+                    ..FauxAssistantMessageOptions::default()
+                },
+            )
+        }
+
+        fn call(name: &str, arguments: Map<String, JsonValue>) -> AssistantMessage {
+            answer(
+                faux_tool_call(
+                    name,
+                    arguments,
+                    FauxToolCallOptions {
+                        id: Some("call-1".to_owned()),
+                    },
+                ),
+                StopReason::ToolUse,
+            )
+        }
+
+        /// What a run left, as the upstream values are written.
+        struct Ran {
+            entries: Vec<JsonValue>,
+            tool_tasks: Vec<String>,
+            tool_results: Vec<String>,
+            reports: Vec<String>,
+        }
+
+        /// Run one input to idle on a root conversation with the faux model and `answers`.
+        async fn run(tools: Vec<ToolRegistration>, answers: Vec<AssistantMessage>) -> Ran {
+            let storage = Arc::new(MemoryStorage::new());
+            let Opened {
+                harness,
+                faux,
+                reports,
+                ..
+            } = open_harness_on(storage.clone(), tools, None).await;
+            faux.set_responses(answers.into_iter().map(Into::into).collect());
+            let root = harness
+                .root(
+                    &BACKGROUND_CONTEXT,
+                    Some(RootOptions {
+                        agent: Some(faux_agent()),
+                        init: None,
+                    }),
+                )
+                .await
+                .unwrap();
+            let submission = root.submit(input("go"), &BACKGROUND_CONTEXT).await.unwrap();
+            submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
+            harness.wait_for_idle(&BACKGROUND_CONTEXT).await.unwrap();
+            let entries: Vec<JsonValue> = entries_text(root.as_ref())
+                .await
+                .iter()
+                .map(|text| serde_json::from_str(text).unwrap())
+                .collect();
+            let tool_results = entries
+                .iter()
+                .filter(|entry| entry["kind"] == "pi.tool-result")
+                .map(|entry| {
+                    let mut entry = entry.clone();
+                    let members = entry.as_object_mut().unwrap();
+                    for key in ["id", "conversationId", "byTaskId"] {
+                        members.remove(key);
+                    }
+                    for message in members["model"].as_array_mut().unwrap() {
+                        let message = message.as_object_mut().unwrap();
+                        message.remove("timestamp");
+                        message.remove("durationMs");
+                    }
+                    // The test clock ticks once per read, where the scenario runner's stands still.
+                    wall_time_zero(&pi_js::stringify(&entry))
+                })
+                .collect();
+            let query = TaskQuery {
+                kind: Some("pi.tool".to_owned()),
+                ..TaskQuery::default()
+            };
+            let tasks = storage
+                .scan_tasks(&query, 100, None, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            let tool_tasks = tasks
+                .items
+                .iter()
+                .map(|task| {
+                    let task = serde_json::to_value(task).unwrap();
+                    pi_js::stringify(&json!({ "input": task["input"], "state": task["state"] }))
+                })
+                .collect();
+            let reports = reports
+                .lock()
+                .iter()
+                .map(|report| {
+                    format!(
+                        "{} {}",
+                        report.info.kind(),
+                        crate::errors::error_message(&report.error)
+                    )
+                })
+                .collect();
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+            Ran {
+                entries,
+                tool_tasks,
+                tool_results,
+                reports,
+            }
+        }
+
+        /// `text` with a code mode script's "Wall time <n> seconds" as "Wall time 0.0 seconds".
+        fn wall_time_zero(text: &str) -> String {
+            let Some(start) = text.find("Wall time ") else {
+                return text.to_owned();
+            };
+            let start = start + "Wall time ".len();
+            let end = start + text[start..].find(" seconds").unwrap();
+            format!("{}0.0{}", &text[..start], &text[end..])
+        }
+
+        fn returns(
+            output: &str,
+            details: impl Fn() -> JsonValue + Send + Sync + 'static,
+        ) -> ToolExecute {
+            let output = output.to_owned();
+            let details = Arc::new(details);
+            Arc::new(move |_args, _api, _context| {
+                let output = output.clone();
+                let details = details.clone();
+                async move {
+                    Ok(ToolReturn::Result(ToolExecutionResult {
+                        output: Some(vec![TextOrImageContent::Text(
+                            pi_ai::types::TextContent::new(output),
+                        )]),
+                        details: Some(details()),
+                        ..ToolExecutionResult::default()
+                    }))
+                }
+                .boxed()
+            })
+        }
+
+        #[tokio::test]
+        async fn a_call_whose_arguments_nest_100_000_levels_ends_the_turn_with_a_model_error() {
+            // Upstream's faux provider throws in `JSON.stringify(block.arguments)` when it estimates the answer's
+            // usage, before it streams anything; the error becomes the answer, and the run fails with it.
+            let mut arguments = Map::new();
+            arguments.insert("path".to_owned(), deep());
+            let ran = run(
+                vec![tool("read", returns("line one\n", || json!(null)))],
+                vec![call("read", arguments)],
+            )
+            .await;
+            let answer = ran
+                .entries
+                .iter()
+                .find(|entry| entry["kind"] == "pi.assistant")
+                .expect("an answer");
+            let message = &answer["model"][0];
+            assert_eq!(message["content"], json!([]));
+            assert_eq!(message["stopReason"], json!("error"));
+            assert_eq!(
+                message["errorMessage"],
+                json!("Maximum call stack size exceeded")
+            );
+            assert_eq!(ran.tool_tasks, Vec::<String>::new());
+            assert_eq!(ran.reports, Vec::<String>::new());
+        }
+
+        #[tokio::test]
+        async fn a_result_whose_details_nest_100_000_levels_faults_the_call() {
+            let ran = run(
+                vec![tool("read", returns("x", deep))],
+                vec![
+                    call("read", Map::new()),
+                    answer("The file says line one.", StopReason::Stop),
+                ],
+            )
+            .await;
+            assert_eq!(
+                ran.tool_tasks,
+                [
+                    r#"{"input":{"kind":"model","assistant":11,"callId":"call-1"},"state":{"status":"terminal","outcome":{"status":"faulted","error":{"message":"Maximum call stack size exceeded"}}}}"#
+                ]
+            );
+            assert_eq!(ran.tool_results, Vec::<String>::new());
+            assert_eq!(
+                ran.reports,
+                ["task_faulted Maximum call stack size exceeded"]
+            );
+            // The run goes on to the next answer, as upstream's does.
+            assert_eq!(
+                ran.entries.last().unwrap()["model"][0]["content"][0]["text"],
+                json!("The file says line one.")
+            );
+        }
+
+        /// Upstream's result of a call whose tool threw "Maximum call stack size exceeded".
+        const THREW_UPSTREAM: [&str; 2] = [
+            r#"{"input":{"kind":"model","assistant":11,"callId":"call-1"},"state":{"status":"terminal","outcome":{"status":"failed","error":{"message":"Tool read threw"},"result":{"kind":"model","entryId":13}}}}"#,
+            r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"read","content":[{"type":"text","text":"<harness>\n[error] Maximum call stack size exceeded\n</harness>"}],"isError":true}],"data":{"diagnostics":[{"severity":"error","code":"tool_error","message":"Maximum call stack size exceeded"}]},"kind":"pi.tool-result"}"#,
+        ];
+
+        #[tokio::test]
+        async fn details_nested_100_000_levels_fail_the_call_as_a_throw() {
+            // `api.details()` copies the value with `copyJson`, which throws; the tool lets the error through.
+            let read = tool(
+                "read",
+                Arc::new(|_args, api, context| {
+                    async move {
+                        api.details(deep(), &context).await?;
+                        Ok(ToolReturn::Result(ToolExecutionResult::default()))
+                    }
+                    .boxed()
+                }),
+            );
+            let ran = run(
+                vec![read],
+                vec![
+                    call("read", Map::new()),
+                    answer("The file says line one.", StopReason::Stop),
+                ],
+            )
+            .await;
+            assert_eq!(ran.tool_tasks, [THREW_UPSTREAM[0]]);
+            assert_eq!(ran.tool_results, [THREW_UPSTREAM[1]]);
+            assert_eq!(ran.reports, Vec::<String>::new());
+        }
+
+        #[tokio::test]
+        async fn a_nested_call_whose_arguments_nest_100_000_levels_fails_the_caller() {
+            // `executeTool()` copies the arguments with `copyJson` after the memo, which throws; no nested task starts.
+            let read = tool(
+                "read",
+                Arc::new(|_args, api, context| {
+                    async move {
+                        let mut args = Map::new();
+                        args.insert("a".to_owned(), deep());
+                        api.execute_tool(
+                            "inner",
+                            JsonValue::Object(args),
+                            &context,
+                            Some(crate::harness::types::ExecuteToolOptions {
+                                key: Some("k".to_owned()),
+                                ..Default::default()
+                            }),
+                        )
+                        .await?;
+                        Ok(ToolReturn::Result(ToolExecutionResult::default()))
+                    }
+                    .boxed()
+                }),
+            );
+            let ran = run(
+                vec![read, tool("inner", returns("in", || json!(null)))],
+                vec![
+                    call("read", Map::new()),
+                    answer("The file says line one.", StopReason::Stop),
+                ],
+            )
+            .await;
+            assert_eq!(ran.tool_tasks, [THREW_UPSTREAM[0]]);
+            assert_eq!(ran.tool_results, [THREW_UPSTREAM[1]]);
+            assert_eq!(ran.reports, Vec::<String>::new());
+        }
+
+        fn codemode_call(code: &str) -> AssistantMessage {
+            let mut args = Map::new();
+            args.insert("code".to_owned(), json!(code));
+            call(CODEMODE_TOOL_NAME, args)
+        }
+
+        fn codemode() -> ToolRegistration {
+            let sandbox = pi_codemode::CodemodeSandbox::new(Default::default()).unwrap();
+            let mut options = CodemodeToolOptions::new(Arc::new(sandbox));
+            options.models = Some(false);
+            create_codemode_tool(options)
+        }
+
+        #[tokio::test]
+        async fn a_host_call_whose_result_nests_100_000_levels_faults_the_nested_call() {
+            let ran = run(
+                vec![codemode(), tool("read", returns("x", deep))],
+                vec![
+                    codemode_call("const r = await tools.read({ path: 1 });\nreturn 1;"),
+                    answer("The script read the file.", StopReason::Stop),
+                ],
+            )
+            .await;
+            assert_eq!(
+                ran.tool_tasks,
+                [
+                    r#"{"input":{"kind":"model","assistant":11,"callId":"call-1"},"state":{"status":"terminal","outcome":{"status":"completed","result":{"kind":"model","entryId":18}}}}"#,
+                    r#"{"input":{"kind":"nested","parent":12,"parentCallId":"call-1","key":"c1","call":{"type":"toolCall","id":"call-1/c1","name":"read","arguments":{"path":1}}},"state":{"status":"terminal","outcome":{"status":"faulted","error":{"message":"Maximum call stack size exceeded"}}}}"#,
+                ]
+            );
+            assert_eq!(
+                ran.tool_results,
+                [
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"codemode","content":[{"type":"text","text":"Script failed\nWall time 0.0 seconds\nOutput:\n"},{"type":"text","text":"Script error:\nError: Tool read failed: Maximum call stack size exceeded\n\nTool calls made before the failure (they are not undone): read (error)"}],"details":{"calls":[{"id":1,"name":"read","args":"{\"path\":1}","status":"error","error":"Tool read failed: Maximum call stack size exceeded"}]},"isError":true}],"data":{"diagnostics":[]},"kind":"pi.tool-result"}"#
+                ]
+            );
+            assert_eq!(
+                ran.reports,
+                ["task_faulted Maximum call stack size exceeded"]
+            );
+        }
+
+        #[tokio::test]
+        async fn a_script_that_hands_a_host_call_100_000_levels_fails_in_the_sandbox() {
+            let ran = run(
+                vec![codemode(), tool("read", returns("x", || json!(null)))],
+                vec![
+                    codemode_call(
+                        "let v = []; for (let i = 1; i < 100000; i++) v = [v];\nconst r = await tools.read({ path: v });\nreturn r;",
+                    ),
+                    answer("The script read the file.", StopReason::Stop),
+                ],
+            )
+            .await;
+            assert_eq!(
+                ran.tool_tasks,
+                [
+                    r#"{"input":{"kind":"model","assistant":11,"callId":"call-1"},"state":{"status":"terminal","outcome":{"status":"completed","result":{"kind":"model","entryId":16}}}}"#
+                ]
+            );
+            assert_eq!(
+                ran.tool_results,
+                [
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"codemode","content":[{"type":"text","text":"Script failed\nWall time 0.0 seconds\nOutput:\n"},{"type":"text","text":"Script error:\nScript sandbox failed: RangeError: Maximum call stack size exceeded\n\nNo tool calls were made."}],"details":{"calls":[]},"isError":true}],"data":{"diagnostics":[]},"kind":"pi.tool-result"}"#
+                ]
+            );
+            assert_eq!(ran.reports, Vec::<String>::new());
+        }
+
+        /// Append an entry with `data` to the root conversation of `session`.
+        async fn append(
+            session: &crate::session::session::SessionImpl,
+            data: impl FnOnce() -> JsonValue + Send + 'static,
+        ) -> Result<crate::types::EntryRecord, pi_js::AbortReason> {
+            session
+                .commit_with(
+                    Box::new(move |tx: &crate::session::transaction::Transaction| {
+                        async move {
+                            let mut draft = crate::types::EntryDraft::new("app.deep");
+                            draft.data = Some(data());
+                            tx.append_entry(crate::types::ROOT_CONVERSATION_ID, draft)
+                                .await
+                        }
+                        .boxed()
+                    }),
+                    &BACKGROUND_CONTEXT,
+                    None,
+                    None,
+                )
+                .await
+        }
+
+        #[tokio::test]
+        async fn an_entry_whose_data_nests_100_000_levels_is_refused_and_dropped() {
+            // `appendEntry` copies the record with `copyJson`, which throws; the commit fails with it.
+            let session = super::session_with_root().await;
+            let error = append(&session, deep).await.unwrap_err();
+            assert_eq!(
+                crate::errors::error_message(&error),
+                "Maximum call stack size exceeded"
+            );
+            // The commit stored nothing, and the next one works.
+            let record = append(&session, || nested(3)).await.unwrap();
+            assert_eq!(record.data, Some(json!([[[]]])));
+        }
+
+        #[tokio::test]
+        async fn a_stored_value_nested_beyond_serde_jsons_limit_reads_back() {
+            // SQLite's `json_valid` accepts at most 1,000 levels, and serde_json reads 128 unless told otherwise.
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("deep.sqlite");
+            let open = || async {
+                Arc::new(
+                    crate::storage::sqlite::node::open_node_sqlite_storage(
+                        &path,
+                        Default::default(),
+                    )
+                    .await
+                    .unwrap(),
+                )
+            };
+            let session = crate::session::session::create_session(open().await, None);
+            session
+                .commit_with(
+                    Box::new(|tx: &crate::session::transaction::Transaction| {
+                        async move {
+                            tx.create_root_conversation().await?;
+                            Ok(())
+                        }
+                        .boxed()
+                    }),
+                    &BACKGROUND_CONTEXT,
+                    None,
+                    None,
+                )
+                .await
+                .unwrap();
+            let record = append(&session, || nested(500)).await.unwrap();
+            let reread = open()
+                .await
+                .entry(record.id, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(reread.entry.data, Some(nested(500)));
+        }
+
+        #[test]
+        fn stored_json_nested_100_000_levels_is_refused_when_parsed() {
+            let text = format!("{}{}", "[".repeat(DEPTH), "]".repeat(DEPTH));
+            let error = crate::storage::sqlite::rows::parse_json::<JsonValue>(&text).unwrap_err();
+            assert_eq!(error.to_string(), "Maximum call stack size exceeded");
+            let text = format!("{}{}", "[".repeat(1_000), "]".repeat(1_000));
+            let parsed = crate::storage::sqlite::rows::parse_json::<JsonValue>(&text).unwrap();
+            assert_eq!(parsed, nested(1_000));
         }
     }
 }

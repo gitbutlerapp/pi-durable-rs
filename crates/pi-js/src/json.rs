@@ -8,6 +8,11 @@
 //! - Pretty output follows the `space` argument: an indent of at most 10 characters, `": "` after keys, and `[]` and
 //!   `{}` for empty arrays and objects.
 //!
+//! A value nested deeper than V8's stack holds makes `JSON.stringify` throw `RangeError: Maximum call stack size
+//! exceeded`. `stringify` adds stack as it nests (`depth::grow`) and writes any value; `try_stringify` refuses one
+//! nested more than `depth::MAX_DEPTH` levels deep with `StackOverflow`, for callers whose upstream throw lands
+//! somewhere a test can see.
+//!
 //! Strings escape `"`, `\`, `\b`, `\f`, `\n`, `\r`, `\t` and other characters below U+0020 as `\u00xx` with lower case
 //! hex, and nothing else. JavaScript also escapes a lone surrogate as `\udxxx`. A Rust string holds none: the UTF-16
 //! helpers turn the half of a pair that a cut keeps into U+FFFD, which this module writes as is. So for a string cut
@@ -16,11 +21,19 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::depth::{StackOverflow, check_depth, grow};
 use crate::number::number_to_string;
 
 /// `JSON.stringify(value)`.
 pub fn stringify(value: &Value) -> String {
     stringify_with_gap(value, "")
+}
+
+/// `JSON.stringify(value)`, or `StackOverflow` for a value nested more than `depth::MAX_DEPTH` levels deep, where
+/// upstream's throws a RangeError.
+pub fn try_stringify(value: &Value) -> Result<String, StackOverflow> {
+    check_depth(value)?;
+    Ok(stringify(value))
 }
 
 /// `JSON.stringify(value, null, spaces)`: an indent of `spaces` spaces, at most 10.
@@ -68,8 +81,8 @@ impl Writer<'_> {
             Value::Bool(b) => self.out.push_str(if *b { "true" } else { "false" }),
             Value::Number(n) => self.number(n),
             Value::String(s) => quote(&mut self.out, s),
-            Value::Array(items) => self.array(items),
-            Value::Object(map) => self.object(map),
+            Value::Array(items) => grow(|| self.array(items)),
+            Value::Object(map) => grow(|| self.object(map)),
         }
     }
 

@@ -154,7 +154,8 @@ pub fn catch_empty_slots<T>(run: impl FnOnce() -> T) -> Option<T> {
 }
 
 /// Rust-only: how many references a check (or the explainer's walk) may follow inside one another, and how deeply a
-/// value given to coerce() may nest, before the call fails with "Maximum call stack size exceeded".
+/// value given to coerce() may nest, before the call fails with "Maximum call stack size exceeded": pi-js's shared
+/// limit (`pi_js::depth`).
 ///
 /// Upstream recurses on V8's call stack, and a `$ref` cycle that consumes nothing (`{ "$ref": "#" }`) or a value
 /// nested deeper than the stack holds throws `RangeError: Maximum call stack size exceeded`, which its callers catch.
@@ -162,14 +163,7 @@ pub fn catch_empty_slots<T>(run: impl FnOnce() -> T) -> Option<T> {
 /// the public call once it passes this limit. Node 24 ran out at the pin for nested arrays against
 /// `{ "type": "array", "items": { "$ref": "#" } }` at 3,906 levels in check(), 1,171 in errors() and 2,343 in
 /// parse(); the limit sits below the lowest of them, so a value Rust refuses fails upstream in some call too.
-pub const MAX_DEPTH: usize = 1_000;
-
-/// Rust-only: the stack a step of a recursive walk needs before the next step: the closures of one schema level, or
-/// a clone, a comparison or a JSON text of a value at most [`MAX_DEPTH`] deep.
-const RED_ZONE: usize = 512 * 1024;
-
-/// Rust-only: the size of each stack segment a walk adds when the thread's stack runs low.
-const STACK_SEGMENT: usize = 4 * 1024 * 1024;
+pub use pi_js::depth::{MAX_DEPTH, clone_value, deeper_than, grow};
 
 thread_local! {
     /// How many references the running walks on this thread follow inside one another.
@@ -179,12 +173,6 @@ thread_local! {
     static OVERFLOWED: Cell<bool> = const { Cell::new(false) };
     /// How many `catch_overflow` calls run on this thread, inside one another.
     static CATCHING: Cell<usize> = const { Cell::new(0) };
-}
-
-/// Rust-only: runs `f` on a stack with room for it, adding a segment when the thread's stack runs low. Walks whose
-/// depth the value bounds (comparing, hashing) need no limit, only the stack.
-pub fn grow<R>(f: impl FnOnce() -> R) -> R {
-    stacker::maybe_grow(RED_ZONE, STACK_SEGMENT, f)
 }
 
 /// Rust-only: one step of a walk through a reference: `step` one level deeper, or `tripped` once the walks are
@@ -237,66 +225,6 @@ pub fn catch_overflow<T>(run: impl FnOnce() -> T) -> Result<T, StackOverflow> {
     } else {
         Ok(result)
     }
-}
-
-/// Rust-only: a copy of `value` that adds stack as it nests, where `Value::clone` would overflow the thread's stack.
-pub fn clone_value(value: &Value) -> Value {
-    match value {
-        Value::Array(items) => grow(|| Value::Array(items.iter().map(clone_value).collect())),
-        Value::Object(members) => grow(|| {
-            Value::Object(
-                members
-                    .iter()
-                    .map(|(k, v)| (k.clone(), clone_value(v)))
-                    .collect(),
-            )
-        }),
-        _ => value.clone(),
-    }
-}
-
-/// Rust-only: whether `value` nests more than `limit` arrays and objects inside one another, found without recursion.
-pub fn deeper_than(value: &Value, limit: usize) -> bool {
-    enum Children<'v> {
-        Items(std::slice::Iter<'v, Value>),
-        Members(serde_json::map::Values<'v>),
-    }
-    impl<'v> Iterator for Children<'v> {
-        type Item = &'v Value;
-        fn next(&mut self) -> Option<&'v Value> {
-            match self {
-                Children::Items(items) => items.next(),
-                Children::Members(members) => members.next(),
-            }
-        }
-    }
-    fn children(value: &Value) -> Option<Children<'_>> {
-        match value {
-            Value::Array(items) => Some(Children::Items(items.iter())),
-            Value::Object(members) => Some(Children::Members(members.values())),
-            _ => None,
-        }
-    }
-    let Some(root) = children(value) else {
-        return false;
-    };
-    let mut stack = vec![root];
-    while let Some(top) = stack.last_mut() {
-        match top.next() {
-            Some(child) => {
-                if let Some(grandchildren) = children(child) {
-                    if stack.len() >= limit {
-                        return true;
-                    }
-                    stack.push(grandchildren);
-                }
-            }
-            None => {
-                stack.pop();
-            }
-        }
-    }
-    false
 }
 
 /// `check` with `uri` pushed onto the dynamic scope while it runs (only for schemas with `$dynamicRef`).

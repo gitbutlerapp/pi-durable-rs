@@ -77,7 +77,9 @@ use pi_telemetry::TelemetrySpan;
 use crate::utils::diagnostics::AssistantMessageDiagnostic;
 pub use crate::utils::event_stream::AssistantMessageEventStream;
 use crate::utils::identity::ClientIdentity;
-use crate::utils::streaming_json::{SharedObject, shared_object_from, shared_object_value};
+use crate::utils::streaming_json::{
+    SharedJson, SharedObject, shared_object_from, shared_object_value,
+};
 
 pub use crate::providers::compat_schema::{
     AnthropicMessagesCompat, BedrockCompat, ChatTemplateKwargValue, GoogleCompat,
@@ -942,6 +944,52 @@ impl ToolCallArguments {
     pub fn shared(&self) -> &Arc<SharedObject> {
         &self.0
     }
+
+    /// Whether the arguments nest more than `limit` arrays and objects inside one another, the arguments object
+    /// itself included, found without recursion: the streaming parser accepts any depth, where upstream's
+    /// `JSON.stringify` and `copyJson` of the arguments throw past V8's stack.
+    pub fn deeper_than(&self, limit: usize) -> bool {
+        enum Children<'v> {
+            Items(std::slice::Iter<'v, SharedJson>),
+            Members(indexmap::map::Values<'v, Arc<str>, SharedJson>),
+        }
+        impl<'v> Iterator for Children<'v> {
+            type Item = &'v SharedJson;
+            fn next(&mut self) -> Option<&'v SharedJson> {
+                match self {
+                    Children::Items(items) => items.next(),
+                    Children::Members(members) => members.next(),
+                }
+            }
+        }
+        fn children(value: &SharedJson) -> Option<Children<'_>> {
+            match value {
+                SharedJson::Array(items) => Some(Children::Items(items.iter())),
+                SharedJson::Object(members) => Some(Children::Members(members.values())),
+                _ => None,
+            }
+        }
+        if limit == 0 {
+            return true;
+        }
+        let mut stack = vec![Children::Members(self.0.values())];
+        while let Some(top) = stack.last_mut() {
+            match top.next() {
+                Some(child) => {
+                    if let Some(grandchildren) = children(child) {
+                        if stack.len() >= limit {
+                            return true;
+                        }
+                        stack.push(grandchildren);
+                    }
+                }
+                None => {
+                    stack.pop();
+                }
+            }
+        }
+        false
+    }
 }
 
 impl Deref for ToolCallArguments {
@@ -989,8 +1037,17 @@ impl std::fmt::Debug for ToolCallArguments {
 }
 
 impl Serialize for ToolCallArguments {
+    /// Fails with "Maximum call stack size exceeded" for arguments nested more than `pi_js::MAX_DEPTH` levels deep,
+    /// as upstream's `JSON.stringify` and `copyJson` of them throw a RangeError. The streaming parser accepts any
+    /// depth, so the copy is dropped without recursion.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.to_object().serialize(serializer)
+        let value = self.to_value();
+        let serialized = match pi_js::depth::check_depth(&value) {
+            Ok(()) => value.serialize(serializer),
+            Err(overflow) => Err(serde::ser::Error::custom(overflow)),
+        };
+        pi_js::drop_deep(value);
+        serialized
     }
 }
 
@@ -2275,6 +2332,27 @@ impl AnyModel {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn tool_call_arguments_nested_100_000_levels_fail_to_serialize_without_overflowing() {
+        // As the streaming parser gives them: any depth.
+        let mut stream = crate::utils::streaming_json::ToolCallArgumentsStream::new();
+        let text = format!("{{\"a\":{}{}}}", "[".repeat(100_000), "]".repeat(100_000));
+        let arguments = ToolCallArguments::from(stream.append(&text));
+        assert!(arguments.deeper_than(pi_js::MAX_DEPTH));
+        let error = serde_json::to_value(&arguments).unwrap_err();
+        assert_eq!(error.to_string(), "Maximum call stack size exceeded");
+        drop(arguments);
+        drop(stream);
+
+        let arguments = ToolCallArguments::from(json!({ "a": [[1]] }).as_object().unwrap().clone());
+        assert!(!arguments.deeper_than(3));
+        assert!(arguments.deeper_than(2));
+        assert_eq!(
+            serde_json::to_value(&arguments).unwrap(),
+            json!({ "a": [[1]] })
+        );
+    }
 
     #[test]
     fn shared_text_and_tool_call_arguments_write_the_same_json() {

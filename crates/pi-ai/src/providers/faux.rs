@@ -101,6 +101,9 @@ pub enum FauxError {
     /// `block.data.length` of a content block without `data`.
     #[error("{0}")]
     TypeError(String),
+    /// The RangeError `JSON.stringify` throws for tool call arguments nested deeper than V8's stack holds.
+    #[error(transparent)]
+    StackOverflow(#[from] pi_js::StackOverflow),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -451,28 +454,38 @@ fn property_length(value: Option<&Value>) -> Result<Option<Value>, FauxError> {
     }
 }
 
-fn assistant_content_to_text(content: &[AssistantContent]) -> String {
-    content
+fn assistant_content_to_text(content: &[AssistantContent]) -> Result<String, FauxError> {
+    Ok(content
         .iter()
-        .map(|block| match block {
-            AssistantContent::Text(block) => block.text.to_string(),
-            AssistantContent::Thinking(block) => block.thinking.to_string(),
-            AssistantContent::ToolCall(block) => format!(
-                "{}:{}",
-                block.name,
-                pi_js::stringify(&block.arguments.to_value())
-            ),
-            // `${block.name}:${JSON.stringify(block.arguments)}`: `JSON.stringify(undefined)` is `undefined`.
-            AssistantContent::Unknown(block) => format!(
-                "{}:{}",
-                pi_js::abort::property_string(block.get("name")),
-                block
-                    .get("arguments")
-                    .map_or_else(|| "undefined".to_owned(), pi_js::stringify)
-            ),
+        .map(|block| {
+            Ok(match block {
+                AssistantContent::Text(block) => block.text.to_string(),
+                AssistantContent::Thinking(block) => block.thinking.to_string(),
+                AssistantContent::ToolCall(block) => {
+                    format!("{}:{}", block.name, arguments_text(&block.arguments)?)
+                }
+                // `${block.name}:${JSON.stringify(block.arguments)}`: `JSON.stringify(undefined)` is `undefined`.
+                AssistantContent::Unknown(block) => format!(
+                    "{}:{}",
+                    pi_js::abort::property_string(block.get("name")),
+                    match block.get("arguments") {
+                        None => "undefined".to_owned(),
+                        Some(arguments) => pi_js::try_stringify(arguments)?,
+                    }
+                ),
+            })
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect::<Result<Vec<_>, FauxError>>()?
+        .join("\n"))
+}
+
+/// `JSON.stringify(arguments)`, which throws a RangeError for arguments nested deeper than V8's stack holds. The copy
+/// is dropped without recursion, since such arguments may nest 100,000 levels deep.
+fn arguments_text(arguments: &ToolCallArguments) -> Result<String, pi_js::StackOverflow> {
+    let value = arguments.to_value();
+    let text = pi_js::try_stringify(&value);
+    pi_js::drop_deep(value);
+    text
 }
 
 fn tool_result_to_text(message: &ToolResultMessage) -> Result<String, FauxError> {
@@ -507,7 +520,7 @@ fn message_to_text(message: &Message) -> Result<String, FauxError> {
             UserMessageContent::Text(text) => text.clone(),
             UserMessageContent::Blocks(blocks) => content_to_text(blocks)?,
         },
-        Message::Assistant(message) => assistant_content_to_text(&message.content),
+        Message::Assistant(message) => assistant_content_to_text(&message.content)?,
         Message::ToolResult(message) => tool_result_to_text(message)?,
     })
 }
@@ -580,7 +593,7 @@ fn with_usage_estimate(
         .collect::<Result<_, FauxError>>()?;
     let prompt_length = joined_length(&prompt, prompt.len());
     let prompt_tokens = (prompt_length as f64 / 4.0).ceil();
-    let output_tokens = estimate_tokens(&assistant_content_to_text(&message.content));
+    let output_tokens = estimate_tokens(&assistant_content_to_text(&message.content)?);
     let mut input = prompt_tokens;
     let mut cache_read = 0.0;
     let mut cache_write = 0.0;
@@ -837,7 +850,7 @@ async fn stream_with_deltas(
                 });
                 // Partial arguments come from the same parser real providers use, so consumers see them grow.
                 let mut tool_arguments = ToolCallArgumentsStream::new();
-                let arguments_text = pi_js::stringify(&block.arguments.to_value());
+                let arguments_text = arguments_text(&block.arguments)?;
                 for chunk in
                     split_string_by_token_size(&arguments_text, min_token_size, max_token_size)
                 {
@@ -1519,7 +1532,7 @@ mod tests {
             .result()
             .await;
         assert_eq!(done.stop_reason, StopReason::Stop);
-        assert_eq!(assistant_content_to_text(&done.content), "later");
+        assert_eq!(assistant_content_to_text(&done.content).unwrap(), "later");
         assert_eq!(faux.state.lock().deferred_fetch_count, 2);
 
         let second = (faux.core.stream_simple)(&model, &context, Some(options))

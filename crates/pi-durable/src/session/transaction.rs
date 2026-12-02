@@ -25,6 +25,9 @@
 //! - The overloads of `entry` and `appendEntry` that take an entry token are `entry_of` and `append_typed_entry`.
 //! - `settleSubmission` and `placeSubmission` return the error for a settled transaction; through [`Tx`], whose
 //!   methods return nothing, they panic with it, which a callback's `&dyn Tx` cannot reach.
+//! - `appendEntry` refuses `data` nested more than `pi_js::depth::MAX_DEPTH` levels deep with `pi_js::StackOverflow`
+//!   ("Maximum call stack size exceeded"), and so model messages whose tool call arguments nest that deep, where
+//!   upstream's `copyJson` of the record throws a RangeError.
 //! - Rust only, for tests: [`spy_adopt`], [`spy_adopt_held`] and [`spy_discard`] stand in for upstream's
 //!   `vi.spyOn(Transaction.prototype, "adopt" | "adoptHeld" | "discard")`, as Rust has no prototype to patch. They exist only with
 //!   the `test-hooks` feature, which pi-durable's own tests turn on; the app's build has no hook and no check.
@@ -927,6 +930,19 @@ impl Transaction {
                 tx.assert_open()?;
                 let id: EntryId = id_from_number(tx.storage().mint_id().await?);
                 tx.assert_open()?;
+                // `copyJson` of the record throws for data nested deeper than the stack holds; Rust drops such data
+                // without recursion.
+                let mut value = value;
+                if let Some(data) = value
+                    .data
+                    .take_if(|data| pi_js::depth::check_depth(data).is_err())
+                {
+                    pi_js::drop_deep(data);
+                    return Err(AbortReason::error(pi_js::StackOverflow));
+                }
+                if value.model.iter().flatten().any(too_deep_message) {
+                    return Err(AbortReason::error(pi_js::StackOverflow));
+                }
                 // Undefined `head` and `byTaskId` are omitted.
                 let record = value.into_record(id, conversation_id, tx.inner.scope.task_id);
                 tx.inner.state.lock().writes.push(StorageWrite::Entry {
@@ -2838,6 +2854,17 @@ fn tracker_error(failure: TrackerError) -> AbortReason {
     }
 }
 
+/// Rust-only: whether `message` calls a tool with arguments nested more than `pi_js::depth::MAX_DEPTH` levels deep,
+/// which upstream's `copyJson` of an entry holding it cannot copy. The streaming parser accepts any depth.
+fn too_deep_message(message: &pi_ai::types::Message) -> bool {
+    let pi_ai::types::Message::Assistant(message) = message else {
+        return false;
+    };
+    message.content.iter().any(|block| {
+        matches!(block, pi_ai::types::AssistantContent::ToolCall(call)
+            if call.arguments.deeper_than(pi_js::depth::MAX_DEPTH))
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
