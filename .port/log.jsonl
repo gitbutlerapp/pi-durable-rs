@@ -1405,3 +1405,6 @@
 {"time": "2026-12-02T13:58:38+01:00", "event": "claim", "task": "fix-durable-harness-tests-ownership-4", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T13:58:38+01:00", "event": "claim", "task": "fix-fix-fix-setup-js-compat-5-1-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T13:58:38+01:00", "event": "audit-claim", "task": "durable-harness-tests-signals", "attempt": 1}
+{"time": "2026-12-02T13:58:38+01:00", "event": "started", "task": "fix-durable-harness-tests-ownership-4", "agent": 2714}
+{"time": "2026-12-02T13:58:38+01:00", "event": "started", "task": "fix-fix-fix-setup-js-compat-5-1-1", "agent": 2715}
+{"time": "2026-12-02T13:58:38+01:00", "event": "started", "task": "audit:durable-harness-tests-signals", "agent": 2716}

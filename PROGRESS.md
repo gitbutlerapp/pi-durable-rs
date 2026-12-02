@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:58:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:58:38+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 196 done, 0 failed, 1 deferred, 2 running, 13 todo, of 212.
+Tasks: 196 done, 0 failed, 1 deferred, 4 running, 11 todo, of 212.
 - Phase 0: 10 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 196 done, 0 failed, 1 deferred, 2 running, 13 todo, of 212.
 
 ## Next
 
-Ready: fix-durable-harness-tests-ownership-4, fix-fix-fix-setup-js-compat-5-1-1, fix-fix-diff-harness-crash-1-2, fix-durable-harness-tests-context-1, fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-env-node-tests-1 (agent 2691, slot 1).
+Ready: fix-fix-diff-harness-crash-1-2, fix-durable-harness-tests-context-1, fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
+Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-env-node-tests-1 (agent 2691, slot 1), fix-fix-fix-setup-js-compat-5-1-1 (agent 2715, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -407,7 +407,7 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 | durable-harness-tests-ownership | done | 2 findings, fix task fix-durable-harness-tests-ownership-2 | .port/audits/durable-harness-tests-ownership.md |
 | durable-harness-tests-recovery | done | 1 findings, fix task fix-durable-harness-tests-recovery-1 | .port/audits/durable-harness-tests-recovery.md |
 | durable-harness-tests-runs | done | 0 findings | .port/audits/durable-harness-tests-runs.md |
-| durable-harness-tests-signals | todo |  |  |
+| durable-harness-tests-signals | running |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -653,12 +653,6 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 
 ## Last events
 
-- 2026-12-02T13:30:05+01:00 finished task=audit:durable-harness-tests-runs, state=done, outcome=AUDITED
-- 2026-12-02T13:30:05+01:00 audit-claim task=fix-durable-harness-tests-ownership-1, attempt=1
-- 2026-12-02T13:33:06+01:00 started task=audit:fix-durable-harness-tests-ownership-1, agent=2701
-- 2026-12-02T13:33:12+01:00 for-david task=durable-harness-tests-context, item=audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:459: upstream asserts expect(frames[0].value.entries).toBe(initial.entries), an identity check that revisions share the unchanged entries array; Rust compares by value, because ConversationView.entries is a Vec<EntryRecord> with no identity. PORTING.md says toBe should become Arc::ptr_eq. Doing that means changing ConversationView in view.rs, a public type outside this task, so it needs a decision.
-- 2026-12-02T13:33:12+01:00 for-david task=durable-harness-tests-context, item=audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:989: upstream asserts expect(frames[2].value.entries[0]).toBe(frames[1].value.entries[3]), that a splice moves entries and never copies them; Rust compares the two entries by value, for the same type reason as line 459, so the same decision applies.
-- 2026-12-02T13:33:12+01:00 fix-added task=fix-durable-harness-tests-context-1, source=durable-harness-tests-context, findings=1
 - 2026-12-02T13:33:12+01:00 audit-done task=durable-harness-tests-context, findings=3, fix=fix-durable-harness-tests-context-1
 - 2026-12-02T13:33:12+01:00 finished task=audit:durable-harness-tests-context, state=done, outcome=AUDITED
 - 2026-12-02T13:33:13+01:00 audit-claim task=fix-fix-diff-harness-crash-1-1, attempt=1
@@ -683,3 +677,9 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 - 2026-12-02T13:58:37+01:00 finished task=durable-harness-tests-signals, state=done, outcome=DONE
 - 2026-12-02T13:58:37+01:00 done task=fix-durable-harness-tests-ownership-2, commit=a437625007cf79e87907ece2400c7a68867aaa79
 - 2026-12-02T13:58:37+01:00 finished task=fix-durable-harness-tests-ownership-2, state=done, outcome=DONE
+- 2026-12-02T13:58:38+01:00 claim task=fix-durable-harness-tests-ownership-4, slot=3, attempt=1
+- 2026-12-02T13:58:38+01:00 claim task=fix-fix-fix-setup-js-compat-5-1-1, slot=4, attempt=1
+- 2026-12-02T13:58:38+01:00 audit-claim task=durable-harness-tests-signals, attempt=1
+- 2026-12-02T13:58:38+01:00 started task=fix-durable-harness-tests-ownership-4, agent=2714
+- 2026-12-02T13:58:38+01:00 started task=fix-fix-fix-setup-js-compat-5-1-1, agent=2715
+- 2026-12-02T13:58:38+01:00 started task=audit:durable-harness-tests-signals, agent=2716
