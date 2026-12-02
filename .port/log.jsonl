@@ -356,3 +356,13 @@
 {"time": "2026-12-02T01:52:51+01:00", "event": "started", "task": "fix-codemode-execution-1", "agent": 2446}
 {"time": "2026-12-02T01:52:52+01:00", "event": "notes-added", "task": "durable-images", "text": "From durable-tools-2 (ffc9113): implement pi_durable::tools::image_processor::Im"}
 {"time": "2026-12-02T01:52:52+01:00", "event": "notes-added", "task": "chord-output", "text": "From durable-tools-2 (ffc9113): character_end is already in crates/chord/src/out"}
+{"time": "2026-12-02T01:53:59+01:00", "event": "fix-added", "task": "fix-durable-session-core-2", "source": "durable-session-core", "findings": 1}
+{"time": "2026-12-02T01:53:59+01:00", "event": "audit-done", "task": "durable-session-core", "findings": 1, "fix": "fix-durable-session-core-2"}
+{"time": "2026-12-02T01:53:59+01:00", "event": "finished", "task": "audit:durable-session-core", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T01:54:55+01:00", "event": "done", "task": "ai-api-shared", "commit": "e55a2b160cd08258ce52dad931606c0408ba8831", "tests": ["packages/ai/test/constrained-sampling.test.ts: 10 of 10 cases ported, 3 passing, 0 skipped, 7 ignored", "packages/ai/test/strict-tool-limits.test.ts: 2 of 2 cases ported, 2 passing, 0 skipped, 0 ignored", "packages/ai/test/sampling-options.test.ts: 11 of 11 cases ported, 0 passing, 0 skipped, 16 ignored", "packages/ai/test/reasoning-options.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "packages/ai/test/max-thinking.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 8 ignored", "packages/ai/test/clamp-max-tokens.test.ts: 7 of 7 cases ported, 7 passing, 0 skipped, 0 ignored", "packages/ai/test/transform-messages-cross-model-thinking.test.ts: 2 of 2 cases ported, 2 passing, 0 skipped, 0 ignored", "packages/ai/test/supports-xhigh.test.ts: 30 of 30 cases ported, 30 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T01:54:55+01:00", "event": "finished", "task": "ai-api-shared", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T01:54:55+01:00", "event": "claim", "task": "fix-durable-session-core-2", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T01:54:55+01:00", "event": "started", "task": "fix-durable-session-core-2", "agent": 2447}
+{"time": "2026-12-02T01:55:05+01:00", "event": "notes-added", "task": "ai-responses-shared", "text": "un-ignore ai-api-shared tests waiting on this task"}
+{"time": "2026-12-02T01:55:05+01:00", "event": "notes-added", "task": "ai-codex-src", "text": "un-ignore ai-api-shared tests waiting on this task"}
+{"time": "2026-12-02T01:55:05+01:00", "event": "notes-added", "task": "ai-anthropic-src", "text": "un-ignore ai-api-shared tests waiting on this task"}

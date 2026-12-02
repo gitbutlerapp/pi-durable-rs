@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:52:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:55:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 53 done, 0 failed, 0 deferred, 4 running, 77 todo, of 134.
+Tasks: 54 done, 0 failed, 0 deferred, 4 running, 77 todo, of 135.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
-- Phase 2: 13 of 23 done
-- Phase 3: 15 of 28 done
+- Phase 2: 13 of 24 done
+- Phase 3: 16 of 28 done
 - Phase 4: 4 of 37 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: durable-harness-context, durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config.
-Running: durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-1 (agent 2444, slot 3).
+Running: durable-sqlite-storage (agent 2440, slot 2), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-1 (agent 2444, slot 3), fix-durable-session-core-2 (agent 2447, slot 1).
 
 ## For David
 
@@ -53,16 +53,16 @@ Found during the port:
 
 ## Score
 
-After durable-tools-2 at 2026-12-02T01:52:34+01:00:
+After ai-api-shared at 2026-12-02T01:54:35+01:00:
 
-- Upstream cases: 657 of 3388 passing; 688 ported, 13 skipped, 31 ignored.
+- Upstream cases: 708 of 3388 passing; 757 ported, 13 skipped, 49 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 657 | 0 to 0 | 0 to 0 | 37 |
+| 2026-12-02 | 178 to 708 | 0 to 0 | 0 to 0 | 38 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -70,7 +70,7 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 291 | 262 | 2 | 29 | 0/0 |
+| pi-ai | 649 | 360 | 313 | 2 | 47 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 67 | 66 | 0 | 1 | 0/0 |
@@ -83,8 +83,8 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
-| pi-codemode | 109 | 116 | 7 | 116 | 0 | 0 | 37 |
+| pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 110 |
+| pi-codemode | 109 | 116 | 7 | 116 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 84 | 0 | 114 | 0 | 1 | 192 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -140,6 +140,37 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `keeps_kimi_k2_system_text_inline_without_dynamic_tool_messages` | phase 7: openai-completions |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `folds_openai_compatible_updates_into_the_system_prompt_without_native_support` | phase 7: openai-completions |
 | ai-retry-http | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
+| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `converts_supported_constraints_and_falls_back_when_unsupported` | phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `keeps_strict_mode_for_enum_only_schemas` | phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `falls_back_or_rejects_schemas_that_cannot_be_safely_converted` | phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `replays_grammar_calls_as_custom_responses_items` | phase 7: needs convertResponsesMessages (task ai-responses-shared, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `drops_foreign_item_ids_when_replaying_grammar_calls_as_custom_responses_items` | phase 7: needs convertResponsesMessages (task ai-responses-shared, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `streams_custom_tool_input_in_time_and_memory_linear_in_its_length` | phase 7: needs processResponsesStream (task ai-responses-shared, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `starts_custom_responses_tool_calls_with_their_initial_input` | phase 7: needs processResponsesStream (task ai-responses-shared, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `merges_request_sampling_params_into_the_request_body` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `omits_sampling_params_when_neither_options_nor_model_set_them` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_completions` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_responses` | phase 7: openai-responses |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_model_level_sampling_params_with_request_keys_taking_precedence_for_azure_openai_responses` | phase 7: azure-openai-responses |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `passes_request_sampling_params_through_streamsimple` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_sampling_params_for_the_effective_thinking_level_over_model_defaults` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_off_sampling_params_when_reasoning_is_disabled` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `merges_stream_option_keys_over_thinking_level_keys` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_thinking_level_params_between_model_and_request_params_for_openai_completions` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_thinking_level_params_between_model_and_request_params_for_openai_responses` | phase 7: openai-responses |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_thinking_level_params_between_model_and_request_params_for_azure_openai_responses` | phase 7: azure-openai-responses |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `uses_medium_sampling_params_for_summary_only_openai_responses_requests` | phase 7: openai-responses |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `uses_medium_sampling_params_for_summary_only_azure_openai_responses_requests` | phase 7: azure-openai-responses |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `overrides_named_request_fields` | phase 7: openai-completions |
+| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `is_ignored_by_non_openai_compatible_apis` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_5_6_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_astra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_luna` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_1_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_1_terra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_astra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 | fix-ai-types-1 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
@@ -158,7 +189,7 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
-| durable-session-core | running |  |  |
+| durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
@@ -210,6 +241,7 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 | ai-retry-http | 2026-12-02T00:49 | 1 | 2e3f4c6f2 |
 | ai-streaming-json | 2026-12-02T00:35 | 1 | 06850f21e |
 | ai-faux | 2026-12-02T01:06 | 1 | 23177919c |
+| ai-api-shared | 2026-12-02T01:54 | 1 | e55a2b160 |
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
@@ -236,16 +268,6 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 
 ## Last events
 
-- 2026-12-02T01:31:31+01:00 claim task=durable-sqlite-storage, slot=2, attempt=1
-- 2026-12-02T01:31:31+01:00 audit-claim task=durable-search, attempt=1
-- 2026-12-02T01:31:31+01:00 started task=durable-sqlite-storage, agent=2440
-- 2026-12-02T01:31:31+01:00 started task=audit:durable-search, agent=2441
-- 2026-12-02T01:32:19+01:00 audit-done task=durable-search, findings=0, fix=
-- 2026-12-02T01:32:19+01:00 finished task=audit:durable-search, state=done, outcome=AUDITED
-- 2026-12-02T01:32:46+01:00 audit-done task=durable-session-transaction, findings=0, fix=
-- 2026-12-02T01:32:46+01:00 finished task=audit:durable-session-transaction, state=done, outcome=AUDITED
-- 2026-12-02T01:33:56+01:00 done task=fix-durable-tools-1-1, commit=3b827952ce2d69c7a98e80417ec3bf7cf96db375
-- 2026-12-02T01:33:56+01:00 finished task=fix-durable-tools-1-1, state=done, outcome=DONE
 - 2026-12-02T01:33:56+01:00 claim task=ai-api-shared, slot=1, attempt=1
 - 2026-12-02T01:33:56+01:00 started task=ai-api-shared, agent=2442
 - 2026-12-02T01:38:44+01:00 done task=codemode-execution, commit=bbee85b2d32839543340b2509b5a782a51373788
@@ -266,3 +288,13 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 - 2026-12-02T01:52:51+01:00 started task=fix-codemode-execution-1, agent=2446
 - 2026-12-02T01:52:52+01:00 notes-added task=durable-images, text=From durable-tools-2 (ffc9113): implement pi_durable::tools::image_processor::Im
 - 2026-12-02T01:52:52+01:00 notes-added task=chord-output, text=From durable-tools-2 (ffc9113): character_end is already in crates/chord/src/out
+- 2026-12-02T01:53:59+01:00 fix-added task=fix-durable-session-core-2, source=durable-session-core, findings=1
+- 2026-12-02T01:53:59+01:00 audit-done task=durable-session-core, findings=1, fix=fix-durable-session-core-2
+- 2026-12-02T01:53:59+01:00 finished task=audit:durable-session-core, state=done, outcome=AUDITED
+- 2026-12-02T01:54:55+01:00 done task=ai-api-shared, commit=e55a2b160cd08258ce52dad931606c0408ba8831
+- 2026-12-02T01:54:55+01:00 finished task=ai-api-shared, state=done, outcome=DONE
+- 2026-12-02T01:54:55+01:00 claim task=fix-durable-session-core-2, slot=1, attempt=1
+- 2026-12-02T01:54:55+01:00 started task=fix-durable-session-core-2, agent=2447
+- 2026-12-02T01:55:05+01:00 notes-added task=ai-responses-shared, text=un-ignore ai-api-shared tests waiting on this task
+- 2026-12-02T01:55:05+01:00 notes-added task=ai-codex-src, text=un-ignore ai-api-shared tests waiting on this task
+- 2026-12-02T01:55:05+01:00 notes-added task=ai-anthropic-src, text=un-ignore ai-api-shared tests waiting on this task

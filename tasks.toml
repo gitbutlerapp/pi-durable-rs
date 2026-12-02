@@ -2635,10 +2635,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- constrained_sampling:: strict_tool_limits:: sampling_options:: reasoning_options:: max_thinking:: clamp_max_tokens:: transform_messages_cross_model_thinking:: supports_xhigh::"
 done = "python3 scripts/check-task.py ai-api-shared"
 notes = "supports-xhigh.test.ts has credential-gated cases: port them with #[ignore = \"credentials: <VAR>\"].\nFrom ai-events-validation (a108c2b): crates/pi-ai/tests/upstream/telemetry.rs (its stand_in module) and telemetry_options.rs use stand-ins for createModels/createProvider, generateImages and the images registry, and buildBaseOptions. All of these exist once this task's dependencies and this task are in: replace the stand-ins with the real APIs, delete the stand_in module, add back the buildBaseOptions assertion in the first telemetry-options case (see upstream), and run `cargo test -p pi-ai --test pi_ai_upstream -- telemetry:: telemetry_options::` as well; it must pass.\n\nFrom fix-ai-events-validation-1 (dc24bdc): pi-schema (coerce.rs) and pi-ai (utils/error_body.rs) each have a private js_trim, JavaScript's String.prototype.trim. Move one into pi-js with unit tests, and use it in both.\n\nFrom codemode-declarations (5dbd570): crates/pi-codemode/src/source.rs reports invalid @options JSON with serde_json's message where upstream shows V8's JSON.parse message. pi-ai's utils/json_parse.rs (json_parse) already produces V8's text. Move that function into pi-js (with its tests), use it from pi-ai and from pi-codemode's source.rs, and add a source test with V8's message for one invalid @options (record it with the oracle).\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2442
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -2717,7 +2717,7 @@ audit = false
 skip_limit = 10
 check = "cargo test -p pi-ai --lib -- api::openai_responses_shared::"
 done = "python3 scripts/check-task.py ai-responses-shared"
-notes = "Unit tests for message conversion and stream event mapping from canned events."
+notes = "Unit tests for message conversion and stream event mapping from canned events.\nFrom ai-api-shared (e55a2b1): tests in crates/pi-ai/tests/upstream/constrained_sampling.rs are written but #[ignore]d with reasons naming this task (7 cases: convertResponsesTools, convertResponsesMessages, processResponsesStream). They are labelled \"phase 7\" by mistake; they belong to this task. Remove each such #[ignore], replace any panicking stand-in they use with the real function, and make them pass; run `cargo test -p pi-ai --test pi_ai_upstream -- constrained_sampling::` as well. grep -n \"task ai-responses-shared\" under crates/pi-ai/tests to find them.\n"
 status = "todo"
 attempts = 0
 agent = 0
@@ -2755,7 +2755,7 @@ audit = false
 skip_limit = 10
 check = "cargo test -p pi-ai --lib -- api::anthropic_messages::"
 done = "python3 scripts/check-task.py ai-anthropic-src"
-notes = "No SDK: build the request JSON exactly as the SDK would send it (read node_modules/@anthropic-ai/sdk in the oracle cache for headers and defaults), parse SSE with utils/sse. OAuth requests must look like Claude Code (PLAN section 4). Unit tests from a canned SSE stream.\nFrom fix-ai-events-validation-1 (dc24bdc): on a reqwest transport failure, build the error with pi_ai's SdkError::connection_error(&reqwest::Error), so the message is upstream's exact \"Connection error.: connect ECONNREFUSED <host>:<port>\" chain.\n\nFrom fix-ai-streaming-json-1 (660c15c): ToolCallArgumentsStream returns Arc<SharedObject>, and keeps the same Arc while the arguments did not change. Put partial arguments into toolcall_delta events with shared_object_value(), and only when the Arc changed (Arc::ptr_eq), so the events change on the same deltas as upstream's and the conversion runs no more often than needed.\n"
+notes = "No SDK: build the request JSON exactly as the SDK would send it (read node_modules/@anthropic-ai/sdk in the oracle cache for headers and defaults), parse SSE with utils/sse. OAuth requests must look like Claude Code (PLAN section 4). Unit tests from a canned SSE stream.\nFrom fix-ai-events-validation-1 (dc24bdc): on a reqwest transport failure, build the error with pi_ai's SdkError::connection_error(&reqwest::Error), so the message is upstream's exact \"Connection error.: connect ECONNREFUSED <host>:<port>\" chain.\n\nFrom fix-ai-streaming-json-1 (660c15c): ToolCallArgumentsStream returns Arc<SharedObject>, and keeps the same Arc while the arguments did not change. Put partial arguments into toolcall_delta events with shared_object_value(), and only when the Arc changed (Arc::ptr_eq), so the events change on the same deltas as upstream's and the conversion runs no more often than needed.\n\nFrom ai-api-shared (e55a2b1): tests in crates/pi-ai/tests/upstream/sampling_options.rs are written but #[ignore]d with reasons naming this task (1 Anthropic Messages request-building case). They are labelled \"phase 7\" by mistake; they belong to this task. Remove each such #[ignore], replace any panicking stand-in they use with the real function, and make them pass; run `cargo test -p pi-ai --test pi_ai_upstream -- sampling_options::` as well. grep -n \"task ai-anthropic-src\" under crates/pi-ai/tests to find them.\n"
 status = "todo"
 attempts = 0
 agent = 0
@@ -2791,7 +2791,7 @@ audit = false
 skip_limit = 10
 check = "cargo test -p pi-ai --lib -- api::openai_codex_responses::"
 done = "python3 scripts/check-task.py ai-codex-src"
-notes = "WebSocket transport with tokio-tungstenite (workspace dependency); session affinity and connection limits as upstream.\nFrom fix-ai-streaming-json-1 (660c15c): ToolCallArgumentsStream returns Arc<SharedObject>, and keeps the same Arc while the arguments did not change. Put partial arguments into toolcall_delta events with shared_object_value(), and only when the Arc changed (Arc::ptr_eq), so the events change on the same deltas as upstream's and the conversion runs no more often than needed.\n"
+notes = "WebSocket transport with tokio-tungstenite (workspace dependency); session affinity and connection limits as upstream.\nFrom fix-ai-streaming-json-1 (660c15c): ToolCallArgumentsStream returns Arc<SharedObject>, and keeps the same Arc while the arguments did not change. Put partial arguments into toolcall_delta events with shared_object_value(), and only when the Arc changed (Arc::ptr_eq), so the events change on the same deltas as upstream's and the conversion runs no more often than needed.\n\nFrom ai-api-shared (e55a2b1): tests in crates/pi-ai/tests/upstream/max_thinking.rs are written but #[ignore]d with reasons naming this task (8 Codex payload cases). They are labelled \"phase 7\" by mistake; they belong to this task. Remove each such #[ignore], replace any panicking stand-in they use with the real function, and make them pass; run `cargo test -p pi-ai --test pi_ai_upstream -- max_thinking::` as well. grep -n \"task ai-codex-src\" under crates/pi-ai/tests to find them.\n"
 status = "todo"
 attempts = 0
 agent = 0
@@ -6317,5 +6317,38 @@ status = "running"
 attempts = 1
 agent = 2444
 slot = 3
+reason = ""
+
+[[task]]
+id = "fix-durable-session-core-2"
+title = "Fix audit findings in durable-session-core"
+phase = 2
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/session/session.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/session/session.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 2130
+test_lines = 0
+priority = 36
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --lib -- session::session::"
+done = "python3 scripts/check-task.py fix-durable-session-core-2"
+notes = "Fix the findings of the audit of durable-session-core (.port/audits/durable-session-core.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/session/session.rs:4670: upstream's toError turns a non-Error throw into new Error(String(error)), so the observer's listener_error end carries an Error with message \"not an error\". The Rust test a_guarded_observer_detaches_once_and_wraps_a_thrown_value only checks that the end's Debug text starts with \"end ListenerError\". It never checks the wrapped error's message or that it is an error, and it does not check the reported message either, so it would pass even if to_error did not wrap the value. It should assert that error_message of the end's error is \"not an error\", that is_error() holds, and that the one report is \"not an error\"."
+status = "running"
+attempts = 1
+agent = 2447
+slot = 1
 reason = ""
 
