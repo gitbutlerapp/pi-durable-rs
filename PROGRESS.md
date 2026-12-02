@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:37:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:37:29+01:00; do not edit.
 
 ## Status
 
@@ -880,7 +880,6 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 
 ## Last events
 
-- 2026-12-02T17:00:11+01:00 finished task=fix-ai-auth-1, state=done, outcome=DONE
 - 2026-12-02T17:00:11+01:00 claim task=fix-fix-ai-auth-1-1, slot=1, attempt=1
 - 2026-12-02T17:00:11+01:00 started task=fix-fix-ai-auth-1-1, agent=2790
 - 2026-12-02T17:20:12+01:00 audit-queued task=fix-fix-ai-auth-1-1, text=drop guards across Harness Waiters, codemode, pi-codemode execution, CombinedAbortSignal: check upstream behaviour unchanged when futures run to completion, and the Rust-only drop paths (withdrawn waits, aborted execution) cannot fire for a future that is still awaited
@@ -910,3 +909,4 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 - 2026-12-02T17:37:05+01:00 finished task=audit:fix-durable-harness-tests-ownership-4, state=done, outcome=AUDITED
 - 2026-12-02T17:37:17+01:00 notes-added task=fix-fix-durable-harness-tests-ownership-4-1, text=decided: full continuation guarantee for multi-threaded callers (David's rule) or proven impossible plus an on-core API; no stalls or blocked threads; all feasible guarantee tests; thread-leak test; audited
 - 2026-12-02T17:37:17+01:00 decision task=fix-fix-durable-harness-tests-ownership-4-1, text=Multi-threaded callers get upstream's full continuation order (a caller's synchronous stretch completes before the core's next step), or an on-core API where Rust cannot detect the stretch
+- 2026-12-02T17:37:29+01:00 decision task=fix-durable-harness-tests-ownership-4, text=For David note on multi-threaded callers withdrawn: the weaker guarantee is a bug under David's rule; fix-fix-durable-harness-tests-ownership-4-1 makes it full or adds an on-core API
