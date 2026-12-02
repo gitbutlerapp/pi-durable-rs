@@ -10473,3 +10473,42 @@ agent = 2835
 slot = 1
 reason = ""
 
+[[task]]
+id = "fix-fix-fix-durable-harness-tests-ownership-4-1-1"
+title = "Fix audit findings in fix-fix-durable-harness-tests-ownership-4-1"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-ownership.test.ts",
+  "packages/durable/test/harness-submit-in-commit.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_ownership.rs",
+  "crates/pi-durable/tests/upstream/harness_submit_in_commit.rs",
+]
+test_modules = [
+  "harness_ownership",
+  "harness_submit_in_commit",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2084
+priority = 209
+audit = false
+skip_limit = 10
+minutes = 420
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
+done = "python3 scripts/check-task.py fix-fix-fix-durable-harness-tests-ownership-4-1-1"
+notes = "Fix the findings of the audit of fix-fix-durable-harness-tests-ownership-4-1 (.port/audits/fix-fix-durable-harness-tests-ownership-4-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/session/core_thread.rs:299: upstream JavaScript never blocks its event loop on a caller; the current-thread hold waits on the caller's progress: a sync entry point that does `rt.block_on(harness.commit(...))` and keeps `rt` idle stalls every other thread's call forever. The core thread blocks in `receiver.recv()` (line 313), which stops its tasks, timers and storage completions. `run_on_core` from a current-thread caller takes the same holds (`Segment::hold` at line 656 through `enter`, `Deliver::send` at line 728). Drop the hold, run the bodies of the four upstream cases and the host-thread ordering tests that need it through `run_on_core`, and give every caller outside `run_on_core` the one promise 'resumed before the core's next step'.\n- [bug] crates/pi-durable/src/session/core_thread.rs:390: upstream has no hold; when a holder thread exits while its current-thread runtime lives on (shared in an `Arc`), the next thread that drives that runtime calls the core before the marker runs. `DRIVERS` names the old thread, so the call gets no segment and is put off (line 320), the new driver blocks in `enter`, and the marker never runs: a deadlock. Removing the hold (finding above) fixes it.\n- [bug] crates/pi-durable/src/session/core_thread.rs:384: upstream has no hold; a `spawn_blocking` thread of a current-thread runtime whose marker has not yet run (no `DRIVERS` entry) counts as the driver and holds the core for itself. If the real driver thread calls the core before it runs the marker, that call is put off, the driver blocks in `enter`, and the marker never runs: a deadlock. Removing the hold fixes it.\n- [bug] crates/pi-durable/src/session/core_thread.rs:377: no upstream counterpart; `DRIVERS` gets an entry for every current-thread runtime that ever ran a marker and never removes it, so it grows without bound in a process that builds runtimes repeatedly. It goes away with the hold.\n- [bug] crates/pi-durable/tests/ordering/rust_port.rs:314: no upstream counterpart; the test's doc says the caller \"blocks its thread until that call is posted\", but it sleeps 20 ms instead of waiting for a signal. Under load the other thread posts after `mine.1`, and the test passes without exercising the deferral. Wait on a signal that the other call was posted, or remove the test with the hold."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
