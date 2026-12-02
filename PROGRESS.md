@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 202 done, 0 failed, 1 deferred, 3 running, 10 todo, of 216.
+Tasks: 202 done, 0 failed, 1 deferred, 4 running, 9 todo, of 216.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 202 done, 0 failed, 1 deferred, 3 running, 10 todo, of 216.
 
 ## Next
 
-Ready: fix-fix-durable-harness-tests-context-1-1, fix-fix-ca-skills-1-2, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-structured (agent 2725, slot 1), durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: fix-fix-ca-skills-1-2, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Running: durable-harness-tests-structured (agent 2725, slot 1), durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-durable-harness-tests-context-1-1 (agent 2729, slot 4).
 
 ## For David
 
@@ -662,8 +662,6 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 
 ## Last events
 
-- 2026-12-02T14:01:15+01:00 audit-done task=durable-harness-tests-signals, findings=0, fix=
-- 2026-12-02T14:01:15+01:00 finished task=audit:durable-harness-tests-signals, state=done, outcome=AUDITED
 - 2026-12-02T14:08:33+01:00 done task=fix-fix-diff-harness-crash-1-2, commit=df4db67394eac48f41d2d8a9da62dbc46f911a37
 - 2026-12-02T14:08:33+01:00 finished task=fix-fix-diff-harness-crash-1-2, state=done, outcome=DONE
 - 2026-12-02T14:08:34+01:00 claim task=fix-durable-harness-tests-context-1, slot=1, attempt=1
@@ -692,3 +690,5 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 - 2026-12-02T14:33:00+01:00 fix-added task=fix-fix-durable-harness-tests-context-1-1, source=fix-durable-harness-tests-context-1, findings=1
 - 2026-12-02T14:33:00+01:00 audit-done task=fix-durable-harness-tests-context-1, findings=1, fix=fix-fix-durable-harness-tests-context-1-1
 - 2026-12-02T14:33:00+01:00 finished task=audit:fix-durable-harness-tests-context-1, state=done, outcome=AUDITED
+- 2026-12-02T14:33:00+01:00 claim task=fix-fix-durable-harness-tests-context-1-1, slot=4, attempt=1
+- 2026-12-02T14:33:00+01:00 started task=fix-fix-durable-harness-tests-context-1-1, agent=2729

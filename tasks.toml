@@ -9684,7 +9684,7 @@ done = "python3 scripts/check-task.py fix-fix-durable-harness-tests-context-1-1"
 notes = "Fix the findings of the audit of fix-durable-harness-tests-context-1 (.port/audits/fix-durable-harness-tests-context-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_view.rs:1273: upstream's WeakRef/gc() check also covers the splice ops, whose inserted items are the entry objects themselves (view.ts:375 `inserted = appended`, :382), so ops retained by pending or folded calls would keep the first entry alive and fail the test; Rust's `Weak` follows only the entry's `Arc`, while `advance` (src/harness/view.rs:825) puts `entry_json` copies into `Op::Splice`, so a leak of delivered or pending ops still passes. The task asked for a retained-bytes bound in that case, and none was added. The module doc's claim at :13 that \"pending calls\" are covered holds only for the call's `value`, not its `ops`."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2729
 slot = 4
 reason = ""
 

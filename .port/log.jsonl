@@ -1448,3 +1448,4 @@
 {"time": "2026-12-02T14:33:00+01:00", "event": "audit-done", "task": "fix-durable-harness-tests-context-1", "findings": 1, "fix": "fix-fix-durable-harness-tests-context-1-1"}
 {"time": "2026-12-02T14:33:00+01:00", "event": "finished", "task": "audit:fix-durable-harness-tests-context-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T14:33:00+01:00", "event": "claim", "task": "fix-fix-durable-harness-tests-context-1-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T14:33:00+01:00", "event": "started", "task": "fix-fix-durable-harness-tests-context-1-1", "agent": 2729}
