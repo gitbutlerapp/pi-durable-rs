@@ -1254,3 +1254,4 @@
 {"time": "2026-12-02T12:09:33+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-hooks-1", "source": "durable-harness-tests-hooks", "findings": 1}
 {"time": "2026-12-02T12:09:33+01:00", "event": "audit-done", "task": "durable-harness-tests-hooks", "findings": 1, "fix": "fix-durable-harness-tests-hooks-1"}
 {"time": "2026-12-02T12:09:33+01:00", "event": "finished", "task": "audit:durable-harness-tests-hooks", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T12:09:34+01:00", "event": "audit-claim", "task": "durable-harness-tests-inbox", "attempt": 1}
