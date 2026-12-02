@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:21:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:25:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 82 done, 0 failed, 0 deferred, 4 running, 63 todo, of 149.
+Tasks: 83 done, 0 failed, 0 deferred, 3 running, 63 todo, of 149.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
-- Phase 3: 18 of 29 done
+- Phase 3: 19 of 29 done
 - Phase 4: 17 of 45 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider, chord-delta-diff, chord-delta-pending.
-Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), fix-durable-harness-generation-3 (agent 2482, slot 2).
+Ready: mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, chord-delta-diff.
+Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), fix-durable-harness-generation-3 (agent 2482, slot 2).
 
 ## For David
 
@@ -60,19 +60,20 @@ Found during the port:
 - 2026-12-02 durable-harness-tool: The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!("durable-harness-scheduler-2"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands.
 - 2026-12-02 durable-harness-tool: There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists.
 - 2026-12-02 ai-oauth-providers: Real Anthropic and OpenAI Codex logins against the live servers. They need David's accounts. The tests use fetch stubs and local callback servers only.
+- 2026-12-02 ai-responses-shared: constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length is ignored as deferred. Every AssistantMessageEvent carries a copy of the message as `partial` (event_stream.rs, "events are values"), so each toolcall_delta copies the input streamed so far. The cost is quadratic: measured ratio 30 to 46 against the bound of 25. Making it linear needs partials that share content, for example Arc-backed message content or argument strings. That is a types.rs and event_stream.rs design decision for David, and it affects every provider.
 
 ## Score
 
-After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
+After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 
-- Upstream cases: 838 of 3388 passing; 890 ported, 13 skipped, 52 ignored.
+- Upstream cases: 844 of 3388 passing; 890 ported, 13 skipped, 46 ignored.
 - Differential tests: 7 of 7 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 838 | 0 to 7 | 0 to 0 | 66 |
+| 2026-12-02 | 178 to 844 | 0 to 7 | 0 to 0 | 67 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -81,7 +82,7 @@ After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 377 | 330 | 2 | 47 | 0/0 |
+| pi-ai | 649 | 377 | 336 | 2 | 41 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 147 | 143 | 0 | 4 | 7/7 |
@@ -94,7 +95,7 @@ After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 656 | 0 | 62 | 118 |
+| pi-ai | 649 | 441 | 2 | 662 | 0 | 56 | 134 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
 | pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 310 |
@@ -154,13 +155,7 @@ After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `keeps_kimi_k2_system_text_inline_without_dynamic_tool_messages` | phase 7: openai-completions |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `folds_openai_compatible_updates_into_the_system_prompt_without_native_support` | phase 7: openai-completions |
 | ai-retry-http | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
-| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `converts_supported_constraints_and_falls_back_when_unsupported` | phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `keeps_strict_mode_for_enum_only_schemas` | phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `falls_back_or_rejects_schemas_that_cannot_be_safely_converted` | phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `replays_grammar_calls_as_custom_responses_items` | phase 7: needs convertResponsesMessages (task ai-responses-shared, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `drops_foreign_item_ids_when_replaying_grammar_calls_as_custom_responses_items` | phase 7: needs convertResponsesMessages (task ai-responses-shared, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `streams_custom_tool_input_in_time_and_memory_linear_in_its_length` | phase 7: needs processResponsesStream (task ai-responses-shared, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `starts_custom_responses_tool_calls_with_their_initial_input` | phase 7: needs processResponsesStream (task ai-responses-shared, which depends on this task) |
+| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `streams_custom_tool_input_in_time_and_memory_linear_in_its_length` | deferred: AssistantMessageEvent partials are copies of the message (event_stream.rs), so every toolcall_delta copies the input streamed so far; linear cost needs partials that share content |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `merges_request_sampling_params_into_the_request_body` | phase 7: openai-completions |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `omits_sampling_params_when_neither_options_nor_model_set_them` | phase 7: openai-completions |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_completions` | phase 7: openai-completions |
@@ -275,6 +270,7 @@ After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 | ai-faux | 2026-12-02T01:06 | 1 | 23177919c |
 | ai-api-shared | 2026-12-02T01:54 | 1 | e55a2b160 |
 | ai-oauth-providers | 2026-12-02T02:57 | 1 | de821616a |
+| ai-responses-shared | 2026-12-02T03:25 | 1 | ea8703d4f |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -325,9 +321,6 @@ After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 
 ## Last events
 
-- 2026-12-02T03:07:47+01:00 audit-claim task=compat-fixture-dbs, attempt=1
-- 2026-12-02T03:09:27+01:00 started task=fix-durable-session-tests-1-2, agent=2478
-- 2026-12-02T03:09:27+01:00 started task=audit:compat-fixture-dbs, agent=2479
 - 2026-12-02T03:10:03+01:00 done task=fix-durable-harness-tool-1, commit=9921d24da999d822bd7ece3ade69f6e70c947c41
 - 2026-12-02T03:10:03+01:00 finished task=fix-durable-harness-tool-1, state=done, outcome=DONE
 - 2026-12-02T03:10:03+01:00 claim task=ai-responses-shared, slot=3, attempt=1
@@ -355,3 +348,6 @@ After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 - 2026-12-02T03:21:42+01:00 finished task=fix-durable-harness-tool-2, state=done, outcome=DONE
 - 2026-12-02T03:21:43+01:00 claim task=ca-config-auth, slot=4, attempt=1
 - 2026-12-02T03:21:43+01:00 started task=ca-config-auth, agent=2484
+- 2026-12-02T03:25:07+01:00 done task=ai-responses-shared, commit=ea8703d4fd485eabe6c6aaffa686c4a61c74674e
+- 2026-12-02T03:25:07+01:00 for-david task=ai-responses-shared, item=constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length is ignored as deferred. Every AssistantMessageEvent carries a copy of the message as `partial` (event_stream.rs, "events are values"), so each toolcall_delta copies the input streamed so far. The cost is quadratic: measured ratio 30 to 46 against the bound of 25. Making it linear needs partials that share content, for example Arc-backed message content or argument strings. That is a types.rs and event_stream.rs design decision for David, and it affects every provider.
+- 2026-12-02T03:25:07+01:00 finished task=ai-responses-shared, state=done, outcome=DONE
