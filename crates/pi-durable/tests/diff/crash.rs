@@ -15,9 +15,16 @@
 //!
 //! The resumed run is a new process. Its clock starts at the crash's clock, its random generator at the scenario's
 //! seed, and its faux provider is queued with the responses the uninterrupted run would still serve: the scenario's
-//! responses and those of the `respond` steps run so far, without the ones whose assistant message the crashed file
-//! already stores. A model request whose answer the crash lost gets that answer again. It runs the steps after the
-//! one that ran when the crash happened, without `wait` steps on submissions of the crashed process.
+//! responses and those of the `respond` steps run so far, without the ones a stored assistant message used up. An
+//! answer with the faux provider's "No more faux responses queued" error used up none. A model request whose answer
+//! the crash lost gets that answer again. The gates the crashed process opened are open from the start (`released`).
+//! The resumed run's steps:
+//! - `resume`: the host wakes the Harness it opened, which runs no recovered task before something resumes scheduling.
+//! - The step that ran when the crash happened, if it is a `release` whose gate the crash left closed. Else, if that
+//!   step waited for work (a `submit` that waits, `wait`, `compact`, `fork`, `idle`) and more steps follow, `idle`: the
+//!   uninterrupted run started the next step once that work was done, and the new process recovers it.
+//! - The steps after the one that ran when the crash happened, without `wait` steps on submissions of the crashed
+//!   process.
 //!
 //! The reference is TypeScript's own crash and resume, not the uninterrupted run: a crash changes the stored data on
 //! purpose (an interrupted tool's error, a failed task, a repeated request), and what matters is that both
@@ -26,16 +33,15 @@
 //! Rust's runs take turns with the other Rust runs of this binary (`codemode_journal::RUST_RUNS`): the scenario runner
 //! replaces the process's clock, random generator and UUIDv7 generator for a run.
 //!
-//! A point where TypeScript's resume fails passes when Rust's fails with the same message. 9 of the 470 points do: a
-//! `fork` step at an entry the crash lost (fork 2 to 4), a `signal` step for a tool call the crash lost (tool-signal 2
-//! to 4), and resumes that wait for a model answer no remaining step queues (respond-after-empty 4, 8 and 12).
+//! A point where TypeScript's resume fails passes when Rust's fails with the same message. 2 of the 535 points do, both
+//! in tool-signal, whose `signal` step finds no live tool task in TypeScript either. At point 4 the crash lost the
+//! model request, which the new process retries after its 2000 ms backoff, past the `advance: 0` before the signal. At
+//! point 7 the `ask` tool was running, and as a tool that is unsafe to replay it fails as interrupted.
 //!
-//! The crash points `ORDERING` lists differ only in the order of two tasks' work, which waits for fix task
-//! fix-durable-sqlite-storage-2; they run in ignored tests, as do nested-tools-park's, whose uninterrupted run differs
-//! the same way.
+//! The order of two independent tasks that run at once is not matched (PORTING.md, "Deviations from upstream"), so
+//! scenarios where such tasks race order their work with gates (fixtures/scenarios/README.md, "Gates").
 //!
-//! With `PI_CRASH_OUT` set, every run's files stay in `<PI_CRASH_OUT>/<scenario>/<N>/`, the ones of an ignored
-//! `*_ordering` test in `<PI_CRASH_OUT>/<scenario>-ordering/<N>/`.
+//! With `PI_CRASH_OUT` set, every run's files stay in `<PI_CRASH_OUT>/<scenario>/<N>/`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -196,7 +202,12 @@ fn outcome_difference(
     }
 }
 
-/// How many assistant messages the crashed file stores: the responses the resumed run need not serve again.
+/// The error message of the assistant message the faux provider answers with when its queue is empty
+/// (`faux.ts` upstream). It uses up no queued response.
+const FAUX_QUEUE_EMPTY: &str = "No more faux responses queued";
+
+/// How many assistant messages the crashed file stores that a queued response produced: the responses the resumed
+/// run need not serve again. An answer to a request that found the queue empty used up none.
 fn stored_answers(dump: &Value) -> usize {
     dump["tables"]["entries"]["rows"]
         .as_array()
@@ -207,18 +218,38 @@ fn stored_answers(dump: &Value) -> usize {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .any(|message| message["role"] == "assistant")
+                .any(|message| {
+                    message["role"] == "assistant"
+                        && !(message["stopReason"] == "error"
+                            && message["errorMessage"] == FAUX_QUEUE_EMPTY)
+                })
         })
         .count()
+}
+
+/// Whether a step waits for the work it started, or for other work, before the next step runs.
+fn waits_for_work(step: &Value) -> bool {
+    if step.get("submit").is_some() {
+        return step["wait"] != json!(false);
+    }
+    // `{"wait": name}`; a submit step's `wait` is a flag.
+    step["wait"].is_string()
+        || ["compact", "fork", "idle"]
+            .iter()
+            .any(|kind| step.get(*kind).is_some())
 }
 
 /// The scenario a new process runs on `database` after the crash `stopped` describes (module docs).
 fn resume_spec(spec: &Value, stopped: &Value, answers: usize, database: &Path) -> Value {
     let steps: Vec<Value> = spec["steps"].as_array().cloned().unwrap_or_default();
+    let crashed = stopped["step"]
+        .as_u64()
+        .and_then(|step| steps.get(step as usize));
     let ran = stopped["step"]
         .as_u64()
         .map_or(0, |step| step as usize + 1)
         .min(steps.len());
+    let released: Vec<Value> = stopped["released"].as_array().cloned().unwrap_or_default();
     let mut responses: Vec<Value> = spec["responses"].as_array().cloned().unwrap_or_default();
     for step in &steps[..ran] {
         if let Some(more) = step["respond"].as_array() {
@@ -239,9 +270,26 @@ fn resume_spec(spec: &Value, stopped: &Value, answers: usize, database: &Path) -
         }
         rest.push(step.clone());
     }
+    if let Some(crashed) = crashed {
+        if let Some(gate) = crashed["release"].as_str()
+            && !released.contains(&json!(gate))
+        {
+            // The crash came while the step waited for the run to go idle, before its gate opened.
+            rest.insert(0, crashed.clone());
+        } else if waits_for_work(crashed) && !rest.is_empty() {
+            // The next step started once the crashed step's work was done; the new process waits for the work it
+            // recovers instead.
+            rest.insert(0, json!({ "idle": true }));
+        }
+    }
+    // A host wakes a Harness it opens on a file with live tasks: it runs them only once something resumes scheduling.
+    rest.insert(0, json!({ "resume": true }));
     let mut resumed = spec.clone();
     let object = resumed.as_object_mut().expect("a scenario is an object");
     object.remove("crash");
+    if !released.is_empty() {
+        object.insert("released".into(), Value::Array(released));
+    }
     object.insert("clock".into(), json!({ "start": stopped["now"] }));
     object.insert("responses".into(), Value::Array(responses));
     object.insert("steps".into(), Value::Array(rest));
@@ -283,44 +331,9 @@ fn write_json(path: &Path, value: &Value) {
     std::fs::write(path, pi_js::stringify(value)).expect("write a scenario file");
 }
 
-/// Crash points where Rust's resume, or Rust's run until the crash, orders the work of two tasks that run at the same
-/// time differently from TypeScript: the same requests, but commits and published events in another order, and so
-/// other ids and live document values. Rust's SQLite answers from a thread of its own, where TypeScript's answers
-/// synchronously, which fix task fix-durable-sqlite-storage-2 changes. They run in the ignored `*_ordering` tests.
-const ORDERING: &[(&str, &[usize])] = &[
-    // The compaction and the turn's generation; Rust mints one id more before the crash.
-    ("compaction-threshold", &[10]),
-    // The recovered compaction and the turn the resume submits.
-    ("compaction-then-turn", &[6, 7]),
-    // The root's recovered generation and the fork's turn.
-    ("fork", &[6, 7]),
-    // The parallel tool calls the resume recovers.
-    ("parallel-tools", &[7, 8]),
-];
-
-/// The crash points of `name` that wait for fix-durable-sqlite-storage-2 (`ORDERING`).
-fn ordering_points(name: &str) -> &'static [usize] {
-    ORDERING
-        .iter()
-        .find(|(scenario, _)| *scenario == name)
-        .map_or(&[], |(_, points)| points)
-}
-
-/// The check of every crash point of one scenario but the ones `ORDERING` lists (module docs).
+/// The check of every crash point of one scenario (module docs). `PI_CRASH_OUT` keeps the files in
+/// `<PI_CRASH_OUT>/<name>/`.
 fn crash_scenario(name: &str) {
-    crash_points(name, name, |n| !ordering_points(name).contains(&n));
-}
-
-/// The check of the crash points of one scenario that `ORDERING` lists.
-fn crash_scenario_ordering(name: &str) {
-    crash_points(name, &format!("{name}-ordering"), |n| {
-        ordering_points(name).contains(&n)
-    });
-}
-
-/// The check of the crash points of one scenario that `include` takes (module docs). `PI_CRASH_OUT` keeps the files
-/// in `<PI_CRASH_OUT>/<label>/`.
-fn crash_points(name: &str, label: &str, include: impl Fn(usize) -> bool) {
     let spec = read_json(&scenarios_dir().join(format!("{name}.json"))).expect("the scenario");
     assert!(spec.get("crash").is_none(), "{name} has a crash of its own");
     let commits = read_lines(
@@ -332,12 +345,17 @@ fn crash_points(name: &str, label: &str, include: impl Fn(usize) -> bool) {
     .expect("the recorded commits")
     .len();
     let temp = tempfile::tempdir().expect("tempdir");
-    let kept = std::env::var_os("PI_CRASH_OUT").map(|out| PathBuf::from(out).join(label));
+    let kept = std::env::var_os("PI_CRASH_OUT").map(|out| PathBuf::from(out).join(name));
     if let Some(kept) = &kept {
         let _ = std::fs::remove_dir_all(kept);
+        std::fs::create_dir_all(kept).expect("the kept runs' directory");
     }
-    let dir = kept.as_deref().unwrap_or(temp.path());
-    let points: Vec<usize> = (1..=commits).filter(|&n| include(n)).collect();
+    // Absolute, as the resume scenarios' `database`: the runner resolves a relative one against the scenario file's
+    // directory.
+    let dir =
+        std::fs::canonicalize(kept.as_deref().unwrap_or(temp.path())).expect("the runs' directory");
+    let dir = dir.as_path();
+    let points: Vec<usize> = (1..=commits).collect();
     let at = |n: usize, file: &str| dir.join(n.to_string()).join(file);
 
     // The runs until the crash.
@@ -477,6 +495,7 @@ crash_tests! {
     model_error => "model-error",
     nested_tools_deep => "nested-tools-deep",
     nested_tools_parallel => "nested-tools-parallel",
+    nested_tools_park => "nested-tools-park",
     nested_tools => "nested-tools",
     no_responses => "no-responses",
     parallel_tools => "parallel-tools",
@@ -503,38 +522,6 @@ crash_tests! {
     write_submission => "write-submission",
 }
 
-/// nested-tools-park's own harness check differs from TypeScript in the order of its parallel nested calls' commits
-/// (`ORDERING`), so its crash points do too.
-#[test]
-#[ignore = "waits for fix-durable-sqlite-storage-2: nested-tools-park"]
-fn nested_tools_park() {
-    crash_scenario("nested-tools-park");
-}
-
-#[test]
-#[ignore = "waits for fix-durable-sqlite-storage-2: compaction-threshold crash point 10"]
-fn compaction_threshold_ordering() {
-    crash_scenario_ordering("compaction-threshold");
-}
-
-#[test]
-#[ignore = "waits for fix-durable-sqlite-storage-2: compaction-then-turn crash points 6 and 7"]
-fn compaction_then_turn_ordering() {
-    crash_scenario_ordering("compaction-then-turn");
-}
-
-#[test]
-#[ignore = "waits for fix-durable-sqlite-storage-2: fork crash points 6 and 7"]
-fn fork_ordering() {
-    crash_scenario_ordering("fork");
-}
-
-#[test]
-#[ignore = "waits for fix-durable-sqlite-storage-2: parallel-tools crash points 7 and 8"]
-fn parallel_tools_ordering() {
-    crash_scenario_ordering("parallel-tools");
-}
-
 /// Every scenario without a crash of its own has a test above, so a new scenario is not left out.
 #[test]
 fn every_scenario_has_a_test() {
@@ -549,7 +536,7 @@ fn every_scenario_has_a_test() {
             continue;
         };
         let spec = read_json(&scenarios_dir().join(&file)).expect("a scenario");
-        if spec.get("crash").is_none() && !COVERED.contains(&name) && name != "nested-tools-park" {
+        if spec.get("crash").is_none() && !COVERED.contains(&name) {
             missing.push(name.to_owned());
         }
     }

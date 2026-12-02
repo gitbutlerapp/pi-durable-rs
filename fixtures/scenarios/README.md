@@ -80,11 +80,27 @@ Without a `return`, the result is one text block: `<tool name> <arguments JSON>`
 `nested <structuredOutput JSON> <isError>` per nested result and `signal <state JSON>` per signal read. A park's
 checkpoint is `{"next": <action index>, "lines": [...]}`.
 
-A response is a string (one text block) or `{"content", "stopReason", "errorMessage", "responseId"}`, where `content`
+A response is a string (one text block) or `{"content", "stopReason", "errorMessage", "responseId", "gate"}`, where `content`
 is a string or a list of `{"type": "text", "text"}`, `{"type": "thinking", "thinking"}` and
 `{"type": "toolCall", "id", "name", "arguments"}` blocks. `stopReason` defaults to `toolUse` when there is a tool call
 and `stop` otherwise. Each is built with `fauxAssistantMessage` when its request is made, so its timestamp is the
-clock then.
+clock then. With `gate`, the response waits for that gate before it is built and streamed.
+
+## Gates
+
+The order of two independent tasks that run at once, such as parallel tool calls or a compaction and a generation, is
+decided by upstream's microtask counts. It is not part of upstream's contract, and Rust does not match it (PORTING.md,
+"Deviations from upstream"). A scenario that runs such tasks at once orders their work with named gates, so only one
+of them can go on between two steps:
+
+- A tool action `{"gate": name}` and a response's `"gate": name` wait until the gate opens. The wait ends early when
+  the call is aborted, as when the Harness closes.
+- A `{"release": name}` step lets the run go on until nothing can happen without a timer, then opens the gate. If
+  nothing waits at the gate yet, timers fire first, until something waits there or no timer is armed: work a reopened
+  Harness recovers may reach the gate only after one, such as a retry's backoff.
+- `"released": [name, ...]` at the top level opens those gates from the start.
+
+A gate is open for the rest of the process once released.
 
 Steps run in order against the root conversation, or the one `conversation` names:
 
@@ -98,6 +114,8 @@ Steps run in order against the root conversation, or the one `conversation` name
 - `{"fork": {"at", "ownership", "agent", "submit"}}`: fork at entry `at` (ownership default ownerless), then submit
   to the fork and wait.
 - `{"respond": [response, ...]}`: queue more responses. A request made before the step doesn't see them.
+- `{"release": name}`: open a gate (below).
+- `{"resume": true}`: `harness.resume()`, as a host does when it wakes a Harness it opened on a file with live tasks.
 
 After the steps the runner waits for idle and closes the Harness. With `crash`, the storage stops once `afterCommit`
 batches are stored: the batch that reaches the count is stored, then that `commit()` and every later Storage call of
@@ -110,6 +128,7 @@ Two more fields let another process, or the other implementation, continue a run
 
 - `"crash": {"afterCommit": N, "stop": true}`: the run ends at the crash, without a reopen. The output directory also
   gets the SQLite file as `durable.sqlite` (with its `-wal` file, if it has one) and `stopped.json`,
-  `{"now": <the clock at the crash>, "step": <the index of the step that ran when the crash happened, or null>}`.
+  `{"now": <the clock at the crash>, "step": <the index of the step that ran when the crash happened, or null>,
+  "released": <the gates opened by then, in the order they opened>}`.
 - `"database": path`: the run starts from a copy of that SQLite file instead of a fresh one, as a new process would
   reopen it. A relative path is relative to the scenario file.

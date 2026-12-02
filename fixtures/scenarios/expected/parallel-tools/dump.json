@@ -213,9 +213,9 @@
         "faux/faux-1": {
          "input": 0,
          "output": 18,
-         "cacheRead": 82,
-         "cacheWrite": 126,
-         "totalTokens": 226,
+         "cacheRead": 125,
+         "cacheWrite": 169,
+         "totalTokens": 312,
          "cost": {
           "input": 0,
           "output": 0,
@@ -457,6 +457,22 @@
             "properties": {},
             "additionalProperties": true
            }
+          },
+          {
+           "name": "list",
+           "description": "The list tool",
+           "parameters": {
+            "type": "object",
+            "properties": {
+             "path": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "path"
+            ],
+            "additionalProperties": false
+           }
           }
          ],
          "timestamp": 1767225600000
@@ -499,7 +515,7 @@
           {
            "type": "toolCall",
            "id": "call-3",
-           "name": "read",
+           "name": "list",
            "arguments": {
             "path": "c.txt"
            }
@@ -512,8 +528,8 @@
           "input": 0,
           "output": 14,
           "cacheRead": 0,
-          "cacheWrite": 82,
-          "totalTokens": 96,
+          "cacheWrite": 125,
+          "totalTokens": 139,
           "cost": {
            "input": 0,
            "output": 0,
@@ -545,39 +561,6 @@
        "model": [
         {
          "role": "toolResult",
-         "toolCallId": "call-2",
-         "toolName": "echo",
-         "content": [
-          {
-           "type": "text",
-           "text": "echo {\"x\":1}"
-          }
-         ],
-         "isError": false,
-         "durationMs": 0,
-         "timestamp": 1767225600000
-        }
-       ],
-       "data": {
-        "diagnostics": []
-       },
-       "kind": "pi.tool-result",
-       "id": 15,
-       "conversationId": 1,
-       "byTaskId": 13
-      }
-     }
-    },
-    {
-     "id": 16,
-     "conversation_id": 1,
-     "head": null,
-     "commit_seq": 11,
-     "record": {
-      "$json": {
-       "model": [
-        {
-         "role": "toolResult",
          "toolCallId": "call-1",
          "toolName": "read",
          "content": [
@@ -595,9 +578,42 @@
         "diagnostics": []
        },
        "kind": "pi.tool-result",
-       "id": 16,
+       "id": 15,
        "conversationId": 1,
        "byTaskId": 12
+      }
+     }
+    },
+    {
+     "id": 16,
+     "conversation_id": 1,
+     "head": null,
+     "commit_seq": 11,
+     "record": {
+      "$json": {
+       "model": [
+        {
+         "role": "toolResult",
+         "toolCallId": "call-2",
+         "toolName": "echo",
+         "content": [
+          {
+           "type": "text",
+           "text": "echo {\"x\":1}"
+          }
+         ],
+         "isError": false,
+         "durationMs": 0,
+         "timestamp": 1767225600000
+        }
+       ],
+       "data": {
+        "diagnostics": []
+       },
+       "kind": "pi.tool-result",
+       "id": 16,
+       "conversationId": 1,
+       "byTaskId": 13
       }
      }
     },
@@ -612,11 +628,11 @@
         {
          "role": "toolResult",
          "toolCallId": "call-3",
-         "toolName": "read",
+         "toolName": "list",
          "content": [
           {
            "type": "text",
-           "text": "read {\"path\":\"c.txt\"}"
+           "text": "list {\"path\":\"c.txt\"}"
           }
          ],
          "isError": false,
@@ -656,9 +672,9 @@
          "usage": {
           "input": 0,
           "output": 4,
-          "cacheRead": 82,
+          "cacheRead": 125,
           "cacheWrite": 44,
-          "totalTokens": 130,
+          "totalTokens": 173,
           "cost": {
            "input": 0,
            "output": 0,
@@ -851,7 +867,7 @@
          "status": "completed",
          "result": {
           "kind": "model",
-          "entryId": 16
+          "entryId": 15
          }
         }
        },
@@ -887,7 +903,7 @@
          "status": "completed",
          "result": {
           "kind": "model",
-          "entryId": 15
+          "entryId": 16
          }
         }
        },

@@ -1,5 +1,5 @@
 {
- "description": "A tool calls two nested tools at once; one completes while the other parks for a while.",
+ "description": "A tool calls two nested tools at once; one completes while the other parks for a while. The read tool waits for its gate, so the slow tool parks first.",
  "extensions": [
   {
    "name": "nested",
@@ -21,6 +21,9 @@
      },
      "replay": "safe",
      "run": [
+      {
+       "gate": "read"
+      },
       {
        "output": "line one\n"
       }
@@ -99,7 +102,15 @@
    "submit": {
     "type": "input",
     "content": "Fan out"
-   }
+   },
+   "as": "s1",
+   "wait": false
+  },
+  {
+   "release": "read"
+  },
+  {
+   "wait": "s1"
   }
  ]
 }

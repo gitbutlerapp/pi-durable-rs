@@ -55,6 +55,7 @@ nested-tools-deep::storage
 nested-tools-parallel::harness
 nested-tools-parallel::provider
 nested-tools-parallel::storage
+nested-tools-park::harness
 nested-tools-park::provider
 nested-tools-park::storage
 nested-tools::harness

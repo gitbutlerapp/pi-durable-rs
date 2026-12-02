@@ -1,5 +1,5 @@
 {
- "description": "Three tool calls in one answer run at once.",
+ "description": "Three tool calls in one answer run at once. Each tool waits for its gate, so they finish in call order, and replays after a crash, so a recovered call waits for its gate too.",
  "extensions": [
   {
    "name": "files",
@@ -19,7 +19,11 @@
       ],
       "additionalProperties": false
      },
+     "replay": "safe",
      "run": [
+      {
+       "gate": "read"
+      },
       {
        "output": "line one\n"
       }
@@ -32,7 +36,38 @@
       "type": "object",
       "properties": {},
       "additionalProperties": true
-     }
+     },
+     "replay": "safe",
+     "run": [
+      {
+       "gate": "echo"
+      }
+     ]
+    },
+    {
+     "name": "list",
+     "description": "The list tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "replay": "safe",
+     "run": [
+      {
+       "gate": "list"
+      },
+      {
+       "output": "c.txt\n"
+      }
+     ]
     }
    ]
   }
@@ -59,7 +94,7 @@
     {
      "type": "toolCall",
      "id": "call-3",
-     "name": "read",
+     "name": "list",
      "arguments": {
       "path": "c.txt"
      }
@@ -73,7 +108,21 @@
    "submit": {
     "type": "input",
     "content": "Do three things"
-   }
+   },
+   "as": "s1",
+   "wait": false
+  },
+  {
+   "release": "read"
+  },
+  {
+   "release": "echo"
+  },
+  {
+   "release": "list"
+  },
+  {
+   "wait": "s1"
   }
  ]
 }

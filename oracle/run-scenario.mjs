@@ -12,8 +12,9 @@
 //   {"type": "live", "value"} per call of an observer of the root conversation's pi.live document, {"type": "report",
 //   "kind", "message"} per onReport, {"type": "crash", "afterCommit"} and {"type": "reopen"} around a crash.
 // - With crash.stop, the run ends at the crash: durable.sqlite, the SQLite file as the crash left it, and
-//   stopped.json, {"now", "step"}: the clock at the crash, where a process that reopens the file starts its own, and
-//   the index of the step that ran when the crash happened (null before the first step).
+//   stopped.json, {"now", "step", "released"}: the clock at the crash, where a process that reopens the file starts
+//   its own, the index of the step that ran when the crash happened (null before the first step), and the gates
+//   opened by then, in the order they opened.
 //
 // Usage: node oracle/run-scenario.mjs <cache dir> <scenario.json> <out dir>
 //
@@ -26,6 +27,9 @@
 // - Randomness: Math.random() and crypto.getRandomValues() draw from mulberry32(scenario.seed, default 1), the
 //   generator below. The faux provider uses it only for chunk sizes, and scenarios fix the chunk size
 //   (faux.tokenSize, default {min: 3, max: 3}), so the streamed events do not depend on it.
+// - Concurrent tasks: the order of two independent tasks that run at once is not part of upstream's contract, so a
+//   scenario that runs two at once orders their work with gates (Gates below): a tool action or a faux response waits
+//   for its gate, and a `release` step opens one once nothing else can happen.
 //
 // The scenario format is documented in fixtures/scenarios/README.md.
 
@@ -204,7 +208,7 @@ async function main() {
 		configurable: true,
 	});
 
-	const { BACKGROUND_CONTEXT: context } = await import("@earendil-works/chord/context");
+	const { BACKGROUND_CONTEXT: context, awaitWithContext } = await import("@earendil-works/chord/context");
 	const { createModels, createProvider } = await import("@earendil-works/pi-ai/models");
 	const faux = await import("@earendil-works/pi-ai/providers/faux");
 	const durable = await import("@earendil-works/pi-durable");
@@ -220,6 +224,8 @@ async function main() {
 	// The index of the first incarnation's step that runs now, and the one that ran when the crash happened.
 	let currentStep = null;
 	let crashStep = null;
+	// The gates opened when the crash happened.
+	let crashReleased = [];
 
 	// Crash: once `afterCommit` batches are stored, every Storage call of that incarnation throws.
 	const crashAt = scenario.crash?.afterCommit;
@@ -256,6 +262,7 @@ async function main() {
 							own.dead = true;
 							crashed = true;
 							crashStep = currentStep;
+							crashReleased = [...gates.released];
 							events.push({ type: "crash", afterCommit: crashAt });
 							crashResolve();
 							throw crashError();
@@ -315,13 +322,15 @@ async function main() {
 		});
 		const models = createModels();
 		models.setProvider(provider);
-		core.setResponses(responses.map((response) => fauxResponse(faux, response)));
+		core.setResponses(responses.map((response) => fauxResponse(faux, response, gates)));
 		const respond = (more) => {
-			core.appendResponses(more.map((response) => fauxResponse(faux, response)));
+			core.appendResponses(more.map((response) => fauxResponse(faux, response, gates)));
 			responded++;
 		};
 		return { core, models, respond };
 	}
+
+	const gates = new Gates(scenario.released ?? [], awaitWithContext);
 
 	const signals = new Map();
 	for (const definition of scenario.signals ?? []) {
@@ -330,7 +339,7 @@ async function main() {
 
 	const registry = durable.createRegistry();
 	for (const extension of scenario.extensions ?? []) {
-		registry.install(buildExtension(durable, extension, signals));
+		registry.install(buildExtension(durable, extension, signals, gates));
 	}
 	if (scenario.codemode) {
 		// The VM runs on this thread (InlineCodemodeSandbox), not in a worker, so a script's run is ordinary event loop
@@ -496,6 +505,19 @@ async function main() {
 			}
 		} else if (step.respond !== undefined) {
 			state.respond(step.respond);
+		} else if (step.resume !== undefined) {
+			harness.resume();
+		} else if (step.release !== undefined) {
+			// Only the work the gate holds back can go on once it opens: everything else runs first. Work that a new
+			// process recovers may reach the gate only after a timer, so timers fire until something waits at the gate
+			// or none is armed.
+			const gate = gates.gate(step.release);
+			for (;;) {
+				for (let index = 0; index < SCENARIO_IDLE_TURNS && !crashed; index++) await turn();
+				if (crashed) throw crashError();
+				if (gate.released || gate.waiting > 0 || !time.fireNext()) break;
+			}
+			gates.release(step.release);
 		} else {
 			throw new Error(`unknown step ${JSON.stringify(step)}`);
 		}
@@ -536,7 +558,10 @@ async function main() {
 	writeFileSync(join(out, "dump.json"), `${JSON.stringify(dumpDatabase(path), null, 1)}\n`);
 	if (stop) {
 		copyDatabase(path, join(out, "durable.sqlite"));
-		writeFileSync(join(out, "stopped.json"), `${JSON.stringify({ now: time.now, step: crashStep })}\n`);
+		writeFileSync(
+			join(out, "stopped.json"),
+			`${JSON.stringify({ now: time.now, step: crashStep, released: crashReleased })}\n`,
+		);
 	}
 	rmSync(dir, { recursive: true, force: true });
 }
@@ -558,21 +583,83 @@ function requestOptions(options) {
 	return out;
 }
 
-// A faux response from the scenario: a string (one text block) or {"content", "stopReason", "errorMessage"}, where
-// content is a string or a list of {"type": "text" | "thinking" | "toolCall", ...} blocks.
-function fauxResponse(faux, response) {
+// Named gates: closed until a `release` step opens them, or open from the start when the scenario's `released` names
+// them. A tool's `gate` action and a faux response's `gate` wait for one; the wait ends early when the call is
+// aborted, as when the Harness closes.
+class Gates {
+	constructor(released, awaitWithContext) {
+		this.gates = new Map();
+		this.released = [];
+		this.awaitWithContext = awaitWithContext;
+		for (const name of released) this.release(name);
+	}
+	gate(name) {
+		let gate = this.gates.get(name);
+		if (gate === undefined) {
+			let open;
+			const promise = new Promise((resolve) => {
+				open = resolve;
+			});
+			gate = { open, promise, released: false, waiting: 0 };
+			this.gates.set(name, gate);
+		}
+		return gate;
+	}
+	release(name) {
+		const gate = this.gate(name);
+		if (gate.released) return;
+		gate.released = true;
+		this.released.push(name);
+		gate.open();
+	}
+	// Counts the waiters of a gate while they wait.
+	waiting(gate, promise) {
+		gate.waiting++;
+		return promise.finally(() => {
+			gate.waiting--;
+		});
+	}
+	wait(name, callContext) {
+		const gate = this.gate(name);
+		return this.waiting(gate, this.awaitWithContext(gate.promise, callContext));
+	}
+	waitSignal(name, signal) {
+		const gate = this.gate(name);
+		const { promise } = gate;
+		if (signal === undefined) return this.waiting(gate, promise);
+		signal.throwIfAborted();
+		return this.waiting(gate, new Promise((resolve, reject) => {
+			const onAbort = () => reject(signal.reason);
+			signal.addEventListener("abort", onAbort, { once: true });
+			promise.then(() => {
+				signal.removeEventListener("abort", onAbort);
+				resolve();
+			});
+		}));
+	}
+}
+
+// A faux response from the scenario: a string (one text block) or {"content", "stopReason", "errorMessage", "gate"},
+// where content is a string or a list of {"type": "text" | "thinking" | "toolCall", ...} blocks. With `gate`, the
+// response waits for that gate before its message is built and streamed.
+function fauxResponse(faux, response, gates) {
 	if (typeof response === "string") return () => faux.fauxAssistantMessage(response);
 	const content = typeof response.content === "string" ? response.content : response.content.map((block) => ({ ...block }));
 	const stopReason =
 		response.stopReason ??
 		(Array.isArray(content) && content.some((block) => block.type === "toolCall") ? "toolUse" : "stop");
 	// A step built at request time, so its timestamp is the clock at the request.
-	return () =>
+	const build = () =>
 		faux.fauxAssistantMessage(content, {
 			stopReason,
 			...(response.errorMessage === undefined ? {} : { errorMessage: response.errorMessage }),
 			...(response.responseId === undefined ? {} : { responseId: response.responseId }),
 		});
+	if (response.gate === undefined) return build;
+	return async (_context, options) => {
+		await gates.waitSignal(response.gate, options?.signal);
+		return build();
+	};
 }
 
 // The live pi.tool task of a model call or a nested call with this call ID.
@@ -586,7 +673,7 @@ async function findToolTask(harness, callId, context) {
 	throw new Error(`no live tool task for call ${callId}`);
 }
 
-function buildExtension(durable, spec, signals) {
+function buildExtension(durable, spec, signals, gates) {
 	return durable.defineExtension({
 		name: spec.name,
 		...(spec.sections === undefined
@@ -596,14 +683,14 @@ function buildExtension(durable, spec, signals) {
 						durable.section(section.name, () => section.text, section.tag === undefined ? {} : { tag: section.tag }),
 					),
 				}),
-		...(spec.tools === undefined ? {} : { tools: spec.tools.map((tool) => buildTool(durable, tool, signals)) }),
+		...(spec.tools === undefined ? {} : { tools: spec.tools.map((tool) => buildTool(durable, tool, signals, gates)) }),
 	});
 }
 
 // A tool from the scenario. `run` is a list of actions done in order; a park (sleep, waitSignal) records the next
 // action's index as its checkpoint, and the rerun after the wake goes on from there. Without a `return` action the
 // result is one text block, `<name> <arguments JSON>`, followed by a line per nested result and signal value.
-function buildTool(durable, spec, signals) {
+function buildTool(durable, spec, signals, gates) {
 	const {
 		run = [],
 		name,
@@ -650,6 +737,8 @@ function buildTool(durable, spec, signals) {
 						};
 					}
 					lines.push(`signal ${JSON.stringify(state)}`);
+				} else if (action.gate !== undefined) {
+					await gates.wait(action.gate, callContext);
 				} else if (action.throw !== undefined) {
 					throw new Error(action.throw);
 				} else if (action.return !== undefined) {

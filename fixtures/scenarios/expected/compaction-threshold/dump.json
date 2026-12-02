@@ -193,7 +193,7 @@
     },
     {
      "document_id": 3,
-     "seq": 1,
+     "seq": 12,
      "kind": "base",
      "version": 1,
      "content": {
@@ -488,10 +488,10 @@
      }
     },
     {
-     "id": 15,
+     "id": 16,
      "conversation_id": 1,
      "head": null,
-     "commit_seq": 11,
+     "commit_seq": 12,
      "record": {
       "$json": {
        "model": [
@@ -527,14 +527,14 @@
         }
        ],
        "kind": "pi.assistant",
-       "id": 15,
+       "id": 16,
        "conversationId": 1,
        "byTaskId": 13
       }
      }
     },
     {
-     "id": 16,
+     "id": 17,
      "conversation_id": 1,
      "head": 10,
      "commit_seq": 12,
@@ -556,10 +556,10 @@
        "data": {
         "reason": "threshold"
        },
-       "id": 16,
+       "id": 17,
        "conversationId": 1,
        "head": 10,
-       "byTaskId": 14
+       "byTaskId": 13
       }
      }
     },
@@ -617,7 +617,7 @@
     },
     {
      "id": 15,
-     "record_type": "entry"
+     "record_type": "submission"
     },
     {
      "id": 16,
@@ -625,7 +625,7 @@
     },
     {
      "id": 17,
-     "record_type": "submission"
+     "record_type": "entry"
     },
     {
      "id": 2,
@@ -682,12 +682,12 @@
        "status": "done",
        "entry": 11,
        "id": 12,
-       "answer": 15
+       "answer": 16
       }
      }
     },
     {
-     "id": 17,
+     "id": 15,
      "conversation_id": 1,
      "request_id": "compaction:14",
      "status": "done",
@@ -697,8 +697,8 @@
        "requestId": "compaction:14",
        "type": "write",
        "status": "done",
-       "entry": 16,
-       "id": 17
+       "id": 15,
+       "entry": 17
       }
      }
     },
@@ -752,7 +752,7 @@
         "outcome": {
          "status": "completed",
          "result": {
-          "entryId": 15
+          "entryId": 16
          }
         }
        },
@@ -784,7 +784,7 @@
         "outcome": {
          "status": "completed",
          "result": {
-          "submissionId": 17
+          "submissionId": 15
          }
         }
        },

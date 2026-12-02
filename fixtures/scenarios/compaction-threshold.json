@@ -1,5 +1,5 @@
 {
- "description": "A small context window makes the Harness compact on its own after a run passes the threshold.",
+ "description": "A small context window makes the Harness compact on its own after a run passes the threshold. The second turn's answer waits for its gate, so the compaction finishes first.",
  "faux": {
   "tokenSize": {
    "min": 3,
@@ -21,7 +21,10 @@
  },
  "responses": [
   "First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. First answer. ",
-  "Second answer.",
+  {
+   "content": "Second answer.",
+   "gate": "second"
+  },
   "Summary: a long first answer."
  ],
  "steps": [
@@ -35,7 +38,15 @@
    "submit": {
     "type": "input",
     "content": "Now something short"
-   }
+   },
+   "as": "s2",
+   "wait": false
+  },
+  {
+   "release": "second"
+  },
+  {
+   "wait": "s2"
   }
  ]
 }

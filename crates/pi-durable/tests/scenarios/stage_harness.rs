@@ -14,7 +14,9 @@
 //! - The storage records commits and crashes as `recordingStorage` does: once `crash.afterCommit` batches are stored,
 //!   that `commit()` and every later Storage call of the incarnation fail with "scenario crash".
 //! - A scenario with `database` starts from a copy of that file, as the runner does, and one with `crash.stop` ends at
-//!   the crash (`run_spec` returns the clock and the step then, as the runner's `stopped.json`).
+//!   the crash (`run_spec` returns the clock, the step and the opened gates then, as the runner's `stopped.json`).
+//! - Gates (`Gates`) as the runner's: a tool's `gate` action and a faux response's `gate` wait until a `release` step
+//!   opens the gate, once the run is idle.
 //!
 //! - The faux provider records each request and the events streamed for it as `fauxSetup` does (`RequestRecorder`),
 //!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
@@ -23,6 +25,7 @@
 //! number; only a request's options are compared with their keys sorted (`requests_difference`). The dump is compared
 //! as the storage check compares it (`stage_storage::first_difference`).
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
 use std::pin::pin;
@@ -31,7 +34,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::task::Poll;
 
 use async_trait::async_trait;
-use chord::context::{BACKGROUND_CONTEXT, Context};
+use chord::context::{BACKGROUND_CONTEXT, Context, await_with_context};
 use chord::json::JsonValue;
 use chord::watch::{WatchCall, WatchEnd};
 use futures::FutureExt;
@@ -75,8 +78,8 @@ use pi_durable::types::{
     StorageWrite, StoredDocument, StoredEntry, SubmissionId, SubmissionQuery, SubmissionRecord,
     TaskId, TaskQuery, TaskRecord, TimerCallback,
 };
-use pi_js::AbortReason;
 use pi_js::globals::{Globals, Mulberry32};
+use pi_js::{AbortReason, AbortSignal};
 use serde_json::{Value, json};
 
 use crate::stage_provider::{self, Now, Problem};
@@ -187,8 +190,8 @@ pub struct Recorded {
     pub requests: Vec<Value>,
     pub commits: Vec<Value>,
     pub events: Vec<Value>,
-    /// `stopped.json` of the runner after `crash.stop`: the clock and the index of the step that ran when the crash
-    /// happened. Only tests/diff/crash.rs reads them.
+    /// `stopped.json` of the runner after `crash.stop`: the clock, the index of the step that ran when the crash
+    /// happened and the gates opened by then. Only tests/diff/crash.rs reads them.
     #[allow(dead_code)]
     pub stopped: Value,
 }
@@ -413,6 +416,82 @@ struct RunState {
     started: AtomicU64,
     /// Code mode runs, each with whether its VM is running script code now.
     vms: Mutex<Vec<TrackedVm>>,
+    gates: Arc<Gates>,
+    /// `crashReleased` of the runner: the gates opened when the crash happened.
+    crash_released: Mutex<Vec<String>>,
+}
+
+/// `Gates` of the runner: named gates, closed until a `release` step opens them, or open from the start when the
+/// scenario's `released` names them. A wait ends early when its call is aborted, as when the Harness closes.
+#[derive(Default)]
+struct Gates {
+    gates: Mutex<HashMap<String, Arc<tokio::sync::watch::Sender<bool>>>>,
+    /// The gates opened so far, in the order they opened.
+    released: Mutex<Vec<String>>,
+}
+
+impl Gates {
+    fn gate(&self, name: &str) -> Arc<tokio::sync::watch::Sender<bool>> {
+        self.gates
+            .lock()
+            .entry(name.to_owned())
+            .or_insert_with(|| Arc::new(tokio::sync::watch::Sender::new(false)))
+            .clone()
+    }
+
+    fn release(&self, name: &str) {
+        let gate = self.gate(name);
+        if *gate.borrow() {
+            return;
+        }
+        self.released.lock().push(name.to_owned());
+        gate.send_replace(true);
+    }
+
+    /// Whether the gate is open or something waits at it.
+    fn held(&self, name: &str) -> bool {
+        let gate = self.gate(name);
+        *gate.borrow() || gate.receiver_count() > 0
+    }
+
+    /// Waits until the gate is open.
+    async fn opened(&self, name: &str) {
+        let mut receiver = self.gate(name).subscribe();
+        // The sender lives as long as `self`, so the wait ends only when the gate opens.
+        let _ = receiver.wait_for(|open| *open).await;
+    }
+
+    /// `wait` of the runner: a tool's `gate` action.
+    async fn wait(&self, name: &str, context: &Context) -> Result<(), AbortReason> {
+        await_with_context(
+            async {
+                self.opened(name).await;
+                Ok(())
+            },
+            context,
+        )
+        .await
+    }
+
+    /// `waitSignal` of the runner: a faux response's `gate`, which ends with the request's abort.
+    async fn wait_signal(
+        &self,
+        name: &str,
+        signal: Option<AbortSignal>,
+    ) -> Result<(), AbortReason> {
+        let Some(signal) = signal else {
+            self.opened(name).await;
+            return Ok(());
+        };
+        signal.throw_if_aborted()?;
+        let aborted = signal.wait();
+        match futures::future::select(aborted, pin!(self.opened(name))).await {
+            futures::future::Either::Left(((), _)) => Err(signal
+                .reason()
+                .unwrap_or_else(|| AbortReason::error(ThrownError("aborted".into())))),
+            futures::future::Either::Right(((), _)) => Ok(()),
+        }
+    }
 }
 
 /// A code mode run, held weakly, and whether its VM is running script code now.
@@ -648,6 +727,9 @@ impl Faux {
 async fn run(spec: &Value, path: &Path, time: Arc<FakeTime>) -> Result<Recorded, Problem> {
     let spec = spec.clone();
     let state = Arc::new(RunState::default());
+    for name in spec["released"].as_array().into_iter().flatten() {
+        state.gates.release(name.as_str().unwrap_or_default());
+    }
     let mut signals = Vec::new();
     for definition in spec["signals"].as_array().into_iter().flatten() {
         let token = define_signal(SignalDefinition {
@@ -663,7 +745,11 @@ async fn run(spec: &Value, path: &Path, time: Arc<FakeTime>) -> Result<Recorded,
     let registry = create_registry::<ToolRegistration>();
     for extension in spec["extensions"].as_array().into_iter().flatten() {
         registry
-            .install(Arc::new(build_extension(extension, &signals)?))
+            .install(Arc::new(build_extension(
+                extension,
+                &signals,
+                &state.gates,
+            )?))
             .map_err(|error| failed(format!("install: {error}")))?;
     }
     if !spec["codemode"].is_null() && spec["codemode"] != json!(false) {
@@ -694,7 +780,11 @@ async fn run(spec: &Value, path: &Path, time: Arc<FakeTime>) -> Result<Recorded,
         requests: state.requests.lock().clone(),
         commits: state.commits.lock().clone(),
         events: state.events.lock().clone(),
-        stopped: json!({ "now": runner.time.now(), "step": *state.crash_step.lock() }),
+        stopped: json!({
+            "now": runner.time.now(),
+            "step": *state.crash_step.lock(),
+            "released": *state.crash_released.lock(),
+        }),
     })
 }
 
@@ -807,7 +897,7 @@ impl Runner {
         .map_err(|error| failed(format!("faux provider: {error}")))?;
         let models = create_models(None);
         models.set_provider(provider);
-        core.set_responses(stage_provider::faux_responses(responses, now)?);
+        core.set_responses(self.faux_responses(responses, now)?);
         Ok(Faux {
             core,
             models,
@@ -1098,11 +1188,45 @@ impl Runner {
         } else if let Some(responses) = step.get("respond") {
             state
                 .faux
-                .respond(stage_provider::faux_responses(responses, &state.now)?);
+                .respond(self.faux_responses(responses, &state.now)?);
+        } else if step.get("resume").is_some() {
+            harness.resume().map_err(harness_error("resume"))?;
+        } else if let Some(name) = step.get("release") {
+            // Only the work the gate holds back can go on once it opens: everything else runs first. Work that a new
+            // process recovers may reach the gate only after a timer, so timers fire until something waits at the
+            // gate or none is armed.
+            let name = name.as_str().unwrap_or_default();
+            loop {
+                self.run_until_idle().await?;
+                if self.state.gates.held(name) || !self.time.fire_next() {
+                    break;
+                }
+            }
+            self.state.gates.release(name);
         } else {
             return Err(failed(format!("unknown step {step}")).into());
         }
         Ok(())
+    }
+
+    /// `fauxResponse` of the runner for each response: a response with `gate` waits for that gate before its message is
+    /// built and streamed.
+    fn faux_responses(
+        &self,
+        responses: &Value,
+        now: &Now,
+    ) -> Result<Vec<FauxResponseStep>, Problem> {
+        let steps = stage_provider::faux_responses(responses, now)?;
+        Ok(steps
+            .into_iter()
+            .zip(responses.as_array().into_iter().flatten())
+            .map(|(step, response)| match (response["gate"].as_str(), step) {
+                (Some(gate), FauxResponseStep::Factory(factory)) => {
+                    gated_response(factory, gate.to_owned(), self.state.gates.clone())
+                }
+                (_, step) => step,
+            })
+            .collect())
     }
 
     /// `findToolTask`: the live `pi.tool` task of a model call or a nested call with this call ID.
@@ -1218,6 +1342,34 @@ impl Runner {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     }
+}
+
+/// A faux response that waits for `gate` before its factory builds the message.
+fn gated_response(
+    factory: pi_ai::providers::faux::FauxResponseFactory,
+    gate: String,
+    gates: Arc<Gates>,
+) -> FauxResponseStep {
+    FauxResponseStep::async_factory(move |context, options, state, model| {
+        let (context, options, state, model) = (
+            context.clone(),
+            options.cloned(),
+            state.clone(),
+            model.clone(),
+        );
+        let (factory, gate, gates) = (factory.clone(), gate.clone(), gates.clone());
+        async move {
+            let signal = options
+                .as_ref()
+                .and_then(|options| options.base.base.signal.clone());
+            gates.wait_signal(&gate, signal).await.map_err(
+                |reason| -> pi_ai::types::ProviderError {
+                    Box::new(ThrownError(reason.to_string()))
+                },
+            )?;
+            factory(&context, options.as_ref(), &state, &model).await
+        }
+    })
 }
 
 /// `faux.tokenSize`, default `{min: 3, max: 3}`. Random chunk sizes draw from the runner's generator here.
@@ -1544,6 +1696,7 @@ fn put<T: serde::Serialize>(
 fn build_extension(
     spec: &Value,
     signals: &Arc<Vec<(String, SignalToken<JsonValue>)>>,
+    gates: &Arc<Gates>,
 ) -> Result<Extension, Problem> {
     let mut extension = Extension::new(spec["name"].as_str().unwrap_or_default());
     if let Some(sections) = spec["sections"].as_array() {
@@ -1570,7 +1723,7 @@ fn build_extension(
         extension.tools = Some(
             tools
                 .iter()
-                .map(|tool| build_tool(tool, signals))
+                .map(|tool| build_tool(tool, signals, gates))
                 .collect::<Result<_, _>>()?,
         );
     }
@@ -1580,6 +1733,7 @@ fn build_extension(
 fn build_tool(
     spec: &Value,
     signals: &Arc<Vec<(String, SignalToken<JsonValue>)>>,
+    gates: &Arc<Gates>,
 ) -> Result<ToolRegistration, Problem> {
     fn field<T: serde::de::DeserializeOwned>(
         spec: &Value,
@@ -1616,6 +1770,7 @@ fn build_tool(
     let name = spec["name"].as_str().unwrap_or_default().to_owned();
     let run: Arc<Vec<Value>> = Arc::new(spec["run"].as_array().cloned().unwrap_or_default());
     let signals = signals.clone();
+    let gates = gates.clone();
     let tool_name = name.clone();
     Ok(define_tool(ToolRegistration {
         description: spec["description"]
@@ -1639,8 +1794,9 @@ fn build_tool(
         execute: Arc::new(move |args, api, context| {
             let run = run.clone();
             let signals = signals.clone();
+            let gates = gates.clone();
             let name = tool_name.clone();
-            async move { execute(&name, &run, &signals, args, api, context).await }.boxed()
+            async move { execute(&name, &run, &signals, &gates, args, api, context).await }.boxed()
         }),
         cancel: None,
     }))
@@ -1651,6 +1807,7 @@ async fn execute(
     name: &str,
     run: &[Value],
     signals: &[(String, SignalToken<JsonValue>)],
+    gates: &Gates,
     args: JsonValue,
     api: Arc<dyn ToolExecutionApi>,
     context: Context,
@@ -1741,6 +1898,10 @@ async fn execute(
                     pi_js::stringify(&serde_json::to_value(&state).unwrap_or(Value::Null))
                 )),
             }
+        } else if let Some(gate) = action.get("gate") {
+            gates
+                .wait(gate.as_str().unwrap_or_default(), &context)
+                .await?;
         } else if let Some(message) = action.get("throw") {
             return Err(thrown(message.as_str().unwrap_or_default().to_owned()));
         } else if let Some(result) = action.get("return") {
@@ -1836,6 +1997,7 @@ impl Storage for RecordingStorage {
             self.own.dead.store(true, Ordering::SeqCst);
             self.run.crashed.store(true, Ordering::SeqCst);
             *self.run.crash_step.lock() = *self.run.step.lock();
+            *self.run.crash_released.lock() = self.run.gates.released.lock().clone();
             self.run
                 .push(json!({ "type": "crash", "afterCommit": crash_at }));
             return Err(crash_error());
