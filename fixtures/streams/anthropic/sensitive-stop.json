@@ -1,0 +1,58 @@
+{
+  "description": "An unknown stop reason, sensitive.",
+  "api": "anthropic-messages",
+  "model": {
+    "provider": "anthropic",
+    "id": "claude-haiku-4-5"
+  },
+  "context": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "blocked request",
+        "timestamp": 1
+      }
+    ]
+  },
+  "options": {
+    "apiKey": "test-key"
+  },
+  "sse": [
+    {
+      "event": "message_start",
+      "data": {
+        "type": "message_start",
+        "message": {
+          "id": "msg_sensitive",
+          "usage": {
+            "input_tokens": 12,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      }
+    },
+    {
+      "event": "message_delta",
+      "data": {
+        "type": "message_delta",
+        "delta": {
+          "stop_reason": "sensitive"
+        },
+        "usage": {
+          "input_tokens": 12,
+          "output_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 0
+        }
+      }
+    },
+    {
+      "event": "message_stop",
+      "data": {
+        "type": "message_stop"
+      }
+    }
+  ]
+}

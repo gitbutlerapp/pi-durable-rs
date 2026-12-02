@@ -1,0 +1,74 @@
+{
+  "description": "A proxy relabels the model; the signed thinking block comes whole in content_block_start.",
+  "api": "anthropic-messages",
+  "model": {
+    "provider": "anthropic",
+    "id": "claude-opus-5"
+  },
+  "context": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello",
+        "timestamp": 1
+      }
+    ]
+  },
+  "options": {
+    "apiKey": "test-key"
+  },
+  "sse": [
+    {
+      "event": "message_start",
+      "data": {
+        "type": "message_start",
+        "message": {
+          "id": "msg_response_model",
+          "model": "kimi-for-coding",
+          "usage": {
+            "input_tokens": 100,
+            "output_tokens": 0
+          }
+        }
+      }
+    },
+    {
+      "event": "content_block_start",
+      "data": {
+        "type": "content_block_start",
+        "index": 0,
+        "content_block": {
+          "type": "thinking",
+          "thinking": "reasoning",
+          "signature": "signature"
+        }
+      }
+    },
+    {
+      "event": "content_block_stop",
+      "data": {
+        "type": "content_block_stop",
+        "index": 0
+      }
+    },
+    {
+      "event": "message_delta",
+      "data": {
+        "type": "message_delta",
+        "delta": {
+          "stop_reason": "end_turn"
+        },
+        "usage": {
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      }
+    },
+    {
+      "event": "message_stop",
+      "data": {
+        "type": "message_stop"
+      }
+    }
+  ]
+}

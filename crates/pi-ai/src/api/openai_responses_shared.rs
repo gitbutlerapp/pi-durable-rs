@@ -26,7 +26,6 @@
 use std::collections::{HashMap, HashSet};
 use std::pin::pin;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures::{Stream, StreamExt};
 use indexmap::{IndexMap, IndexSet};
@@ -91,10 +90,7 @@ pub enum OpenAIResponsesError {
 
 /// `Date.now()`.
 fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as f64)
-        .unwrap_or(0.0)
+    pi_js::globals::date_now()
 }
 
 /// JavaScript truthiness of a wire field; an absent field is `undefined`.

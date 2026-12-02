@@ -1,0 +1,32 @@
+{
+  "description": "A 429 asks for a longer wait than maxRetryDelayMs allows.",
+  "api": "anthropic-messages",
+  "model": {
+    "provider": "anthropic",
+    "id": "claude-haiku-4-5"
+  },
+  "context": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello",
+        "timestamp": 1
+      }
+    ]
+  },
+  "options": {
+    "apiKey": "test-key",
+    "maxRetries": 2,
+    "maxRetryDelayMs": 1000
+  },
+  "status": 429,
+  "responseHeaders": {
+    "content-type": "application/json",
+    "retry-after": "120"
+  },
+  "body": "{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Rate limited\"}}",
+  "variants": [
+    "whole"
+  ],
+  "sse": null
+}

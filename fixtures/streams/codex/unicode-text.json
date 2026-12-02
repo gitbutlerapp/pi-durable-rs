@@ -1,0 +1,126 @@
+{
+  "description": "Multi-byte text deltas, so byte chunks cut UTF-8 sequences.",
+  "api": "openai-codex-responses",
+  "model": {
+    "id": "gpt-5.1-codex",
+    "name": "GPT-5.1 Codex",
+    "api": "openai-codex-responses",
+    "provider": "openai-codex",
+    "baseUrl": "https://chatgpt.com/backend-api",
+    "reasoning": true,
+    "input": [
+      "text"
+    ],
+    "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "contextWindow": 400000,
+    "maxTokens": 128000
+  },
+  "context": {
+    "systemPrompt": "You are a helpful assistant.",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello",
+        "timestamp": 1
+      }
+    ]
+  },
+  "options": {
+    "apiKey": "aaa.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjX3Rlc3QifX0=.bbb",
+    "transport": "sse"
+  },
+  "sse": [
+    {
+      "data": {
+        "type": "response.output_item.added",
+        "output_index": 0,
+        "item": {
+          "type": "message",
+          "id": "msg_u",
+          "role": "assistant",
+          "status": "in_progress",
+          "content": []
+        }
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_text.delta",
+        "output_index": 0,
+        "delta": "Grüße "
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_text.delta",
+        "output_index": 0,
+        "delta": "日本語 "
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_text.delta",
+        "output_index": 0,
+        "delta": "😀👍🏽 "
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_text.delta",
+        "output_index": 0,
+        "delta": "é"
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_text.delta",
+        "output_index": 0,
+        "delta": "   "
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_text.delta",
+        "output_index": 0,
+        "delta": "𝄞"
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_item.done",
+        "output_index": 0,
+        "item": {
+          "type": "message",
+          "id": "msg_u",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Grüße 日本語 😀👍🏽 é   𝄞"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "data": {
+        "type": "response.completed",
+        "response": {
+          "id": "resp_u",
+          "status": "completed",
+          "usage": {
+            "input_tokens": 5,
+            "output_tokens": 9,
+            "total_tokens": 14
+          }
+        }
+      }
+    }
+  ]
+}

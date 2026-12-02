@@ -1,0 +1,92 @@
+{
+  "description": "streamSimple with reasoning xhigh, a session id and maxTokens.",
+  "api": "openai-codex-responses",
+  "entry": "streamSimple",
+  "model": {
+    "provider": "openai-codex",
+    "id": "gpt-6-astra"
+  },
+  "context": {
+    "systemPrompt": "Be brief.",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Think hard.",
+        "timestamp": 1
+      }
+    ]
+  },
+  "options": {
+    "apiKey": "aaa.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjX3Rlc3QifX0=.bbb",
+    "transport": "sse",
+    "reasoning": "xhigh",
+    "sessionId": "session-abc",
+    "maxTokens": 4000
+  },
+  "variants": [
+    "whole"
+  ],
+  "sse": [
+    {
+      "data": {
+        "type": "response.output_item.added",
+        "item": {
+          "type": "message",
+          "id": "msg_1",
+          "role": "assistant",
+          "status": "in_progress",
+          "content": []
+        }
+      }
+    },
+    {
+      "data": {
+        "type": "response.content_part.added",
+        "part": {
+          "type": "output_text",
+          "text": ""
+        }
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_text.delta",
+        "delta": "Hello"
+      }
+    },
+    {
+      "data": {
+        "type": "response.output_item.done",
+        "item": {
+          "type": "message",
+          "id": "msg_1",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Hello"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "data": {
+        "type": "response.completed",
+        "response": {
+          "status": "completed",
+          "incomplete_details": null,
+          "usage": {
+            "input_tokens": 5,
+            "output_tokens": 3,
+            "total_tokens": 8,
+            "input_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      }
+    }
+  ]
+}

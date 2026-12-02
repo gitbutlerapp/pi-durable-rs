@@ -1,0 +1,90 @@
+{
+  "description": "A function call whose output_item.done never comes before response.completed.",
+  "api": "openai-codex-responses",
+  "model": {
+    "id": "gpt-5.1-codex",
+    "name": "GPT-5.1 Codex",
+    "api": "openai-codex-responses",
+    "provider": "openai-codex",
+    "baseUrl": "https://chatgpt.com/backend-api",
+    "reasoning": true,
+    "input": [
+      "text"
+    ],
+    "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "contextWindow": 400000,
+    "maxTokens": 128000
+  },
+  "context": {
+    "systemPrompt": "You are a coding agent.",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Read the readme.",
+        "timestamp": 1
+      }
+    ],
+    "tools": [
+      {
+        "name": "read",
+        "description": "Read a file.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    ]
+  },
+  "options": {
+    "apiKey": "aaa.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjX3Rlc3QifX0=.bbb",
+    "transport": "sse"
+  },
+  "sse": [
+    {
+      "data": {
+        "type": "response.output_item.added",
+        "output_index": 0,
+        "item": {
+          "type": "function_call",
+          "id": "fc_9",
+          "call_id": "call_9",
+          "name": "read",
+          "arguments": ""
+        }
+      }
+    },
+    {
+      "data": {
+        "type": "response.function_call_arguments.delta",
+        "output_index": 0,
+        "delta": "{\"path\":"
+      }
+    },
+    {
+      "data": {
+        "type": "response.completed",
+        "response": {
+          "id": "resp_9",
+          "status": "completed",
+          "usage": {
+            "input_tokens": 5,
+            "output_tokens": 6,
+            "total_tokens": 11
+          }
+        }
+      }
+    }
+  ]
+}

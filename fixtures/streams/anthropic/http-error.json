@@ -1,0 +1,30 @@
+{
+  "description": "A 400 with Anthropic's JSON error body instead of a stream.",
+  "api": "anthropic-messages",
+  "model": {
+    "provider": "anthropic",
+    "id": "claude-haiku-4-5"
+  },
+  "context": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello",
+        "timestamp": 1
+      }
+    ]
+  },
+  "options": {
+    "apiKey": "test-key"
+  },
+  "status": 400,
+  "responseHeaders": {
+    "content-type": "application/json",
+    "request-id": "req_123"
+  },
+  "body": "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"max_tokens: too large\"},\"request_id\":\"req_123\"}",
+  "variants": [
+    "whole"
+  ],
+  "sse": null
+}
