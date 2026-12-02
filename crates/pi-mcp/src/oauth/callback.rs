@@ -1,8 +1,5 @@
 //! Port of packages/mcp/src/oauth/callback.ts at upstream 0b251093e.
 //!
-//! early: needed by mcp-oauth-1, whose oauth.test.ts cases use `OAuthCallbackServer`. The whole file is ported.
-//! Task mcp-oauth-2 owns this file.
-//!
 //! Deviations:
 //! - The server is hyper on a tokio listener. `close()` aborts the accept loop and with it every connection,
 //!   as `closeAllConnections()` drops them upstream.

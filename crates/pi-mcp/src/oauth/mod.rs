@@ -1,7 +1,4 @@
 //! Port of packages/mcp/src/oauth/index.ts at upstream 0b251093e.
-//!
-//! The exports of loopback.ts (`listenForLoopbackSignIn`, `McpLoopbackCallback`, `responseFromRedirectUrl`,
-//! `waitForLoopbackSignIn`) join once task mcp-oauth-2 ports that file.
 
 pub mod auth_provider;
 pub mod callback;
@@ -35,6 +32,11 @@ pub use flow::{
     OAuthFlowResult, TokenRequestOptions, adapt_oauth_provider, authorize_mcp,
     exchange_authorization_code, refresh_authorization, register_client, start_authorization,
     step_up_scope,
+};
+pub use loopback::{
+    ListenForLoopbackSignInOptions, McpLoopbackCallback, PromptForRedirectUrlFn,
+    WaitForLoopbackSignInOptions, listen_for_loopback_sign_in, response_from_redirect_url,
+    wait_for_loopback_sign_in,
 };
 pub use provider::{
     McpOAuthProvider, McpOAuthProviderOptions, McpOAuthState, McpOAuthStateStore,

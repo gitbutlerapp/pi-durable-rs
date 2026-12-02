@@ -55,7 +55,7 @@ impl TestOAuthProvider {
         TestOAuthProvider {
             redirect_url: redirect_url.to_string(),
             client_metadata: OAuthClientMetadata {
-                redirect_uris: vec![redirect_url.to_string()],
+                redirect_uris: Some(vec![redirect_url.to_string()]),
                 client_name: Some("pi-mcp-test".to_string()),
                 grant_types: Some(vec![
                     "authorization_code".to_string(),
@@ -96,6 +96,10 @@ impl OAuthClientProvider for TestOAuthProvider {
         &self,
     ) -> Result<Option<OAuthClientInformationMixed>, McpOAuthError> {
         Ok(self.client.lock().clone())
+    }
+
+    fn saves_client_information(&self) -> bool {
+        true
     }
 
     async fn save_client_information(
@@ -509,7 +513,7 @@ mod mcp_oauth {
                 client_id: Some("client".to_string()),
                 client_secret: None,
                 store: Some(store.clone()),
-                on_redirect: Arc::new(|_| {}),
+                on_redirect: Arc::new(|_| Box::pin(async { Ok(()) })),
             })
             .unwrap(),
         );
@@ -648,7 +652,7 @@ mod mcp_oauth {
                 client_id: None,
                 client_secret: None,
                 store: Some(store.clone()),
-                on_redirect: Arc::new(|_| {}),
+                on_redirect: Arc::new(|_| Box::pin(async { Ok(()) })),
             })
             .unwrap()
         };
@@ -696,7 +700,7 @@ mod mcp_oauth {
         let register = |redirect_uris: &[&str], application_type: Option<&str>| {
             let origin = origin.clone();
             let client_metadata = OAuthClientMetadata {
-                redirect_uris: redirect_uris.iter().map(|uri| uri.to_string()).collect(),
+                redirect_uris: Some(redirect_uris.iter().map(|uri| uri.to_string()).collect()),
                 application_type: application_type.map(str::to_string),
                 ..OAuthClientMetadata::default()
             };

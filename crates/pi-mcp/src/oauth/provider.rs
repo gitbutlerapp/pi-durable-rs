@@ -2,8 +2,10 @@
 //!
 //! Deviations:
 //! - `McpOAuthStateStore` is an async trait whose methods may fail, as upstream's may throw or reject.
-//! - `clientMetadata` is an `OAuthClientMetadata` whose empty `redirect_uris` stands for the omitted field.
-//! - `onRedirect` is synchronous; the applications' callbacks only record the URL.
+//! - `clientMetadata` is an `OAuthClientMetadata` whose `redirect_uris` may be `None`, the omitted field.
+//! - `onRedirect` returns a future that `redirect_to_authorization` awaits, as upstream awaits its promise.
+//! - `McpOAuthState` carries a `KeyOrder` (types.rs): each update writes its keys in the order upstream's spreads
+//!   give, a key it adds after the others and a key it keeps in its place.
 //! - The `writes` promise chain is a mutex held for each update's load and save; `load()` waits for it.
 //! - `structuredClone` is `Clone`.
 
@@ -11,8 +13,10 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use futures::future::BoxFuture;
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::{Map, Value};
 use url::Url;
 
 use crate::oauth::discovery::parse_url;
@@ -21,12 +25,12 @@ use crate::oauth::flow::{
     InvalidateCredentialsKind, OAuthClientMetadataDocument, OAuthClientProvider,
 };
 use crate::oauth::types::{
-    AuthorizationServerMetadata, OAuthClientInformation, OAuthClientInformationMixed,
-    OAuthClientMetadata, OAuthDiscoveryState, OAuthTokens,
+    AuthorizationServerMetadata, KeyOrder, OAuthClientInformation, OAuthClientInformationMixed,
+    OAuthClientMetadata, OAuthDiscoveryState, OAuthTokens, keyed_serde,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Self", rename_all = "camelCase")]
 pub struct McpOAuthState {
     pub server_url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -42,7 +46,11 @@ pub struct McpOAuthState {
     pub oauth_state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discovery: Option<OAuthDiscoveryState>,
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
+
+keyed_serde!(McpOAuthState);
 
 #[async_trait]
 pub trait McpOAuthStateStore: Send + Sync {
@@ -59,8 +67,9 @@ pub type ClientMetadataDocumentFn = Arc<
         + Sync,
 >;
 
-/// `onRedirect(url)`.
-pub type OnRedirectFn = Arc<dyn Fn(Url) + Send + Sync>;
+/// `onRedirect(url)`, whose result `redirect_to_authorization` awaits.
+pub type OnRedirectFn =
+    Arc<dyn Fn(Url) -> BoxFuture<'static, Result<(), McpOAuthError>> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct McpOAuthProviderOptions {
@@ -125,12 +134,25 @@ impl McpOAuthProvider {
         let server_url = parse_url(&options.server_url)?.to_string();
         let redirect_url = options.redirect_url;
         let metadata = options.client_metadata;
+        // `{ ...options.clientMetadata, redirect_uris, grant_types, response_types, token_endpoint_auth_method }`.
+        let key_order = KeyOrder::new(
+            KeyOrder::of(&metadata)
+                .keys()
+                .chain([
+                    "redirect_uris",
+                    "grant_types",
+                    "response_types",
+                    "token_endpoint_auth_method",
+                ])
+                .collect::<Vec<_>>(),
+        );
         let client_metadata = OAuthClientMetadata {
-            redirect_uris: if metadata.redirect_uris.is_empty() {
-                vec![redirect_url.clone()]
-            } else {
-                metadata.redirect_uris.clone()
-            },
+            redirect_uris: Some(
+                metadata
+                    .redirect_uris
+                    .clone()
+                    .unwrap_or_else(|| vec![redirect_url.clone()]),
+            ),
             grant_types: Some(metadata.grant_types.clone().unwrap_or_else(|| {
                 vec![
                     "authorization_code".to_string(),
@@ -159,6 +181,7 @@ impl McpOAuthProvider {
                         }
                     }),
             ),
+            key_order,
             ..metadata
         };
         let configured_client = options
@@ -218,7 +241,10 @@ impl McpOAuthProvider {
     ) -> Result<(), McpOAuthError> {
         let _writing = self.writes.lock().await;
         let state = self.own(self.store.load().await?);
-        self.store.save(update(state)).await
+        let mut next = update(state);
+        // The keys as upstream's spread and deletes leave them: a key the update added goes last.
+        next.key_order = KeyOrder::of(&next);
+        self.store.save(next).await
     }
 
     /// Stored state for another server URL is ignored so credentials never leak across servers.
@@ -266,6 +292,10 @@ impl OAuthClientProvider for McpOAuthProvider {
         Ok(self.load().await?.client_information)
     }
 
+    fn saves_client_information(&self) -> bool {
+        true
+    }
+
     async fn save_client_information(
         &self,
         information: OAuthClientInformationMixed,
@@ -297,8 +327,7 @@ impl OAuthClientProvider for McpOAuthProvider {
     }
 
     async fn redirect_to_authorization(&self, url: Url) -> Result<(), McpOAuthError> {
-        (self.on_redirect)(url);
-        Ok(())
+        (self.on_redirect)(url).await
     }
 
     async fn save_code_verifier(&self, verifier: String) -> Result<(), McpOAuthError> {

@@ -1,8 +1,5 @@
 //! Port of packages/mcp/src/oauth/sign-in.ts at upstream 0b251093e.
 //!
-//! early: needed by mcp-oauth-1, whose auth-provider.test.ts cases sign in first. The whole file is ported.
-//! Task mcp-oauth-2 owns this file.
-//!
 //! Sign-in to an OAuth-protected MCP server, in two halves so an application can complete it in another
 //! request with the same state store: `start_mcp_sign_in` refreshes the stored tokens when it can, or else
 //! prepares the browser step and returns the authorization URL; `complete_mcp_sign_in` exchanges the
@@ -12,6 +9,8 @@
 //! Deviations:
 //! - `McpSignInOptions extends McpOAuthClientOptions` holds them as `client`.
 //! - `complete_mcp_sign_in` takes `authorization` and `response` as arguments next to the options.
+//! - `McpSignInRedirect` serializes with its `kind`, so it stores as upstream's object does; `McpSignInStart` is
+//!   `{ kind: "authorized" }` or the redirect.
 //! - The refresh before a sign-in runs as a tokio task, so it completes and saves its tokens when the sign-in
 //!   is cancelled, as upstream's promise keeps running.
 
@@ -51,8 +50,9 @@ pub struct McpSignInOptions {
 }
 
 /// The browser step of a sign-in, from `start_mcp_sign_in`. Plain data, so an application can persist it.
+/// It serializes with `"kind": "redirect"` first, as upstream's object does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(tag = "kind", rename = "redirect", rename_all = "camelCase")]
 pub struct McpSignInRedirect {
     /// Open in the user's browser.
     pub authorization_url: String,
@@ -67,12 +67,29 @@ pub struct McpSignInRedirect {
 
 /// Result of `start_mcp_sign_in`: signed in by refreshing the stored tokens, or the browser step.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind")]
+#[serde(untagged)]
 pub enum McpSignInStart {
-    #[serde(rename = "authorized")]
+    #[serde(with = "authorized")]
     Authorized,
-    #[serde(rename = "redirect")]
+    /// Carries its own `kind`.
     Redirect(McpSignInRedirect),
+}
+
+/// `{ kind: "authorized" }`.
+mod authorized {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(tag = "kind", rename = "authorized")]
+    struct Authorized {}
+
+    pub fn serialize<S: Serializer>(serializer: S) -> Result<S::Ok, S::Error> {
+        Authorized {}.serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
+        Authorized::deserialize(deserializer).map(|_| ())
+    }
 }
 
 /// An authorization response: from a callback server, a callback route, or `response_from_redirect_url`.
@@ -213,6 +230,7 @@ async fn start_browser_step(
         &options.redirect_url,
         Some(Arc::new(move |url| {
             *recorded.lock() = Some(url);
+            Box::pin(async { Ok(()) })
         })),
     )?;
     // A server asking for more scope gets it on top of the configured scope and, since the challenge

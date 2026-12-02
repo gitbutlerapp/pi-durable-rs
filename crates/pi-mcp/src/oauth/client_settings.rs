@@ -201,7 +201,7 @@ pub fn create_oauth_client_provider(
         client_id: settings.client_id.clone(),
         client_secret: settings.client_secret.clone(),
         store: Some(options.store.clone()),
-        on_redirect: on_redirect.unwrap_or_else(|| Arc::new(|_| {})),
+        on_redirect: on_redirect.unwrap_or_else(|| Arc::new(|_| Box::pin(async { Ok(()) }))),
     })
 }
 
@@ -276,7 +276,7 @@ fn callback_id(server_url: &str) -> Result<String, McpOAuthError> {
 pub fn registered_redirect_urls(client: Option<&OAuthClientInformationMixed>) -> Vec<String> {
     client
         .and_then(OAuthClientInformationMixed::metadata)
-        .map(|metadata| metadata.redirect_uris.clone())
+        .and_then(|metadata| metadata.redirect_uris.clone())
         .unwrap_or_default()
 }
 

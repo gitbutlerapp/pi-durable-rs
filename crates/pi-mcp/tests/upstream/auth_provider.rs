@@ -383,7 +383,7 @@ mod createmcpauthprovider {
                         let client = OAuthClientInformationFull {
                             information: pi_mcp::oauth::OAuthClientInformation::new("client-new"),
                             metadata: OAuthClientMetadata {
-                                redirect_uris: vec![ROUTE.to_string()],
+                                redirect_uris: Some(vec![ROUTE.to_string()]),
                                 ..OAuthClientMetadata::default()
                             },
                             ..OAuthClientInformationFull::default()

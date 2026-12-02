@@ -2,23 +2,108 @@
 //!
 //! Deviations:
 //! - The interfaces are serde structs with upstream's field names. An index signature
-//!   (`[key: string]: unknown`) is an `extra` map of the other keys. Known keys serialize in declaration order
-//!   and the other keys after them, where upstream keeps the order of the parsed input.
+//!   (`[key: string]: unknown`) is an `extra` map of the other keys. JavaScript objects keep the order their
+//!   keys were added in, which the spreads that built them decide, and that order is stored. A struct has one
+//!   field order, so the stored ones carry a `KeyOrder`: a value read from JSON writes its keys in the order it
+//!   read them, and code that builds one sets the order upstream's spreads give. Without one, known keys
+//!   serialize in declaration order and the other keys after them.
 //! - `OAuthClientInformationMixed` is an untagged enum (the full information boxed): a value with `redirect_uris` is the full information,
 //!   as upstream tells them apart with `"redirect_uris" in client`.
 //! - `parseClientInformation` copies the client metadata fields of the response without checking them, as
-//!   upstream spreads them; a field of another type than `OAuthClientMetadata` declares fails the parse with
-//!   "Invalid OAuth client registration response", where upstream keeps it.
-//! - `null` in a field upstream copies unchecked reads as absent.
+//!   upstream spreads them. A field that is `null` or of another type than `OAuthClientMetadata` declares is
+//!   kept in `extra`, so it is written back as read, and the typed field is `None`.
 
-use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 use url::Url;
 
 use crate::oauth::errors::McpOAuthError;
 use crate::protocol::jsonrpc::is_object;
 
+/// The order of an object's keys where it differs from the declaration order of its struct: the keys JavaScript's
+/// object had, in its order. Keys it does not list follow in declaration order, then the other keys.
+#[derive(Clone, Debug, Default)]
+pub struct KeyOrder(Option<Arc<[String]>>);
+
+impl KeyOrder {
+    /// The order `keys` give.
+    pub fn new<'a>(keys: impl IntoIterator<Item = &'a str>) -> KeyOrder {
+        KeyOrder(Some(keys.into_iter().map(str::to_owned).collect()))
+    }
+
+    /// The order of `value`'s keys as it serializes now, so later changes add keys at the end as a spread does.
+    pub fn of<T: Serialize>(value: &T) -> KeyOrder {
+        match serde_json::to_value(value) {
+            Ok(Value::Object(object)) => KeyOrder::new(object.keys().map(String::as_str)),
+            _ => KeyOrder::default(),
+        }
+    }
+
+    /// The keys in order; empty without an order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.0
+            .iter()
+            .flat_map(|keys| keys.iter().map(String::as_str))
+    }
+
+    /// `object` with its keys in this order, then the others as they are.
+    pub(crate) fn arrange(&self, mut object: Map<String, Value>) -> Map<String, Value> {
+        if self.0.is_none() {
+            return object;
+        }
+        let mut arranged = Map::with_capacity(object.len());
+        for key in self.keys() {
+            if let Some(value) = object.remove(key) {
+                arranged.insert(key.to_owned(), value);
+            }
+        }
+        arranged.extend(object);
+        arranged
+    }
+}
+
+impl PartialEq for KeyOrder {
+    /// Always equal: key order is not part of a value.
+    fn eq(&self, _other: &KeyOrder) -> bool {
+        true
+    }
+}
+
+/// `Serialize` and `Deserialize` for a struct with a `key_order` field whose derives are generated as inherent
+/// functions (`#[serde(remote = "Self")]`): it writes its keys in `key_order`, and a value read records the order of
+/// its keys.
+macro_rules! keyed_serde {
+    ($ty:ty) => {
+        impl Serialize for $ty {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let object = match <$ty>::serialize(self, serde_json::value::Serializer)
+                    .map_err(serde::ser::Error::custom)?
+                {
+                    Value::Object(object) => object,
+                    _ => Map::new(),
+                };
+                self.key_order.arrange(object).serialize(serializer)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $ty {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<$ty, D::Error> {
+                let object = Map::<String, Value>::deserialize(deserializer)?;
+                let key_order = KeyOrder::new(object.keys().map(String::as_str));
+                let mut value =
+                    <$ty>::deserialize(Value::Object(object)).map_err(serde::de::Error::custom)?;
+                value.key_order = key_order;
+                Ok(value)
+            }
+        }
+    };
+}
+pub(crate) use keyed_serde;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct OAuthProtectedResourceMetadata {
     pub resource: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -27,9 +112,14 @@ pub struct OAuthProtectedResourceMetadata {
     pub scopes_supported: Option<Vec<String>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
 
+keyed_serde!(OAuthProtectedResourceMetadata);
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct AuthorizationServerMetadata {
     pub issuer: String,
     pub authorization_endpoint: String,
@@ -52,9 +142,14 @@ pub struct AuthorizationServerMetadata {
     pub authorization_response_iss_parameter_supported: Option<bool>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
 
+keyed_serde!(AuthorizationServerMetadata);
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct OAuthTokens {
     pub access_token: String,
     pub token_type: String,
@@ -66,11 +161,19 @@ pub struct OAuthTokens {
     pub refresh_token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
 
+keyed_serde!(OAuthTokens);
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct OAuthClientMetadata {
-    pub redirect_uris: Vec<String>,
+    /// Always present in upstream's type except in `McpOAuthProviderOptions::client_metadata`, where `None`
+    /// is the omitted field and `Some(vec![])` an empty list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirect_uris: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_endpoint_auth_method: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,7 +208,11 @@ pub struct OAuthClientMetadata {
     pub software_version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub software_statement: Option<String>,
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
+
+keyed_serde!(OAuthClientMetadata);
 
 /// The keys of `OAuthClientMetadata`.
 const CLIENT_METADATA_KEYS: [&str; 17] = [
@@ -129,6 +236,7 @@ const CLIENT_METADATA_KEYS: [&str; 17] = [
 ];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct OAuthClientInformation {
     pub client_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,7 +245,11 @@ pub struct OAuthClientInformation {
     pub client_id_issued_at: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_secret_expires_at: Option<f64>,
+    #[serde(skip)]
+    pub key_order: KeyOrder,
 }
+
+keyed_serde!(OAuthClientInformation);
 
 impl OAuthClientInformation {
     pub fn new(client_id: impl Into<String>) -> OAuthClientInformation {
@@ -148,15 +260,99 @@ impl OAuthClientInformation {
     }
 }
 
-/// `OAuthClientInformation & OAuthClientMetadata`, with the other keys of a registration response.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// `OAuthClientInformation & OAuthClientMetadata`, with the other keys of a registration response. It reads only
+/// objects with `redirect_uris` (`"redirect_uris" in client`), and writes its keys in `key_order`.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct OAuthClientInformationFull {
-    #[serde(flatten)]
     pub information: OAuthClientInformation,
-    #[serde(flatten)]
     pub metadata: OAuthClientMetadata,
-    #[serde(flatten)]
     pub extra: Map<String, Value>,
+    pub key_order: KeyOrder,
+}
+
+/// The keys of `OAuthClientInformation`.
+const CLIENT_INFORMATION_KEYS: [&str; 4] = [
+    "client_id",
+    "client_secret",
+    "client_id_issued_at",
+    "client_secret_expires_at",
+];
+
+/// The client metadata of a client information object, and its keys other than the client information's. A
+/// metadata key whose value is `null` or of another type than `OAuthClientMetadata` declares stays in the other
+/// keys, as upstream copies such values unchecked.
+fn client_metadata_of(object: &Map<String, Value>) -> (OAuthClientMetadata, Map<String, Value>) {
+    let mut metadata = Map::new();
+    let mut extra = Map::new();
+    for (key, value) in object {
+        if CLIENT_INFORMATION_KEYS.contains(&key.as_str()) {
+            continue;
+        }
+        let typed = CLIENT_METADATA_KEYS.contains(&key.as_str())
+            && !value.is_null()
+            && serde_json::from_value::<OAuthClientMetadata>(Value::Object(Map::from_iter([(
+                key.clone(),
+                value.clone(),
+            )])))
+            .is_ok();
+        if typed {
+            metadata.insert(key.clone(), value.clone());
+        } else {
+            extra.insert(key.clone(), value.clone());
+        }
+    }
+    let metadata = serde_json::from_value(Value::Object(metadata)).unwrap_or_default();
+    (metadata, extra)
+}
+
+impl Serialize for OAuthClientInformationFull {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut object = Map::new();
+        for part in [
+            serde_json::to_value(&self.information),
+            serde_json::to_value(&self.metadata),
+        ] {
+            if let Value::Object(part) = part.map_err(serde::ser::Error::custom)? {
+                object.extend(part);
+            }
+        }
+        for (key, value) in &self.extra {
+            if !object.contains_key(key) {
+                object.insert(key.clone(), value.clone());
+            }
+        }
+        self.key_order.arrange(object).serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for OAuthClientInformationFull {
+    fn deserialize<D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<OAuthClientInformationFull, D::Error> {
+        let object = Map::<String, Value>::deserialize(deserializer)?;
+        if !object.contains_key("redirect_uris") {
+            return Err(serde::de::Error::missing_field("redirect_uris"));
+        }
+        let part = |keys: &[&str]| {
+            Value::Object(
+                object
+                    .iter()
+                    .filter(|(key, _)| keys.contains(&key.as_str()))
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect(),
+            )
+        };
+        let information: OAuthClientInformation =
+            serde_json::from_value(part(&CLIENT_INFORMATION_KEYS))
+                .map_err(serde::de::Error::custom)?;
+        let (metadata, extra) = client_metadata_of(&object);
+        Ok(OAuthClientInformationFull {
+            information,
+            metadata,
+            extra,
+            key_order: KeyOrder::new(object.keys().map(String::as_str)),
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -343,6 +539,8 @@ pub fn parse_protected_resource_metadata(
             input,
             &["resource", "authorization_servers", "scopes_supported"],
         ),
+        // `{ ...input, resource, ... }`: the known keys are in the input or left out.
+        key_order: KeyOrder::new(input.keys().map(String::as_str)),
     })
 }
 
@@ -404,6 +602,8 @@ pub fn parse_authorization_server_metadata(
                 "authorization_response_iss_parameter_supported",
             ],
         ),
+        // `{ ...input, issuer, ... }`: the known keys are in the input or left out.
+        key_order: KeyOrder::new(input.keys().map(String::as_str)),
     })
 }
 
@@ -440,6 +640,7 @@ pub fn parse_oauth_tokens(value: &Value) -> Result<OAuthTokens, McpOAuthError> {
         scope: optional_string(input.get("scope"), "scope")?,
         refresh_token: optional_string(input.get("refresh_token"), "refresh_token")?,
         id_token: optional_string(input.get("id_token"), "id_token")?,
+        key_order: KeyOrder::default(),
     })
 }
 
@@ -454,28 +655,25 @@ pub fn parse_client_information(
         client_secret_expires_at: input
             .get("client_secret_expires_at")
             .and_then(Value::as_f64),
+        key_order: KeyOrder::default(),
     };
     let redirect_uris =
         optional_strings(input.get("redirect_uris"), "redirect_uris")?.unwrap_or_default();
-    let mut metadata: Map<String, Value> = input
-        .iter()
-        .filter(|(key, _)| CLIENT_METADATA_KEYS.contains(&key.as_str()) && *key != "redirect_uris")
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    metadata.insert("redirect_uris".to_string(), Value::from(redirect_uris));
-    let metadata: OAuthClientMetadata = pi_js::from_value(Value::Object(metadata))
-        .map_err(|_| McpOAuthError::message("Invalid OAuth client registration response"))?;
-    let mut known = CLIENT_METADATA_KEYS.to_vec();
-    known.extend([
-        "client_id",
-        "client_secret",
-        "client_id_issued_at",
-        "client_secret_expires_at",
-    ]);
+    let mut object = input.clone();
+    object.insert("redirect_uris".to_string(), Value::from(redirect_uris));
+    let (metadata, extra) = client_metadata_of(&object);
     Ok(OAuthClientInformationFull {
         information,
         metadata,
-        extra: rest(input, &known),
+        extra,
+        // `{ ...input, client_id, client_secret, client_id_issued_at, client_secret_expires_at, redirect_uris }`.
+        key_order: KeyOrder::new(
+            input
+                .keys()
+                .map(String::as_str)
+                .chain(CLIENT_INFORMATION_KEYS)
+                .chain(["redirect_uris"]),
+        ),
     })
 }
 
@@ -552,5 +750,136 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// `JSON.stringify` of what upstream's `export` of types.ts returns for `input`, or its error message.
+    fn upstream(export: &str, input: &Value) -> Result<String, String> {
+        match pi_oracle::Oracle::shared().call(
+            "packages/mcp/dist/oauth/types.js",
+            export,
+            std::slice::from_ref(input),
+        ) {
+            Ok(value) => Ok(pi_js::stringify(&value)),
+            Err(pi_oracle::OracleError::Thrown(error)) => Err(error.message),
+            Err(error) => panic!("oracle: {error}"),
+        }
+    }
+
+    /// `JSON.stringify` of what Rust parses and stores, after checking that reading that JSON writes it again.
+    fn rust<T: Serialize + serde::de::DeserializeOwned>(
+        parse: impl Fn(&Value) -> Result<T, McpOAuthError>,
+        input: &Value,
+    ) -> Result<String, String> {
+        let parsed = parse(input).map_err(|error| error.to_string())?;
+        let text = pi_js::stringify(&serde_json::to_value(&parsed).unwrap());
+        let read: T = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&read).unwrap()),
+            text,
+            "read back"
+        );
+        Ok(text)
+    }
+
+    #[test]
+    fn parsed_values_store_the_keys_upstream_stores_in_its_order() {
+        let clients = [
+            json!({ "client_id": "c" }),
+            json!({
+                "registration_access_token": "x",
+                "redirect_uris": ["http://127.0.0.1/callback"],
+                "client_name": "app",
+                "client_id": "client-1",
+                "client_secret": "",
+                "grant_types": ["authorization_code"],
+            }),
+            json!({
+                "client_name": "app",
+                "client_uri": null,
+                "logo_uri": 5,
+                "client_id_issued_at": "x",
+                "client_secret_expires_at": 0,
+                "client_secret": "s",
+                "client_id": "client-2",
+                "token_endpoint_auth_method": "client_secret_post",
+                "jwks": { "b": 1, "a": 2 },
+                "extra": [1, { "z": 1, "y": 2 }],
+            }),
+            json!({ "client_id": "" }),
+            json!({ "client_id": "c", "redirect_uris": "x" }),
+        ];
+        for input in &clients {
+            assert_eq!(
+                rust(
+                    |value| parse_client_information(value).map(OAuthClientInformationMixed::from),
+                    input
+                ),
+                upstream("parseClientInformation", input),
+                "{input}"
+            );
+        }
+        let servers = [
+            json!({
+                "x-vendor": { "b": 1, "a": 2 },
+                "token_endpoint": "https://a.example/token",
+                "issuer": "https://a.example",
+                "response_types_supported": ["code"],
+                "authorization_endpoint": "https://a.example/authorize",
+                "registration_endpoint": "",
+                "client_id_metadata_document_supported": "yes",
+                "authorization_response_iss_parameter_supported": true,
+                "scopes_supported": null,
+                "token_endpoint_auth_methods_supported": ["none"],
+                "later": null,
+            }),
+            json!({
+                "issuer": "https://a.example",
+                "authorization_endpoint": "file:///x",
+                "token_endpoint": "https://a.example/token",
+                "response_types_supported": ["code"],
+            }),
+        ];
+        for input in &servers {
+            assert_eq!(
+                rust(parse_authorization_server_metadata, input),
+                upstream("parseAuthorizationServerMetadata", input),
+                "{input}"
+            );
+        }
+        let resources = [
+            json!({
+                "scopes_supported": ["a"],
+                "x": 1,
+                "resource": "https://mcp.example/mcp",
+                "authorization_servers": ["https://a.example"],
+            }),
+            json!({ "resource": "https://mcp.example/mcp", "authorization_servers": null }),
+        ];
+        for input in &resources {
+            assert_eq!(
+                rust(parse_protected_resource_metadata, input),
+                upstream("parseProtectedResourceMetadata", input),
+                "{input}"
+            );
+        }
+        let tokens = [
+            json!({
+                "id_token": "i",
+                "refresh_token": "r",
+                "scope": "s",
+                "expires_in": "3600",
+                "token_type": "Bearer",
+                "access_token": "a",
+                "other": 1,
+            }),
+            json!({ "access_token": "a", "token_type": "Bearer", "expires_in": 1.5 }),
+        ];
+        for input in &tokens {
+            assert_eq!(
+                rust(parse_oauth_tokens, input),
+                upstream("parseOAuthTokens", input),
+                "{input}"
+            );
+        }
     }
 }

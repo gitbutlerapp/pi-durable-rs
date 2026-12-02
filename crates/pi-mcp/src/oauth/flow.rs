@@ -1,13 +1,12 @@
 //! Port of packages/mcp/src/oauth/flow.ts at upstream 0b251093e.
 //!
-//! early: needed by mcp-oauth-1. The whole file is ported: `authorizeMcp`, `adaptOAuthProvider` and the
-//! requests they make back the auth providers and tests of task mcp-oauth-1. Task mcp-oauth-2 owns this file.
-//!
 //! Deviations:
 //! - `OAuthClientProvider` is an async trait. Its optional methods have defaults that do what upstream does
 //!   when the method is absent (`state`, `client_metadata_document`, `invalidate_credentials`, the discovery
-//!   state, `add_client_authentication`). `saveClientInformation` is required, so the flow's "OAuth client
-//!   information cannot be persisted" check has no Rust counterpart.
+//!   state, `add_client_authentication`). `saveClientInformation` is `save_client_information` with
+//!   `saves_client_information`, which says whether the provider has it.
+//! - Tokens a refresh returns and tokens given the requested scope carry the key order of upstream's spreads
+//!   (`KeyOrder`, types.rs), since they are stored.
 //! - `AddClientAuthentication` is synchronous: it changes the headers and parameters it borrows.
 //! - `URLSearchParams` is `UrlSearchParams`, a list of pairs with `set` as upstream's.
 //! - Requests run through `McpFetch`; `signal` aborts each one (discovery.rs, `fetch_with_signal`).
@@ -39,7 +38,7 @@ use crate::oauth::errors::{
     OAuthIssuerMismatchError, OAuthRegistrationError,
 };
 use crate::oauth::types::{
-    AuthorizationServerMetadata, OAuthClientInformation, OAuthClientInformationFull,
+    AuthorizationServerMetadata, KeyOrder, OAuthClientInformation, OAuthClientInformationFull,
     OAuthClientInformationMixed, OAuthClientMetadata, OAuthDiscoveryState, OAuthServerInfo,
     OAuthTokens, is_http_url, parse_client_information, parse_oauth_tokens,
 };
@@ -172,10 +171,16 @@ pub trait OAuthClientProvider: Send + Sync {
     async fn client_information(
         &self,
     ) -> Result<Option<OAuthClientInformationMixed>, McpOAuthError>;
+    /// Whether the provider implements `save_client_information` (upstream's method is optional).
+    fn saves_client_information(&self) -> bool {
+        false
+    }
     async fn save_client_information(
         &self,
-        information: OAuthClientInformationMixed,
-    ) -> Result<(), McpOAuthError>;
+        _information: OAuthClientInformationMixed,
+    ) -> Result<(), McpOAuthError> {
+        Err(cannot_persist_client_information())
+    }
     async fn tokens(&self) -> Result<Option<OAuthTokens>, McpOAuthError>;
     async fn save_tokens(&self, tokens: OAuthTokens) -> Result<(), McpOAuthError>;
     async fn redirect_to_authorization(&self, url: Url) -> Result<(), McpOAuthError>;
@@ -196,6 +201,10 @@ pub trait OAuthClientProvider: Send + Sync {
     async fn discovery_state(&self) -> Result<Option<OAuthDiscoveryState>, McpOAuthError> {
         Ok(None)
     }
+}
+
+fn cannot_persist_client_information() -> McpOAuthError {
+    McpOAuthError::message("OAuth client information cannot be persisted")
 }
 
 #[derive(Clone, Default)]
@@ -573,7 +582,16 @@ pub async fn register_client(
         .client_metadata
         .application_type
         .clone()
-        .unwrap_or_else(|| application_type(&options.client_metadata.redirect_uris).to_string());
+        .unwrap_or_else(|| {
+            application_type(
+                options
+                    .client_metadata
+                    .redirect_uris
+                    .as_deref()
+                    .unwrap_or_default(),
+            )
+            .to_string()
+        });
     body.insert(
         "application_type".to_string(),
         Value::String(application_type),
@@ -640,16 +658,30 @@ pub async fn refresh_authorization(
         ]),
     )
     .await?;
+    // `{ refresh_token: options.refreshToken, ...tokens }`: `refresh_token` comes first.
+    let key_order = KeyOrder::new(
+        std::iter::once("refresh_token")
+            .chain(KeyOrder::of(&tokens).keys())
+            .collect::<Vec<_>>(),
+    );
     Ok(OAuthTokens {
-        refresh_token: tokens.refresh_token.or(Some(options.refresh_token)),
+        refresh_token: tokens.refresh_token.clone().or(Some(options.refresh_token)),
+        key_order,
         ..tokens
     })
 }
 
 fn with_scope(tokens: OAuthTokens, scope: Option<&str>) -> OAuthTokens {
     match scope.filter(|scope| !scope.is_empty()) {
+        // `{ ...tokens, scope }`: `scope` comes last.
         Some(scope) if tokens.scope.is_none() => OAuthTokens {
             scope: Some(scope.to_string()),
+            key_order: KeyOrder::new(
+                KeyOrder::of(&tokens)
+                    .keys()
+                    .chain(["scope"])
+                    .collect::<Vec<_>>(),
+            ),
             ..tokens
         },
         _ => tokens,
@@ -801,6 +833,9 @@ async fn run_flow(
                     return Err(McpOAuthError::message(
                         "OAuth client information is missing during code exchange: the authorization request's client was removed, or the client settings changed",
                     ));
+                }
+                if !provider.saves_client_information() {
+                    return Err(cannot_persist_client_information());
                 }
                 let client: OAuthClientInformationMixed = register_client(
                     &discovered.authorization_server_url,
