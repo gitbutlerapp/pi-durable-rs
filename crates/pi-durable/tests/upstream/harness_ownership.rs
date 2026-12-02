@@ -3205,6 +3205,11 @@ mod owned_conversations_from_tools_and_supervisors {
 
 /// Rust only: repetitions on a multi-thread runtime of a case whose failure there showed a Harness core running on its
 /// caller's worker threads.
+///
+/// With the core on the caller's worker threads (main before 7ae4e749, the test switched to a 4-worker runtime), the
+/// case failed with "Task N is already terminal" in 23 of 50 runs next to 12 busy loops and the whole binary at 48
+/// test threads. With the core on its own thread it passed 50 of 50 runs and 400 repetitions of this test under the
+/// same load, so no other cause of that failure remains.
 mod rust_port {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn finalizes_many_held_siblings_that_end_together_in_one_pass_50_times_on_a_multi_thread_runtime()
