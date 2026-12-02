@@ -3997,10 +3997,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_diff -- codemode_journal::"
 done = "python3 scripts/check-task.py diff-codemode-journal"
 notes = "Same VM fingerprint on both sides is the precondition; assert it first."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2598
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
