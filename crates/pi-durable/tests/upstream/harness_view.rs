@@ -10,9 +10,13 @@
 //! - `expect(rebuilt).not.toBe(last)`: Rust counts the mounts with `ConversationViews::mount_count()`, which is 0 once
 //!   the last watch stopped, so the next watch builds a new mount.
 //! - `{ from: Number.NaN }` cannot be built: `EntryId` is an integer type, so the bound check has no such case.
-//! - The WeakRef and `gc()` check holds a `Weak` of the first entry's `Arc`: once nothing holds the entry, the watch's
-//!   revisions, the mount's window, pending calls and listener arguments included, it no longer upgrades. Each round
-//!   that it still does drains again in place of `gc()`. The SQLite directory is a `tempfile` directory.
+//! - The WeakRef and `gc()` check holds a `Weak` of the first entry's `Arc`, which the views hold: the watch's
+//!   revisions, the mount's window and the values of pending calls and listener arguments. Upstream's splice and
+//!   replace operations hold the entry objects themselves, so its WeakRef also covers the operations; here an
+//!   operation holds the entry's JSON (`Json`, a separate allocation), so the case also keeps a `Weak` of the JSON
+//!   object of every entry every frame's operations delivered, and checks that none upgrades: no delivered, pending
+//!   or folded call's operations are kept. Each round that one still upgrades drains again in place of `gc()`. The
+//!   SQLite directory is a `tempfile` directory.
 //! - `drained()` sleeps for zero milliseconds and then yields to the runtime ([`flush`]), as `setTimeout(0)` lets the
 //!   watch callbacks run.
 
@@ -22,7 +26,7 @@ use std::sync::{Arc, LazyLock, Weak};
 use std::time::Duration;
 
 use chord::context::with_abort_signal;
-use chord::delta::{Json, Op, apply_immutable};
+use chord::delta::{Json, JsonObject as DeltaObject, Op, Seg, apply_immutable};
 use chord::watch::{WatchCall, WatchEnd};
 use futures::FutureExt;
 use futures::future::BoxFuture;
@@ -906,6 +910,26 @@ fn is_range_error(error: &AbortReason) -> bool {
     error.downcast_ref::<RangeError>().is_some()
 }
 
+/// Weak references to the JSON objects of the entries `ops` deliver: the items a splice of `entries` inserts, and the
+/// entries of a root replacement.
+fn delivered_entries(ops: &[Op]) -> Vec<Weak<DeltaObject>> {
+    let entries_path = [Seg::Key("entries".to_owned())];
+    ops.iter()
+        .flat_map(|op| match op {
+            Op::Splice(path, _, _, items) if *path == entries_path => items.as_slice(),
+            Op::Replace(value) => value
+                .get("entries")
+                .and_then(Json::as_array)
+                .map_or(&[][..], Vec::as_slice),
+            _ => &[],
+        })
+        .filter_map(|json| match json {
+            Json::Object(object) => Some(Arc::downgrade(object)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Records the values an observer of a view gets.
 #[derive(Default)]
 struct Changes(Mutex<Vec<ConversationView>>);
@@ -1238,13 +1262,18 @@ mod conversation_view_window {
             .watch(&context(), window(None, Some(5.0), Some(10.0)))
             .await
             .unwrap();
+        // Upstream's splice and replace operations hold the entry objects themselves, so its one WeakRef also covers
+        // the operations that delivered the first entry. Here an operation holds the entry's JSON instead: keep a weak
+        // reference to the JSON of every entry every frame's operations delivered.
         let first: Arc<Mutex<Option<Weak<EntryRecord>>>> = Arc::default();
+        let delivered: Arc<Mutex<Vec<Weak<DeltaObject>>>> = Arc::default();
         let count = Arc::new(AtomicUsize::new(0));
         {
-            let (first, count) = (first.clone(), count.clone());
+            let (first, delivered, count) = (first.clone(), delivered.clone(), count.clone());
             watch
                 .start(Arc::new(on_value(move |call: Frame, _| {
                     count.store(call.value.entries.len(), Ordering::SeqCst);
+                    delivered.lock().extend(delivered_entries(&call.ops));
                     let mut first = first.lock();
                     if first.is_none()
                         && let Some(entry) = call.value.entries.first()
@@ -1264,13 +1293,27 @@ mod conversation_view_window {
         drained().await;
         assert!(count.load(Ordering::SeqCst) <= 10);
         let first = first.lock().clone().expect("the first entry was delivered");
+        let delivered = delivered.lock().clone();
+        assert!(
+            delivered.len() >= 201,
+            "{} entries delivered",
+            delivered.len()
+        );
+        let held = || {
+            delivered
+                .iter()
+                .filter(|json| json.upgrade().is_some())
+                .count()
+        };
         for _ in 0..3 {
-            if first.upgrade().is_none() {
+            if first.upgrade().is_none() && held() == 0 {
                 break;
             }
             drained().await;
         }
         assert!(first.upgrade().is_none());
+        // No delivered or pending operation is kept, the first frame's included.
+        assert_eq!(held(), 0);
         watch.stop().await;
         harness.close(&context()).await.unwrap();
     }
