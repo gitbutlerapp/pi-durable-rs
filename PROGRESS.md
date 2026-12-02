@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:33:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:39:32+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 173 done, 0 failed, 0 deferred, 4 running, 18 todo, of 195.
+Tasks: 174 done, 0 failed, 0 deferred, 3 running, 18 todo, of 195.
 - Phase 0: 5 of 6 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 41 of 58 done
+- Phase 4: 42 of 58 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-setup-js-compat-3, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs.
-Running: durable-env-node-tests (agent 2605, slot 1), durable-harness-tests-compaction (agent 2606, slot 3), durable-harness-tests-context (agent 2612, slot 4), fix-durable-sqlite-storage-2 (agent 2603, slot 2).
+Running: durable-harness-tests-compaction (agent 2606, slot 3), durable-harness-tests-context (agent 2612, slot 4), fix-durable-sqlite-storage-2 (agent 2603, slot 2).
 
 ## For David
 
@@ -104,16 +104,16 @@ Found during the port:
 
 ## Score
 
-After fix-setup-js-compat-2 at 2026-12-02T09:32:44+01:00:
+After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 
-- Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
+- Upstream cases: 2135 of 3388 passing; 2219 ported, 57 skipped, 84 ignored.
 - Differential tests: 196 of 201 passing.
 - Scenarios: 43 of 44 match TypeScript end to end; checks 131 of 132, provider 44/44, storage 44/44, harness 43/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 196 | 0 to 131 | 157 |
+| 2026-12-02 | 178 to 2135 | 0 to 196 | 0 to 131 | 158 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -126,7 +126,7 @@ After fix-setup-js-compat-2 at 2026-12-02T09:32:44+01:00:
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 534 | 530 | 0 | 4 | 117/122 |
+| pi-durable | 1523 | 596 | 591 | 1 | 5 | 117/122 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -140,7 +140,7 @@ After fix-setup-js-compat-2 at 2026-12-02T09:32:44+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 245 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 109 |
-| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 514 |
+| pi-durable | 1523 | 655 | 1 | 791 | 0 | 5 | 514 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 28 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -304,6 +304,7 @@ After fix-setup-js-compat-2 at 2026-12-02T09:32:44+01:00:
 | ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: pi-messages |
 | durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
+| durable-env-node-tests | crates/pi-durable/tests/upstream/env_truncate.rs | skip | counts UTF-8 bytes and truncates correctly in a runtime without Buffer: js-only: it runs Node with the global Buffer deleted (fixtures/delete-buffer.ts, utf8-byte-length-without-buffer.ts); Rust has no Buffer global |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `projects_provider_owned_methods_names_and_status` | phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `distinguishes_subscription_oauth_from_generic_oauth_sign_in` | phase 7: openrouter and radius providers |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs | ignore `lists_jev_separately_and_classifies_with_runtime_resolved_auth` | phase 7: typesafe provider |
@@ -512,6 +513,7 @@ After fix-setup-js-compat-2 at 2026-12-02T09:32:44+01:00:
 | durable-codemode-tests | 2026-12-02T06:01 | 1 | ff5064052 |
 | diff-codemode-journal | 2026-12-02T08:49 | 1 | de14f8431 |
 | diff-harness-crash | 2026-12-02T09:12 | 1 | c7c284997 |
+| durable-env-node-tests | 2026-12-02T09:39 | 1 | 8fb991e5d |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -605,8 +607,6 @@ After fix-setup-js-compat-2 at 2026-12-02T09:32:44+01:00:
 
 ## Last events
 
-- 2026-12-02T08:59:42+01:00 for-david task=fix-durable-harness-tool-3, item=`pi_js::json_parse` still uses `serde_json::from_str`, which stops at 128 levels where V8's `JSON.parse` reads any depth. I only fixed the SQLite storage reads (`rows::parse_json`). The other callers of `json_parse` need the same fix.
-- 2026-12-02T08:59:42+01:00 finished task=fix-durable-harness-tool-3, state=done, outcome=DONE
 - 2026-12-02T08:59:43+01:00 claim task=fix-durable-sqlite-storage-2, slot=2, attempt=1
 - 2026-12-02T09:02:53+01:00 started task=fix-durable-sqlite-storage-2, agent=2603
 - 2026-12-02T09:03:06+01:00 fix-added task=fix-setup-js-compat-2, source=setup-js-compat, findings=1
@@ -635,3 +635,5 @@ After fix-setup-js-compat-2 at 2026-12-02T09:32:44+01:00:
 - 2026-12-02T09:33:07+01:00 claim task=durable-harness-tests-context, slot=4, attempt=1
 - 2026-12-02T09:33:07+01:00 started task=durable-harness-tests-context, agent=2612
 - 2026-12-02T09:33:16+01:00 fix-added task=fix-setup-js-compat-3, source=setup-js-compat, findings=1
+- 2026-12-02T09:39:32+01:00 done task=durable-env-node-tests, commit=8fb991e5d4c56d25f2ad3ea1e4065aab71711f75
+- 2026-12-02T09:39:32+01:00 finished task=durable-env-node-tests, state=done, outcome=DONE
