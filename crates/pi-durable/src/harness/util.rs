@@ -59,7 +59,7 @@ where
         &self,
         key: K,
         context: &Context,
-    ) -> impl Future<Output = Result<T, AbortReason>> + Send + 'static {
+    ) -> impl Future<Output = Result<T, AbortReason>> + Send + 'static + use<K, T> {
         let signal = context.abort_signal().cloned();
         let (sender, receiver) = oneshot::channel();
         let mut listener = None;

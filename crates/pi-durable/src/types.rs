@@ -703,12 +703,13 @@ pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sy
     /// other Session and runtime reads may queue on the line the callback holds, and then never resolve.
     /// `options.persistence` may defer storing a commit that changes only documents (`CommitPersistence`); one that
     /// returns a state is immediate.
-    async fn commit(
+    /// The commit takes its place on the line at the call, not at the first poll, as `Session::commit` does.
+    fn commit(
         &self,
-        change: TaskCommitChange<'_, I, S, R>,
+        change: TaskCommitChange<'static, I, S, R>,
         context: &Context,
         options: Option<CommitOptions>,
-    ) -> Result<(), AbortReason>;
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Read a durable memo of this task.
     async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason>;
     /// Store `candidate` unless a memo already exists; return the durable winner.
