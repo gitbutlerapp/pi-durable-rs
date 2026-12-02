@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 224 done, 0 failed, 1 deferred, 3 running, 2 todo, of 230.
+Tasks: 224 done, 0 failed, 1 deferred, 4 running, 1 todo, of 230.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 224 done, 0 failed, 1 deferred, 3 running, 2 todo, of 230.
 
 ## Next
 
-Ready: fix-fix-fix-durable-harness-tests-tools-1-1-1.
-Running: fix-durable-harness-tests-ownership-3 (agent 2806, slot 1), fix-durable-harness-tests-scheduler-1 (agent 2794, slot 3), fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2).
+Ready: none.
+Running: fix-durable-harness-tests-ownership-3 (agent 2806, slot 1), fix-durable-harness-tests-scheduler-1 (agent 2794, slot 3), fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2), fix-fix-fix-durable-harness-tests-tools-1-1-1 (agent 2810, slot 4).
 
 ## For David
 
@@ -628,7 +628,7 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-harness-tests-ownership-4 | done | 11 findings, fix task fix-fix-durable-harness-tests-ownership-4-1 | .port/audits/fix-durable-harness-tests-ownership-4.md |
-| fix-durable-harness-tests-signals-1 | todo |  |  |
+| fix-durable-harness-tests-signals-1 | running |  |  |
 | fix-durable-harness-tests-telemetry-1 | done | 2 findings, fix task fix-fix-durable-harness-tests-telemetry-1-1 | .port/audits/fix-durable-harness-tests-telemetry-1.md |
 | fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
@@ -885,10 +885,6 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 
 ## Last events
 
-- 2026-12-02T17:37:05+01:00 for-david task=fix-durable-harness-tests-ownership-4, item=audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked for multi-thread callers, and upstream's continuation runs before the next publication; Rust's continuation tests run "host" callers on single-threaded per-thread runtimes, and PORTING.md:64-65 limits the guarantee for multi-threaded callers to having polled the result, so David must decide whether that weaker guarantee stands or whether the core should hold until the caller's task yields on multi-threaded runtimes too.
-- 2026-12-02T17:37:05+01:00 fix-added task=fix-fix-durable-harness-tests-ownership-4-1, source=fix-durable-harness-tests-ownership-4, findings=10
-- 2026-12-02T17:37:05+01:00 audit-done task=fix-durable-harness-tests-ownership-4, findings=11, fix=fix-fix-durable-harness-tests-ownership-4-1
-- 2026-12-02T17:37:05+01:00 finished task=audit:fix-durable-harness-tests-ownership-4, state=done, outcome=AUDITED
 - 2026-12-02T17:37:17+01:00 notes-added task=fix-fix-durable-harness-tests-ownership-4-1, text=decided: full continuation guarantee for multi-threaded callers (David's rule) or proven impossible plus an on-core API; no stalls or blocked threads; all feasible guarantee tests; thread-leak test; audited
 - 2026-12-02T17:37:17+01:00 decision task=fix-fix-durable-harness-tests-ownership-4-1, text=Multi-threaded callers get upstream's full continuation order (a caller's synchronous stretch completes before the core's next step), or an on-core API where Rust cannot detect the stretch
 - 2026-12-02T17:37:29+01:00 decision task=fix-durable-harness-tests-ownership-4, text=For David note on multi-threaded callers withdrawn: the weaker guarantee is a bug under David's rule; fix-fix-durable-harness-tests-ownership-4-1 makes it full or adds an on-core API
@@ -915,3 +911,7 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 - 2026-12-02T18:09:02+01:00 notes-added task=fix-fix-durable-harness-tests-telemetry-1-1, text=after -ownership-4-1; async Observer<T> for doc/view/graph; no strong Session ref in observer work, with a GC test; audited
 - 2026-12-02T18:47:48+01:00 done task=fix-durable-harness-tests-signals-1, commit=2ae47d4483397ddc53603f9d6f5c91c23e4a3d9d
 - 2026-12-02T18:47:48+01:00 finished task=fix-durable-harness-tests-signals-1, state=done, outcome=DONE
+- 2026-12-02T18:47:48+01:00 claim task=fix-fix-fix-durable-harness-tests-tools-1-1-1, slot=4, attempt=1
+- 2026-12-02T18:47:48+01:00 audit-claim task=fix-durable-harness-tests-signals-1, attempt=1
+- 2026-12-02T18:47:48+01:00 started task=fix-fix-fix-durable-harness-tests-tools-1-1-1, agent=2810
+- 2026-12-02T18:47:48+01:00 started task=audit:fix-durable-harness-tests-signals-1, agent=2811
