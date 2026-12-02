@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:05:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:07:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 93 done, 0 failed, 0 deferred, 3 running, 56 todo, of 152.
+Tasks: 93 done, 0 failed, 0 deferred, 4 running, 55 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 93 done, 0 failed, 0 deferred, 3 running, 56 todo, of 152.
 
 ## Next
 
-Ready: ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: compat-cross-writer (agent 2496, slot 3), scenarios-storage (agent 2497, slot 2), durable-harness-tests-lifecycle (agent 2494, slot 1).
+Ready: ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
+Running: compat-cross-writer (agent 2496, slot 3), scenarios-storage (agent 2497, slot 2), ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1).
 
 ## For David
 
@@ -68,16 +68,16 @@ Found during the port:
 
 ## Score
 
-After durable-codemode-src at 2026-12-02T04:05:26+01:00:
+After scenarios-storage at 2026-12-02T04:06:58+01:00:
 
 - Upstream cases: 959 of 3388 passing; 1004 ported, 17 skipped, 45 ignored.
 - Differential tests: 7 of 7 passing.
-- Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
+- Scenarios: 0 of 40 match TypeScript end to end; checks 40 of 120, provider 0/40, storage 40/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 77 |
+| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 40 | 78 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -341,8 +341,6 @@ After durable-codemode-src at 2026-12-02T04:05:26+01:00:
 
 ## Last events
 
-- 2026-12-02T03:49:34+01:00 finished task=fix-ai-responses-shared-1, state=done, outcome=DONE
-- 2026-12-02T03:49:34+01:00 claim task=fix-durable-harness-scheduler-2-1, slot=2, attempt=1
 - 2026-12-02T03:49:34+01:00 started task=fix-durable-harness-scheduler-2-1, agent=2492
 - 2026-12-02T03:49:43+01:00 audit-queued task=fix-ai-responses-shared-1, text=supervisor: unsafe SharedText in pi-ai core types
 - 2026-12-02T03:49:54+01:00 audit-claim task=fix-ai-responses-shared-1, attempt=1
@@ -371,3 +369,5 @@ After durable-codemode-src at 2026-12-02T04:05:26+01:00:
 - 2026-12-02T04:05:40+01:00 for-david task=durable-codemode-src, item=Nested tool calls with arguments that are not an object (`tools.read("a.txt")`) get the Harness's validation message from codemode without creating a nested task. Rust nested calls take a `JsonMap`. Upstream creates a nested task that then fails validation. The task store differs, but the script gets the same message.
 - 2026-12-02T04:05:40+01:00 for-david task=durable-codemode-src, item=`declaredNamespaces` sorts with an approximation of `localeCompare` (ICU root order for ASCII: punctuation, then digits, then letters case-insensitively with lower case first, other characters by code point). icu_collator is not cached offline, so it was not added.
 - 2026-12-02T04:05:40+01:00 finished task=durable-codemode-src, state=done, outcome=DONE
+- 2026-12-02T04:05:41+01:00 claim task=ai-anthropic-src, slot=4, attempt=1
+- 2026-12-02T04:07:01+01:00 started task=ai-anthropic-src, agent=2498

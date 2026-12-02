@@ -629,3 +629,4 @@
 {"time": "2026-12-02T04:05:40+01:00", "event": "for-david", "task": "durable-codemode-src", "item": "`declaredNamespaces` sorts with an approximation of `localeCompare` (ICU root order for ASCII: punctuation, then digits, then letters case-insensitively with lower case first, other characters by code point). icu_collator is not cached offline, so it was not added."}
 {"time": "2026-12-02T04:05:40+01:00", "event": "finished", "task": "durable-codemode-src", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:05:41+01:00", "event": "claim", "task": "ai-anthropic-src", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T04:07:01+01:00", "event": "started", "task": "ai-anthropic-src", "agent": 2498}
