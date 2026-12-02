@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:19:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:24:24+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 63 done, 0 failed, 0 deferred, 4 running, 73 todo, of 140.
+Tasks: 64 done, 0 failed, 0 deferred, 3 running, 73 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 6 of 39 done
+- Phase 4: 7 of 39 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: fix-durable-harness-context-1, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared.
-Running: durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3), fix-durable-harness-docs-1 (agent 2459, slot 1).
+Running: durable-harness-generation (agent 2453, slot 4), durable-harness-tasks (agent 2455, slot 3), fix-durable-harness-docs-1 (agent 2459, slot 1).
 
 ## For David
 
@@ -55,7 +55,7 @@ Found during the port:
 
 ## Score
 
-After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
+After durable-harness-scheduler-1 at 2026-12-02T02:24:09+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -64,7 +64,7 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 47 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 48 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -89,7 +89,7 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 111 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 244 |
+| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 258 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -195,6 +195,7 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
+| durable-harness-scheduler-1 | todo |  |  |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
@@ -254,6 +255,7 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 | ai-api-shared | 2026-12-02T01:54 | 1 | e55a2b160 |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
+| durable-harness-scheduler-1 | 2026-12-02T02:24 | 1 | 426c2d0b4 |
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
@@ -286,8 +288,6 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 
 ## Last events
 
-- 2026-12-02T02:07:34+01:00 finished task=fix-durable-sqlite-storage-1, state=done, outcome=DONE
-- 2026-12-02T02:07:34+01:00 claim task=durable-harness-scheduler-1, slot=2, attempt=1
 - 2026-12-02T02:07:34+01:00 started task=durable-harness-scheduler-1, agent=2454
 - 2026-12-02T02:14:46+01:00 done task=durable-harness-context, commit=1156670339ccf861b143667d4e72772f4c65f871
 - 2026-12-02T02:14:46+01:00 for-david task=durable-harness-context, item=`SystemMessage` key order: pi-ai's struct writes `toolsAdded` before `toolsRemoved`, but upstream `planSystemEntries` writes `toolsRemoved` first. A stored `pi.system` entry that carries both keys therefore has a different key order from TypeScript's. The fix is a field reorder in pi-ai `types.rs`, which belongs to a pi-ai task, so I did not change it. It can be fixed without David if the owner agrees.
@@ -316,3 +316,5 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 - 2026-12-02T02:19:08+01:00 finished task=fix-ai-types-2, state=done, outcome=DONE
 - 2026-12-02T02:19:09+01:00 claim task=fix-durable-harness-docs-1, slot=1, attempt=1
 - 2026-12-02T02:19:09+01:00 started task=fix-durable-harness-docs-1, agent=2459
+- 2026-12-02T02:24:24+01:00 done task=durable-harness-scheduler-1, commit=426c2d0b4855231fd561af3dfff772ddd3ee1569
+- 2026-12-02T02:24:24+01:00 finished task=durable-harness-scheduler-1, state=done, outcome=DONE
