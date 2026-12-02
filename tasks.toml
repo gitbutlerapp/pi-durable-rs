@@ -1942,10 +1942,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- session_group_commit:: session_deferred_commits::"
 done = "python3 scripts/check-task.py durable-session-tests-2"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]

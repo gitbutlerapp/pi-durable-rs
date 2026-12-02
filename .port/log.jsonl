@@ -971,3 +971,5 @@
 {"time": "2026-12-02T06:59:40+01:00", "event": "audit-queued", "task": "fix-ca-skills-1", "text": "supervisor: new pi-yaml crate parsing user files"}
 {"time": "2026-12-02T06:59:44+01:00", "event": "done", "task": "fix-diff-chord-delta-1", "commit": "af58faa57b80df4bbc559b606ca5f080e1e967f2", "tests": ["(no upstream test files; fix task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); chord_diff: 11 of 11 differential (also passed with PROPTEST_CASES=100000)"]}
 {"time": "2026-12-02T06:59:44+01:00", "event": "finished", "task": "fix-diff-chord-delta-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T06:59:44+01:00", "event": "claim", "task": "durable-session-tests-2", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T06:59:44+01:00", "event": "audit-claim", "task": "fix-ca-skills-1", "attempt": 1}
