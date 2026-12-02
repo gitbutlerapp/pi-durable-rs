@@ -187,5 +187,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "1 findings, fix task fix-compat-fixture-dbs-1"
+ },
+ "durable-harness-scheduler-2": {
+  "status": "todo",
+  "commit": "43f57eb463b2e7ccde2c2d30402ff39158844f72",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

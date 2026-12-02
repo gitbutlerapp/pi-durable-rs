@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:40:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:40:45+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 85 done, 0 failed, 0 deferred, 4 running, 61 todo, of 150.
+Tasks: 86 done, 0 failed, 0 deferred, 3 running, 61 todo, of 150.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 19 of 30 done
-- Phase 4: 18 of 45 done
+- Phase 4: 19 of 45 done
 - Phase 5: 3 of 13 done
 
 ## Next
 
-Ready: compat-cross-writer, scenarios-storage, scenarios-provider, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, ca-skills.
-Running: schema-coerce (agent 2487, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
+Ready: durable-harness-support, durable-codemode-src, compat-cross-writer, scenarios-storage, scenarios-provider, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
+Running: schema-coerce (agent 2487, slot 3), ca-config-auth (agent 2484, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
 
 ## For David
 
@@ -61,6 +61,7 @@ Found during the port:
 - 2026-12-02 durable-harness-tool: There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists.
 - 2026-12-02 ai-oauth-providers: Real Anthropic and OpenAI Codex logins against the live servers. They need David's accounts. The tests use fetch stubs and local callback servers only.
 - 2026-12-02 ai-responses-shared: constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length is ignored as deferred. Every AssistantMessageEvent carries a copy of the message as `partial` (event_stream.rs, "events are values"), so each toolcall_delta copies the input streamed so far. The cost is quadratic: measured ratio 30 to 46 against the bound of 25. Making it linear needs partials that share content, for example Arc-backed message content or argument strings. That is a types.rs and event_stream.rs design decision for David, and it affects every provider.
+- 2026-12-02 durable-harness-scheduler-2: none. No todo!() is left in harness/.
 
 ## Score
 
@@ -207,6 +208,7 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
 | durable-harness-generation | done | 1 findings, fix task fix-durable-harness-generation-1 | .port/audits/durable-harness-generation.md |
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
+| durable-harness-scheduler-2 | todo |  |  |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
@@ -277,6 +279,7 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 | durable-harness-scheduler-1 | 2026-12-02T02:24 | 1 | 426c2d0b4 |
 | durable-harness-tasks | 2026-12-02T02:32 | 1 | 2b3a14ee8 |
 | durable-harness-tool | 2026-12-02T02:48 | 1 | c6209df7c |
+| durable-harness-scheduler-2 | 2026-12-02T03:40 | 1 | 43f57eb46 |
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
@@ -323,9 +326,6 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 
 ## Last events
 
-- 2026-12-02T03:14:33+01:00 claim task=fix-durable-harness-generation-3, slot=2, attempt=1
-- 2026-12-02T03:14:33+01:00 started task=fix-durable-harness-generation-3, agent=2482
-- 2026-12-02T03:17:00+01:00 done task=fix-compat-fixture-dbs-1, commit=7b60960bce37bc4e7c19e219740a040f41ba181a
 - 2026-12-02T03:17:00+01:00 finished task=fix-compat-fixture-dbs-1, state=done, outcome=DONE
 - 2026-12-02T03:17:00+01:00 claim task=fix-durable-harness-tool-2, slot=4, attempt=1
 - 2026-12-02T03:17:00+01:00 started task=fix-durable-harness-tool-2, agent=2483
@@ -353,3 +353,6 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 - 2026-12-02T03:37:37+01:00 claim task=schema-coerce, slot=3, attempt=1
 - 2026-12-02T03:40:32+01:00 started task=schema-coerce, agent=2487
 - 2026-12-02T03:40:38+01:00 notes-added task=mcp-client, text=replace StandInClient with McpClient
+- 2026-12-02T03:40:45+01:00 done task=durable-harness-scheduler-2, commit=43f57eb463b2e7ccde2c2d30402ff39158844f72
+- 2026-12-02T03:40:45+01:00 for-david task=durable-harness-scheduler-2, item=none. No todo!() is left in harness/.
+- 2026-12-02T03:40:45+01:00 finished task=durable-harness-scheduler-2, state=done, outcome=DONE
