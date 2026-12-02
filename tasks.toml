@@ -9468,3 +9468,41 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-tests-ownership-4"
+title = "Fix audit findings in durable-harness-tests-ownership"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-ownership.test.ts",
+  "packages/durable/test/harness-submit-in-commit.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_ownership.rs",
+  "crates/pi-durable/tests/upstream/harness_submit_in_commit.rs",
+]
+test_modules = [
+  "harness_ownership",
+  "harness_submit_in_commit",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2084
+priority = 118
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
+done = "python3 scripts/check-task.py fix-durable-harness-tests-ownership-4"
+notes = "Fix the findings of the audit of durable-harness-tests-ownership (.port/manual/harness-core-thread.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/harness and crates/pi-durable/src/session (18 `tokio::spawn` sites, writer.rs:10, Harness::open): PLAN.md \"Harness concurrency\" and PORTING.md \"Runtime\" require the Harness core (Session line, scheduler, task state, publication, observers) to run on one thread with a current-thread executor per Harness, because upstream's ordering guarantees come from JavaScript's single thread. The code does not do that: nothing builds a per-Harness runtime (the only `new_current_thread` is in a tool.rs test), and the core spawns onto whatever runtime the caller is on. Every test passes only because `#[tokio::test]` defaults to a current-thread runtime. On a multi-thread runtime, which is what an app's server uses (`#[tokio::main]`), the core's tasks run in parallel. fix-durable-harness-tests-ownership-2 (a437625) found one concrete result: writer.rs unregisters a part's keys and then publishes it, so a reconcile commit on another thread reads the scheduler in between, sees a sibling as still completing, and finalizes it a second time (\"Task N is already terminal\" in harness_ownership::finalizes_many_held_siblings_that_end_together_in_one_pass, about half the runs on `flavor = \"multi_thread\"`)."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
