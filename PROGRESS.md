@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:22:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:22:58+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 118 done, 0 failed, 0 deferred, 4 running, 43 todo, of 165.
+Tasks: 118 done, 0 failed, 0 deferred, 4 running, 44 todo, of 166.
 - Phase 0: 4 of 4 done
 - Phase 1: 22 of 30 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
-- Phase 4: 32 of 52 done
+- Phase 4: 32 of 53 done
 - Phase 5: 7 of 15 done
 
 ## Next
 
-Ready: ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
+Ready: fix-durable-api-3, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
 Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1).
 
 ## For David
@@ -378,7 +378,6 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 
 ## Last events
 
-- 2026-12-02T05:08:40+01:00 started task=chord-delta-diff, agent=2527
 - 2026-12-02T05:08:40+01:00 started task=chord-delta-pending, agent=2528
 - 2026-12-02T05:08:40+01:00 started task=audit:ca-model-runtime-src, agent=2529
 - 2026-12-02T05:12:06+01:00 notes-added task=mcp-client, text=replace stand_in; auth_provider; proxy path
@@ -408,3 +407,4 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 - 2026-12-02T05:21:34+01:00 finished task=fix-durable-api-1, state=done, outcome=DONE
 - 2026-12-02T05:21:34+01:00 claim task=fix-ca-model-runtime-src-1, slot=1, attempt=1
 - 2026-12-02T05:22:49+01:00 started task=fix-ca-model-runtime-src-1, agent=2534
+- 2026-12-02T05:22:58+01:00 fix-added task=fix-durable-api-3, source=durable-api, findings=1

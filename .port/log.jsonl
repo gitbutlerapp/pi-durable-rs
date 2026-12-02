@@ -815,3 +815,4 @@
 {"time": "2026-12-02T05:21:34+01:00", "event": "finished", "task": "fix-durable-api-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:21:34+01:00", "event": "claim", "task": "fix-ca-model-runtime-src-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T05:22:49+01:00", "event": "started", "task": "fix-ca-model-runtime-src-1", "agent": 2534}
+{"time": "2026-12-02T05:22:58+01:00", "event": "fix-added", "task": "fix-durable-api-3", "source": "durable-api", "findings": 1}
