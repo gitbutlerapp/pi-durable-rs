@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:59:42+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:02:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 169 done, 0 failed, 0 deferred, 3 running, 20 todo, of 192.
+Tasks: 169 done, 0 failed, 0 deferred, 4 running, 19 todo, of 192.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 169 done, 0 failed, 0 deferred, 3 running, 20 todo, of 192.
 
 ## Next
 
-Ready: fix-durable-sqlite-storage-2, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
-Running: diff-harness-crash (agent 2599, slot 1), fix-ai-streaming-json-2 (agent 2597, slot 3), fix-durable-harness-scheduler-1-1 (agent 2600, slot 4).
+Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
+Running: diff-harness-crash (agent 2599, slot 1), fix-ai-streaming-json-2 (agent 2597, slot 3), fix-durable-harness-scheduler-1-1 (agent 2600, slot 4), fix-durable-sqlite-storage-2 (agent 2603, slot 2).
 
 ## For David
 
@@ -104,7 +104,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-harness-tool-3 at 2026-12-02T08:59:08+01:00:
+After fix-durable-harness-scheduler-1-1 at 2026-12-02T09:02:51+01:00:
 
 - Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
 - Differential tests: 158 of 158 passing.
@@ -113,7 +113,7 @@ After fix-durable-harness-tool-3 at 2026-12-02T08:59:08+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 158 | 0 to 131 | 153 |
+| 2026-12-02 | 178 to 2074 | 0 to 158 | 0 to 131 | 154 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -140,7 +140,7 @@ After fix-durable-harness-tool-3 at 2026-12-02T08:59:08+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 243 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
-| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 474 |
+| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 476 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -600,8 +600,6 @@ After fix-durable-harness-tool-3 at 2026-12-02T08:59:08+01:00:
 
 ## Last events
 
-- 2026-12-02T08:33:27+01:00 finished task=fix-ai-provider-tests-1, state=done, outcome=DONE
-- 2026-12-02T08:33:28+01:00 claim task=fix-ai-streaming-json-2, slot=3, attempt=1
 - 2026-12-02T08:33:28+01:00 claim task=diff-codemode-journal, slot=4, attempt=1
 - 2026-12-02T08:33:28+01:00 started task=fix-ai-streaming-json-2, agent=2597
 - 2026-12-02T08:33:28+01:00 started task=diff-codemode-journal, agent=2598
@@ -630,3 +628,5 @@ After fix-durable-harness-tool-3 at 2026-12-02T08:59:08+01:00:
 - 2026-12-02T08:59:42+01:00 for-david task=fix-durable-harness-tool-3, item=Rust refuses values nested more than 1,000 levels deep. Upstream fails only where V8's stack runs out: 6,035 levels for `JSON.stringify` with an empty stack, 3,192 for `structuredClone`, less inside the Harness. For depths between those, Rust fails where upstream may not. This follows the supervisor's choice of one shared limit, and PORTING.md now lists it as a deviation.
 - 2026-12-02T08:59:42+01:00 for-david task=fix-durable-harness-tool-3, item=`pi_js::json_parse` still uses `serde_json::from_str`, which stops at 128 levels where V8's `JSON.parse` reads any depth. I only fixed the SQLite storage reads (`rows::parse_json`). The other callers of `json_parse` need the same fix.
 - 2026-12-02T08:59:42+01:00 finished task=fix-durable-harness-tool-3, state=done, outcome=DONE
+- 2026-12-02T08:59:43+01:00 claim task=fix-durable-sqlite-storage-2, slot=2, attempt=1
+- 2026-12-02T09:02:53+01:00 started task=fix-durable-sqlite-storage-2, agent=2603

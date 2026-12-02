@@ -1157,3 +1157,4 @@
 {"time": "2026-12-02T08:59:42+01:00", "event": "for-david", "task": "fix-durable-harness-tool-3", "item": "`pi_js::json_parse` still uses `serde_json::from_str`, which stops at 128 levels where V8's `JSON.parse` reads any depth. I only fixed the SQLite storage reads (`rows::parse_json`). The other callers of `json_parse` need the same fix."}
 {"time": "2026-12-02T08:59:42+01:00", "event": "finished", "task": "fix-durable-harness-tool-3", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T08:59:43+01:00", "event": "claim", "task": "fix-durable-sqlite-storage-2", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T09:02:53+01:00", "event": "started", "task": "fix-durable-sqlite-storage-2", "agent": 2603}
