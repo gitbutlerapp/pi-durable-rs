@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:38:41+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:38:47+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 186 done, 0 failed, 1 deferred, 4 running, 11 todo, of 202.
 
 ## Next
 
-Ready: fix-durable-harness-tests-ownership-2, fix-durable-harness-tests-ownership-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools.
+Ready: fix-durable-harness-tests-ownership-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
 Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-diff-harness-crash-1 (agent 2665, slot 3), fix-setup-js-compat-6 (agent 2664, slot 1).
 
 ## For David
@@ -634,7 +634,6 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 
 ## Last events
 
-- 2026-12-02T12:23:55+01:00 claim task=durable-harness-tests-recovery, slot=4, attempt=1
 - 2026-12-02T12:23:55+01:00 audit-claim task=fix-setup-js-compat-4, attempt=1
 - 2026-12-02T12:29:01+01:00 started task=fix-setup-js-compat-6, agent=2664
 - 2026-12-02T12:29:01+01:00 started task=fix-diff-harness-crash-1, agent=2665
@@ -664,3 +663,4 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 - 2026-12-02T12:35:47+01:00 finished task=audit:durable-harness-tests-ownership, state=done, outcome=AUDITED
 - 2026-12-02T12:35:51+01:00 audit-claim task=fix-setup-js-compat-5, attempt=1
 - 2026-12-02T12:38:41+01:00 started task=audit:fix-setup-js-compat-5, agent=2670
+- 2026-12-02T12:38:47+01:00 notes-added task=fix-durable-harness-tests-ownership-2, text=after -1, which overlaps the abort_then_close finding
