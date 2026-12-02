@@ -45,7 +45,7 @@ pub fn compose_scalar(
     };
     let id = ctx.nodes.add(NodeKind::Scalar(Scalar {
         value: scalar_value,
-        source: value,
+        source: Some(value),
         ty: resolved.ty,
         format: tag.format,
         min_fraction_digits,

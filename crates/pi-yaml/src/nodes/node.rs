@@ -35,8 +35,9 @@ pub enum ScalarValue {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scalar {
     pub value: ScalarValue,
-    /// `scalar.source`: the string value before tag resolution.
-    pub source: String,
+    /// `scalar.source`: the string value before tag resolution. `None` for the null key `resolvePairs` makes for an
+    /// empty map (`new Scalar(null)`), whose source is `undefined`.
+    pub source: Option<String>,
     pub ty: Option<ScalarType>,
     /// `tag.format`, such as `HEX`, `OCT` or `EXP`.
     pub format: Option<&'static str>,

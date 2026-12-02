@@ -12,7 +12,9 @@ use std::collections::HashSet;
 use base64::Engine;
 
 use crate::errors::YamlError;
-use crate::nodes::node::{NodeId, NodeKind, Pair, Scalar, ScalarType, ScalarValue, SeqItem};
+use crate::nodes::node::{
+    MapClass, NodeId, NodeKind, Pair, Scalar, ScalarType, ScalarValue, SeqItem,
+};
 use crate::nodes::to_js::{ToJsContext, scalar_value_to_string};
 use crate::schema::tags::{
     CORE_SCALAR_TAGS, KNOWN_SCALAR_TAGS, MAP_TAG, SEQ_TAG, STR_TAG, ScalarTag, TagDefault,
@@ -85,8 +87,20 @@ fn collection_to_string(
                 format!("*{source}")
             })
         }
-        NodeKind::Map { items, .. } => {
+        NodeKind::Map { class, items, .. } => {
             let mut ctx = ctx.clone();
+            // YAMLSet.toString: a set's pairs hold null scalars (`!!set {a: }`), which `hasAllNullValues(false)`
+            // rejects, so the set checks with `allowScalar` and writes its keys without values.
+            if *class == MapClass::YamlSet {
+                if !sctx.tctx.doc.nodes.has_all_null_values(id, true) {
+                    return Err(YamlError::thrown(
+                        "Error",
+                        "Set items must all have null values".to_owned(),
+                    ));
+                }
+                ctx.all_null_values = true;
+            }
+            // YAMLMap.toString
             if !ctx.all_null_values && sctx.tctx.doc.nodes.has_all_null_values(id, false) {
                 ctx.all_null_values = true;
             }
@@ -555,19 +569,19 @@ fn stringify_scalar(
     };
     let is = |t: &ScalarTag| std::ptr::eq(tag, t);
     if is(&NULL_TAG) {
-        return if (NULL_TAG.test.expect("test"))(&scalar.source) {
-            scalar.source.clone()
-        } else {
-            "null".to_owned()
+        // typeof source === 'string' && nullTag.test.test(source) ? source : 'null'
+        return match &scalar.source {
+            Some(source) if (NULL_TAG.test.expect("test"))(source) => source.clone(),
+            _ => "null".to_owned(),
         };
     }
     if is(&BOOL_TAG) {
         if let ScalarValue::Bool(value) = scalar.value
-            && !scalar.source.is_empty()
-            && (BOOL_TAG.test.expect("test"))(&scalar.source)
-            && value == scalar.source.starts_with(['t', 'T'])
+            && let Some(source) = scalar.source.as_deref().filter(|source| !source.is_empty())
+            && (BOOL_TAG.test.expect("test"))(source)
+            && value == source.starts_with(['t', 'T'])
         {
-            return scalar.source.clone();
+            return source.to_owned();
         }
         return match scalar.value {
             ScalarValue::Bool(true) => "true".to_owned(),

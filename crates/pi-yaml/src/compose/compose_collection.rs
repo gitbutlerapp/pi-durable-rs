@@ -173,12 +173,12 @@ fn resolve_pairs(ctx: &mut ComposeContext, seq: NodeId, on_error: &mut dyn FnMut
                     if map_items.len() > 1 {
                         on_error("Each pair must have its own sequence indicator".to_owned());
                     }
-                    match map_items.first() {
+                    let pair = match map_items.first() {
                         Some(pair) => *pair,
                         None => {
                             let key = ctx.nodes.add(NodeKind::Scalar(crate::nodes::node::Scalar {
                                 value: ScalarValue::Null,
-                                source: String::new(),
+                                source: None,
                                 ty: None,
                                 format: None,
                                 min_fraction_digits: 0,
@@ -188,7 +188,33 @@ fn resolve_pairs(ctx: &mut ComposeContext, seq: NodeId, on_error: &mut dyn FnMut
                                 value: None,
                             }
                         }
+                    };
+                    // The map's comments move to its pair: the one before it to the key, its line comment to the
+                    // value, or to the key when the value is null.
+                    let item = ctx.nodes.get(node);
+                    let (comment_before, comment) =
+                        (item.comment_before.clone(), item.comment.clone());
+                    if !comment_before.is_empty()
+                        && let Some(key) = pair.key
+                    {
+                        let key = ctx.nodes.get_mut(key);
+                        key.comment_before = if key.comment_before.is_empty() {
+                            comment_before
+                        } else {
+                            format!("{comment_before}\n{}", key.comment_before)
+                        };
                     }
+                    if !comment.is_empty()
+                        && let Some(cn) = pair.value.or(pair.key)
+                    {
+                        let cn = ctx.nodes.get_mut(cn);
+                        cn.comment = if cn.comment.is_empty() {
+                            comment
+                        } else {
+                            format!("{comment}\n{}", cn.comment)
+                        };
+                    }
+                    pair
                 } else {
                     Pair {
                         key: Some(node),

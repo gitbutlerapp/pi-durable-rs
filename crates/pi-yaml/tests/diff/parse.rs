@@ -424,6 +424,95 @@ fn hand_written_cases_match_upstream() {
     );
 }
 
+/// Collections as keys whose items have null values: a `!!set` writes its keys without `: ` (`YAMLSet.toString`
+/// with `hasAllNullValues(true)`), a plain map only when its values are missing rather than null scalars. The fuzz
+/// found `!!set {a: }: a` (b372a52); these are its neighbours.
+#[test]
+fn null_valued_collection_keys_match_upstream() {
+    let inputs: Vec<String> = [
+        "!!set {a: }: a\n",
+        "!!set {a: , b: }: a\n",
+        "!!set {a, b}: a\n",
+        "!!set {? a}: a\n",
+        "!!set {}: a\n",
+        "? !!set {a: }\n: v",
+        "? !!set {a: , b: }\n: v",
+        "? !!set {a: ~}\n: v",
+        "? !!set {a: null, b: }\n: v",
+        "? !!set {a: !!null }\n: v",
+        "? !!set {a: 1}\n: v",
+        "? !!set {a: , # c\n b: }\n: v",
+        "? !!set {a #c\n , b}\n: v",
+        "? !!set {[1]: , {b: }: }\n: v",
+        "? !!set {[1], {b}}\n: v",
+        "? !!set {*x : }\n: v",
+        "? &s !!set {a: }\n: v",
+        "? [&s !!set {a: }, *s]\n: v",
+        "!!set {a: }: a\n!!set {a: }: b\n",
+        // Nested sets.
+        "? [!!set {a: }]\n: v",
+        "? [!!set {a: }, !!set {b, c: }]\n: v",
+        "? {x: !!set {a: }}\n: v",
+        "? {!!set {a: }: }\n: v",
+        "? {!!set {a: }: 1}\n: v",
+        "? !!set {? !!set {a: }}\n: v",
+        "? !!set {!!set {a: }: }\n: v",
+        "? !!set {!!set {!!set {a: }: }: }\n: v",
+        "? !!set {[!!set {a: }]: }\n: v",
+        // Plain maps, not sets.
+        "{a: }: v",
+        "{a: , b: }: v",
+        "{a, b}: v",
+        "{? a}: v",
+        "{a: ~}: v",
+        "{a: , b: 1}: v",
+        "? {a: }\n: v",
+        "? [{a: }, {b}]\n: v",
+        "? {x: {a: }}\n: v",
+        "? {{a: }: }\n: v",
+        "? {{a}: }\n: v",
+        // Ordered maps and pairs.
+        "!!omap [a: ]: v",
+        "? !!omap [a: ]\n: v",
+        "? !!omap [a: , b: 1]\n: v",
+        "? !!omap [a]\n: v",
+        "? !!pairs [a: ]\n: v",
+        "? !!pairs [a: , a: ]\n: v",
+        "? !!omap [!!set {a: }: ]\n: v",
+        "? !!set {!!omap [a: ]: }\n: v",
+        // `resolvePairs` turns an empty map into a pair whose key is `new Scalar(null)`, without a source, and
+        // moves a map's comments to its pair.
+        "? !!omap [{}]\n: a\n",
+        "? !!pairs [{}, {}]\n: v",
+        "? [!!omap [{}], !!set {}]\n: v",
+        "? !!omap [{} #c\n]\n: v",
+        "? !!omap [{a: 1} #c\n , b: 2]\n: v",
+        "? !!pairs [{a} #c\n]\n: v",
+        "? !!omap\n  # c\n  - a: 1\n: v",
+        "? !!omap\n  - a: 1 # c\n: v",
+        "? !!pairs\n  - {a} # c\n  - # d\n    b:\n: v",
+        // Block-style sets as keys.
+        "? !!set\n  ? a\n  ? b\n: v",
+        "? !!set\n  a:\n  b:\n: v",
+        "? !!set\n  a: ~\n: v",
+        "? !!set\n  ? !!set {a: }\n  ? c\n: v",
+        "? !!set\n  ? !!set\n    ? a\n: v",
+        "? - !!set\n    ? a\n: v",
+        "? !!omap\n  - a:\n  - b: 1\n: v",
+        "? !!pairs\n  - a:\n: v",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    let failures = check_all(&inputs);
+    assert!(
+        failures.is_empty(),
+        "{} mismatches:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
 // ------------------------------------------------------------------------------------------------------------
 // Generated documents
 // ------------------------------------------------------------------------------------------------------------
@@ -528,6 +617,36 @@ fn flow_node() -> impl Strategy<Value = String> {
     })
 }
 
+/// A tagged or anchored collection with items that often have null values, as `!!set {a: , b}` or
+/// `!!omap [a: ]`: the class of key `YAMLSet.toString` and `hasAllNullValues` decide. Map keys draw it often so
+/// every run covers it.
+fn tagged_collection() -> impl Strategy<Value = String> {
+    let prop = proptest::sample::select(vec![
+        "!!set ",
+        "!!set ",
+        "!!omap ",
+        "!!pairs ",
+        "!!map ",
+        "!!seq ",
+        "&a ",
+        "&a !!set ",
+        "",
+    ]);
+    let entry = (
+        prop_oneof![3 => scalar(), 1 => flow_node()],
+        proptest::sample::select(vec!["{k}: ", "{k}", "? {k}", "{k}: ~", "{k}: x"]),
+    )
+        .prop_map(|(key, form)| form.replace("{k}", &key));
+    let entries = proptest::collection::vec(entry, 0..4);
+    (prop, entries, any::<bool>()).prop_map(|(prop, entries, map)| {
+        if map {
+            format!("{prop}{{{}}}", entries.join(", "))
+        } else {
+            format!("{prop}[{}]", entries.join(", "))
+        }
+    })
+}
+
 /// A block node at `indent`, as lines.
 #[derive(Debug, Clone)]
 enum Block {
@@ -550,7 +669,10 @@ fn block() -> impl Strategy<Value = Block> {
     leaf.prop_recursive(3, 24, 4, |inner| {
         prop_oneof![
             proptest::collection::vec(
-                (prop_oneof![3 => scalar(), 1 => flow_node()], inner.clone()),
+                (
+                    prop_oneof![3 => scalar(), 1 => flow_node(), 1 => tagged_collection()],
+                    inner.clone()
+                ),
                 1..4
             )
             .prop_map(Block::Map),
@@ -608,6 +730,7 @@ fn document() -> impl Strategy<Value = String> {
             out.trim_start_matches('\n').trim_start_matches(' ').to_owned()
         }),
         1 => flow_node(),
+        1 => (tagged_collection(), scalar()).prop_map(|(key, value)| format!("? {key}\n: {value}\n")),
     ];
     let edit = prop_oneof![
         Just(""),
@@ -709,23 +832,47 @@ fn lines_document() -> impl Strategy<Value = String> {
     })
 }
 
+/// The seed of the generated cases: `PROPTEST_RNG_SEED` when set, else a new random one per run, so every run
+/// tries new documents. A failure prints the seed, and `PROPTEST_RNG_SEED=<seed>` replays the run.
+fn rng_seed() -> u64 {
+    static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *SEED.get_or_init(|| {
+        std::env::var("PROPTEST_RNG_SEED")
+            .ok()
+            .and_then(|seed| seed.parse().ok())
+            .unwrap_or_else(|| {
+                use std::hash::{BuildHasher, Hasher};
+                std::collections::hash_map::RandomState::new()
+                    .build_hasher()
+                    .finish()
+            })
+    })
+}
+
+fn check_generated(src: &str) -> Result<(), String> {
+    check(src)
+        .map(drop)
+        .map_err(|failure| format!("{failure}\n  replay with PROPTEST_RNG_SEED={}", rng_seed()))
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         cases: std::env::var("PROPTEST_CASES").ok().and_then(|n| n.parse().ok()).unwrap_or(2000),
         failure_persistence: None,
+        rng_seed: proptest::test_runner::RngSeed::Fixed(rng_seed()),
         ..ProptestConfig::default()
     })]
 
     #[test]
     fn generated_documents_match_upstream(src in document()) {
-        if let Err(failure) = check(&src) {
+        if let Err(failure) = check_generated(&src) {
             prop_assert!(false, "{}", failure);
         }
     }
 
     #[test]
     fn line_documents_match_upstream(src in lines_document()) {
-        if let Err(failure) = check(&src) {
+        if let Err(failure) = check_generated(&src) {
             prop_assert!(false, "{}", failure);
         }
     }
@@ -733,7 +880,7 @@ proptest! {
     /// Random text from YAML's indicator characters: mostly broken documents.
     #[test]
     fn random_text_matches_upstream(src in "[a-c :\\-?,\\[\\]{}#&*!|>'\"%@`\n\t.0-9\\\\]{0,24}") {
-        if let Err(failure) = check(&src) {
+        if let Err(failure) = check_generated(&src) {
             prop_assert!(false, "{}", failure);
         }
     }
