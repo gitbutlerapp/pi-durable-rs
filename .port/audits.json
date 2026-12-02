@@ -397,5 +397,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-diff-harness-crash-1"
+ },
+ "durable-harness-tests-compaction": {
+  "status": "todo",
+  "commit": "0cb09f1b1503e94a10cdd0256388c3987235a05d",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:39:42+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:51:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 174 done, 0 failed, 0 deferred, 4 running, 17 todo, of 195.
+Tasks: 175 done, 0 failed, 0 deferred, 3 running, 17 todo, of 195.
 - Phase 0: 5 of 6 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 42 of 58 done
+- Phase 4: 43 of 58 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler.
-Running: durable-harness-tests-compaction (agent 2606, slot 3), durable-harness-tests-context (agent 2612, slot 4), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-3 (agent 2615, slot 1).
+Running: durable-harness-tests-context (agent 2612, slot 4), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-3 (agent 2615, slot 1).
 
 ## For David
 
@@ -104,16 +104,16 @@ Found during the port:
 
 ## Score
 
-After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
+After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 
-- Upstream cases: 2135 of 3388 passing; 2219 ported, 57 skipped, 84 ignored.
+- Upstream cases: 2237 of 3388 passing; 2321 ported, 57 skipped, 84 ignored.
 - Differential tests: 196 of 201 passing.
 - Scenarios: 43 of 44 match TypeScript end to end; checks 131 of 132, provider 44/44, storage 44/44, harness 43/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2135 | 0 to 196 | 0 to 131 | 158 |
+| 2026-12-02 | 178 to 2237 | 0 to 196 | 0 to 131 | 159 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -126,7 +126,7 @@ After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 596 | 591 | 1 | 5 | 117/122 |
+| pi-durable | 1523 | 698 | 693 | 1 | 5 | 117/122 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -140,7 +140,7 @@ After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 245 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 109 |
-| pi-durable | 1523 | 655 | 1 | 791 | 0 | 5 | 514 |
+| pi-durable | 1523 | 769 | 1 | 905 | 0 | 5 | 514 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 28 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -390,6 +390,7 @@ After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-support | done | 0 findings | .port/audits/durable-harness-support.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
+| durable-harness-tests-compaction | todo |  |  |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
@@ -514,6 +515,7 @@ After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 | diff-codemode-journal | 2026-12-02T08:49 | 1 | de14f8431 |
 | diff-harness-crash | 2026-12-02T09:12 | 1 | c7c284997 |
 | durable-env-node-tests | 2026-12-02T09:39 | 1 | 8fb991e5d |
+| durable-harness-tests-compaction | 2026-12-02T09:51 | 1 | 0cb09f1b1 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -607,8 +609,6 @@ After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 
 ## Last events
 
-- 2026-12-02T09:03:06+01:00 fix-added task=fix-setup-js-compat-2, source=setup-js-compat, findings=1
-- 2026-12-02T09:06:40+01:00 done task=fix-durable-harness-scheduler-1-1, commit=8cd25ea9f7cb4395b0031bf7d599308bf0de3a08
 - 2026-12-02T09:06:40+01:00 finished task=fix-durable-harness-scheduler-1-1, state=done, outcome=DONE
 - 2026-12-02T09:06:40+01:00 claim task=fix-setup-js-compat-2, slot=4, attempt=1
 - 2026-12-02T09:06:40+01:00 started task=fix-setup-js-compat-2, agent=2604
@@ -637,3 +637,5 @@ After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 - 2026-12-02T09:39:32+01:00 finished task=durable-env-node-tests, state=done, outcome=DONE
 - 2026-12-02T09:39:33+01:00 claim task=fix-setup-js-compat-3, slot=1, attempt=1
 - 2026-12-02T09:39:33+01:00 started task=fix-setup-js-compat-3, agent=2615
+- 2026-12-02T09:51:34+01:00 done task=durable-harness-tests-compaction, commit=0cb09f1b1503e94a10cdd0256388c3987235a05d
+- 2026-12-02T09:51:34+01:00 finished task=durable-harness-tests-compaction, state=done, outcome=DONE
