@@ -130,6 +130,8 @@ impl DocumentObserver for FakeApi {
     }
 }
 
+impl pi_durable::harness::parks::ParkCarrier for FakeApi {}
+
 #[async_trait]
 impl ToolExecutionApi for FakeApi {
     fn task_id(&self) -> TaskId {

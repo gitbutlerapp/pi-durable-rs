@@ -606,7 +606,7 @@ impl SessionImpl {
         self.hooks.get().and_then(Weak::upgrade)
     }
 
-    fn arc(&self) -> Arc<Self> {
+    pub(crate) fn arc(&self) -> Arc<Self> {
         self.weak
             .upgrade()
             .expect("a Session method runs while the Session is alive")

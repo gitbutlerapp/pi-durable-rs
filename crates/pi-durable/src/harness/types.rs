@@ -514,7 +514,9 @@ pub struct ExecuteToolOptions {
 /// Operations available to one tool invocation. A wrapper can wrap it in its own implementation. Every operation
 /// rejects after the invocation ends.
 #[async_trait]
-pub trait ToolExecutionApi: DocumentObserver + DocumentReader + Send + Sync {
+pub trait ToolExecutionApi:
+    DocumentObserver + DocumentReader + crate::harness::parks::ParkCarrier + Send + Sync
+{
     fn task_id(&self) -> TaskId;
     fn conversation_id(&self) -> ConversationId;
     fn call_id(&self) -> &str;
@@ -781,10 +783,16 @@ impl std::fmt::Debug for ToolRegistration {
 /// carries one.
 pub trait AsToolRegistration: Clone + Send + Sync + 'static {
     fn registration(&self) -> &ToolRegistration;
+    /// The registration to change, as upstream's `{ ...tool, execute }` copies a tool with another `execute`.
+    fn registration_mut(&mut self) -> &mut ToolRegistration;
 }
 
 impl AsToolRegistration for ToolRegistration {
     fn registration(&self) -> &ToolRegistration {
+        self
+    }
+
+    fn registration_mut(&mut self) -> &mut ToolRegistration {
         self
     }
 }

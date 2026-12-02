@@ -411,6 +411,8 @@ pub(crate) mod testing {
         pub env: Option<Arc<dyn ExecutionEnv>>,
         pub output: Mutex<String>,
         pub diagnostics: Mutex<Vec<ToolDiagnostic>>,
+        /// What `base_parks()` carries.
+        pub base_parks: Option<Arc<Mutex<Vec<crate::harness::types::ToolPark>>>>,
     }
 
     impl RecordingApi {
@@ -450,6 +452,12 @@ pub(crate) mod testing {
             _context: &Context,
         ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
             unreachable!("the tools never call it")
+        }
+    }
+
+    impl crate::harness::parks::ParkCarrier for RecordingApi {
+        fn base_parks(&self) -> Option<Arc<Mutex<Vec<crate::harness::types::ToolPark>>>> {
+            self.base_parks.clone()
         }
     }
 
