@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:01:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:04:54+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 75 done, 0 failed, 0 deferred, 4 running, 66 todo, of 145.
+Tasks: 76 done, 0 failed, 0 deferred, 3 running, 66 todo, of 145.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
-- Phase 2: 19 of 27 done
+- Phase 2: 20 of 27 done
 - Phase 3: 18 of 29 done
 - Phase 4: 14 of 43 done
 - Phase 5: 2 of 13 done
@@ -17,7 +17,7 @@ Tasks: 75 done, 0 failed, 0 deferred, 4 running, 66 todo, of 145.
 ## Next
 
 Ready: fix-durable-harness-generation-2, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider.
-Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-session-tests-1-1 (agent 2476, slot 4), fix-durable-harness-tool-1 (agent 2475, slot 3).
+Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3).
 
 ## For David
 
@@ -63,7 +63,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
+After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 
 - Upstream cases: 838 of 3388 passing; 890 ported, 13 skipped, 52 ignored.
 - Differential tests: 0 of 0 passing.
@@ -72,7 +72,7 @@ After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 838 | 0 to 0 | 0 to 0 | 59 |
+| 2026-12-02 | 178 to 838 | 0 to 0 | 0 to 0 | 60 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -194,6 +194,8 @@ After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
 | fix-ai-retry-http-1 | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
 | fix-durable-sqlite-storage-1 | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | fix-ai-types-2 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
+| fix-durable-session-tests-1-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision` | deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other |
+| fix-durable-session-tests-1-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
 
 ## Audits
 
@@ -305,6 +307,7 @@ After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
 | fix-durable-harness-docs-1 | 2026-12-02T02:26 | 1 | 731f09ca4 |
 | fix-durable-harness-generation-1 | 2026-12-02T03:01 | 1 | 281b9ea6f |
 | fix-durable-harness-tasks-1 | 2026-12-02T02:43 | 1 | 745772859 |
+| fix-durable-session-tests-1-1 | 2026-12-02T03:04 | 1 | 296bd4e63 |
 
 ## Failed and deferred
 
@@ -313,8 +316,6 @@ After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:48:53+01:00 for-david task=durable-harness-tool, item=The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!("durable-harness-scheduler-2"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands.
-- 2026-12-02T02:48:53+01:00 for-david task=durable-harness-tool, item=There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists.
 - 2026-12-02T02:48:53+01:00 finished task=durable-harness-tool, state=done, outcome=DONE
 - 2026-12-02T02:48:53+01:00 claim task=durable-harness-scheduler-2, slot=1, attempt=1
 - 2026-12-02T02:48:53+01:00 audit-claim task=durable-harness-tool, attempt=1
@@ -343,3 +344,5 @@ After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
 - 2026-12-02T03:01:23+01:00 claim task=fix-durable-session-tests-1-1, slot=4, attempt=1
 - 2026-12-02T03:01:24+01:00 started task=fix-durable-session-tests-1-1, agent=2476
 - 2026-12-02T03:01:29+01:00 fix-added task=fix-durable-harness-generation-2, source=durable-harness-generation, findings=1
+- 2026-12-02T03:04:54+01:00 done task=fix-durable-session-tests-1-1, commit=296bd4e637fd543c65b88df8c34bad06d62b321e
+- 2026-12-02T03:04:54+01:00 finished task=fix-durable-session-tests-1-1, state=done, outcome=DONE
