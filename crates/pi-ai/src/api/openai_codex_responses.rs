@@ -14,7 +14,9 @@
 //!   not exist.
 //! - `fetch` takes no signal in Rust: the request races the caller's signal and the header timeout until the response
 //!   headers arrive, as upstream's combined signal covers only that call. A failed `fetch` is undici's
-//!   `TypeError: fetch failed` with the system error as its cause (`SdkError::fetch_failed`).
+//!   `TypeError: fetch failed` with the system error as its cause (`SdkError::fetch_failed`), and a body that breaks
+//!   off while it is read is undici's `TypeError: terminated` with the socket error as its cause
+//!   (`SdkError::terminated`). `response.statusText` is `response_status_text`.
 //! - `mapCodexEvents` sets `output.endTurn` as it yields a completion. Rust can't lend `output` to the source stream
 //!   and to `processResponsesStream` at once, so the write is the `source_writes` option of `processResponsesStream`,
 //!   which runs as the event is handled, before any other write of that event.
@@ -73,7 +75,9 @@ use crate::types::{
 use crate::utils::diagnostics::{
     append_assistant_message_diagnostic, create_assistant_message_diagnostic, format_thrown_value,
 };
-use crate::utils::error_body::{SdkError, format_provider_error, normalize_provider_error};
+use crate::utils::error_body::{
+    SdkError, format_provider_error, normalize_provider_error, response_status_text,
+};
 use crate::utils::event_stream::{AssistantMessageEventStream, lazy_stream};
 use crate::utils::headers::headers_to_record;
 use crate::utils::identity::{ClientIdentityTarget, get_identity_headers};
@@ -760,6 +764,7 @@ async fn run_request(
             }
 
             let status = fetched.status();
+            let status_text = response_status_text(&fetched);
             let headers = fetched.headers().clone();
             let error_text = read_response_text(fetched, signal).await?;
             if attempt < max_retries && is_retryable_error(status.as_u16(), &error_text) {
@@ -774,11 +779,7 @@ async fn run_request(
             }
 
             // Parse error for friendly message on final attempt or non-retryable error
-            let info = parse_error_response(
-                &error_text,
-                status.as_u16(),
-                status.canonical_reason().unwrap_or_default(),
-            );
+            let info = parse_error_response(&error_text, status.as_u16(), &status_text);
             Err(Box::new(CodexError::error(
                 info.friendly_message
                     .filter(|message| !message.is_empty())
@@ -932,7 +933,7 @@ async fn read_response_text(
     };
     tokio::select! {
         bytes = response.bytes() => {
-            let bytes = bytes.map_err(|error| Box::new(SdkError::fetch_failed(&error)) as ProviderError)?;
+            let bytes = bytes.map_err(|error| Box::new(SdkError::terminated(&error)) as ProviderError)?;
             Ok(pi_js::TextDecoder::default().decode(&bytes, false))
         }
         () = aborted => Err(Box::new(CodexError::aborted())),
@@ -1379,7 +1380,11 @@ fn map_codex_events(
                 if let Some(on_provider_stream_event) = &on_provider_stream_event {
                     on_provider_stream_event(event.clone(), &model).await;
                 }
-                let Some(r#type) = event.get("type").and_then(Value::as_str) else {
+                let Some(r#type) = event
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .filter(|r#type| !r#type.is_empty())
+                else {
                     continue;
                 };
 
@@ -1515,7 +1520,7 @@ fn parse_sse(response: reqwest::Response, signal: Option<AbortSignal>) -> EventS
                 }
                 Some(Ok(bytes)) => state.sse.push(&bytes),
                 Some(Err(error)) => {
-                    let error: ProviderError = Box::new(SdkError::fetch_failed(&error));
+                    let error: ProviderError = Box::new(SdkError::terminated(&error));
                     return Some((Err(error), None));
                 }
             };
@@ -1743,13 +1748,16 @@ pub fn get_open_ai_codex_web_socket_debug_stats(
 }
 
 pub fn reset_open_ai_codex_web_socket_debug_stats(session_id: Option<&str>) {
+    // Both maps change under both locks, taken in the order the fallback records take them.
+    let mut fallback_sessions = WEBSOCKET_SSE_FALLBACK_SESSIONS.lock();
+    let mut stats = WEBSOCKET_DEBUG_STATS.lock();
     if let Some(session_id) = session_id.filter(|session_id| !session_id.is_empty()) {
-        WEBSOCKET_DEBUG_STATS.lock().remove(session_id);
-        WEBSOCKET_SSE_FALLBACK_SESSIONS.lock().remove(session_id);
+        stats.remove(session_id);
+        fallback_sessions.remove(session_id);
         return;
     }
-    WEBSOCKET_DEBUG_STATS.lock().clear();
-    WEBSOCKET_SSE_FALLBACK_SESSIONS.lock().clear();
+    stats.clear();
+    fallback_sessions.clear();
 }
 
 pub fn close_open_ai_codex_web_socket_sessions(session_id: Option<&str>) {
@@ -1799,7 +1807,10 @@ fn record_websocket_sse_fallback(session_id: Option<&str>) {
     let Some(session_id) = session_id.filter(|session_id| !session_id.is_empty()) else {
         return;
     };
-    let active = is_websocket_sse_fallback_active(Some(session_id));
+    // The fallback set stays locked until the stats record what it holds, as upstream reads and writes both in one
+    // synchronous step.
+    let fallback_sessions = WEBSOCKET_SSE_FALLBACK_SESSIONS.lock();
+    let active = fallback_sessions.contains(session_id);
     with_websocket_debug_stats(session_id, |stats| {
         stats.sse_fallbacks += 1.0;
         stats.websocket_fallback_active = Some(active);
@@ -1810,11 +1821,9 @@ fn record_websocket_failure(session_id: Option<&str>, error: &(dyn std::error::E
     let Some(session_id) = session_id.filter(|session_id| !session_id.is_empty()) else {
         return;
     };
-    WEBSOCKET_SSE_FALLBACK_SESSIONS
-        .lock()
-        .insert(session_id.to_owned());
-
     let message = format_thrown_value(error);
+    let mut fallback_sessions = WEBSOCKET_SSE_FALLBACK_SESSIONS.lock();
+    fallback_sessions.insert(session_id.to_owned());
     with_websocket_debug_stats(session_id, |stats| {
         stats.websocket_failures += 1.0;
         stats.last_web_socket_error = Some(message);
@@ -1834,9 +1843,13 @@ fn close_websocket_silently(socket: &WebSocketLike, code: u16, reason: &str) {
     socket.close(code, reason);
 }
 
-/// Removes `entry` from the cache when it is still the session's entry for the account.
-fn remove_cached_entry(session_id: &str, account_id: &str, entry: &Arc<CachedWebSocketConnection>) {
-    let mut cache = WEBSOCKET_SESSION_CACHE.lock();
+/// Removes `entry` from the locked cache when it is still the session's entry for the account.
+fn remove_cached_entry(
+    cache: &mut HashMap<String, AccountEntries>,
+    session_id: &str,
+    account_id: &str,
+    entry: &Arc<CachedWebSocketConnection>,
+) {
     let Some(account_entries) = cache.get_mut(session_id) else {
         return;
     };
@@ -1851,12 +1864,13 @@ fn remove_cached_entry(session_id: &str, account_id: &str, entry: &Arc<CachedWeb
     }
 }
 
+/// `state` is `entry`'s state, locked by the caller while it holds the cache lock.
 fn schedule_session_websocket_expiry(
     session_id: &str,
     account_id: &str,
     entry: &Arc<CachedWebSocketConnection>,
+    state: &mut CachedWebSocketState,
 ) {
-    let mut state = entry.state.lock();
     if let Some(idle_timer) = state.idle_timer.take() {
         idle_timer.abort();
     }
@@ -1865,13 +1879,34 @@ fn schedule_session_websocket_expiry(
     let timer_entry = entry.clone();
     let timer = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(SESSION_WEBSOCKET_CACHE_TTL_MS)).await;
-        if timer_entry.state.lock().busy {
-            return;
-        }
-        close_websocket_silently(&timer_entry.socket, 1000, "idle_timeout");
-        remove_cached_entry(&session_id, &account_id, &timer_entry);
+        expire_idle_websocket(&session_id, &account_id, &timer_entry, tokio::task::id());
     });
     state.idle_timer = Some(timer.abort_handle());
+}
+
+/// The callback of the idle timer `timer`. `clearTimeout` keeps upstream's callback from ever running, but a task
+/// aborted after its sleep ended still runs. Under the cache lock, the timer acts only while it is still the entry's
+/// timer, so a request that took the entry, or released it again with a new timer, keeps its socket.
+fn expire_idle_websocket(
+    session_id: &str,
+    account_id: &str,
+    entry: &Arc<CachedWebSocketConnection>,
+    timer: tokio::task::Id,
+) {
+    let mut cache = WEBSOCKET_SESSION_CACHE.lock();
+    {
+        let mut state = entry.state.lock();
+        let current = state
+            .idle_timer
+            .as_ref()
+            .is_some_and(|idle_timer| idle_timer.id() == timer);
+        if !current || state.busy {
+            return;
+        }
+        state.idle_timer = None;
+    }
+    close_websocket_silently(&entry.socket, 1000, "idle_timeout");
+    remove_cached_entry(&mut cache, session_id, account_id, entry);
 }
 
 async fn connect_websocket(
@@ -1968,16 +2003,20 @@ impl Release {
                 entry,
                 created,
             } => {
+                // The cache and the entry change under the cache lock, as upstream changes them in one synchronous
+                // step.
+                let mut cache = WEBSOCKET_SESSION_CACHE.lock();
                 if !keep || !is_websocket_reusable(&entry.socket) {
                     close_websocket_silently(&entry.socket, 1000, "done");
                     if created && let Some(idle_timer) = entry.state.lock().idle_timer.take() {
                         idle_timer.abort();
                     }
-                    remove_cached_entry(&session_id, &account_id, &entry);
+                    remove_cached_entry(&mut cache, &session_id, &account_id, &entry);
                     return;
                 }
-                entry.state.lock().busy = false;
-                schedule_session_websocket_expiry(&session_id, &account_id, &entry);
+                let mut state = entry.state.lock();
+                state.busy = false;
+                schedule_session_websocket_expiry(&session_id, &account_id, &entry, &mut state);
             }
         }
     }
@@ -2001,49 +2040,59 @@ async fn acquire_websocket(
         });
     };
 
-    let cached = WEBSOCKET_SESSION_CACHE
-        .lock()
-        .get(session_id)
-        .and_then(|entries| entries.get(account_id))
-        .cloned();
-    if let Some(cached) = cached {
-        let busy = {
-            let mut state = cached.state.lock();
-            if let Some(idle_timer) = state.idle_timer.take() {
-                idle_timer.abort();
+    // Upstream checks and takes the cached socket in one synchronous step. The cache lock is held from the lookup
+    // until the entry is marked busy or dropped, so two requests can't both take the same socket.
+    let cached_busy = {
+        let mut cache = WEBSOCKET_SESSION_CACHE.lock();
+        let cached = cache
+            .get(session_id)
+            .and_then(|entries| entries.get(account_id))
+            .cloned();
+        match cached {
+            None => false,
+            Some(cached) => {
+                let mut state = cached.state.lock();
+                if let Some(idle_timer) = state.idle_timer.take() {
+                    idle_timer.abort();
+                }
+                let busy = state.busy;
+                if !busy && is_websocket_session_expired(&cached) {
+                    drop(state);
+                    close_websocket_silently(&cached.socket, 1000, "connection_age_limit");
+                    remove_cached_entry(&mut cache, session_id, account_id, &cached);
+                } else if !busy && is_websocket_reusable(&cached.socket) {
+                    state.busy = true;
+                    drop(state);
+                    return Ok(AcquiredWebSocket {
+                        socket: cached.socket.clone(),
+                        entry: Some(cached.clone()),
+                        reused: true,
+                        release: Release::Cached {
+                            session_id: session_id.to_owned(),
+                            account_id: account_id.to_owned(),
+                            entry: cached,
+                            created: false,
+                        },
+                    });
+                } else {
+                    drop(state);
+                }
+                if !busy && !is_websocket_reusable(&cached.socket) {
+                    close_websocket_silently(&cached.socket, 1000, "done");
+                    remove_cached_entry(&mut cache, session_id, account_id, &cached);
+                }
+                busy
             }
-            state.busy
-        };
-        if !busy && is_websocket_session_expired(&cached) {
-            close_websocket_silently(&cached.socket, 1000, "connection_age_limit");
-            remove_cached_entry(session_id, account_id, &cached);
-        } else if !busy && is_websocket_reusable(&cached.socket) {
-            cached.state.lock().busy = true;
-            return Ok(AcquiredWebSocket {
-                socket: cached.socket.clone(),
-                entry: Some(cached.clone()),
-                reused: true,
-                release: Release::Cached {
-                    session_id: session_id.to_owned(),
-                    account_id: account_id.to_owned(),
-                    entry: cached,
-                    created: false,
-                },
-            });
         }
-        if busy {
-            let socket = connect_websocket(url, headers, signal, connect_timeout_ms).await?;
-            return Ok(AcquiredWebSocket {
-                release: Release::Close(socket.clone()),
-                socket,
-                entry: None,
-                reused: false,
-            });
-        }
-        if !is_websocket_reusable(&cached.socket) {
-            close_websocket_silently(&cached.socket, 1000, "done");
-            remove_cached_entry(session_id, account_id, &cached);
-        }
+    };
+    if cached_busy {
+        let socket = connect_websocket(url, headers, signal, connect_timeout_ms).await?;
+        return Ok(AcquiredWebSocket {
+            release: Release::Close(socket.clone()),
+            socket,
+            entry: None,
+            reused: false,
+        });
     }
 
     let socket = connect_websocket(url, headers, signal, connect_timeout_ms).await?;
@@ -2795,6 +2844,16 @@ mod tests {
                 "server_error",
                 json!({ "status": 500, "body": "upstream exploded", "options": {} }),
             ),
+            // `new Response("", { status })` has the status text `""`, so the message is "Request failed".
+            (
+                "empty_error_body",
+                json!({ "status": 400, "body": "", "options": {} }),
+            ),
+            // An event whose type is the empty string is skipped like one without a type.
+            (
+                "empty_event_type",
+                json!({ "body": sse(&[&[json!({ "type": "" })][..], &text_events()].concat()), "options": {} }),
+            ),
             (
                 "aborted_before_start",
                 json!({ "body": sse(&text_events()), "abort": "before", "options": {} }),
@@ -3358,6 +3417,206 @@ mod tests {
         assert_eq!(message.stop_reason, StopReason::Error);
         assert_eq!(message.error_message.as_deref(), Some("Boom"));
         assert_eq!(message.diagnostics, None);
+    }
+
+    /// An event whose type is the empty string is skipped (`if (!type) continue`): it does not start the WebSocket
+    /// stream, so a connection limit after it still falls back to SSE as a failure before any event.
+    #[tokio::test]
+    async fn websocket_event_with_an_empty_type_does_not_start_the_stream() {
+        let (base_url, requests, _) = websocket_server(|_, _| {
+            vec![
+                json!({ "type": "" }),
+                json!({ "type": "error", "error": { "code": WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE, "message": "Too many" } }),
+            ]
+        })
+        .await;
+        let session_id = "ws-session-empty-type";
+        reset_open_ai_codex_web_socket_debug_stats(Some(session_id));
+        let model = websocket_model(&base_url);
+        let context = normalize_context(&serde_json::from_value(context_json()).unwrap());
+        let options = options_with(|options| {
+            options.api_key = Some(mock_token());
+            options.session_id = Some(session_id.to_owned());
+            options.fetch = Some(fake_fetch(200, sse(&text_events()), Arc::default()));
+        });
+        let stream = stream_codex(&model, &context, Some(options));
+        let mut types = Vec::new();
+        let mut iter = stream.iter();
+        while let Some(event) = iter.next().await {
+            types.push(serde_json::to_value(&event).unwrap()["type"].clone());
+        }
+        assert_eq!(types.iter().filter(|r#type| *r#type == "start").count(), 1);
+        let message = stream.result().await;
+        assert_eq!(message.stop_reason, StopReason::Stop, "{message:?}");
+        assert_eq!(requests.lock().len(), 2);
+        let diagnostics = message.diagnostics.clone().unwrap();
+        assert_eq!(diagnostics.len(), 1);
+        let details = diagnostics[0].details.clone().unwrap();
+        assert_eq!(details["eventsEmitted"], json!(false));
+        assert_eq!(details["phase"], json!("before_message_stream_start"));
+        close_open_ai_codex_web_socket_sessions(Some(session_id));
+        reset_open_ai_codex_web_socket_debug_stats(Some(session_id));
+    }
+
+    use crate::utils::error_body::raw_http_server;
+
+    /// A `fetch` that sends every request over a fresh reqwest client, so a stub of the global fetch in another test
+    /// can't answer it.
+    fn network_fetch() -> crate::types::FetchFunction {
+        Arc::new(|request: reqwest::Request| {
+            Box::pin(async move {
+                reqwest::Client::new()
+                    .execute(request)
+                    .await
+                    .map_err(|error| Box::new(error) as _)
+            })
+        })
+    }
+
+    async fn sse_result_from(base_url: &str) -> AssistantMessage {
+        let model = websocket_model(base_url);
+        let context = normalize_context(&serde_json::from_value(context_json()).unwrap());
+        let options = options_with(|options| {
+            options.api_key = Some(mock_token());
+            options.transport = Some(Transport::Sse);
+            options.max_retries = Some(0.0);
+            options.fetch = Some(network_fetch());
+        });
+        stream_codex(&model, &context, Some(options)).result().await
+    }
+
+    /// An error response whose body breaks off while it is read fails with undici's `TypeError: terminated`, whose
+    /// cause is the socket error.
+    #[tokio::test]
+    async fn error_body_that_breaks_off_is_terminated() {
+        let base_url =
+            raw_http_server("HTTP/1.1 400 Bad Request\r\ncontent-length: 100\r\n\r\nbroken");
+        let message = sse_result_from(&base_url).await;
+        assert_eq!(message.stop_reason, StopReason::Error);
+        assert_eq!(
+            message.error_message.as_deref(),
+            Some("terminated: other side closed (UND_ERR_SOCKET)")
+        );
+    }
+
+    /// An SSE body that breaks off mid-stream fails with undici's `TypeError: terminated`.
+    #[tokio::test]
+    async fn sse_body_that_breaks_off_is_terminated() {
+        let base_url = raw_http_server(concat!(
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: 1000\r\n\r\n",
+            "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
+        ));
+        let message = sse_result_from(&base_url).await;
+        assert_eq!(message.stop_reason, StopReason::Error);
+        assert_eq!(
+            message.error_message.as_deref(),
+            Some("terminated: other side closed (UND_ERR_SOCKET)")
+        );
+    }
+
+    /// An empty error body reads as the server's own reason phrase, as `response.statusText` gives it.
+    #[tokio::test]
+    async fn empty_error_body_uses_the_reason_phrase() {
+        let base_url = raw_http_server("HTTP/1.1 400 Nope\r\ncontent-length: 0\r\n\r\n");
+        let message = sse_result_from(&base_url).await;
+        assert_eq!(message.error_message.as_deref(), Some("Nope"));
+
+        let base_url = raw_http_server("HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\n\r\n");
+        let message = sse_result_from(&base_url).await;
+        assert_eq!(message.error_message.as_deref(), Some("Bad Request"));
+
+        let base_url = raw_http_server("HTTP/1.1 400 \r\ncontent-length: 0\r\n\r\n");
+        let message = sse_result_from(&base_url).await;
+        assert_eq!(message.error_message.as_deref(), Some("Request failed"));
+    }
+
+    /// Requests racing for a session's idle cached socket: exactly one takes it, the others open sockets of their
+    /// own.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn concurrent_requests_take_a_cached_socket_once() {
+        let (base_url, _, _) = websocket_server(|_, _| Vec::new()).await;
+        let url = base_url.replacen("http", "ws", 1);
+        let session_id = "ws-session-race";
+        for _ in 0..20 {
+            let first =
+                acquire_websocket(&url, &HeaderMap::new(), Some(session_id), "acc", None, None)
+                    .await
+                    .unwrap();
+            first.release.release(true);
+            let tasks: Vec<_> = (0..8)
+                .map(|_| {
+                    let url = url.clone();
+                    tokio::spawn(async move {
+                        let acquired = acquire_websocket(
+                            &url,
+                            &HeaderMap::new(),
+                            Some(session_id),
+                            "acc",
+                            None,
+                            None,
+                        )
+                        .await
+                        .unwrap();
+                        let reused = acquired.reused;
+                        (reused, acquired)
+                    })
+                })
+                .collect();
+            let mut reused = 0;
+            let mut acquired = Vec::new();
+            for task in tasks {
+                let (was_reused, socket) = task.await.unwrap();
+                reused += usize::from(was_reused);
+                acquired.push(socket);
+            }
+            assert_eq!(reused, 1);
+            for socket in acquired {
+                socket.release.release(false);
+            }
+            close_open_ai_codex_web_socket_sessions(Some(session_id));
+        }
+    }
+
+    /// An idle timer that a request cleared after its sleep ended does nothing when it runs: not while the request
+    /// holds the socket, and not after the request released it again with a new timer.
+    #[tokio::test]
+    async fn cleared_idle_timer_does_not_close_the_socket() {
+        let (base_url, _, _) = websocket_server(|_, _| Vec::new()).await;
+        let url = base_url.replacen("http", "ws", 1);
+        let session_id = "ws-session-idle";
+        let first = acquire_websocket(&url, &HeaderMap::new(), Some(session_id), "acc", None, None)
+            .await
+            .unwrap();
+        let entry = first.entry.clone().unwrap();
+        first.release.release(true);
+        let stale_timer = entry.state.lock().idle_timer.as_ref().unwrap().id();
+
+        let second =
+            acquire_websocket(&url, &HeaderMap::new(), Some(session_id), "acc", None, None)
+                .await
+                .unwrap();
+        assert!(second.reused);
+        let cached = || {
+            WEBSOCKET_SESSION_CACHE
+                .lock()
+                .get(session_id)
+                .and_then(|entries| entries.get("acc"))
+                .is_some_and(|cached| Arc::ptr_eq(cached, &entry))
+        };
+        expire_idle_websocket(session_id, "acc", &entry, stale_timer);
+        assert!(is_websocket_reusable(&entry.socket));
+        assert!(cached());
+
+        second.release.release(true);
+        expire_idle_websocket(session_id, "acc", &entry, stale_timer);
+        assert!(is_websocket_reusable(&entry.socket));
+        assert!(cached());
+
+        // The current timer still expires the idle socket.
+        let current_timer = entry.state.lock().idle_timer.as_ref().unwrap().id();
+        expire_idle_websocket(session_id, "acc", &entry, current_timer);
+        assert!(!cached());
+        close_open_ai_codex_web_socket_sessions(Some(session_id));
     }
 
     /// Without an API key the stream ends with the error upstream throws.

@@ -749,6 +749,17 @@ fn request_signal<O: RequestOptions>(options: Option<&ModelsOptions<O>>) -> Opti
 /// One per-provider publication in flight: its token and the future that settles when it does.
 type PublicationTail = (u64, Shared<BoxFuture<'static, ()>>);
 
+/// The first half of `supersedeProviderRefresh`: the next generation, and the controller it supersedes, which the
+/// caller aborts once the lock is released.
+fn bump_refresh_generation(
+    state: &mut RefreshState,
+    provider_id: &str,
+) -> (u64, Option<AbortController>) {
+    let generation = state.generations.get(provider_id).copied().unwrap_or(0) + 1;
+    state.generations.insert(provider_id.to_owned(), generation);
+    (generation, state.controllers.remove(provider_id))
+}
+
 #[derive(Default)]
 struct RefreshState {
     generations: HashMap<String, u64>,
@@ -835,12 +846,7 @@ impl ModelsInner {
     }
 
     fn supersede_provider_refresh(&self, provider_id: &str) -> u64 {
-        let (generation, previous) = {
-            let mut state = self.refresh.lock();
-            let generation = state.generations.get(provider_id).copied().unwrap_or(0) + 1;
-            state.generations.insert(provider_id.to_owned(), generation);
-            (generation, state.controllers.remove(provider_id))
-        };
+        let (generation, previous) = bump_refresh_generation(&mut self.refresh.lock(), provider_id);
         if let Some(previous) = previous {
             previous.abort(None);
         }
@@ -848,12 +854,21 @@ impl ModelsInner {
     }
 
     fn begin_provider_refresh(&self, provider_id: &str) -> (u64, AbortController) {
-        let generation = self.supersede_provider_refresh(provider_id);
         let controller = AbortController::new();
-        self.refresh
-            .lock()
-            .controllers
-            .insert(provider_id.to_owned(), controller.clone());
+        // The new generation and its controller are set under one lock, as upstream sets them in one synchronous
+        // step: a concurrent refresh can't take a generation between them and leave the other's controller current.
+        // The previous controller aborts after the lock is released, since its listeners may lock it.
+        let (generation, previous) = {
+            let mut state = self.refresh.lock();
+            let bumped = bump_refresh_generation(&mut state, provider_id);
+            state
+                .controllers
+                .insert(provider_id.to_owned(), controller.clone());
+            bumped
+        };
+        if let Some(previous) = previous {
+            previous.abort(None);
+        }
         (generation, controller)
     }
 

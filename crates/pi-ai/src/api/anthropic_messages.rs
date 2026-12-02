@@ -1049,12 +1049,7 @@ impl AnthropicEvents {
             match chunk {
                 Some(Ok(bytes)) => self.pending.extend(self.sse.push(&bytes)),
                 Some(Err(body_error)) => {
-                    // undici's error for a body that broke off.
-                    return Err(Box::new(SdkError {
-                        name: "TypeError".to_owned(),
-                        cause: Some(Arc::new(body_error)),
-                        ..SdkError::new("terminated")
-                    }));
+                    return Err(Box::new(SdkError::terminated(&body_error)));
                 }
                 None => {
                     self.pending.extend(self.sse.end());
@@ -3468,8 +3463,7 @@ impl AnthropicClient {
             format!("{base_url}{path}")
         };
         // The SDK's `new URL(...)` throws a TypeError whose message is "Invalid URL" whatever the reason.
-        let url = url::Url::parse(&url_text)
-            .map_err(|_| SendError::Other(error("Invalid URL")))?;
+        let url = url::Url::parse(&url_text).map_err(|_| SendError::Other(error("Invalid URL")))?;
 
         let mut request = reqwest::Request::new(reqwest::Method::POST, url);
         let mut names: Vec<&String> = headers.values.keys().collect();
@@ -4249,6 +4243,36 @@ mod tests {
         .await;
         assert_eq!(message.stop_reason, StopReason::Error);
         assert_eq!(message.error_message.as_deref(), Some("Invalid URL"));
+    }
+
+    /// A response body that breaks off mid-stream fails with undici's `TypeError: terminated`, whose cause is the
+    /// socket error.
+    #[tokio::test]
+    async fn body_that_breaks_off_is_terminated() {
+        let base_url = crate::utils::error_body::raw_http_server(concat!(
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: 1000\r\n\r\n",
+            "event: ping\ndata: {\"type\":\"ping\"}\n\n",
+        ));
+        let model: Model = serde_json::from_value(model(json!({ "baseUrl": base_url }))).unwrap();
+        let context = normalize_context(&serde_json::from_value(hi()).unwrap());
+        let mut base = StreamOptions::default();
+        base.base.api_key = Some("sk-ant-api".to_owned());
+        base.base.max_retries = Some(0.0);
+        let message = stream_anthropic(
+            &model,
+            &context,
+            Some(AnthropicOptions {
+                base,
+                ..AnthropicOptions::default()
+            }),
+        )
+        .result()
+        .await;
+        assert_eq!(message.stop_reason, StopReason::Error);
+        assert_eq!(
+            message.error_message.as_deref(),
+            Some("terminated: other side closed (UND_ERR_SOCKET)")
+        );
     }
 
     #[tokio::test]

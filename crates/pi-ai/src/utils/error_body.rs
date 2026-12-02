@@ -23,7 +23,9 @@
 //! - `String.prototype.trim` is [`pi_js::trim`]: JavaScript's whitespace differs from Rust's (it includes U+FEFF and
 //!   leaves out U+0085).
 //! - Rust only: [`SdkError::connection_error`] builds the error the `openai` SDK throws when `fetch` fails before a
-//!   response, from reqwest's error, so a Rust provider's connection failure reads as upstream's.
+//!   response, and [`SdkError::terminated`] the error undici throws when a response body breaks off, from reqwest's
+//!   error, so a Rust provider's network failure reads as upstream's. [`response_status_text`] is undici's
+//!   `response.statusText`.
 
 use std::error::Error;
 use std::fmt;
@@ -380,8 +382,9 @@ impl SdkError {
         }
     }
 
-    /// Rust only: the error undici's `fetch` throws when the request fails before a response or while its body is
-    /// read, `TypeError: fetch failed` with the system error as its cause, built from reqwest's error.
+    /// Rust only: the error undici's `fetch` throws when the request fails before a response,
+    /// `TypeError: fetch failed` with the system error as its cause, built from reqwest's error. A body that breaks
+    /// off after the response arrived is [`SdkError::terminated`].
     pub fn fetch_failed(error: &reqwest::Error) -> Self {
         let mut deepest: &(dyn Error + 'static) = error;
         let mut io_error = None;
@@ -415,6 +418,61 @@ impl SdkError {
     }
 }
 
+impl SdkError {
+    /// Rust only: the error undici throws when the body of a response breaks off while it is read (`response.text()`,
+    /// `reader.read()`), `TypeError: terminated` with the socket error as its cause, built from reqwest's error.
+    ///
+    /// The peer closing the connection early (hyper's unexpected end of file) is undici's `SocketError`,
+    /// `other side closed` with the code `UND_ERR_SOCKET`. A reset is Node's system error `read ECONNRESET` with the
+    /// code `ECONNRESET`. Any other failure keeps the deepest source's text and has no code.
+    pub fn terminated(error: &reqwest::Error) -> Self {
+        let mut deepest: &(dyn Error + 'static) = error;
+        let mut io_error = None;
+        while let Some(source) = deepest.source() {
+            deepest = source;
+            if let Some(io) = source.downcast_ref::<std::io::Error>() {
+                io_error = Some(io);
+            }
+        }
+        let socket_error = match io_error.map(std::io::Error::kind) {
+            Some(std::io::ErrorKind::UnexpectedEof) => Self {
+                name: "SocketError".to_owned(),
+                code: Some(DiagnosticErrorCode::String("UND_ERR_SOCKET".to_owned())),
+                ..Self::new("other side closed")
+            },
+            Some(std::io::ErrorKind::ConnectionReset) => Self {
+                code: Some(DiagnosticErrorCode::String("ECONNRESET".to_owned())),
+                ..Self::new("read ECONNRESET")
+            },
+            _ => Self::new(deepest.to_string()),
+        };
+        Self {
+            name: "TypeError".to_owned(),
+            cause: Some(Arc::new(socket_error)),
+            ..Self::new("terminated")
+        }
+    }
+}
+
+/// Rust only: undici's `response.statusText`. hyper keeps an HTTP/1 reason phrase only when it differs from the
+/// status code's canonical one, so a response without one has the canonical reason. HTTP/2 has no reason phrase, and
+/// a response a custom `fetch` builds (`new Response(body, { status })`, which reqwest gives the URL
+/// `http://no.url.provided.local/`) has `""` unless it carries a [`hyper::ext::ReasonPhrase`].
+pub fn response_status_text(response: &reqwest::Response) -> String {
+    if let Some(reason) = response.extensions().get::<hyper::ext::ReasonPhrase>() {
+        return String::from_utf8_lossy(reason.as_bytes()).into_owned();
+    }
+    let built_in_code = response.url().host_str() == Some("no.url.provided.local");
+    if built_in_code || response.version() >= http::Version::HTTP_2 {
+        return String::new();
+    }
+    response
+        .status()
+        .canonical_reason()
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// Node's `error.code` for an operating system error of a failed connect.
 fn node_connect_error_code(kind: std::io::ErrorKind) -> Option<&'static str> {
     use std::io::ErrorKind;
@@ -427,6 +485,46 @@ fn node_connect_error_code(kind: std::io::ErrorKind) -> Option<&'static str> {
         ErrorKind::AddrNotAvailable => "EADDRNOTAVAIL",
         _ => return None,
     })
+}
+
+/// Test only: a server that reads one whole request, writes `response` as raw bytes and closes the connection, so a response
+/// with a longer `content-length` than its body breaks off. Returns the base URL.
+#[cfg(test)]
+pub(crate) fn raw_http_server(response: &'static str) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 8192];
+        // The whole request is read before the close: unread bytes would make the close a reset.
+        loop {
+            let read = socket.read(&mut buffer).unwrap();
+            if read == 0 {
+                return;
+            }
+            request.extend_from_slice(&buffer[..read]);
+            let text = String::from_utf8_lossy(&request);
+            let Some(head_end) = text.find("\r\n\r\n") else {
+                continue;
+            };
+            let length = text[..head_end]
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().unwrap())
+                })
+                .unwrap_or(0);
+            if request.len() >= head_end + 4 + length {
+                break;
+            }
+        }
+        socket.write_all(response.as_bytes()).unwrap();
+        socket.flush().unwrap();
+    });
+    format!("http://{address}")
 }
 
 #[cfg(test)]
@@ -465,6 +563,39 @@ mod tests {
         assert_eq!(
             with_cause_detail(&error),
             "Connection error.: other side closed\u{85}"
+        );
+    }
+
+    async fn status_text_of(response: &'static str) -> String {
+        let response = reqwest::get(raw_http_server(response)).await.unwrap();
+        response_status_text(&response)
+    }
+
+    #[tokio::test]
+    async fn status_text_is_the_reason_phrase_undici_reads() {
+        assert_eq!(
+            status_text_of("HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\n\r\n").await,
+            "Bad Request"
+        );
+        assert_eq!(
+            status_text_of("HTTP/1.1 400 Nope\r\ncontent-length: 0\r\n\r\n").await,
+            "Nope"
+        );
+        assert_eq!(
+            status_text_of("HTTP/1.1 400 \r\ncontent-length: 0\r\n\r\n").await,
+            ""
+        );
+        // `new Response("", { status: 400 })`.
+        let built =
+            reqwest::Response::from(http::Response::builder().status(400).body("").unwrap());
+        assert_eq!(response_status_text(&built), "");
+        let mut built = http::Response::builder().status(400).body("").unwrap();
+        built
+            .extensions_mut()
+            .insert(hyper::ext::ReasonPhrase::from_static(b"Custom"));
+        assert_eq!(
+            response_status_text(&reqwest::Response::from(built)),
+            "Custom"
         );
     }
 }
