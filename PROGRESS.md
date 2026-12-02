@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:33:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:35:42+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 68 done, 0 failed, 0 deferred, 4 running, 69 todo, of 141.
+Tasks: 68 done, 0 failed, 0 deferred, 4 running, 70 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 11 of 40 done
+- Phase 4: 11 of 41 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
+Ready: fix-durable-harness-tasks-1, fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage, scenarios-provider.
 Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), ca-config (agent 2464, slot 4), mcp-protocol (agent 2466, slot 3).
 
 ## For David
@@ -201,7 +201,7 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 | durable-harness-generation | done | 1 findings, fix task fix-durable-harness-generation-1 | .port/audits/durable-harness-generation.md |
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
-| durable-harness-tasks | running |  |  |
+| durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
@@ -297,9 +297,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:26:07+01:00 started task=durable-harness-tool, agent=2462
-- 2026-12-02T02:26:12+01:00 notes-added task=ai-responses-shared, text=usage key order splits_before_total
-- 2026-12-02T02:26:12+01:00 notes-added task=ai-codex-src, text=usage key order splits_before_total
 - 2026-12-02T02:29:16+01:00 done task=durable-harness-generation, commit=ccb7c70c778868f1a0af08564bd0d54e042d514d
 - 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations.
 - 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through.
@@ -327,3 +324,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 - 2026-12-02T02:33:20+01:00 audit-done task=durable-harness-generation, findings=1, fix=fix-durable-harness-generation-1
 - 2026-12-02T02:33:20+01:00 finished task=audit:durable-harness-generation, state=done, outcome=AUDITED
 - 2026-12-02T02:33:27+01:00 notes-added task=fix-durable-harness-generation-1, text=convert on JSON; find other struct round trips
+- 2026-12-02T02:35:42+01:00 fix-added task=fix-durable-harness-tasks-1, source=durable-harness-tasks, findings=2
+- 2026-12-02T02:35:42+01:00 audit-done task=durable-harness-tasks, findings=2, fix=fix-durable-harness-tasks-1
+- 2026-12-02T02:35:42+01:00 finished task=audit:durable-harness-tasks, state=done, outcome=AUDITED
