@@ -216,10 +216,11 @@ async fn harness_commit<T: Send + 'static>(
         .unwrap()
 }
 
-/// Upstream's Proxy over the SQLite storage: once killed, every call hangs.
-struct KillableStorage {
-    inner: Arc<dyn Storage>,
-    dead: AtomicBool,
+/// Upstream's Proxy over the SQLite storage: once killed, every call hangs. Shared with the after-run and continue
+/// tests, whose `openKillable()` and `open()` make the same Proxy.
+pub(crate) struct KillableStorage {
+    pub(crate) inner: Arc<dyn Storage>,
+    pub(crate) dead: AtomicBool,
 }
 
 impl KillableStorage {

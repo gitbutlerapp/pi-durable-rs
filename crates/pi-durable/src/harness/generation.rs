@@ -481,8 +481,9 @@ fn typed_model(model: Vec<Message>) -> TypedEntryDraft<JsonValue> {
 struct ModelsError(pi_ai::AuthError);
 
 /// `new AggregateError(rejected, "<n> hook task requests were rejected")`.
-struct HookTaskRequestsRejected {
-    errors: Vec<AbortReason>,
+pub struct HookTaskRequestsRejected {
+    /// The rejections, in request order (`AggregateError.errors`).
+    pub errors: Vec<AbortReason>,
 }
 
 impl fmt::Debug for HookTaskRequestsRejected {

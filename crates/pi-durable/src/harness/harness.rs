@@ -1775,6 +1775,40 @@ pub(crate) mod tests {
         telemetry: Option<Arc<dyn pi_telemetry::TelemetryContext>>,
         now: Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>,
     ) -> Opened {
+        let (options, parts) = harness_options(tools, read_only, telemetry, now, None);
+        let harness = <dyn Harness>::open(storage, options, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        parts.opened(harness)
+    }
+
+    /// What a test Harness runs on, before it opens.
+    pub(crate) struct Parts {
+        faux: FauxProviderHandle,
+        reports: Arc<parking_lot::Mutex<Vec<Report>>>,
+        registry: Arc<dyn crate::harness::types::Registry<ToolRegistration>>,
+    }
+
+    impl Parts {
+        pub(crate) fn opened(self, harness: Arc<dyn Harness>) -> Opened {
+            Opened {
+                harness,
+                faux: self.faux,
+                reports: self.reports,
+                registry: self.registry,
+            }
+        }
+    }
+
+    /// The options of a test Harness over the faux provider and the `app.steps` task, with `tools` in extension
+    /// `app`, and what it runs on.
+    pub(crate) fn harness_options(
+        tools: Vec<ToolRegistration>,
+        read_only: Option<bool>,
+        telemetry: Option<Arc<dyn pi_telemetry::TelemetryContext>>,
+        now: Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>,
+        env: Option<crate::harness::types::EnvBuilder>,
+    ) -> (HarnessOptions<ToolRegistration>, Parts) {
         let registry = create_registry::<ToolRegistration>();
         let mut extension = Extension::new("app");
         extension.tasks = Some(vec![AnyTask::new(STEPS.clone())]);
@@ -1785,35 +1819,31 @@ pub(crate) mod tests {
         models.set_provider(faux.provider.clone());
         let reports: Arc<parking_lot::Mutex<Vec<Report>>> = Arc::default();
         let kept = reports.clone();
-        let harness = <dyn Harness>::open(
-            storage,
-            HarnessOptions {
-                telemetry,
-                models: HarnessModels::Models(models),
-                identity: None,
-                registry: registry.clone(),
-                settings: None,
-                env: None,
-                conversation_created: None,
-                now: Some(now),
-                set_timer: None,
-                on_wake: None,
-                on_report: Some(Arc::new(move |report| {
-                    kept.lock().push(report);
-                    Ok(())
-                })),
-                read_only,
+        let options = HarnessOptions {
+            telemetry,
+            models: HarnessModels::Models(models),
+            identity: None,
+            registry: registry.clone(),
+            settings: None,
+            env,
+            conversation_created: None,
+            now: Some(now),
+            set_timer: None,
+            on_wake: None,
+            on_report: Some(Arc::new(move |report| {
+                kept.lock().push(report);
+                Ok(())
+            })),
+            read_only,
+        };
+        (
+            options,
+            Parts {
+                faux,
+                reports,
+                registry,
             },
-            &BACKGROUND_CONTEXT,
         )
-        .await
-        .unwrap();
-        Opened {
-            harness,
-            faux,
-            reports,
-            registry,
-        }
     }
 
     /// Every entry of `conversation`, oldest first, as JSON text.
@@ -2519,8 +2549,11 @@ pub(crate) mod tests {
         use crate::harness::usage::{UsageBucket, record_usage};
         use crate::ids::id_from_number;
         use crate::signals::{SignalDefinition, define_signal};
-        use crate::types::{SubmissionCreate, SubmissionSettlement, SubmissionType};
+        use crate::types::{
+            StorageWrite, SubmissionCreate, SubmissionSettlement, SubmissionType, TaskState,
+        };
         use chord::watch::{WatchCall, WatchEnd};
+        use pi_js::AbortController;
 
         async fn opened() -> (Arc<dyn Harness>, Arc<dyn Conversation>) {
             let Opened { harness, .. } = open_harness().await;
@@ -3142,7 +3175,229 @@ pub(crate) mod tests {
                 Scheduling::Running
             );
             settle_submission(harness.as_ref(), id).await;
+            // The wait's read was on the line before the close: a read placed at the first poll fails on the closed
+            // Session.
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
             assert_eq!(early.await.unwrap().status, SubmissionStatus::Unanswered);
+        }
+
+        /// An invocation that never ends.
+        struct Unended(AbortController);
+
+        impl InvocationBinding for Unended {
+            fn signal(&self) -> AbortSignal {
+                self.0.signal().clone()
+            }
+
+            fn check(&self) -> Result<(), AbortReason> {
+                Ok(())
+            }
+        }
+
+        fn unended() -> Arc<dyn InvocationBinding> {
+            Arc::new(Unended(AbortController::new()))
+        }
+
+        /// The invocation-bound handle of conversation `id`, as a task's `conversation()` returns it. Such a handle
+        /// exists only while an invocation runs, so scheduling runs too.
+        fn bound(harness: &dyn Harness, id: ConversationId) -> Arc<dyn ConversationHandle> {
+            harness.resume().unwrap();
+            let inner = harness_impl(harness).unwrap();
+            bound_conversation(
+                id,
+                unended(),
+                inner.submissions.clone(),
+                inner.tasks.clone(),
+            )
+        }
+
+        /// The invocation-bound handle of submission `id`, as a bound conversation's `submit()` returns it.
+        async fn bound_submission(harness: &dyn Harness, id: SubmissionId) -> Arc<dyn Submission> {
+            let submission = harness
+                .submission(id, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap()
+                .unwrap();
+            Arc::new(BoundSubmission {
+                submission,
+                binding: unended(),
+            })
+        }
+
+        #[tokio::test]
+        async fn bound_conversation_submit_admits_in_call_order() {
+            let (harness, root) = opened().await;
+            let handle = bound(harness.as_ref(), root.id());
+            let mut entry = EntryDraft::new("early");
+            entry.key_order = KeyOrder::new(vec!["kind"]);
+            let early = handle.submit(
+                SubmissionDraft {
+                    request_id: None,
+                    notify: None,
+                    draft: SubmissionDraftKind::Write { entry },
+                },
+                &BACKGROUND_CONTEXT,
+            );
+            append(harness.as_ref(), root.id(), "late").await;
+            early.await.unwrap();
+            let kinds = kinds(root.as_ref()).await;
+            assert_eq!(kinds[kinds.len() - 2..], ["early", "late"]);
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn bound_conversation_abort_marks_only_tasks_committed_before_the_call() {
+            let (harness, root) = opened().await;
+            let handle = bound(harness.as_ref(), root.id());
+            let early = handle.abort(&BACKGROUND_CONTEXT, None);
+            let later = create_steps(root.as_ref(), json!({ "n": 1 })).await;
+            early.await.unwrap();
+            let record = harness
+                .get_task(later, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(!record.abort_requested);
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn bound_conversation_wait_for_idle_checks_at_the_call() {
+            let (harness, root) = opened().await;
+            let handle = bound(harness.as_ref(), root.id());
+            let early = handle.wait_for_idle(&BACKGROUND_CONTEXT);
+            create_steps(root.as_ref(), json!({ "n": 1 })).await;
+            assert!(matches!(early.now_or_never(), Some(Ok(()))));
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn bound_submission_status_reads_at_the_call() {
+            let (harness, root) = opened().await;
+            let id = queued_submission(harness.as_ref(), root.id()).await;
+            let submission = bound_submission(harness.as_ref(), id).await;
+            let early = submission.status(&BACKGROUND_CONTEXT);
+            settle_submission(harness.as_ref(), id).await;
+            assert_eq!(early.await.unwrap().status, SubmissionStatus::Queued);
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn bound_submission_abort_commits_at_the_call() {
+            let (harness, root) = opened().await;
+            let id = queued_submission(harness.as_ref(), root.id()).await;
+            let submission = bound_submission(harness.as_ref(), id).await;
+            let early = submission.abort(&BACKGROUND_CONTEXT);
+            settle_submission(harness.as_ref(), id).await;
+            assert_eq!(early.await.unwrap(), SubmissionAbortResult::Aborted);
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn bound_submission_wait_registers_at_the_call() {
+            let (harness, root) = opened().await;
+            let id = queued_submission(harness.as_ref(), root.id()).await;
+            let submission = bound_submission(harness.as_ref(), id).await;
+            let early = submission.wait(&BACKGROUND_CONTEXT);
+            settle_submission(harness.as_ref(), id).await;
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+            assert_eq!(early.await.unwrap().status, SubmissionStatus::Unanswered);
+        }
+
+        #[tokio::test]
+        async fn harness_open_commits_at_the_call() {
+            let storage = Arc::new(MemoryStorage::new());
+            // A task a dead process left `running`; the first Harness stays open and idle.
+            let Opened { harness: first, .. } =
+                open_harness_on(storage.clone(), Vec::new(), None).await;
+            let root = first.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+            let id = create_steps(root.as_ref(), json!({ "phase": "stuck" })).await;
+            first.wait_for_task(id, &BACKGROUND_CONTEXT).await.unwrap();
+            let mut record = storage
+                .task(id, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap()
+                .unwrap();
+            record.state = TaskState::Running {
+                checkpoint: json!({ "phase": "stuck" }),
+                wake: None,
+            };
+            crate::testing::commit_writes::commit_writes(
+                &*storage,
+                vec![StorageWrite::Task {
+                    value: Box::new(record),
+                }],
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap();
+            let (options, parts) =
+                harness_options(Vec::new(), None, None, Arc::new(|| Ok(1.0)), None);
+            let early = <dyn Harness>::open(storage.clone(), options, &BACKGROUND_CONTEXT);
+            // Not polled: the open's commit, which makes the task pending again, lands anyway.
+            let mut reconciled = None;
+            for _ in 0..1000 {
+                let record = storage
+                    .task(id, &BACKGROUND_CONTEXT)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                if matches!(record.state, TaskState::Pending { .. }) {
+                    reconciled = Some(record);
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            assert_eq!(reconciled.expect("reconciled").restarts, Some(1));
+            let Opened { harness, .. } = parts.opened(early.await.unwrap());
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn harness_resolve_agent_reads_at_the_call() {
+            let (harness, root) = opened().await;
+            let early = harness_impl(harness.as_ref()).unwrap().resolve_agent(
+                root.id(),
+                None,
+                &BACKGROUND_CONTEXT,
+            );
+            root.configure(faux_agent(), &BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            assert_eq!(early.await.unwrap().model, None);
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn harness_build_env_reads_at_the_call() {
+            let built: Arc<parking_lot::Mutex<Vec<Option<String>>>> = Arc::default();
+            let kept = built.clone();
+            let (options, parts) = harness_options(
+                Vec::new(),
+                None,
+                None,
+                Arc::new(|| Ok(1.0)),
+                Some(Arc::new(move |target, _context| {
+                    kept.lock().push(target.cwd);
+                    futures::future::ready(Ok(None)).boxed()
+                })),
+            );
+            let Opened { harness, .. } = parts.opened(
+                <dyn Harness>::open(Arc::new(MemoryStorage::new()), options, &BACKGROUND_CONTEXT)
+                    .await
+                    .unwrap(),
+            );
+            let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+            let early = harness_impl(harness.as_ref())
+                .unwrap()
+                .build_env(root.id(), &BACKGROUND_CONTEXT);
+            let late = AgentChange {
+                cwd: Some(Some("/late".to_owned())),
+                ..AgentChange::default()
+            };
+            root.configure(late, &BACKGROUND_CONTEXT).await.unwrap();
+            assert!(early.await.unwrap().is_none());
+            assert_eq!(*built.lock(), [None]);
             harness.close(&BACKGROUND_CONTEXT).await.unwrap();
         }
     }
