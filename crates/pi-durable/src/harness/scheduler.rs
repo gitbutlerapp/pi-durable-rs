@@ -45,6 +45,10 @@
 //!   runtime's signal (`AbortSignal::attach`): [`close_signal`] and [`provider_sessions`] take the signal.
 //! - `endedByCrashes(state, message)` marks the state object upstream; here it marks the runtime commit whose change
 //!   runs (a task-local), so the mark survives the conversion of the state to JSON.
+//! - A state whose value nests too deep for upstream's `tx.setTask` to copy (`copyJson` throws a RangeError) cannot
+//!   reach the commit in Rust, whose conversions recurse. Its change takes the value out and marks the commit
+//!   ([`too_deep_to_copy`], a task-local as for `endedByCrashes`); `commitState` then fails with
+//!   `pi_js::StackOverflow` where upstream's copy throws, after its checks of the wait or sleep.
 //! - `recordTask` and `erased` are the record conversions of [`TypedRuntime`]; `sessionMethod` is not needed, as the
 //!   runtime calls the Session's methods directly.
 //! - Upstream's timers and queued work close over the scheduler, and through it the Harness, which is the Session.
@@ -4284,13 +4288,18 @@ impl TaskScheduler {
     /// Replace a running task's state with what it committed. A terminal state holds as `completing` while ordinary
     /// owned work is live, judged on the commit's candidates, so work the same commit creates below the task counts.
     /// A wait is validated first.
+    ///
+    /// Rust-only: `too_deep` is the `too_deep_to_copy()` mark of the change that returned `next`, which fails the
+    /// commit where upstream's `tx.setTask` copies the state.
     async fn commit_state(
         &self,
         tx: &Transaction,
         invocation: &Invocation,
         current: &Arc<AnyTaskRecord>,
         next: NextTaskState,
+        too_deep: Option<pi_js::StackOverflow>,
     ) -> Result<(), AbortReason> {
+        let copied = || too_deep.map_or(Ok(()), |overflow| Err(AbortReason::error(overflow)));
         match &next {
             NextTaskState::Waiting { on, policy, .. } => {
                 self.validate_wait(tx, invocation, current, on, *policy)
@@ -4312,6 +4321,7 @@ impl TaskScheduler {
                     )
                     .await?
                 {
+                    copied()?;
                     tx.set_task(with_state(
                         &progressed(current),
                         TaskState::Completing {
@@ -4333,6 +4343,7 @@ impl TaskScheduler {
             &was,
             &serde_json::to_value(&next).map_err(AbortReason::error)?,
         );
+        copied()?;
         if same {
             tx.set_task((**current).clone())?;
         } else {
@@ -4987,6 +4998,8 @@ pub type ErasedCommitChange = Box<
 tokio::task_local! {
     /// The `ended_by_crashes()` mark of the runtime commit whose change runs now.
     static ENDED_BY_CRASHES: Arc<Mutex<Option<String>>>;
+    /// The `too_deep_to_copy()` mark of the runtime commit whose change runs now.
+    static TOO_DEEP_TO_COPY: Arc<Mutex<Option<pi_js::StackOverflow>>>;
 }
 
 impl InvocationRuntime {
@@ -5132,12 +5145,18 @@ impl InvocationRuntime {
             Box::new(move |tx, current| {
                 async move {
                     let mark: Arc<Mutex<Option<String>>> = Arc::default();
+                    let too_deep: Arc<Mutex<Option<pi_js::StackOverflow>>> = Arc::default();
                     let next = ENDED_BY_CRASHES
-                        .scope(mark.clone(), change_(tx, (*current).clone()))
+                        .scope(
+                            mark.clone(),
+                            TOO_DEEP_TO_COPY
+                                .scope(too_deep.clone(), change_(tx, (*current).clone())),
+                        )
                         .await?;
                     if let Some(next) = &next {
+                        let too_deep = too_deep.lock().take();
                         scheduler_
-                            .commit_state(tx, &invocation_, &current, next.clone())
+                            .commit_state(tx, &invocation_, &current, next.clone(), too_deep)
                             .await?;
                     }
                     if let Some(NextTaskState::Running { checkpoint }) = &next
@@ -5289,6 +5308,7 @@ impl InvocationRuntime {
                                 until: Some(until),
                                 signals: None,
                             },
+                            None,
                         )
                         .await
                 }
@@ -6223,6 +6243,14 @@ pub fn provider_sessions(signal: &AbortSignal) -> Arc<Mutex<HashSet<String>>> {
 pub fn ended_by_crashes(state: JsonValue, message: &str) -> JsonValue {
     let _ = ENDED_BY_CRASHES.try_with(|mark| *mark.lock() = Some(message.to_owned()));
     state
+}
+
+/// Rust-only: marks the runtime commit whose change runs now as failing with `overflow` where upstream's `tx.setTask`
+/// copies the state the change returns: the change took a value nested too deep for that copy out of the state. The
+/// commit checks the state's wait or sleep first, as upstream does before its copy. Outside a runtime commit it marks
+/// nothing.
+pub fn too_deep_to_copy(overflow: pi_js::StackOverflow) {
+    let _ = TOO_DEEP_TO_COPY.try_with(|mark| *mark.lock() = Some(overflow));
 }
 
 // ─── Module functions ─────────────────────────────────────────────────────

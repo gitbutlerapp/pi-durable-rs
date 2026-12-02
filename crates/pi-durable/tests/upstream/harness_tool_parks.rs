@@ -1530,3 +1530,297 @@ mod wrappers {
         harness.close(&context()).await.unwrap();
     }
 }
+
+/// Rust-only: parks whose checkpoint nests 100,000 levels deep, which upstream's park commit cannot copy
+/// (`copyJson` in `tx.setTask` throws a RangeError). The expected values are what upstream stores at the pin, read
+/// with a vitest script run against it: the commit's checks of the sleep or wait come before that copy, and a
+/// cleanup `cancel` gets the checkpoint itself.
+mod deep_checkpoints {
+    use super::*;
+
+    const DEPTH: usize = 100_000;
+
+    /// `DEPTH` arrays inside one another, built without recursion.
+    fn deep() -> JsonValue {
+        let mut value = json!([]);
+        for _ in 1..DEPTH {
+            value = JsonValue::Array(vec![value]);
+        }
+        value
+    }
+
+    /// What upstream stores for the call `c1` of tool `p` whose park is invalid with `why`: its tool task, failed,
+    /// and its result entry, both without the ids and times a run varies.
+    fn invalid_park_upstream(why: &str, entry_id: u64) -> (JsonValue, JsonValue) {
+        let message = format!("Tool p returned an invalid park: {why}");
+        (
+            json!({
+                "input": { "kind": "model", "assistant": 11, "callId": "c1" },
+                "state": {
+                    "status": "terminal",
+                    "outcome": {
+                        "status": "failed",
+                        "error": { "message": "Tool p returned an invalid park" },
+                        "result": { "kind": "model", "entryId": entry_id },
+                    },
+                },
+            }),
+            json!({
+                "model": [{
+                    "role": "toolResult",
+                    "toolCallId": "c1",
+                    "toolName": "p",
+                    "content": [{ "type": "text", "text": format!("<harness>\n[error] {message}\n</harness>") }],
+                    "isError": true,
+                }],
+                "data": { "diagnostics": [{ "severity": "error", "code": "invalid_park", "message": message }] },
+                "kind": "pi.tool-result",
+            }),
+        )
+    }
+
+    /// The tool result entries of `root`, without the ids and times a run varies.
+    async fn result_entries(root: &dyn pi_durable::harness::types::Conversation) -> Vec<JsonValue> {
+        all_entries(root, None)
+            .await
+            .unwrap()
+            .iter()
+            .filter(|entry| TOOL_RESULT_ENTRY.is(Some(entry)))
+            .map(|entry| {
+                let mut entry = to_js(entry);
+                let members = entry.as_object_mut().unwrap();
+                for key in ["id", "conversationId", "byTaskId"] {
+                    members.remove(key);
+                }
+                for message in members["model"].as_array_mut().unwrap() {
+                    let message = message.as_object_mut().unwrap();
+                    message.remove("timestamp");
+                    message.remove("durationMs");
+                }
+                entry
+            })
+            .collect()
+    }
+
+    /// The input and state of tool task `id`.
+    async fn tool_task(harness: &dyn Harness, id: TaskId) -> JsonValue {
+        let task = task_json(harness, id).await;
+        json!({ "input": task["input"], "state": task["state"] })
+    }
+
+    /// A child task the tool may own and wait on: it sleeps on `Done` key `child`.
+    fn child_task() -> JsonTask {
+        let phases: IndexMap<String, JsonPhase> = [
+            (
+                "sleep".to_owned(),
+                phase_to(|| NextTaskState::Sleeping {
+                    checkpoint: json!({ "phase": "done" }),
+                    until: None,
+                    signals: Some(vec![DONE.key("child").unwrap()]),
+                }),
+            ),
+            (
+                "done".to_owned(),
+                phase_to(|| completed(json!("child done"))),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        define_task(TaskDefinition {
+            name: "test.child".to_owned(),
+            version: 1,
+            initial: Arc::new(|_| Ok(json!({ "phase": "sleep" }))),
+            phases,
+            abort: phase_to(|| aborted_with("test")),
+            migrate: None,
+            hooks: None,
+        })
+        .expect("a valid task")
+    }
+
+    /// Run one call of tool `p` with `execute` to the end of its submission and check that upstream ends it as an
+    /// invalid park for `why`, with its result at `entry_id`.
+    async fn ends_invalid(execute: ToolExecute, why: &str, entry_id: u64) {
+        let setup = setup();
+        add_task(&setup.registry, AnyTask::new(child_task()), None);
+        add_tool(&setup.registry, tool("p", execute, Extra::default()), None);
+        setup.faux.set_responses(vec![call("p"), done()]);
+        let OpenedChat { harness, root } = open_memory(&setup).await;
+        let submission = root.submit(input("go"), &context()).await.unwrap();
+        assert_eq!(wait_status(submission.as_ref()).await, "done");
+        let (task, result) = invalid_park_upstream(why, entry_id);
+        assert_eq!(result_entries(root.as_ref()).await, vec![result]);
+        assert_eq!(tool_task(harness.as_ref(), TaskId(12)).await, task);
+        assert_eq!(reports(&setup), Vec::<String>::new());
+        harness.close(&context()).await.unwrap();
+    }
+
+    fn parks(park: impl Fn() -> ToolPark + Send + Sync + 'static) -> ToolExecute {
+        let park = Arc::new(park);
+        execute(move |_args, _api, _context| {
+            let park = park.clone();
+            async move { Ok(ToolReturn::park(park())) }
+        })
+    }
+
+    #[tokio::test]
+    async fn a_sleep_until_minus_1_says_it_is_not_a_time() {
+        let sleep = parks(|| ToolPark::Sleep {
+            checkpoint: Some(deep()),
+            until: Some(-1.0),
+            signals: None,
+        });
+        ends_invalid(
+            sleep,
+            "Task 12 cannot sleep until -1: not a time in milliseconds",
+            13,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_sleep_without_until_or_signals_says_so() {
+        let sleep = parks(|| ToolPark::Sleep {
+            checkpoint: Some(deep()),
+            until: None,
+            signals: None,
+        });
+        ends_invalid(sleep, "Task 12 cannot sleep without until or signals", 13).await;
+    }
+
+    #[tokio::test]
+    async fn a_valid_sleep_fails_its_commit_with_the_range_error() {
+        let sleep = parks(|| ToolPark::Sleep {
+            checkpoint: Some(deep()),
+            until: Some(1e15),
+            signals: None,
+        });
+        ends_invalid(sleep, "Maximum call stack size exceeded", 13).await;
+    }
+
+    #[tokio::test]
+    async fn a_wait_on_its_own_task_says_the_task_is_not_owned_by_the_call() {
+        // The only way a tool's wait could close a cycle; the park refuses it before the commit.
+        let wait = execute(|_args, api, _context| async move {
+            Ok(ToolReturn::park(ToolPark::Wait {
+                checkpoint: Some(deep()),
+                on: vec![api.task_id()],
+                policy: JoinPolicy::Any,
+            }))
+        });
+        ends_invalid(wait, "task 12 is not owned by the call", 13).await;
+    }
+
+    #[tokio::test]
+    async fn a_valid_wait_on_a_child_it_owns_fails_its_commit_with_the_range_error() {
+        let child = child_task();
+        let wait = execute(move |_args, api, call_context| {
+            let child = child.clone();
+            async move {
+                let id = api
+                    .create_task(
+                        &child,
+                        JsonValue::Null,
+                        ToolTaskOptions {
+                            task: TaskOptions::new(TaskOwnership::Task {
+                                task_id: api.task_id(),
+                            }),
+                            key: None,
+                        },
+                        &call_context,
+                    )
+                    .await?;
+                Ok(ToolReturn::park(ToolPark::Wait {
+                    checkpoint: Some(deep()),
+                    on: vec![id],
+                    policy: JoinPolicy::Any,
+                }))
+            }
+        });
+        ends_invalid(wait, "Maximum call stack size exceeded", 14).await;
+    }
+
+    #[tokio::test]
+    async fn a_park_whose_commit_finds_the_call_abort_marked_cleans_up_with_the_checkpoint() {
+        let setup = setup();
+        let release = deferred::<()>();
+        let entered = deferred::<()>();
+        // The wake and the depth of the checkpoint of each `cancel`.
+        type Cancels = Arc<Mutex<Vec<(Option<WakeReason>, Option<usize>)>>>;
+        let cancels: Cancels = Arc::default();
+        {
+            let (release, entered, cancels) = (release.clone(), entered.clone(), cancels.clone());
+            add_tool(
+                &setup.registry,
+                tool(
+                    "race",
+                    execute(move |_args, _api, _context| {
+                        let (release, entered) = (release.clone(), entered.clone());
+                        async move {
+                            entered.resolve(());
+                            release.promise.clone().await?;
+                            Ok(ToolReturn::park(sleep_on("k", Some(deep()))))
+                        }
+                    }),
+                    with_cancel(cancel(move |_args, api, _context| {
+                        let checkpoint = api.checkpoint();
+                        let depth = checkpoint.as_ref().map(pi_js::depth::depth_of);
+                        if let Some(checkpoint) = checkpoint {
+                            pi_js::drop_deep(checkpoint);
+                        }
+                        cancels.lock().push((api.wake(), depth));
+                        async { Ok(()) }
+                    })),
+                ),
+                None,
+            );
+        }
+        setup.faux.set_responses(vec![call("race"), done()]);
+        let OpenedChat { harness, root } = open_memory(&setup).await;
+        let submission = root.submit(input("go"), &context()).await.unwrap();
+        entered.promise.clone().await.unwrap();
+        let id = task_id_of(&slot_of(harness.as_ref()).await.expect("a slot")).expect("a task");
+        let aborting = harness.abort_task(id, &context());
+        wait_for(
+            || {
+                let harness = harness.clone();
+                async move { task_json(harness.as_ref(), id).await["abortRequested"] == true }
+                    .boxed()
+            },
+            None,
+        )
+        .await;
+        release.resolve(());
+        aborting.await.unwrap();
+        harness.wait_for_task(id, &context()).await.unwrap();
+        assert_eq!(*cancels.lock(), vec![(None, Some(DEPTH))]);
+        root.abort(&context(), None).await.unwrap();
+        assert_eq!(wait_status(submission.as_ref()).await, "unanswered");
+        assert_eq!(
+            result_entries(root.as_ref()).await,
+            vec![json!({
+                "model": [{
+                    "role": "toolResult",
+                    "toolCallId": "c1",
+                    "toolName": "race",
+                    "content": [{ "type": "text", "text": "<harness>\n[error] Tool race was aborted\n</harness>" }],
+                    "isError": true,
+                }],
+                "data": { "diagnostics": [{ "severity": "error", "code": "aborted", "message": "Tool race was aborted" }] },
+                "kind": "pi.tool-result",
+            })]
+        );
+        assert_eq!(
+            tool_task(harness.as_ref(), id).await,
+            json!({
+                "input": { "kind": "model", "assistant": 11, "callId": "c1" },
+                "state": {
+                    "status": "terminal",
+                    "outcome": { "status": "aborted", "result": { "kind": "model", "entryId": 13 } },
+                },
+            })
+        );
+        assert_eq!(reports(&setup), Vec::<String>::new());
+        harness.close(&context()).await.unwrap();
+    }
+}

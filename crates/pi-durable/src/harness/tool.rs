@@ -16,10 +16,12 @@
 //! - Values nested more than `pi_js::depth::MAX_DEPTH` levels deep fail with `pi_js::StackOverflow` ("Maximum call
 //!   stack size exceeded") where upstream's `copyJson` or `JSON.stringify` of them throws a RangeError: `details()`,
 //!   the arguments of `executeTool()`, and the details, structured output or park checkpoint a tool returns. Rust
-//!   finds the last ones as soon as `execute()` returns and drops them without recursion. Details or structured output
-//!   fail the attempt as upstream's settling commit fails, so the task faults; `afterTool` hooks and the structured
-//!   output check that upstream runs before that commit do not see them. A checkpoint refuses the park's commit as
-//!   upstream's copy of it does, after the park's own checks, so the call ends with an `invalid_park` result.
+//!   finds the last ones as soon as `execute()` returns and takes them out. Details or structured output are dropped
+//!   without recursion and fail the attempt as upstream's settling commit fails, so the task faults; `afterTool` hooks
+//!   and the structured output check that upstream runs before that commit do not see them. The park commits without
+//!   the checkpoint and marks its commit (`scheduler::too_deep_to_copy`), which fails with the RangeError where
+//!   upstream's `tx.setTask` copies it, after the commit's checks of the sleep or wait, so the call ends with an
+//!   `invalid_park` result; a cleanup `cancel` gets the checkpoint itself, held in a `pi_js::DropDeep`.
 //! - A nested call's `ToolTaskInput.call` is a [`NestedCallInput`]: a `ToolCall` whose `arguments` may be any JSON
 //!   value, as upstream stores what `executeTool()` got without checking it is an object. Validation refuses one that
 //!   is not; until then hooks and the rest of the task see the call as a `ToolCall` with arguments `{}` in its place.
@@ -64,7 +66,7 @@ use crate::harness::live::{
     salvageable, tool_slot,
 };
 use crate::harness::parks::{BaseParks, ParkCarrier, park_error};
-use crate::harness::scheduler::close_signal;
+use crate::harness::scheduler::{close_signal, too_deep_to_copy};
 use crate::harness::types::{
     Agent, CommitValue, ConversationHandle, ExecuteToolOptions, GateSleep, HookApi, JsonMap,
     NestedToolCall, NestedToolExecutionResult, OutputChunk, OutputRetain, RegistrySnapshot,
@@ -539,7 +541,10 @@ async fn parked_phase(
         &call,
         &tool,
         args,
-        Resumed { wake, checkpoint },
+        Resumed {
+            wake,
+            checkpoint: checkpoint.map(pi_js::DropDeep),
+        },
         &context,
     )
     .await
@@ -614,7 +619,10 @@ async fn execute_phase(
             &call,
             tool,
             args,
-            Resumed { wake, checkpoint },
+            Resumed {
+                wake,
+                checkpoint: checkpoint.map(pi_js::DropDeep),
+            },
             &context,
         )
         .await;
@@ -629,7 +637,7 @@ async fn execute_phase(
             &call,
             tool,
             &args,
-            checkpoint,
+            checkpoint.map(pi_js::DropDeep),
             &context,
         )
         .await?;
@@ -708,7 +716,7 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
                 &call,
                 tool,
                 &arguments,
-                parked_checkpoint,
+                parked_checkpoint.map(pi_js::DropDeep),
                 &context,
             )
             .await?;
@@ -1143,34 +1151,46 @@ fn invalid(message: &str) -> ToolExecutionResult {
     harness_error("invalid_arguments", message)
 }
 
+/// Rust-only: what `take_too_deep` took out of a tool's return, where upstream's `copyJson` or `JSON.stringify` of it
+/// throws a RangeError in the commit that settles or parks the call.
+enum TooDeep {
+    /// The details or structured output of a result, dropped without recursion.
+    Result,
+    /// A park's checkpoint, kept for a cleanup `cancel`.
+    Checkpoint(pi_js::DropDeep),
+}
+
 /// Rust-only: takes the details, structured output or park checkpoint a tool returned out of `returned` when one
-/// nests more than `MAX_DEPTH` levels deep, dropping it without recursion, and gives the RangeError upstream's
-/// `copyJson` or `JSON.stringify` of it throws in the commit that settles or parks the call.
-fn take_too_deep(returned: &mut ToolReturn) -> Result<(), pi_js::StackOverflow> {
-    let values: Vec<&mut Option<JsonValue>> = match returned {
-        ToolReturn::Result(result) => vec![&mut result.details, &mut result.structured_output],
+/// nests more than `MAX_DEPTH` levels deep.
+fn take_too_deep(returned: &mut ToolReturn) -> Option<TooDeep> {
+    match returned {
+        ToolReturn::Result(result) => {
+            let mut found = None;
+            for value in [&mut result.details, &mut result.structured_output] {
+                if let Some(deep) = value.take_if(|value| pi_js::depth::check_depth(value).is_err())
+                {
+                    pi_js::drop_deep(deep);
+                    found = Some(TooDeep::Result);
+                }
+            }
+            found
+        }
         ToolReturn::Park(park) => {
             let (ToolPark::Sleep { checkpoint, .. } | ToolPark::Wait { checkpoint, .. }) = &**park;
             if checkpoint
                 .as_ref()
                 .is_none_or(|value| pi_js::depth::check_depth(value).is_ok())
             {
-                return Ok(());
+                return None;
             }
-            // The attempt fails on this park, so a copy that is no longer the base's park does no harm.
+            // The park's commit fails, so a copy that is no longer the base's park does no harm.
             let (ToolPark::Sleep { checkpoint, .. } | ToolPark::Wait { checkpoint, .. }) =
                 Arc::make_mut(park);
-            vec![checkpoint]
-        }
-    };
-    let mut outcome = Ok(());
-    for value in values {
-        if let Some(deep) = value.take_if(|value| pi_js::depth::check_depth(value).is_err()) {
-            pi_js::drop_deep(deep);
-            outcome = Err(pi_js::StackOverflow);
+            checkpoint
+                .take()
+                .map(|deep| TooDeep::Checkpoint(pi_js::DropDeep(deep)))
         }
     }
-    outcome
 }
 
 /// What a running tool reported through its api: output, the last details, and diagnostics.
@@ -1187,7 +1207,8 @@ struct Reported {
 #[derive(Debug, Clone, Default)]
 struct Resumed {
     wake: Option<WakeReason>,
-    checkpoint: Option<JsonValue>,
+    /// In a `DropDeep`: a cleanup `cancel` gets a checkpoint the park's commit could not copy.
+    checkpoint: Option<pi_js::DropDeep>,
 }
 
 /// Execute with the resolved implementation, then settle its result or park the call.
@@ -1247,7 +1268,7 @@ async fn run(
         }
     };
     // Rust-only: values upstream's settling commit cannot copy, taken out before anything clones them.
-    let overflow = take_too_deep(&mut returned);
+    let too_deep = take_too_deep(&mut returned);
     // Details still waiting for a progress commit settle with the next commit, the park's or the result's.
     let pending = attempt.end().await?;
     // Upstream's `await attempt.end()` and `await finalResult(...)` below resume a microtask after their async
@@ -1256,11 +1277,13 @@ async fn run(
     // harness_park_children's `park_on_their_handles_with_policy_any_and_collect_the_results_by_key_across_wakes`).
     crate::session::core_thread::microtask().await;
     let settled: Result<bool, AbortReason> = async {
-        // A result fails as upstream's settling commit does; a park hands its overflow to `park()`, which checks the
-        // park first, as upstream's park commit copies the checkpoint after those checks.
-        if let (ToolReturn::Result(_), Err(overflow)) = (&returned, overflow) {
-            return Err(AbortReason::error(overflow));
-        }
+        // A result fails as upstream's settling commit does; a park hands its checkpoint to `park()`, whose commit
+        // fails where upstream's copies the checkpoint, after the park's checks.
+        let deep_checkpoint = match too_deep {
+            Some(TooDeep::Result) => return Err(AbortReason::error(pi_js::StackOverflow)),
+            Some(TooDeep::Checkpoint(deep)) => Some(deep),
+            None => None,
+        };
         if let ToolReturn::Park(park_value) = &returned {
             let invalid = park(
                 runtime,
@@ -1270,7 +1293,7 @@ async fn run(
                 &args,
                 park_value.clone(),
                 &attempt,
-                overflow,
+                deep_checkpoint,
                 context,
             )
             .await?;
@@ -1592,7 +1615,10 @@ impl ToolExecutionApi for Api {
     }
 
     fn checkpoint(&self) -> Option<JsonValue> {
-        self.resumed.checkpoint.clone()
+        self.resumed
+            .checkpoint
+            .as_deref()
+            .map(pi_js::depth::clone_value)
     }
 
     fn registry(&self) -> Arc<dyn RegistrySnapshot> {
@@ -1976,10 +2002,10 @@ fn streams(input: &ToolTaskInput) -> bool {
 /// refused because the call was abort-marked meanwhile, `cancel` cleans up what the run started before the error ends
 /// the run.
 ///
-/// Rust-only: `too_deep` is `Err` when `take_too_deep` took the park's checkpoint out for nesting too deep. Upstream's
-/// commit throws a RangeError copying such a checkpoint (`copyJson` in the transaction's `setTask`), after the checks
-/// above it, so the commit is refused with that error here, after the same checks and without running it. The commit's
-/// own rules (a deadline, a wait cycle) are not checked first, and a cleanup `cancel` gets no checkpoint.
+/// Rust-only: `too_deep` is the checkpoint `take_too_deep` took out of the park for nesting too deep. Upstream's commit
+/// throws a RangeError copying it (`copyJson` in the transaction's `setTask`), after the scheduler checked the sleep
+/// or wait, so the commit runs without it and is marked to fail at that point (`too_deep_to_copy`). A cleanup `cancel`
+/// gets it as the checkpoint.
 #[allow(clippy::too_many_arguments, reason = "upstream's parameters")]
 async fn park(
     runtime: &Runtime,
@@ -1989,7 +2015,7 @@ async fn park(
     args: &JsonMap,
     returned: Arc<ToolPark>,
     attempt: &Arc<Api>,
-    too_deep: Result<(), pi_js::StackOverflow>,
+    too_deep: Option<pi_js::DropDeep>,
     context: &Context,
 ) -> Result<Option<String>, AbortReason> {
     if let Some(shape) = park_error(tool, &returned, &**attempt) {
@@ -2025,57 +2051,51 @@ async fn park(
     };
     let task_id = runtime.task_id();
     let conversation_id = runtime.conversation_id();
-    let committed = match too_deep {
-        Err(overflow) => Err(AbortReason::error(overflow)),
-        Ok(()) => {
-            runtime
-                .commit(
-                    Box::new(move |tx, _| {
-                        async move {
-                            let live = live_doc(tx, conversation_id).await?;
-                            let sleeping = matches!(returned, ToolPark::Sleep { .. });
-                            if let Some(slot) = tool_slot(&live, task_id)? {
-                                if streams && let Some(details) = &details {
-                                    assign_json(
-                                        &slot,
-                                        "details",
-                                        &Json::from(details.clone()),
-                                        None,
-                                    )
-                                    .map_err(draft_error)?;
-                                }
-                                if streams && !diagnostics.is_empty() {
-                                    assign_json(&slot, "diagnostics", &to_json(&diagnostics), None)
-                                        .map_err(draft_error)?;
-                                }
-                                clear_output(&slot)?;
-                                slot.set(
-                                    "status",
-                                    Json::from(if sleeping { "sleeping" } else { "waiting" }),
-                                )
+    let marked = too_deep.is_some();
+    let committed = runtime
+        .commit(
+            Box::new(move |tx, _| {
+                async move {
+                    let live = live_doc(tx, conversation_id).await?;
+                    let sleeping = matches!(returned, ToolPark::Sleep { .. });
+                    if let Some(slot) = tool_slot(&live, task_id)? {
+                        if streams && let Some(details) = &details {
+                            assign_json(&slot, "details", &Json::from(details.clone()), None)
                                 .map_err(draft_error)?;
-                            }
-                            Ok(Some(match returned {
-                                ToolPark::Sleep { until, signals, .. } => NextTaskState::Sleeping {
-                                    checkpoint: parked,
-                                    until,
-                                    signals,
-                                },
-                                ToolPark::Wait { on, policy, .. } => NextTaskState::Waiting {
-                                    checkpoint: parked,
-                                    on,
-                                    policy,
-                                },
-                            }))
                         }
-                        .boxed()
-                    }),
-                    context,
-                    None,
-                )
-                .await
-        }
-    };
+                        if streams && !diagnostics.is_empty() {
+                            assign_json(&slot, "diagnostics", &to_json(&diagnostics), None)
+                                .map_err(draft_error)?;
+                        }
+                        clear_output(&slot)?;
+                        slot.set(
+                            "status",
+                            Json::from(if sleeping { "sleeping" } else { "waiting" }),
+                        )
+                        .map_err(draft_error)?;
+                    }
+                    if marked {
+                        too_deep_to_copy(pi_js::StackOverflow);
+                    }
+                    Ok(Some(match returned {
+                        ToolPark::Sleep { until, signals, .. } => NextTaskState::Sleeping {
+                            checkpoint: parked,
+                            until,
+                            signals,
+                        },
+                        ToolPark::Wait { on, policy, .. } => NextTaskState::Waiting {
+                            checkpoint: parked,
+                            on,
+                            policy,
+                        },
+                    }))
+                }
+                .boxed()
+            }),
+            context,
+            None,
+        )
+        .await;
     let Err(error) = committed else {
         return Ok(None);
     };
@@ -2095,6 +2115,7 @@ async fn park(
         .await?
         .is_some_and(|task| task.abort_requested)
     {
+        let checkpoint = too_deep.or(checkpoint.map(pi_js::DropDeep));
         cancel(runtime, input, call, tool, args, checkpoint, &cleanup).await?;
     }
     Err(error)
@@ -2109,7 +2130,7 @@ async fn cancel(
     call: &ToolHookCall,
     tool: &ToolRegistration,
     args: &JsonMap,
-    checkpoint: Option<JsonValue>,
+    checkpoint: Option<pi_js::DropDeep>,
     context: &Context,
 ) -> Result<(), AbortReason> {
     let Some(cleanup) = tool.cancel.clone() else {

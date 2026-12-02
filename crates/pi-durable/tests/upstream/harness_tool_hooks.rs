@@ -1254,6 +1254,132 @@ mod aftertool_on_results_rebuilt_from_the_slot {
         sqlite.cleanup().await;
     }
 
+    /// Rust-only: upstream keeps the slot's truncation diagnostic only while `afterTool` returns the same output array
+    /// (`final.output === result.output`). A hook that builds an equal array drops it; one that spreads the result
+    /// keeps it. The expected entries are what upstream stores at the pin, read with a vitest script run against it.
+    #[tokio::test]
+    async fn an_interrupted_call_keeps_the_slot_s_truncation_diagnostic_only_for_the_same_output_array()
+     {
+        let sqlite = sqlite_path();
+        let setup = setup();
+        setup.settings.lock().progress = Some(progress(0.0));
+        let equal = blocking("equal", tail_limits);
+        let spread = blocking("spread", tail_limits);
+        add_tool(&setup.registry, equal.registration.clone(), None);
+        add_tool(&setup.registry, spread.registration.clone(), None);
+        add_hooks(
+            &setup.registry,
+            &TOOL_TASK,
+            ToolHooks {
+                before_tool: None,
+                after_tool: Some(Arc::new(move |call, result, _api, _context| {
+                    let replaced = if call.call.name == "equal" {
+                        // `{ ...result, output: result.output.map((item) => ({ ...item })) }`
+                        let output = result.output.as_deref().cloned().map(Arc::new);
+                        ToolExecutionResult { output, ..result }
+                    } else {
+                        // `{ ...result }`
+                        ToolExecutionResult { ..result }
+                    };
+                    async move { Ok(Some(replaced)) }.boxed()
+                })),
+            },
+            None,
+        );
+        setup.faux.set_responses(vec![
+            calls(&[("equal", json!({}), "c1"), ("spread", json!({}), "c2")]),
+            done(),
+        ]);
+        let opened = open(&sqlite, &setup).await;
+        let id = opened
+            .root
+            .submit(input("go"), &context())
+            .await
+            .unwrap()
+            .id();
+        equal.started.promise.clone().await.unwrap();
+        spread.started.promise.clone().await.unwrap();
+        stored().await;
+        opened.kill();
+
+        let opened = open(&sqlite, &setup).await;
+        assert_eq!(status(opened.harness.as_ref(), id).await, "done");
+        let entries: Vec<JsonValue> = all_entries(opened.root.as_ref(), None)
+            .await
+            .unwrap()
+            .iter()
+            .filter(|entry| TOOL_RESULT_ENTRY.is(Some(entry)))
+            .map(|entry| {
+                let mut entry = to_json(entry);
+                let members = entry.as_object_mut().unwrap();
+                for key in ["id", "conversationId", "byTaskId"] {
+                    members.remove(key);
+                }
+                for message in members["model"].as_array_mut().unwrap() {
+                    let message = message.as_object_mut().unwrap();
+                    message.remove("timestamp");
+                    message.remove("durationMs");
+                }
+                entry
+            })
+            .collect();
+        let interrupted = |name: &str| {
+            json!({
+                "severity": "error",
+                "code": "interrupted",
+                "message": format!("Tool {name} was interrupted and may have partially run"),
+            })
+        };
+        let truncated = json!({
+            "severity": "warn",
+            "code": "truncated",
+            "message": "Output truncated: 0 lines, 38 bytes dropped",
+        });
+        assert_eq!(
+            entries,
+            [
+                json!({
+                    "model": [{
+                        "role": "toolResult",
+                        "toolCallId": "c1",
+                        "toolName": "equal",
+                        "content": [
+                            { "type": "text", "text": "ooooooooo\n" },
+                            {
+                                "type": "text",
+                                "text": "<harness>\n[error] Tool equal was interrupted and may have partially run\n</harness>",
+                            },
+                        ],
+                        "details": { "run": 1 },
+                        "isError": true,
+                    }],
+                    "data": { "diagnostics": [interrupted("equal")] },
+                    "kind": "pi.tool-result",
+                }),
+                json!({
+                    "model": [{
+                        "role": "toolResult",
+                        "toolCallId": "c2",
+                        "toolName": "spread",
+                        "content": [
+                            { "type": "text", "text": "ooooooooo\n" },
+                            {
+                                "type": "text",
+                                "text": "<harness>\n[error] Tool spread was interrupted and may have partially run\n[warn] Output truncated: 0 lines, 38 bytes dropped\n</harness>",
+                            },
+                        ],
+                        "details": { "run": 1 },
+                        "isError": true,
+                    }],
+                    "data": { "diagnostics": [interrupted("spread"), truncated] },
+                    "kind": "pi.tool-result",
+                }),
+            ]
+        );
+        opened.harness.close(&context()).await.unwrap();
+        sqlite.cleanup().await;
+    }
+
     // #11043
     #[tokio::test]
     async fn runs_on_an_abort_result_but_not_on_the_aborted_results_of_calls_that_never_started() {
