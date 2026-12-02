@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:45:00+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:45:06+01:00; do not edit.
 
 ## Status
 
@@ -332,7 +332,6 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 
 ## Last events
 
-- 2026-12-02T03:32:14+01:00 done task=fix-durable-harness-generation-3, commit=13272f0f464ea5c475b2624dbdf714caed8d1d73
 - 2026-12-02T03:32:14+01:00 finished task=fix-durable-harness-generation-3, state=done, outcome=DONE
 - 2026-12-02T03:32:14+01:00 claim task=fix-ai-responses-shared-1, slot=2, attempt=1
 - 2026-12-02T03:32:15+01:00 started task=fix-ai-responses-shared-1, agent=2486
@@ -362,3 +361,4 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 - 2026-12-02T03:45:00+01:00 fix-added task=fix-durable-harness-scheduler-2-1, source=durable-harness-scheduler-2, findings=4
 - 2026-12-02T03:45:00+01:00 audit-done task=durable-harness-scheduler-2, findings=4, fix=fix-durable-harness-scheduler-2-1
 - 2026-12-02T03:45:00+01:00 finished task=audit:durable-harness-scheduler-2, state=done, outcome=AUDITED
+- 2026-12-02T03:45:06+01:00 notes-added task=fix-durable-harness-scheduler-2-1, text=check every runtime method's ended guard
