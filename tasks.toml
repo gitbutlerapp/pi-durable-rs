@@ -8462,7 +8462,7 @@ done = "python3 scripts/check-task.py fix-durable-session-tests-4-1"
 notes = "Fix the findings of the audit of durable-session-tests-4 (.port/audits/durable-session-tests-4.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/session_observers.rs:233: upstream has no such helper; `fn count_of` is dead code, hidden by the crate-wide `#![allow(dead_code)]`. Remove it.\n- [bug] crates/pi-durable/tests/upstream/session_adoption.rs:339: upstream's `afterEach(() => vi.restoreAllMocks())` restores spies after each test. In Rust, every test unpacks with `let Opened { storage, session, .. } = open();`, so the `_restore: RestoreMocks` guard drops at that statement and clears the spies before the test sets them. They are never cleared at test end, contrary to the header (lines 5-6). It is harmless today only because libtest gives each test its own thread. Bind the guard, for example `_restore`, or clear the spies explicitly at the end of each test."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2586
 slot = 3
 reason = ""
 

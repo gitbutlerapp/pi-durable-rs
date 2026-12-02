@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:57:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:57:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 156 done, 0 failed, 0 deferred, 3 running, 25 todo, of 184.
+Tasks: 156 done, 0 failed, 0 deferred, 4 running, 24 todo, of 184.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
 - Phase 2: 32 of 34 done
@@ -16,8 +16,8 @@ Tasks: 156 done, 0 failed, 0 deferred, 3 running, 25 todo, of 184.
 
 ## Next
 
-Ready: fix-durable-session-tests-4-1, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction.
-Running: ai-codex-tests-2 (agent 2584, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1).
+Ready: ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context.
+Running: ai-codex-tests-2 (agent 2584, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1), fix-durable-session-tests-4-1 (agent 2586, slot 3).
 
 ## For David
 
@@ -517,8 +517,6 @@ After fix-durable-session-tests-3-1 at 2026-12-02T07:57:34+01:00:
 
 ## Last events
 
-- 2026-12-02T07:37:12+01:00 started task=ai-anthropic-tests-2, agent=2580
-- 2026-12-02T07:37:20+01:00 done task=fix-diff-schema-1, commit=e9e92caecc2e8982514a9b4528afd68c2ec8ce83
 - 2026-12-02T07:37:20+01:00 finished task=fix-diff-schema-1, state=done, outcome=DONE
 - 2026-12-02T07:37:20+01:00 claim task=fix-schema-compiler-2, slot=4, attempt=1
 - 2026-12-02T07:37:20+01:00 started task=fix-schema-compiler-2, agent=2581
@@ -547,3 +545,5 @@ After fix-durable-session-tests-3-1 at 2026-12-02T07:57:34+01:00:
 - 2026-12-02T07:57:03+01:00 finished task=audit:durable-session-tests-4, state=done, outcome=AUDITED
 - 2026-12-02T07:57:52+01:00 done task=fix-durable-session-tests-3-1, commit=d273e764ab19f5207cad6f73165ad7fd830fad0c
 - 2026-12-02T07:57:52+01:00 finished task=fix-durable-session-tests-3-1, state=done, outcome=DONE
+- 2026-12-02T07:57:53+01:00 claim task=fix-durable-session-tests-4-1, slot=3, attempt=1
+- 2026-12-02T07:57:53+01:00 started task=fix-durable-session-tests-4-1, agent=2586

@@ -1070,3 +1070,4 @@
 {"time": "2026-12-02T07:57:52+01:00", "event": "done", "task": "fix-durable-session-tests-3-1", "commit": "d273e764ab19f5207cad6f73165ad7fd830fad0c", "tests": ["packages/durable/test/session-forks.test.ts: 14 of 14 cases ported, 14 passing, 0 skipped, 0 ignored", "packages/durable/test/session-watches.test.ts: 28 of 28 cases ported, 28 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_durable_compat: 76 of 76 differential, pi_durable_diff: 0 of 0"]}
 {"time": "2026-12-02T07:57:52+01:00", "event": "finished", "task": "fix-durable-session-tests-3-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:57:53+01:00", "event": "claim", "task": "fix-durable-session-tests-4-1", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T07:57:53+01:00", "event": "started", "task": "fix-durable-session-tests-4-1", "agent": 2586}
