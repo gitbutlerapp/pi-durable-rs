@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:17:08+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:18:33+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 212 done, 0 failed, 1 deferred, 4 running, 4 todo, of 221.
+Tasks: 212 done, 0 failed, 1 deferred, 4 running, 5 todo, of 222.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 72 of 77 done
+- Phase 4: 72 of 78 done
 - Phase 5: 16 of 19 done
 
 ## Next
 
-Ready: fix-durable-harness-tests-tools-1.
+Ready: fix-durable-harness-tests-telemetry-1, fix-durable-harness-tests-tools-1.
 Running: ca-model-runtime-tests-2 (agent 2757, slot 4), ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
@@ -414,7 +414,7 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 | durable-harness-tests-signals | done | 0 findings | .port/audits/durable-harness-tests-signals.md |
 | durable-harness-tests-structured | done | 2 findings, fix task fix-durable-harness-tests-structured-1 | .port/audits/durable-harness-tests-structured.md |
 | durable-harness-tests-tasks | done | 1 findings, fix task fix-durable-harness-tests-tasks-1 | .port/audits/durable-harness-tests-tasks.md |
-| durable-harness-tests-telemetry | running |  |  |
+| durable-harness-tests-telemetry | done | 2 findings, fix task fix-durable-harness-tests-telemetry-1 | .port/audits/durable-harness-tests-telemetry.md |
 | durable-harness-tests-tools | done | 2 findings, fix task fix-durable-harness-tests-tools-1 | .port/audits/durable-harness-tests-tools.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
@@ -679,9 +679,6 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 
 ## Last events
 
-- 2026-12-02T15:53:32+01:00 finished task=fix-durable-harness-tests-structured-1, state=done, outcome=DONE
-- 2026-12-02T15:53:32+01:00 audit-done task=fix-fix-ca-skills-1-2, findings=0, fix=
-- 2026-12-02T15:53:32+01:00 finished task=audit:fix-fix-ca-skills-1-2, state=done, outcome=AUDITED
 - 2026-12-02T15:53:32+01:00 claim task=fix-durable-harness-tests-tasks-1, slot=4, attempt=1
 - 2026-12-02T15:53:32+01:00 started task=fix-durable-harness-tests-tasks-1, agent=2751
 - 2026-12-02T15:59:38+01:00 done task=fix-durable-harness-tests-tasks-1, commit=f14d6f3e3d9fe0e190c0f8d4ac3d41d1b0690475
@@ -709,3 +706,6 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 - 2026-12-02T16:16:49+01:00 finished task=audit:durable-harness-tests-tools, state=done, outcome=AUDITED
 - 2026-12-02T16:16:58+01:00 notes-added task=fix-durable-harness-tests-tools-1, text=decided: park identity via private id kept by Clone (or Arc::ptr_eq); audited
 - 2026-12-02T16:16:58+01:00 decision task=fix-durable-harness-tests-tools-1, text=ToolPark carries identity (private id or Arc) so a wrapper's equal copy is refused as upstream's Set<ToolPark> refuses it
+- 2026-12-02T16:18:33+01:00 fix-added task=fix-durable-harness-tests-telemetry-1, source=durable-harness-tests-telemetry, findings=2
+- 2026-12-02T16:18:33+01:00 audit-done task=durable-harness-tests-telemetry, findings=2, fix=fix-durable-harness-tests-telemetry-1
+- 2026-12-02T16:18:33+01:00 finished task=audit:durable-harness-tests-telemetry, state=done, outcome=AUDITED

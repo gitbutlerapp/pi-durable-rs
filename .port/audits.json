@@ -553,10 +553,10 @@
   "result": "2 findings, fix task fix-durable-harness-tests-tools-1"
  },
  "durable-harness-tests-telemetry": {
-  "status": "running",
+  "status": "done",
   "commit": "8c94c5b3776c81c12f75a9629534bf7614f156ab",
-  "agent": 2762,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "2 findings, fix task fix-durable-harness-tests-telemetry-1"
  }
 }
