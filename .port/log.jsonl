@@ -1702,3 +1702,4 @@
 {"time": "2026-12-02T21:53:49+01:00", "event": "finished", "task": "audit:fix-fix-fix-durable-harness-tests-ownership-4-1-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T21:53:51+01:00", "event": "claim", "task": "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T21:53:52+01:00", "event": "started", "task": "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "agent": 2862}
+{"time": "2026-12-02T21:54:16+01:00", "event": "notes-added", "task": "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "text": "no work on the opener's runtime; lazy settings; run_on_core sweep; deterministic codemode test; audited"}

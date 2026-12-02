@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:53:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:54:16+01:00; do not edit.
 
 ## Status
 
@@ -903,7 +903,6 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 
 ## Last events
 
-- 2026-12-02T19:51:49+01:00 started task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, agent=2836
 - 2026-12-02T19:52:14+01:00 notes-added task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, text=David's decision: drop the current-thread hold; run_on_core for tests needing upstream's order; audited
 - 2026-12-02T20:12:17+01:00 done task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, commit=b059011c7c7d63a379534ebc640ed5dc542f7934
 - 2026-12-02T20:12:17+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, state=done, outcome=DONE
@@ -933,3 +932,4 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 - 2026-12-02T21:53:49+01:00 finished task=audit:fix-fix-fix-durable-harness-tests-ownership-4-1-1, state=done, outcome=AUDITED
 - 2026-12-02T21:53:51+01:00 claim task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, slot=2, attempt=1
 - 2026-12-02T21:53:52+01:00 started task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, agent=2862
+- 2026-12-02T21:54:16+01:00 notes-added task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, text=no work on the opener's runtime; lazy settings; run_on_core sweep; deterministic codemode test; audited
