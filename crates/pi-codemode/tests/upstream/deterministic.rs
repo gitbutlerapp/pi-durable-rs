@@ -9,6 +9,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures::FutureExt;
 use pi_codemode::CodemodeSandbox;
 use pi_codemode::runtime::execution::CodemodeSandboxBase;
 use pi_codemode::types::{
@@ -19,6 +20,7 @@ use pi_codemode::types::{
 use pi_js::AbortSignal;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
 
 const STARTED_AT: f64 = 1_768_471_200_000.0; // Date.UTC(2026, 0, 15, 10, 0, 0)
 
@@ -41,6 +43,10 @@ type Answer = Arc<dyn Fn(&CodemodeHostCall) -> CodemodeOutcome + Send + Sync>;
 
 struct Recorded {
     run: Arc<dyn CodemodeRun>,
+    /// The task that answers the calls, as upstream's `queueMicrotask(() => run.deliver(...))`. A `deliver()` there
+    /// that fails throws an uncaught error, which fails upstream's run; here the task panics, and `result()` and the
+    /// drop of `Recorded` pass the panic on to the test.
+    answering: Mutex<Option<JoinHandle<()>>>,
     calls: Arc<Mutex<Vec<CodemodeHostCall>>>,
     idles: Arc<Mutex<Vec<(u64, u64)>>>,
     events: Arc<Mutex<Vec<String>>>,
@@ -48,6 +54,41 @@ struct Recorded {
 }
 
 impl Recorded {
+    /// `await run.result`. Fails the test as soon as the answering task panics, as upstream's run fails on the
+    /// uncaught error of its microtask.
+    async fn result(&self) -> CodemodeResult {
+        let answering = self.answering.lock().unwrap().take();
+        let Some(mut answering) = answering else {
+            return self.run.result().await;
+        };
+        tokio::select! {
+            biased;
+            result = self.run.result() => {
+                *self.answering.lock().unwrap() = Some(answering);
+                self.check_answering();
+                result
+            }
+            joined = &mut answering => {
+                pass_on(joined);
+                self.run.result().await
+            }
+        }
+    }
+
+    /// Pass on a panic of the answering task once it has ended.
+    fn check_answering(&self) {
+        let mut answering = self.answering.lock().unwrap();
+        if answering.as_ref().is_some_and(JoinHandle::is_finished) {
+            let joined = answering
+                .take()
+                .unwrap()
+                .now_or_never()
+                .expect("a finished task is ready");
+            drop(answering);
+            pass_on(joined);
+        }
+    }
+
     fn calls(&self) -> Vec<CodemodeHostCall> {
         self.calls.lock().unwrap().clone()
     }
@@ -62,6 +103,24 @@ impl Recorded {
 
     fn fingerprint(&self) -> Option<String> {
         self.fingerprint.lock().unwrap().clone()
+    }
+}
+
+impl Drop for Recorded {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.check_answering();
+        }
+    }
+}
+
+/// Fail the test with the panic of a task that panicked.
+fn pass_on(joined: Result<(), tokio::task::JoinError>) {
+    if let Err(error) = joined {
+        match error.try_into_panic() {
+            Ok(panic) => std::panic::resume_unwind(panic),
+            Err(error) => panic!("the answering task ended: {error}"),
+        }
     }
 }
 
@@ -165,24 +224,27 @@ fn start(sandbox: &CodemodeSandboxBase, code: &str, options: StartOptions) -> Re
         .unwrap();
     // `queueMicrotask(() => run.deliver(...))`: answered on another task, in the order the calls came.
     let (run_sender, run_receiver) = oneshot::channel::<Arc<dyn CodemodeRun>>();
-    tokio::spawn(async move {
+    let answerer = tokio::spawn(async move {
         let Ok(run) = run_receiver.await else {
             return;
         };
         let mut seq = 0;
         while let Some(call) = answering.recv().await {
             seq += 1;
-            let _ = run.deliver(
+            if let Err(error) = run.deliver(
                 seq,
                 STARTED_AT + 1000.0 * seq as f64,
                 call.id,
                 answer(&call),
-            );
+            ) {
+                panic!("run.deliver({seq}, ..., {}) failed: {error}", call.id);
+            }
         }
     });
     let _ = run_sender.send(Arc::clone(&run));
     Recorded {
         run,
+        answering: Mutex::new(Some(answerer)),
         calls,
         idles,
         events,
@@ -285,7 +347,7 @@ mod deterministic_runs_worker {
         let sandbox = create(Default::default());
         let one = start(&sandbox, code, Default::default());
         let two = start(&sandbox, code, Default::default());
-        let (a, b) = tokio::join!(one.run.result(), two.run.result());
+        let (a, b) = tokio::join!(one.result(), two.result());
         // Call durations are wall-clock time; everything else is the same.
         let timeless = |result: &CodemodeResult| {
             let mut value = serde_json::to_value(result).unwrap();
@@ -333,7 +395,7 @@ mod deterministic_runs_worker {
                 ..Default::default()
             },
         );
-        tokio::join!(later.run.result(), reseeded.run.result());
+        tokio::join!(later.result(), reseeded.result());
         assert_eq!(numbers(later.calls()[0].args.as_ref().unwrap())[2], random);
         assert_ne!(
             numbers(reseeded.calls()[0].args.as_ref().unwrap())[2],
@@ -348,7 +410,7 @@ mod deterministic_runs_worker {
                 ..Default::default()
             },
         );
-        let zero_result = zero.run.result().await;
+        let zero_result = zero.result().await;
         assert_match_object(
             &zero_result,
             json!({ "ok": true, "value": PINNED_SEED_ZERO }),
@@ -371,7 +433,7 @@ mod deterministic_runs_worker {
         let sandbox = create(Default::default());
         let recorded = start(&sandbox, code, Default::default());
         assert_match_object(
-            &recorded.run.result().await,
+            &recorded.result().await,
             json!({ "ok": true, "value": [0, 0, "undefined", "undefined"] }),
         );
         // execute() is unchanged: the host's timezone and every intrinsic.
@@ -404,7 +466,7 @@ mod deterministic_runs_worker {
             .deliver(1, STARTED_AT + 1000.0, b.id, ok(Value::Null))
             .unwrap();
         assert_match_object(
-            &recorded.run.result().await,
+            &recorded.result().await,
             json!({ "ok": true, "value": ["b", "a"] }),
         );
         // No idle after the last result: the script finished in that drain, and the host stopped the VM.
@@ -422,7 +484,7 @@ mod deterministic_runs_worker {
             "await tools.echo(1); await Promise.all([tools.echo(2), tools.echo(3)]);",
             Default::default(),
         );
-        assert_match_object(&recorded.run.result().await, json!({ "ok": true }));
+        assert_match_object(&recorded.result().await, json!({ "ok": true }));
         assert_eq!(recorded.events()[..3], ["started", "call 1", "idle 0"]);
         assert_eq!(recorded.idles(), [(0, 1), (1, 3), (2, 3)]);
         let calls: Vec<Value> = recorded
@@ -455,7 +517,7 @@ mod deterministic_runs_worker {
             ..Default::default()
         });
         let other = start(&other_sandbox, "return 1", Default::default());
-        tokio::join!(same.run.result(), other.run.result());
+        tokio::join!(same.result(), other.result());
         assert_eq!(same.fingerprint(), Some(fingerprint.clone()));
         assert_ne!(other.fingerprint(), Some(fingerprint));
     }
@@ -488,7 +550,7 @@ mod deterministic_runs_worker {
                 ..Default::default()
             },
         );
-        let result = recorded.run.result().await;
+        let result = recorded.result().await;
         assert_eq!(
             serde_json::to_value(&recorded.calls()[0]).unwrap(),
             json!({ "id": 1, "target": "global", "name": "search", "args": ["x", 2] })
@@ -529,7 +591,7 @@ mod deterministic_runs_worker {
             .deliver(1, STARTED_AT - 2000.0, 1, ok(Value::Null))
             .unwrap();
         assert_match_object(
-            &recorded.run.result().await,
+            &recorded.result().await,
             json!({ "ok": true, "value": [STARTED_AT, STARTED_AT, 0] }),
         );
     }
@@ -550,15 +612,15 @@ mod deterministic_runs_worker {
         );
         let first = start(&sandbox, "return 1", Default::default());
         assert_match_object(
-            &returned.run.result().await,
+            &returned.result().await,
             json!({ "ok": true, "value": 2, "during": { "seq": 2, "issued": 2 } }),
         );
         assert_match_object(
-            &thrown.run.result().await,
+            &thrown.result().await,
             json!({ "ok": false, "during": { "seq": 3, "issued": 3 } }),
         );
         assert_match_object(
-            &first.run.result().await,
+            &first.result().await,
             json!({ "ok": true, "during": { "seq": 0, "issued": 0 } }),
         );
         let executed = sandbox
@@ -599,7 +661,7 @@ mod deterministic_runs_worker {
             .deliver(1, STARTED_AT, 1, ok(json!("fine")))
             .unwrap();
         assert_match_object(
-            &recorded.run.result().await,
+            &recorded.result().await,
             json!({ "ok": true, "value": "fine" }),
         );
     }
@@ -623,7 +685,7 @@ mod deterministic_runs_worker {
             },
         );
         assert_match_object(
-            &recorded.run.result().await,
+            &recorded.result().await,
             json!({ "ok": true, "value": [true, "denied", "Error", { "code": 7 }] }),
         );
     }
@@ -639,10 +701,7 @@ mod deterministic_runs_worker {
             .run
             .deliver(1, STARTED_AT, 1, ok(json!(1)))
             .unwrap();
-        assert_match_object(
-            &recorded.run.result().await,
-            json!({ "ok": true, "value": 1 }),
-        );
+        assert_match_object(&recorded.result().await, json!({ "ok": true, "value": 1 }));
         let error = sandbox
             .start(
                 "",
@@ -683,7 +742,7 @@ mod deterministic_runs_worker {
             },
         );
         assert_match_object(
-            &recorded.run.result().await,
+            &recorded.result().await,
             json!({ "ok": true, "value": ["function", ["renamed", "my-tool"], ["renamed"]] }),
         );
     }
@@ -705,7 +764,7 @@ mod deterministic_runs_worker {
         controller.abort(Some(pi_js::AbortReason::error(std::io::Error::other(
             "diverged",
         ))));
-        let result = recorded.run.result().await;
+        let result = recorded.result().await;
         assert_match_object(
             &result,
             json!({ "ok": false, "error": { "kind": "aborted", "message": "diverged" }, "output": [] }),
@@ -732,7 +791,7 @@ mod deterministic_runs_worker {
             .run
             .deliver(1, STARTED_AT, 1, ok(Value::Null))
             .unwrap();
-        recorded.run.result().await;
+        recorded.result().await;
         assert!(recorded.run.finished());
     }
 
@@ -757,7 +816,7 @@ mod deterministic_runs_worker {
         let error = run.deliver(0, STARTED_AT, 2, ok(Value::Null)).unwrap_err();
         assert!(error.to_string().contains("used once"), "{error}");
         run.deliver(2, STARTED_AT, 2, ok(Value::Null)).unwrap();
-        assert_match_object(&run.result().await, json!({ "ok": true }));
+        assert_match_object(&recorded.result().await, json!({ "ok": true }));
     }
 }
 
