@@ -902,3 +902,4 @@
 {"time": "2026-12-02T06:21:59+01:00", "event": "finished", "task": "mcp-oauth-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:21:59+01:00", "event": "claim", "task": "fix-ca-skills-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T06:21:59+01:00", "event": "started", "task": "fix-ca-skills-1", "agent": 2553}
+{"time": "2026-12-02T06:22:10+01:00", "event": "notes-added", "task": "mcp-oauth-2", "text": "early ports from mcp-oauth-1; key order, optional save, redirect_uris, onRedirect; audit"}

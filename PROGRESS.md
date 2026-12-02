@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:21:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:22:10+01:00; do not edit.
 
 ## Status
 
@@ -410,7 +410,6 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:01:39+01:00 finished task=ca-model-runtime-tests-1, state=done, outcome=DONE
 - 2026-12-02T06:01:39+01:00 claim task=ca-skills, slot=2, attempt=1
 - 2026-12-02T06:01:39+01:00 claim task=mcp-client, slot=4, attempt=1
 - 2026-12-02T06:01:39+01:00 started task=ca-skills, agent=2546
@@ -440,3 +439,4 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 - 2026-12-02T06:21:59+01:00 finished task=mcp-oauth-1, state=done, outcome=DONE
 - 2026-12-02T06:21:59+01:00 claim task=fix-ca-skills-1, slot=1, attempt=1
 - 2026-12-02T06:21:59+01:00 started task=fix-ca-skills-1, agent=2553
+- 2026-12-02T06:22:10+01:00 notes-added task=mcp-oauth-2, text=early ports from mcp-oauth-1; key order, optional save, redirect_uris, onRedirect; audit
