@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:35:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:42:30+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 166 done, 0 failed, 0 deferred, 4 running, 20 todo, of 190.
+Tasks: 167 done, 0 failed, 0 deferred, 3 running, 20 todo, of 190.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
-- Phase 2: 34 of 35 done
+- Phase 2: 35 of 35 done
 - Phase 3: 38 of 39 done
 - Phase 4: 37 of 56 done
 - Phase 5: 15 of 18 done
@@ -17,7 +17,7 @@ Tasks: 166 done, 0 failed, 0 deferred, 4 running, 20 todo, of 190.
 ## Next
 
 Ready: diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
-Running: diff-codemode-journal (agent 2598, slot 4), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3).
+Running: diff-codemode-journal (agent 2598, slot 4), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3).
 
 ## For David
 
@@ -102,7 +102,7 @@ Found during the port:
 
 ## Score
 
-After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
+After fix-fix-durable-session-tests-3-1-1 at 2026-12-02T08:42:15+01:00:
 
 - Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
 - Differential tests: 155 of 155 passing.
@@ -111,7 +111,7 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 155 | 0 to 123 | 150 |
+| 2026-12-02 | 178 to 2074 | 0 to 155 | 0 to 123 | 151 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -138,7 +138,7 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 242 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
-| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 457 |
+| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 462 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -583,6 +583,7 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 | fix-compat-golden-read-1 | 2026-12-02T08:06 | 1 | b7cbad457 |
 | fix-durable-session-tests-3-1 | 2026-12-02T07:57 | 1 | d273e764a |
 | fix-durable-session-tests-4-1 | 2026-12-02T07:59 | 1 | 726d9c9ee |
+| fix-fix-durable-session-tests-3-1-1 | 2026-12-02T08:42 | 1 | 935107755 |
 | fix-ai-codex-tests-2-1 | 2026-12-02T08:25 | 1 | d08f935c7 |
 | fix-telemetry-memory-2 | 2026-12-02T08:33 | 1 | 79dbfe819 |
 | fix-ai-provider-tests-1 | 2026-12-02T08:33 | 1 | ad01c1dcf |
@@ -594,8 +595,6 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 
 ## Last events
 
-- 2026-12-02T08:16:23+01:00 started task=fix-ai-codex-tests-2-1, agent=2592
-- 2026-12-02T08:16:33+01:00 fix-added task=fix-telemetry-memory-2, source=telemetry-memory, findings=1
 - 2026-12-02T08:23:53+01:00 done task=ai-provider-tests, commit=2ae36e2bf7a1040e7b48695be1fd7d24129690fd
 - 2026-12-02T08:23:53+01:00 for-david task=ai-provider-tests, item=none. Every ignored test is "phase 7: <provider>": openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, mistral-conversations, pi-messages, bedrock-converse-stream and the openrouter image APIs.
 - 2026-12-02T08:23:53+01:00 finished task=ai-provider-tests, state=done, outcome=DONE
@@ -624,3 +623,5 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 - 2026-12-02T08:33:28+01:00 started task=diff-codemode-journal, agent=2598
 - 2026-12-02T08:35:19+01:00 audit-done task=diff-ai-streams, findings=0, fix=
 - 2026-12-02T08:35:19+01:00 finished task=audit:diff-ai-streams, state=done, outcome=AUDITED
+- 2026-12-02T08:42:30+01:00 done task=fix-fix-durable-session-tests-3-1-1, commit=9351077558d73751057f92bf2acc50974964ff53
+- 2026-12-02T08:42:30+01:00 finished task=fix-fix-durable-session-tests-3-1-1, state=done, outcome=DONE

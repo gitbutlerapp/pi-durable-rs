@@ -1133,3 +1133,5 @@
 {"time": "2026-12-02T08:33:28+01:00", "event": "started", "task": "diff-codemode-journal", "agent": 2598}
 {"time": "2026-12-02T08:35:19+01:00", "event": "audit-done", "task": "diff-ai-streams", "findings": 0, "fix": ""}
 {"time": "2026-12-02T08:35:19+01:00", "event": "finished", "task": "audit:diff-ai-streams", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T08:42:30+01:00", "event": "done", "task": "fix-fix-durable-session-tests-3-1-1", "commit": "9351077558d73751057f92bf2acc50974964ff53", "tests": ["packages/durable/test/session-forks.test.ts: 14 of 14 cases ported, 14 passing, 0 skipped, 0 ignored", "packages/durable/test/session-watches.test.ts: 28 of 28 cases ported, 28 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_durable_compat: 76 of 76 differential (pi_durable_diff: 0 of 0)"]}
+{"time": "2026-12-02T08:42:30+01:00", "event": "finished", "task": "fix-fix-durable-session-tests-3-1-1", "state": "done", "outcome": "DONE"}
