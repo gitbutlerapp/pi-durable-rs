@@ -9027,3 +9027,32 @@ agent = 2658
 slot = 3
 reason = ""
 
+[[task]]
+id = "fix-setup-js-compat-6"
+title = "Fix audit findings in setup-js-compat"
+phase = 0
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 106
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-js"
+done = "python3 scripts/check-task.py fix-setup-js-compat-6"
+notes = "Fix the findings of the audit of setup-js-compat (.port/manual/setup-js-compat-errors.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/chord/src/json.rs (copy_json, changed in fix-setup-js-compat-5 2fb00ed): a value nested past MAX_DEPTH is reported as a TypeError carrying RangeError's message \"Maximum call stack size exceeded\". Upstream's copyJson recursion throws a RangeError. Report it as pi_js's StackOverflow (RangeError) through the same error path the other depth refusals use, and check what callers do with the error kind.\n- [format-differs] crates/pi-durable/src/tools/edit.rs (edit repair of edits sent as a JSON string) and the reasoning-signature check in crates/pi-ai/src/api/openai_codex_responses.rs / openai_responses_shared.rs (fix-setup-js-compat-5): deep input is refused with RangeError at entry, where upstream reports a validation failure (edit repair: the parsed value goes through the tool's schema check and fails there, or is used as is) or throws later in JSON.stringify when the request is built. Run both through the oracle with 1,000-, 5,000- and 100,000-level inputs, and make Rust's outcome (error kind, message, the point where it surfaces: tool result text, turn error) match upstream's at every depth upstream has a defined result; keep the process safe (no recursion without bound). Add the oracle cases as tests."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
