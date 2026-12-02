@@ -1692,3 +1692,4 @@
 {"time": "2026-12-02T21:10:52+01:00", "event": "finished", "task": "audit:fix-fix-durable-harness-tests-signals-1-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T21:10:53+01:00", "event": "claim", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T21:10:54+01:00", "event": "started", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "agent": 2856}
+{"time": "2026-12-02T21:11:15+01:00", "event": "notes-added", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "text": "exact oracle stamps; clock trace and sweep; host awaits always yield; audited"}

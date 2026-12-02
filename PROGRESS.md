@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:10:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:11:15+01:00; do not edit.
 
 ## Status
 
@@ -901,7 +901,6 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 
 ## Last events
 
-- 2026-12-02T19:47:59+01:00 fix-added task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, source=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, findings=1
 - 2026-12-02T19:48:00+01:00 claim task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, slot=1, attempt=1
 - 2026-12-02T19:48:00+01:00 started task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, agent=2835
 - 2026-12-02T19:48:23+01:00 decided task=fix-fix-durable-harness-tests-ownership-4-1, ref_time=2026-12-02T19:41:57+01:00, ref_item=A caller on a single-threaded runtime still holds the core while its `block_on` , decision=David, 2026-12-02: drop the current-thread hold unless the audit finds a release that does not depend on the caller's progress. Tests that need upstream's order run their bodies through run_on_core (the faithful port of a test body on the Harness's event loop), noted in each header and PORTING.md "Runtime". Every caller outside run_on_core gets one promise: resumed before the core's next step. Add a test: a current-thread caller returns from block_on, keeps its runtime idle, and another thread's call still completes.
@@ -931,3 +930,4 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 - 2026-12-02T21:10:52+01:00 finished task=audit:fix-fix-durable-harness-tests-signals-1-1, state=done, outcome=AUDITED
 - 2026-12-02T21:10:53+01:00 claim task=fix-fix-fix-durable-harness-tests-signals-1-1-1, slot=1, attempt=1
 - 2026-12-02T21:10:54+01:00 started task=fix-fix-fix-durable-harness-tests-signals-1-1-1, agent=2856
+- 2026-12-02T21:11:15+01:00 notes-added task=fix-fix-fix-durable-harness-tests-signals-1-1-1, text=exact oracle stamps; clock trace and sweep; host awaits always yield; audited
