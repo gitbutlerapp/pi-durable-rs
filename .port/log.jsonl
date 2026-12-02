@@ -1501,3 +1501,6 @@
 {"time": "2026-12-02T15:59:38+01:00", "event": "finished", "task": "fix-durable-harness-tests-tasks-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T15:59:38+01:00", "event": "claim", "task": "fix-durable-codemode-tests-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T15:59:39+01:00", "event": "started", "task": "fix-durable-codemode-tests-1", "agent": 2753}
+{"time": "2026-12-02T16:06:02+01:00", "event": "done", "task": "fix-durable-codemode-tests-1", "commit": "72cce9220896b6f9ef956769ad777e8a23e792d0", "tests": ["packages/durable/test/codemode.test.ts: 45 of 45 cases ported, 45 passing, 0 skipped, 0 ignored", "packages/durable/test/codemode-checkpoints.test.ts: 2 of 2 cases ported, 2 passing, 0 skipped, 0 ignored", "packages/durable/test/codemode-describe.test.ts: 7 of 7 cases ported, 7 passing, 0 skipped, 0 ignored", "packages/durable/test/codemode-models.test.ts: 7 of 7 cases ported, 7 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi-durable: 46 of 46 differential (pi_durable_diff), 76 of 76 (pi_durable_compat)"]}
+{"time": "2026-12-02T16:06:02+01:00", "event": "finished", "task": "fix-durable-codemode-tests-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T16:06:02+01:00", "event": "claim", "task": "ca-model-runtime-tests-2", "slot": 4, "attempt": 1}

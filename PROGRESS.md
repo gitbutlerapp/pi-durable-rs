@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:01:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:06:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 209 done, 0 failed, 1 deferred, 4 running, 6 todo, of 220.
+Tasks: 210 done, 0 failed, 1 deferred, 3 running, 6 todo, of 220.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 69 of 76 done
+- Phase 4: 70 of 76 done
 - Phase 5: 16 of 19 done
 
 ## Next
 
 Ready: ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-codemode-tests-1 (agent 2753, slot 4).
+Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -111,7 +111,7 @@ Decided:
 
 ## Score
 
-After fix-durable-harness-tests-tasks-1 at 2026-12-02T15:59:20+01:00:
+After fix-durable-codemode-tests-1 at 2026-12-02T16:05:49+01:00:
 
 - Upstream cases: 2933 of 3388 passing; 3017 ported, 58 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -120,7 +120,7 @@ After fix-durable-harness-tests-tasks-1 at 2026-12-02T15:59:20+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2933 | 0 to 202 | 0 to 132 | 193 |
+| 2026-12-02 | 178 to 2933 | 0 to 202 | 0 to 132 | 194 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -664,6 +664,7 @@ After fix-durable-harness-tests-tasks-1 at 2026-12-02T15:59:20+01:00:
 | fix-fix-durable-harness-tests-context-1-1 | 2026-12-02T14:42 | 1 | e995e8174 |
 | fix-durable-harness-tests-scheduler-2 | 2026-12-02T15:43 | 1 | 2062322d3 |
 | fix-durable-harness-tests-structured-1 | 2026-12-02T15:53 | 1 | ef80a6e36 |
+| fix-durable-codemode-tests-1 | 2026-12-02T16:06 | 1 | 72cce9220 |
 | fix-durable-harness-tests-tasks-1 | 2026-12-02T15:59 | 1 | f14d6f3e3 |
 
 ## Failed and deferred
@@ -674,8 +675,6 @@ After fix-durable-harness-tests-tasks-1 at 2026-12-02T15:59:20+01:00:
 
 ## Last events
 
-- 2026-12-02T15:43:53+01:00 claim task=fix-durable-harness-tests-structured-1, slot=4, attempt=1
-- 2026-12-02T15:46:59+01:00 started task=fix-durable-harness-tests-structured-1, agent=2742
 - 2026-12-02T15:47:09+01:00 done task=durable-harness-tests-tasks, commit=a58f0ba4d6180cb512fc9cf286e4a19e0817ddea
 - 2026-12-02T15:47:09+01:00 finished task=durable-harness-tests-tasks, state=done, outcome=DONE
 - 2026-12-02T15:47:09+01:00 claim task=durable-harness-tests-telemetry, slot=2, attempt=1
@@ -704,3 +703,5 @@ After fix-durable-harness-tests-tasks-1 at 2026-12-02T15:59:20+01:00:
 - 2026-12-02T15:59:38+01:00 finished task=fix-durable-harness-tests-tasks-1, state=done, outcome=DONE
 - 2026-12-02T15:59:38+01:00 claim task=fix-durable-codemode-tests-1, slot=4, attempt=1
 - 2026-12-02T15:59:39+01:00 started task=fix-durable-codemode-tests-1, agent=2753
+- 2026-12-02T16:06:02+01:00 done task=fix-durable-codemode-tests-1, commit=72cce9220896b6f9ef956769ad777e8a23e792d0
+- 2026-12-02T16:06:02+01:00 finished task=fix-durable-codemode-tests-1, state=done, outcome=DONE
