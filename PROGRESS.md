@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:58:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:59:36+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 142 done, 0 failed, 0 deferred, 3 running, 30 todo, of 175.
+Tasks: 142 done, 0 failed, 0 deferred, 4 running, 29 todo, of 175.
 - Phase 0: 4 of 4 done
 - Phase 1: 31 of 34 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 142 done, 0 failed, 0 deferred, 3 running, 30 todo, of 175.
 
 ## Next
 
-Ready: compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests.
-Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), fix-diff-chord-delta-1 (agent 2563, slot 4).
+Ready: durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
+Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), compat-golden-read (agent 2566, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
 
 ## For David
 
@@ -88,7 +88,7 @@ Found during the port:
 
 ## Score
 
-After fix-ca-skills-1 at 2026-12-02T06:58:12+01:00:
+After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 
 - Upstream cases: 1754 of 3388 passing; 1805 ported, 56 skipped, 51 ignored.
 - Differential tests: 92 of 92 passing.
@@ -97,7 +97,7 @@ After fix-ca-skills-1 at 2026-12-02T06:58:12+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1754 | 0 to 92 | 0 to 123 | 126 |
+| 2026-12-02 | 178 to 1754 | 0 to 92 | 0 to 123 | 127 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -467,8 +467,6 @@ After fix-ca-skills-1 at 2026-12-02T06:58:12+01:00:
 
 ## Last events
 
-- 2026-12-02T06:40:17+01:00 started task=diff-schema, agent=2560
-- 2026-12-02T06:45:29+01:00 done task=diff-chord-delta, commit=2190cfb359fe94c89d9264cf26c1dbc5cf8826ee
 - 2026-12-02T06:45:29+01:00 for-david task=diff-chord-delta, item=A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs.
 - 2026-12-02T06:45:29+01:00 finished task=diff-chord-delta, state=done, outcome=DONE
 - 2026-12-02T06:45:30+01:00 claim task=schema-coerce-typebox, slot=4, attempt=1
@@ -497,3 +495,5 @@ After fix-ca-skills-1 at 2026-12-02T06:58:12+01:00:
 - 2026-12-02T06:55:41+01:00 started task=telemetry-memory, agent=2565
 - 2026-12-02T06:58:30+01:00 done task=fix-ca-skills-1, commit=f14e47a2437872b7c22115b0ad7b3e23c913f186
 - 2026-12-02T06:58:30+01:00 finished task=fix-ca-skills-1, state=done, outcome=DONE
+- 2026-12-02T06:58:31+01:00 claim task=compat-golden-read, slot=1, attempt=1
+- 2026-12-02T06:59:36+01:00 started task=compat-golden-read, agent=2566

@@ -967,3 +967,4 @@
 {"time": "2026-12-02T06:58:30+01:00", "event": "done", "task": "fix-ca-skills-1", "commit": "f14e47a2437872b7c22115b0ad7b3e23c913f186", "tests": ["packages/coding-agent/test/skills.test.ts: 28 of 28 cases ported, 28 passing, 0 skipped, 0 ignored", "packages/coding-agent/test/frontmatter.test.ts: 8 of 8 cases ported, 8 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_yaml_diff: 5 of 5 differential"]}
 {"time": "2026-12-02T06:58:30+01:00", "event": "finished", "task": "fix-ca-skills-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:58:31+01:00", "event": "claim", "task": "compat-golden-read", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T06:59:36+01:00", "event": "started", "task": "compat-golden-read", "agent": 2566}
