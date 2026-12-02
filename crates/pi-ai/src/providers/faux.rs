@@ -48,14 +48,14 @@ use crate::types::{
     CacheRetention, CancelDeferredFunction, DeferredCancelOptions, DeferredFetchOptions,
     DeferredHandle, DeferredOption, FetchDeferredFunction, JsonObject, Message, Model, ModelCost,
     ModelInputLimits, ModelInputModality, ProviderError, ProviderResponse, ProviderStreamOptions,
-    ProviderStreams, SimpleStreamOptions, StopReason, StreamFunction, StreamOptions, TextContent,
-    TextOrImageContent, ThinkingContent, ToolCall, ToolResultMessage, TranscriptContext, Usage,
-    UsageCost, UserMessageContent,
+    ProviderStreams, SharedText, SimpleStreamOptions, StopReason, StreamFunction, StreamOptions,
+    TextContent, TextOrImageContent, ThinkingContent, ToolCall, ToolCallArguments,
+    ToolResultMessage, TranscriptContext, Usage, UsageCost, UserMessageContent,
 };
 use crate::utils::event_stream::{
     AssistantMessageEventStream, create_assistant_message_event_stream,
 };
-use crate::utils::streaming_json::{ToolCallArgumentsStream, shared_object_value};
+use crate::utils::streaming_json::ToolCallArgumentsStream;
 use crate::utils::text::get_system_message_text;
 
 const DEFAULT_API: &str = "faux";
@@ -145,11 +145,11 @@ impl From<ToolCall> for FauxContentBlock {
     }
 }
 
-pub fn faux_text(text: impl Into<String>) -> TextContent {
+pub fn faux_text(text: impl Into<SharedText>) -> TextContent {
     TextContent::new(text)
 }
 
-pub fn faux_thinking(thinking: impl Into<String>) -> ThinkingContent {
+pub fn faux_thinking(thinking: impl Into<SharedText>) -> ThinkingContent {
     ThinkingContent::new(thinking)
 }
 
@@ -422,7 +422,7 @@ fn content_to_text(content: &[TextOrImageContent]) -> Result<String, FauxError> 
     Ok(content
         .iter()
         .map(|block| match block {
-            TextOrImageContent::Text(block) => Ok(block.text.clone()),
+            TextOrImageContent::Text(block) => Ok(block.text.to_string()),
             TextOrImageContent::Image(block) => Ok(format!(
                 "[image:{}:{}]",
                 block.mime_type,
@@ -460,12 +460,12 @@ fn assistant_content_to_text(content: &[AssistantContent]) -> String {
     content
         .iter()
         .map(|block| match block {
-            AssistantContent::Text(block) => block.text.clone(),
-            AssistantContent::Thinking(block) => block.thinking.clone(),
+            AssistantContent::Text(block) => block.text.to_string(),
+            AssistantContent::Thinking(block) => block.thinking.to_string(),
             AssistantContent::ToolCall(block) => format!(
                 "{}:{}",
                 block.name,
-                pi_js::stringify(&Value::Object(block.arguments.clone()))
+                pi_js::stringify(&block.arguments.to_value())
             ),
             // `${block.name}:${JSON.stringify(block.arguments)}`: `JSON.stringify(undefined)` is `undefined`.
             AssistantContent::Unknown(block) => format!(
@@ -794,7 +794,7 @@ async fn stream_with_deltas(
                 }
                 stream.push(AssistantMessageEvent::ThinkingEnd {
                     content_index: index,
-                    content: block.thinking.clone(),
+                    content: block.thinking.to_string(),
                     partial: partial.clone(),
                 });
             }
@@ -824,7 +824,7 @@ async fn stream_with_deltas(
                 }
                 stream.push(AssistantMessageEvent::TextEnd {
                     content_index: index,
-                    content: block.text.clone(),
+                    content: block.text.to_string(),
                     partial: partial.clone(),
                 });
             }
@@ -842,7 +842,7 @@ async fn stream_with_deltas(
                 });
                 // Partial arguments come from the same parser real providers use, so consumers see them grow.
                 let mut tool_arguments = ToolCallArgumentsStream::new();
-                let arguments_text = pi_js::stringify(&Value::Object(block.arguments.clone()));
+                let arguments_text = pi_js::stringify(&block.arguments.to_value());
                 for chunk in
                     split_string_by_token_size(&arguments_text, min_token_size, max_token_size)
                 {
@@ -851,7 +851,7 @@ async fn stream_with_deltas(
                         push_aborted(stream, &partial);
                         return Ok(());
                     }
-                    let arguments = shared_object_value(&tool_arguments.append(&chunk));
+                    let arguments = ToolCallArguments::from(tool_arguments.append(&chunk));
                     if let AssistantContent::ToolCall(content) = &mut partial.content[index] {
                         content.arguments = arguments;
                     }

@@ -97,11 +97,7 @@ pub fn validate_tool_arguments(
     tool: &Tool,
     tool_call: &ToolCall,
 ) -> Result<JsonValue, ToolValidationError> {
-    validate_tool_argument_value(
-        tool,
-        tool_call,
-        &JsonValue::Object(tool_call.arguments.clone()),
-    )
+    validate_tool_argument_value(tool, tool_call, &tool_call.arguments.to_value())
 }
 
 /// [`validate_tool_arguments`] of the call with `arguments` in place of its own, which may be any JSON value.

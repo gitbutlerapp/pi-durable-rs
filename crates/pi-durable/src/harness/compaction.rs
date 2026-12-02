@@ -788,7 +788,9 @@ pub fn serialize_conversation(messages: &[Message]) -> String {
                             let arguments: Vec<String> = call
                                 .arguments
                                 .iter()
-                                .map(|(key, value)| format!("{key}={}", pi_js::stringify(value)))
+                                .map(|(key, value)| {
+                                    format!("{key}={}", pi_js::stringify(&value.to_value()))
+                                })
                                 .collect();
                             calls.push(format!("{}({})", call.name, arguments.join(", ")));
                         }

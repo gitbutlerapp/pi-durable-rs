@@ -5,7 +5,11 @@
 //!   iterate. Each [`EventStream::iter`] is one of upstream's `[Symbol.asyncIterator]()` generators: iterators share
 //!   the queue, and each event goes to one of them. [`EventStreamIterator::next`] registers its waiter when called,
 //!   as calling a generator's `next()` runs it up to its `await`; the iterator is also a `futures::Stream`.
-//! - Events are values, so the final message is timed in the event before it is queued; upstream sets `durationMs`
+//! - Events are values: a partial is a clone of the provider's message, not the same object. The clone shares the text,
+//!   thinking, signatures and tool call arguments a stream grows (types.rs, `SharedText` and `ToolCallArguments`), so
+//!   it costs the number of content blocks, not their length, and a stream costs time and memory linear in its
+//!   length as upstream's does. A partial keeps the state at its event, where upstream's shows the latest.
+//! - The final message is timed in the event before it is queued; upstream sets `durationMs`
 //!   on the message object the caller passed. Read it from the delivered event or from `result()`.
 //! - The monotonic clock is `tokio::time::Instant`, so tests with a paused clock control it.
 //! - `lazyStream` and `LazyStreamObserver` come from packages/ai/src/api/lazy.ts, which sync/paths.toml leaves out as

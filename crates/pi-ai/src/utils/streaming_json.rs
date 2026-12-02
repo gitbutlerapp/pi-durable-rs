@@ -56,13 +56,12 @@ use std::fmt;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
-use parking_lot::RwLock;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use pi_js::utf16_len;
 
-use crate::types::{JsonObject, JsonValue};
+use crate::types::{JsonObject, JsonValue, SharedText};
 use crate::utils::json_parse::{ParsedToolCallArguments, parse_tool_call_arguments};
 
 /// The members of a `SharedJson` object, in insertion order.
@@ -81,42 +80,52 @@ pub enum SharedJson {
     Object(Arc<SharedObject>),
 }
 
-/// A string of a snapshot: a prefix of an append-only buffer that the parser extends while the string is open, so
-/// every snapshot of an open string shares one buffer. The prefix never changes.
+/// A string of a snapshot: a [`SharedText`] that the parser extends while the string is open, so every snapshot of an
+/// open string shares one buffer. The prefix never changes.
 #[derive(Clone)]
 pub struct SharedString {
-    buffer: Arc<RwLock<String>>,
-    /// The prefix's length in bytes.
-    len: usize,
+    text: SharedText,
     /// A high surrogate whose low half has not arrived ends the string, shown as U+FFFD (see the module comment).
     lone_surrogate: bool,
 }
 
 impl SharedString {
     /// A finished string.
-    pub fn new(text: String) -> Self {
+    pub fn new(text: impl Into<SharedText>) -> Self {
         Self {
-            len: text.len(),
-            buffer: Arc::new(RwLock::new(text)),
+            text: text.into(),
             lone_surrogate: false,
         }
     }
 
     /// Run `read` on the text. A string that ends with a waiting high surrogate shows it as U+FFFD.
     pub fn with_str<R>(&self, read: impl FnOnce(&str) -> R) -> R {
-        let buffer = self.buffer.read();
-        let prefix = &buffer[..self.len];
         if self.lone_surrogate {
-            read(&format!("{prefix}{REPLACEMENT_CHARACTER}"))
+            read(&format!("{}{REPLACEMENT_CHARACTER}", self.text))
         } else {
-            read(prefix)
+            read(&self.text)
         }
+    }
+
+    /// The text, a clone that shares its buffer, unless it ends with a waiting high surrogate.
+    pub fn shared_text(&self) -> SharedText {
+        if self.lone_surrogate {
+            SharedText::from(format!("{}{REPLACEMENT_CHARACTER}", self.text))
+        } else {
+            self.text.clone()
+        }
+    }
+}
+
+impl From<SharedText> for SharedString {
+    fn from(text: SharedText) -> Self {
+        Self::new(text)
     }
 }
 
 impl fmt::Display for SharedString {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.buffer.read()[..self.len])?;
+        f.write_str(&self.text)?;
         if self.lone_surrogate {
             f.write_str(REPLACEMENT_CHARACTER)?;
         }
@@ -132,14 +141,9 @@ impl fmt::Debug for SharedString {
 
 impl PartialEq for SharedString {
     fn eq(&self, other: &Self) -> bool {
-        if self.lone_surrogate != other.lone_surrogate {
-            return false;
-        }
-        if Arc::ptr_eq(&self.buffer, &other.buffer) {
-            // Two prefixes of one buffer are equal exactly when they are equally long.
-            return self.len == other.len;
-        }
-        self.len == other.len && self.buffer.read()[..self.len] == other.buffer.read()[..other.len]
+        // Two prefixes of one buffer are equal exactly when they are equally long.
+        self.lone_surrogate == other.lone_surrogate
+            && (self.text.ptr_eq(&other.text) || self.text == other.text)
     }
 }
 
@@ -211,6 +215,52 @@ impl SharedJson {
             // Scalars only: containers never come through here.
             Value::Null | Value::Array(_) | Value::Object(_) => Self::Null,
         }
+    }
+}
+
+impl From<Value> for SharedJson {
+    /// The same content with shared containers and strings, built without recursion.
+    fn from(value: Value) -> Self {
+        enum Task {
+            Visit(Value),
+            Array(usize),
+            Object(Vec<String>),
+        }
+        let mut tasks = vec![Task::Visit(value)];
+        let mut built: Vec<SharedJson> = Vec::new();
+        while let Some(task) = tasks.pop() {
+            match task {
+                Task::Visit(Value::Array(items)) => {
+                    tasks.push(Task::Array(items.len()));
+                    tasks.extend(items.into_iter().rev().map(Task::Visit));
+                }
+                Task::Visit(Value::Object(members)) => {
+                    let (keys, values): (Vec<String>, Vec<Value>) = members.into_iter().unzip();
+                    tasks.push(Task::Object(keys));
+                    tasks.extend(values.into_iter().rev().map(Task::Visit));
+                }
+                Task::Visit(scalar) => built.push(Self::from_scalar(scalar)),
+                Task::Array(length) => {
+                    let items = built.split_off(built.len() - length);
+                    built.push(Self::Array(Arc::new(items)));
+                }
+                Task::Object(keys) => {
+                    let values = built.split_off(built.len() - keys.len());
+                    built.push(Self::Object(Arc::new(
+                        keys.into_iter().map(Arc::from).zip(values).collect(),
+                    )));
+                }
+            }
+        }
+        built.pop().unwrap_or_default()
+    }
+}
+
+/// The members of `members` as a `SharedObject`, built without recursion.
+pub fn shared_object_from(members: JsonObject) -> SharedObject {
+    match &mut SharedJson::from(Value::Object(members)) {
+        SharedJson::Object(members) => Arc::unwrap_or_clone(std::mem::take(members)),
+        _ => SharedObject::new(),
     }
 }
 
@@ -448,9 +498,7 @@ struct OpenString {
     target: Target,
     slot: Option<Slot>,
     /// The text read so far, shared with the snapshots that show it.
-    text: Arc<RwLock<String>>,
-    /// `text`'s length in bytes; only the parser writes it.
-    len: usize,
+    text: SharedText,
     /// Escape read so far: "" for none, otherwise a backslash and up to five more characters.
     escape: String,
     /// A decoded high surrogate waiting for its low half.
@@ -466,8 +514,7 @@ impl OpenString {
         Self {
             target,
             slot,
-            text: Arc::new(RwLock::new(String::new())),
-            len: 0,
+            text: SharedText::new(),
             escape: String::new(),
             high_surrogate: None,
             path,
@@ -478,8 +525,7 @@ impl OpenString {
     /// The text read so far, as a snapshot shows it.
     fn view(&self) -> SharedString {
         SharedString {
-            buffer: Arc::clone(&self.text),
-            len: self.len,
+            text: self.text.clone(),
             lone_surrogate: self.high_surrogate.is_some(),
         }
     }
@@ -803,8 +849,7 @@ impl StreamingJsonParser {
 
     fn push_string(&mut self, open: &mut OpenString, text: &str) {
         // Snapshots hold prefixes of the text, so it only grows.
-        open.text.write().push_str(text);
-        open.len += text.len();
+        open.text.push_str(text);
         if open.target != Target::Value {
             return;
         }
@@ -840,7 +885,7 @@ impl StreamingJsonParser {
         self.string = None;
         if open.target == Target::Key {
             if let Some(frame) = self.stack.last_mut() {
-                frame.key = Some(Arc::from(open.text.read().as_str()));
+                frame.key = Some(Arc::from(open.text.as_str()));
                 frame.phase = Phase::Colon;
             }
             return;

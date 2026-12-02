@@ -280,7 +280,7 @@ mod tests {
             panic!("parked")
         };
         match &result.output.as_ref().unwrap()[0] {
-            TextOrImageContent::Text(text) => text.text.clone(),
+            TextOrImageContent::Text(text) => text.text.to_string(),
             other => panic!("not text: {other:?}"),
         }
     }

@@ -359,7 +359,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
                             if gate.block.is_some() || gate.sleep.is_some() {
                                 return Ok(());
                             }
-                            call.call.arguments = gate.args.clone();
+                            call.call.arguments = gate.args.clone().into();
                         }
                         match hook(call, hook_api, context).await {
                             Ok(decision) => {
@@ -1063,10 +1063,10 @@ enum Checked {
 fn prepare(tool: &ToolRegistration, call: &ToolCall) -> Checked {
     let Some(repair) = &tool.prepare_arguments else {
         return Checked::Valid {
-            args: call.arguments.clone(),
+            args: call.arguments.to_object(),
         };
     };
-    match repair(&JsonValue::Object(call.arguments.clone())) {
+    match repair(&call.arguments.to_value()) {
         Ok(JsonValue::Object(args)) => Checked::Valid { args },
         // Upstream passes any value on to validation. Arguments past this point are objects, so a value that is not
         // one is validated here, where an object schema refuses it with upstream's message.
@@ -1092,7 +1092,7 @@ fn prepare(tool: &ToolRegistration, call: &ToolCall) -> Checked {
 /// Arguments validated and coerced against the implementation's schema.
 fn validate(tool: &ToolRegistration, call: &ToolCall, args: JsonMap) -> Checked {
     let call = ToolCall {
-        arguments: args,
+        arguments: args.into(),
         ..call.clone()
     };
     match validate_tool_arguments(&tool.tool(), &call) {
@@ -2662,8 +2662,8 @@ async fn start_nested_call(
                                     ToolTaskInput::Nested { call: made, .. } => {
                                         made.name == name
                                             && json_equal(
-                                                &JsonValue::Object(made.arguments),
-                                                &JsonValue::Object(call.arguments.clone()),
+                                                &made.arguments.to_value(),
+                                                &call.arguments.to_value(),
                                             )
                                     }
                                     ToolTaskInput::Model { .. } => false,
@@ -2707,7 +2707,7 @@ async fn start_nested_call(
                             "parentTaskId": crate::types::Id::get(task_id),
                             "name": name,
                             "taskId": crate::types::Id::get(created),
-                            "arguments": JsonValue::Object(call.arguments.clone()),
+                            "arguments": call.arguments.to_value(),
                             "status": "pending",
                         });
                         live.at("nestedTools")
@@ -2742,7 +2742,7 @@ async fn start_nested_call(
 fn output_value(output: &Content) -> JsonValue {
     match output.as_slice() {
         [] => JsonValue::String(String::new()),
-        [TextOrImageContent::Text(text)] => JsonValue::String(text.text.clone()),
+        [TextOrImageContent::Text(text)] => JsonValue::String(text.text.to_string()),
         [only] => serde_json::to_value(only).expect("content serializes"),
         _ => serde_json::to_value(output).expect("content serializes"),
     }
@@ -2912,7 +2912,7 @@ fn texts_of(output: &[TextOrImageContent]) -> Vec<String> {
     output
         .iter()
         .filter_map(|item| match item {
-            TextOrImageContent::Text(text) => Some(text.text.clone()),
+            TextOrImageContent::Text(text) => Some(text.text.to_string()),
             TextOrImageContent::Image(_) | TextOrImageContent::Unknown(_) => None,
         })
         .collect()
@@ -3040,7 +3040,7 @@ fn bound_content(content: Content, limits: &OutputLimits) -> BoundedContent {
             TextOrImageContent::Text(text) => {
                 if Some(index) == keep {
                     result.push(TextOrImageContent::Text(TextContent {
-                        text: bounded.text.clone(),
+                        text: bounded.text.clone().into(),
                         ..text
                     }));
                 }

@@ -246,7 +246,7 @@ mod validatetoolarguments {
     fn reports_a_missing_required_property_at_the_property() {
         let (tool, mut tool_call) =
             create_tool_call_with_plain_schema(json!({ "type": "string" }), json!("x"));
-        tool_call.arguments = serde_json::Map::new();
+        tool_call.arguments = serde_json::Map::new().into();
         let error = validate_tool_arguments(&tool, &tool_call).expect_err("validation fails");
         assert!(error.to_string().contains("  - value: missing"), "{error}");
     }
@@ -260,7 +260,7 @@ mod validatetoolarguments {
         let mut args = validate_tool_arguments(&tool, &tool_call).unwrap();
         assert_eq!(args, json!({ "value": "x" }));
         args["value"] = json!("changed");
-        assert_eq!(tool_call.arguments["value"], json!("x"));
+        assert_eq!(tool_call.arguments["value"].to_value(), json!("x"));
     }
 
     // #10897

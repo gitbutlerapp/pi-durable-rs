@@ -8,12 +8,11 @@
 
 use chord::delta::{Draft, Json, Seg, append_text};
 use indexmap::IndexMap;
-use pi_ai::types::{AssistantContent, AssistantMessage, AssistantMessageEvent};
+use pi_ai::types::{AssistantContent, AssistantMessage, AssistantMessageEvent, ToolCallArguments};
 use pi_ai::utils::streaming_json::{JsonChange, JsonPathSegment, StreamingJsonParser};
 use pi_js::AbortReason;
 
 use crate::harness::json::{AssignPlan, assign_json};
-use crate::harness::types::JsonMap;
 
 /// A partial message as `pi.live.generation.message` holds it.
 pub type PartialMessage = AssistantMessage;
@@ -22,7 +21,7 @@ pub type PartialMessage = AssistantMessage;
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartialToolCall {
     pub changes: Vec<JsonChange>,
-    pub snapshot: JsonMap,
+    pub snapshot: ToolCallArguments,
 }
 
 /// What one partial commit writes besides the partial message itself; from `PartialChanges.take()`.

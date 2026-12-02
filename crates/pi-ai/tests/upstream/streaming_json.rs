@@ -1316,6 +1316,17 @@ unsafe impl GlobalAlloc for CountingAllocator {
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
+/// Bytes `run` allocates on this thread, including what it frees again. For a current-thread runtime, which runs the
+/// tasks `run` spawns on this thread too.
+pub(crate) async fn allocated_bytes_async<T>(run: impl std::future::Future<Output = T>) -> usize {
+    ALLOCATED.with(|allocated| allocated.set(0));
+    COUNTING.with(|counting| counting.set(true));
+    let result = run.await;
+    COUNTING.with(|counting| counting.set(false));
+    drop(result);
+    ALLOCATED.with(Cell::get)
+}
+
 /// Bytes `run` allocates on this thread, including what it frees again.
 fn allocated_bytes<T>(run: impl FnOnce() -> T) -> usize {
     ALLOCATED.with(|allocated| allocated.set(0));

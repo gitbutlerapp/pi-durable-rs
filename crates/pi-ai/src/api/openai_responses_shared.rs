@@ -5,7 +5,8 @@
 //!   names, built in upstream's key order. Stored text (`thinkingSignature`, `textSignature`, function call
 //!   `arguments`) comes from `pi_js::stringify`, as `JSON.stringify` writes it.
 //! - `processResponsesStream` mutates the `output` it borrows, as upstream mutates the object it is passed; events
-//!   carry a copy of it as `partial` (event_stream.rs). The source stream yields `Result`s, so a transport error ends
+//!   carry a clone of it as `partial`, which shares the streamed text and arguments with it (types.rs, `SharedText`
+//!   and `ToolCallArguments`). The source stream yields `Result`s, so a transport error ends
 //!   the processing as a throwing async iterator does. A wire field upstream reads from a missing `response` reads as
 //!   absent instead of throwing a `TypeError`.
 //! - The output slots are keyed by the `output_index` as JavaScript's `Map` compares it (an absent index is one key,
@@ -15,9 +16,9 @@
 //! - `finalizeResponse` sets `rawStopReason` and then `errorMessage`; upstream's object writes them in that order when it
 //!   had neither, a Rust message writes the fields it did not read in declaration order (types.rs), `errorMessage`
 //!   first.
-//! - Partial events carry copies of `output`, so a custom tool call's input is copied once per delta, and streaming it
-//!   costs time quadratic in its length (upstream shares the string). The content block's arguments get each delta
-//!   appended rather than a new copy of the whole input.
+//! - A custom tool call's arguments hold its input as a `SharedText` that grows by each delta, so a partial shares the
+//!   input streamed so far instead of copying it, and streaming costs time and memory linear in its length, as
+//!   upstream's assignment of the same string does.
 
 use std::collections::{HashMap, HashSet};
 use std::pin::pin;
@@ -39,14 +40,17 @@ use crate::models::calculate_cost;
 use crate::types::{
     AssistantContent, AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream,
     JsonObject, Message, Model, ModelInputModality, OnProviderStreamEvent, ProviderError,
-    StopReason, SystemMessage, TextContent, TextOrImageContent, ThinkingContent, Tool, ToolCall,
-    TranscriptContext, Usage, UsageCost, UsageKeyOrder, UserMessageContent,
+    SharedText, StopReason, SystemMessage, TextContent, TextOrImageContent, ThinkingContent, Tool,
+    ToolCall, ToolCallArguments, TranscriptContext, Usage, UsageCost, UsageKeyOrder,
+    UserMessageContent,
 };
 use crate::utils::diagnostics::{AssistantMessageDiagnostic, append_assistant_message_diagnostic};
 use crate::utils::hash::short_hash;
 use crate::utils::json_parse::{JsonSyntaxError, json_parse};
 use crate::utils::sanitize_unicode::sanitize_surrogates;
-use crate::utils::streaming_json::{SharedJson, SharedObject, ToolCallArgumentsStream};
+use crate::utils::streaming_json::{
+    SharedJson, SharedObject, SharedString, ToolCallArgumentsStream,
+};
 use crate::utils::text::{get_system_message_text, render_system_message_update};
 use crate::utils::transcript::{
     TranscriptToolSupport, resolve_transcript, resolve_transcript_tools,
@@ -788,16 +792,16 @@ fn render_responses_transcript(
                                     "input".to_owned(),
                                     Value::String(sanitize_surrogates(&get_grammar_tool_input(
                                         &tool_call.name,
-                                        &tool_call.arguments,
+                                        &tool_call.arguments.to_object(),
                                         custom_input_property,
                                     )?)),
                                 );
                             } else {
                                 replayed_call.insert(
                                     "arguments".to_owned(),
-                                    Value::String(pi_js::stringify(&Value::Object(
-                                        tool_call.arguments.clone(),
-                                    ))),
+                                    Value::String(pi_js::stringify(
+                                        &tool_call.arguments.to_value(),
+                                    )),
                                 );
                             }
                             output.push(Value::Object(replayed_call));
@@ -992,11 +996,8 @@ fn tool_call_block(output: &mut AssistantMessage, index: usize) -> &mut ToolCall
     }
 }
 
-fn shared_arguments(arguments: &Arc<SharedObject>) -> JsonObject {
-    match SharedJson::Object(Arc::clone(arguments)).to_value() {
-        Value::Object(arguments) => arguments,
-        _ => unreachable!("an object converts to an object"),
-    }
+fn shared_arguments(arguments: &Arc<SharedObject>) -> ToolCallArguments {
+    ToolCallArguments::from(Arc::clone(arguments))
 }
 
 /// The state of one `processResponsesStream` call.
@@ -1092,7 +1093,7 @@ impl ResponsesStreamState<'_> {
                 let arguments = if truthy(item.get("arguments")) {
                     shared_arguments(&args.append(str_field(item, "arguments")))
                 } else {
-                    JsonObject::new()
+                    ToolCallArguments::new()
                 };
                 let mut block = ToolCall::new(
                     format!(
@@ -1220,7 +1221,7 @@ impl ResponsesStreamState<'_> {
                 // `{ ...storedItem }` of a non-object keeps nothing of it.
                 other => *other = json!({ "encrypted_content": encrypted_content }),
             }
-            block.thinking_signature = Some(pi_js::stringify(&stored_item));
+            block.thinking_signature = Some(pi_js::stringify(&stored_item).into());
         }
         Ok(())
     }
@@ -1504,12 +1505,12 @@ impl ResponsesStreamState<'_> {
             let content_text = join("content");
             let block = thinking_block(self.output, content_index);
             if !summary_text.is_empty() {
-                block.thinking = summary_text;
+                block.thinking = summary_text.into();
             } else if !content_text.is_empty() {
-                block.thinking = content_text;
+                block.thinking = content_text.into();
             }
-            block.thinking_signature = Some(pi_js::stringify(item));
-            let thinking = block.thinking.clone();
+            block.thinking_signature = Some(pi_js::stringify(item).into());
+            let thinking = block.thinking.to_string();
             self.reasoning_blocks_by_id.insert(
                 item.get("id").and_then(Value::as_str).map(str::to_owned),
                 content_index,
@@ -1543,10 +1544,10 @@ impl ResponsesStreamState<'_> {
                 })
                 .unwrap_or_default();
             let block = text_block(self.output, content_index);
-            block.text = text;
+            block.text = text.into();
             let phase = item.get("phase").filter(|phase| !phase.is_null());
-            block.text_signature = Some(encode_text_signature_v1(item.get("id"), phase));
-            let text = block.text.clone();
+            block.text_signature = Some(encode_text_signature_v1(item.get("id"), phase).into());
+            let text = block.text.to_string();
             self.stream.push(AssistantMessageEvent::TextEnd {
                 content_index,
                 content: text,
@@ -1566,7 +1567,7 @@ impl ResponsesStreamState<'_> {
             }
             let finished = arguments.finish();
             let block = tool_call_block(self.output, content_index);
-            block.arguments = finished.arguments;
+            block.arguments = finished.arguments.into();
             if finished.arguments_error.is_some() {
                 block.arguments_error = finished.arguments_error;
             }
@@ -1714,6 +1715,8 @@ fn append_reasoning_removals(output: &mut AssistantMessage, transformations: Opt
 struct CustomInput {
     property: String,
     buffer: GrammarToolInputJsonBuffer,
+    /// `buffer.input` as the content block's arguments show it, sharing its buffer with every partial.
+    shown: SharedText,
     /// JSON text of the item's initial input, sent with the first delta.
     unsent: String,
 }
@@ -1725,6 +1728,7 @@ fn custom_input(property: &str, initial_input: &str) -> Result<CustomInput, Open
         .unwrap_or_default();
     Ok(CustomInput {
         property: property.to_owned(),
+        shown: SharedText::from(buffer.input.as_str()),
         buffer,
         unsent,
     })
@@ -1757,7 +1761,7 @@ fn send_custom_input(
     input: &mut CustomInput,
     json_delta: Option<String>,
 ) -> Option<String> {
-    set_custom_input_arguments(block, &input.property, &input.buffer.input);
+    set_custom_input_arguments(block, input);
     if input.unsent.is_empty() {
         return json_delta;
     }
@@ -1765,19 +1769,18 @@ fn send_custom_input(
     Some(sent)
 }
 
-/// `block.arguments = { [property]: input }`. Upstream's assignment shares the input string; copying it on every delta
-/// would cost time quadratic in its length, so arguments that already hold a prefix of the input get the rest appended.
-fn set_custom_input_arguments(block: &mut ToolCall, property: &str, input: &str) {
-    if block.arguments.len() == 1
-        && let Some(Value::String(current)) = block.arguments.get_mut(property)
-        && let Some(rest) = input.strip_prefix(current.as_str())
-    {
-        current.push_str(rest);
-        return;
-    }
-    let mut arguments = JsonObject::new();
-    arguments.insert(property.to_owned(), Value::String(input.to_owned()));
-    block.arguments = arguments;
+/// `block.arguments = { [property]: input }`. Upstream's assignment shares the input string, so the arguments get a
+/// `SharedText` that grows by what the input gained: the grammar buffer only ever extends its input.
+fn set_custom_input_arguments(block: &mut ToolCall, input: &mut CustomInput) {
+    input
+        .shown
+        .push_str(&input.buffer.input[input.shown.len()..]);
+    let mut arguments = SharedObject::new();
+    arguments.insert(
+        Arc::from(input.property.as_str()),
+        SharedJson::String(SharedString::from(input.shown.clone())),
+    );
+    block.arguments = arguments.into();
 }
 
 /// What `mapStopReason` returns.
@@ -2202,5 +2205,107 @@ mod tests {
             pi_js::to_string(&input).unwrap(),
             pi_js::stringify(&expected)
         );
+    }
+
+    /// Partials share the text and arguments their stream grows: every delta's partial shows a prefix of one buffer,
+    /// so streaming costs time and memory linear in the length (upstream's events share one message object).
+    #[tokio::test]
+    async fn partials_share_the_text_and_tool_input_they_stream() {
+        let model: Model = serde_json::from_value(json!({
+            "id": "gpt-test", "name": "GPT Test", "api": "openai-responses", "provider": "openai",
+            "baseUrl": "https://api.openai.com/v1", "reasoning": false, "input": ["text"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "contextWindow": 128000, "maxTokens": 4096,
+        }))
+        .unwrap();
+        let mut output: AssistantMessage = serde_json::from_value(json!({
+            "role": "assistant", "content": [], "api": "openai-responses", "provider": "openai", "model": "gpt-test",
+            "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+                "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
+            "stopReason": "stop", "timestamp": 1,
+        }))
+        .unwrap();
+        let mut events = vec![json!({
+            "type": "response.output_item.added", "output_index": 0,
+            "item": { "type": "message", "id": "msg_1", "role": "assistant", "content": [] },
+        })];
+        events.extend((0..100).map(|index| {
+            json!({ "type": "response.output_text.delta", "output_index": 0, "delta": format!("t{index} ") })
+        }));
+        events.push(json!({
+            "type": "response.output_item.added", "output_index": 1,
+            "item": { "type": "custom_tool_call", "call_id": "call_1", "id": "ctc_1", "name": "apply", "input": "" },
+        }));
+        events.extend((0..100).map(|index| {
+            json!({ "type": "response.custom_tool_call_input.delta", "output_index": 1, "delta": format!("i{index} ") })
+        }));
+        events.push(json!({
+            "type": "response.output_item.added", "output_index": 2,
+            "item": { "type": "function_call", "id": "fc_1", "call_id": "call_2", "name": "write", "arguments": "" },
+        }));
+        events.push(json!({
+            "type": "response.function_call_arguments.delta", "output_index": 2, "delta": "{\"content\":\"",
+        }));
+        events.extend((0..100).map(|index| {
+            json!({ "type": "response.function_call_arguments.delta", "output_index": 2, "delta": format!("a{index} ") })
+        }));
+        let stream = AssistantMessageEventStream::new();
+        process_responses_stream(
+            futures::stream::iter(events.into_iter().map(Ok)),
+            &mut output,
+            &stream,
+            &model,
+            None,
+        )
+        .await
+        .unwrap_err();
+        stream.end(None);
+
+        // The address of the text each partial shows, per streamed string.
+        let mut texts = Vec::new();
+        let mut inputs = Vec::new();
+        let mut contents = Vec::new();
+        let mut iter = stream.iter();
+        while let Some(event) = iter.next().await {
+            match event {
+                AssistantMessageEvent::TextDelta { partial, .. } => {
+                    let AssistantContent::Text(block) = &partial.content[0] else {
+                        panic!("a text block");
+                    };
+                    texts.push((block.text.as_ptr(), block.text.len()));
+                }
+                AssistantMessageEvent::ToolcallDelta {
+                    content_index,
+                    partial,
+                    ..
+                } => {
+                    let AssistantContent::ToolCall(block) = &partial.content[content_index] else {
+                        panic!("a tool call block");
+                    };
+                    let (key, collect) = if content_index == 1 {
+                        ("input", &mut inputs)
+                    } else {
+                        ("content", &mut contents)
+                    };
+                    let Some(text) = block.arguments.get(key).and_then(SharedJson::as_string)
+                    else {
+                        continue;
+                    };
+                    let shown = text.shared_text();
+                    collect.push((shown.as_ptr(), shown.len()));
+                }
+                _ => {}
+            }
+        }
+        for streamed in [&texts, &inputs, &contents] {
+            assert!(streamed.len() >= 99, "{}", streamed.len());
+            // Each partial shows a longer prefix; buffers move only when they double.
+            let buffers = streamed
+                .windows(2)
+                .filter(|pair| pair[0].0 != pair[1].0)
+                .count();
+            assert!(streamed.windows(2).all(|pair| pair[0].1 < pair[1].1));
+            assert!(buffers <= 10, "{buffers} buffers");
+        }
     }
 }

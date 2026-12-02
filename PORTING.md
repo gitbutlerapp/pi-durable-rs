@@ -140,5 +140,29 @@ Record each in the file's header and keep this list current.
 | Records whose key order depends on the spreads that built them | `KeyOrder` field on `EntryRecord`, `EntryDraft`, `SubmissionRecord`, `TaskRecord` (pi-durable types.rs) | A struct has one field order; the code that builds a record sets the order upstream's spreads give, and a record read from storage keeps its own |
 | Message objects copied as JSON (`copyJson`, spreads) | `MessageJson` field on pi-ai's message and content block structs (pi-ai types.rs) | A message or block read from JSON writes its keys in the order it read them and keeps the keys its struct does not model |
 | `TelemetryContext.startSpan<T>`, `WeakMap` context identities | `start_span_dyn` with a boxed callback plus `TelemetryContextExt::start_span`; adapters downcast contexts | Generic trait methods are not object safe; the callback returns `Result<T, E>` with `E: AsSpanError` |
+| Events that all hold the provider's one mutable message as `partial` | Each event holds a clone; `SharedText` for block text, thinking and signatures, `ToolCallArguments` (shared JSON) for tool call arguments (pi-ai types.rs) | A clone shares every string, so streaming costs time and memory linear in its length; see "Streaming partials" |
 | Content blocks of types the unions do not name, kept by erased TypeScript types | `Unknown(JsonValue)` variant on pi-ai's `TextOrImageContent` and `AssistantContent` | A stored block of another type, such as the agent app's `file` attachments, reads and writes back unchanged; code that switches on `type` sends it down the branch upstream's code gives it |
 | `globalThis.fetch`, `vi.stubGlobal("fetch", ...)` | `pi_ai::types::global_fetch`, `stub_global_fetch` | Code that calls the global (OAuth flows) gets a process-wide fetch that tests replace; stubs are serialized |
+
+## Streaming partials
+
+Upstream's providers mutate one `AssistantMessage` and put that same object in every event as `partial`. Rust events
+are values: a provider pushes `partial: output.clone()`. The clone must not copy what the stream grew, or streaming a
+long text or tool input costs time and memory quadratic in its length (each queued event would hold its own copy).
+Every provider follows these rules:
+
+- Grow text with `SharedText::push_str` on the block's `text` or `thinking`. The block's text is the tip of an
+  append-only buffer, so the append is in place and every earlier partial keeps showing its own prefix of the same
+  buffer. Assigning a whole new string (`block.text = text.into()`) is fine once, at a block's end.
+- Set streamed tool call arguments from the parser's shared snapshot: `block.arguments =
+  ToolCallArguments::from(arguments_stream.append(delta))` (`ToolCallArgumentsStream`, utils/streaming_json.rs). Never
+  convert the snapshot to a `serde_json::Value` per delta. A provider that streams a raw string argument (OpenAI's
+  custom tool input) keeps a `SharedText` that grows by each delta and puts it into a one-member `SharedObject`
+  (openai_responses_shared.rs, `set_custom_input_arguments`).
+- Code that needs the arguments as JSON calls `arguments.to_object()` or `to_value()` once, outside the per-delta path.
+- A partial clone still copies the content `Vec` and the short strings of each block (ids, names), so it costs the
+  number of blocks.
+
+`constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length`
+measures the allocated bytes as upstream does, and `api::openai_responses_shared::tests::partials_share_the_text_and_tool_input_they_stream`
+checks that partials share their buffers. New providers (Anthropic, Codex) add such a check for their deltas.

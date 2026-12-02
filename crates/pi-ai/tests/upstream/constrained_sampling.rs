@@ -215,7 +215,7 @@ async fn capture_tool_call_events(
             } => {
                 if let Some(AssistantContent::ToolCall(block)) = partial.content.get(content_index)
                 {
-                    starts.push(Value::Object(block.arguments.clone()));
+                    starts.push(block.arguments.to_value());
                 }
             }
             AssistantMessageEvent::ToolcallDelta { delta, .. } => deltas.push(delta),
@@ -598,7 +598,6 @@ mod constrained_tool_sampling {
 
     // #9265
     #[tokio::test]
-    #[ignore = "deferred: AssistantMessageEvent partials are copies of the message (event_stream.rs), so every toolcall_delta copies the input streamed so far; linear cost needs partials that share content"]
     async fn streams_custom_tool_input_in_time_and_memory_linear_in_its_length() {
         async fn run(size: usize) -> f64 {
             let deltas: Vec<String> = (0..size / 32)
@@ -638,28 +637,30 @@ mod constrained_tool_sampling {
             ]);
             let mut output = make_output();
             let stream = AssistantMessageEventStream::new();
-            let started = std::time::Instant::now();
-            let consumed = {
-                let stream = stream.clone();
-                tokio::spawn(async move { capture_tool_call_events(&stream).await.1 })
-            };
-            process_responses_stream(
-                events,
-                &mut output,
-                &stream,
-                &make_model(),
-                grammar_options(),
-            )
-            .await
-            .unwrap();
-            stream.end(None);
-            let json_deltas = consumed.await.unwrap();
-            let elapsed = started.elapsed().as_secs_f64();
+            let mut json_deltas = Vec::new();
+            let bytes = crate::streaming_json::allocated_bytes_async(async {
+                let consumed = {
+                    let stream = stream.clone();
+                    tokio::spawn(async move { capture_tool_call_events(&stream).await.1 })
+                };
+                process_responses_stream(
+                    events,
+                    &mut output,
+                    &stream,
+                    &make_model(),
+                    grammar_options(),
+                )
+                .await
+                .unwrap();
+                stream.end(None);
+                json_deltas = consumed.await.unwrap();
+            })
+            .await;
             assert_eq!(
                 json_parse(&json_deltas.concat()).unwrap(),
                 json!({ "payload": input })
             );
-            elapsed
+            bytes as f64
         }
         let small = run(25_600).await;
         let large = run(256_000).await;

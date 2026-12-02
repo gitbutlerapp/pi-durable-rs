@@ -40,6 +40,11 @@
 //!   stored message written back, such as durable generation.ts `convertPartial`'s `{ ...copyJson(partial),
 //!   stopReason }`, a queued write's entry draft or an `onYield` task's `continue` content, keeps every object's
 //!   order and every field, as the copy does. Blocks from providers this port does not model keep their keys.
+//! - Strings that streams grow or that partials repeat are [`SharedText`]: the text of text and thinking blocks and
+//!   their signatures, and a tool call's `thoughtSignature`. A tool call's `arguments` are [`ToolCallArguments`], a JSON
+//!   object of shared containers and strings. Upstream's events all hold the one message object a provider mutates;
+//!   Rust events hold clones of it, and these types make a clone share every string, so streaming a long text or tool
+//!   input costs time and memory linear in its length. Both serialize as the string and object they hold.
 //! - The content block unions (`TextOrImageContent`, `AssistantContent`) have an `Unknown` variant that holds a block
 //!   of any other `type`, or without one, as the JSON it was read from, and writes it back unchanged. TypeScript's
 //!   types are erased, so upstream reads, copies and writes such blocks as they are, such as the agent app's
@@ -66,6 +71,7 @@ use pi_telemetry::TelemetrySpan;
 use crate::utils::diagnostics::AssistantMessageDiagnostic;
 pub use crate::utils::event_stream::AssistantMessageEventStream;
 use crate::utils::identity::ClientIdentity;
+use crate::utils::streaming_json::{SharedObject, shared_object_from, shared_object_value};
 
 pub use crate::providers::compat_schema::{
     AnthropicMessagesCompat, BedrockCompat, ChatTemplateKwargValue, GoogleCompat,
@@ -98,6 +104,247 @@ where
     T: Deserialize<'de> + Default,
 {
     Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
+/// A string that streams grow: the text of text and thinking blocks, and the strings of tool call arguments. A clone
+/// shares the buffer, so a partial message costs the same to copy however long its text is, as upstream's events all
+/// hold the same message object (crate docs, deviations).
+///
+/// The text is a prefix of an append-only buffer. [`SharedText::push_str`] on the text that ends where the buffer
+/// ends appends in place, growing the buffer by doubling, so streaming a string costs time and memory linear in its
+/// length. Appending to an older clone copies its text into a new buffer first. The prefix a value shows never
+/// changes.
+#[derive(Clone)]
+pub struct SharedText {
+    buffer: Arc<TextBuffer>,
+    /// The prefix's length in bytes.
+    len: usize,
+}
+
+/// The append-only buffer of a [`SharedText`]: `capacity` bytes at `data`, the first `filled` of them written.
+struct TextBuffer {
+    data: *mut u8,
+    capacity: usize,
+    filled: std::sync::atomic::AtomicUsize,
+}
+
+// SAFETY: the bytes below `filled` are never written again, and the writer that moves `filled` past a range owns that
+// range until it hands out a `SharedText` that shows it; a `SharedText` reads only below its own length.
+unsafe impl Send for TextBuffer {}
+// SAFETY: as for `Send`.
+unsafe impl Sync for TextBuffer {}
+
+impl Drop for TextBuffer {
+    fn drop(&mut self) {
+        // SAFETY: `data` and `capacity` come from a `Vec<u8>` that `SharedText::from(String)` took apart; bytes need no
+        // drop, so a length of 0 frees the allocation.
+        drop(unsafe { Vec::from_raw_parts(self.data, 0, self.capacity) });
+    }
+}
+
+impl SharedText {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn as_str(&self) -> &str {
+        // SAFETY: the first `len` bytes were written, as whole UTF-8 strings, before this value got its length, and are
+        // never written again.
+        unsafe {
+            std::str::from_utf8_unchecked(std::slice::from_raw_parts(self.buffer.data, self.len))
+        }
+    }
+
+    /// Append `text`: in place when this value ends where the buffer ends and the buffer has room, otherwise into a
+    /// new buffer of twice the length.
+    pub fn push_str(&mut self, text: &str) {
+        use std::sync::atomic::Ordering;
+        if text.is_empty() {
+            return;
+        }
+        let len = self.len + text.len();
+        if len <= self.buffer.capacity
+            && self
+                .buffer
+                .filled
+                .compare_exchange(self.len, len, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        {
+            // SAFETY: moving `filled` from `self.len` reserved the bytes from `self.len` to `len` for this call: no
+            // value shows them, and every other writer finds `filled` past its own length and copies instead.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    text.as_ptr(),
+                    self.buffer.data.add(self.len),
+                    text.len(),
+                );
+            }
+            self.len = len;
+            return;
+        }
+        let mut copy = String::with_capacity(len.max(self.len * 2).max(16));
+        copy.push_str(self.as_str());
+        copy.push_str(text);
+        *self = Self::from(copy);
+    }
+
+    pub fn push(&mut self, character: char) {
+        self.push_str(character.encode_utf8(&mut [0; 4]));
+    }
+
+    /// Whether `self` and `other` show the same buffer up to the same length.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.buffer, &other.buffer) && self.len == other.len
+    }
+}
+
+impl Default for SharedText {
+    fn default() -> Self {
+        Self::from(String::new())
+    }
+}
+
+impl From<String> for SharedText {
+    /// Takes the string's allocation as the buffer, without copying.
+    fn from(text: String) -> Self {
+        let mut bytes = std::mem::ManuallyDrop::new(text.into_bytes());
+        let len = bytes.len();
+        Self {
+            buffer: Arc::new(TextBuffer {
+                data: bytes.as_mut_ptr(),
+                capacity: bytes.capacity(),
+                filled: std::sync::atomic::AtomicUsize::new(len),
+            }),
+            len,
+        }
+    }
+}
+
+impl From<&str> for SharedText {
+    fn from(text: &str) -> Self {
+        Self::from(text.to_owned())
+    }
+}
+
+impl From<&String> for SharedText {
+    fn from(text: &String) -> Self {
+        Self::from(text.clone())
+    }
+}
+
+impl From<SharedText> for String {
+    fn from(text: SharedText) -> Self {
+        text.as_str().to_owned()
+    }
+}
+
+impl From<&SharedText> for String {
+    fn from(text: &SharedText) -> Self {
+        text.as_str().to_owned()
+    }
+}
+
+impl Deref for SharedText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl AsRef<str> for SharedText {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl std::borrow::Borrow<str> for SharedText {
+    fn borrow(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl std::fmt::Display for SharedText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::fmt::Debug for SharedText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+impl std::fmt::Write for SharedText {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.push_str(text);
+        Ok(())
+    }
+}
+
+impl<'a> Extend<&'a str> for SharedText {
+    fn extend<I: IntoIterator<Item = &'a str>>(&mut self, iter: I) {
+        for text in iter {
+            self.push_str(text);
+        }
+    }
+}
+
+impl PartialEq for SharedText {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for SharedText {}
+
+impl PartialOrd for SharedText {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for SharedText {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.as_str().cmp(other.as_str())
+    }
+}
+
+impl std::hash::Hash for SharedText {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_str().hash(state);
+    }
+}
+
+macro_rules! shared_text_eq {
+    ($($other:ty),+) => {$(
+        impl PartialEq<$other> for SharedText {
+            fn eq(&self, other: &$other) -> bool {
+                self.as_str() == AsRef::<str>::as_ref(other)
+            }
+        }
+
+        impl PartialEq<SharedText> for $other {
+            fn eq(&self, other: &SharedText) -> bool {
+                AsRef::<str>::as_ref(self) == other.as_str()
+            }
+        }
+    )+};
+}
+
+shared_text_eq!(str, &str, String);
+
+impl Serialize for SharedText {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for SharedText {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(Self::from)
+    }
 }
 
 /// A one-value enum for a literal tag field, such as `type: "text"`.
@@ -723,10 +970,10 @@ tag!(ToolCallType::ToolCall = "toolCall");
 #[serde(rename_all = "camelCase", remote = "Self")]
 pub struct TextContent {
     pub r#type: TextType,
-    pub text: String,
+    pub text: SharedText,
     /// e.g., for OpenAI responses, message metadata (legacy id string or TextSignatureV1 JSON)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub text_signature: Option<String>,
+    pub text_signature: Option<SharedText>,
     /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
     /// model (crate docs, deviations).
     #[serde(skip)]
@@ -734,7 +981,7 @@ pub struct TextContent {
 }
 
 impl TextContent {
-    pub fn new(text: impl Into<String>) -> Self {
+    pub fn new(text: impl Into<SharedText>) -> Self {
         Self {
             r#type: TextType::Text,
             text: text.into(),
@@ -748,10 +995,10 @@ impl TextContent {
 #[serde(rename_all = "camelCase", remote = "Self")]
 pub struct ThinkingContent {
     pub r#type: ThinkingType,
-    pub thinking: String,
+    pub thinking: SharedText,
     /// Provider-specific opaque or serialized reasoning replay data
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub thinking_signature: Option<String>,
+    pub thinking_signature: Option<SharedText>,
     /// When true, the thinking content was redacted by safety filters. The opaque
     /// encrypted payload is stored in `thinkingSignature` so it can be passed back
     /// to the API for multi-turn continuity.
@@ -764,7 +1011,7 @@ pub struct ThinkingContent {
 }
 
 impl ThinkingContent {
-    pub fn new(thinking: impl Into<String>) -> Self {
+    pub fn new(thinking: impl Into<SharedText>) -> Self {
         Self {
             r#type: ThinkingType::Thinking,
             thinking: thinking.into(),
@@ -806,10 +1053,10 @@ pub struct ToolCall {
     pub r#type: ToolCallType,
     pub id: String,
     pub name: String,
-    pub arguments: JsonObject,
+    pub arguments: ToolCallArguments,
     /// Google-specific: opaque signature for reusing thought context
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub thought_signature: Option<String>,
+    pub thought_signature: Option<SharedText>,
     /// OpenAI Responses namespace for calls to dynamically loaded or namespaced tools.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub namespace: Option<String>,
@@ -824,17 +1071,105 @@ pub struct ToolCall {
 }
 
 impl ToolCall {
-    pub fn new(id: impl Into<String>, name: impl Into<String>, arguments: JsonObject) -> Self {
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        arguments: impl Into<ToolCallArguments>,
+    ) -> Self {
         Self {
             r#type: ToolCallType::ToolCall,
             id: id.into(),
             name: name.into(),
-            arguments,
+            arguments: arguments.into(),
             thought_signature: None,
             namespace: None,
             arguments_error: None,
             json: MessageJson::default(),
         }
+    }
+}
+
+/// `ToolCall.arguments`: a JSON object whose containers and strings are shared
+/// ([`SharedJson`](crate::utils::streaming_json::SharedJson)), so a partial message
+/// shares the arguments a tool call streams, the growing string included, as upstream's events share one object
+/// (crate docs, deviations). Code that needs a `JsonObject` converts with [`ToolCallArguments::to_object`].
+#[derive(Clone, Default, PartialEq)]
+pub struct ToolCallArguments(Arc<SharedObject>);
+
+impl ToolCallArguments {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The arguments as a `JsonObject`, copied.
+    pub fn to_object(&self) -> JsonObject {
+        shared_object_value(&self.0)
+    }
+
+    /// The arguments as a JSON object value, copied.
+    pub fn to_value(&self) -> JsonValue {
+        Value::Object(self.to_object())
+    }
+
+    /// The shared object.
+    pub fn shared(&self) -> &Arc<SharedObject> {
+        &self.0
+    }
+}
+
+impl Deref for ToolCallArguments {
+    type Target = SharedObject;
+
+    fn deref(&self) -> &SharedObject {
+        &self.0
+    }
+}
+
+impl From<Arc<SharedObject>> for ToolCallArguments {
+    fn from(arguments: Arc<SharedObject>) -> Self {
+        Self(arguments)
+    }
+}
+
+impl From<SharedObject> for ToolCallArguments {
+    fn from(arguments: SharedObject) -> Self {
+        Self(Arc::new(arguments))
+    }
+}
+
+impl From<JsonObject> for ToolCallArguments {
+    fn from(arguments: JsonObject) -> Self {
+        Self(Arc::new(shared_object_from(arguments)))
+    }
+}
+
+impl From<&JsonObject> for ToolCallArguments {
+    fn from(arguments: &JsonObject) -> Self {
+        Self::from(arguments.clone())
+    }
+}
+
+impl PartialEq<JsonObject> for ToolCallArguments {
+    fn eq(&self, other: &JsonObject) -> bool {
+        self.to_object() == *other
+    }
+}
+
+impl std::fmt::Debug for ToolCallArguments {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.to_object(), f)
+    }
+}
+
+impl Serialize for ToolCallArguments {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_object().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ToolCallArguments {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        JsonObject::deserialize(deserializer).map(Self::from)
     }
 }
 
@@ -2068,6 +2403,81 @@ impl AnyModel {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn shared_text_appends_in_place_and_keeps_older_clones() {
+        let mut text = SharedText::from(String::with_capacity(16));
+        text.push_str("ab");
+        let older = text.clone();
+        text.push_str("cd");
+        // The tip appended in place: both show one buffer.
+        assert!(Arc::ptr_eq(&text.buffer, &older.buffer));
+        assert_eq!(text, "abcd");
+        assert_eq!(older, "ab");
+
+        // Appending to the older clone copies it, and leaves the newer text as it was.
+        let mut branch = older.clone();
+        branch.push_str("x");
+        assert_eq!(branch, "abx");
+        assert_eq!(text, "abcd");
+        assert_eq!(older, "ab");
+        assert!(!Arc::ptr_eq(&branch.buffer, &text.buffer));
+
+        let mut grown = SharedText::new();
+        let mut snapshots = Vec::new();
+        for index in 0..1000 {
+            grown.push_str(&index.to_string());
+            snapshots.push(grown.clone());
+        }
+        let mut expected = String::new();
+        for (index, snapshot) in snapshots.iter().enumerate() {
+            expected.push_str(&index.to_string());
+            assert_eq!(snapshot.as_str(), expected);
+        }
+    }
+
+    #[test]
+    fn shared_text_clones_append_from_other_threads() {
+        let mut text = SharedText::from(String::with_capacity(64));
+        text.push_str("start");
+        let handles: Vec<_> = (0..8)
+            .map(|index| {
+                let mut text = text.clone();
+                std::thread::spawn(move || {
+                    for _ in 0..100 {
+                        text.push_str(&index.to_string());
+                    }
+                    text
+                })
+            })
+            .collect();
+        for (index, handle) in handles.into_iter().enumerate() {
+            let text = handle.join().unwrap();
+            assert_eq!(text, format!("start{}", index.to_string().repeat(100)));
+        }
+        assert_eq!(text, "start");
+    }
+
+    #[test]
+    fn shared_text_and_tool_call_arguments_write_the_same_json() {
+        let block: AssistantContent = serde_json::from_value(json!({
+            "type": "toolCall",
+            "id": "call_1",
+            "name": "write",
+            "arguments": { "path": "a.txt", "content": "x", "nested": { "list": [1, 2.5, null, true] } },
+            "thoughtSignature": "sig",
+        }))
+        .unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&block).unwrap()),
+            r#"{"type":"toolCall","id":"call_1","name":"write","arguments":{"path":"a.txt","content":"x","nested":{"list":[1,2.5,null,true]}},"thoughtSignature":"sig"}"#
+        );
+        let text = TextContent::new("hello");
+        assert_eq!(
+            serde_json::to_value(&text).unwrap(),
+            json!({ "type": "text", "text": "hello" })
+        );
+    }
 
     /// A `pi.system` delta with both tool keys has the key order of durable's `systemEntry`:
     /// `role`, `content`, `sections`, `toolsRemoved`, `toolsAdded`, `timestamp`, as in the delta example of
