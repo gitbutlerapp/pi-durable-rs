@@ -1172,7 +1172,7 @@ done = "python3 scripts/check-task.py schema-coerce-typebox"
 notes = "\nSupervisor's decision (bigint and undefined, earlier listed for David): pi-schema stays on serde_json::Value and does not represent bigint or undefined. Values the Rust port coerces come from JSON (model tool arguments, wire input, files), where neither can occur, and upstream's JSON.stringify throws on a bigint, so a bigint coercion result could not be stored or sent upstream either. The 33 cases that pass bigint or undefined values or schemas stay skipped as js-only; skip_limit is raised to 16 for this. The finished work is on branch task/schema-coerce-typebox (slot.sh continues it): check that it still builds on the newest main and run scripts/land.sh schema-coerce-typebox. Record the decision in PORTING.md's deviation table if it is not there.\n"
 status = "running"
 attempts = 2
-agent = 0
+agent = 2564
 slot = 3
 reason = ""
 

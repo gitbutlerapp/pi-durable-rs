@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 140 done, 0 failed, 0 deferred, 3 running, 32 todo, of 175.
+Tasks: 140 done, 0 failed, 0 deferred, 4 running, 31 todo, of 175.
 - Phase 0: 4 of 4 done
 - Phase 1: 30 of 34 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 140 done, 0 failed, 0 deferred, 3 running, 32 todo, of 175.
 
 ## Next
 
-Ready: schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2.
-Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
+Ready: telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests.
+Running: diff-schema (agent 2560, slot 2), schema-coerce-typebox (agent 2564, slot 3), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
 
 ## For David
 
@@ -429,8 +429,6 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 
 ## Last events
 
-- 2026-12-02T06:32:46+01:00 notes-added task=fix-mcp-client-1, text=raw-object results, plain-fn methods, single-hold locks, export McpHttpErrorKind
-- 2026-12-02T06:37:22+01:00 done task=fix-chord-delta-core-2, commit=2fa83521e51a40ded4c5dc04020ba8e10757a7b4
 - 2026-12-02T06:37:22+01:00 finished task=fix-chord-delta-core-2, state=done, outcome=DONE
 - 2026-12-02T06:37:22+01:00 claim task=fix-mcp-client-1, slot=3, attempt=1
 - 2026-12-02T06:37:23+01:00 started task=fix-mcp-client-1, agent=2559
@@ -459,3 +457,5 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 - 2026-12-02T06:53:34+01:00 notes-added task=schema-coerce-typebox, text=decided: no bigint/undefined in pi-schema; skip_limit 16; requeued to land
 - 2026-12-02T06:53:39+01:00 done task=fix-mcp-client-1, commit=4f7c1290e80a64f5f8918b7493f9d083b2ff0a6f
 - 2026-12-02T06:53:39+01:00 finished task=fix-mcp-client-1, state=done, outcome=DONE
+- 2026-12-02T06:53:39+01:00 claim task=schema-coerce-typebox, slot=3, attempt=2
+- 2026-12-02T06:53:39+01:00 started task=schema-coerce-typebox, agent=2564
