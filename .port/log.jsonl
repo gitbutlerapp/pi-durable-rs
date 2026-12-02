@@ -956,3 +956,5 @@
 {"time": "2026-12-02T06:52:43+01:00", "event": "claim", "task": "fix-diff-chord-delta-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T06:53:18+01:00", "event": "started", "task": "fix-diff-chord-delta-1", "agent": 2563}
 {"time": "2026-12-02T06:53:34+01:00", "event": "notes-added", "task": "schema-coerce-typebox", "text": "decided: no bigint/undefined in pi-schema; skip_limit 16; requeued to land"}
+{"time": "2026-12-02T06:53:39+01:00", "event": "done", "task": "fix-mcp-client-1", "commit": "4f7c1290e80a64f5f8918b7493f9d083b2ff0a6f", "tests": ["packages/mcp/test/client.test.ts: 35 of 35 cases ported, 35 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi-mcp: no differential tests (workspace differential 87 of 87)"]}
+{"time": "2026-12-02T06:53:39+01:00", "event": "finished", "task": "fix-mcp-client-1", "state": "done", "outcome": "DONE"}
