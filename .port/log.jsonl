@@ -1537,3 +1537,4 @@
 {"time": "2026-12-02T16:28:48+01:00", "event": "done", "task": "ca-skills-context", "commit": "c9fed24c08b2b28a0b644c12d7b6965f40366e0e", "tests": ["packages/coding-agent/test/resource-loader.test.ts: 11 of 57 cases ported, 11 passing, 46 skipped, 0 ignored", "packages/coding-agent/test/settings-manager.test.ts: 17 of 55 cases ported, 17 passing, 38 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi-coding-agent: no differential tests for this task"]}
 {"time": "2026-12-02T16:28:48+01:00", "event": "finished", "task": "ca-skills-context", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T16:28:49+01:00", "event": "claim", "task": "fix-ca-skills-context-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T16:28:49+01:00", "event": "started", "task": "fix-ca-skills-context-1", "agent": 2778}

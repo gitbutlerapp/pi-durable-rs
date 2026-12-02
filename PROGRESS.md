@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:28:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:28:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 214 done, 0 failed, 1 deferred, 3 running, 5 todo, of 223.
+Tasks: 214 done, 0 failed, 1 deferred, 4 running, 4 todo, of 223.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 214 done, 0 failed, 1 deferred, 3 running, 5 todo, of 223.
 
 ## Next
 
-Ready: fix-ca-skills-context-1.
-Running: mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4).
+Ready: none.
+Running: mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4), fix-ca-skills-context-1 (agent 2778, slot 1).
 
 ## For David
 
@@ -767,8 +767,6 @@ After ca-skills-context at 2026-12-02T16:28:18+01:00:
 
 ## Last events
 
-- 2026-12-02T16:09:01+01:00 finished task=durable-harness-tests-tools, state=done, outcome=DONE
-- 2026-12-02T16:09:01+01:00 claim task=ca-skills-context, slot=1, attempt=1
 - 2026-12-02T16:09:01+01:00 audit-claim task=durable-harness-tests-tools, attempt=1
 - 2026-12-02T16:14:07+01:00 started task=ca-skills-context, agent=2759
 - 2026-12-02T16:14:07+01:00 started task=audit:durable-harness-tests-tools, agent=2760
@@ -797,3 +795,5 @@ After ca-skills-context at 2026-12-02T16:28:18+01:00:
 - 2026-12-02T16:28:44+01:00 fix-added task=fix-ca-skills-context-1, source=ca-skills-context, findings=3
 - 2026-12-02T16:28:48+01:00 done task=ca-skills-context, commit=c9fed24c08b2b28a0b644c12d7b6965f40366e0e
 - 2026-12-02T16:28:48+01:00 finished task=ca-skills-context, state=done, outcome=DONE
+- 2026-12-02T16:28:49+01:00 claim task=fix-ca-skills-context-1, slot=1, attempt=1
+- 2026-12-02T16:28:49+01:00 started task=fix-ca-skills-context-1, agent=2778
