@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 66 done, 0 failed, 0 deferred, 3 running, 71 todo, of 140.
+Tasks: 67 done, 0 failed, 0 deferred, 2 running, 71 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 9 of 39 done
+- Phase 4: 10 of 39 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage.
-Running: durable-harness-tasks (agent 2455, slot 3), durable-harness-tool (agent 2462, slot 1), fix-durable-harness-context-1 (agent 2460, slot 2).
+Running: durable-harness-tasks (agent 2455, slot 3), durable-harness-tool (agent 2462, slot 1).
 
 ## For David
 
@@ -284,6 +284,7 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 | fix-durable-session-core-3 | 2026-12-02T02:04 | 1 | 82c685447 |
 | fix-durable-sqlite-storage-1 | 2026-12-02T02:07 | 1 | f410839e7 |
 | fix-ai-types-2 | 2026-12-02T02:19 | 1 | b5e0d1590 |
+| fix-durable-harness-context-1 | 2026-12-02T02:29 | 1 | 0a95dcc8f |
 | fix-durable-harness-docs-1 | 2026-12-02T02:26 | 1 | 731f09ca4 |
 
 ## Failed and deferred
@@ -293,8 +294,6 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 
 ## Last events
 
-- 2026-12-02T02:15:54+01:00 started task=audit:durable-harness-docs, agent=2458
-- 2026-12-02T02:18:41+01:00 fix-added task=fix-durable-harness-context-1, source=durable-harness-context, findings=3
 - 2026-12-02T02:18:41+01:00 audit-done task=durable-harness-context, findings=3, fix=fix-durable-harness-context-1
 - 2026-12-02T02:18:41+01:00 finished task=audit:durable-harness-context, state=done, outcome=AUDITED
 - 2026-12-02T02:18:41+01:00 fix-added task=fix-durable-harness-docs-1, source=durable-harness-docs, findings=3
@@ -323,3 +322,5 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 - 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations.
 - 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through.
 - 2026-12-02T02:29:16+01:00 finished task=durable-harness-generation, state=done, outcome=DONE
+- 2026-12-02T02:29:16+01:00 done task=fix-durable-harness-context-1, commit=0a95dcc8fda2c53f7d85b5a1d7ae4157387f52d7
+- 2026-12-02T02:29:16+01:00 finished task=fix-durable-harness-context-1, state=done, outcome=DONE

@@ -6556,10 +6556,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::context:: harness::view:: harness::transcript:: harness::prompt:: harness::partial_changes:: harness::parks::"
 done = "python3 scripts/check-task.py fix-durable-harness-context-1"
 notes = "Fix the findings of the audit of durable-harness-context (.port/audits/durable-harness-context.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/harness/prompt.rs:252: upstream `systemEntry()` builds the `pi.system` message as `{ role, content, sections, toolsRemoved, toolsAdded, timestamp }`, so a stored entry with both tool lists, such as a changed declaration or a reorder, has `toolsRemoved` before `toolsAdded`; Rust serializes `pi_ai::types::SystemMessage` in its field order (`tools_added`, then `tools_removed`), so the stored model JSON puts `toolsAdded` first. The test at prompt.rs:315 compares through `json!` values, which ignore key order, so it does not catch this.\n- [bug] crates/pi-durable/src/harness/view.rs:400: upstream `observe()` passes `(error) => this.report(error)` to `guardObserver`, which drops the context, so a view observer's listener error records no `pi.durable.report` telemetry event on a context; Rust's guard report forwards the context to `session.report(error, ListenerError, context)`, which records that event on the commit's frame context.\n- [bug] crates/pi-durable/src/harness/transcript.rs:764: the test \"a stale descriptor resolves to the gap it became\" passes even when stale resolution is broken. The stale `fill_gap(6..11)` result is thrown away (`.map(|later| (filled, later)).1`), and the next `fill_gap(8..11)` call would fill the gap itself. Only the final full list is asserted, so the test never checks that the stale call loaded 9 and 10.\nNote from the supervisor: task fix-ai-types-2 (a dependency of this task) fixes the SystemMessage key order in pi-ai. For the first finding, only change prompt.rs's test to compare the stored JSON text (toolsRemoved before toolsAdded) and check it passes with that fix; do not change SystemMessage again.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2460
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
