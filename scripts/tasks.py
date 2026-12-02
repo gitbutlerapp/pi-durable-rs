@@ -678,7 +678,8 @@ def claims():
         calls.append(call(f"start:audit:{task_id}", "start_agent", {"title": f"audit: {task_id}", "task": prompt.read_text(), "project": project}))
     write_json(AUDITS, audits)
     if calls:
-        commit("port: claims")
+        # Wait for the land lock: an agent's slot starts from main, so main must hold the claimed task before it starts.
+        commit("port: claims", wait=True)
     return calls
 
 
