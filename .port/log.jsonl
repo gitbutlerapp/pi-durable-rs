@@ -623,3 +623,4 @@
 {"time": "2026-12-02T04:02:58+01:00", "event": "finished", "task": "fix-durable-harness-scheduler-2-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:02:58+01:00", "event": "claim", "task": "scenarios-storage", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T04:02:58+01:00", "event": "started", "task": "scenarios-storage", "agent": 2497}
+{"time": "2026-12-02T04:03:04+01:00", "event": "notes-added", "task": "chord-output", "text": "Progress::stop returns the write error"}

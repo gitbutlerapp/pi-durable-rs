@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:02:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:03:04+01:00; do not edit.
 
 ## Status
 
@@ -338,7 +338,6 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 
 ## Last events
 
-- 2026-12-02T03:45:00+01:00 audit-done task=durable-harness-scheduler-2, findings=4, fix=fix-durable-harness-scheduler-2-1
 - 2026-12-02T03:45:00+01:00 finished task=audit:durable-harness-scheduler-2, state=done, outcome=AUDITED
 - 2026-12-02T03:45:06+01:00 notes-added task=fix-durable-harness-scheduler-2-1, text=check every runtime method's ended guard
 - 2026-12-02T03:49:06+01:00 notes-added task=durable-harness-support, text=check runs the upstream test binary, not --no-run
@@ -368,3 +367,4 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 - 2026-12-02T04:02:58+01:00 finished task=fix-durable-harness-scheduler-2-1, state=done, outcome=DONE
 - 2026-12-02T04:02:58+01:00 claim task=scenarios-storage, slot=2, attempt=1
 - 2026-12-02T04:02:58+01:00 started task=scenarios-storage, agent=2497
+- 2026-12-02T04:03:04+01:00 notes-added task=chord-output, text=Progress::stop returns the write error
