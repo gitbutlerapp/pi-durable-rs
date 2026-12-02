@@ -1243,3 +1243,11 @@
 {"time": "2026-12-02T11:25:15+01:00", "event": "finished", "task": "durable-harness-tests-inbox", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T11:25:15+01:00", "event": "claim", "task": "fix-setup-js-compat-4", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T11:29:21+01:00", "event": "started", "task": "fix-setup-js-compat-4", "agent": 2650}
+{"time": "2026-12-02T11:29:31+01:00", "event": "done", "task": "durable-harness-tests-hooks", "commit": "4f60ef3550221f676e2f002b66062d1ea32ac597", "tests": ["packages/durable/test/harness-tool-hooks.test.ts: 18 of 18 cases ported, 18 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-tools-recovery.test.ts: 10 of 10 cases ported, 10 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-hook-reads.test.ts: 2 of 2 cases ported, 2 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-hook-tasks.test.ts: 12 of 12 cases ported, 12 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-host-inputs.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-turn-limit.test.ts: 11 of 11 cases ported, 11 passing, 0 skipped, 0 ignored", "scenarios: 131/132 checks (main: 131/132); pi_durable_diff: 41 of 46 differential, pi_durable_compat: 76 of 76"]}
+{"time": "2026-12-02T11:29:31+01:00", "event": "finished", "task": "durable-harness-tests-hooks", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T11:29:31+01:00", "event": "audit-done", "task": "durable-harness-tests-nested", "findings": 0, "fix": ""}
+{"time": "2026-12-02T11:29:31+01:00", "event": "finished", "task": "audit:durable-harness-tests-nested", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T11:29:32+01:00", "event": "claim", "task": "durable-harness-tests-ownership", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T11:29:32+01:00", "event": "audit-claim", "task": "durable-harness-tests-hooks", "attempt": 1}
+{"time": "2026-12-02T11:49:33+01:00", "event": "started", "task": "durable-harness-tests-ownership", "agent": 2653}
+{"time": "2026-12-02T11:49:33+01:00", "event": "started", "task": "audit:durable-harness-tests-hooks", "agent": 2654}

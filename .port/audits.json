@@ -420,17 +420,24 @@
   "result": "0 findings"
  },
  "durable-harness-tests-nested": {
-  "status": "running",
+  "status": "done",
   "commit": "25be269032a71e5a3a301b562fad41f4f341c6af",
-  "agent": 2649,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  },
  "durable-harness-tests-inbox": {
   "status": "todo",
   "commit": "3bd2a45ac3ce7f7e33ca2f221d25a0b0041cf788",
   "agent": 0,
   "attempts": 0,
+  "result": ""
+ },
+ "durable-harness-tests-hooks": {
+  "status": "running",
+  "commit": "4f60ef3550221f676e2f002b66062d1ea32ac597",
+  "agent": 2654,
+  "attempts": 1,
   "result": ""
  }
 }

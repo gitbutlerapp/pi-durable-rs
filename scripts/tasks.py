@@ -921,7 +921,8 @@ of its own. Your shell starts in the main checkout for every command, so begin e
 PATH, and give read, edit and write tools absolute paths under {slot_dir}.
 
 Builds and tests take minutes: run check-task.py with a bash timeout of 1800 seconds and land.sh with 3600 seconds
-(it may wait for another slot's landing).
+(it may wait for another slot's landing). Don't pipe either through `tail` or `head`: the bash tool kills a command
+that prints nothing for 5 minutes, and a pipe holds back the progress lines they print while they wait.
 
 ## What to do
 

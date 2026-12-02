@@ -4266,10 +4266,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tool_hooks:: harness_tools_recovery:: harness_hook_reads:: harness_hook_tasks:: harness_host_inputs:: harness_turn_limit::"
 done = "python3 scripts/check-task.py durable-harness-tests-hooks"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2635
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -4392,10 +4392,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
 done = "python3 scripts/check-task.py durable-harness-tests-ownership"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2653
+slot = 2
 reason = ""
 
 [[task]]
