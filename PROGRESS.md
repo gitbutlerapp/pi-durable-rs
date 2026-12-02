@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:09:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:09:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 182 done, 0 failed, 1 deferred, 4 running, 12 todo, of 199.
+Tasks: 182 done, 0 failed, 1 deferred, 3 running, 13 todo, of 199.
 - Phase 0: 6 of 8 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 182 done, 0 failed, 1 deferred, 4 running, 12 todo, of 199.
 
 ## Next
 
-Ready: fix-durable-harness-tests-hooks-1, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry.
-Running: durable-harness-tests-ownership (agent 2653, slot 2), fix-diff-harness-crash-1 (agent 2634, slot 1), fix-setup-js-compat-4 (agent 2650, slot 3), fix-setup-js-compat-5 (agent 2648, slot 4).
+Ready: fix-durable-harness-tests-hooks-1, fix-setup-js-compat-4, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks.
+Running: durable-harness-tests-ownership (agent 2653, slot 2), fix-diff-harness-crash-1 (agent 2634, slot 1), fix-setup-js-compat-5 (agent 2648, slot 4).
 
 ## For David
 
@@ -624,8 +624,6 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 
 ## Last events
 
-- 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-nested, agent=2637
-- 2026-12-02T10:35:01+01:00 started task=audit:durable-harness-tests-generation, agent=2638
 - 2026-12-02T10:35:32+01:00 fix-added task=fix-setup-js-compat-4, source=setup-js-compat, findings=1
 - 2026-12-02T10:35:36+01:00 notes-added task=fix-setup-js-compat-4, text=select! cancel-safety sweep; audited
 - 2026-12-02T10:36:13+01:00 fix-added task=fix-setup-js-compat-5, source=setup-js-compat, findings=1
@@ -654,3 +652,8 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 - 2026-12-02T12:09:33+01:00 finished task=audit:durable-harness-tests-hooks, state=done, outcome=AUDITED
 - 2026-12-02T12:09:34+01:00 audit-claim task=durable-harness-tests-inbox, attempt=1
 - 2026-12-02T12:09:34+01:00 started task=audit:durable-harness-tests-inbox, agent=2657
+- 2026-12-02T12:09:47+01:00 requeue task=fix-setup-js-compat-4, reason=the main checkout was dirty when it tried to land, text=vents kept in the reader's state.
+  - streamable_http body_stream: `response.chunk()` loses only to the abort, which ends the stream.
+- pi-js abort.rs has `select!` only in a doc comment. `WaitAborted` keeps its state in the future and removes its listener on drop.
+- I also checked the tokio::time::timeout sites (tools/env.rs, testing/runner.rs, harness/util.rs, pi-mcp client_settings.rs and pipe.rs). Each is a one-shot that abandons the operation on timeout, so none loops back over a lost item.
+- 2026-12-02T12:09:47+01:00 finished task=fix-setup-js-compat-4, state=done, outcome=REQUEUE
