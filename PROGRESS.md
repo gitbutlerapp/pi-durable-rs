@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:45:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:45:55+01:00; do not edit.
 
 ## Status
 
@@ -354,7 +354,6 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 
 ## Last events
 
-- 2026-12-02T04:39:38+01:00 audit-done task=ai-anthropic-src, findings=4, fix=fix-ai-anthropic-src-1
 - 2026-12-02T04:39:38+01:00 finished task=audit:ai-anthropic-src, state=done, outcome=AUDITED
 - 2026-12-02T04:39:38+01:00 claim task=fix-ai-anthropic-src-1, slot=2, attempt=1
 - 2026-12-02T04:39:38+01:00 started task=fix-ai-anthropic-src-1, agent=2513
@@ -384,3 +383,4 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 - 2026-12-02T04:45:45+01:00 fix-added task=fix-ai-codex-src-1, source=ai-codex-src, findings=6
 - 2026-12-02T04:45:45+01:00 audit-done task=ai-codex-src, findings=6, fix=fix-ai-codex-src-1
 - 2026-12-02T04:45:45+01:00 finished task=audit:ai-codex-src, state=done, outcome=AUDITED
+- 2026-12-02T04:45:55+01:00 notes-added task=fix-ai-codex-src-1, text=check-then-act across pi-ai; shared terminated error
