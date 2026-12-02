@@ -1417,3 +1417,5 @@
 {"time": "2026-12-02T14:00:17+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-ownership-4", "text": "widened by David (chat 655638): JS event-loop ordering, guarantee list with multi-thread tests, multi-thread differential scenarios, permanent matrix, sqlite-storage-2 recheck; time box 420 minutes"}
 {"time": "2026-12-02T14:00:17+01:00", "event": "decision", "task": "fix-durable-harness-tests-ownership-4", "text": "David: the Rust Harness must follow upstream's ordering under multi-threaded callers; every multi-thread failure is a bug of this class, not a flake"}
 {"time": "2026-12-02T14:01:03+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-ownership-4", "text": "point 1 replaced with David's correction (chat 655638); agent 2714 was told directly"}
+{"time": "2026-12-02T14:01:15+01:00", "event": "audit-done", "task": "durable-harness-tests-signals", "findings": 0, "fix": ""}
+{"time": "2026-12-02T14:01:15+01:00", "event": "finished", "task": "audit:durable-harness-tests-signals", "state": "done", "outcome": "AUDITED"}
