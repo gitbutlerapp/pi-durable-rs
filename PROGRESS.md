@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:30:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:33:06+01:00; do not edit.
 
 ## Status
 
@@ -426,7 +426,7 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
-| fix-durable-harness-tests-ownership-1 | todo |  |  |
+| fix-durable-harness-tests-ownership-1 | running |  |  |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-fix-diff-harness-crash-1-1 | todo |  |  |
 | fix-fix-setup-js-compat-5-1 | todo |  |  |
@@ -648,8 +648,6 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T13:03:45+01:00 notes-added task=fix-durable-harness-tests-recovery-1, text=sweep ignored close results across tests
-- 2026-12-02T13:09:03+01:00 done task=fix-fix-setup-js-compat-5-1, commit=9985dfe7cd170bb7bad72df8ba26fef45358a60e
 - 2026-12-02T13:09:03+01:00 finished task=fix-fix-setup-js-compat-5-1, state=done, outcome=DONE
 - 2026-12-02T13:09:03+01:00 claim task=fix-durable-harness-tests-recovery-1, slot=4, attempt=1
 - 2026-12-02T13:15:29+01:00 started task=fix-durable-harness-tests-recovery-1, agent=2678
@@ -678,3 +676,5 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 - 2026-12-02T13:29:01+01:00 fix-added task=fix-codemode-vm-1, source=codemode-vm, findings=1
 - 2026-12-02T13:30:05+01:00 audit-done task=durable-harness-tests-runs, findings=0, fix=
 - 2026-12-02T13:30:05+01:00 finished task=audit:durable-harness-tests-runs, state=done, outcome=AUDITED
+- 2026-12-02T13:30:05+01:00 audit-claim task=fix-durable-harness-tests-ownership-1, attempt=1
+- 2026-12-02T13:33:06+01:00 started task=audit:fix-durable-harness-tests-ownership-1, agent=2701
