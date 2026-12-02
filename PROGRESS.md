@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:28:57+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:29:07+01:00; do not edit.
 
 ## Status
 
@@ -206,7 +206,7 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | ca-model-runtime-src | done | 6 findings, fix task fix-ca-model-runtime-src-1 | .port/audits/ca-model-runtime-src.md |
-| chord-delta-tracker | todo |  |  |
+| chord-delta-tracker | running |  |  |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
@@ -375,8 +375,6 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 
 ## Last events
 
-- 2026-12-02T05:13:07+01:00 finished task=audit:ca-model-runtime-src, state=done, outcome=AUDITED
-- 2026-12-02T05:13:16+01:00 notes-added task=fix-ca-model-runtime-src-1, text=fallible get_models; TypeBox error form; waits for fix-durable-api-1
 - 2026-12-02T05:14:41+01:00 done task=chord-delta-diff, commit=3294ca88b2972d49aadd5f3d53c53f9a22ed1ad8
 - 2026-12-02T05:14:41+01:00 finished task=chord-delta-diff, state=done, outcome=DONE
 - 2026-12-02T05:14:41+01:00 claim task=schema-conformance, slot=3, attempt=1
@@ -405,3 +403,5 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 - 2026-12-02T05:28:47+01:00 started task=ai-codex-tests-1, agent=2536
 - 2026-12-02T05:28:57+01:00 fix-added task=fix-chord-delta-core-1, source=chord-delta-core, findings=1
 - 2026-12-02T05:28:57+01:00 audit-queued task=chord-delta-tracker, text=supervisor: the overlay behind every document write
+- 2026-12-02T05:29:06+01:00 audit-claim task=chord-delta-tracker, attempt=1
+- 2026-12-02T05:29:07+01:00 started task=audit:chord-delta-tracker, agent=2537
