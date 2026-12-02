@@ -148,6 +148,7 @@ Record each in the file's header and keep this list current.
 | Anthropic workload identity federation: the SDK exchanges and caches the OIDC token (`getAnthropicFederation`) | `FEDERATION_NOT_PORTED` (pi-ai api/anthropic_messages.rs) | The config resolves as upstream resolves it, but a request that needs the token exchange fails with this message. David uses Anthropic OAuth subscriptions, not federation |
 | `Date.now()`, `performance.now()`, `Math.random()`, `crypto.getRandomValues()` globals, replaced by the scenario runner | `pi_js::globals` (`date_now`, `performance_now`, `math_random`, `get_random_values`, `set_globals`) | Every caller reads the same process-wide source, so the scenarios' virtual clock and seeded mulberry32 reach the faux provider, the stream timing, UUIDv7 and code mode as they reach upstream's; `set_globals` is for tests only |
 | Tool diagnostics copied with `copyJson` | `KeyOrder` field on `ToolDiagnostic` (pi-durable harness/types.rs) | A diagnostic a tool reports writes its keys in the order the tool gave them |
+| `bigint` and `undefined` values and schemas in pi-schema (TypeBox `Type.BigInt`, `BigInt(...)` values, `{ x: undefined }`) | not represented: pi-schema works on `serde_json::Value`, so a `bigint` or `undefined` schema accepts no value | Every value Rust coerces or validates comes from JSON, where neither occurs, and upstream's `JSON.stringify` throws on a bigint, so a bigint result could not be stored or sent upstream either. Supervisor's decision, 2026-12-02 |
 
 ## Streaming partials
 
