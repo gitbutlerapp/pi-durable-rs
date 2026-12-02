@@ -3832,10 +3832,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- tool_search::"
 done = "python3 scripts/check-task.py durable-tool-search"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2505
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

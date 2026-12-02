@@ -667,3 +667,5 @@
 {"time": "2026-12-02T04:19:16+01:00", "event": "audit-done", "task": "durable-harness-tests-lifecycle", "findings": 7, "fix": "fix-durable-harness-tests-lifecycle-1"}
 {"time": "2026-12-02T04:19:16+01:00", "event": "finished", "task": "audit:durable-harness-tests-lifecycle", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T04:19:23+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-lifecycle-1", "text": "all harness methods take their line place at the call"}
+{"time": "2026-12-02T04:24:15+01:00", "event": "done", "task": "durable-tool-search", "commit": "9dc3d0c527f013e5a144ba7e3c1d9eff7d9714c4", "tests": ["packages/durable/test/tool-search.test.ts: 7 of 7 cases ported, 7 passing, 0 skipped, 0 ignored", "scenarios: 40/120 checks (main: 40/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 76 of 76 differential"]}
+{"time": "2026-12-02T04:24:15+01:00", "event": "finished", "task": "durable-tool-search", "state": "done", "outcome": "DONE"}

@@ -229,5 +229,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "7 findings, fix task fix-durable-harness-tests-lifecycle-1"
+ },
+ "durable-tool-search": {
+  "status": "todo",
+  "commit": "9dc3d0c527f013e5a144ba7e3c1d9eff7d9714c4",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

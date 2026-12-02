@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:19:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:24:15+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 98 done, 0 failed, 0 deferred, 4 running, 53 todo, of 155.
+Tasks: 99 done, 0 failed, 0 deferred, 3 running, 53 todo, of 155.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 20 of 30 done
-- Phase 4: 24 of 48 done
+- Phase 4: 25 of 48 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: fix-durable-harness-tests-lifecycle-1, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
-Running: ai-anthropic-src (agent 2498, slot 4), ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), durable-tool-search (agent 2505, slot 3).
+Running: ai-anthropic-src (agent 2498, slot 4), ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1).
 
 ## For David
 
@@ -68,16 +68,16 @@ Found during the port:
 
 ## Score
 
-After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
+After durable-tool-search at 2026-12-02T04:24:07+01:00:
 
-- Upstream cases: 1012 of 3388 passing; 1058 ported, 17 skipped, 46 ignored.
+- Upstream cases: 1019 of 3388 passing; 1065 ported, 17 skipped, 46 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 40 of 120, provider 0/40, storage 40/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1012 | 0 to 76 | 0 to 40 | 82 |
+| 2026-12-02 | 178 to 1019 | 0 to 76 | 0 to 40 | 83 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -89,7 +89,7 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 | pi-ai | 649 | 377 | 337 | 2 | 40 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 201 | 196 | 0 | 5 | 76/76 |
+| pi-durable | 1523 | 208 | 203 | 0 | 5 | 76/76 |
 | pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 99 | 99 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -102,7 +102,7 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 | pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 146 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
-| pi-durable | 1523 | 231 | 0 | 320 | 0 | 5 | 413 |
+| pi-durable | 1523 | 238 | 0 | 327 | 0 | 5 | 413 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -231,6 +231,7 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
+| durable-tool-search | todo |  |  |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -301,6 +302,7 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 | durable-harness-tests-lifecycle | 2026-12-02T04:15 | 1 | 0b65d64bd |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
 | durable-codemode-src | 2026-12-02T04:05 | 1 | 02677420e |
+| durable-tool-search | 2026-12-02T04:24 | 1 | 9dc3d0c52 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -350,8 +352,6 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 
 ## Last events
 
-- 2026-12-02T04:09:17+01:00 fix-added task=fix-scenarios-storage-1, source=scenarios-storage, findings=2
-- 2026-12-02T04:09:17+01:00 audit-done task=scenarios-storage, findings=2, fix=fix-scenarios-storage-1
 - 2026-12-02T04:09:17+01:00 finished task=audit:scenarios-storage, state=done, outcome=AUDITED
 - 2026-12-02T04:09:25+01:00 notes-added task=fix-scenarios-storage-1, text=canonical array index, shared
 - 2026-12-02T04:10:56+01:00 done task=compat-cross-writer, commit=c3fa338fb0e43507c4dd7483b68ba3f21b8b2745
@@ -380,3 +380,5 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 - 2026-12-02T04:19:16+01:00 audit-done task=durable-harness-tests-lifecycle, findings=7, fix=fix-durable-harness-tests-lifecycle-1
 - 2026-12-02T04:19:16+01:00 finished task=audit:durable-harness-tests-lifecycle, state=done, outcome=AUDITED
 - 2026-12-02T04:19:23+01:00 notes-added task=fix-durable-harness-tests-lifecycle-1, text=all harness methods take their line place at the call
+- 2026-12-02T04:24:15+01:00 done task=durable-tool-search, commit=9dc3d0c527f013e5a144ba7e3c1d9eff7d9714c4
+- 2026-12-02T04:24:15+01:00 finished task=durable-tool-search, state=done, outcome=DONE
