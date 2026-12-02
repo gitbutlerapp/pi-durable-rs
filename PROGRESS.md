@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:33:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:34:54+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 150 done, 0 failed, 0 deferred, 3 running, 29 todo, of 182.
+Tasks: 150 done, 0 failed, 0 deferred, 4 running, 28 todo, of 182.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
 - Phase 2: 29 of 32 done
@@ -16,8 +16,8 @@ Tasks: 150 done, 0 failed, 0 deferred, 3 running, 29 todo, of 182.
 
 ## Next
 
-Ready: durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash.
-Running: fix-diff-schema-1 (agent 2572, slot 4), fix-durable-session-tests-2-1 (agent 2575, slot 1), fix-ai-types-3 (agent 2577, slot 3).
+Ready: ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests.
+Running: durable-session-tests-4 (agent 2578, slot 2), fix-diff-schema-1 (agent 2572, slot 4), fix-durable-session-tests-2-1 (agent 2575, slot 1), fix-ai-types-3 (agent 2577, slot 3).
 
 ## For David
 
@@ -94,7 +94,7 @@ Found during the port:
 
 ## Score
 
-After durable-session-tests-3 at 2026-12-02T07:33:23+01:00:
+After fix-durable-session-tests-2-1 at 2026-12-02T07:34:53+01:00:
 
 - Upstream cases: 1863 of 3388 passing; 1914 ported, 56 skipped, 51 ignored.
 - Differential tests: 97 of 97 passing.
@@ -103,7 +103,7 @@ After durable-session-tests-3 at 2026-12-02T07:33:23+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1863 | 0 to 97 | 0 to 123 | 134 |
+| 2026-12-02 | 178 to 1863 | 0 to 97 | 0 to 123 | 135 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -303,7 +303,7 @@ After durable-session-tests-3 at 2026-12-02T07:33:23+01:00:
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
 | durable-session-tests-2 | done | 3 findings, fix task fix-durable-session-tests-2-1 | .port/audits/durable-session-tests-2.md |
-| durable-session-tests-3 | todo |  |  |
+| durable-session-tests-3 | running |  |  |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -486,10 +486,6 @@ After durable-session-tests-3 at 2026-12-02T07:33:23+01:00:
 
 ## Last events
 
-- 2026-12-02T07:19:00+01:00 started task=fix-diff-schema-1, agent=2572
-- 2026-12-02T07:19:00+01:00 started task=audit:durable-session-tests-2, agent=2573
-- 2026-12-02T07:21:25+01:00 done task=fix-telemetry-memory-1, commit=cda1fe90fc993307c03ddeeedfe1a6ab2debd9cf
-- 2026-12-02T07:21:25+01:00 finished task=fix-telemetry-memory-1, state=done, outcome=DONE
 - 2026-12-02T07:21:26+01:00 claim task=durable-session-tests-3, slot=2, attempt=1
 - 2026-12-02T07:21:26+01:00 started task=durable-session-tests-3, agent=2574
 - 2026-12-02T07:21:53+01:00 for-david task=durable-session-tests-2, item=audit finding [other] crates/pi-durable/src/session/transaction.rs:1615: upstream's `adopt`, `adoptHeld` and `CachedStorage.published` have no test hook; Rust adds thread-local spy hooks (`spy_adopt`, `spy_adopt_held`, `spy_published`, also `cached_storage.rs:132` and `transaction.rs:1733`) that are compiled into release builds and cost a thread-local lookup and a `RefCell` borrow on every call. David should decide whether to put them behind a test-only cargo feature or accept the cost.
@@ -516,3 +512,7 @@ After durable-session-tests-3 at 2026-12-02T07:33:23+01:00:
 - 2026-12-02T07:30:30+01:00 started task=fix-ai-types-3, agent=2577
 - 2026-12-02T07:33:34+01:00 done task=durable-session-tests-3, commit=c4d9ef859df736ef739a261ecfc8b3c4169edb1b
 - 2026-12-02T07:33:34+01:00 finished task=durable-session-tests-3, state=done, outcome=DONE
+- 2026-12-02T07:33:34+01:00 claim task=durable-session-tests-4, slot=2, attempt=1
+- 2026-12-02T07:33:34+01:00 audit-claim task=durable-session-tests-3, attempt=1
+- 2026-12-02T07:34:54+01:00 started task=durable-session-tests-4, agent=2578
+- 2026-12-02T07:34:54+01:00 started task=audit:durable-session-tests-3, agent=2579
