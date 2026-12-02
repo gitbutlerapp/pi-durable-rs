@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:22:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:22:51+01:00; do not edit.
 
 ## Status
 
@@ -411,7 +411,6 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:01:48+01:00 done task=fix-durable-api-4, commit=5f0b1161dc6aadb1e58b307228b6c4e39bac3e24
 - 2026-12-02T06:01:48+01:00 finished task=fix-durable-api-4, state=done, outcome=DONE
 - 2026-12-02T06:01:48+01:00 claim task=mcp-oauth-1, slot=1, attempt=1
 - 2026-12-02T06:01:49+01:00 started task=mcp-oauth-1, agent=2548
@@ -441,3 +440,4 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 - 2026-12-02T06:22:44+01:00 fix-added task=fix-diff-harness-scenarios-1, source=diff-harness-scenarios, findings=3
 - 2026-12-02T06:22:44+01:00 audit-done task=diff-harness-scenarios, findings=4, fix=fix-diff-harness-scenarios-1
 - 2026-12-02T06:22:44+01:00 finished task=audit:diff-harness-scenarios, state=done, outcome=AUDITED
+- 2026-12-02T06:22:51+01:00 notes-added task=fix-diff-harness-scenarios-1, text=Harness takes the async resume turn for every tool; compare requests and commits
