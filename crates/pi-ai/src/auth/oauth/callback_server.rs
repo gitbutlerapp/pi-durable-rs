@@ -33,7 +33,7 @@ use crate::auth::types::{
     AuthError, AuthPrompt, AuthPromptKind, ProviderAuthInteraction, auth_error,
 };
 use crate::utils::oauth_page::{oauth_error_html, oauth_success_html};
-use pi_js::abort::{AbortController, AbortListenerId, AbortSignal};
+use pi_js::abort::{AbortListenerId, AbortOnDrop, AbortSignal};
 
 /// `complete` of `OAuthCallbackServerOptions`.
 pub type OAuthCallbackCompleteFn<T> =
@@ -369,15 +369,6 @@ pub enum CallbackOrManualInput<T> {
     Manual { input: String },
 }
 
-/// Aborts the manual prompt when the wait ends, as upstream's `finally`.
-struct AbortOnDrop(AbortController);
-
-impl Drop for AbortOnDrop {
-    fn drop(&mut self) {
-        self.0.abort(None);
-    }
-}
-
 /// Wait for the browser callback, or for the user to paste the code or redirect URL when the browser
 /// cannot reach the loopback server (for example over SSH). Without a callback server only the manual
 /// prompt is used.
@@ -386,9 +377,10 @@ pub async fn wait_for_callback_or_manual_input<T: Clone>(
     callback: Option<&OAuthCallbackServer<T>>,
     prompt: ManualInputPrompt,
 ) -> Result<CallbackOrManualInput<T>, AuthError> {
-    let manual_abort = AbortOnDrop(AbortController::new());
+    // Aborts the manual prompt when the wait ends or is dropped, as upstream's `finally`.
+    let manual_abort = AbortOnDrop::new();
     let manual = interaction.prompt(AuthPrompt {
-        signal: Some(manual_abort.0.signal().clone()),
+        signal: Some(manual_abort.signal().clone()),
         kind: AuthPromptKind::ManualCode {
             message: prompt.message,
             placeholder: Some(prompt.placeholder),
@@ -452,5 +444,35 @@ mod tests {
         server.close();
         // No await between close() and bind, so the accept task has not run since.
         std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    }
+
+    #[tokio::test]
+    async fn dropping_the_wait_aborts_the_manual_prompt() {
+        let manual_signal: Arc<Mutex<Option<AbortSignal>>> = Arc::new(Mutex::new(None));
+        let seen = manual_signal.clone();
+        let interaction = ProviderAuthInteraction {
+            signal: pi_js::abort::AbortController::new().signal().clone(),
+            prompt: Arc::new(move |prompt: AuthPrompt| {
+                *seen.lock() = prompt.signal.clone();
+                futures::future::pending().boxed()
+            }),
+            notify: Arc::new(|_| {}),
+        };
+        let wait = wait_for_callback_or_manual_input::<String>(
+            &interaction,
+            None,
+            ManualInputPrompt {
+                message: "paste".into(),
+                placeholder: "http://localhost/callback".into(),
+            },
+        );
+        // The wait never completes: the prompt stays pending. The timeout drops it after its first poll.
+        let timed_out = tokio::time::timeout(Duration::from_millis(10), wait).await;
+        assert!(timed_out.is_err());
+        let signal = manual_signal
+            .lock()
+            .clone()
+            .expect("the prompt got a signal");
+        assert!(signal.aborted());
     }
 }

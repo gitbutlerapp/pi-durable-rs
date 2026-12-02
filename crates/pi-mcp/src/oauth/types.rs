@@ -55,7 +55,8 @@ impl KeyOrder {
         }
         let mut arranged = Map::with_capacity(object.len());
         for key in self.keys() {
-            if let Some(value) = object.remove(key) {
+            // `shift_remove` keeps the other keys in their order; `remove` would swap the last one in.
+            if let Some(value) = object.shift_remove(key) {
                 arranged.insert(key.to_owned(), value);
             }
         }
@@ -682,6 +683,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn arranged_objects_keep_the_other_keys_in_their_order() {
+        let object = match json!({ "a": 1, "b": 2, "c": 3, "d": 4, "e": 5 }) {
+            Value::Object(object) => object,
+            _ => unreachable!(),
+        };
+        let arranged = KeyOrder::new(["a", "d"]).arrange(object);
+        let keys: Vec<&str> = arranged.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["a", "d", "b", "c", "e"]);
+    }
 
     #[test]
     fn client_information_reads_and_writes_back_as_upstream_stores_it() {

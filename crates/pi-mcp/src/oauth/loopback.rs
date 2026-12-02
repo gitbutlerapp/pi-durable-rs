@@ -7,12 +7,14 @@
 //! - `wait_for_loopback_sign_in` is a plain function that does what upstream's async function does before its
 //!   first `await` at once (it registers the callback's `state` and calls `prompt_for_redirect_url`), and
 //!   returns the future of the rest, as a promise runs whether or not anyone awaits it. The prompt runs as
-//!   a tokio task, so it keeps running until it sees its signal aborted, as upstream's promise does.
+//!   a tokio task, so it keeps running until it sees its signal aborted, as upstream's promise does. Its signal
+//!   aborts once the race settles, as upstream's `finally` does, and also when the returned future is dropped
+//!   before that, so a dropped wait does not leave the prompt running.
 
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use pi_js::{AbortController, AbortSignal};
+use pi_js::{AbortOnDrop, AbortSignal};
 use url::Url;
 
 use crate::oauth::callback::{OAuthCallbackServer, OAuthCallbackServerOptions, RenderPageFn};
@@ -141,7 +143,8 @@ pub fn wait_for_loopback_sign_in(
         prompt_for_redirect_url,
         signal: outer,
     } = options;
-    let controller = AbortController::new();
+    // Aborts once the race settles or the returned future is dropped, as upstream's `finally`.
+    let controller = AbortOnDrop::new();
     let signal = match &outer {
         Some(outer) => AbortSignal::any(&[controller.signal().clone(), outer.clone()]),
         None => controller.signal().clone(),
@@ -187,7 +190,7 @@ pub fn wait_for_loopback_sign_in(
         })
         .await;
         // The losing side ends once the prompt is aborted or the callback server closes.
-        controller.abort(None);
+        drop(controller);
         result
     })
 }
@@ -232,4 +235,79 @@ pub fn response_from_redirect_url(
         state: authorization.state.clone(),
         iss,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::sync::oneshot;
+
+    use super::*;
+
+    /// A prompt that waits for its signal and reports when it saw the abort.
+    fn prompt_until_aborted() -> (PromptForRedirectUrlFn, oneshot::Receiver<()>) {
+        let (ended, on_end) = oneshot::channel::<()>();
+        let ended = Arc::new(parking_lot::Mutex::new(Some(ended)));
+        let prompt: PromptForRedirectUrlFn = Arc::new(move |signal: AbortSignal| {
+            let ended = ended.clone();
+            Box::pin(async move {
+                signal.wait().await;
+                if let Some(ended) = ended.lock().take() {
+                    let _ = ended.send(());
+                }
+                Ok(None)
+            })
+        });
+        (prompt, on_end)
+    }
+
+    fn authorization(callback: &OAuthCallbackServer, state: &str) -> McpSignInRedirect {
+        McpSignInRedirect {
+            authorization_url: "https://auth.example/authorize".to_string(),
+            redirect_url: callback.redirect_url.clone(),
+            state: state.to_string(),
+            scope: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn dropping_the_wait_aborts_the_prompt() {
+        let callback = OAuthCallbackServer::listen(OAuthCallbackServerOptions::default())
+            .await
+            .unwrap();
+
+        // Dropped before its first poll: the prompt already runs, since it starts at once.
+        let (prompt, ended) = prompt_until_aborted();
+        let waiting = wait_for_loopback_sign_in(WaitForLoopbackSignInOptions {
+            callback: &callback,
+            authorization: authorization(&callback, "state-1"),
+            prompt_for_redirect_url: Some(prompt),
+            signal: None,
+        });
+        drop(waiting);
+        tokio::time::timeout(Duration::from_secs(5), ended)
+            .await
+            .expect("the prompt sees its signal aborted")
+            .unwrap();
+
+        // Dropped while it waits, as a timeout does.
+        let (prompt, ended) = prompt_until_aborted();
+        let waiting = wait_for_loopback_sign_in(WaitForLoopbackSignInOptions {
+            callback: &callback,
+            authorization: authorization(&callback, "state-2"),
+            prompt_for_redirect_url: Some(prompt),
+            signal: None,
+        });
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), waiting)
+                .await
+                .is_err()
+        );
+        tokio::time::timeout(Duration::from_secs(5), ended)
+            .await
+            .expect("the prompt sees its signal aborted")
+            .unwrap();
+        callback.close().await;
+    }
 }

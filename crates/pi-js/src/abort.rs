@@ -509,6 +509,36 @@ impl Default for AbortController {
     }
 }
 
+/// A controller that aborts when dropped: upstream's `try { ... } finally { controller.abort() }`. Hold it in the
+/// future that does the work, so the abort also runs when a caller drops that future before it completes, for
+/// example in a `select!` or after a timeout, where a `finally` written as code at the end of the future never runs.
+#[derive(Debug, Default)]
+pub struct AbortOnDrop(AbortController);
+
+impl AbortOnDrop {
+    /// A guard for a new controller.
+    pub fn new() -> Self {
+        Self(AbortController::new())
+    }
+
+    /// The guarded controller, for `abort` with a reason or a clone that does not abort on drop.
+    pub fn controller(&self) -> &AbortController {
+        &self.0
+    }
+
+    /// `controller.signal`.
+    pub fn signal(&self) -> &AbortSignal {
+        self.0.signal()
+    }
+}
+
+impl Drop for AbortOnDrop {
+    /// `controller.abort()`; does nothing when the signal already aborted.
+    fn drop(&mut self) {
+        self.0.abort(None);
+    }
+}
+
 /// The future of [`AbortSignal::wait`].
 pub struct WaitAborted {
     signal: AbortSignal,
@@ -562,6 +592,42 @@ impl Drop for WaitAborted {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn abort_on_drop_aborts_its_signal_when_dropped() {
+        let guard = AbortOnDrop::new();
+        let signal = guard.signal().clone();
+        assert!(!signal.aborted());
+        drop(guard);
+        assert!(signal.aborted());
+        let reason = signal.reason().expect("an aborted signal has a reason");
+        assert_eq!(reason.to_string(), "This operation was aborted");
+    }
+
+    #[tokio::test]
+    async fn abort_on_drop_aborts_when_the_future_holding_it_is_dropped() {
+        let guard = AbortOnDrop::new();
+        let signal = guard.signal().clone();
+        let work = async move {
+            let _guard = guard;
+            std::future::pending::<()>().await;
+        };
+        let timed_out = tokio::time::timeout(std::time::Duration::from_millis(10), work).await;
+        assert!(timed_out.is_err());
+        assert!(signal.aborted());
+    }
+
+    #[test]
+    fn abort_on_drop_keeps_an_earlier_reason() {
+        let guard = AbortOnDrop::new();
+        let signal = guard.signal().clone();
+        guard.controller().abort(Some(AbortReason::value("first")));
+        drop(guard);
+        assert_eq!(
+            signal.reason().map(|reason| reason.to_string()).as_deref(),
+            Some("first")
+        );
+    }
 
     #[test]
     fn reasons_display_as_javascript_string_does() {

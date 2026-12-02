@@ -10,7 +10,8 @@
 //! - `McpSignInOptions extends McpOAuthClientOptions` holds them as `client`.
 //! - `complete_mcp_sign_in` takes `authorization` and `response` as arguments next to the options.
 //! - `McpSignInRedirect` serializes with its `kind`, so it stores as upstream's object does; `McpSignInStart` is
-//!   `{ kind: "authorized" }` or the redirect.
+//!   `{ kind: "authorized" }` or the redirect. Both read only an object whose `kind` matches, as a discriminated
+//!   union does.
 //! - The refresh before a sign-in runs as a tokio task, so it completes and saves its tokens when the sign-in
 //!   is cancelled, as upstream's promise keeps running.
 
@@ -18,7 +19,8 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use pi_js::AbortSignal;
-use serde::{Deserialize, Serialize};
+use serde::ser::SerializeStruct;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use url::Url;
 
 use crate::oauth::auth_provider::{RefreshStoredTokensOptions, refresh_stored_tokens};
@@ -32,7 +34,7 @@ use crate::oauth::flow::{
     OAuthFlowOptions, OAuthFlowResult, authorize_mcp, search_param, step_up_scope,
 };
 use crate::oauth::provider::McpOAuthState;
-use crate::oauth::types::OAuthChallenge;
+use crate::oauth::types::{KeyOrder, OAuthChallenge};
 
 /// Options of both halves of a sign-in. Pass the same values to `start_mcp_sign_in` and `complete_mcp_sign_in`.
 #[derive(Clone)]
@@ -50,9 +52,15 @@ pub struct McpSignInOptions {
 }
 
 /// The browser step of a sign-in, from `start_mcp_sign_in`. Plain data, so an application can persist it.
-/// It serializes with `"kind": "redirect"` first, as upstream's object does.
+/// It serializes with `"kind": "redirect"` first, as upstream's object does, and reads only an object with that
+/// `kind`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename = "redirect", rename_all = "camelCase")]
+#[serde(
+    remote = "Self",
+    tag = "kind",
+    rename = "redirect",
+    rename_all = "camelCase"
+)]
 pub struct McpSignInRedirect {
     /// Open in the user's browser.
     pub authorization_url: String,
@@ -65,30 +73,48 @@ pub struct McpSignInRedirect {
     pub scope: Option<String>,
 }
 
-/// Result of `start_mcp_sign_in`: signed in by refreshing the stored tokens, or the browser step.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+// serde writes a struct's `tag` but does not check it on input, so the inherent `deserialize` that
+// `remote = "Self"` generates reads the fields only, and `kind` is checked through `McpSignInStart`.
+impl Serialize for McpSignInRedirect {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        McpSignInRedirect::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for McpSignInRedirect {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match McpSignInStart::deserialize(deserializer)? {
+            McpSignInStart::Redirect(redirect) => Ok(redirect),
+            McpSignInStart::Authorized => Err(serde::de::Error::invalid_value(
+                serde::de::Unexpected::Str("authorized"),
+                &"kind \"redirect\"",
+            )),
+        }
+    }
+}
+
+/// Result of `start_mcp_sign_in`: signed in by refreshing the stored tokens, or the browser step. `kind`
+/// tells them apart, as in upstream's `{ kind: "authorized" } | McpSignInRedirect`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
 pub enum McpSignInStart {
-    #[serde(with = "authorized")]
+    /// `{ kind: "authorized" }`.
     Authorized,
-    /// Carries its own `kind`.
+    /// Serializes with its own `kind`.
+    #[serde(deserialize_with = "McpSignInRedirect::deserialize")]
     Redirect(McpSignInRedirect),
 }
 
-/// `{ kind: "authorized" }`.
-mod authorized {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Serialize, Deserialize)]
-    #[serde(tag = "kind", rename = "authorized")]
-    struct Authorized {}
-
-    pub fn serialize<S: Serializer>(serializer: S) -> Result<S::Ok, S::Error> {
-        Authorized {}.serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
-        Authorized::deserialize(deserializer).map(|_| ())
+impl Serialize for McpSignInStart {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            McpSignInStart::Authorized => {
+                let mut object = serializer.serialize_struct("McpSignInStart", 1)?;
+                object.serialize_field("kind", "authorized")?;
+                object.end()
+            }
+            McpSignInStart::Redirect(redirect) => redirect.serialize(serializer),
+        }
     }
 }
 
@@ -311,6 +337,8 @@ fn state_for_sign_in(stored: &McpOAuthState, options: &McpSignInOptions) -> McpO
         next.tokens = None;
         next.tokens_expire_at = None;
     }
+    // Upstream spreads `stored` and deletes keys, so a key set again later goes last, as a spread adds it.
+    next.key_order = KeyOrder::of(&next);
     next
 }
 
@@ -405,5 +433,171 @@ pub async fn cancellable<T>(
         // Aborted requests fail with the signal's reason; report them as the cancellation they are.
         Err(_) if signal.is_some_and(AbortSignal::aborted) => Err(McpSignInCancelledError.into()),
         Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::any::Any;
+
+    use async_trait::async_trait;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::oauth::client_settings::{McpOAuthServerStore, McpOAuthSettings, RefreshLockTask};
+    use crate::oauth::provider::{McpOAuthStateStore, MemoryOAuthStateStore};
+
+    fn redirect() -> McpSignInRedirect {
+        McpSignInRedirect {
+            authorization_url: "https://auth.example/authorize".to_string(),
+            redirect_url: "https://app.example/callback".to_string(),
+            state: "state-1".to_string(),
+            scope: None,
+        }
+    }
+
+    fn redirect_json(kind: Option<&str>) -> Value {
+        let mut value = json!({
+            "authorizationUrl": "https://auth.example/authorize",
+            "redirectUrl": "https://app.example/callback",
+            "state": "state-1",
+        });
+        if let Some(kind) = kind {
+            value["kind"] = json!(kind);
+        }
+        value
+    }
+
+    #[test]
+    fn sign_in_starts_read_back_by_their_kind() {
+        let authorized = serde_json::to_value(McpSignInStart::Authorized).unwrap();
+        assert_eq!(authorized, json!({ "kind": "authorized" }));
+        assert_eq!(
+            serde_json::from_value::<McpSignInStart>(authorized).unwrap(),
+            McpSignInStart::Authorized
+        );
+        let redirect_text = serde_json::to_string(&McpSignInStart::Redirect(redirect())).unwrap();
+        assert!(redirect_text.starts_with(r#"{"kind":"redirect","#));
+        assert_eq!(
+            serde_json::from_str::<McpSignInStart>(&redirect_text).unwrap(),
+            McpSignInStart::Redirect(redirect())
+        );
+        // A persisted redirect is not `authorized`, which upstream's union would not match either.
+        assert_eq!(
+            serde_json::from_value::<McpSignInStart>(redirect_json(Some("redirect"))).unwrap(),
+            McpSignInStart::Redirect(redirect())
+        );
+    }
+
+    #[test]
+    fn sign_in_starts_without_a_known_kind_are_refused() {
+        for kind in [None, Some("other"), Some("Redirect")] {
+            assert!(
+                serde_json::from_value::<McpSignInStart>(redirect_json(kind)).is_err(),
+                "{kind:?}"
+            );
+        }
+        assert!(serde_json::from_value::<McpSignInStart>(json!({})).is_err());
+        assert!(serde_json::from_value::<McpSignInStart>(json!({ "kind": "other" })).is_err());
+    }
+
+    #[test]
+    fn redirects_read_only_with_kind_redirect() {
+        assert_eq!(
+            serde_json::from_value::<McpSignInRedirect>(redirect_json(Some("redirect"))).unwrap(),
+            redirect()
+        );
+        let text = serde_json::to_string(&redirect()).unwrap();
+        assert!(text.starts_with(r#"{"kind":"redirect","#));
+        assert_eq!(
+            serde_json::from_str::<McpSignInRedirect>(&text).unwrap(),
+            redirect()
+        );
+        for kind in [None, Some("authorized"), Some("other")] {
+            assert!(
+                serde_json::from_value::<McpSignInRedirect>(redirect_json(kind)).is_err(),
+                "{kind:?}"
+            );
+        }
+    }
+
+    /// A store that runs refresh-lock tasks at once; `state_for_sign_in` reads only the options' settings.
+    #[derive(Default)]
+    struct UnlockedStore(MemoryOAuthStateStore);
+
+    #[async_trait]
+    impl McpOAuthStateStore for UnlockedStore {
+        async fn load(&self) -> Result<Option<McpOAuthState>, McpOAuthError> {
+            self.0.load().await
+        }
+
+        async fn save(&self, state: McpOAuthState) -> Result<(), McpOAuthError> {
+            self.0.save(state).await
+        }
+    }
+
+    #[async_trait]
+    impl McpOAuthServerStore for UnlockedStore {
+        async fn with_refresh_lock_dyn(
+            &self,
+            task: RefreshLockTask,
+        ) -> Result<Box<dyn Any + Send>, McpOAuthError> {
+            task.await
+        }
+    }
+
+    #[test]
+    fn keys_set_again_after_a_sign_in_starts_go_last() {
+        let stored: McpOAuthState = serde_json::from_value(json!({
+            "serverUrl": "https://mcp.example/mcp",
+            "oauthState": "old-state",
+            "clientInformation": {
+                "client_id": "registered",
+                "redirect_uris": ["http://127.0.0.1:1/callback"],
+            },
+            "tokens": { "access_token": "access", "token_type": "Bearer" },
+            "codeVerifier": "verifier",
+        }))
+        .unwrap();
+        let options = McpSignInOptions {
+            client: McpOAuthClientOptions {
+                server_url: "https://mcp.example/mcp".to_string(),
+                store: Arc::new(UnlockedStore::default()),
+                settings: McpOAuthSettings::default(),
+                client_name: "Test".to_string(),
+                client_metadata_documents: None,
+            },
+            // Another redirect URI than the registered client's: the client and its tokens go too.
+            redirect_url: "https://app.example/callback".to_string(),
+            challenge: None,
+            signal: None,
+        };
+        let mut next = state_for_sign_in(&stored, &options);
+        assert_eq!(
+            serde_json::to_value(&next).unwrap(),
+            json!({ "serverUrl": "https://mcp.example/mcp", "codeVerifier": "verifier" })
+        );
+        // As upstream's `{ ...next, oauthState }` orders them: the new key goes last.
+        next.oauth_state = Some("new-state".to_string());
+        assert_eq!(keys(&next), ["serverUrl", "codeVerifier", "oauthState"]);
+        // Keys a later update adds follow in the order they are added.
+        next.key_order = KeyOrder::of(&next);
+        next.client_information = stored.client_information.clone();
+        assert_eq!(
+            keys(&next),
+            [
+                "serverUrl",
+                "codeVerifier",
+                "oauthState",
+                "clientInformation"
+            ]
+        );
+    }
+
+    fn keys(state: &McpOAuthState) -> Vec<String> {
+        match serde_json::to_value(state).unwrap() {
+            Value::Object(object) => object.keys().cloned().collect(),
+            _ => Vec::new(),
+        }
     }
 }
