@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:37:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:40:16+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 137 done, 0 failed, 0 deferred, 4 running, 33 todo, of 174.
+Tasks: 138 done, 0 failed, 0 deferred, 3 running, 33 todo, of 174.
 - Phase 0: 4 of 4 done
 - Phase 1: 29 of 33 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
-- Phase 4: 36 of 55 done
+- Phase 4: 37 of 55 done
 - Phase 5: 12 of 17 done
 
 ## Next
 
 Ready: diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2.
-Running: diff-chord-delta (agent 2557, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2), fix-mcp-client-1 (agent 2559, slot 3).
+Running: diff-chord-delta (agent 2557, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
 
 ## For David
 
@@ -84,7 +84,7 @@ Found during the port:
 
 ## Score
 
-After fix-chord-delta-core-2 at 2026-12-02T06:36:57+01:00:
+After fix-diff-harness-scenarios-1 at 2026-12-02T06:39:52+01:00:
 
 - Upstream cases: 1568 of 3388 passing; 1617 ported, 23 skipped, 49 ignored.
 - Differential tests: 78 of 78 passing.
@@ -93,7 +93,7 @@ After fix-chord-delta-core-2 at 2026-12-02T06:36:57+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1568 | 0 to 78 | 0 to 123 | 121 |
+| 2026-12-02 | 178 to 1568 | 0 to 78 | 0 to 123 | 122 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -412,6 +412,7 @@ After fix-chord-delta-core-2 at 2026-12-02T06:36:57+01:00:
 | fix-ai-anthropic-tests-1-1 | 2026-12-02T05:47 | 1 | b4b926b19 |
 | fix-chord-delta-tracker-1 | 2026-12-02T05:38 | 1 | d6bf72938 |
 | fix-durable-api-4 | 2026-12-02T06:01 | 1 | 5f0b1161d |
+| fix-diff-harness-scenarios-1 | 2026-12-02T06:40 | 1 | 2b92895f5 |
 | fix-chord-delta-core-2 | 2026-12-02T06:37 | 1 | 2fa83521e |
 
 ## Failed and deferred
@@ -421,8 +422,6 @@ After fix-chord-delta-core-2 at 2026-12-02T06:36:57+01:00:
 
 ## Last events
 
-- 2026-12-02T06:22:44+01:00 for-david task=diff-harness-scenarios, item=audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays.
-- 2026-12-02T06:22:44+01:00 fix-added task=fix-diff-harness-scenarios-1, source=diff-harness-scenarios, findings=3
 - 2026-12-02T06:22:44+01:00 audit-done task=diff-harness-scenarios, findings=4, fix=fix-diff-harness-scenarios-1
 - 2026-12-02T06:22:44+01:00 finished task=audit:diff-harness-scenarios, state=done, outcome=AUDITED
 - 2026-12-02T06:22:51+01:00 notes-added task=fix-diff-harness-scenarios-1, text=Harness takes the async resume turn for every tool; compare requests and commits
@@ -451,3 +450,5 @@ After fix-chord-delta-core-2 at 2026-12-02T06:36:57+01:00:
 - 2026-12-02T06:37:22+01:00 finished task=fix-chord-delta-core-2, state=done, outcome=DONE
 - 2026-12-02T06:37:22+01:00 claim task=fix-mcp-client-1, slot=3, attempt=1
 - 2026-12-02T06:37:23+01:00 started task=fix-mcp-client-1, agent=2559
+- 2026-12-02T06:40:16+01:00 done task=fix-diff-harness-scenarios-1, commit=2b92895f5f4358ddfe56285bf4fad87b33f50ed9
+- 2026-12-02T06:40:16+01:00 finished task=fix-diff-harness-scenarios-1, state=done, outcome=DONE
