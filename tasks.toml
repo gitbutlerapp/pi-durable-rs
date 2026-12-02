@@ -4575,7 +4575,7 @@ done = "python3 scripts/check-task.py durable-harness-tests-signals"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2695
 slot = 4
 reason = ""
 
@@ -9130,7 +9130,7 @@ done = "python3 scripts/check-task.py fix-durable-harness-tests-ownership-2"
 notes = "Fix the findings of the audit of durable-harness-tests-ownership (.port/audits/durable-harness-tests-ownership.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_submit_in_commit.rs:163: upstream asserts `(await harness.snapshot(LiveDoc, id))?.run` is `toBeUndefined()`, which fails if `run` is stored as `null`; `run_of` drops a `null` run (`.filter(|run| !run.is_null())`), so every `assert_eq!(run_of(..), None)` in the file also passes when `pi.live` holds `\"run\": null`. That would hide a stored-JSON difference from upstream, since upstream deletes the member.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_ownership.rs:858: upstream awaits `harness.abortTask(tree.owner)` in \"marks work admitted after reopen below a cancelled owner whose edge was not loaded\" and in \"applies marks found through an edge loaded after reopen once a failed cascade commit is reopened\", and the test fails if it rejects; `abort_then_close` discards the result with `let _ = aborting.await`, so it never checks that the abort resolved to `marked` or that it rejected only for the reason the comment gives (the close ending the run invocation's wait).\nSupervisor: fix-durable-harness-tests-ownership-1 lands first. It fixes the source so abort-then-close returns as upstream's does and restores abort_then_close to upstream's order (await the abort, then close). The second finding here may then already be gone: check that both cases assert the abort's result as upstream does, and fix only what remains. The first finding (run_of filtering a null run) is yours either way.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2694
 slot = 3
 reason = ""
 
