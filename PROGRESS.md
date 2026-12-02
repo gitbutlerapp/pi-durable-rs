@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:40:23+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:40:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 103 done, 0 failed, 0 deferred, 4 running, 49 todo, of 156.
+Tasks: 103 done, 0 failed, 0 deferred, 4 running, 50 todo, of 157.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 23 of 31 done
-- Phase 4: 26 of 48 done
+- Phase 4: 26 of 49 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
+Ready: fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
 Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-ai-anthropic-src-1 (agent 2513, slot 2).
 
 ## For David
@@ -352,7 +352,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:30:01+01:00 claim task=scenarios-provider, slot=4, attempt=1
 - 2026-12-02T04:30:02+01:00 started task=scenarios-provider, agent=2509
 - 2026-12-02T04:30:19+01:00 audit-queued task=ai-anthropic-src, text=supervisor: the app's main provider
 - 2026-12-02T04:30:22+01:00 audit-claim task=ai-anthropic-src, attempt=1
@@ -382,3 +381,4 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:39:55+01:00 audit-claim task=ai-codex-src, attempt=1
 - 2026-12-02T04:39:55+01:00 started task=durable-api, agent=2514
 - 2026-12-02T04:39:55+01:00 started task=audit:ai-codex-src, agent=2515
+- 2026-12-02T04:40:51+01:00 fix-added task=fix-durable-images-1, source=durable-images, findings=1

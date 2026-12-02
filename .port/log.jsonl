@@ -710,3 +710,4 @@
 {"time": "2026-12-02T04:39:55+01:00", "event": "audit-claim", "task": "ai-codex-src", "attempt": 1}
 {"time": "2026-12-02T04:39:55+01:00", "event": "started", "task": "durable-api", "agent": 2514}
 {"time": "2026-12-02T04:39:55+01:00", "event": "started", "task": "audit:ai-codex-src", "agent": 2515}
+{"time": "2026-12-02T04:40:51+01:00", "event": "fix-added", "task": "fix-durable-images-1", "source": "durable-images", "findings": 1}

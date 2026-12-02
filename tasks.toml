@@ -7207,3 +7207,65 @@ agent = 2513
 slot = 2
 reason = ""
 
+[[task]]
+id = "fix-durable-images-1"
+title = "Fix audit findings in durable-images"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/images/encode.ts",
+  "packages/durable/src/images/exif.ts",
+  "packages/durable/src/images/fit.ts",
+  "packages/durable/src/images/pi-images/processor.ts",
+  "packages/durable/src/images/pi-images/index.ts",
+  "packages/durable/src/images/pi-images/node.ts",
+]
+upstream_tests = [
+  "packages/durable/test/images-encode.test.ts",
+  "packages/durable/test/images-fit.test.ts",
+  "packages/durable/test/images-pi-images.test.ts",
+  "packages/durable/test/tools-images.test.ts",
+  "packages/durable/test/image-fixtures.ts",
+  "packages/durable/test/image-processors.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/images/encode.rs",
+  "crates/pi-durable/src/images/exif.rs",
+  "crates/pi-durable/src/images/fit.rs",
+  "crates/pi-durable/src/images/pi_images/processor.rs",
+  "crates/pi-durable/src/images/pi_images/mod.rs",
+  "crates/pi-durable/src/images/pi_images/node.rs",
+]
+rust_tests = [
+  "crates/pi-durable/tests/upstream/images_encode.rs",
+  "crates/pi-durable/tests/upstream/images_fit.rs",
+  "crates/pi-durable/tests/upstream/images_pi_images.rs",
+  "crates/pi-durable/tests/upstream/tools_images.rs",
+  "crates/pi-durable/tests/upstream/image_fixtures.rs",
+  "crates/pi-durable/tests/upstream/image_processors.rs",
+]
+test_modules = [
+  "images_encode",
+  "images_fit",
+  "images_pi_images",
+  "tools_images",
+]
+upstream_cases = 0
+src_lines = 526
+test_lines = 1482
+priority = 58
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- images_encode:: images_fit:: images_pi_images:: tools_images::"
+done = "python3 scripts/check-task.py fix-durable-images-1"
+notes = "Fix the findings of the audit of durable-images (.port/manual/durable-images.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/images/pi_images/: the native pi-images library runs in-process through extern \"C\" exports, so a panic inside it aborts the whole process (the app's server), where upstream's wasm instance traps and only that instance is lost. And the 512 MiB memory ceiling is only emulated from the decoded size, so the streamed PNG and scaled JPEG paths have no ceiling. Supervisor's decision: run pi-images as upstream does, as WebAssembly, under wasmtime (already a workspace dependency through pi-codemode). Use the exact pi-images.wasm upstream loads (@earendil-works/pi-images 0.1.1, the file in the pinned upstream build's node_modules; vendor it with its version and checksum noted, or build it from the same tag and check the bytes match), give each instance upstream's memory limit, and treat a trap as upstream does (the instance is dropped, the image fails with upstream's error). Keep the job and idle logic. Drop the native pi-images dependency if nothing else needs it. Tests: a trap loses only its instance and the next image works; an image whose decode needs more than the limit fails as upstream for PNG, JPEG, GIF and BMP; outputs stay byte-identical to upstream's for the existing fixtures."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
