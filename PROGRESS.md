@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:19:19+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:21:25+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 146 done, 0 failed, 0 deferred, 4 running, 29 todo, of 179.
+Tasks: 147 done, 0 failed, 0 deferred, 3 running, 29 todo, of 179.
 - Phase 0: 4 of 4 done
-- Phase 1: 34 of 37 done
+- Phase 1: 35 of 37 done
 - Phase 2: 27 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
@@ -17,7 +17,7 @@ Tasks: 146 done, 0 failed, 0 deferred, 4 running, 29 todo, of 179.
 ## Next
 
 Ready: durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
-Running: compat-golden-read (agent 2566, slot 1), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-telemetry-memory-1 (agent 2570, slot 2), fix-diff-schema-1 (agent 2572, slot 4).
+Running: compat-golden-read (agent 2566, slot 1), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-diff-schema-1 (agent 2572, slot 4).
 
 ## For David
 
@@ -91,7 +91,7 @@ Found during the port:
 
 ## Score
 
-After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
+After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 
 - Upstream cases: 1821 of 3388 passing; 1872 ported, 56 skipped, 51 ignored.
 - Differential tests: 97 of 97 passing.
@@ -100,7 +100,7 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1821 | 0 to 97 | 0 to 123 | 130 |
+| 2026-12-02 | 178 to 1821 | 0 to 97 | 0 to 123 | 131 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -129,7 +129,7 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 | pi-durable | 1523 | 487 | 0 | 578 | 0 | 3 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 77 |
-| pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 0 |
+| pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
 
 ## Skips and ignores
 
@@ -469,6 +469,7 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 | fix-chord-delta-core-2 | 2026-12-02T06:37 | 1 | 2fa83521e |
 | fix-mcp-client-1 | 2026-12-02T06:53 | 1 | 4f7c1290e |
 | fix-diff-chord-delta-1 | 2026-12-02T06:59 | 1 | af58faa57 |
+| fix-telemetry-memory-1 | 2026-12-02T07:21 | 1 | cda1fe90f |
 
 ## Failed and deferred
 
@@ -477,8 +478,6 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 
 ## Last events
 
-- 2026-12-02T06:59:44+01:00 started task=audit:fix-ca-skills-1, agent=2568
-- 2026-12-02T07:04:46+01:00 for-david task=fix-ca-skills-1, item=audit finding [other] crates/pi-yaml/src/lib.rs:45: upstream on Node 24.22.3 with the default stack parses nesting up to about 1,680 levels for block maps, 1,780 for flow maps and 1,890 for flow and block sequences, then reports "Maximum call stack size exceeded" where the stack ran out (for example line 1, column 1813 for a 1,900-deep flow sequence). Rust fails at depth 1,001, so depths from 1,001 up to those limits parse upstream and fail in Rust, and past both limits the error position differs. Node's limit also depends on how deep the caller already is, so matching it exactly needs a decision.
 - 2026-12-02T07:04:46+01:00 for-david task=fix-ca-skills-1, item=audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision.
 - 2026-12-02T07:04:47+01:00 fix-added task=fix-fix-ca-skills-1-1, source=fix-ca-skills-1, findings=4
 - 2026-12-02T07:04:47+01:00 audit-done task=fix-ca-skills-1, findings=6, fix=fix-fix-ca-skills-1-1
@@ -507,3 +506,5 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 - 2026-12-02T07:18:59+01:00 audit-claim task=durable-session-tests-2, attempt=1
 - 2026-12-02T07:19:00+01:00 started task=fix-diff-schema-1, agent=2572
 - 2026-12-02T07:19:00+01:00 started task=audit:durable-session-tests-2, agent=2573
+- 2026-12-02T07:21:25+01:00 done task=fix-telemetry-memory-1, commit=cda1fe90fc993307c03ddeeedfe1a6ab2debd9cf
+- 2026-12-02T07:21:25+01:00 finished task=fix-telemetry-memory-1, state=done, outcome=DONE

@@ -8151,10 +8151,10 @@ skip_limit = 10
 check = "cargo test -p pi-telemetry --test pi_telemetry_upstream -- conformance:: store::"
 done = "python3 scripts/check-task.py fix-telemetry-memory-1"
 notes = "Fix the findings of the audit of telemetry-memory (.port/manual/telemetry-memory.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-telemetry/src/memory.rs (TelemetryStore find_traces / find_metrics and the trait in lib.rs): upstream throws for a cursor that is not valid JSON and for `limit: 0` when there are matches; Rust reads a bad cursor as no cursor and returns an empty page for limit 0, because the store trait's query methods cannot fail. Following the port's rule (a call upstream may throw from returns a Result, and Err is handled exactly as upstream's throw), make the TelemetryStore query methods return Result with upstream's error messages, return Err where upstream throws, update every implementation and caller (pi-durable and any other crate that queries a store), and add tests for both cases asserting upstream's messages (check them through the oracle).\n- [other] the carrier case \"a carrier field that is a number (42)\": check through the oracle exactly what upstream's extract does with it and whether Rust's result (no carrier, falls back to its root) gives the same spans and trace ids; if it differs, model the carrier as upstream reads it."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2570
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
