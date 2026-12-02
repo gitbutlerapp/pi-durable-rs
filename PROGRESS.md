@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:15:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:17:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 131 done, 0 failed, 0 deferred, 4 running, 35 todo, of 170.
+Tasks: 132 done, 0 failed, 0 deferred, 3 running, 35 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
-- Phase 4: 35 of 54 done
+- Phase 4: 36 of 54 done
 - Phase 5: 10 of 15 done
 
 ## Next
 
 Ready: chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
-Running: chord-delta-tracker-tests (agent 2549, slot 2), diff-harness-scenarios (agent 2541, slot 3), mcp-client (agent 2547, slot 4), mcp-oauth-1 (agent 2548, slot 1).
+Running: chord-delta-tracker-tests (agent 2549, slot 2), mcp-client (agent 2547, slot 4), mcp-oauth-1 (agent 2548, slot 1).
 
 ## For David
 
@@ -82,16 +82,16 @@ Found during the port:
 
 ## Score
 
-After ca-skills at 2026-12-02T06:13:10+01:00:
+After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 
 - Upstream cases: 1414 of 3388 passing; 1463 ported, 19 skipped, 49 ignored.
 - Differential tests: 76 of 76 passing.
-- Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
+- Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1414 | 0 to 76 | 0 to 82 | 115 |
+| 2026-12-02 | 178 to 1414 | 0 to 76 | 0 to 123 | 116 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -229,6 +229,7 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
+| diff-harness-scenarios | todo |  |  |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -337,6 +338,7 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 | durable-images | 2026-12-02T04:39 | 1 | c534763f6 |
 | durable-tool-search | 2026-12-02T04:24 | 1 | 9dc3d0c52 |
 | durable-api | 2026-12-02T05:01 | 1 | f07729faa |
+| diff-harness-scenarios | 2026-12-02T06:17 | 1 | ebbfe44f4 |
 | durable-codemode-tests | 2026-12-02T06:01 | 1 | ff5064052 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
@@ -407,8 +409,6 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 
 ## Last events
 
-- 2026-12-02T05:43:58+01:00 started task=durable-codemode-tests, agent=2543
-- 2026-12-02T05:44:22+01:00 audit-queued task=fix-chord-delta-core-1, text=supervisor: SharedText unsafe code reworked (mutex, tail sharing)
 - 2026-12-02T05:44:25+01:00 audit-claim task=fix-chord-delta-core-1, attempt=1
 - 2026-12-02T05:44:26+01:00 started task=audit:fix-chord-delta-core-1, agent=2544
 - 2026-12-02T05:47:02+01:00 done task=fix-ai-anthropic-tests-1-1, commit=b4b926b199848ba062681cc82645b85eb39cb2c3
@@ -437,3 +437,5 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 - 2026-12-02T06:13:29+01:00 audit-queued task=ca-skills, text=supervisor: YAML parser replaced (granit-parser for the yaml package)
 - 2026-12-02T06:13:32+01:00 audit-claim task=ca-skills, attempt=1
 - 2026-12-02T06:13:33+01:00 started task=audit:ca-skills, agent=2550
+- 2026-12-02T06:17:02+01:00 done task=diff-harness-scenarios, commit=ebbfe44f473ebbea639525399cc44491bf763253
+- 2026-12-02T06:17:02+01:00 finished task=diff-harness-scenarios, state=done, outcome=DONE

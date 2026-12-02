@@ -888,3 +888,5 @@
 {"time": "2026-12-02T06:13:29+01:00", "event": "audit-queued", "task": "ca-skills", "text": "supervisor: YAML parser replaced (granit-parser for the yaml package)"}
 {"time": "2026-12-02T06:13:32+01:00", "event": "audit-claim", "task": "ca-skills", "attempt": 1}
 {"time": "2026-12-02T06:13:33+01:00", "event": "started", "task": "audit:ca-skills", "agent": 2550}
+{"time": "2026-12-02T06:17:02+01:00", "event": "done", "task": "diff-harness-scenarios", "commit": "ebbfe44f473ebbea639525399cc44491bf763253", "tests": ["scenarios: 123/123 checks (main: 82/123); pi_durable_compat: 76 of 76 differential"]}
+{"time": "2026-12-02T06:17:02+01:00", "event": "finished", "task": "diff-harness-scenarios", "state": "done", "outcome": "DONE"}

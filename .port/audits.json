@@ -306,5 +306,12 @@
   "agent": 2550,
   "attempts": 1,
   "result": ""
+ },
+ "diff-harness-scenarios": {
+  "status": "todo",
+  "commit": "ebbfe44f473ebbea639525399cc44491bf763253",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
