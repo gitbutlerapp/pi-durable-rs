@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:32:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:32:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 201 done, 0 failed, 1 deferred, 4 running, 9 todo, of 215.
+Tasks: 202 done, 0 failed, 1 deferred, 3 running, 9 todo, of 215.
 - Phase 0: 11 of 11 done
-- Phase 1: 38 of 39 done
+- Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
 - Phase 4: 63 of 71 done
@@ -17,7 +17,7 @@ Tasks: 201 done, 0 failed, 1 deferred, 4 running, 9 todo, of 215.
 ## Next
 
 Ready: fix-fix-ca-skills-1-2, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-structured (agent 2725, slot 1), durable-harness-tests-tasks (agent 2727, slot 2), fix-codemode-vm-1 (agent 2723, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Running: durable-harness-tests-structured (agent 2725, slot 1), durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -649,6 +649,7 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 | fix-fix-diff-harness-crash-1-1 | 2026-12-02T13:24 | 1 | 31330ee60 |
 | fix-durable-env-node-tests-1 | 2026-12-02T13:58 | 1 | 36d418bc9 |
 | fix-durable-harness-tests-recovery-1 | 2026-12-02T13:27 | 1 | e10ed369a |
+| fix-codemode-vm-1 | 2026-12-02T14:32 | 1 | d711dabe0 |
 | fix-durable-harness-tests-context-1 | 2026-12-02T14:23 | 1 | 569ae97ea |
 | fix-fix-diff-harness-crash-1-2 | 2026-12-02T14:08 | 1 | df4db6739 |
 | fix-fix-fix-setup-js-compat-5-1-1 | 2026-12-02T14:18 | 1 | ec025a6af |
@@ -661,8 +662,6 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 
 ## Last events
 
-- 2026-12-02T13:59:04+01:00 fix-added task=fix-durable-harness-tests-signals-1, source=durable-harness-tests-signals, findings=1
-- 2026-12-02T13:59:08+01:00 notes-added task=fix-durable-harness-tests-signals-1, text=call-time sweep of Tx and public async APIs; after the core-thread change (same files); audited
 - 2026-12-02T14:00:17+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=widened by David (chat 655638): JS event-loop ordering, guarantee list with multi-thread tests, multi-thread differential scenarios, permanent matrix, sqlite-storage-2 recheck; time box 420 minutes
 - 2026-12-02T14:00:17+01:00 decision task=fix-durable-harness-tests-ownership-4, text=David: the Rust Harness must follow upstream's ordering under multi-threaded callers; every multi-thread failure is a bug of this class, not a flake
 - 2026-12-02T14:01:03+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=point 1 replaced with David's correction (chat 655638); agent 2714 was told directly
@@ -691,3 +690,5 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 - 2026-12-02T14:32:45+01:00 fix-added task=fix-fix-ca-skills-1-2, source=fix-ca-skills-1, findings=1
 - 2026-12-02T14:32:46+01:00 fix-added task=fix-durable-harness-tests-scheduler-1, source=durable-harness-tests-scheduler, findings=2
 - 2026-12-02T14:32:50+01:00 notes-added task=fix-durable-harness-tests-scheduler-1, text=after the core-thread change
+- 2026-12-02T14:32:59+01:00 done task=fix-codemode-vm-1, commit=d711dabe0655f413bf30cab232c339703e3eb286
+- 2026-12-02T14:32:59+01:00 finished task=fix-codemode-vm-1, state=done, outcome=DONE
