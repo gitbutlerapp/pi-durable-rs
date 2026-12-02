@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:52:43+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:53:18+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 139 done, 0 failed, 1 deferred, 3 running, 32 todo, of 175.
+Tasks: 139 done, 0 failed, 1 deferred, 4 running, 31 todo, of 175.
 - Phase 0: 4 of 4 done
 - Phase 1: 30 of 34 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 139 done, 0 failed, 1 deferred, 3 running, 32 todo, of 175.
 
 ## Next
 
-Ready: fix-diff-chord-delta-1, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2.
-Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
+Ready: telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests.
+Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3), fix-diff-chord-delta-1 (agent 2563, slot 4).
 
 ## For David
 
@@ -88,7 +88,7 @@ Found during the port:
 
 ## Score
 
-After diff-chord-delta at 2026-12-02T06:45:09+01:00:
+After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 
 - Upstream cases: 1568 of 3388 passing; 1617 ported, 23 skipped, 49 ignored.
 - Differential tests: 87 of 87 passing.
@@ -97,7 +97,7 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1568 | 0 to 87 | 0 to 123 | 123 |
+| 2026-12-02 | 178 to 1568 | 0 to 87 | 0 to 123 | 124 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -123,7 +123,7 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 104 |
 | pi-durable | 1523 | 422 | 0 | 513 | 0 | 3 | 452 |
-| pi-mcp | 177 | 168 | 0 | 166 | 0 | 0 | 27 |
+| pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 102 | 8 | 245 | 0 | 0 | 71 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
@@ -429,8 +429,6 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 
 ## Last events
 
-- 2026-12-02T06:28:24+01:00 started task=audit:mcp-client, agent=2558
-- 2026-12-02T06:32:37+01:00 for-david task=mcp-client, item=audit finding [other] crates/pi-mcp/src/lib.rs:62-64: index.ts exports McpAuthRequiredError and McpSessionExpiredError; lib.rs re-exports only McpHttpError and leaves out McpHttpErrorKind, the Rust form of those two classes, even though its header says the pub use lines re-export what index.ts exports. Needs a decision on how to export them.
 - 2026-12-02T06:32:37+01:00 fix-added task=fix-mcp-client-1, source=mcp-client, findings=9
 - 2026-12-02T06:32:37+01:00 audit-done task=mcp-client, findings=10, fix=fix-mcp-client-1
 - 2026-12-02T06:32:37+01:00 finished task=audit:mcp-client, state=done, outcome=AUDITED
@@ -459,3 +457,5 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 - 2026-12-02T06:52:43+01:00 deferred task=schema-coerce-typebox, reason=All work is committed on task/schema-coerce-typebox in slot-4, 3 wip commits on main 91268e5. Every non-skipped case passes. clippy is clean on pi-schema, and the whole pi-schema test suite passes. The only check-task failure is the skip limit: 33 js-only skips against 22 allowed at 10%. I didn't run land.sh, because it runs check-task and would fail. Once the limit is raised, a retry only needs to run `scripts/land.sh schema-coerce-typebox` from the slot. The `Type` helper in the test file returns the JSON that TypeBox 1.3.27 at the pin gives. I got it by running JSON.stringify on each builder with node against .cache/upstream/<pin>/node_modules/typebox, read only. Tuples have draft-7 `items` arrays, records use patternProperties, and optional properties are left out of `required`. The 3.14 literals needed `#![allow(clippy::approx_constant)]` at the top of the test file. The -0 change is visible to other crates that use pi-schema coercion, such as pi-ai tool arguments, but only for th
 - 2026-12-02T06:52:43+01:00 for-david task=schema-coerce-typebox, item=Raise skip_limit for schema-coerce-typebox in tasks.toml from 10 to 15. 15% of 221 cases allows exactly 33 skips, 16 leaves some margin. With that change check-task passes and the branch can land unchanged. The 33 js-only skips are every case whose value or schema is a bigint or undefined. There are 25 bigint cases: Type.Literal(Nn) twice 7, BigInt(...) values under Boolean, Null, Number and String, and Type.Array(Type.BigInt()). There are 8 undefined cases: Any 2, Unknown 2, Array 9, Boolean 23 (second), Null 17, Number 19, String 14, and Object 7 with { x: undefined }. pi-schema's Rust coercer takes serde_json::Value, which has no bigint or undefined (coerce.rs, "Deviations"), so none of these can run. The two Symbol cases are upstream's own it.skip and are ported as upstream-skips ignores, which don't count against the limit.
 - 2026-12-02T06:52:43+01:00 finished task=schema-coerce-typebox, state=done, outcome=DEFERRED
+- 2026-12-02T06:52:43+01:00 claim task=fix-diff-chord-delta-1, slot=4, attempt=1
+- 2026-12-02T06:53:18+01:00 started task=fix-diff-chord-delta-1, agent=2563
