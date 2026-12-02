@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 58 done, 0 failed, 0 deferred, 3 running, 76 todo, of 137.
+Tasks: 58 done, 0 failed, 0 deferred, 4 running, 75 todo, of 137.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
 - Phase 2: 17 of 26 done
@@ -16,8 +16,8 @@ Tasks: 58 done, 0 failed, 0 deferred, 3 running, 76 todo, of 137.
 
 ## Next
 
-Ready: fix-durable-sqlite-storage-1, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol.
-Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), fix-codemode-execution-1 (agent 2446, slot 4).
+Ready: durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs.
+Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-sqlite-storage-1 (agent 2452, slot 2).
 
 ## For David
 
@@ -275,8 +275,6 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 
 ## Last events
 
-- 2026-12-02T01:53:59+01:00 audit-done task=durable-session-core, findings=1, fix=fix-durable-session-core-2
-- 2026-12-02T01:53:59+01:00 finished task=audit:durable-session-core, state=done, outcome=AUDITED
 - 2026-12-02T01:54:55+01:00 done task=ai-api-shared, commit=e55a2b160cd08258ce52dad931606c0408ba8831
 - 2026-12-02T01:54:55+01:00 finished task=ai-api-shared, state=done, outcome=DONE
 - 2026-12-02T01:54:55+01:00 claim task=fix-durable-session-core-2, slot=1, attempt=1
@@ -305,3 +303,5 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 - 2026-12-02T02:02:32+01:00 finished task=audit:durable-sqlite-storage, state=done, outcome=AUDITED
 - 2026-12-02T02:04:09+01:00 done task=fix-durable-session-core-3, commit=82c6854476bb8c00c54a842bdfee9ae74c1e892f
 - 2026-12-02T02:04:09+01:00 finished task=fix-durable-session-core-3, state=done, outcome=DONE
+- 2026-12-02T02:04:09+01:00 claim task=fix-durable-sqlite-storage-1, slot=2, attempt=1
+- 2026-12-02T02:04:09+01:00 started task=fix-durable-sqlite-storage-1, agent=2452
