@@ -732,3 +732,4 @@
 {"time": "2026-12-02T04:46:06+01:00", "event": "fix-added", "task": "fix-durable-images-2", "source": "durable-images", "findings": 2}
 {"time": "2026-12-02T04:46:06+01:00", "event": "audit-done", "task": "durable-images", "findings": 2, "fix": "fix-durable-images-2"}
 {"time": "2026-12-02T04:46:06+01:00", "event": "finished", "task": "audit:durable-images", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T04:46:06+01:00", "event": "claim", "task": "fix-durable-images-2", "slot": 3, "attempt": 1}
