@@ -9232,3 +9232,54 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-env-node-tests-1"
+title = "Fix audit findings in durable-env-node-tests"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/testing/env-conformance.ts",
+]
+upstream_tests = [
+  "packages/durable/test/env-node.test.ts",
+  "packages/durable/test/env-node-conformance.test.ts",
+  "packages/durable/test/env-node-list-race.test.ts",
+  "packages/durable/test/env-node-spill.test.ts",
+  "packages/durable/test/env-truncate.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/testing/env_conformance.rs",
+]
+rust_tests = [
+  "crates/pi-durable/tests/upstream/env_node.rs",
+  "crates/pi-durable/tests/upstream/env_node_conformance.rs",
+  "crates/pi-durable/tests/upstream/env_node_list_race.rs",
+  "crates/pi-durable/tests/upstream/env_node_spill.rs",
+  "crates/pi-durable/tests/upstream/env_truncate.rs",
+]
+test_modules = [
+  "env_node",
+  "env_node_conformance",
+  "env_node_list_race",
+  "env_node_spill",
+  "env_truncate",
+]
+upstream_cases = 0
+src_lines = 634
+test_lines = 1465
+priority = 112
+audit = false
+skip_limit = 50
+check = "cargo test -p pi-durable --test pi_durable_upstream -- env_node:: env_node_conformance:: env_node_list_race:: env_node_spill:: env_truncate::"
+done = "python3 scripts/check-task.py fix-durable-env-node-tests-1"
+notes = "Fix the findings of the audit of durable-env-node-tests (.port/manual/durable-env-node-tests-137.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/testing/env_conformance.rs:1043 (\"windowed exec keeps the exact tail and counts what it skips\", run by crates/pi-durable/tests/upstream/env_node_conformance.rs): under load (land.sh's full workspace test run for fix-setup-js-compat-6) the exec returned exit code 137, so the shell was killed with SIGKILL; it passed alone and on the next land run. The command only echoes 2,000 lines and the window allows 1e9 bytes per second, so nothing in the test asks for a kill. Find what sends SIGKILL in crates/pi-durable/src/env/node.rs (a wall-clock deadline or default timeout, the output window's rate limit or backpressure, an abort, or a kill of the process group when the output loop ends early) and compare with upstream's env/node.ts exec: upstream must not kill this command under load either. Fix the root cause in node.rs if Rust kills where upstream would not (for example a deadline measured from an earlier point than upstream's, or a rate check that treats a slow reader as a flood). If upstream has the same timeout and Rust's value matches, make the case robust only the way upstream's test is (no sleep). Reproduce under load first (run env_node_conformance in a loop next to a CPU hog), and show 50 runs under load without a failure.\n- [bug] fixtures/scenarios/nested-tools-park.json, the harness check: in fix-setup-js-compat-6's slot, check-task showed nested-tools-park::harness differing (131/132), and main's own code differed the same way when run in that slot, while the land run scored 132/132. The scenario was gated in fix-diff-harness-crash-1 (3a2aac1) to remove its races, so a remaining difference that comes and goes means a race the gates did not cover. Run the scenario's harness check 50 times under load, capture a differing run's output next to the expected file, find the event whose order varies, and gate it (or fix the Rust side if Rust orders it differently from upstream for a reason other than concurrent task order)."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
