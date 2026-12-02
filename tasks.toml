@@ -9547,10 +9547,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_signals:: harness_sleep:: harness_idle_scopes:: harness_park_children::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-signals-1"
 notes = "Fix the findings of the audit of durable-harness-tests-signals (.port/manual/tx-call-time.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/types.rs (trait Tx) and crates/pi-durable/src/session/transaction.rs (Transaction): durable-harness-tests-signals (ff0ea24) found that `Tx::signal`, an `async fn`, did its read-after-write check and took its place in the transaction only when first polled, while upstream's `#read()` does both at the call, before its first `await`. Three deliveries started together with `join!` (upstream's `Promise.all`) failed with ReadAfterWrite. It fixed `signal` only (now a plain fn returning a BoxFuture that does the synchronous part at the call). Every other Tx method is still an `async fn`: task, tasks, entry, entries, snapshot/doc reads, createTask, setTask, appendEntry, submit and the rest. For each, compare with upstream's transaction.ts (and the Tx interface implementations in harness code): whatever upstream does before the method's first `await` (checks, reservations, counters, ordering in the transaction, errors thrown synchronously) must happen at the Rust call, not at first poll. Convert each method whose upstream does work before its first await the same way signal was converted, keep the trait object-safe, and update every Tx implementation (Transaction, test wrappers such as harness_submit_in_commit.rs's Wrapped, HookApi or other wrappers). Add a test per converted method that starts two or more calls together with join! (or creates a call, does something else, then awaits it) and checks upstream's outcome, comparing with the oracle where the order matters. Sweep the other public async APIs of pi-durable (Session, Harness, ConversationHandle, Submission, HookApi, TaskApi) for the same class and list each method checked in NOTES with its decision."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2795
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

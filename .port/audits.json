@@ -593,5 +593,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-fix-durable-harness-tests-telemetry-1-1"
+ },
+ "fix-durable-harness-tests-signals-1": {
+  "status": "todo",
+  "commit": "2ae47d4483397ddc53603f9d6f5c91c23e4a3d9d",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
