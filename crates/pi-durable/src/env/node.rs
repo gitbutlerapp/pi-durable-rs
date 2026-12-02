@@ -19,6 +19,9 @@
 //!   error's message.
 //! - Node's `AbortSignal` support in `readFile` and `writeFile` is a check of the context's signal before writing and
 //!   after reading.
+//! - Upstream's tests mock `node:fs`, spy on `FileHandle` methods and subclass the environment. With the `test-hooks`
+//!   feature, an environment takes [`NodeTestHooks`] for the same purposes (`with_test_hooks`); without it the hooks
+//!   do not exist.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -75,6 +78,72 @@ pub(crate) fn platform() -> &'static str {
 pub fn stub_platform(platform: Option<&'static str>) {
     *PLATFORM_STUB.lock() = platform;
 }
+
+/// A test hook that runs before an operation, which waits for it.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub type BeforeHook = Arc<dyn Fn() -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
+
+/// A test hook that runs before an operation on a path, which waits for it.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub type BeforePathHook =
+    Arc<dyn Fn(&str) -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
+
+/// A test hook that replaces `createTempFile` when it returns a result.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub type CreateTempFileHook =
+    Arc<dyn Fn(Option<&CreateTempFileOptions>) -> Option<Result<String, FileError>> + Send + Sync>;
+
+/// A test hook that replaces the fsync of an opened handle.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub type SyncHook = Arc<dyn Fn(&std::fs::File) -> io::Result<()> + Send + Sync>;
+
+/// Test hooks of one `NodeExecutionEnv`, for what upstream's tests do by mocking `node:fs`, spying on `FileHandle`
+/// methods or subclassing the environment. Each hook belongs to one environment, so tests that run at the same time do
+/// not see each other's.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+#[derive(Clone, Default)]
+pub struct NodeTestHooks {
+    /// Replaces `createTempFile` when it returns a result, as a subclass overriding `createTempFile` does.
+    pub create_temp_file: Option<CreateTempFileHook>,
+    /// Runs before `listDir` reads the metadata of an entry, with the entry's path, as a mocked `lstat` does.
+    pub before_lstat: Option<BeforePathHook>,
+    /// Runs before each read of a text line reader, as a mocked `FileHandle.read` does.
+    pub before_read: Option<BeforeHook>,
+    /// Replaces the fsync of `flushFile` and `flushDir` with a call on the opened handle, as a spy on
+    /// `FileHandle.sync` does; the hook calls `sync_all` itself to sync.
+    pub sync: Option<SyncHook>,
+    /// Runs before each write to a spill file, as a mocked spill stream does; `exec` awaits it, so a slow hook is a
+    /// slow, backpressured spill.
+    pub before_spill_write: Option<BeforeHook>,
+}
+
+#[cfg(feature = "test-hooks")]
+impl fmt::Debug for NodeTestHooks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NodeTestHooks").finish_non_exhaustive()
+    }
+}
+
+/// `handle.sync()`: `sync_all`, or the test hook that replaces it.
+fn sync_handle(file: &std::fs::File, _hooks: &Hooks) -> io::Result<()> {
+    #[cfg(feature = "test-hooks")]
+    if let Some(sync) = _hooks.sync.as_ref() {
+        return sync(file);
+    }
+    file.sync_all()
+}
+
+#[cfg(feature = "test-hooks")]
+type Hooks = NodeTestHooks;
+/// Without the `test-hooks` feature an environment has no hooks.
+#[cfg(not(feature = "test-hooks"))]
+#[derive(Debug, Clone, Default)]
+struct Hooks;
 
 const MAX_TIMEOUT_MS: f64 = 2_147_483_647.0;
 const MAX_TIMEOUT_SECONDS: f64 = MAX_TIMEOUT_MS / 1000.0;
@@ -658,6 +727,8 @@ fn kill_process_tree(pid: u32) {
 
 /// Strict LF reader; Node readline does not report whether its final line was newline-terminated.
 struct NodeTextLineReader {
+    #[cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
+    hooks: Hooks,
     file: Option<Arc<std::fs::File>>,
     path: String,
     decoder: StreamDecoder,
@@ -669,8 +740,9 @@ struct NodeTextLineReader {
 }
 
 impl NodeTextLineReader {
-    fn new(file: std::fs::File, path: String) -> Self {
+    fn new(file: std::fs::File, path: String, hooks: Hooks) -> Self {
         Self {
+            hooks,
             file: Some(Arc::new(file)),
             path,
             decoder: StreamDecoder::new(),
@@ -701,6 +773,10 @@ impl TextLineReader for NodeTextLineReader {
 
         let mut newline = self.buffered.find('\n');
         while newline.is_none() && !self.ended {
+            #[cfg(feature = "test-hooks")]
+            if let Some(before_read) = self.hooks.before_read.as_ref() {
+                before_read().await;
+            }
             // Explicit positions allow an aborted read to be retried without skipping bytes.
             let chunk = std::mem::take(&mut self.chunk);
             let offset = self.byte_offset;
@@ -996,6 +1072,7 @@ pub struct NodeExecutionEnv {
     shell_env: Option<IndexMap<String, String>>,
     watch_options: NodeWatchOptions,
     active_child_pids: Mutex<HashSet<u32>>,
+    hooks: Hooks,
 }
 
 impl fmt::Debug for NodeExecutionEnv {
@@ -1009,6 +1086,8 @@ impl fmt::Debug for NodeExecutionEnv {
 }
 
 impl NodeExecutionEnv {
+    // Without the `test-hooks` feature, `Hooks` is a unit struct.
+    #[allow(clippy::default_constructed_unit_structs)]
     pub fn new(options: NodeExecutionEnvOptions) -> Self {
         Self {
             id: "node:local".to_owned(),
@@ -1017,7 +1096,16 @@ impl NodeExecutionEnv {
             shell_env: options.shell_env,
             watch_options: options.watch.unwrap_or_default(),
             active_child_pids: Mutex::new(HashSet::new()),
+            hooks: Hooks::default(),
         }
+    }
+
+    /// This environment with `hooks`.
+    #[cfg(feature = "test-hooks")]
+    #[doc(hidden)]
+    pub fn with_test_hooks(mut self, hooks: NodeTestHooks) -> Self {
+        self.hooks = hooks;
+        self
     }
 }
 
@@ -1115,6 +1203,12 @@ impl Execution<'_> {
     async fn write_spill(&mut self, chunk: &[u8]) {
         if chunk.is_empty() || self.spill_error.is_some() {
             return;
+        }
+        #[cfg(feature = "test-hooks")]
+        if self.spill_stream.is_some()
+            && let Some(before_spill_write) = self.env.hooks.before_spill_write.as_ref()
+        {
+            before_spill_write().await;
         }
         let Some(stream) = self.spill_stream.as_mut() else {
             return;
@@ -1302,7 +1396,11 @@ impl FileSystem for NodeExecutionEnv {
         })
         .await?;
         abort_result(context, Some(&resolved))?;
-        Ok(Box::new(NodeTextLineReader::new(file, resolved)))
+        Ok(Box::new(NodeTextLineReader::new(
+            file,
+            resolved,
+            self.hooks.clone(),
+        )))
     }
 
     async fn read_text_lines(
@@ -1499,6 +1597,7 @@ impl FileSystem for NodeExecutionEnv {
         let resolved = resolve_path(&self.cwd, path);
         abort_result(context, Some(&resolved))?;
         let open_path = resolved.clone();
+        let hooks = self.hooks.clone();
         run_blocking(&resolved, move || {
             let file = OpenOptions::new()
                 .read(true)
@@ -1517,8 +1616,7 @@ impl FileSystem for NodeExecutionEnv {
                     None,
                 ));
             }
-            file.sync_all()
-                .map_err(|error| handle_error(&error, "fsync", &open_path))
+            sync_handle(&file, &hooks).map_err(|error| handle_error(&error, "fsync", &open_path))
         })
         .await?;
         abort_result(context, Some(&resolved))
@@ -1528,6 +1626,7 @@ impl FileSystem for NodeExecutionEnv {
         let resolved = resolve_path(&self.cwd, path);
         abort_result(context, Some(&resolved))?;
         let open_path = resolved.clone();
+        let hooks = self.hooks.clone();
         run_blocking(&resolved, move || {
             let not_directory = || {
                 FileError::new(
@@ -1571,8 +1670,7 @@ impl FileSystem for NodeExecutionEnv {
                     .open(&open_path)
                     .map_err(|error| fs_error(&error, "open", &open_path))?;
             }
-            directory
-                .sync_all()
+            sync_handle(&directory, &hooks)
                 .map_err(|error| handle_error(&error, "fsync", &open_path))
         })
         .await?;
@@ -1621,6 +1719,10 @@ impl FileSystem for NodeExecutionEnv {
         for name in entries {
             abort_result(context, Some(&resolved))?;
             let entry_path = resolve(&[&resolved, &name]);
+            #[cfg(feature = "test-hooks")]
+            if let Some(before_lstat) = self.hooks.before_lstat.as_ref() {
+                before_lstat(&entry_path).await;
+            }
             match tokio::fs::symlink_metadata(&entry_path).await {
                 Ok(stats) => {
                     if let Ok(info) = file_info_from_stats(&entry_path, &stats) {
@@ -1751,6 +1853,15 @@ impl FileSystem for NodeExecutionEnv {
         options: Option<CreateTempFileOptions>,
         context: &Context,
     ) -> Result<String, FileError> {
+        #[cfg(feature = "test-hooks")]
+        if let Some(created) = self
+            .hooks
+            .create_temp_file
+            .as_ref()
+            .and_then(|create_temp_file| create_temp_file(options.as_ref()))
+        {
+            return created;
+        }
         let dir = self.create_temp_dir(Some("tmp-"), context).await?;
         let options = options.unwrap_or_default();
         let file_path = join(&[
