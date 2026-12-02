@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:43:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:43:28+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 70 done, 0 failed, 0 deferred, 3 running, 69 todo, of 142.
+Tasks: 70 done, 0 failed, 0 deferred, 4 running, 68 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
@@ -16,8 +16,8 @@ Tasks: 70 done, 0 failed, 0 deferred, 3 running, 69 todo, of 142.
 
 ## Next
 
-Ready: fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider.
-Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3).
+Ready: compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
+Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
 
@@ -299,8 +299,6 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 
 ## Last events
 
-- 2026-12-02T02:29:16+01:00 finished task=audit:durable-harness-scheduler-1, state=done, outcome=AUDITED
-- 2026-12-02T02:29:16+01:00 claim task=durable-session-tests-1, slot=2, attempt=1
 - 2026-12-02T02:29:16+01:00 claim task=ca-config, slot=4, attempt=1
 - 2026-12-02T02:29:16+01:00 audit-claim task=durable-harness-generation, attempt=1
 - 2026-12-02T02:29:17+01:00 started task=durable-session-tests-1, agent=2463
@@ -329,3 +327,5 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 - 2026-12-02T02:39:35+01:00 started task=fix-durable-harness-tasks-1, agent=2468
 - 2026-12-02T02:43:27+01:00 done task=fix-durable-harness-tasks-1, commit=74577285960f152f0dc36d2a362ecade94907dca
 - 2026-12-02T02:43:27+01:00 finished task=fix-durable-harness-tasks-1, state=done, outcome=DONE
+- 2026-12-02T02:43:27+01:00 claim task=fix-durable-harness-generation-1, slot=4, attempt=1
+- 2026-12-02T02:43:28+01:00 started task=fix-durable-harness-generation-1, agent=2469
