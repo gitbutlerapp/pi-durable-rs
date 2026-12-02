@@ -14,6 +14,10 @@
 //!   are on the Session line in that order before the run commits its end, as upstream's event loop orders them. The
 //!   input has request ID `two`, by which the read finds it.
 //! - `toBeInstanceOf(ConversationBusy)` checks that the rejection holds pi-durable's `ConversationBusy`.
+//! - "answers a run that failed, without a new user message" and "starts the inputs queued behind a continue with
+//!   nothing to answer under afterFailedRun continue" run their bodies after the open through `Harness::run_on_core`,
+//!   as upstream's run on the Harness's event loop: a caller off the core is only resumed before the core's next step
+//!   (PORTING.md, "Runtime").
 
 use std::path::PathBuf;
 use std::pin::pin;
@@ -243,35 +247,42 @@ mod continue_ {
             .faux
             .set_responses(vec![failed().into(), answering("recovered", &seen)]);
         let (harness, root) = open(&setup).await;
-        let first = submit(root.as_ref(), input("Analyze this")).await;
-        assert_match_object(
-            &wait(&first).await,
-            &json!({ "status": "unanswered", "reason": "model_error" }),
-        );
-        assert_eq!(
-            failure_reason(harness.as_ref(), root.as_ref()).await,
-            "model_error"
-        );
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the continue's status is read
+        // before the core goes on with its run.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let first = submit(root.as_ref(), input("Analyze this")).await;
+                assert_match_object(
+                    &wait(&first).await,
+                    &json!({ "status": "unanswered", "reason": "model_error" }),
+                );
+                assert_eq!(
+                    failure_reason(harness.as_ref(), root.as_ref()).await,
+                    "model_error"
+                );
 
-        let resumed = submit(root.as_ref(), continue_()).await;
-        assert_eq!(status(&resumed).await["status"], "placed");
-        let settled = wait(&resumed).await;
-        assert_eq!(settled["type"], "continue");
-        assert_eq!(
-            answer_text(root.as_ref(), &settled).await.as_deref(),
-            Some("recovered")
-        );
-        assert_eq!(last_request(&seen).last(), Some(&"user"));
-        // The failed input stays unanswered; no user entry was added.
-        assert_match_object(&status(&first).await, &json!({ "status": "unanswered" }));
-        assert_eq!(user_entries(root.as_ref()).await, 1);
-        assert_eq!(
-            live(harness.as_ref(), root.id())
-                .await
-                .and_then(|live| live.get("runFailure").cloned()),
-            None
-        );
-        harness.close(&context()).await.unwrap();
+                let resumed = submit(root.as_ref(), continue_()).await;
+                assert_eq!(status(&resumed).await["status"], "placed");
+                let settled = wait(&resumed).await;
+                assert_eq!(settled["type"], "continue");
+                assert_eq!(
+                    answer_text(root.as_ref(), &settled).await.as_deref(),
+                    Some("recovered")
+                );
+                assert_eq!(last_request(&seen).last(), Some(&"user"));
+                // The failed input stays unanswered; no user entry was added.
+                assert_match_object(&status(&first).await, &json!({ "status": "unanswered" }));
+                assert_eq!(user_entries(root.as_ref()).await, 1);
+                assert_eq!(
+                    live(harness.as_ref(), root.id())
+                        .await
+                        .and_then(|live| live.get("runFailure").cloned()),
+                    None
+                );
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     // #11043
@@ -621,49 +632,56 @@ mod continue_ {
             answer("second answered").into(),
         ]);
         let (harness, root) = open(&setup).await;
-        submit_and_wait(root.as_ref(), input("one")).await;
-        // Both submits are called before either is awaited, and the read of the input's status is on the Session
-        // line before the test yields, so all three come before the continue's run commits its end.
-        let resuming = root.submit(draft(continue_()), &context());
-        let queuing = root.submit(
-            draft(json!({
-                "type": "input", "content": "two", "whenBusy": "followUp", "requestId": "two",
-            })),
-            &context(),
-        );
-        let root_id = root.id();
-        let reading = harness_impl(harness.as_ref()).expect("a Harness").commit(
-            tx_change(move |tx| {
-                async move {
-                    Ok(tx
-                        .submission_by_request(root_id, "two")
-                        .await?
-                        .map(|record| json_of(&record)["status"].clone()))
-                }
-                .boxed()
-            }),
-            &context(),
-            None,
-        );
-        let mut reading = pin!(maybe_done(reading));
-        assert!(futures::poll!(reading.as_mut()).is_pending());
-        let resumed = resuming.await.unwrap();
-        let queued = queuing.await.unwrap();
-        reading.as_mut().await;
-        assert_eq!(
-            reading.as_mut().take_output().unwrap().unwrap(),
-            Some(json!("queued"))
-        );
-        assert_match_object(
-            &wait(&resumed).await,
-            &json!({ "status": "unanswered", "reason": "nothing_to_answer" }),
-        );
-        let settled = wait(&queued).await;
-        assert_eq!(
-            answer_text(root.as_ref(), &settled).await.as_deref(),
-            Some("second answered")
-        );
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the read of the input's status
+        // and both submits enter the core before the continue's run commits its end.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                submit_and_wait(root.as_ref(), input("one")).await;
+                // Both submits are called before either is awaited, and the read of the input's status is on the Session
+                // line before the test yields, so all three come before the continue's run commits its end.
+                let resuming = root.submit(draft(continue_()), &context());
+                let queuing = root.submit(
+                    draft(json!({
+                        "type": "input", "content": "two", "whenBusy": "followUp", "requestId": "two",
+                    })),
+                    &context(),
+                );
+                let root_id = root.id();
+                let reading = harness_impl(harness.as_ref()).expect("a Harness").commit(
+                    tx_change(move |tx| {
+                        async move {
+                            Ok(tx
+                                .submission_by_request(root_id, "two")
+                                .await?
+                                .map(|record| json_of(&record)["status"].clone()))
+                        }
+                        .boxed()
+                    }),
+                    &context(),
+                    None,
+                );
+                let mut reading = pin!(maybe_done(reading));
+                assert!(futures::poll!(reading.as_mut()).is_pending());
+                let resumed = resuming.await.unwrap();
+                let queued = queuing.await.unwrap();
+                reading.as_mut().await;
+                assert_eq!(
+                    reading.as_mut().take_output().unwrap().unwrap(),
+                    Some(json!("queued"))
+                );
+                assert_match_object(
+                    &wait(&resumed).await,
+                    &json!({ "status": "unanswered", "reason": "nothing_to_answer" }),
+                );
+                let settled = wait(&queued).await;
+                assert_eq!(
+                    answer_text(root.as_ref(), &settled).await.as_deref(),
+                    Some("second answered")
+                );
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     /// What the `delegate` tool saw.

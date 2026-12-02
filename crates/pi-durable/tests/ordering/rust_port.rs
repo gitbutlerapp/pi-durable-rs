@@ -1,9 +1,12 @@
 //! Guarantees the Rust port states for callers on other threads (crates/pi-durable/src/session/core_thread.rs and
 //! session.rs), where upstream's come from JavaScript's single thread.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
-use std::time::{Duration, Instant};
+use std::task::{Context as TaskContext, Poll, Wake, Waker};
+use std::time::Duration;
 
 use chord::context::Context;
 use chord::watch::WatchEnd;
@@ -14,9 +17,11 @@ use pi_durable::session::session::{SessionImpl, SessionOptions};
 use pi_durable::types::{CommitObserver, CommitPublication, ObserverAdvance, Session};
 use pi_js::AbortReason;
 
+use parking_lot::Mutex;
+
 use crate::support::{
-    Log, TestStorage, conversations, ctx, eventually, follow, new_session, on_threads, tagged,
-    tags_of,
+    Log, Publications, TestStorage, conversations, ctx, eventually, follow, new_session,
+    on_threads, tagged, tags_of,
 };
 
 const CALLERS: usize = 6;
@@ -303,104 +308,278 @@ async fn a_call_into_a_stopped_core_blocks_no_thread() {
     assert!(late.is_err(), "a call into a stopped core never settles");
 }
 
-/// core_thread.rs, `Delivered`'s drop: a caller that polled a call's result once and then dropped it is not waited
-/// for. Callers on a multi-threaded runtime and on a single-threaded one each start a commit, poll it once and drop
-/// it, many times; the commits of another caller go on meanwhile without waiting.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_caller_that_dropped_a_polled_result_does_not_hold_the_core() {
-    const DROPS: usize = 20;
-    for multi_thread in [true, false] {
-        let session = new_session(TestStorage::with_latency(200, 71));
-        let ids = Arc::new(conversations(&session, DROPS + 1).await);
-        let line = Log::default();
-        let started = Instant::now();
-        {
-            let (session, ids, line) = (session.clone(), ids.clone(), line.clone());
-            on_opener(multi_thread, move |_| {
-                async move {
-                    for i in 0..DROPS {
-                        let mut commit =
-                            tagged(&session, ids[i], format!("dropped.{i}"), &line, None);
-                        let polled = futures::poll!(&mut commit);
-                        assert!(polled.is_pending(), "the commit waits for storage");
-                        drop(commit);
-                        // Another caller's commit, which the core must not keep waiting. It is awaited, not joined:
-                        // a caller on a single-threaded runtime that blocks its thread on another thread's call while
-                        // it holds the core waits forever (core_thread.rs).
-                        let other = session.clone();
-                        let (id, line) = (ids[DROPS], line.clone());
-                        tokio::task::spawn_blocking(move || {
-                            futures::executor::block_on(tagged(
-                                &other,
-                                id,
-                                format!("other.{i}"),
-                                &line,
-                                None,
-                            ))
-                        })
-                        .await
-                        .unwrap()
-                        .expect("the other caller's commit resolves");
-                    }
-                }
-                .boxed()
-            })
-            .await;
+/// A caller's future of a call into the core, which records what was published when the core woke it and counts its
+/// first poll.
+struct Woken<F> {
+    future: Pin<Box<F>>,
+    published: Publications,
+    woken: Arc<Mutex<Option<Vec<String>>>>,
+    polled: Arc<AtomicUsize>,
+    first: bool,
+}
+
+/// The waker [`Woken`] polls its future with: it records the tags published so far, then wakes the caller.
+struct Recorder {
+    caller: Waker,
+    published: Publications,
+    woken: Arc<Mutex<Option<Vec<String>>>>,
+}
+
+impl Wake for Recorder {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        let mut woken = self.woken.lock();
+        if woken.is_none() {
+            *woken = Some(tags_of(&self.published));
         }
-        assert!(
-            started.elapsed() < Duration::from_secs(10),
-            "multi-threaded: {multi_thread}: {DROPS} commits of another caller took {:?}",
-            started.elapsed()
+        drop(woken);
+        self.caller.wake_by_ref();
+    }
+}
+
+impl<F: Future> Future for Woken<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut TaskContext<'_>) -> Poll<F::Output> {
+        let waker = Waker::from(Arc::new(Recorder {
+            caller: context.waker().clone(),
+            published: self.published.clone(),
+            woken: self.woken.clone(),
+        }));
+        let polled = self
+            .future
+            .as_mut()
+            .poll(&mut TaskContext::from_waker(&waker));
+        if std::mem::take(&mut self.first) {
+            self.polled.fetch_add(1, Ordering::SeqCst);
+        }
+        polled
+    }
+}
+
+/// core_thread.rs, "The result of a call from another thread is handed over" (PORTING.md, "Runtime"): a caller outside
+/// the core, on a single-threaded or a multi-threaded runtime, is resumed before the core's next step: its result is
+/// ready and its task woken while the commit it waited for is still the newest publication. One commit is held in
+/// storage while callers on host threads (each with a single-threaded runtime) or on tasks of the 4-worker runtime
+/// admit theirs, so the writer stores them in one call and publishes them a macrotask apart. When the core wakes each
+/// caller, nothing after its commit is published. When the caller's continuation runs after that is not promised.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_plain_caller_is_resumed_before_the_cores_next_step() {
+    const COUNT: usize = 6;
+    for multi_thread in [false, true] {
+        for iteration in 0..20 {
+            let storage = TestStorage::new();
+            let session = new_session(storage.clone());
+            let ids = Arc::new(conversations(&session, COUNT + 1).await);
+            let line = Log::default();
+            let published = follow(&session);
+            let (entered, release) = storage.hold_next();
+            let first = tagged(&session, ids[COUNT], "held".to_owned(), &line, None);
+            entered.wait().await;
+            let polled = Arc::new(AtomicUsize::new(0));
+            let callers: Vec<_> = (0..COUNT)
+                .map(|k| {
+                    let (session, ids, line, published, polled) = (
+                        session.clone(),
+                        ids.clone(),
+                        line.clone(),
+                        published.clone(),
+                        polled.clone(),
+                    );
+                    let caller = async move {
+                        let tag = format!("{k}");
+                        let woken = Arc::new(Mutex::new(None));
+                        Woken {
+                            future: Box::pin(tagged(&session, ids[k], tag.clone(), &line, None)),
+                            published,
+                            woken: woken.clone(),
+                            polled,
+                            first: true,
+                        }
+                        .await
+                        .expect("the commit resolves");
+                        let woken = woken.lock().take().expect("the core woke the caller");
+                        (tag, woken)
+                    };
+                    if multi_thread {
+                        tokio::spawn(caller)
+                    } else {
+                        crate::support::on_own_thread(caller)
+                    }
+                })
+                .collect();
+            // Every caller waits for its result before storage lets the commits go on.
+            eventually(|| line.lock().len() == COUNT + 1 && polled.load(Ordering::SeqCst) == COUNT)
+                .await;
+            release.open();
+            first.await.unwrap();
+            for caller in callers {
+                let (tag, woken) = caller.await.unwrap();
+                assert_eq!(
+                    woken.last(),
+                    Some(&tag),
+                    "multi-threaded: {multi_thread}, iteration {iteration}: caller {tag} was woken when {woken:?} \
+                     were published"
+                );
+            }
+            assert_eq!(
+                storage.calls.load(Ordering::SeqCst),
+                3,
+                "iteration {iteration}: setup, held, the rest"
+            );
+            session.close(&ctx()).await.unwrap();
+        }
+    }
+}
+
+/// core_thread.rs, "The core never waits for a caller's progress": a caller on a single-threaded runtime whose
+/// `block_on` returned, and which keeps that runtime alive and idle, stalls nothing. It awaited one commit, and keeps a
+/// second commit's future that it polled once and that the core wakes once the commit settles; then it blocks its
+/// thread. Meanwhile a task of the test's runtime and another thread commit to the same Session, and both commits
+/// settle. Then a second thread drives the first caller's runtime, shared in an `Arc`, after the first thread ended:
+/// its commit settles too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_caller_that_keeps_its_current_thread_runtime_idle_stalls_no_other_call() {
+    for iteration in 0..10 {
+        let session = new_session(TestStorage::with_latency(100, iteration + 73));
+        let ids = Arc::new(conversations(&session, 6).await);
+        let line = Log::default();
+        let runtime = Arc::new(
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap(),
+        );
+        let (idle, idled) = std::sync::mpsc::channel();
+        let (go_on, wait) = std::sync::mpsc::channel::<()>();
+        let first = {
+            let (session, ids, line, runtime) =
+                (session.clone(), ids.clone(), line.clone(), runtime.clone());
+            std::thread::spawn(move || {
+                runtime
+                    .block_on(tagged(&session, ids[0], "mine.0".to_owned(), &line, None))
+                    .unwrap();
+                let mut kept = Box::pin(futures::future::maybe_done(tagged(
+                    &session,
+                    ids[1],
+                    "mine.1".to_owned(),
+                    &line,
+                    None,
+                )));
+                // Polled once inside the runtime, then kept while the runtime idles.
+                runtime.block_on(async {
+                    let _ = futures::poll!(kept.as_mut());
+                });
+                idle.send(()).unwrap();
+                // The runtime stays alive and idle while this thread blocks.
+                wait.recv().unwrap();
+                runtime.block_on(kept.as_mut());
+                kept.as_mut().take_output().unwrap().unwrap();
+            })
+        };
+        tokio::task::spawn_blocking(move || idled.recv().unwrap())
+            .await
+            .unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(10),
+            tagged(&session, ids[2], "task".to_owned(), &line, None),
+        )
+        .await
+        .expect("a task's commit settles while the caller's runtime is idle")
+        .unwrap();
+        let other = {
+            let (session, id, line) = (session.clone(), ids[3], line.clone());
+            std::thread::spawn(move || {
+                futures::executor::block_on(tagged(&session, id, "thread".to_owned(), &line, None))
+            })
+        };
+        tokio::task::spawn_blocking(move || other.join())
+            .await
+            .unwrap()
+            .unwrap()
+            .expect("another thread's commit settles while the caller's runtime is idle");
+        go_on.send(()).unwrap();
+        tokio::task::spawn_blocking(move || first.join())
+            .await
+            .unwrap()
+            .unwrap();
+        // A new thread drives the runtime the first one left behind.
+        let second = {
+            let (session, id, line) = (session.clone(), ids[4], line.clone());
+            std::thread::spawn(move || {
+                runtime.block_on(async {
+                    tokio::time::timeout(
+                        Duration::from_secs(10),
+                        tagged(&session, id, "second".to_owned(), &line, None),
+                    )
+                    .await
+                })
+            })
+        };
+        tokio::task::spawn_blocking(move || second.join())
+            .await
+            .unwrap()
+            .unwrap()
+            .expect("a commit from the runtime's next driver settles")
+            .unwrap();
+        let mut line = line.lock().clone();
+        line.sort();
+        assert_eq!(
+            line,
+            ["mine.0", "mine.1", "second", "task", "thread"],
+            "iteration {iteration}"
         );
         session.close(&ctx()).await.unwrap();
     }
 }
 
-/// core_thread.rs, `Queue::hold`: while a caller on a single-threaded runtime holds the core for a synchronous
-/// stretch of its code, the core runs that caller's calls and no other thread's. The caller makes a commit, lets
-/// another thread make one, blocks its thread until that call is posted, and makes a second commit before it yields:
-/// the line runs its two commits together, and the other thread's after them.
+/// core_thread.rs, "The core never waits for a caller's progress": a thread of a single-threaded runtime's blocking
+/// pool calls into the core beside the thread that drives the runtime, before and while that thread makes calls of its
+/// own; every call settles.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_core_runs_no_other_threads_call_inside_a_callers_stretch() {
+async fn a_call_from_a_blocking_thread_of_a_current_thread_runtime_settles() {
     for iteration in 0..20 {
-        let session = new_session(TestStorage::with_latency(100, iteration + 73));
+        let session = new_session(TestStorage::with_latency(100, iteration + 79));
         let ids = Arc::new(conversations(&session, 3).await);
         let line = Log::default();
         {
             let (session, ids, line) = (session.clone(), ids.clone(), line.clone());
-            on_opener(false, move |_| {
-                async move {
-                    let first = tagged(&session, ids[0], "mine.0".to_owned(), &line, None);
-                    let other = {
-                        let (session, id, line) = (session.clone(), ids[2], line.clone());
-                        std::thread::spawn(move || {
-                            futures::executor::block_on(tagged(
-                                &session,
-                                id,
-                                "other".to_owned(),
-                                &line,
-                                None,
-                            ))
-                        })
-                    };
-                    // Blocks this thread without yielding: the stretch goes on.
-                    std::thread::sleep(Duration::from_millis(20));
-                    let second = tagged(&session, ids[1], "mine.1".to_owned(), &line, None);
-                    first.await.unwrap();
-                    second.await.unwrap();
-                    tokio::task::spawn_blocking(move || other.join())
-                        .await
-                        .unwrap()
-                        .unwrap()
-                        .unwrap();
-                }
-                .boxed()
-            })
+            let settled = tokio::time::timeout(
+                Duration::from_secs(10),
+                on_opener(false, move |_| {
+                    async move {
+                        let blocking = {
+                            let (session, id, line) = (session.clone(), ids[0], line.clone());
+                            tokio::task::spawn_blocking(move || {
+                                futures::executor::block_on(tagged(
+                                    &session,
+                                    id,
+                                    "blocking".to_owned(),
+                                    &line,
+                                    None,
+                                ))
+                            })
+                        };
+                        let first = tagged(&session, ids[1], "driver.0".to_owned(), &line, None);
+                        let second = tagged(&session, ids[2], "driver.1".to_owned(), &line, None);
+                        first.await.unwrap();
+                        second.await.unwrap();
+                        blocking.await.unwrap().unwrap();
+                    }
+                    .boxed()
+                }),
+            )
             .await;
+            settled.expect("every call settles");
         }
+        let mut line = line.lock().clone();
+        line.sort();
         assert_eq!(
-            *line.lock(),
-            ["mine.0", "mine.1", "other"],
+            line,
+            ["blocking", "driver.0", "driver.1"],
             "iteration {iteration}"
         );
         session.close(&ctx()).await.unwrap();

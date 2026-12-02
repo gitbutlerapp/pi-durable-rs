@@ -15,6 +15,11 @@
 //! - A tool's `missing` handle, set to `{}` before the call, is an `Option` set to `Some` until the call replaces it.
 //! - Temporary directories are `tempfile` directories that the tests keep until they end, where upstream removes them
 //!   in `afterEach`.
+//! - "applies marks found through an edge loaded after reopen once a failed cascade commit is reopened" and "marks
+//!   work admitted after reopen below a cancelled owner whose edge was not loaded" run the part with their first
+//!   Harness through `Harness::run_on_core`, as upstream's runs on the Harness's event loop: a caller off the core is
+//!   only resumed before the core's next step (PORTING.md, "Runtime"), and the `close()` after the awaited
+//!   `abortTask()` must seal before the drain starts the slow owner's abort handler.
 
 use std::collections::HashMap;
 use std::pin::pin;
@@ -1908,32 +1913,43 @@ mod ownership {
 
     #[tokio::test]
     async fn marks_work_admitted_after_reopen_below_a_cancelled_owner_whose_edge_was_not_loaded() {
-        let t = tasks();
+        let t = Arc::new(tasks());
         let (_directory, path) = temp_path();
         let opened = open_harness(&t, sqlite(&path).await).await;
-        let tree = owned_child(
-            &t,
-            opened.root.as_ref(),
-            "owner",
-            ChildOptions {
-                slow_owner: true,
-                ..ChildOptions::default()
-            },
-        )
-        .await;
-        t.open("owner.inner", Ending::Completed);
-        opened
-            .harness
-            .wait_for_task(tree.inner, &context())
-            .await
-            .unwrap();
-        // The owner stays live and cancelled in its slow abort handler.
-        opened
-            .harness
-            .abort_task(tree.owner, &context())
-            .await
-            .unwrap();
-        opened.harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the `close()` after the awaited
+        // `abortTask()` seals before the drain starts the owner's abort handler.
+        let harness = opened.harness.clone();
+        let tree = harness
+            .run_on_core({
+                let t = t.clone();
+                move || async move {
+                    let tree = owned_child(
+                        &t,
+                        opened.root.as_ref(),
+                        "owner",
+                        ChildOptions {
+                            slow_owner: true,
+                            ..ChildOptions::default()
+                        },
+                    )
+                    .await;
+                    t.open("owner.inner", Ending::Completed);
+                    opened
+                        .harness
+                        .wait_for_task(tree.inner, &context())
+                        .await
+                        .unwrap();
+                    // The owner stays live and cancelled in its slow abort handler.
+                    opened
+                        .harness
+                        .abort_task(tree.owner, &context())
+                        .await
+                        .unwrap();
+                    opened.harness.close(&context()).await.unwrap();
+                    tree
+                }
+            })
+            .await;
 
         // The child is empty at open, so nothing loads its edge until new work arrives.
         let opened = open_harness(&t, sqlite(&path).await).await;
@@ -2092,31 +2108,42 @@ mod ownership {
     #[tokio::test]
     async fn applies_marks_found_through_an_edge_loaded_after_reopen_once_a_failed_cascade_commit_is_reopened()
      {
-        let t = tasks();
+        let t = Arc::new(tasks());
         let (_directory, path) = temp_path();
         let opened = open_harness(&t, sqlite(&path).await).await;
-        let tree = owned_child(
-            &t,
-            opened.root.as_ref(),
-            "owner",
-            ChildOptions {
-                slow_owner: true,
-                ..ChildOptions::default()
-            },
-        )
-        .await;
-        t.open("owner.inner", Ending::Completed);
-        opened
-            .harness
-            .wait_for_task(tree.inner, &context())
-            .await
-            .unwrap();
-        opened
-            .harness
-            .abort_task(tree.owner, &context())
-            .await
-            .unwrap();
-        opened.harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the `close()` after the awaited
+        // `abortTask()` seals before the drain starts the owner's abort handler.
+        let harness = opened.harness.clone();
+        let tree = harness
+            .run_on_core({
+                let t = t.clone();
+                move || async move {
+                    let tree = owned_child(
+                        &t,
+                        opened.root.as_ref(),
+                        "owner",
+                        ChildOptions {
+                            slow_owner: true,
+                            ..ChildOptions::default()
+                        },
+                    )
+                    .await;
+                    t.open("owner.inner", Ending::Completed);
+                    opened
+                        .harness
+                        .wait_for_task(tree.inner, &context())
+                        .await
+                        .unwrap();
+                    opened
+                        .harness
+                        .abort_task(tree.owner, &context())
+                        .await
+                        .unwrap();
+                    opened.harness.close(&context()).await.unwrap();
+                    tree
+                }
+            })
+            .await;
 
         let reject_mark: Arc<Mutex<Option<TaskId>>> = Arc::default();
         let refused = reject_mark.clone();

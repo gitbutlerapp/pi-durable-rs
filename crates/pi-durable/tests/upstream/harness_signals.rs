@@ -11,6 +11,10 @@
 //! - `harness.commit()` is `Session::commit` of the Harness behind the handle ([`harness_commit`]).
 //! - "answers not_found, invalid, ...": the delivery of `{ text: "x", n: NaN }` through an open schema has no Rust
 //!   form, since a `serde_json::Value` cannot hold NaN; the other deliveries are checked.
+//! - "answers not_found, invalid, ..." and "throws on reading a value of a newer version, or of an older one without
+//!   migrate" run their bodies after the open through `Harness::run_on_core`, as upstream's run on the Harness's event
+//!   loop: a caller off the core is only resumed before the core's next step (PORTING.md, "Runtime"), and each
+//!   delivery must come before the task's handler goes on.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -424,31 +428,39 @@ mod delivery {
     #[tokio::test]
     async fn answers_not_found_invalid_delivered_duplicate_and_closed() {
         let harness = open_memory(&[&ASK]).await;
-        let id = start(harness.as_ref(), json!({ "keys": ["a"] })).await;
-        let h = harness.as_ref();
-        assert_eq!(
-            signal(h, TaskId(999_999), answer(), "a", json!({ "text": "x" })).await,
-            SignalResult::NotFound
-        );
-        assert_eq!(
-            signal(h, id, answer(), "a", json!({ "text": 1 })).await,
-            SignalResult::Invalid
-        );
-        // Upstream also delivers `{ text: "x", n: NaN }` through an open schema: a JSON value cannot hold NaN.
-        assert_eq!(
-            signal(h, id, answer(), "a", json!({ "text": "yes" })).await,
-            SignalResult::Delivered
-        );
-        assert_eq!(
-            signal(h, id, answer(), "a", json!({ "text": "again" })).await,
-            SignalResult::Duplicate
-        );
-        assert_match_object(&outcome(h, id).await, &json!({ "status": "completed" }));
-        assert_eq!(
-            signal(h, id, answer(), "b", json!({ "text": "late" })).await,
-            SignalResult::Closed
-        );
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each delivery's continuation
+        // comes before the core's next step, so the second delivery to `a` comes before the task's handler goes on
+        // with the first, and is a duplicate.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let id = start(harness.as_ref(), json!({ "keys": ["a"] })).await;
+                let h = harness.as_ref();
+                assert_eq!(
+                    signal(h, TaskId(999_999), answer(), "a", json!({ "text": "x" })).await,
+                    SignalResult::NotFound
+                );
+                assert_eq!(
+                    signal(h, id, answer(), "a", json!({ "text": 1 })).await,
+                    SignalResult::Invalid
+                );
+                // Upstream also delivers `{ text: "x", n: NaN }` through an open schema: a JSON value cannot hold NaN.
+                assert_eq!(
+                    signal(h, id, answer(), "a", json!({ "text": "yes" })).await,
+                    SignalResult::Delivered
+                );
+                assert_eq!(
+                    signal(h, id, answer(), "a", json!({ "text": "again" })).await,
+                    SignalResult::Duplicate
+                );
+                assert_match_object(&outcome(h, id).await, &json!({ "status": "completed" }));
+                assert_eq!(
+                    signal(h, id, answer(), "b", json!({ "text": "late" })).await,
+                    SignalResult::Closed
+                );
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -936,20 +948,27 @@ mod sleeping_on_signals {
             )
         };
         let harness = open_memory(&[&read]).await;
-        let newer = create(harness.as_ref(), &read, json!({ "token": 1 })).await;
-        signal(harness.as_ref(), newer, &v2, "k", json!({ "n": 2 })).await;
-        let older = create(harness.as_ref(), &read, json!({ "token": 2 })).await;
-        signal(harness.as_ref(), older, &v1, "k", json!({ "n": 1 })).await;
-        harness.wait_for_task(newer, &context()).await.unwrap();
-        harness.wait_for_task(older, &context()).await.unwrap();
-        assert_eq!(
-            *errors.lock(),
-            vec![
-                "Signal test.versioned value has version 2, newer than 1".to_owned(),
-                "Signal test.versioned has no migration from version 1".to_owned(),
-            ]
-        );
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each task's signal is committed
+        // before the core runs the task's read.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let newer = create(harness.as_ref(), &read, json!({ "token": 1 })).await;
+                signal(harness.as_ref(), newer, &v2, "k", json!({ "n": 2 })).await;
+                let older = create(harness.as_ref(), &read, json!({ "token": 2 })).await;
+                signal(harness.as_ref(), older, &v1, "k", json!({ "n": 1 })).await;
+                harness.wait_for_task(newer, &context()).await.unwrap();
+                harness.wait_for_task(older, &context()).await.unwrap();
+                assert_eq!(
+                    *errors.lock(),
+                    vec![
+                        "Signal test.versioned value has version 2, newer than 1".to_owned(),
+                        "Signal test.versioned has no migration from version 1".to_owned(),
+                    ]
+                );
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]

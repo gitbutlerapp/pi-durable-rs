@@ -695,9 +695,9 @@ impl SessionImpl {
     /// Rust only: run host code on the Session's core. `work` is called on the core and the future it returns runs as
     /// a task of the core, so its calls into the Session run at once and its continuations are tasks of the core: it
     /// gets upstream's full order (PORTING.md, "Ordering guarantees"), as code on the Session's event loop does,
-    /// whatever runtime the caller uses. A host on a multi-threaded runtime drives the Session through it where a
-    /// continuation must run before the core's next step; only the caller's own continuation after it awaited the
-    /// result runs off the core ([`CoreHandle::run`]).
+    /// whatever runtime the caller uses. A caller off the core is only resumed before the core's next step, so a host
+    /// on any runtime drives the Session through it where a continuation must run before the core's next step; only the
+    /// caller's own continuation after it awaited the result runs off the core ([`CoreHandle::run`]).
     pub fn run_on_core<R, F, Fut>(&self, work: F) -> BoxFuture<'static, R>
     where
         R: Send + 'static,

@@ -16,6 +16,10 @@
 //! - An unloaded document reloads with the same content; MemoryStorage's values share their containers, so "continues
 //!   after the tracker cache unloads" checks that the reload read storage, where upstream also checks that the reload
 //!   is a new value.
+//! - "takes the version of a recreation written by a newer definition, then its ops" runs its body after the open
+//!   through `SessionImpl::run_on_core`, as upstream's runs on the Session's event loop: a caller off the core is only
+//!   resumed before the core's next step (PORTING.md, "Runtime"), and the commit after `start()` must enter before
+//!   the core runs the listener's first call.
 
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1259,78 +1263,85 @@ mod session_document_watches {
             json!({ "value": 0, "migrated": false }),
         );
         let test = open_test_session();
-        let session = &test.session;
-        {
-            let old = old.clone();
-            commit(session, move |tx| {
-                async move {
-                    tx.doc(&old, DocArgs::session(), None).await?;
-                    Ok(())
+        // The body runs on the Session's core, as upstream's runs on its event loop: the commit after `start()`
+        // enters before the core runs the listener's first call.
+        let on_core = test.session.clone();
+        on_core
+            .run_on_core(move || async move {
+                let session = &test.session;
+                {
+                    let old = old.clone();
+                    commit(session, move |tx| {
+                        async move {
+                            tx.doc(&old, DocArgs::session(), None).await?;
+                            Ok(())
+                        }
+                        .boxed()
+                    })
+                    .await
+                    .unwrap();
                 }
-                .boxed()
-            })
-            .await
-            .unwrap();
-        }
-        let watch = session
-            .watch_doc(&old, DocArgs::session(), &context())
-            .await
-            .unwrap()
-            .unwrap();
-        let changes: Arc<Mutex<Vec<WatchCall<JsonObject>>>> = Arc::default();
-        watch.start(recording(&changes)).unwrap();
-        {
-            let current = current.clone();
-            commit(session, move |tx| {
-                async move {
-                    tx.retire_doc(&current, DocArgs::session()).await?;
-                    set(
-                        &tx.doc(&current, DocArgs::session(), None).await?,
-                        "value",
-                        5.0,
-                    )
+                let watch = session
+                    .watch_doc(&old, DocArgs::session(), &context())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let changes: Arc<Mutex<Vec<WatchCall<JsonObject>>>> = Arc::default();
+                watch.start(recording(&changes)).unwrap();
+                {
+                    let current = current.clone();
+                    commit(session, move |tx| {
+                        async move {
+                            tx.retire_doc(&current, DocArgs::session()).await?;
+                            set(
+                                &tx.doc(&current, DocArgs::session(), None).await?,
+                                "value",
+                                5.0,
+                            )
+                        }
+                        .boxed()
+                    })
+                    .await
+                    .unwrap();
                 }
-                .boxed()
-            })
-            .await
-            .unwrap();
-        }
-        flush().await;
-        {
-            let current = current.clone();
-            commit(session, move |tx| {
-                async move {
-                    set(
-                        &tx.doc(&current, DocArgs::session(), None).await?,
-                        "value",
-                        6.0,
-                    )
+                flush().await;
+                {
+                    let current = current.clone();
+                    commit(session, move |tx| {
+                        async move {
+                            set(
+                                &tx.doc(&current, DocArgs::session(), None).await?,
+                                "value",
+                                6.0,
+                            )
+                        }
+                        .boxed()
+                    })
+                    .await
+                    .unwrap();
                 }
-                .boxed()
+                flush().await;
+                assert_eq!(
+                    changes.lock().iter().map(call_json).collect::<Vec<_>>(),
+                    vec![
+                        json!({
+                            "kind": "value",
+                            "value": { "value": 5, "migrated": false },
+                            "ops": [["r", { "value": 5, "migrated": false }]],
+                            "retired": true,
+                        }),
+                        json!({
+                            "kind": "value",
+                            "value": { "value": 6, "migrated": false },
+                            "ops": [["s", ["value"], 6]],
+                            "retired": false,
+                        }),
+                    ]
+                );
+                watch.stop().await;
+                session.close(&context()).await.unwrap();
             })
-            .await
-            .unwrap();
-        }
-        flush().await;
-        assert_eq!(
-            changes.lock().iter().map(call_json).collect::<Vec<_>>(),
-            vec![
-                json!({
-                    "kind": "value",
-                    "value": { "value": 5, "migrated": false },
-                    "ops": [["r", { "value": 5, "migrated": false }]],
-                    "retired": true,
-                }),
-                json!({
-                    "kind": "value",
-                    "value": { "value": 6, "migrated": false },
-                    "ops": [["s", ["value"], 6]],
-                    "retired": false,
-                }),
-            ]
-        );
-        watch.stop().await;
-        session.close(&context()).await.unwrap();
+            .await;
     }
 
     #[tokio::test]

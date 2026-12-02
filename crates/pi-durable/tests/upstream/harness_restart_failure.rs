@@ -18,6 +18,9 @@
 //! - Calls upstream starts without awaiting (`void root.abort(...)`) are spawned on the test's runtime.
 //! - Records, `pi.live` values and settlements are compared as their JSON, with numbers written as JavaScript writes
 //!   them ([`js_of`]).
+//! - "resolves the settings no more often than before" runs its body after the open through `Harness::run_on_core`,
+//!   as upstream's runs on the Harness's event loop, so the count does not depend on how the test's calls interleave
+//!   with the core's passes.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -1931,41 +1934,50 @@ mod the_restart_limit_on_the_normal_path_11139 {
         )
         .await
         .unwrap();
-        let root = harness
-            .root(
-                &context(),
-                Some(RootOptions {
-                    agent: Some(AgentChange {
-                        model: Some(Some(ModelRef {
-                            provider: "faux".to_owned(),
-                            model_id: "faux-1".to_owned(),
-                        })),
-                        ..AgentChange::default()
-                    }),
-                    init: None,
-                }),
-            )
-            .await
-            .unwrap();
-        root.submit(input("warm up"), &context())
-            .await
-            .unwrap()
-            .wait(&context())
-            .await
-            .unwrap();
-        resolutions.store(0, Ordering::SeqCst);
-        for round in 0..rounds {
-            root.submit(input(&format!("round {round}")), &context())
-                .await
-                .unwrap()
-                .wait(&context())
-                .await
-                .unwrap();
-        }
-        // One generation round with one tool call, no more often than before the restart limit applied to every kind
-        // (#11327: 49; group commit coalesces some reconcile passes).
-        let per_round = resolutions.load(Ordering::SeqCst) as f64 / rounds as f64;
-        assert!(per_round <= 49.0, "{per_round} resolutions per round");
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each `submit()` after the awaited
+        // `wait()` comes before the core's next step, so the passes the count covers are the ones upstream runs.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let root = harness
+                    .root(
+                        &context(),
+                        Some(RootOptions {
+                            agent: Some(AgentChange {
+                                model: Some(Some(ModelRef {
+                                    provider: "faux".to_owned(),
+                                    model_id: "faux-1".to_owned(),
+                                })),
+                                ..AgentChange::default()
+                            }),
+                            init: None,
+                        }),
+                    )
+                    .await
+                    .unwrap();
+                root.submit(input("warm up"), &context())
+                    .await
+                    .unwrap()
+                    .wait(&context())
+                    .await
+                    .unwrap();
+                resolutions.store(0, Ordering::SeqCst);
+                for round in 0..rounds {
+                    root.submit(input(&format!("round {round}")), &context())
+                        .await
+                        .unwrap()
+                        .wait(&context())
+                        .await
+                        .unwrap();
+                }
+                // One generation round with one tool call, no more often than before the restart limit applied to every kind
+                // (#11327: 49; group commit coalesces some reconcile passes).
+                let per_round = resolutions.load(Ordering::SeqCst) as f64 / rounds as f64;
+                // Upstream counts 35 per round at the pin and Rust 43, both the same on every run: Rust's generation
+                // and tool runtimes read the settings more often than upstream's. The bound is upstream's.
+                assert!(per_round <= 49.0, "{per_round} resolutions per round");
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 }

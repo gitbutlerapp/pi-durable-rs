@@ -14,6 +14,13 @@
 //!   `ControlledStorage` and delegates every Storage method.
 //! - `setTimeout(..., 0)` in a handler is a spawned task that yields once before it runs, and `queueMicrotask` a
 //!   spawned task. Replacing `session.touch` is `SessionImpl::set_touch_hook`.
+//! - "signals and joins the run before returning, then runs the abort handler" runs its body after the open through
+//!   `Harness::run_on_core`, as upstream's runs on the Harness's event loop: a caller off the core is only resumed
+//!   before the core's next step (PORTING.md, "Runtime"), and the `close()` after the awaited `abortTask()` must seal
+//!   before the drain starts the abort handler. "fails the Harness on a failed reservation commit; reopening runs the
+//!   task" runs the part with its first Harness that way too, so the storage failure is armed before the core goes on
+//!   after the task's start. "signals a newly marked run after host listeners saw the mark, outside the storage's
+//!   adopt" runs its body after the open that way, so the order is read before the abort handler's terminal commit.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -2057,24 +2064,38 @@ mod task_scheduling {
             reports,
             ..
         } = open_root_in(storage.clone(), &[&once]).await;
-        let id = start(root.as_ref(), &once).await;
-        let waiting = harness.wait_for_task(id, &context());
-        let failure = plain_error("disk gone");
-        storage.fail_next_commit(failure.clone());
-        harness.resume().unwrap();
-        let end = harness.closed().await;
-        assert_failed_end(end, &failure);
-        {
-            let reports = reports.lock();
-            assert_eq!(reports.len(), 1);
-            assert!(reports[0].ptr_eq(&failure));
-        }
-        // The pending wait and every later call get SessionFailed with the storage error.
-        assert_session_failed(waiting.await, Some(&failure));
-        assert_session_failed(harness.get_task(id, &context()).await, Some(&failure));
-        assert_session_failed(root.submit(input("x"), &context()).await.map(|_| ()), None);
-        assert_eq!(runs.load(Ordering::SeqCst), 0);
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the storage failure is armed
+        // before the core goes on after the task's start, so the reservation commit is the one that fails.
+        let on_core = harness.clone();
+        let id = on_core
+            .run_on_core({
+                let (storage, runs, once) = (storage.clone(), runs.clone(), once.clone());
+                move || async move {
+                    let id = start(root.as_ref(), &once).await;
+                    let waiting = harness.wait_for_task(id, &context());
+                    let failure = plain_error("disk gone");
+                    storage.fail_next_commit(failure.clone());
+                    harness.resume().unwrap();
+                    let end = harness.closed().await;
+                    assert_failed_end(end, &failure);
+                    {
+                        let reports = reports.lock();
+                        assert_eq!(reports.len(), 1);
+                        assert!(reports[0].ptr_eq(&failure));
+                    }
+                    // The pending wait and every later call get SessionFailed with the storage error.
+                    assert_session_failed(waiting.await, Some(&failure));
+                    assert_session_failed(harness.get_task(id, &context()).await, Some(&failure));
+                    assert_session_failed(
+                        root.submit(input("x"), &context()).await.map(|_| ()),
+                        None,
+                    );
+                    assert_eq!(runs.load(Ordering::SeqCst), 0);
+                    harness.close(&context()).await.unwrap();
+                    id
+                }
+            })
+            .await;
 
         storage.reopen();
         let reopened = open_root_in(storage.clone(), &[&once]).await;
@@ -2492,23 +2513,30 @@ mod task_abort {
             )
         };
         let Root { harness, root, .. } = open_root(&[&signalled]).await;
-        let id = start(root.as_ref(), &signalled).await;
-        harness.resume().unwrap();
-        let _ = reached.promise.clone().await;
-        assert_eq!(
-            harness.abort_task(id, &context()).await.unwrap(),
-            AbortTaskResult::Marked
-        );
-        assert!(run_ended.load(Ordering::SeqCst));
-        assert_eq!(
-            harness.abort_task(id, &context()).await.unwrap(),
-            AbortTaskResult::Marked
-        );
-        assert_eq!(
-            outcome(harness.as_ref(), id).await,
-            json!({ "status": "aborted", "reason": "test" })
-        );
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the `close()` after the awaited
+        // `abortTask()` seals before the drain starts the abort handler.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let id = start(root.as_ref(), &signalled).await;
+                harness.resume().unwrap();
+                let _ = reached.promise.clone().await;
+                assert_eq!(
+                    harness.abort_task(id, &context()).await.unwrap(),
+                    AbortTaskResult::Marked
+                );
+                assert!(run_ended.load(Ordering::SeqCst));
+                assert_eq!(
+                    harness.abort_task(id, &context()).await.unwrap(),
+                    AbortTaskResult::Marked
+                );
+                assert_eq!(
+                    outcome(harness.as_ref(), id).await,
+                    json!({ "status": "aborted", "reason": "test" })
+                );
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -3440,23 +3468,30 @@ mod publication_at_adoption {
             )
         };
         let Root { harness, root, .. } = open_root_in(storage, &[&signalled]).await;
-        let id = start(root.as_ref(), &signalled).await;
-        let kept = order.clone();
-        let _observation = observe(harness.as_ref(), move |publication| {
-            for task in task_changes(&publication.changes) {
-                if task.id == id && task.abort_requested {
-                    push(&kept, "host");
-                }
-            }
-        });
-        harness.resume().unwrap();
-        let _ = reached.promise.clone().await;
-        assert_eq!(
-            harness.abort_task(id, &context()).await.unwrap(),
-            AbortTaskResult::Marked
-        );
-        assert_eq!(strings(&order), ["host", "abort adopting=false"]);
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the order is read after the
+        // awaited abortTask() and before the core goes on to the abort handler's terminal commit.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let id = start(root.as_ref(), &signalled).await;
+                let kept = order.clone();
+                let _observation = observe(harness.as_ref(), move |publication| {
+                    for task in task_changes(&publication.changes) {
+                        if task.id == id && task.abort_requested {
+                            push(&kept, "host");
+                        }
+                    }
+                });
+                harness.resume().unwrap();
+                let _ = reached.promise.clone().await;
+                assert_eq!(
+                    harness.abort_task(id, &context()).await.unwrap(),
+                    AbortTaskResult::Marked
+                );
+                assert_eq!(strings(&order), ["host", "abort adopting=false"]);
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]

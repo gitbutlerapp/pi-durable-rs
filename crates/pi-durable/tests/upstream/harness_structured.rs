@@ -15,6 +15,10 @@
 //!   `detail` names the non-finite number where upstream's names the function.
 //! - Temporary directories are `tempfile` directories that the tests keep until they end, where upstream removes them
 //!   in `afterEach`.
+//! - "rejects a cycle of a hold and two waits that each look reasonable" runs its body after the open through
+//!   `Harness::run_on_core`, as upstream's runs on the Harness's event loop: a caller off the core is only resumed
+//!   before the core's next step (PORTING.md, "Runtime"), and each started task's ID must be recorded before the core
+//!   runs the task.
 
 use std::collections::HashMap;
 use std::pin::pin;
@@ -1389,68 +1393,76 @@ mod waiting {
     async fn rejects_a_cycle_of_a_hold_and_two_waits_that_each_look_reasonable() {
         let w = World::new();
         let Opened { harness, root, .. } = open_memory(&w).await;
-        let ids: Ids = Arc::default();
-        let reviewer_waits = deferred::<()>();
-        // The orchestrator spawns a worker and finishes; the running worker holds it as completing.
-        let (world, found) = (w.clone(), ids.clone());
-        w.script(
-            "orchestrator",
-            run_with(move |runtime, ctx| {
-                let (world, found, id) = (world.clone(), found.clone(), runtime.task_id());
-                commit_tx(&runtime, &ctx, move |tx| {
-                    async move {
-                        let worker = spawn(&world, tx, id, "worker").await?;
-                        found.lock().insert("worker".to_owned(), worker);
-                        Ok(Some(running(1)))
-                    }
-                    .boxed()
-                })
-            }),
-        );
-        // The reviewer waits for the orchestrator's result.
-        let (found, waits) = (ids.clone(), reviewer_waits.clone());
-        w.script(
-            "reviewer",
-            run_with(move |runtime, ctx| {
-                let (on, waits) = (id(&found, "orchestrator"), waits.clone());
-                async move {
-                    commit_state(&runtime, &ctx, wait_on(&[on], ALL_SETTLED, 1)).await?;
-                    waits.resolve(());
-                    Ok(())
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each started task's ID is
+        // recorded before the core runs the task.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let ids: Ids = Arc::default();
+                let reviewer_waits = deferred::<()>();
+                // The orchestrator spawns a worker and finishes; the running worker holds it as completing.
+                let (world, found) = (w.clone(), ids.clone());
+                w.script(
+                    "orchestrator",
+                    run_with(move |runtime, ctx| {
+                        let (world, found, id) = (world.clone(), found.clone(), runtime.task_id());
+                        commit_tx(&runtime, &ctx, move |tx| {
+                            async move {
+                                let worker = spawn(&world, tx, id, "worker").await?;
+                                found.lock().insert("worker".to_owned(), worker);
+                                Ok(Some(running(1)))
+                            }
+                            .boxed()
+                        })
+                    }),
+                );
+                // The reviewer waits for the orchestrator's result.
+                let (found, waits) = (ids.clone(), reviewer_waits.clone());
+                w.script(
+                    "reviewer",
+                    run_with(move |runtime, ctx| {
+                        let (on, waits) = (id(&found, "orchestrator"), waits.clone());
+                        async move {
+                            commit_state(&runtime, &ctx, wait_on(&[on], ALL_SETTLED, 1)).await?;
+                            waits.resolve(());
+                            Ok(())
+                        }
+                        .boxed()
+                    }),
+                );
+                // The worker waits for the reviewer, closing the cycle.
+                let (found, waits) = (ids.clone(), reviewer_waits.clone());
+                w.script(
+                    "worker",
+                    run_with(move |runtime, ctx| {
+                        let (found, waits) = (found.clone(), waits.promise.clone());
+                        async move {
+                            waits.await?;
+                            let on = id(&found, "reviewer");
+                            commit_state(&runtime, &ctx, wait_on(&[on], ALL_SETTLED, 1)).await
+                        }
+                        .boxed()
+                    }),
+                );
+                let orchestrator = start(&w, root.as_ref(), "orchestrator").await;
+                ids.lock().insert("orchestrator".to_owned(), orchestrator);
+                until_status(&harness, orchestrator, "completing").await;
+                let reviewer = start(&w, root.as_ref(), "reviewer").await;
+                ids.lock().insert("reviewer".to_owned(), reviewer);
+                let mut outcomes = Vec::new();
+                for name in ["orchestrator", "worker", "reviewer"] {
+                    outcomes.push(outcome_of(harness.as_ref(), id(&ids, name)).await);
                 }
-                .boxed()
-            }),
-        );
-        // The worker waits for the reviewer, closing the cycle.
-        let (found, waits) = (ids.clone(), reviewer_waits.clone());
-        w.script(
-            "worker",
-            run_with(move |runtime, ctx| {
-                let (found, waits) = (found.clone(), waits.promise.clone());
-                async move {
-                    waits.await?;
-                    let on = id(&found, "reviewer");
-                    commit_state(&runtime, &ctx, wait_on(&[on], ALL_SETTLED, 1)).await
-                }
-                .boxed()
-            }),
-        );
-        let orchestrator = start(&w, root.as_ref(), "orchestrator").await;
-        ids.lock().insert("orchestrator".to_owned(), orchestrator);
-        until_status(&harness, orchestrator, "completing").await;
-        let reviewer = start(&w, root.as_ref(), "reviewer").await;
-        ids.lock().insert("reviewer".to_owned(), reviewer);
-        let mut outcomes = Vec::new();
-        for name in ["orchestrator", "worker", "reviewer"] {
-            outcomes.push(outcome_of(harness.as_ref(), id(&ids, name)).await);
-        }
-        assert_eq!(outcomes, ["completed", "faulted", "completed"]);
-        let worker = id(&ids, "worker");
-        let worker_outcome = outcome(harness.as_ref(), worker).await;
-        let text = pi_js::stringify(&worker_outcome);
-        let cycle = format!("{worker} -> {reviewer} -> {orchestrator} -> {worker} is a wait cycle");
-        assert!(text.contains(&cycle), "expected {cycle:?} in {text}");
-        harness.close(&context()).await.unwrap();
+                assert_eq!(outcomes, ["completed", "faulted", "completed"]);
+                let worker = id(&ids, "worker");
+                let worker_outcome = outcome(harness.as_ref(), worker).await;
+                let text = pi_js::stringify(&worker_outcome);
+                let cycle =
+                    format!("{worker} -> {reviewer} -> {orchestrator} -> {worker} is a wait cycle");
+                assert!(text.contains(&cycle), "expected {cycle:?} in {text}");
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     // #10411

@@ -1445,8 +1445,9 @@ impl dyn Harness {
     /// conversations, submissions and tasks run at once on the core and its continuations are tasks of the core, so
     /// it gets upstream's full order (PORTING.md, "Ordering guarantees") whatever runtime the caller uses: a commit's,
     /// `waitForTask()`'s or `Submission.wait()`'s continuation starts before the next commit is published, and a
-    /// `close()` after `await abortTask(id)` seals before the core's next step. A host on a multi-threaded runtime
-    /// drives the Harness through it wherever such an order matters.
+    /// `close()` after `await abortTask(id)` seals before the core's next step. A caller off the core is only resumed
+    /// before the core's next step, so a host on any runtime drives the Harness through it wherever such an order
+    /// matters.
     pub fn run_on_core<R, F, Fut>(&self, work: F) -> BoxFuture<'static, R>
     where
         R: Send + 'static,
@@ -2502,90 +2503,99 @@ pub(crate) mod tests {
         faux.set_responses(vec![
             faux_assistant_message("the summary", Default::default()).into(),
         ]);
-        let root = harness
-            .root(
-                &BACKGROUND_CONTEXT,
-                Some(RootOptions {
-                    agent: Some(AgentChange {
-                        compaction: Some(Some(crate::harness::types::CompactionSettings {
-                            keep_recent_tokens: Some(1.0),
-                            ..Default::default()
-                        })),
-                        ..faux_agent()
-                    }),
-                    init: None,
-                }),
-            )
-            .await
-            .unwrap();
-        // History without a run: two written entries, so no generation uses the provider session.
-        for (kind, message) in [
-            (
-                "pi.user",
-                json!({ "role": "user", "content": "hi", "timestamp": 1 }),
-            ),
-            (
-                "pi.assistant",
-                json!({
-                    "role": "assistant", "content": [{ "type": "text", "text": "hello" }], "api": "faux",
-                    "provider": "faux", "model": "faux-1",
-                    "usage": { "input": 1, "output": 1, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 2,
-                        "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
-                    "stopReason": "stop", "timestamp": 2
-                }),
-            ),
-        ] {
-            let mut entry = EntryDraft::new(kind);
-            entry.model = Some(vec![pi_js::from_value(message).unwrap()]);
-            let submission = root
-                .submit(
-                    SubmissionDraft {
-                        request_id: None,
-                        notify: None,
-                        draft: SubmissionDraftKind::Write { entry },
-                    },
-                    &BACKGROUND_CONTEXT,
-                )
-                .await
-                .unwrap();
-            submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
-        }
-        let id = root.compact(None, &BACKGROUND_CONTEXT).await.unwrap();
-        let settled = harness
-            .wait_for_task(id, &BACKGROUND_CONTEXT)
-            .await
-            .unwrap();
-        assert_eq!(
-            serde_json::to_value(&settled.state).unwrap()["outcome"]["status"],
-            json!("completed"),
-            "{:?} {:?}",
-            settled.state,
-            reports
-                .lock()
-                .iter()
-                .map(|report| report.error.to_string())
-                .collect::<Vec<_>>()
-        );
-        let session_id = provider_session_id(harness.as_ref(), root.id()).await;
-        let entries = entries_text(root.as_ref()).await;
-        // Every stored task, finished ones included: one counter numbers tasks, entries and conversations, and the
-        // compaction's entry took the newest.
-        let newest: JsonValue = serde_json::from_str(entries.last().unwrap()).unwrap();
-        let mut kinds = Vec::new();
-        for task in 1..=newest["id"].as_u64().unwrap() {
-            if let Some(record) = harness
-                .get_task(TaskId(task), &BACKGROUND_CONTEXT)
-                .await
-                .unwrap()
-            {
-                kinds.push(record.kind);
-            }
-        }
-        assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
-        assert_eq!(
-            entries.last().unwrap(),
-            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":76}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
-        );
+        // Run on the Harness's core, as code on upstream's event loop: the clock reads, and so the timestamps, do not
+        // depend on how the test's calls interleave with the core's work.
+        let on_core = harness.clone();
+        let session_id = harness
+            .run_on_core(move || async move {
+                let harness = on_core;
+                let root = harness
+                    .root(
+                        &BACKGROUND_CONTEXT,
+                        Some(RootOptions {
+                            agent: Some(AgentChange {
+                                compaction: Some(Some(crate::harness::types::CompactionSettings {
+                                    keep_recent_tokens: Some(1.0),
+                                    ..Default::default()
+                                })),
+                                ..faux_agent()
+                            }),
+                            init: None,
+                        }),
+                    )
+                    .await
+                    .unwrap();
+                // History without a run: two written entries, so no generation uses the provider session.
+                for (kind, message) in [
+                    (
+                        "pi.user",
+                        json!({ "role": "user", "content": "hi", "timestamp": 1 }),
+                    ),
+                    (
+                        "pi.assistant",
+                        json!({
+                            "role": "assistant", "content": [{ "type": "text", "text": "hello" }], "api": "faux",
+                            "provider": "faux", "model": "faux-1",
+                            "usage": { "input": 1, "output": 1, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 2,
+                                "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
+                            "stopReason": "stop", "timestamp": 2
+                        }),
+                    ),
+                ] {
+                    let mut entry = EntryDraft::new(kind);
+                    entry.model = Some(vec![pi_js::from_value(message).unwrap()]);
+                    let submission = root
+                        .submit(
+                            SubmissionDraft {
+                                request_id: None,
+                                notify: None,
+                                draft: SubmissionDraftKind::Write { entry },
+                            },
+                            &BACKGROUND_CONTEXT,
+                        )
+                        .await
+                        .unwrap();
+                    submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
+                }
+                let id = root.compact(None, &BACKGROUND_CONTEXT).await.unwrap();
+                let settled = harness
+                    .wait_for_task(id, &BACKGROUND_CONTEXT)
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    serde_json::to_value(&settled.state).unwrap()["outcome"]["status"],
+                    json!("completed"),
+                    "{:?} {:?}",
+                    settled.state,
+                    reports
+                        .lock()
+                        .iter()
+                        .map(|report| report.error.to_string())
+                        .collect::<Vec<_>>()
+                );
+                let session_id = provider_session_id(harness.as_ref(), root.id()).await;
+                let entries = entries_text(root.as_ref()).await;
+                // Every stored task, finished ones included: one counter numbers tasks, entries and conversations, and the
+                // compaction's entry took the newest.
+                let newest: JsonValue = serde_json::from_str(entries.last().unwrap()).unwrap();
+                let mut kinds = Vec::new();
+                for task in 1..=newest["id"].as_u64().unwrap() {
+                    if let Some(record) = harness
+                        .get_task(TaskId(task), &BACKGROUND_CONTEXT)
+                        .await
+                        .unwrap()
+                    {
+                        kinds.push(record.kind);
+                    }
+                }
+                assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
+                assert_eq!(
+                    entries.last().unwrap(),
+                    r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":74}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
+                );
+                session_id
+            })
+            .await;
         let cleaned = cleaned_up(async { harness.close(&BACKGROUND_CONTEXT).await.unwrap() }).await;
         assert!(cleaned.contains(&session_id), "{cleaned:?}");
     }
@@ -2893,76 +2903,85 @@ pub(crate) mod tests {
                 faux.set_responses(vec![
                     faux_assistant_message("ok", Default::default()).into(),
                 ]);
-                let root = harness
-                    .root(
-                        &BACKGROUND_CONTEXT,
-                        Some(RootOptions {
-                            agent: Some(faux_agent()),
-                            init: None,
-                        }),
-                    )
-                    .await
-                    .unwrap();
-                harness.resume().unwrap();
-                let mut naps = Vec::new();
-                for _ in 0..sleepers {
-                    naps.push(create_steps(root.as_ref(), json!({ "phase": "nap" })).await);
-                }
-                for id in naps {
-                    eventually_async(|| {
-                        let harness = harness.clone();
-                        async move {
-                            harness
-                                .get_task(id, &BACKGROUND_CONTEXT)
-                                .await
-                                .unwrap()
-                                .is_some_and(|task| {
-                                    task.state.status() == crate::types::TaskStatus::Sleeping
-                                })
+                // Run on the Harness's core, as code on upstream's event loop: the core runs nothing between
+                // `resume()` and the read of the clock after it, so the reads counted are resume's own.
+                let on_core = harness.clone();
+                on_core
+                    .run_on_core(move || async move {
+                        let root = harness
+                            .root(
+                                &BACKGROUND_CONTEXT,
+                                Some(RootOptions {
+                                    agent: Some(faux_agent()),
+                                    init: None,
+                                }),
+                            )
+                            .await
+                            .unwrap();
+                        harness.resume().unwrap();
+                        let mut naps = Vec::new();
+                        for _ in 0..sleepers {
+                            naps.push(create_steps(root.as_ref(), json!({ "phase": "nap" })).await);
                         }
+                        for id in naps {
+                            eventually_async(|| {
+                                let harness = harness.clone();
+                                async move {
+                                    harness
+                                        .get_task(id, &BACKGROUND_CONTEXT)
+                                        .await
+                                        .unwrap()
+                                        .is_some_and(|task| {
+                                            task.state.status()
+                                                == crate::types::TaskStatus::Sleeping
+                                        })
+                                }
+                            })
+                            .await;
+                        }
+                        crate::session::core_thread::flush().await;
+                        let before = *count.lock();
+                        harness.resume().unwrap();
+                        let resume_reads = *count.lock() - before;
+                        crate::session::core_thread::flush().await;
+                        let reads = count.clone();
+                        let admitting = root.clone();
+                        let (start, admitted, id) = commit_on(harness.as_ref(), move |tx| {
+                            async move {
+                                let start = *reads.lock();
+                                let admission = admitting.admit(tx, input("go"));
+                                let admitted = *reads.lock();
+                                Ok((start, admitted, admission.await?))
+                            }
+                            .boxed()
+                        })
+                        .await
+                        .unwrap();
+                        let entry = commit_on(harness.as_ref(), move |tx| {
+                            async move {
+                                let submission = tx.submission(id).await?.unwrap();
+                                Ok(tx.entry(submission.entry.unwrap()).await?.unwrap())
+                            }
+                            .boxed()
+                        })
+                        .await
+                        .unwrap();
+                        let timestamp =
+                            serde_json::to_value(&entry).unwrap()["model"][0]["timestamp"]
+                                .as_f64()
+                                .unwrap();
+                        let sleepers = f64::from(sleepers);
+                        assert_eq!(
+                            (resume_reads, timestamp - start),
+                            (sleepers, sleepers + 1.0),
+                            "{sleepers} sleeping"
+                        );
+                        // Upstream's call reads it `sleepers + 2` times: after the admission's read, its document loads touch
+                        // the cache once before their first `await`, where Rust's touch it twice.
+                        assert_eq!(admitted - start, sleepers + 3.0, "{sleepers} sleeping");
+                        harness.close(&BACKGROUND_CONTEXT).await.unwrap();
                     })
                     .await;
-                }
-                crate::session::core_thread::flush().await;
-                let before = *count.lock();
-                harness.resume().unwrap();
-                let resume_reads = *count.lock() - before;
-                crate::session::core_thread::flush().await;
-                let reads = count.clone();
-                let admitting = root.clone();
-                let (start, admitted, id) = commit_on(harness.as_ref(), move |tx| {
-                    async move {
-                        let start = *reads.lock();
-                        let admission = admitting.admit(tx, input("go"));
-                        let admitted = *reads.lock();
-                        Ok((start, admitted, admission.await?))
-                    }
-                    .boxed()
-                })
-                .await
-                .unwrap();
-                let entry = commit_on(harness.as_ref(), move |tx| {
-                    async move {
-                        let submission = tx.submission(id).await?.unwrap();
-                        Ok(tx.entry(submission.entry.unwrap()).await?.unwrap())
-                    }
-                    .boxed()
-                })
-                .await
-                .unwrap();
-                let timestamp = serde_json::to_value(&entry).unwrap()["model"][0]["timestamp"]
-                    .as_f64()
-                    .unwrap();
-                let sleepers = f64::from(sleepers);
-                assert_eq!(
-                    (resume_reads, timestamp - start),
-                    (sleepers, sleepers + 1.0),
-                    "{sleepers} sleeping"
-                );
-                // Upstream's call reads it `sleepers + 2` times: after the admission's read, its document loads touch
-                // the cache once before their first `await`, where Rust's touch it twice.
-                assert_eq!(admitted - start, sleepers + 3.0, "{sleepers} sleeping");
-                harness.close(&BACKGROUND_CONTEXT).await.unwrap();
             }
         }
 

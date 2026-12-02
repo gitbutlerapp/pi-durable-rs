@@ -15,6 +15,10 @@
 //! - Waits on Harness progress (`waitFor`) poll in real time (`wait_for`), since the Harness core runs on its own
 //!   runtime.
 //! - Temporary directories are `tempfile` directories, removed when the test ends (upstream's `afterEach`).
+//! - The Rust-only `deep_checkpoints::a_park_whose_commit_finds_the_call_abort_marked_cleans_up_with_the_checkpoint`
+//!   runs its body after the open through `Harness::run_on_core`, as an upstream test body runs on the Harness's
+//!   event loop: a caller off the core is only resumed before the core's next step (PORTING.md, "Runtime"), and the
+//!   root's abort must come before the generation's next turn.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1930,50 +1934,57 @@ mod deep_checkpoints {
         }
         setup.faux.set_responses(vec![call("race"), done()]);
         let OpenedChat { harness, root } = open_memory(&setup).await;
-        let submission = root.submit(input("go"), &context()).await.unwrap();
-        entered.promise.clone().await.unwrap();
-        let id = task_id_of(&slot_of(harness.as_ref()).await.expect("a slot")).expect("a task");
-        let aborting = harness.abort_task(id, &context());
-        wait_for(
-            || {
-                let harness = harness.clone();
-                async move { task_json(harness.as_ref(), id).await["abortRequested"] == true }
-                    .boxed()
-            },
-            None,
-        )
-        .await;
-        release.resolve(());
-        aborting.await.unwrap();
-        harness.wait_for_task(id, &context()).await.unwrap();
-        assert_eq!(*cancels.lock(), vec![(None, Some(DEPTH))]);
-        root.abort(&context(), None).await.unwrap();
-        assert_eq!(wait_status(submission.as_ref()).await, "unanswered");
-        assert_eq!(
-            result_entries(root.as_ref()).await,
-            vec![json!({
-                "model": [{
-                    "role": "toolResult",
-                    "toolCallId": "c1",
-                    "toolName": "race",
-                    "content": [{ "type": "text", "text": "<harness>\n[error] Tool race was aborted\n</harness>" }],
-                    "isError": true,
-                }],
-                "data": { "diagnostics": [{ "severity": "error", "code": "aborted", "message": "Tool race was aborted" }] },
-                "kind": "pi.tool-result",
-            })]
-        );
-        assert_eq!(
-            tool_task(harness.as_ref(), id).await,
-            json!({
-                "input": { "kind": "model", "assistant": 11, "callId": "c1" },
-                "state": {
-                    "status": "terminal",
-                    "outcome": { "status": "aborted", "result": { "kind": "model", "entryId": 13 } },
-                },
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the root's abort after the awaited
+        // `waitForTask()` comes before the generation goes on to its next turn.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let submission = root.submit(input("go"), &context()).await.unwrap();
+                entered.promise.clone().await.unwrap();
+                let id = task_id_of(&slot_of(harness.as_ref()).await.expect("a slot")).expect("a task");
+                let aborting = harness.abort_task(id, &context());
+                wait_for(
+                    || {
+                        let harness = harness.clone();
+                        async move { task_json(harness.as_ref(), id).await["abortRequested"] == true }
+                            .boxed()
+                    },
+                    None,
+                )
+                .await;
+                release.resolve(());
+                aborting.await.unwrap();
+                harness.wait_for_task(id, &context()).await.unwrap();
+                assert_eq!(*cancels.lock(), vec![(None, Some(DEPTH))]);
+                root.abort(&context(), None).await.unwrap();
+                assert_eq!(wait_status(submission.as_ref()).await, "unanswered");
+                assert_eq!(
+                    result_entries(root.as_ref()).await,
+                    vec![json!({
+                        "model": [{
+                            "role": "toolResult",
+                            "toolCallId": "c1",
+                            "toolName": "race",
+                            "content": [{ "type": "text", "text": "<harness>\n[error] Tool race was aborted\n</harness>" }],
+                            "isError": true,
+                        }],
+                        "data": { "diagnostics": [{ "severity": "error", "code": "aborted", "message": "Tool race was aborted" }] },
+                        "kind": "pi.tool-result",
+                    })]
+                );
+                assert_eq!(
+                    tool_task(harness.as_ref(), id).await,
+                    json!({
+                        "input": { "kind": "model", "assistant": 11, "callId": "c1" },
+                        "state": {
+                            "status": "terminal",
+                            "outcome": { "status": "aborted", "result": { "kind": "model", "entryId": 13 } },
+                        },
+                    })
+                );
+                assert_eq!(reports(&setup), Vec::<String>::new());
+                harness.close(&context()).await.unwrap();
             })
-        );
-        assert_eq!(reports(&setup), Vec::<String>::new());
-        harness.close(&context()).await.unwrap();
+            .await;
     }
 }

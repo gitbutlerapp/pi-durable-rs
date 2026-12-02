@@ -610,11 +610,11 @@ async fn host_observers(run_on_core: bool) {
 /// Where the continuation of a public wait runs.
 #[derive(Clone, Copy)]
 pub enum Continuation {
-    /// A host thread other than the core's, one per caller, each with a single-threaded runtime. A plain caller on a
-    /// multi-threaded runtime runs in parallel with the core once it took a result, so for it the guarantee covers
-    /// only that it resumed before the core's next step (PORTING.md, "Runtime"), which no test can observe from
-    /// inside the caller.
-    Host,
+    /// Host code run on the core with `run_on_core`, called from a host thread other than the core's, one per caller,
+    /// each with a single-threaded runtime. A plain caller outside the core, on either kind of runtime, is promised
+    /// only that it was resumed before the core's next step (PORTING.md, "Runtime"; `rust_port`); upstream's test
+    /// body runs on the Session's event loop, and `run_on_core` is its port.
+    HostThreadRunOnCore,
     /// A task spawned on the Session's core, as upstream's continuations run on the Session's event loop.
     Core,
     /// Host code run on the core with `run_on_core`, called from tasks of the test's 4-worker runtime: the form a
@@ -656,7 +656,11 @@ async fn commit_continuations(continuation: Continuation) {
                     check_newest(&published, &tag, "commit", &violations);
                 };
                 match continuation {
-                    Continuation::Host => crate::support::on_own_thread(caller),
+                    Continuation::HostThreadRunOnCore => {
+                        crate::support::on_own_thread(async move {
+                            runner.run_on_core(move || caller).await
+                        })
+                    }
                     Continuation::Core => core.spawn(caller),
                     Continuation::RunOnCore => tokio::spawn(runner.run_on_core(move || caller)),
                 }
@@ -708,21 +712,22 @@ fn check_newest(
 
 /// spec.md:1920-1923, group-commit.md:28-29 and 217-220, writer.ts:74-75 and 239: two commits of one storage call are
 /// published a macrotask apart, so the continuation of the `commit()` the first resolves starts before the second is
-/// published. Here the continuations run on host threads, as a Rust host's do. Upstream runs every continuation on
-/// the Session's event loop, so this form is what a multi-threaded host needs the guarantee to cover.
+/// published. Upstream runs every continuation on the Session's event loop; here each caller is a host thread with a
+/// single-threaded runtime of its own that runs its commit and continuation through `SessionImpl::run_on_core`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_commit_continuation_on_a_host_thread_starts_before_the_next_commit_is_published() {
-    commit_continuations(Continuation::Host).await;
+async fn a_commit_continuation_run_on_the_core_from_a_host_thread_starts_before_the_next_commit_is_published()
+ {
+    commit_continuations(Continuation::HostThreadRunOnCore).await;
 }
 
-/// As [`a_commit_continuation_on_a_host_thread_starts_before_the_next_commit_is_published`], with the continuations
+/// As [`a_commit_continuation_run_on_the_core_from_a_host_thread_starts_before_the_next_commit_is_published`], with the continuations
 /// spawned on the Session's core: the form upstream's event loop gives.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_continuation_on_the_core_starts_before_the_next_commit_is_published() {
     commit_continuations(Continuation::Core).await;
 }
 
-/// As [`a_commit_continuation_on_a_host_thread_starts_before_the_next_commit_is_published`], with each caller a task
+/// As [`a_commit_continuation_run_on_the_core_from_a_host_thread_starts_before_the_next_commit_is_published`], with each caller a task
 /// of the 4-worker runtime that runs its commit and continuation through `SessionImpl::run_on_core`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_continuation_run_on_the_core_from_a_multi_thread_caller_starts_before_the_next_commit_is_published()

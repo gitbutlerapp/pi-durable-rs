@@ -19,6 +19,11 @@
 //!   SQLite directory is a `tempfile` directory.
 //! - `drained()` (`setTimeout(0)`) is [`flush`], which waits until the Harness core is idle, so the watch callbacks
 //!   have run.
+//! - The cases that record a watch's frames while the test makes commits run their bodies after the open through
+//!   `Harness::run_on_core`, as upstream's run on the Harness's event loop: a caller off the core is only resumed
+//!   before the core's next step (PORTING.md, "Runtime"), and each commit's frame must be published before the next
+//!   commit enters. "publishes one frame per touching commit, whose operations rebuild every revision", whose commits
+//!   the core makes, stays as it is.
 
 use std::borrow::Borrow;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -436,37 +441,44 @@ mod conversation_view {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        let other = harness
-            .create_conversation(ownerless(), &context())
-            .await
-            .unwrap();
-        let recorded = record(root.as_ref(), None).await;
-        append(other.as_ref(), EntryDraft::new("note")).await;
-        root.configure(
-            AgentChange {
-                thinking_level: Some(Some(ModelThinkingLevel::High)),
-                ..AgentChange::default()
-            },
-            &context(),
-        )
-        .await
-        .unwrap();
-        append(root.as_ref(), EntryDraft::new("note")).await;
-        drained().await;
-        let frames = recorded.frames();
-        assert_eq!(frames.len(), 2);
-        assert_eq!(
-            ops_json(&frames[0].ops),
-            vec![json!(["s", ["docs", "pi.agent", "thinkingLevel"], "high"])]
-        );
-        assert!(Arc::ptr_eq(
-            &frames[0].value.entries,
-            &recorded.initial.entries
-        ));
-        assert!(frames[0].value.docs["pi.live"].same(&recorded.initial.docs["pi.live"]));
-        assert!(same_docs(&frames[1].value, &frames[0].value));
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let other = harness
+                    .create_conversation(ownerless(), &context())
+                    .await
+                    .unwrap();
+                let recorded = record(root.as_ref(), None).await;
+                append(other.as_ref(), EntryDraft::new("note")).await;
+                root.configure(
+                    AgentChange {
+                        thinking_level: Some(Some(ModelThinkingLevel::High)),
+                        ..AgentChange::default()
+                    },
+                    &context(),
+                )
+                .await
+                .unwrap();
+                append(root.as_ref(), EntryDraft::new("note")).await;
+                drained().await;
+                let frames = recorded.frames();
+                assert_eq!(frames.len(), 2);
+                assert_eq!(
+                    ops_json(&frames[0].ops),
+                    vec![json!(["s", ["docs", "pi.agent", "thinkingLevel"], "high"])]
+                );
+                assert!(Arc::ptr_eq(
+                    &frames[0].value.entries,
+                    &recorded.initial.entries
+                ));
+                assert!(frames[0].value.docs["pi.live"].same(&recorded.initial.docs["pi.live"]));
+                assert!(same_docs(&frames[1].value, &frames[0].value));
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -476,58 +488,66 @@ mod conversation_view {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        append(root.as_ref(), EntryDraft::new("a")).await;
-        let b = append(root.as_ref(), EntryDraft::new("b")).await;
-        append(root.as_ref(), EntryDraft::new("c")).await;
-        let recorded = record(root.as_ref(), None).await;
-        let summary = append(
-            root.as_ref(),
-            EntryDraft {
-                head: Some(DraftHead::Entry(b.id)),
-                ..EntryDraft::new("summary")
-            },
-        )
-        .await;
-        append(root.as_ref(), EntryDraft::new("d")).await;
-        root.reset(None, &context()).await.unwrap();
-        drained().await;
-        let frames = recorded.frames();
-        let kinds: Vec<Vec<String>> = frames.iter().map(|frame| kinds(&frame.value)).collect();
-        assert_eq!(
-            kinds,
-            vec![
-                vec!["a", "b", "c", "summary"],
-                vec!["a", "b", "c", "summary", "d"],
-                vec!["a", "b", "c", "summary", "d", "pi.reset"],
-            ]
-        );
-        assert_eq!(
-            ops_json(&frames[0].ops),
-            vec![json!([
-                "p",
-                ["entries"],
-                3,
-                0,
-                [serde_json::to_value(&summary).unwrap()]
-            ])]
-        );
-        // The summary's `head` tells a renderer where the entries it summarizes end.
-        assert_eq!(frames[0].value.entries[3].head, Some(b.id));
-        let last = replay(&recorded.initial, &frames);
-        assert_eq!(
-            last,
-            view_json(
-                &committed(
-                    harness.as_ref(),
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each append's frame is
+        // published before the next append enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                append(root.as_ref(), EntryDraft::new("a")).await;
+                let b = append(root.as_ref(), EntryDraft::new("b")).await;
+                append(root.as_ref(), EntryDraft::new("c")).await;
+                let recorded = record(root.as_ref(), None).await;
+                let summary = append(
                     root.as_ref(),
-                    recorded.initial.conversation.clone(),
-                    6
+                    EntryDraft {
+                        head: Some(DraftHead::Entry(b.id)),
+                        ..EntryDraft::new("summary")
+                    },
                 )
-                .await
-            )
-        );
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+                .await;
+                append(root.as_ref(), EntryDraft::new("d")).await;
+                root.reset(None, &context()).await.unwrap();
+                drained().await;
+                let frames = recorded.frames();
+                let kinds: Vec<Vec<String>> =
+                    frames.iter().map(|frame| kinds(&frame.value)).collect();
+                assert_eq!(
+                    kinds,
+                    vec![
+                        vec!["a", "b", "c", "summary"],
+                        vec!["a", "b", "c", "summary", "d"],
+                        vec!["a", "b", "c", "summary", "d", "pi.reset"],
+                    ]
+                );
+                assert_eq!(
+                    ops_json(&frames[0].ops),
+                    vec![json!([
+                        "p",
+                        ["entries"],
+                        3,
+                        0,
+                        [serde_json::to_value(&summary).unwrap()]
+                    ])]
+                );
+                // The summary's `head` tells a renderer where the entries it summarizes end.
+                assert_eq!(frames[0].value.entries[3].head, Some(b.id));
+                let last = replay(&recorded.initial, &frames);
+                assert_eq!(
+                    last,
+                    view_json(
+                        &committed(
+                            harness.as_ref(),
+                            root.as_ref(),
+                            recorded.initial.conversation.clone(),
+                            6
+                        )
+                        .await
+                    )
+                );
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -537,40 +557,47 @@ mod conversation_view {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        let a = append(root.as_ref(), EntryDraft::new("a")).await;
-        let b = append(root.as_ref(), EntryDraft::new("b")).await;
-        let fork = root.fork(b.id, ownerless(), &context()).await.unwrap();
-        let recorded = record(fork.as_ref(), None).await;
-        append(
-            fork.as_ref(),
-            EntryDraft {
-                head: Some(DraftHead::Entry(b.id)),
-                ..EntryDraft::new("summary")
-            },
-        )
-        .await;
-        drained().await;
-        let frames = recorded.frames();
-        let ids: Vec<EntryId> = recorded
-            .initial
-            .entries
-            .iter()
-            .map(|entry| entry.id)
-            .collect();
-        assert_eq!(ids, vec![a.id, b.id]);
-        assert_eq!(kinds(&frames[0].value), vec!["a", "b", "summary"]);
-        assert_eq!(
-            frames[0].value,
-            committed(
-                harness.as_ref(),
-                fork.as_ref(),
-                recorded.initial.conversation.clone(),
-                3
-            )
-            .await
-        );
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let a = append(root.as_ref(), EntryDraft::new("a")).await;
+                let b = append(root.as_ref(), EntryDraft::new("b")).await;
+                let fork = root.fork(b.id, ownerless(), &context()).await.unwrap();
+                let recorded = record(fork.as_ref(), None).await;
+                append(
+                    fork.as_ref(),
+                    EntryDraft {
+                        head: Some(DraftHead::Entry(b.id)),
+                        ..EntryDraft::new("summary")
+                    },
+                )
+                .await;
+                drained().await;
+                let frames = recorded.frames();
+                let ids: Vec<EntryId> = recorded
+                    .initial
+                    .entries
+                    .iter()
+                    .map(|entry| entry.id)
+                    .collect();
+                assert_eq!(ids, vec![a.id, b.id]);
+                assert_eq!(kinds(&frames[0].value), vec!["a", "b", "summary"]);
+                assert_eq!(
+                    frames[0].value,
+                    committed(
+                        harness.as_ref(),
+                        fork.as_ref(),
+                        recorded.initial.conversation.clone(),
+                        3
+                    )
+                    .await
+                );
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -580,28 +607,35 @@ mod conversation_view {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        let first = append(root.as_ref(), EntryDraft::new("first")).await;
-        let fork = root.fork(first.id, ownerless(), &context()).await.unwrap();
-        let recorded = record(fork.as_ref(), None).await;
-        assert_eq!(kinds(&recorded.initial), vec!["first"]);
-        assert_eq!(
-            recorded.initial.conversation.parent,
-            Some(ConversationParent {
-                conversation_id: root.id(),
-                at: first.id,
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let first = append(root.as_ref(), EntryDraft::new("first")).await;
+                let fork = root.fork(first.id, ownerless(), &context()).await.unwrap();
+                let recorded = record(fork.as_ref(), None).await;
+                assert_eq!(kinds(&recorded.initial), vec!["first"]);
+                assert_eq!(
+                    recorded.initial.conversation.parent,
+                    Some(ConversationParent {
+                        conversation_id: root.id(),
+                        at: first.id,
+                    })
+                );
+                append(root.as_ref(), EntryDraft::new("parent")).await;
+                append(fork.as_ref(), EntryDraft::new("child")).await;
+                drained().await;
+                let frames: Vec<Vec<String>> = recorded
+                    .frames()
+                    .iter()
+                    .map(|frame| kinds(&frame.value))
+                    .collect();
+                assert_eq!(frames, vec![vec!["first", "child"]]);
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
             })
-        );
-        append(root.as_ref(), EntryDraft::new("parent")).await;
-        append(fork.as_ref(), EntryDraft::new("child")).await;
-        drained().await;
-        let frames: Vec<Vec<String>> = recorded
-            .frames()
-            .iter()
-            .map(|frame| kinds(&frame.value))
-            .collect();
-        assert_eq!(frames, vec![vec!["first", "child"]]);
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+            .await;
     }
 
     #[tokio::test]
@@ -611,29 +645,37 @@ mod conversation_view {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        let recorded = record(root.as_ref(), None).await;
-        let id = root.id();
-        commit(root.as_ref(), move |tx| {
-            async move { tx.retire_doc(&live_doc(), DocArgs::owned(id)).await }.boxed()
-        })
-        .await
-        .unwrap();
-        commit(root.as_ref(), move |tx| clear_tools(tx, id).boxed())
-            .await
-            .unwrap();
-        drained().await;
-        let frames = recorded.frames();
-        let ops: Vec<Vec<JsonValue>> = frames.iter().map(|frame| ops_json(&frame.ops)).collect();
-        assert_eq!(
-            ops,
-            vec![
-                vec![json!(["d", ["docs", "pi.live"]])],
-                vec![json!(["s", ["docs", "pi.live"], { "tools": [] }])],
-            ]
-        );
-        assert!(frames[0].value.docs.get("pi.live").is_none());
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let recorded = record(root.as_ref(), None).await;
+                let id = root.id();
+                commit(root.as_ref(), move |tx| {
+                    async move { tx.retire_doc(&live_doc(), DocArgs::owned(id)).await }.boxed()
+                })
+                .await
+                .unwrap();
+                commit(root.as_ref(), move |tx| clear_tools(tx, id).boxed())
+                    .await
+                    .unwrap();
+                drained().await;
+                let frames = recorded.frames();
+                let ops: Vec<Vec<JsonValue>> =
+                    frames.iter().map(|frame| ops_json(&frame.ops)).collect();
+                assert_eq!(
+                    ops,
+                    vec![
+                        vec![json!(["d", ["docs", "pi.live"]])],
+                        vec![json!(["s", ["docs", "pi.live"], { "tools": [] }])],
+                    ]
+                );
+                assert!(frames[0].value.docs.get("pi.live").is_none());
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -691,24 +733,31 @@ mod conversation_view {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        let kept = record(root.as_ref(), None).await;
-        let recorded = record(root.as_ref(), None).await;
-        append(root.as_ref(), EntryDraft::new("one")).await;
-        drained().await;
-        assert_eq!(kinds(&kept.frames().last().unwrap().value), vec!["one"]);
-        recorded.stop().await;
-        assert_eq!(recorded.frames().len(), 1);
-        append(root.as_ref(), EntryDraft::new("two")).await;
-        drained().await;
-        let last = kept.frames().last().unwrap().value.clone();
-        assert_eq!(kinds(&last), vec!["one", "two"]);
-        kept.stop().await;
-        // No observer is left, so the mount was dropped: a new observer builds a new revision from committed state.
-        let views = conversation_views(&harness).unwrap();
-        assert_eq!(views.mount_count(), 0);
-        let rebuilt = fresh(root.as_ref(), None).await;
-        assert_eq!(rebuilt, last);
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let kept = record(root.as_ref(), None).await;
+                let recorded = record(root.as_ref(), None).await;
+                append(root.as_ref(), EntryDraft::new("one")).await;
+                drained().await;
+                assert_eq!(kinds(&kept.frames().last().unwrap().value), vec!["one"]);
+                recorded.stop().await;
+                assert_eq!(recorded.frames().len(), 1);
+                append(root.as_ref(), EntryDraft::new("two")).await;
+                drained().await;
+                let last = kept.frames().last().unwrap().value.clone();
+                assert_eq!(kinds(&last), vec!["one", "two"]);
+                kept.stop().await;
+                // No observer is left, so the mount was dropped: a new observer builds a new revision from committed state.
+                let views = conversation_views(&harness).unwrap();
+                assert_eq!(views.mount_count(), 0);
+                let rebuilt = fresh(root.as_ref(), None).await;
+                assert_eq!(rebuilt, last);
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -777,25 +826,32 @@ mod conversation_view {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        let failing = root.watch(&context(), None).await.unwrap();
-        let recorded = record(root.as_ref(), None).await;
-        let shared = root.watch(&context(), None).await.unwrap();
-        // Each observer has its own window; the documents are the mount's.
-        assert_eq!(failing.value(), shared.value());
-        assert!(same_docs(&failing.value(), &shared.value()));
-        shared.stop().await;
-        failing
-            .start(Arc::new(|_call: WatchCall<ConversationView>, _context| {
-                async { Err(plain_error("listener failed")) }.boxed()
-            }))
-            .unwrap();
-        append(root.as_ref(), EntryDraft::new("one")).await;
-        append(root.as_ref(), EntryDraft::new("two")).await;
-        drained().await;
-        assert_eq!(failing.closed().await.kind(), "listener_error");
-        assert_eq!(recorded.frames().len(), 2);
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each append's frame is
+        // published before the next append enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let failing = root.watch(&context(), None).await.unwrap();
+                let recorded = record(root.as_ref(), None).await;
+                let shared = root.watch(&context(), None).await.unwrap();
+                // Each observer has its own window; the documents are the mount's.
+                assert_eq!(failing.value(), shared.value());
+                assert!(same_docs(&failing.value(), &shared.value()));
+                shared.stop().await;
+                failing
+                    .start(Arc::new(|_call: WatchCall<ConversationView>, _context| {
+                        async { Err(plain_error("listener failed")) }.boxed()
+                    }))
+                    .unwrap();
+                append(root.as_ref(), EntryDraft::new("one")).await;
+                append(root.as_ref(), EntryDraft::new("two")).await;
+                drained().await;
+                assert_eq!(failing.closed().await.kind(), "listener_error");
+                assert_eq!(recorded.frames().len(), 2);
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     static OTHER: LazyLock<AnyDocToken> = LazyLock::new(|| {
@@ -824,49 +880,56 @@ mod conversation_view {
             .await
             .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        let recorded = record(root.as_ref(), None).await;
-        let id = root.id();
-        commit(root.as_ref(), move |tx| {
-            async move {
-                tx.append_entry(id, EntryDraft::new("a")).await?;
-                clear_tools(tx, id).await?;
-                tx.append_entry(id, EntryDraft::new("b")).await?;
-                Ok(())
-            }
-            .boxed()
-        })
-        .await
-        .unwrap();
-        // A document that is not mounted publishes nothing.
-        commit(root.as_ref(), move |tx| {
-            async move {
-                let draft = tx.doc(&OTHER, DocArgs::owned(id), None).await?;
-                draft
-                    .set("n", Json::from(json!(1)))
-                    .map_err(AbortReason::error)
-            }
-            .boxed()
-        })
-        .await
-        .unwrap();
-        drained().await;
-        let frames = recorded.frames();
-        assert_eq!(frames.len(), 1);
-        assert_eq!(kinds(&frames[0].value), vec!["a", "b"]);
-        assert_eq!(
-            replay(&recorded.initial, &frames),
-            view_json(
-                &committed(
-                    harness.as_ref(),
-                    root.as_ref(),
-                    recorded.initial.conversation.clone(),
-                    2
-                )
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let recorded = record(root.as_ref(), None).await;
+                let id = root.id();
+                commit(root.as_ref(), move |tx| {
+                    async move {
+                        tx.append_entry(id, EntryDraft::new("a")).await?;
+                        clear_tools(tx, id).await?;
+                        tx.append_entry(id, EntryDraft::new("b")).await?;
+                        Ok(())
+                    }
+                    .boxed()
+                })
                 .await
-            )
-        );
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+                .unwrap();
+                // A document that is not mounted publishes nothing.
+                commit(root.as_ref(), move |tx| {
+                    async move {
+                        let draft = tx.doc(&OTHER, DocArgs::owned(id), None).await?;
+                        draft
+                            .set("n", Json::from(json!(1)))
+                            .map_err(AbortReason::error)
+                    }
+                    .boxed()
+                })
+                .await
+                .unwrap();
+                drained().await;
+                let frames = recorded.frames();
+                assert_eq!(frames.len(), 1);
+                assert_eq!(kinds(&frames[0].value), vec!["a", "b"]);
+                assert_eq!(
+                    replay(&recorded.initial, &frames),
+                    view_json(
+                        &committed(
+                            harness.as_ref(),
+                            root.as_ref(),
+                            recorded.initial.conversation.clone(),
+                            2
+                        )
+                        .await
+                    )
+                );
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 }
 
@@ -979,92 +1042,106 @@ mod conversation_view_window {
     #[tokio::test]
     async fn takes_appends_up_to_max_then_drops_its_oldest_in_one_splice_down_to_min() {
         let (harness, root) = open().await;
-        let written = notes(root.as_ref(), 4, "note").await;
-        let recorded = record(root.as_ref(), window(None, Some(3.0), Some(5.0))).await;
-        assert_eq!(ids(&recorded.initial.entries), ids(&written[1..]));
-        let appended = notes(root.as_ref(), 3, "note").await;
-        drained().await;
-        let frames = recorded.frames();
-        let lengths: Vec<usize> = frames
-            .iter()
-            .map(|frame| frame.value.entries.len())
-            .collect();
-        assert_eq!(lengths, vec![4, 5, 3]);
-        let (e5, e7) = (&appended[0], &appended[2]);
-        let entry = |entry: &EntryRecord| serde_json::to_value(entry).unwrap();
-        assert_eq!(
-            ops_json(&frames[0].ops),
-            vec![json!(["p", ["entries"], 3, 0, [entry(e5)]])]
-        );
-        assert_eq!(
-            ops_json(&frames[2].ops),
-            vec![
-                json!(["p", ["entries"], 5, 0, [entry(e7)]]),
-                json!(["p", ["entries"], 0, 3, []]),
-                json!(["s", ["before"], written[3].id.0]),
-            ]
-        );
-        assert_eq!(ids(&frames[2].value.entries), ids(&appended));
-        assert_eq!(frames[2].value.before, Some(written[3].id));
-        let last = replay(&recorded.initial, &frames);
-        assert_eq!(
-            last,
-            view_json(
-                &committed(
-                    harness.as_ref(),
-                    root.as_ref(),
-                    recorded.initial.conversation.clone(),
-                    3
-                )
-                .await
-            )
-        );
-        // Entries that stay are the same entries: a splice moves them, it never copies them.
-        assert!(Arc::ptr_eq(
-            &frames[2].value.entries[0],
-            &frames[1].value.entries[3]
-        ));
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let written = notes(root.as_ref(), 4, "note").await;
+                let recorded = record(root.as_ref(), window(None, Some(3.0), Some(5.0))).await;
+                assert_eq!(ids(&recorded.initial.entries), ids(&written[1..]));
+                let appended = notes(root.as_ref(), 3, "note").await;
+                drained().await;
+                let frames = recorded.frames();
+                let lengths: Vec<usize> = frames
+                    .iter()
+                    .map(|frame| frame.value.entries.len())
+                    .collect();
+                assert_eq!(lengths, vec![4, 5, 3]);
+                let (e5, e7) = (&appended[0], &appended[2]);
+                let entry = |entry: &EntryRecord| serde_json::to_value(entry).unwrap();
+                assert_eq!(
+                    ops_json(&frames[0].ops),
+                    vec![json!(["p", ["entries"], 3, 0, [entry(e5)]])]
+                );
+                assert_eq!(
+                    ops_json(&frames[2].ops),
+                    vec![
+                        json!(["p", ["entries"], 5, 0, [entry(e7)]]),
+                        json!(["p", ["entries"], 0, 3, []]),
+                        json!(["s", ["before"], written[3].id.0]),
+                    ]
+                );
+                assert_eq!(ids(&frames[2].value.entries), ids(&appended));
+                assert_eq!(frames[2].value.before, Some(written[3].id));
+                let last = replay(&recorded.initial, &frames);
+                assert_eq!(
+                    last,
+                    view_json(
+                        &committed(
+                            harness.as_ref(),
+                            root.as_ref(),
+                            recorded.initial.conversation.clone(),
+                            3
+                        )
+                        .await
+                    )
+                );
+                // Entries that stay are the same entries: a splice moves them, it never copies them.
+                assert!(Arc::ptr_eq(
+                    &frames[2].value.entries[0],
+                    &frames[1].value.entries[3]
+                ));
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
     async fn keeps_the_newest_min_of_a_commit_that_appends_more_than_max_at_once() {
         let (harness, root) = open().await;
-        notes(root.as_ref(), 2, "note").await;
-        let recorded = record(root.as_ref(), window(None, Some(2.0), Some(3.0))).await;
-        let id = root.id();
-        let burst = commit(root.as_ref(), move |tx| {
-            async move {
-                let mut entries = Vec::new();
-                for _ in 0..5 {
-                    entries.push(tx.append_entry(id, EntryDraft::new("burst")).await?);
-                }
-                Ok(entries)
-            }
-            .boxed()
-        })
-        .await
-        .unwrap();
-        drained().await;
-        let frames = recorded.frames();
-        assert_eq!(frames.len(), 1);
-        assert_eq!(ids(&frames[0].value.entries), ids(&burst[3..]));
-        assert_eq!(frames[0].value.before, Some(burst[2].id));
-        assert_eq!(
-            replay(&recorded.initial, &frames),
-            view_json(
-                &committed(
-                    harness.as_ref(),
-                    root.as_ref(),
-                    recorded.initial.conversation.clone(),
-                    2
-                )
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                notes(root.as_ref(), 2, "note").await;
+                let recorded = record(root.as_ref(), window(None, Some(2.0), Some(3.0))).await;
+                let id = root.id();
+                let burst = commit(root.as_ref(), move |tx| {
+                    async move {
+                        let mut entries = Vec::new();
+                        for _ in 0..5 {
+                            entries.push(tx.append_entry(id, EntryDraft::new("burst")).await?);
+                        }
+                        Ok(entries)
+                    }
+                    .boxed()
+                })
                 .await
-            )
-        );
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+                .unwrap();
+                drained().await;
+                let frames = recorded.frames();
+                assert_eq!(frames.len(), 1);
+                assert_eq!(ids(&frames[0].value.entries), ids(&burst[3..]));
+                assert_eq!(frames[0].value.before, Some(burst[2].id));
+                assert_eq!(
+                    replay(&recorded.initial, &frames),
+                    view_json(
+                        &committed(
+                            harness.as_ref(),
+                            root.as_ref(),
+                            recorded.initial.conversation.clone(),
+                            2
+                        )
+                        .await
+                    )
+                );
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -1098,42 +1175,56 @@ mod conversation_view_window {
     #[tokio::test]
     async fn advances_a_resumed_window_by_appends_from_its_start() {
         let (harness, root) = open().await;
-        let written = notes(root.as_ref(), 5, "note").await;
-        let recorded = record(
-            root.as_ref(),
-            window(Some(EntryId(written[4].id.0 + 1)), None, None),
-        )
-        .await;
-        let later = notes(root.as_ref(), 2, "note").await;
-        drained().await;
-        let frames = recorded.frames();
-        let last = &frames.last().unwrap().value;
-        assert_eq!(ids(&last.entries), ids(&later));
-        assert_eq!(last.before, Some(written[4].id));
-        assert_eq!(replay(&recorded.initial, &frames), view_json(last));
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let written = notes(root.as_ref(), 5, "note").await;
+                let recorded = record(
+                    root.as_ref(),
+                    window(Some(EntryId(written[4].id.0 + 1)), None, None),
+                )
+                .await;
+                let later = notes(root.as_ref(), 2, "note").await;
+                drained().await;
+                let frames = recorded.frames();
+                let last = &frames.last().unwrap().value;
+                assert_eq!(ids(&last.entries), ids(&later));
+                assert_eq!(last.before, Some(written[4].id));
+                assert_eq!(replay(&recorded.initial, &frames), view_json(last));
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
     async fn uses_from_only_for_the_first_value_a_from_past_the_newest_entry_starts_empty_and_takes_every_append()
      {
         let (harness, root) = open().await;
-        let written = notes(root.as_ref(), 3, "note").await;
-        let from = EntryId(written[2].id.0 + 1000);
-        let recorded = record(root.as_ref(), window(Some(from), None, None)).await;
-        assert!(recorded.initial.entries.is_empty());
-        assert_eq!(recorded.initial.before, Some(written[2].id));
-        // An entry below `from` is still appended: the window continues from its attachment.
-        let next = notes(root.as_ref(), 1, "note").await.remove(0);
-        assert!(next.id < from);
-        drained().await;
-        let frames = recorded.frames();
-        let last = &frames.last().unwrap().value;
-        assert_eq!(owned(&last.entries), vec![next]);
-        assert_eq!(last.before, Some(written[2].id));
-        recorded.stop().await;
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let written = notes(root.as_ref(), 3, "note").await;
+                let from = EntryId(written[2].id.0 + 1000);
+                let recorded = record(root.as_ref(), window(Some(from), None, None)).await;
+                assert!(recorded.initial.entries.is_empty());
+                assert_eq!(recorded.initial.before, Some(written[2].id));
+                // An entry below `from` is still appended: the window continues from its attachment.
+                let next = notes(root.as_ref(), 1, "note").await.remove(0);
+                assert!(next.id < from);
+                drained().await;
+                let frames = recorded.frames();
+                let last = &frames.last().unwrap().value;
+                assert_eq!(owned(&last.entries), vec![next]);
+                assert_eq!(last.before, Some(written[2].id));
+                recorded.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -1174,35 +1265,42 @@ mod conversation_view_window {
     #[tokio::test]
     async fn gives_each_observer_its_own_window_over_one_mount() {
         let (harness, root) = open().await;
-        let written = notes(root.as_ref(), 6, "note").await;
-        let changes = Arc::new(Changes::default());
-        let observation = harness
-            .observe_conversation(
-                root.id(),
-                changes.clone(),
-                &context(),
-                window(None, Some(2.0), Some(3.0)),
-            )
-            .await
-            .unwrap();
-        let wide = record(root.as_ref(), window(None, Some(5.0), None)).await;
-        assert_eq!(ids(&observation.value.entries), ids(&written[4..]));
-        assert_eq!(ids(&wide.initial.entries), ids(&written[1..]));
-        let next = notes(root.as_ref(), 1, "note").await.remove(0);
-        drained().await;
-        let changes = changes.0.lock().clone();
-        let with_next = |from: usize| {
-            let mut expected = ids(&written[from..]);
-            expected.push(next.id);
-            expected
-        };
-        assert_eq!(ids(&changes[0].entries), with_next(4));
-        let wide_frames = wide.frames();
-        assert_eq!(ids(&wide_frames[0].value.entries), with_next(1));
-        assert!(same_docs(&changes[0], &wide_frames[0].value));
-        observation.detach();
-        wide.stop().await;
-        harness.close(&context()).await.unwrap();
+        // The body runs on the Harness's core, as upstream's runs on its event loop: each commit's frame is
+        // published before the next commit enters.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let written = notes(root.as_ref(), 6, "note").await;
+                let changes = Arc::new(Changes::default());
+                let observation = harness
+                    .observe_conversation(
+                        root.id(),
+                        changes.clone(),
+                        &context(),
+                        window(None, Some(2.0), Some(3.0)),
+                    )
+                    .await
+                    .unwrap();
+                let wide = record(root.as_ref(), window(None, Some(5.0), None)).await;
+                assert_eq!(ids(&observation.value.entries), ids(&written[4..]));
+                assert_eq!(ids(&wide.initial.entries), ids(&written[1..]));
+                let next = notes(root.as_ref(), 1, "note").await.remove(0);
+                drained().await;
+                let changes = changes.0.lock().clone();
+                let with_next = |from: usize| {
+                    let mut expected = ids(&written[from..]);
+                    expected.push(next.id);
+                    expected
+                };
+                assert_eq!(ids(&changes[0].entries), with_next(4));
+                let wide_frames = wide.frames();
+                assert_eq!(ids(&wide_frames[0].value.entries), with_next(1));
+                assert!(same_docs(&changes[0], &wide_frames[0].value));
+                observation.detach();
+                wide.stop().await;
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     #[tokio::test]
