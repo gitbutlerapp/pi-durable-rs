@@ -306,9 +306,11 @@ impl TaskGraphView {
         let attached = attach(
             &self.inner,
             move |_value, release| {
-                let report: GuardReport = Arc::new(move |error, context: Option<&Context>| {
+                // `(error) => this.#session.report(error)`: the guard's context is dropped, so a listener error
+                // records no report event on a context.
+                let report: GuardReport = Arc::new(move |error, _context: Option<&Context>| {
                     if let Some(session) = session.upgrade() {
-                        session.report(error, ReportInfo::ListenerError, context);
+                        session.report(error, ReportInfo::ListenerError, None);
                     }
                 });
                 let guarded = Arc::new(guard_observer(
@@ -941,5 +943,87 @@ mod tests {
             json!(["s", ["tasks", "10", "blocked"], "task_too_old"])
         );
         assert_eq!(ops[5], json!(["d", ["tasks", "2"]]));
+    }
+
+    /// An observer whose listener throws.
+    struct Throws;
+
+    impl Observer<TaskGraph> for Throws {
+        fn advance(
+            &self,
+            _call: WatchCall<TaskGraph>,
+            _context: &Context,
+        ) -> Result<(), AbortReason> {
+            Err(AbortReason::error(PlainError {
+                message: "listener broke".to_owned(),
+            }))
+        }
+
+        fn end(&self, _end: WatchEnd) {}
+    }
+
+    /// Records reports, and whether each came with a context.
+    #[derive(Default)]
+    struct Reports {
+        reports: Mutex<Vec<(String, ReportInfo, bool)>>,
+    }
+
+    impl crate::session::session::SessionHooks for Reports {
+        fn report(&self, error: AbortReason, info: ReportInfo, context: Option<&Context>) {
+            self.reports
+                .lock()
+                .push((error.to_string(), info, context.is_some()));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_observer_listener_error_is_reported_without_a_context() {
+        use crate::harness::compaction::COMPACTION_TASK;
+        use crate::harness::inbox::tests::{commit, session_with_root};
+        use crate::types::{ROOT_CONVERSATION_ID, TaskOptions, TaskOwnership};
+
+        let session = session_with_root().await;
+        let reports = Arc::new(Reports::default());
+        let hooks: Arc<dyn crate::session::session::SessionHooks> = reports.clone();
+        session.set_hooks(Arc::downgrade(&hooks));
+        let graph = TaskGraphView::new(
+            session.clone(),
+            TaskGraphBlocking {
+                blocked: Arc::new(|_| None),
+                subscribe_blocked: Arc::new(|_| Arc::new(|| {})),
+            },
+        );
+        let _observation = graph
+            .observe(Arc::new(Throws), &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        commit(&session, |tx| {
+            async move {
+                let options = TaskOptions {
+                    conversation_id: Some(ROOT_CONVERSATION_ID),
+                    ..TaskOptions::new(TaskOwnership::Conversation)
+                };
+                tx.create_task(
+                    &*COMPACTION_TASK,
+                    json!({ "reason": "manual" }),
+                    options.into(),
+                )
+                .await?;
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        // Upstream's guard report is `(error) => this.#session.report(error)`: the commit's frame context is dropped,
+        // so the Harness records no report event on it.
+        assert_eq!(
+            reports.reports.lock().clone(),
+            vec![(
+                "listener broke".to_owned(),
+                ReportInfo::ListenerError,
+                false
+            )]
+        );
     }
 }

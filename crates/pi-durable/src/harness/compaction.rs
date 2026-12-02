@@ -3,9 +3,8 @@
 //! Deviations from upstream:
 //! - Hooks get the task runtime as their `HookApi` through [`RuntimeHookApi`]; upstream passes the runtime itself,
 //!   which has every member of `HookApi`.
-//! - `ensureProviderSessionId()` finds the Harness's provider session IDs through `providerSessionsByRuntime`, which
-//!   the scheduler fills. A phase handler cannot reach the scheduler's set yet, so the summarize phase records the ID
-//!   in a set of its own: the Harness's close does not see a provider session that only a compaction used.
+//! - `ensureProviderSessionId()` finds the Harness's provider session IDs (`providerSessionsByRuntime`) as the
+//!   [`ProviderSessions`] the scheduler attaches to the runtime's signal, as generation.rs does.
 //! - `estimateContext()` finds the measured assistant in `view.messages` by equality; upstream's `lastIndexOf` finds
 //!   the same object. The view's messages are copies of its contributions, so the two agree.
 //! - `findIndex` of the first kept entry is `-1` when the entry is missing, and `slice(0, -1)` then drops the last
@@ -38,6 +37,7 @@ use serde::{Deserialize, Serialize};
 use crate::documents::AnyDocToken;
 use crate::entries::COMPACTION_ENTRY;
 use crate::harness::context::order_tool_results;
+use crate::harness::generation::ProviderSessions;
 use crate::harness::inbox::QueueModes;
 use crate::harness::live::{
     CompactionStatus, LIVE_DOC, LiveRetry, add_compaction_status, compaction_status, cut_off_count,
@@ -341,8 +341,11 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
     options.max_tokens = Some(max_tokens);
     options.signal = Some(runtime.signal());
     options.telemetry = Some(context.telemetry());
-    let sessions = Mutex::new(HashSet::new());
-    options.session_id = Some(ensure_provider_session_id(&*runtime, &sessions, &context).await?);
+    let sessions = runtime
+        .signal()
+        .attached::<ProviderSessions>()
+        .unwrap_or_default();
+    options.session_id = Some(ensure_provider_session_id(&*runtime, &sessions.0, &context).await?);
     options.reasoning = reasoning_of(thinking_level);
     let message = runtime
         .models()
