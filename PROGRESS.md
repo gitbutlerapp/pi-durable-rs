@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:42:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:42:10+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 124 done, 0 failed, 0 deferred, 4 running, 41 todo, of 169.
+Tasks: 124 done, 0 failed, 0 deferred, 4 running, 42 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 25 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 29 of 35 done
-- Phase 4: 33 of 53 done
+- Phase 4: 33 of 54 done
 - Phase 5: 7 of 15 done
 
 ## Next
 
-Ready: durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output, diff-chord-delta, diff-schema.
+Ready: fix-durable-api-4, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output, diff-chord-delta.
 Running: diff-harness-scenarios (agent 2541, slot 3), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-chord-delta-core-1 (agent 2538, slot 4), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2).
 
 ## For David
@@ -385,7 +385,6 @@ After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 
 ## Last events
 
-- 2026-12-02T05:28:47+01:00 done task=chord-delta-tracker, commit=2e50ebf5cd7b2481629585e042ff97e4cff68ba8
 - 2026-12-02T05:28:47+01:00 finished task=chord-delta-tracker, state=done, outcome=DONE
 - 2026-12-02T05:28:47+01:00 claim task=ai-codex-tests-1, slot=2, attempt=1
 - 2026-12-02T05:28:47+01:00 started task=ai-codex-tests-1, agent=2536
@@ -415,3 +414,4 @@ After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 - 2026-12-02T05:40:45+01:00 finished task=fix-durable-api-3, state=done, outcome=DONE
 - 2026-12-02T05:40:45+01:00 claim task=diff-harness-scenarios, slot=3, attempt=1
 - 2026-12-02T05:42:05+01:00 started task=diff-harness-scenarios, agent=2541
+- 2026-12-02T05:42:10+01:00 fix-added task=fix-durable-api-4, source=durable-api, findings=2

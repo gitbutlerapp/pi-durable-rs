@@ -850,3 +850,4 @@
 {"time": "2026-12-02T05:40:45+01:00", "event": "finished", "task": "fix-durable-api-3", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:40:45+01:00", "event": "claim", "task": "diff-harness-scenarios", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T05:42:05+01:00", "event": "started", "task": "diff-harness-scenarios", "agent": 2541}
+{"time": "2026-12-02T05:42:10+01:00", "event": "fix-added", "task": "fix-durable-api-4", "source": "durable-api", "findings": 2}
