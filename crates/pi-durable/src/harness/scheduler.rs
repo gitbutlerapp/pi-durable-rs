@@ -10,6 +10,15 @@
 //!   active task metric) is collected in [`Effects`] and run as soon as the mutex is released, in the same synchronous
 //!   span, before anything else runs on the line.
 //! - `queueMicrotask` is `tokio::spawn` on the current runtime, as the Session does.
+//! - Upstream's `#drain` calls `#start` in the span that delivers the reservation, and `#runAbort` checks `#closing`
+//!   before it calls the handler. That delivery comes many microtasks after the end that freed the task, so after
+//!   `await abortTask(id); await close()` the check sees the seal and the handler never runs. Tokio polls a `block_on`
+//!   future only after the spawned tasks queued before it, so here the chain from that end to the start would run
+//!   before the caller resumes, and close would wait forever on an abort handler that ignores its signal. `drain`
+//!   therefore yields once (`tokio::task::yield_now`) between a pass's reservation and its starts: the runtime defers
+//!   the drain until it has polled the tasks woken before, the `block_on` future included. Every handler starts
+//!   there, whatever made its task ready (an end, a signal, a wake timer, a delivery). One yield per pass, not one per
+//!   start, keeps the starts in reservation order, since tokio wakes deferred tasks last in, first out.
 //! - `open`, `abort`, `waitForTask` and `abortConversation` are plain functions that do what upstream does before
 //!   their first `await` at the call (subscriptions, the read or commit on the Session line) and return the rest as
 //!   a future, as a JavaScript async method runs up to its first `await` when called.
@@ -45,7 +54,9 @@
 //!   reconcile, wake, drain and run hold the scheduler and a `KeepAlive` of the Session and its Harness until they
 //!   end. A scheduler whose Harness is gone arms no timer.
 
-use std::cell::{Cell, RefCell};
+#[cfg(feature = "test-hooks")]
+use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
@@ -618,6 +629,7 @@ struct State {
     /// The keys the decision region underway reads.
     reading: RefCell<Option<IndexSet<String>>>,
     /// The child entries walks down visited, for tests ([`TaskScheduler::walked_entries`]).
+    #[cfg(feature = "test-hooks")]
     walked: Cell<usize>,
     cascade_pending: bool,
     unsubscribe_registry: Option<Unsubscribe>,
@@ -2850,6 +2862,7 @@ impl State {
             let lists = [self.below.get(&at), links.and_then(|links| links.get(&at))];
             for children in lists.into_iter().flatten() {
                 for child in children {
+                    #[cfg(feature = "test-hooks")]
                     self.walked.set(self.walked.get() + 1);
                     let child_id = match child {
                         Node::Conversation(_) => {
@@ -3264,7 +3277,13 @@ impl TaskScheduler {
                 }
                 more
             }) {
-                for reservation in self.reserve().await? {
+                let reservations = self.reserve().await?;
+                // Let the tasks woken so far run first, so a close they call seals the Harness before a handler
+                // starts (see the header).
+                if !reservations.is_empty() {
+                    tokio::task::yield_now().await;
+                }
+                for reservation in reservations {
                     self.start(reservation);
                 }
             }
@@ -3602,6 +3621,7 @@ impl TaskScheduler {
 
     /// The child entries the walks down visited so far, for tests: a measure of how far ownership queries reach, which
     /// upstream's tests take by counting `Set` iterations.
+    #[cfg(feature = "test-hooks")]
     pub fn walked_entries(&self) -> usize {
         self.with_state(|state| state.walked.get())
     }

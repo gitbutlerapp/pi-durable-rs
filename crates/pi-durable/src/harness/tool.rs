@@ -4650,11 +4650,11 @@ mod tests {
                 stored(root.as_ref()).await,
                 vec![
                     r#"{"model":[{"role":"user","content":"go","timestamp":24}],"kind":"pi.user","id":7,"conversationId":1}"#,
-                    r#"{"model":[{"role":"system","content":"","toolsAdded":[{"name":"outer","description":"The outer tool","parameters":{"type":"object"}},{"name":"inner","description":"The inner tool","parameters":{"type":"object"}}],"timestamp":50}],"kind":"pi.system","id":10,"conversationId":1,"byTaskId":9}"#,
+                    r#"{"model":[{"role":"system","content":"","toolsAdded":[{"name":"outer","description":"The outer tool","parameters":{"type":"object"}},{"name":"inner","description":"The inner tool","parameters":{"type":"object"}}],"timestamp":52}],"kind":"pi.system","id":10,"conversationId":1,"byTaskId":9}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"toolCall","id":"call-1","name":"outer","arguments":{}}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":0,"cacheWrite":47,"totalTokens":49,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"toolUse","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":11,"conversationId":1,"byTaskId":9}"#,
                     r#"{"kind":"app.step","data":"first","id":17,"conversationId":1,"byTaskId":16}"#,
                     r#"{"kind":"app.step","data":"second","id":18,"conversationId":1,"byTaskId":16}"#,
-                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"outer","content":[{"type":"text","text":"outer done"}],"details":{"step":1},"isError":false,"durationMs":0,"timestamp":209}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":19,"conversationId":1,"byTaskId":12}"#,
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"outer","content":[{"type":"text","text":"outer done"}],"details":{"step":1},"isError":false,"durationMs":0,"timestamp":206}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":19,"conversationId":1,"byTaskId":12}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"finished"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":47,"cacheWrite":12,"totalTokens":61,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":21,"conversationId":1,"byTaskId":20}"#,
                 ]
             );
@@ -4767,7 +4767,7 @@ mod tests {
             );
             assert_eq!(
                 stored(root.as_ref()).await[3],
-                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":144}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
+                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":147}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
             );
             assert_eq!(stored(root.as_ref()).await.len(), 4);
             assert!(opened.reports.lock().is_empty());
@@ -4798,7 +4798,7 @@ mod tests {
             assert_eq!(
                 stored[3..],
                 [
-                    r#"{"model":[{"role":"toolResult","toolCallId":"call-w","toolName":"waiter","content":[{"type":"text","text":"<harness>\n[error] Tool waiter returned an invalid park: task 999 is not owned by the call\n</harness>"}],"isError":true,"durationMs":0,"timestamp":104}],"data":{"diagnostics":[{"severity":"error","code":"invalid_park","message":"Tool waiter returned an invalid park: task 999 is not owned by the call"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#,
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-w","toolName":"waiter","content":[{"type":"text","text":"<harness>\n[error] Tool waiter returned an invalid park: task 999 is not owned by the call\n</harness>"}],"isError":true,"durationMs":0,"timestamp":101}],"data":{"diagnostics":[{"severity":"error","code":"invalid_park","message":"Tool waiter returned an invalid park: task 999 is not owned by the call"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"after"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":26,"cacheWrite":35,"totalTokens":63,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":15,"conversationId":1,"byTaskId":14}"#,
                 ]
             );

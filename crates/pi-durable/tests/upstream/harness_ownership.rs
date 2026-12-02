@@ -13,9 +13,6 @@
 //! - Counting `Set` iterations by replacing `Set.prototype[Symbol.iterator]` is counting the entries the scheduler's
 //!   walks down visit (`HarnessImpl::walked_entries`), the walks the upstream comments name.
 //! - A tool's `missing` handle, set to `{}` before the call, is an `Option` set to `Some` until the call replaces it.
-//! - Two cases that abort a slow owner and close the Harness call the close before the abort resolves
-//!   ([`abort_then_close`]), so the close seals the Harness before the abort invocation starts, as upstream's order
-//!   does.
 //! - Temporary directories are `tempfile` directories that the tests keep until they end, where upstream removes them
 //!   in `afterEach`.
 
@@ -844,19 +841,6 @@ impl Storage for Hooked {
     async fn close(&self, close_context: &Context) -> Result<(), AbortReason> {
         self.inner.close(close_context).await
     }
-}
-
-/// `await harness.abortTask(owner); await harness.close()`, with the close called before the abort resolves. Upstream
-/// the abort invocation's reservation runs only after the close sealed the Harness, so the slow abort handler, which
-/// ignores its signal, never starts before the reopen. Here the Harness core runs on its own runtime and would start
-/// it as soon as the run invocation ended, and the close would wait for it forever. Calling the close right after the
-/// mark's commit took its place on the line seals the Harness first, as upstream.
-async fn abort_then_close(harness: &dyn Harness, owner: TaskId) {
-    let aborting = harness.abort_task(owner, &context());
-    let closing = harness.close(&context());
-    // The mark is committed; the abort may reject once the close ends the run invocation's wait.
-    let _ = aborting.await;
-    closing.await.unwrap();
 }
 
 /// The entries the Harness's walks down visited so far.
@@ -1938,7 +1922,12 @@ mod ownership {
             .await
             .unwrap();
         // The owner stays live and cancelled in its slow abort handler.
-        abort_then_close(opened.harness.as_ref(), tree.owner).await;
+        opened
+            .harness
+            .abort_task(tree.owner, &context())
+            .await
+            .unwrap();
+        opened.harness.close(&context()).await.unwrap();
 
         // The child is empty at open, so nothing loads its edge until new work arrives.
         let opened = open_harness(&t, sqlite(&path).await).await;
@@ -2116,7 +2105,12 @@ mod ownership {
             .wait_for_task(tree.inner, &context())
             .await
             .unwrap();
-        abort_then_close(opened.harness.as_ref(), tree.owner).await;
+        opened
+            .harness
+            .abort_task(tree.owner, &context())
+            .await
+            .unwrap();
+        opened.harness.close(&context()).await.unwrap();
 
         let reject_mark: Arc<Mutex<Option<TaskId>>> = Arc::default();
         let refused = reject_mark.clone();

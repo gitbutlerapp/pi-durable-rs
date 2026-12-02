@@ -657,6 +657,7 @@ impl HarnessImpl {
     }
 
     /// Internal, for tests: the child entries the scheduler's walks down visited so far.
+    #[cfg(feature = "test-hooks")]
     pub fn walked_entries(&self) -> usize {
         self.tasks.walked_entries()
     }
@@ -2452,7 +2453,7 @@ pub(crate) mod tests {
         assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
         assert_eq!(
             entries.last().unwrap(),
-            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":96}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
+            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":93}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
         );
         let cleaned = cleaned_up(async { harness.close(&BACKGROUND_CONTEXT).await.unwrap() }).await;
         assert!(cleaned.contains(&session_id), "{cleaned:?}");
