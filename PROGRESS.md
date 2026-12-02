@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:07:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:07:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 59 done, 0 failed, 0 deferred, 4 running, 74 todo, of 137.
+Tasks: 60 done, 0 failed, 0 deferred, 3 running, 74 todo, of 137.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
-- Phase 2: 17 of 26 done
+- Phase 2: 18 of 26 done
 - Phase 3: 16 of 28 done
 - Phase 4: 4 of 37 done
 - Phase 5: 0 of 13 done
@@ -17,7 +17,7 @@ Tasks: 59 done, 0 failed, 0 deferred, 4 running, 74 todo, of 137.
 ## Next
 
 Ready: durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers.
-Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), durable-harness-generation (agent 2453, slot 4), fix-durable-sqlite-storage-1 (agent 2452, slot 2).
+Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), durable-harness-generation (agent 2453, slot 4).
 
 ## For David
 
@@ -67,6 +67,7 @@ After fix-durable-sqlite-storage-1 at 2026-12-02T02:07:21+01:00:
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
+- Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -180,6 +181,7 @@ After fix-durable-sqlite-storage-1 at 2026-12-02T02:07:21+01:00:
 | fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
 | fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | fix-ai-retry-http-1 | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
+| fix-durable-sqlite-storage-1 | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 
 ## Audits
 
@@ -268,6 +270,7 @@ After fix-durable-sqlite-storage-1 at 2026-12-02T02:07:21+01:00:
 | fix-durable-session-core-1 | 2026-12-02T01:55 | 1 | 92c935226 |
 | fix-durable-session-core-2 | 2026-12-02T02:00 | 1 | 794022bee |
 | fix-durable-session-core-3 | 2026-12-02T02:04 | 1 | 82c685447 |
+| fix-durable-sqlite-storage-1 | 2026-12-02T02:07 | 1 | f410839e7 |
 
 ## Failed and deferred
 
@@ -276,9 +279,6 @@ After fix-durable-sqlite-storage-1 at 2026-12-02T02:07:21+01:00:
 
 ## Last events
 
-- 2026-12-02T01:55:05+01:00 notes-added task=ai-anthropic-src, text=un-ignore ai-api-shared tests waiting on this task
-- 2026-12-02T01:55:59+01:00 done task=fix-durable-session-core-1, commit=92c935226a1339f79588cf0cdff9bc78686c17dc
-- 2026-12-02T01:55:59+01:00 finished task=fix-durable-session-core-1, state=done, outcome=DONE
 - 2026-12-02T01:55:59+01:00 claim task=durable-harness-context, slot=3, attempt=1
 - 2026-12-02T01:55:59+01:00 started task=durable-harness-context, agent=2448
 - 2026-12-02T01:56:13+01:00 fix-added task=fix-durable-session-core-3, source=durable-session-core, findings=2
@@ -306,3 +306,6 @@ After fix-durable-sqlite-storage-1 at 2026-12-02T02:07:21+01:00:
 - 2026-12-02T02:06:21+01:00 finished task=fix-codemode-execution-1, state=done, outcome=DONE
 - 2026-12-02T02:06:21+01:00 claim task=durable-harness-generation, slot=4, attempt=1
 - 2026-12-02T02:07:22+01:00 started task=durable-harness-generation, agent=2453
+- 2026-12-02T02:07:22+01:00 stall key=flat:f410839e74a6ee6565a8cdb03c2abfc236ef8115, text=the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1)
+- 2026-12-02T02:07:34+01:00 done task=fix-durable-sqlite-storage-1, commit=f410839e74a6ee6565a8cdb03c2abfc236ef8115
+- 2026-12-02T02:07:34+01:00 finished task=fix-durable-sqlite-storage-1, state=done, outcome=DONE
