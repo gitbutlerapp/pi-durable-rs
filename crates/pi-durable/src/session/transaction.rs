@@ -43,7 +43,7 @@ use chord::context::{BACKGROUND_CONTEXT, Context};
 use chord::delta::{
     Change, Draft, Op, PendingOps, PendingTake, Prepared, Tracker, TrackerError, track,
 };
-use chord::json::{CopyJsonOptions, JsonValue, TypeError, copy_json};
+use chord::json::{CopyJsonError, CopyJsonOptions, JsonValue, TypeError, copy_json};
 use chord::watch::PlainError;
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
@@ -951,7 +951,7 @@ impl Transaction {
                             omit_undefined_properties: true,
                         }),
                     )
-                    .map_err(AbortReason::error)?;
+                    .map_err(CopyJsonError::into_abort_reason)?;
                 }
                 // Undefined `head` and `byTaskId` are omitted.
                 let record = value.into_record(id, conversation_id, tx.inner.scope.task_id);

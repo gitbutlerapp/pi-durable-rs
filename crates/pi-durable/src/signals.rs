@@ -18,7 +18,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::sync::{Arc, LazyLock};
 
-use chord::json::{JsonValue, TypeError, copy_json};
+use chord::json::{CopyJsonError, JsonValue, TypeError, copy_json};
 use pi_js::AbortReason;
 use pi_schema::builders::{Property, Schema, int, lit, obj, opt, str, union, unsafe_};
 use pi_schema::{CompileOptions, Validator, compile};
@@ -73,7 +73,8 @@ impl<T> fmt::Debug for SignalKey<T> {
     }
 }
 
-/// A migration of a stored value to the token's shape, on JSON: `None` when the migrated value is not JSON.
+/// A migration of a stored value to the token's shape, on JSON: `None` when the migrated value is not JSON. A value
+/// nested deeper than upstream's `isJsonValue` recursion has stack for fails with its RangeError.
 type JsonMigrate =
     Arc<dyn Fn(JsonValue, f64) -> Result<Option<JsonValue>, AbortReason> + Send + Sync>;
 
@@ -226,7 +227,13 @@ where
     let migrate = migrate.map(|migrate| -> JsonMigrate {
         Arc::new(move |value, from_version| {
             let migrated = migrate(value, from_version)?;
-            Ok(copy_json(&migrated, None).ok())
+            match copy_json(&migrated, None) {
+                Ok(migrated) => Ok(Some(migrated)),
+                Err(CopyJsonError::Type(_)) => Ok(None),
+                Err(overflow @ CopyJsonError::StackOverflow(_)) => {
+                    Err(overflow.into_abort_reason())
+                }
+            }
         })
     });
     Ok(SignalToken {
@@ -397,15 +404,23 @@ pub fn deliver_signal<T: Serialize>(
         return Ok(Delivery::result(SignalResult::Closed));
     }
     // Values come from outside: the trust boundary of the signal's schema.
-    // A schema check that recurses past pi-schema's depth limit fails the delivery, as upstream's RangeError does.
-    let value = match copy_json(value, None) {
-        Ok(value)
-            if !key.is_empty()
-                && token
-                    .internals
-                    .validator
-                    .check(&value)
-                    .map_err(AbortReason::error)? =>
+    // A schema check that recurses past pi-schema's depth limit fails the delivery, as upstream's RangeError does, and
+    // so does a value nested too deeply for `isJsonValue`'s recursion.
+    let copied = if key.is_empty() {
+        None
+    } else {
+        Some(copy_json(value, None))
+    };
+    let value = match copied {
+        Some(Err(overflow @ CopyJsonError::StackOverflow(_))) => {
+            return Err(overflow.into_abort_reason());
+        }
+        Some(Ok(value))
+            if token
+                .internals
+                .validator
+                .check(&value)
+                .map_err(AbortReason::error)? =>
         {
             value
         }
@@ -727,6 +742,142 @@ mod tests {
             approval().key("k").unwrap(),
             SignalKey::new("scenario.approval", "k")
         );
+    }
+
+    /// Upstream's `deliverSignal` and `readSignal` of a value nested 1,000 and 100,000 levels deep (`{approved,
+    /// deep}`, which the closed schema rejects): the result, or the error thrown as `name: message`.
+    const DEEP_SIGNAL_SCRIPT: &str = r#"(async () => {
+        const { defineSignal } = await import("@earendil-works/pi-durable");
+        const { deliverSignal, readSignal } = await import(SIGNALS_MODULE);
+        const { obj, bool } = await import("@earendil-works/pi-schema");
+        const nested = (depth) => {
+            let deep = [];
+            for (let level = 2; level < depth; level++) deep = [deep];
+            return { approved: true, deep };
+        };
+        const outcome = (run) => {
+            try {
+                return run();
+            } catch (error) {
+                return `${error.name}: ${error.message}`;
+            }
+        };
+        const task = TASK;
+        return [1000, 100000].map((depth) => {
+            const token = defineSignal({
+                name: "scenario.approval", version: 2, schema: obj({ approved: bool() }), migrate: () => nested(depth),
+            });
+            const value = nested(depth);
+            return {
+                deliver: outcome(() => deliverSignal(task, token, "decision", value, 0).result),
+                emptyKey: outcome(() => deliverSignal(task, token, "", value, 0).result),
+                read: outcome(() => readSignal(MEMOS, token, "decision").kind),
+            };
+        });
+    })()"#;
+
+    /// `{approved: true, deep}` with `depth` levels in all, built without recursion.
+    fn deep_approval(depth: usize) -> JsonValue {
+        let mut deep = json!([]);
+        for _ in 2..depth {
+            deep = JsonValue::Array(vec![deep]);
+        }
+        let mut value = serde_json::Map::new();
+        value.insert("approved".to_owned(), json!(true));
+        value.insert("deep".to_owned(), deep);
+        JsonValue::Object(value)
+    }
+
+    /// A delivery of a value nested 100,000 levels deep fails with upstream's RangeError from `isJsonValue`, unless
+    /// the key is empty, and one nested 1,000 levels deep is checked against the schema, as upstream's are; a migration
+    /// that returns a value nested 1,000 levels deep is checked too. Run on a thread with a 2 MiB stack.
+    #[test]
+    fn deeply_nested_signal_values_are_refused_as_upstream() {
+        let memos =
+            json!({ "pi.signal.scenario.approval/decision": { "version": 1, "value": "yes" } });
+        let task = sleeping_task(None, None);
+        let oracle = pi_oracle::Oracle::shared();
+        let module = oracle.cache().join("packages/durable/dist/signals.js");
+        let module = format!("file://{}", module.display());
+        let script = DEEP_SIGNAL_SCRIPT
+            .replace("SIGNALS_MODULE", &pi_js::stringify(&json!(module)))
+            .replace("TASK", &pi_js::to_string(&task).unwrap())
+            .replace("MEMOS", &pi_js::stringify(&memos));
+        let expected = oracle
+            .call("", "eval", &[JsonValue::String(script)])
+            .unwrap();
+        let actual = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                let memos: Memos = pi_js::from_value(memos).unwrap();
+                let outcome = |result: Result<String, AbortReason>| match result {
+                    Ok(result) => result,
+                    Err(error) => {
+                        assert!(
+                            error.downcast_ref::<pi_js::StackOverflow>().is_some(),
+                            "{error}"
+                        );
+                        format!("RangeError: {error}")
+                    }
+                };
+                let result = |delivery: Result<Delivery, AbortReason>| {
+                    delivery.map(|delivery| {
+                        serde_json::to_value(delivery.result)
+                            .unwrap()
+                            .as_str()
+                            .unwrap()
+                            .to_owned()
+                    })
+                };
+                [1_000, 100_000]
+                    .map(|depth| {
+                        let token = define_signal(SignalDefinition {
+                            name: "scenario.approval".to_owned(),
+                            version: 2,
+                            schema: obj([("approved", pi_schema::builders::bool().into())])
+                                .typed::<JsonValue>(),
+                            migrate: Some(Arc::new(move |_: JsonValue, _| {
+                                Ok(deep_approval(depth))
+                            })),
+                        })
+                        .unwrap();
+                        let value = deep_approval(depth);
+                        let deliver =
+                            result(deliver_signal(Some(&task), &token, "decision", &value, 0.0));
+                        let empty_key =
+                            result(deliver_signal(Some(&task), &token, "", &value, 0.0));
+                        pi_js::drop_deep(value);
+                        // A migrated value nested 100,000 levels deep is dropped recursively, as a `T` of any type is.
+                        let read = (depth == 1_000).then(|| {
+                            match read_signal(Some(&memos), &token, "decision") {
+                                Ok(_) => "value".to_owned(),
+                                Err(error) => format!("Error: {error}"),
+                            }
+                        });
+                        json!({
+                            "deliver": outcome(deliver),
+                            "emptyKey": outcome(empty_key),
+                            "read": read,
+                        })
+                    })
+                    .to_vec()
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        let expected = expected.as_array().unwrap();
+        assert_eq!(actual[0], expected[0]);
+        assert_eq!(actual[1]["deliver"], expected[1]["deliver"]);
+        assert_eq!(actual[1]["emptyKey"], expected[1]["emptyKey"]);
+        assert_eq!(
+            actual[1]["deliver"],
+            json!("RangeError: Maximum call stack size exceeded")
+        );
+        assert_eq!(
+            expected[1]["read"],
+            json!("RangeError: Maximum call stack size exceeded")
+        );
+        assert_eq!(actual[0]["deliver"], json!("invalid"));
     }
 
     #[test]

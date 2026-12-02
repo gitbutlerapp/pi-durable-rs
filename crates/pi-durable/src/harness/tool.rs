@@ -345,7 +345,13 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
     };
     let checked = match prepare(&tool, call_arguments(&task.input, &call.call)) {
         Err(error) => Checked::Invalid { error },
-        Ok(args) => validate(&tool, &call.call, &args),
+        Ok(args) => {
+            let checked = validate(&tool, &call.call, &args);
+            // A repair may return arguments nested deeper than a recursive drop has stack for (edits parsed from a
+            // string); the schema check refuses those.
+            pi_js::drop_deep(args);
+            checked
+        }
     };
     let args = match checked {
         Checked::Invalid { error } => {
@@ -1111,7 +1117,9 @@ fn prepare(tool: &ToolRegistration, args: JsonValue) -> Result<JsonValue, String
     let Some(repair) = &tool.prepare_arguments else {
         return Ok(args);
     };
-    repair(&args).map_err(|error| error_message(&error))
+    let repaired = repair(&args).map_err(|error| error_message(&error));
+    pi_js::drop_deep(args);
+    repaired
 }
 
 /// Arguments validated and coerced against the implementation's schema.
@@ -3930,10 +3938,15 @@ mod tests {
 
     /// A Session with an assistant entry calling `read`, and the running tool task for that call.
     async fn model_call(arguments: JsonValue) -> (Arc<SessionImpl>, Running) {
+        model_call_named("read", arguments).await
+    }
+
+    /// A Session with an assistant entry calling the tool `name`, and the running tool task for that call.
+    async fn model_call_named(name: &str, arguments: JsonValue) -> (Arc<SessionImpl>, Running) {
         let session = session_with_root().await;
         let assistant: Message = pi_js::from_value(json!({
             "role": "assistant",
-            "content": [{ "type": "toolCall", "id": "call-1", "name": "read", "arguments": arguments }],
+            "content": [{ "type": "toolCall", "id": "call-1", "name": name, "arguments": arguments }],
             "api": "openai-responses",
             "provider": "openai",
             "model": "test",
@@ -4028,6 +4041,157 @@ mod tests {
             ),
             "{stored}"
         );
+    }
+
+    /// The arguments of edit tool calls whose `edits` is a JSON string nested 1,000, 5,000 and 100,000 levels deep
+    /// (counting the arguments object): an array of arrays, an object that is no edit, one edit with a deep member,
+    /// and an array before a top-level `oldText`/`newText` pair.
+    fn deep_edit_arguments() -> Vec<JsonValue> {
+        let mut cases = Vec::new();
+        for depth in [1_000, 5_000, 100_000] {
+            let arrays = |levels: usize| format!("{}{}", "[".repeat(levels), "]".repeat(levels));
+            let object = format!(
+                "{}null{}",
+                "{\"a\":".repeat(depth - 1),
+                "}".repeat(depth - 1)
+            );
+            let edit = format!(
+                "{{\"oldText\":\"x\",\"newText\":\"y\",\"deep\":{}}}",
+                arrays(depth - 3)
+            );
+            cases.push(json!({ "path": "f", "edits": arrays(depth - 1) }));
+            cases.push(json!({ "path": "f", "edits": object }));
+            cases.push(json!({ "path": "f", "edits": edit }));
+            cases.push(
+                json!({ "path": "f", "edits": arrays(depth - 1), "oldText": "x", "newText": "y" }),
+            );
+        }
+        cases
+    }
+
+    /// Upstream's `prepare()` and `validate()` of each call to the edit tool: `{valid: true}` or `{invalid: message}`,
+    /// the message the call's `invalid_arguments` result carries.
+    const DEEP_EDIT_SCRIPT: &str = r#"(async () => {
+        const { createEditTool } = await import("@earendil-works/pi-durable/tools");
+        const { validateToolArguments } = await import("@earendil-works/pi-ai/utils/validation");
+        const tool = createEditTool();
+        const message = (error) => (error instanceof Error ? error.message : String(error));
+        return CASES.map((args) => {
+            let prepared;
+            try {
+                prepared = tool.prepareArguments(args);
+            } catch (error) {
+                return { invalid: message(error) };
+            }
+            try {
+                validateToolArguments(tool, { type: "toolCall", id: "call-1", name: "edit", arguments: prepared });
+                return { valid: true };
+            } catch (error) {
+                return { invalid: message(error) };
+            }
+        });
+    })()"#;
+
+    /// Edits sent as a JSON string nested deeply, repaired and checked as upstream's harness does, on a thread with a
+    /// 2 MiB stack. Upstream's repair never throws: an array or an edit becomes the edits and an object that is no
+    /// edit leaves the string, which the schema check reports. Its copy of the arguments (`structuredClone`) throws
+    /// the RangeError past 3,192 levels with an empty stack, so the 5,000- and 100,000-level edits fail with
+    /// "Maximum call stack size exceeded", and the 1,000-level ones pass or fail the check with its message.
+    #[test]
+    fn edits_sent_as_deeply_nested_json_strings_are_checked_as_upstream() {
+        let cases = deep_edit_arguments();
+        let script =
+            DEEP_EDIT_SCRIPT.replace("CASES", &pi_js::stringify(&JsonValue::Array(cases.clone())));
+        let expected = pi_oracle::Oracle::shared()
+            .call("", "eval", &[JsonValue::String(script)])
+            .unwrap();
+        let actual = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                let tool = crate::tools::edit::create_edit_tool();
+                let call = ToolCall::new("call-1", "edit", JsonMap::new());
+                cases
+                    .into_iter()
+                    .map(|args| match prepare(&tool, args) {
+                        Err(error) => json!({ "invalid": error }),
+                        Ok(prepared) => {
+                            let checked = validate(&tool, &call, &prepared);
+                            pi_js::drop_deep(prepared);
+                            match checked {
+                                Checked::Valid { args } => {
+                                    pi_js::drop_deep(JsonValue::Object(args));
+                                    json!({ "valid": true })
+                                }
+                                Checked::Invalid { error } => json!({ "invalid": error }),
+                            }
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        let expected = expected.as_array().unwrap();
+        assert_eq!(actual.len(), expected.len());
+        for (index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+            assert!(
+                actual == expected,
+                "case {index}: {:.300} != {:.300}",
+                actual.to_string(),
+                expected.to_string()
+            );
+        }
+        // The outcomes the comparison covers.
+        let outcome = |index: usize| match &actual[index]["invalid"] {
+            JsonValue::String(message) => message.lines().next().unwrap().to_owned(),
+            _ => "valid".to_owned(),
+        };
+        let failed = "Validation failed for tool \"edit\":";
+        let overflow = "Maximum call stack size exceeded";
+        assert_eq!(
+            (0..12).map(outcome).collect::<Vec<_>>(),
+            [
+                failed, failed, "valid", failed, overflow, failed, overflow, overflow, overflow,
+                failed, overflow, overflow,
+            ]
+        );
+    }
+
+    /// An edit call whose `edits` is a JSON string of 100,000 nested arrays settles with `invalid_arguments` and
+    /// upstream's RangeError message, on a thread with a 2 MiB stack, without running the tool.
+    #[test]
+    fn an_edit_call_with_edits_nested_100_000_levels_deep_settles_invalid() {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(async {
+                        let deep = format!("{}{}", "[".repeat(99_999), "]".repeat(99_999));
+                        let (session, task) =
+                            model_call_named("edit", json!({ "path": "f", "edits": deep })).await;
+                        let runtime = FakeRuntime::new(
+                            session.clone(),
+                            task.clone(),
+                            vec![crate::tools::edit::create_edit_tool()],
+                            Vec::new(),
+                        );
+                        run_call_phase(&runtime, task).await;
+                        assert_eq!(runtime.states.lock().len(), 1, "no intent was recorded");
+                        let stored = entry_text(&session, settled_entry(&runtime)).await;
+                        assert!(
+                            stored.contains(
+                                r#"{"severity":"error","code":"invalid_arguments","message":"Maximum call stack size exceeded"}"#
+                            ),
+                            "{stored}"
+                        );
+                    })
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[tokio::test]

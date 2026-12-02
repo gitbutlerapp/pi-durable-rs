@@ -103,7 +103,7 @@ mod copyjson {
         assert!(
             copy_json(&input, None)
                 .unwrap_err()
-                .message
+                .to_string()
                 .contains("strict JSON")
         );
         assert_eq!(
@@ -113,7 +113,7 @@ mod copyjson {
         assert!(
             copy_json(&[None::<Value>], omit)
                 .unwrap_err()
-                .message
+                .to_string()
                 .contains("strict JSON")
         );
     }
@@ -145,14 +145,14 @@ mod copyjson {
         assert!(
             copy_json(&sparse, None)
                 .unwrap_err()
-                .message
+                .to_string()
                 .contains("strict JSON")
         );
         assert!(!is_json_value(&symbol));
         assert!(
             copy_json(&symbol, None)
                 .unwrap_err()
-                .message
+                .to_string()
                 .contains("strict JSON")
         );
     }

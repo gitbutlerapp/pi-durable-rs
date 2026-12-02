@@ -703,10 +703,11 @@ fn render_responses_transcript(
                                 .filter(|signature| !signature.is_empty())
                             {
                                 let reasoning_item = json_parse(signature)?;
-                                // Rust-only: the request body is copied and written as JSON text, which upstream's
-                                // `JSON.stringify` fails with a RangeError for an item nested deeper than the
-                                // stack holds. Past `MAX_DEPTH` levels the item fails the request here, dropped
-                                // without recursion.
+                                // Rust-only: upstream's `JSON.stringify` of the request body throws its RangeError
+                                // for an item nested deeper than V8's stack holds, after `onPayload` got the body.
+                                // Past `MAX_DEPTH` levels the item fails the request here instead, dropped without
+                                // recursion: `onPayload` and the transports clone and drop the body recursively.
+                                // The turn fails with upstream's error; the codex tests compare them.
                                 if let Err(overflow) = pi_js::depth::check_depth(&reasoning_item) {
                                     pi_js::drop_deep(reasoning_item);
                                     return Err(overflow.into());

@@ -11,7 +11,11 @@
 //!   descriptors, sparse arrays' extra keys and symbols do not exist in a serialized Rust value, so the checks for
 //!   them have nothing to check. `isJsonValue` checks with the same rules as `copyJson` without
 //!   `omitUndefinedProperties`, as upstream's `check` does.
-//! - The thrown `TypeError` is [`TypeError`], with upstream's message text.
+//! - The thrown `TypeError` is [`TypeError`], with upstream's message text. `copy_json` fails with [`CopyJsonError`],
+//!   which is that `TypeError` or the `RangeError` V8 throws when upstream's recursive `copy` runs out of stack
+//!   (`pi_js::StackOverflow`): Rust refuses a value nested more than `pi_js::MAX_DEPTH` levels deep with it, before
+//!   serde's recursion would abort the process. `is_json_value` is false for such a value, where upstream's `check`
+//!   throws the RangeError; callers that must tell the two apart run `copy_json`.
 //!
 //! Not ported: `JsonRepresentation<T>`: a TypeScript type only; Rust serializes the type itself.
 //! Not ported: `DATA_DESCRIPTOR`, `defineData`: JavaScript property descriptors; a copy is a new `serde_json::Value`.
@@ -43,11 +47,32 @@ impl TypeError {
     }
 }
 
+/// What `copyJson` throws: the `TypeError` for a value that is not strict JSON, or V8's `RangeError` ("Maximum call
+/// stack size exceeded") for one nested more than `pi_js::MAX_DEPTH` levels deep.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CopyJsonError {
+    #[error(transparent)]
+    Type(#[from] TypeError),
+    #[error(transparent)]
+    StackOverflow(#[from] pi_js::StackOverflow),
+}
+
+impl CopyJsonError {
+    /// The error as an abort reason holding the `TypeError` or `StackOverflow` itself, so callers that downcast the
+    /// reason find the error upstream throws.
+    pub fn into_abort_reason(self) -> pi_js::AbortReason {
+        match self {
+            Self::Type(error) => pi_js::AbortReason::error(error),
+            Self::StackOverflow(error) => pi_js::AbortReason::error(error),
+        }
+    }
+}
+
 /// Copy a value into an alias-free strict-JSON tree owned by the caller.
 pub fn copy_json<T: Serialize + ?Sized>(
     value: &T,
     options: Option<CopyJsonOptions>,
-) -> Result<JsonValue, TypeError> {
+) -> Result<JsonValue, CopyJsonError> {
     copy(
         value,
         options.is_some_and(|options| options.omit_undefined_properties),
@@ -62,13 +87,13 @@ const SYMBOL_KEY: &str = "Value contains a symbol key and is not strict JSON";
 fn copy<T: Serialize + ?Sized>(
     value: &T,
     omit_undefined_properties: bool,
-) -> Result<JsonValue, TypeError> {
+) -> Result<JsonValue, CopyJsonError> {
     value
         .serialize(Copier {
             omit_undefined_properties,
             depth: 0,
         })
-        .map_err(Failure::into_type_error)
+        .map_err(Failure::into_error)
 }
 
 /// Why a copy failed. `Undefined` is kept apart until the object property holding it decides whether to omit it.
@@ -76,13 +101,23 @@ fn copy<T: Serialize + ?Sized>(
 enum Failure {
     Undefined,
     Type(TypeError),
+    StackOverflow,
 }
 
 impl Failure {
-    fn into_type_error(self) -> TypeError {
+    fn into_error(self) -> CopyJsonError {
         match self {
-            Self::Undefined => TypeError::new(UNDEFINED),
-            Self::Type(error) => error,
+            Self::Undefined => CopyJsonError::Type(TypeError::new(UNDEFINED)),
+            Self::Type(error) => CopyJsonError::Type(error),
+            Self::StackOverflow => CopyJsonError::StackOverflow(pi_js::StackOverflow),
+        }
+    }
+
+    /// The failure of an array element or object property: `undefined` there is the `TypeError`.
+    fn of_member(self) -> Self {
+        match self {
+            Self::Undefined => Self::type_error(UNDEFINED),
+            failure => failure,
         }
     }
 
@@ -96,6 +131,7 @@ impl std::fmt::Display for Failure {
         match self {
             Self::Undefined => f.write_str(UNDEFINED),
             Self::Type(error) => error.fmt(f),
+            Self::StackOverflow => pi_js::StackOverflow.fmt(f),
         }
     }
 }
@@ -103,8 +139,15 @@ impl std::fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 impl ser::Error for Failure {
+    /// A `Serialize` impl that fails. One that refuses a value nested too deeply (`pi_js::DropDeep`, pi-ai's tool call
+    /// arguments) fails with `pi_js::StackOverflow`, which reaches here only as its message: that is the RangeError
+    /// upstream's recursion throws, so it stays one.
     fn custom<M: std::fmt::Display>(message: M) -> Self {
-        Self::Type(TypeError::new(message.to_string()))
+        let message = message.to_string();
+        if message == pi_js::StackOverflow.to_string() {
+            return Self::StackOverflow;
+        }
+        Self::Type(TypeError::new(message))
     }
 }
 
@@ -116,16 +159,13 @@ struct Copier {
     depth: usize,
 }
 
-/// The message of the `RangeError` upstream's recursive `copy` throws past V8's stack.
-const STACK_OVERFLOW: &str = "Maximum call stack size exceeded";
-
 impl Copier {
     /// The copier for the members of an array or object. Upstream's `copy` recurses once per level and throws a
     /// `RangeError` when V8's stack runs out; serde's recursion here would abort the process instead, so a value
-    /// nested more than `pi_js::MAX_DEPTH` levels deep fails with that error's message.
+    /// nested more than `pi_js::MAX_DEPTH` levels deep fails with that error (`pi_js::StackOverflow`).
     fn nested(self) -> Result<Copier, Failure> {
         if self.depth >= pi_js::MAX_DEPTH {
-            return Err(Failure::type_error(STACK_OVERFLOW));
+            return Err(Failure::StackOverflow);
         }
         Ok(Copier {
             depth: self.depth + 1,
@@ -137,8 +177,7 @@ impl Copier {
     /// Each member is copied on a stack with room for it (`pi_js::depth::grow`): serde's recursion takes several KiB
     /// per level.
     fn element<T: Serialize + ?Sized>(self, value: &T) -> Result<JsonValue, Failure> {
-        pi_js::depth::grow(|| value.serialize(self))
-            .map_err(|failure| Failure::Type(failure.into_type_error()))
+        pi_js::depth::grow(|| value.serialize(self)).map_err(Failure::of_member)
     }
 
     /// An object property: `None` when it is `undefined` and the options omit those.
@@ -146,7 +185,7 @@ impl Copier {
         match pi_js::depth::grow(|| value.serialize(self)) {
             Ok(value) => Ok(Some(value)),
             Err(Failure::Undefined) if self.omit_undefined_properties => Ok(None),
-            Err(failure) => Err(Failure::Type(failure.into_type_error())),
+            Err(failure) => Err(failure.of_member()),
         }
     }
 
@@ -698,8 +737,9 @@ fn check<T: Serialize + ?Sized>(value: &T) -> bool {
 mod tests {
     use super::*;
 
-    /// A value nested 100,000 levels deep, as `JSON.parse` reads one from the wire, fails the copy with the message
-    /// of upstream's RangeError on a thread with a 2 MiB stack; one nested `pi_js::MAX_DEPTH` levels copies.
+    /// A value nested 100,000 levels deep, as `JSON.parse` reads one from the wire, fails the copy with upstream's
+    /// RangeError on a thread with a 2 MiB stack, also when a `pi_js::DropDeep` inside it refuses to serialize it;
+    /// one nested `pi_js::MAX_DEPTH` levels copies. Only the RangeError makes `is_json_value` false here.
     #[test]
     fn a_value_nested_past_the_depth_limit_fails_the_copy_without_overflowing() {
         std::thread::Builder::new()
@@ -714,12 +754,22 @@ mod tests {
                 };
                 let deep = nested(100_000);
                 let error = copy_json(&deep, None).unwrap_err();
-                assert_eq!(error.message, STACK_OVERFLOW);
-                pi_js::drop_deep(deep);
+                assert_eq!(error, CopyJsonError::StackOverflow(pi_js::StackOverflow));
+                assert_eq!(error.to_string(), "Maximum call stack size exceeded");
+                assert!(!is_json_value(&deep));
+                let held = vec![pi_js::DropDeep(deep)];
+                assert_eq!(
+                    copy_json(&held, None),
+                    Err(CopyJsonError::StackOverflow(pi_js::StackOverflow))
+                );
+                drop(held);
                 let limit = nested(pi_js::MAX_DEPTH);
                 let copy = copy_json(&limit, None).unwrap();
                 assert_eq!(pi_js::depth::depth_of(&copy), pi_js::MAX_DEPTH);
-                assert!(copy_json(&JsonValue::Array(vec![limit]), None).is_err());
+                assert_eq!(
+                    copy_json(&JsonValue::Array(vec![limit]), None),
+                    Err(CopyJsonError::StackOverflow(pi_js::StackOverflow))
+                );
             })
             .unwrap()
             .join()

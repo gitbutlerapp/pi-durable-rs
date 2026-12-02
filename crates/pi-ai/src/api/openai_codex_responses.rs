@@ -2938,7 +2938,9 @@ mod tests {
     }
 
     /// What upstream at the pin produces for each case: the payload, the request headers (without `user-agent`,
-    /// which names the runtime), the event types and the final message as JSON text, with its times set to 0.
+    /// which names the runtime), the event types and the final message as JSON text, with its times set to 0. A case
+    /// with `payloadText` gets the payload as its JSON text, or `{threw: message}` when `JSON.stringify` throws, since
+    /// the oracle's reply holds no value nested deeper than serde_json reads.
     fn upstream_results(cases: &[(&str, Value)]) -> Vec<Value> {
         let cases: Vec<Value> = cases
             .iter()
@@ -2963,7 +2965,11 @@ mod tests {
                         apiKey: {token},
                         transport: "sse",
                         signal: controller.signal,
-                        onPayload: (body) => {{ payload = JSON.parse(JSON.stringify(body)); return undefined; }},
+                        onPayload: (body) => {{
+                            if (!c.payloadText) payload = JSON.parse(JSON.stringify(body));
+                            else try {{ payload = JSON.stringify(body); }} catch (e) {{ payload = {{ threw: e.message }}; }}
+                            return undefined;
+                        }},
                         onProviderStreamEvent: (event) => {{ if (event.type === c.abort) controller.abort(); }},
                         fetch: async (url, init) => {{
                             headers = Object.fromEntries(init.headers.entries());
@@ -3198,6 +3204,135 @@ mod tests {
         assert_eq!(actual["events"], expected[0]["events"]);
         assert_eq!(actual["message"], expected[0]["message"]);
         assert!(actual["message"].as_str().unwrap().contains("Hello"));
+    }
+
+    /// A conversation whose thinking block's signature, the reasoning item replayed as request input, nests 1,000,
+    /// 5,000 and 100,000 levels deep, run on a thread with a 2 MiB stack. Upstream's `JSON.parse` reads any of them;
+    /// the request body holding the item reaches `onPayload` and then `JSON.stringify`, which throws its RangeError
+    /// for the 100,000-level item, so the turn fails with "Maximum call stack size exceeded" before any request.
+    ///
+    /// Rust refuses an item nested more than `MAX_DEPTH` levels deep when it renders the input, before `onPayload`,
+    /// which would get a value deeper than a recursive drop has stack for. The 1,000-level item is sent as upstream
+    /// sends it, and the 100,000-level one fails the turn with upstream's events and message. The 5,000-level item
+    /// lies between `MAX_DEPTH` and the depth where V8's `JSON.stringify` runs out of stack (6,035 levels with an
+    /// empty stack, less with the stack in use), where pi-js's module docs record that Rust refuses what upstream
+    /// may still write: upstream sends it, Rust fails the turn as for the 100,000-level one.
+    #[test]
+    fn reasoning_signatures_nested_1_000_5_000_and_100_000_levels_deep_replay_as_upstream() {
+        let cases: Vec<(&str, Value)> = [1_000, 5_000, 100_000]
+            .into_iter()
+            .map(|depth: usize| {
+                // The item is an object holding `depth - 1` arrays nested inside one another.
+                let signature = format!(
+                    "{{\"type\":\"reasoning\",\"id\":\"rs_1\",\"summary\":[],\"deep\":{}{}}}",
+                    "[".repeat(depth - 1),
+                    "]".repeat(depth - 1)
+                );
+                let context = json!({
+                    "messages": [
+                        { "role": "user", "content": "Hi", "timestamp": 1 },
+                        { "role": "assistant", "api": "openai-codex-responses", "provider": "openai-codex",
+                            "model": "gpt-5.5",
+                            "content": [
+                                { "type": "thinking", "thinking": "t", "thinkingSignature": signature },
+                                { "type": "text", "text": "ok" },
+                            ],
+                            "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+                                "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
+                            "stopReason": "stop", "timestamp": 2 },
+                        { "role": "user", "content": "again", "timestamp": 3 },
+                    ],
+                });
+                let name = match depth {
+                    1_000 => "1_000",
+                    5_000 => "5_000",
+                    _ => "100_000",
+                };
+                (
+                    name,
+                    json!({ "body": sse(&text_events()), "options": {}, "context": context, "payloadText": true }),
+                )
+            })
+            .collect();
+        let expected = upstream_results(&cases);
+        let rust_cases: Vec<Value> = cases.iter().map(|(_, case)| case.clone()).collect();
+        let actual = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                rust_cases
+                    .iter()
+                    .map(|case| {
+                        let mut result = runtime.block_on(rust_result(case));
+                        // The payload as JSON text, as the upstream case reports it.
+                        if let Some(payload) = result.get_mut("payload")
+                            && !payload.is_null()
+                        {
+                            let text = pi_js::stringify(payload);
+                            pi_js::drop_deep(std::mem::replace(payload, Value::String(text)));
+                        }
+                        result
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        let failed = r#""errorMessage":"Maximum call stack size exceeded""#;
+        for ((name, _), (actual, expected)) in cases.iter().zip(actual.iter().zip(&expected)) {
+            match *name {
+                "1_000" => {
+                    for key in ["payload", "headers", "events", "message"] {
+                        assert_eq!(actual[key], expected[key], "{name}: {key}");
+                    }
+                    assert!(
+                        actual["payload"]
+                            .as_str()
+                            .unwrap()
+                            .contains(r#""deep":[[["#)
+                    );
+                    assert!(actual["message"].as_str().unwrap().contains("Hello"));
+                }
+                "5_000" => {
+                    assert_eq!(
+                        expected["events"],
+                        json!([
+                            "start",
+                            "text_start",
+                            "text_delta",
+                            "text_delta",
+                            "text_end",
+                            "done"
+                        ])
+                    );
+                    assert_eq!(actual["events"], json!(["error"]), "{name}: events");
+                    assert!(
+                        actual["message"].as_str().unwrap().contains(failed),
+                        "{name}: {}",
+                        actual["message"]
+                    );
+                }
+                _ => {
+                    // Upstream's `onPayload` got the body, whose `JSON.stringify` throws; Rust's was not called.
+                    assert_eq!(
+                        expected["payload"],
+                        json!({ "threw": "Maximum call stack size exceeded" })
+                    );
+                    assert_eq!(actual["payload"], Value::Null);
+                    for key in ["headers", "events", "message"] {
+                        assert_eq!(actual[key], expected[key], "{name}: {key}");
+                    }
+                    assert!(
+                        actual["message"].as_str().unwrap().contains(failed),
+                        "{name}: {}",
+                        actual["message"]
+                    );
+                }
+            }
+        }
     }
 
     /// The payload, request headers, events and final message JSON text equal upstream's for every SSE case: text,
