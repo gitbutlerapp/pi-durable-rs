@@ -700,3 +700,4 @@
 {"time": "2026-12-02T04:39:38+01:00", "event": "finished", "task": "audit:ai-anthropic-src", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T04:39:38+01:00", "event": "claim", "task": "fix-ai-anthropic-src-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T04:39:38+01:00", "event": "started", "task": "fix-ai-anthropic-src-1", "agent": 2513}
+{"time": "2026-12-02T04:39:44+01:00", "event": "audit-queued", "task": "ai-codex-src", "text": "supervisor: the app's second provider"}

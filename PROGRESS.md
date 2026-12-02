@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:44+01:00; do not edit.
 
 ## Status
 
@@ -196,6 +196,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | task | status | result | report |
 | --- | --- | --- | --- |
 | ai-anthropic-src | done | 4 findings, fix task fix-ai-anthropic-src-1 | .port/audits/ai-anthropic-src.md |
+| ai-codex-src | todo |  |  |
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
@@ -346,7 +347,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:24:15+01:00 audit-claim task=durable-tool-search, attempt=1
 - 2026-12-02T04:24:15+01:00 started task=fix-durable-harness-tests-lifecycle-1, agent=2507
 - 2026-12-02T04:24:15+01:00 started task=audit:durable-tool-search, agent=2508
 - 2026-12-02T04:25:17+01:00 audit-done task=durable-tool-search, findings=0, fix=
@@ -376,3 +376,4 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:39:38+01:00 finished task=audit:ai-anthropic-src, state=done, outcome=AUDITED
 - 2026-12-02T04:39:38+01:00 claim task=fix-ai-anthropic-src-1, slot=2, attempt=1
 - 2026-12-02T04:39:38+01:00 started task=fix-ai-anthropic-src-1, agent=2513
+- 2026-12-02T04:39:44+01:00 audit-queued task=ai-codex-src, text=supervisor: the app's second provider
