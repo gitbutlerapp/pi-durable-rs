@@ -1140,3 +1140,5 @@
 {"time": "2026-12-02T08:42:38+01:00", "event": "fix-added", "task": "fix-durable-harness-scheduler-1-1", "source": "durable-harness-scheduler-1", "findings": 1}
 {"time": "2026-12-02T08:49:21+01:00", "event": "done", "task": "diff-codemode-journal", "commit": "de14f84311bf524c8304ccfa50f8dfafddafb53f", "tests": ["(no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 131/132 checks (main: 123/123); pi_durable_diff: 3 of 3 differential (the land gate counted 158 of 158 differential tests across the workspace)"]}
 {"time": "2026-12-02T08:49:21+01:00", "event": "finished", "task": "diff-codemode-journal", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T08:49:22+01:00", "event": "claim", "task": "fix-durable-harness-scheduler-1-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T08:49:22+01:00", "event": "audit-claim", "task": "diff-codemode-journal", "attempt": 1}
