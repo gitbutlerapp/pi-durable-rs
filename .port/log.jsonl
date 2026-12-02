@@ -1482,3 +1482,4 @@
 {"time": "2026-12-02T15:47:23+01:00", "event": "done", "task": "fix-fix-ca-skills-1-2", "commit": "1e792cad3c129f84ba576d2b3e3af1a4fc7c56f4", "tests": ["packages/coding-agent/test/skills.test.ts: 28 of 28 cases ported, 28 passing, 0 skipped, 0 ignored", "packages/coding-agent/test/frontmatter.test.ts: 8 of 8 cases ported, 8 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi-yaml: 6 of 6 differential (workspace: 202 of 202)"]}
 {"time": "2026-12-02T15:47:23+01:00", "event": "finished", "task": "fix-fix-ca-skills-1-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T15:47:23+01:00", "event": "claim", "task": "durable-harness-tests-tools", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T15:47:23+01:00", "event": "started", "task": "durable-harness-tests-tools", "agent": 2745}
