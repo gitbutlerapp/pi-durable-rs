@@ -533,3 +533,4 @@
 {"time": "2026-12-02T03:10:03+01:00", "event": "done", "task": "fix-durable-harness-tool-1", "commit": "9921d24da999d822bd7ece3ade69f6e70c947c41", "tests": ["(no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. 20 unit tests in harness::tool:: pass, 2 of them new.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
 {"time": "2026-12-02T03:10:03+01:00", "event": "finished", "task": "fix-durable-harness-tool-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:10:03+01:00", "event": "claim", "task": "ai-responses-shared", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T03:11:34+01:00", "event": "started", "task": "ai-responses-shared", "agent": 2480}

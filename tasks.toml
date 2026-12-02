@@ -2720,7 +2720,7 @@ done = "python3 scripts/check-task.py ai-responses-shared"
 notes = "Unit tests for message conversion and stream event mapping from canned events.\nFrom ai-api-shared (e55a2b1): tests in crates/pi-ai/tests/upstream/constrained_sampling.rs are written but #[ignore]d with reasons naming this task (7 cases: convertResponsesTools, convertResponsesMessages, processResponsesStream). They are labelled \"phase 7\" by mistake; they belong to this task. Remove each such #[ignore], replace any panicking stand-in they use with the real function, and make them pass; run `cargo test -p pi-ai --test pi_ai_upstream -- constrained_sampling::` as well. grep -n \"task ai-responses-shared\" under crates/pi-ai/tests to find them.\n\nFrom fix-durable-harness-docs-1 (731f09c): pi-ai's Usage keeps a key order (UsageKeyOrder). The usage openai-responses-shared builds for a completed response is {input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost}: set `key_order: UsageKeyOrder::splits_before_total()` on it, and test the JSON text against upstream's.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2480
 slot = 3
 reason = ""
 
