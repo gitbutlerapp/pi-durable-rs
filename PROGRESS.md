@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 133 done, 0 failed, 0 deferred, 3 running, 35 todo, of 171.
+Tasks: 133 done, 0 failed, 0 deferred, 4 running, 34 todo, of 171.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 133 done, 0 failed, 0 deferred, 3 running, 35 todo, of 171.
 
 ## Next
 
-Ready: fix-ca-skills-1, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
-Running: chord-delta-tracker-tests (agent 2549, slot 2), chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4).
+Ready: diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4.
+Running: chord-delta-tracker-tests (agent 2549, slot 2), chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4), fix-ca-skills-1 (agent 2553, slot 1).
 
 ## For David
 
@@ -410,8 +410,6 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:01:39+01:00 finished task=durable-codemode-tests, state=done, outcome=DONE
-- 2026-12-02T06:01:39+01:00 done task=ca-model-runtime-tests-1, commit=7d66f42a18e3f5e8d6841c43fdda5835f66faedd
 - 2026-12-02T06:01:39+01:00 finished task=ca-model-runtime-tests-1, state=done, outcome=DONE
 - 2026-12-02T06:01:39+01:00 claim task=ca-skills, slot=2, attempt=1
 - 2026-12-02T06:01:39+01:00 claim task=mcp-client, slot=4, attempt=1
@@ -440,3 +438,5 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 - 2026-12-02T06:19:37+01:00 notes-added task=fix-ca-skills-1, text=port yaml 2.9.0 parse path as pi-yaml instead of patching granit
 - 2026-12-02T06:21:59+01:00 done task=mcp-oauth-1, commit=ad858b59d6aeef081c468231c84d363317348110
 - 2026-12-02T06:21:59+01:00 finished task=mcp-oauth-1, state=done, outcome=DONE
+- 2026-12-02T06:21:59+01:00 claim task=fix-ca-skills-1, slot=1, attempt=1
+- 2026-12-02T06:21:59+01:00 started task=fix-ca-skills-1, agent=2553
