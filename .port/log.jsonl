@@ -1371,3 +1371,6 @@
 {"time": "2026-12-02T13:28:37+01:00", "event": "audit-claim", "task": "durable-harness-tests-context", "attempt": 1}
 {"time": "2026-12-02T13:28:37+01:00", "event": "started", "task": "audit:durable-harness-tests-context", "agent": 2696}
 {"time": "2026-12-02T13:29:01+01:00", "event": "fix-added", "task": "fix-codemode-vm-1", "source": "codemode-vm", "findings": 1}
+{"time": "2026-12-02T13:30:05+01:00", "event": "audit-done", "task": "durable-harness-tests-runs", "findings": 0, "fix": ""}
+{"time": "2026-12-02T13:30:05+01:00", "event": "finished", "task": "audit:durable-harness-tests-runs", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T13:30:05+01:00", "event": "audit-claim", "task": "fix-durable-harness-tests-ownership-1", "attempt": 1}

@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:29:13+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:30:05+01:00; do not edit.
 
 ## Status
 
@@ -404,7 +404,7 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
 | durable-harness-tests-ownership | done | 2 findings, fix task fix-durable-harness-tests-ownership-2 | .port/audits/durable-harness-tests-ownership.md |
 | durable-harness-tests-recovery | done | 1 findings, fix task fix-durable-harness-tests-recovery-1 | .port/audits/durable-harness-tests-recovery.md |
-| durable-harness-tests-runs | running |  |  |
+| durable-harness-tests-runs | done | 0 findings | .port/audits/durable-harness-tests-runs.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -648,8 +648,6 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T13:03:36+01:00 audit-done task=durable-harness-tests-recovery, findings=1, fix=fix-durable-harness-tests-recovery-1
-- 2026-12-02T13:03:36+01:00 finished task=audit:durable-harness-tests-recovery, state=done, outcome=AUDITED
 - 2026-12-02T13:03:45+01:00 notes-added task=fix-durable-harness-tests-recovery-1, text=sweep ignored close results across tests
 - 2026-12-02T13:09:03+01:00 done task=fix-fix-setup-js-compat-5-1, commit=9985dfe7cd170bb7bad72df8ba26fef45358a60e
 - 2026-12-02T13:09:03+01:00 finished task=fix-fix-setup-js-compat-5-1, state=done, outcome=DONE
@@ -678,3 +676,5 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 - 2026-12-02T13:28:37+01:00 audit-claim task=durable-harness-tests-context, attempt=1
 - 2026-12-02T13:28:37+01:00 started task=audit:durable-harness-tests-context, agent=2696
 - 2026-12-02T13:29:01+01:00 fix-added task=fix-codemode-vm-1, source=codemode-vm, findings=1
+- 2026-12-02T13:30:05+01:00 audit-done task=durable-harness-tests-runs, findings=0, fix=
+- 2026-12-02T13:30:05+01:00 finished task=audit:durable-harness-tests-runs, state=done, outcome=AUDITED
