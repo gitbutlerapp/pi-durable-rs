@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:15:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:33:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 172 done, 0 failed, 0 deferred, 4 running, 18 todo, of 194.
-- Phase 0: 4 of 5 done
+Tasks: 173 done, 0 failed, 0 deferred, 3 running, 18 todo, of 194.
+- Phase 0: 5 of 5 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
@@ -17,7 +17,7 @@ Tasks: 172 done, 0 failed, 0 deferred, 4 running, 18 todo, of 194.
 ## Next
 
 Ready: durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs.
-Running: durable-env-node-tests (agent 2605, slot 1), durable-harness-tests-compaction (agent 2606, slot 3), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
+Running: durable-env-node-tests (agent 2605, slot 1), durable-harness-tests-compaction (agent 2606, slot 3), fix-durable-sqlite-storage-2 (agent 2603, slot 2).
 
 ## For David
 
@@ -104,7 +104,7 @@ Found during the port:
 
 ## Score
 
-After diff-harness-crash at 2026-12-02T09:12:04+01:00:
+After fix-setup-js-compat-2 at 2026-12-02T09:32:44+01:00:
 
 - Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
 - Differential tests: 196 of 201 passing.
@@ -113,7 +113,7 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 196 | 0 to 131 | 156 |
+| 2026-12-02 | 178 to 2074 | 0 to 196 | 0 to 131 | 157 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -137,11 +137,11 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 49 |
-| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 243 |
+| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 245 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
+| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 109 |
 | pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 514 |
-| pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
+| pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 28 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
 
@@ -596,6 +596,7 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 | fix-ai-provider-tests-1 | 2026-12-02T08:33 | 1 | ad01c1dcf |
 | fix-ai-streaming-json-2 | 2026-12-02T09:06 | 1 | e1205bfca |
 | fix-durable-harness-scheduler-1-1 | 2026-12-02T09:06 | 1 | 8cd25ea9f |
+| fix-setup-js-compat-2 | 2026-12-02T09:33 | 1 | 9b1e31c2a |
 
 ## Failed and deferred
 
@@ -604,8 +605,6 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 
 ## Last events
 
-- 2026-12-02T08:51:27+01:00 started task=audit:diff-codemode-journal, agent=2602
-- 2026-12-02T08:53:42+01:00 audit-done task=diff-codemode-journal, findings=0, fix=
 - 2026-12-02T08:53:42+01:00 finished task=audit:diff-codemode-journal, state=done, outcome=AUDITED
 - 2026-12-02T08:59:42+01:00 done task=fix-durable-harness-tool-3, commit=87b3293fee193c1e0c64dafc106a7cd6f30d6541
 - 2026-12-02T08:59:42+01:00 for-david task=fix-durable-harness-tool-3, item=Rust refuses values nested more than 1,000 levels deep. Upstream fails only where V8's stack runs out: 6,035 levels for `JSON.stringify` with an empty stack, 3,192 for `structuredClone`, less inside the Harness. For depths between those, Rust fails where upstream may not. This follows the supervisor's choice of one shared limit, and PORTING.md now lists it as a deviation.
@@ -634,3 +633,5 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 - 2026-12-02T09:14:56+01:00 audit-done task=diff-harness-crash, findings=2, fix=fix-diff-harness-crash-1
 - 2026-12-02T09:14:56+01:00 finished task=audit:diff-harness-crash, state=done, outcome=AUDITED
 - 2026-12-02T09:15:03+01:00 notes-added task=fix-diff-harness-crash-1, text=waits for fix-durable-sqlite-storage-2; recheck the other both-fail points
+- 2026-12-02T09:33:07+01:00 done task=fix-setup-js-compat-2, commit=9b1e31c2a36b8a15de8f808060091c684d7dba84
+- 2026-12-02T09:33:07+01:00 finished task=fix-setup-js-compat-2, state=done, outcome=DONE

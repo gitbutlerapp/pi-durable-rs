@@ -8820,10 +8820,10 @@ skip_limit = 10
 check = "cargo test -p pi-js"
 done = "python3 scripts/check-task.py fix-setup-js-compat-2"
 notes = "Fix the findings of the audit of setup-js-compat (.port/manual/setup-js-compat.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-js/src/json.rs (json_parse) and every serde_json::from_str / from_slice / from_reader in crates/*/src that parses JSON text upstream parses with JSON.parse (about 118 call sites; also response.json() bodies, SSE data lines, MCP messages, files such as auth.json, models.json, settings, stored rows): serde_json stops at 128 nesting levels by default, and V8's JSON.parse reads any depth. So a JSON text nested 129 to 1,000 levels deep (tool arguments a model sends, an MCP result, a provider response, a stored value) fails to parse in Rust where upstream succeeds; deeper texts must also not abort the process. fix-durable-harness-tool-3 (87b3293) fixed only the SQLite row reads with serde_stacker and added pi_js::depth (MAX_DEPTH 1000, StackOverflow, grow, drop_deep). Supervisor's decision: route every JSON.parse-equivalent parse through one pi-js function that disables serde_json's recursion limit and grows the stack (serde_stacker or Deserializer::disable_recursion_limit with stacker), so any depth V8 parses is parsed, and values deeper than MAX_DEPTH are refused with StackOverflow only at the points where upstream would later throw (stringify, copy), not at parse. Make sure dropping such a value never recurses without bound (pi_js::depth::drop_deep or an iterative drop). Typed deserialization (serde_json::from_str::<T>) of upstream's JSON.parse results must use the same deserializer settings. Add tests: parse 1,000- and 100,000-level texts through json_parse, through an MCP message, through a provider SSE line and through auth.json reading, without a crash, matching upstream's result or error through the oracle."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2604
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
