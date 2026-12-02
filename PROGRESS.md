@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:33:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:34:00+01:00; do not edit.
 
 ## Status
 
@@ -906,7 +906,6 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 
 ## Last events
 
-- 2026-12-02T21:49:22+01:00 done task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, commit=3d3a6295649b837b612e7cbeac13ac6173a5959e
 - 2026-12-02T21:49:22+01:00 finished task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, state=done, outcome=DONE
 - 2026-12-02T21:49:23+01:00 audit-claim task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, attempt=1
 - 2026-12-02T21:49:23+01:00 started task=audit:fix-fix-fix-durable-harness-tests-ownership-4-1-1, agent=2861
@@ -936,3 +935,4 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 - 2026-12-02T23:33:49+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, state=cancelled, outcome=REQUEUE
 - 2026-12-02T23:33:49+01:00 claim task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, slot=2, attempt=1
 - 2026-12-02T23:33:50+01:00 started task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, agent=2882
+- 2026-12-02T23:34:00+01:00 notes-added task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, text=after signals-1-1-1; chain-modelled microtask counts per path with oracle tests; stamps and 35 stay exact; controlled clock in the idle-opener test; audited

@@ -1723,3 +1723,4 @@
 {"time": "2026-12-02T23:33:49+01:00", "event": "finished", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "state": "cancelled", "outcome": "REQUEUE"}
 {"time": "2026-12-02T23:33:49+01:00", "event": "claim", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T23:33:50+01:00", "event": "started", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "agent": 2882}
+{"time": "2026-12-02T23:34:00+01:00", "event": "notes-added", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "text": "after signals-1-1-1; chain-modelled microtask counts per path with oracle tests; stamps and 35 stay exact; controlled clock in the idle-opener test; audited"}
