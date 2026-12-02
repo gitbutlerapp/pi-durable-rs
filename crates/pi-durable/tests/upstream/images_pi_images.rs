@@ -4,7 +4,8 @@
 //! - Upstream counts instances by replacing `WebAssembly.instantiate`; here a [`Counting`] module wraps the native one
 //!   and keeps each job weakly, and fails, slows or breaks the opens a test asks it to. "Collected" is a dropped job:
 //!   Rust frees it when the processor lets go, without a collection.
-//! - The Node entry's module cannot be replaced, so its tests count drops with `on_dropped` instead of instances.
+//! - The Node entry's tests pass the [`Counting`] module to `create_node_pi_images_with`, which is
+//!   `create_node_pi_images` with the module given.
 //! - "never keeps a Node process alive": a runtime with a pending hour-long drop shuts down at once.
 //! - The worker-thread tests (`threadedImages`, images/thread.ts, not ported) run a `PiImages` on `spawn_blocking`
 //!   with the thread's idle time, which is what the Node entry's worker becomes (node.rs).
@@ -19,7 +20,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use pi_durable::images::encode::{ImageEncoder, ImageSize, fitted_size};
-use pi_durable::images::pi_images::node::{NodePiImagesOptions, create_node_pi_images};
+use pi_durable::images::pi_images::node::{NodePiImagesOptions, create_node_pi_images_with};
 use pi_durable::images::pi_images::processor::{
     FittedImage, ImageJob, ImageModule, ImageModuleSource, ImageThread, InstanceLifetime,
     NativeImageModule, PiImages,
@@ -254,20 +255,20 @@ mod one_instance_per_burst {
     #[tokio::test]
     async fn on_the_node_entry_s_calling_thread_drops_the_instance_idlems_after_the_last_image_too()
     {
-        let (dropped, on_dropped) = counter();
-        let images = create_node_pi_images(NodePiImagesOptions::CallingThread {
-            idle_ms: Some(20.0),
-            on_dropped: Some(on_dropped),
-        })
-        .await;
+        let module = Counting::new();
+        let images = create_node_pi_images_with(
+            module.source(),
+            NodePiImagesOptions::CallingThread {
+                idle_ms: Some(20.0),
+                on_dropped: None,
+            },
+        );
         prepare(&*images, png(), "image/png", LIMITS).await;
         prepare(&*images, png(), "image/png", LIMITS).await;
-        assert_eq!(*dropped.lock(), 0);
+        assert_eq!(module.made(), 1);
         delay(100).await;
-        assert_eq!(*dropped.lock(), 1);
         prepare(&*images, png(), "image/png", LIMITS).await;
-        delay(100).await;
-        assert_eq!(*dropped.lock(), 2);
+        assert_eq!(module.made(), 2);
     }
 
     #[tokio::test]
@@ -491,15 +492,19 @@ mod ondropped {
     #[tokio::test]
     async fn on_the_node_entry_s_calling_thread_lets_a_collection_it_starts_free_the_dropped_instance_at_once()
      {
+        let module = Counting::new();
         let (dropped, on_dropped) = counter();
-        let images = create_node_pi_images(NodePiImagesOptions::CallingThread {
-            idle_ms: Some(0.0),
-            on_dropped: Some(on_dropped),
-        })
-        .await;
+        let images = create_node_pi_images_with(
+            module.source(),
+            NodePiImagesOptions::CallingThread {
+                idle_ms: Some(0.0),
+                on_dropped: Some(on_dropped),
+            },
+        );
         prepare(&*images, png(), "image/png", LIMITS).await;
         delay(10).await;
         assert_eq!(*dropped.lock(), 1);
+        assert!(!module.alive(0));
     }
 
     #[tokio::test]

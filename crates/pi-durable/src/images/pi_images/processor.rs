@@ -143,8 +143,20 @@ struct State {
     openings: u64,
     /// Images in progress.
     active: usize,
-    /// The timer that drops the job after the last image.
-    drop: Option<tokio::task::AbortHandle>,
+    /// The timer that drops the job after the last image, with its number.
+    drop: Option<(u64, tokio::task::AbortHandle)>,
+    /// The number of the last timer.
+    timers: u64,
+}
+
+impl State {
+    /// Counts an image in and clears the job's drop timer, as `clearTimeout` does.
+    fn start_image(&mut self) {
+        self.active += 1;
+        if let Some((_, timer)) = self.drop.take() {
+            timer.abort();
+        }
+    }
 }
 
 /// The pi-images processor: one job (instance) per burst of images, as `create_pi_images` describes.
@@ -173,6 +185,7 @@ impl PiImages {
                 openings: 0,
                 active: 0,
                 drop: None,
+                timers: 0,
             })),
             on_dropped,
         }
@@ -285,14 +298,22 @@ impl PiImages {
         };
         let shared = Arc::clone(&self.state);
         let on_dropped = self.on_dropped.clone();
+        state.timers += 1;
+        let timer_id = state.timers;
         let timer = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs_f64(ms.max(0.0) / 1000.0)).await;
             {
                 let mut state = shared.lock();
+                // The next image cleared this timer after its sleep ended, while it waited for the lock: it stops
+                // here, as a timer `clearTimeout` stopped before it ran. Its abort ends it only at an await.
+                if !matches!(&state.drop, Some((current, _)) if *current == timer_id) {
+                    return;
+                }
+                // From here on no image can clear the timer, so nothing aborts it before the job is closed.
+                state.drop = None;
                 if matches!(&state.job, Some((current, _)) if *current == id) {
                     state.job = None;
                 }
-                state.drop = None;
             }
             if let Ok(dropped) = job.await {
                 // Closed first: the instance is then unreachable.
@@ -303,7 +324,7 @@ impl PiImages {
                 }
             }
         });
-        state.drop = Some(timer.abort_handle());
+        state.drop = Some((timer_id, timer.abort_handle()));
     }
 }
 
@@ -315,13 +336,7 @@ impl ImageProcessor for PiImages {
         mime_type: &str,
         limits: ImageLimits,
     ) -> Result<Option<PreparedImage>, AbortReason> {
-        {
-            let mut state = self.state.lock();
-            state.active += 1;
-            if let Some(timer) = state.drop.take() {
-                timer.abort();
-            }
-        }
+        self.state.lock().start_image();
         // Counted down however the image ends, a dropped future too.
         let _active = Active(self);
         self.prepare_counted(bytes, mime_type, limits).await
@@ -549,5 +564,53 @@ mod tests {
         let closed = job.check(&gif).unwrap_err();
         assert!(closed.downcast_ref::<ImageJobClosed>().is_some());
         assert_eq!(js_to_uint32(2000.0), 2000);
+    }
+
+    /// A 1 by 1 PNG.
+    fn png() -> Vec<u8> {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(1, 1)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        bytes.into_inner()
+    }
+
+    const LIMITS: ImageLimits = crate::tools::image_processor::DEFAULT_IMAGE_LIMITS;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_image_that_clears_the_drop_timer_after_its_sleep_keeps_the_job() {
+        let dropped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&dropped);
+        let images = PiImages::new(
+            ImageModuleSource::Module(Arc::new(NativeImageModule)),
+            InstanceLifetime::Idle { ms: 20.0 },
+            ImageThread::Calling,
+            Some(Arc::new(move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            })),
+        );
+        images.prepare(png(), "image/png", LIMITS).await.unwrap();
+        let first = images.state.lock().job.as_ref().map(|(id, _)| *id);
+        {
+            // Held past the timer's 20 ms: the timer wakes on a worker and waits for the lock, then the next image
+            // clears it, as `prepare` does first.
+            let mut state = images.state.lock();
+            std::thread::sleep(Duration::from_millis(100));
+            state.start_image();
+        }
+        let active = Active(&images);
+        images
+            .prepare_counted(png(), "image/png", LIMITS)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(images.state.lock().job.as_ref().map(|(id, _)| *id), first);
+        // The last image ends: its own timer drops the job, once.
+        drop(active);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(images.state.lock().job.is_none());
     }
 }

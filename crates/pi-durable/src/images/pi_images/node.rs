@@ -41,12 +41,25 @@ impl Default for NodePiImagesOptions {
 
 /// `create_pi_images()` for a host, by default in a worker thread.
 pub async fn create_node_pi_images(options: NodePiImagesOptions) -> Arc<dyn ImageProcessor> {
+    create_node_pi_images_with(
+        ImageModuleSource::Module(Arc::new(NativeImageModule)),
+        options,
+    )
+}
+
+/// [`create_node_pi_images`] with `module` for the library's, where upstream's tests replace
+/// `WebAssembly.instantiate` to count the instances the Node entry makes.
+#[doc(hidden)]
+pub fn create_node_pi_images_with(
+    module: ImageModuleSource,
+    options: NodePiImagesOptions,
+) -> Arc<dyn ImageProcessor> {
     match options {
         NodePiImagesOptions::CallingThread {
             idle_ms,
             on_dropped,
         } => Arc::new(PiImages::new(
-            ImageModuleSource::Module(Arc::new(NativeImageModule)),
+            module,
             InstanceLifetime::Idle {
                 ms: idle_ms.unwrap_or(DEFAULT_IDLE_MS),
             },
@@ -54,7 +67,7 @@ pub async fn create_node_pi_images(options: NodePiImagesOptions) -> Arc<dyn Imag
             on_dropped,
         )),
         NodePiImagesOptions::Worker { idle_ms } => Arc::new(PiImages::new(
-            ImageModuleSource::Module(Arc::new(NativeImageModule)),
+            module,
             InstanceLifetime::Idle {
                 ms: idle_ms.unwrap_or(DEFAULT_WORKER_IDLE_MS),
             },

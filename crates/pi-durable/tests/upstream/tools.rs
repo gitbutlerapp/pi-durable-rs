@@ -172,7 +172,10 @@ impl ToolExecutionApi for FakeApi {
         })
     }
     fn models(&self) -> Arc<dyn Models> {
-        let (_, models) = self.model.as_ref().expect("the tools never call it without a model");
+        let (_, models) = self
+            .model
+            .as_ref()
+            .expect("the tools never call it without a model");
         models.clone()
     }
     fn env(&self) -> Option<Arc<dyn ExecutionEnv>> {
