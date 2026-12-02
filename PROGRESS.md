@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:38:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:39:12+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 187 done, 0 failed, 1 deferred, 4 running, 10 todo, of 202.
+Tasks: 187 done, 0 failed, 1 deferred, 4 running, 11 todo, of 203.
 - Phase 0: 8 of 9 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 52 of 62 done
+- Phase 4: 52 of 63 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context.
+Ready: fix-durable-harness-tests-ownership-3, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
 Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-setup-js-compat-6 (agent 2664, slot 1), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3).
 
 ## For David
@@ -636,7 +636,6 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 
 ## Last events
 
-- 2026-12-02T12:29:01+01:00 started task=audit:fix-setup-js-compat-4, agent=2667
 - 2026-12-02T12:29:10+01:00 done task=durable-harness-tests-ownership, commit=2c747faa17c3d72e14348b9de8bc2d9044f3973a
 - 2026-12-02T12:29:10+01:00 finished task=durable-harness-tests-ownership, state=done, outcome=DONE
 - 2026-12-02T12:29:10+01:00 claim task=durable-harness-tests-runs, slot=2, attempt=1
@@ -666,3 +665,4 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 - 2026-12-02T12:38:52+01:00 finished task=fix-diff-harness-crash-1, state=done, outcome=DONE
 - 2026-12-02T12:38:53+01:00 claim task=fix-durable-harness-tests-ownership-1, slot=3, attempt=1
 - 2026-12-02T12:38:53+01:00 started task=fix-durable-harness-tests-ownership-1, agent=2671
+- 2026-12-02T12:39:12+01:00 fix-added task=fix-durable-harness-tests-ownership-3, source=durable-harness-tests-ownership, findings=1
