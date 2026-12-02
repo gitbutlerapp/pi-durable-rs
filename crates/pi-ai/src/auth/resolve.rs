@@ -103,6 +103,7 @@ async fn resolve_provider_auth_with_signal(
             Some(ApiKeyCredential {
                 key: Some(api_key.clone()),
                 env: override_env.cloned(),
+                ..ApiKeyCredential::default()
             }),
             signal,
         )

@@ -59,7 +59,7 @@ fn anthropic_api_key_auth() -> ApiKeyAuth {
                 throw_if_aborted(&interaction.signal)?;
                 Ok(ApiKeyCredential {
                     key: Some(key),
-                    env: None,
+                    ..ApiKeyCredential::default()
                 })
             }
             .boxed()
@@ -218,7 +218,7 @@ mod tests {
             &[(ANTHROPIC_API_KEY_ENV, "env-key")],
             Some(ApiKeyCredential {
                 key: Some("stored-key".into()),
-                env: None,
+                ..ApiKeyCredential::default()
             }),
         )
         .await

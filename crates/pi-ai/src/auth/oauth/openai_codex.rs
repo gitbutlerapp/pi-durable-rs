@@ -29,8 +29,9 @@ use crate::auth::oauth::device_code::{
 };
 use crate::auth::oauth::pkce::generate_pkce;
 use crate::auth::types::{
-    AuthError, AuthEvent, AuthPrompt, AuthPromptKind, AuthSelectOption, LoginOptions, ModelAuth,
-    OAuthAuth, OAuthCredential, ProviderAuthInteraction, auth_error, race_with_signal,
+    AuthError, AuthEvent, AuthPrompt, AuthPromptKind, AuthSelectOption, CredentialKeyOrder,
+    LoginOptions, ModelAuth, OAuthAuth, OAuthCredential, ProviderAuthInteraction, auth_error,
+    race_with_signal,
 };
 use crate::types::global_fetch;
 use crate::utils::provider_env::get_provider_env_value;
@@ -537,6 +538,8 @@ fn credentials_from_token(token: OAuthToken) -> Result<OAuthCredential, AuthErro
         access: token.access,
         refresh: token.refresh,
         expires: token.expires,
+        // `{ type: "oauth", access, refresh, expires, accountId }`, the key order auth.json gets.
+        key_order: CredentialKeyOrder::new(["type", "access", "refresh", "expires", "accountId"]),
         ..OAuthCredential::default()
     };
     credential

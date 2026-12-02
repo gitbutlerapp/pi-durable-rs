@@ -40,7 +40,7 @@ pub fn env_api_key_auth(name: &str, env_vars: &[&str]) -> ApiKeyAuth {
                 throw_if_aborted(&interaction.signal)?;
                 Ok(ApiKeyCredential {
                     key: Some(key),
-                    env: None,
+                    ..ApiKeyCredential::default()
                 })
             }
             .boxed()
@@ -160,7 +160,7 @@ mod tests {
         };
         let stored = (auth.resolve)(input(Some(ApiKeyCredential {
             key: Some("stored".into()),
-            env: None,
+            ..ApiKeyCredential::default()
         })))
         .await
         .unwrap()

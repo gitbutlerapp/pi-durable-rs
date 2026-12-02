@@ -1210,6 +1210,7 @@ impl ModelsInner {
             Credential::ApiKey(ApiKeyCredential {
                 key: result.auth.api_key,
                 env: result.env,
+                ..ApiKeyCredential::default()
             })
         }))
     }
@@ -2548,7 +2549,7 @@ mod tests {
                 async {
                     Ok(ApiKeyCredential {
                         key: Some("logged-in".to_owned()),
-                        env: None,
+                        ..ApiKeyCredential::default()
                     })
                 }
                 .boxed()
@@ -2825,7 +2826,7 @@ mod tests {
             credential,
             Credential::ApiKey(ApiKeyCredential {
                 key: Some("logged-in".to_owned()),
-                env: None
+                ..ApiKeyCredential::default()
             })
         );
         let stored = models.get_auth("p".into(), None).await.unwrap().unwrap();

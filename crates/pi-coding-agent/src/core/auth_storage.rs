@@ -5,10 +5,14 @@
 //!
 //! Deviations from upstream:
 //! - auth.json's contents are a JSON object (`AuthStorageData`) as upstream's are, so entries this port does not
-//!   model keep their fields when another entry is written. `read` and `modify` convert an entry to a pi-ai
-//!   `Credential`; an entry that is no valid credential fails them with `Invalid auth.json credential for provider
-//!   "<id>"`, where upstream hands the raw object on. `list` leaves out entries whose `type` is neither `api_key` nor
-//!   `oauth`.
+//!   model keep their fields when another entry is written. `read` and `modify` hand an entry on as the pi-ai
+//!   `Credential` it stands for: an entry that is no valid credential is a `Credential::Unknown` holding it
+//!   unchanged, as upstream's erased types hand the raw value on, and `list` reports its `type` as it is. A falsy
+//!   entry (`null`, `false`, `0`, `""`) reads as `None`, which every caller treats as upstream treats it. An entry of
+//!   type `api_key` that is no valid `ApiKeyCredential` has its `key` resolved all the same, and a `key` that is no
+//!   string fails with the `TypeError` text upstream's `config.startsWith` throws.
+//! - A credential written by `modify` keeps the key order of the object it stands for (pi-ai's
+//!   `CredentialKeyOrder`), so auth.json gets the bytes TypeScript writes.
 //! - auth.json content that is valid JSON but no object is an error (`Invalid auth.json: expected an object`), where
 //!   upstream fails later on a property access or treats an array as an object.
 //! - `withLock<T>` and `withLockAsync<T>` are generic, so [`AuthStorageBackend`] has object-safe forms that return
@@ -44,10 +48,11 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 
 use pi_ai::auth::types::{
-    AbortedError, ApiKeyCredential, AuthError, AuthOperationOptions, AuthType, Credential,
-    CredentialInfo, CredentialStore, ModifyCredentialFn, auth_error, race_with_signal,
+    AbortedError, ApiKeyCredential, AuthError, AuthOperationOptions, Credential, CredentialInfo,
+    CredentialStore, CredentialType, ModifyCredentialFn, auth_error, race_with_signal,
     throw_if_aborted,
 };
+use pi_ai::types::ProviderEnv;
 use pi_js::abort::{AbortController, AbortReason, AbortSignal, DomException};
 
 use crate::config::get_agent_dir;
@@ -557,28 +562,90 @@ fn invalid_credential(provider_id: &str) -> AuthError {
     ))
 }
 
-/// A stored entry as a pi-ai `Credential`.
-fn credential_from_value(provider_id: &str, value: &Value) -> Result<Credential, AuthError> {
-    serde_json::from_value(value.clone()).map_err(|_| invalid_credential(provider_id))
-}
-
-fn credential_to_value(credential: &Credential) -> Result<Value, AuthError> {
-    serde_json::to_value(credential).map_err(|error| Box::new(error) as AuthError)
-}
-
-/// `credential.type` of a stored entry, when it is one this port models.
-fn stored_credential_type(credential: &Value) -> Option<AuthType> {
-    match credential.get("type").and_then(Value::as_str) {
-        Some("api_key") => Some(AuthType::ApiKey),
-        Some("oauth") => Some(AuthType::OAuth),
-        _ => None,
+/// JavaScript's truthiness of a JSON value.
+fn is_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(value) => *value,
+        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
     }
 }
 
-fn credential_infos(data: &AuthStorageData) -> Vec<CredentialInfo> {
+/// `String(value)` for a JSON value.
+fn js_to_string(value: &Value) -> String {
+    match value {
+        Value::Null => "null".into(),
+        Value::Bool(value) => value.to_string(),
+        Value::Number(number) => pi_js::number_to_string(number.as_f64().unwrap_or(f64::NAN)),
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Null => String::new(),
+                item => js_to_string(item),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// `data[providerId]` as the `Credential` it stands for, `None` for a falsy entry: `null`, `false`, `0` or `""`.
+/// Every caller tests a stored credential with `if (credential)` or `credential?.type`, which treat those as
+/// `undefined`.
+fn stored_credential(value: &Value) -> Option<Credential> {
+    is_truthy(value).then(|| Credential::from_json(value.clone()))
+}
+
+/// `{ ...credential, key: resolveConfigValue(credential.key, credential.env) }` for an entry of type `api_key` that
+/// is no valid `ApiKeyCredential`, which upstream's erased types resolve all the same. An entry without a `key` is
+/// returned as it is.
+fn resolve_unknown_api_key(mut object: serde_json::Map<String, Value>) -> Result<Value, AuthError> {
+    let key = match object.get("key") {
+        None => return Ok(Value::Object(object)),
+        Some(Value::String(key)) => key.clone(),
+        // `config.startsWith(...)` on a key that is no string.
+        Some(Value::Null) => {
+            return Err(auth_error(
+                "Cannot read properties of null (reading 'startsWith')",
+            ));
+        }
+        Some(_) => return Err(auth_error("config.startsWith is not a function")),
+    };
+    // `env?.[name] || process.env[name]`, and `resolved += value`: a truthy value of another type than string
+    // joins the key as JavaScript converts it to a string. An env that is no object has no names to look up.
+    let env: Option<ProviderEnv> = match object.get("env") {
+        Some(Value::Object(env)) => Some(
+            env.iter()
+                .filter(|(_, value)| is_truthy(value))
+                .map(|(name, value)| (name.clone(), js_to_string(value)))
+                .collect(),
+        ),
+        _ => None,
+    };
+    match resolve_config_value(&key, env.as_ref()) {
+        Some(resolved) => object.insert("key".into(), Value::String(resolved)),
+        None => object.shift_remove("key"),
+    };
+    Ok(Value::Object(object))
+}
+
+/// `credential.type` of a stored entry, as `list` reports it.
+fn stored_credential_type(credential: &Value) -> Result<CredentialType, AuthError> {
+    match credential {
+        Value::Null => Err(auth_error(
+            "Cannot read properties of null (reading 'type')",
+        )),
+        credential => Ok(Credential::from_json(credential.clone()).type_()),
+    }
+}
+
+fn credential_infos(data: &AuthStorageData) -> Result<Vec<CredentialInfo>, AuthError> {
     data.iter()
-        .filter_map(|(provider_id, credential)| {
-            Some(CredentialInfo {
+        .map(|(provider_id, credential)| {
+            Ok(CredentialInfo {
                 provider_id: provider_id.clone(),
                 type_: stored_credential_type(credential)?,
             })
@@ -671,18 +738,18 @@ impl CredentialStore for ReadOnlyAuthStorage {
         let Some(credential) = data.get(provider_id) else {
             return Ok(None);
         };
-        let credential = credential_from_value(provider_id, credential)?;
-        match credential {
-            Credential::ApiKey(ApiKeyCredential {
-                key: Some(key),
-                env,
-            }) if !key.is_empty() && !is_command_config_value(&key) => {
-                Ok(Some(Credential::ApiKey(ApiKeyCredential {
-                    key: resolve_config_value(&key, env.as_ref()),
-                    env,
-                })))
-            }
-            credential => Ok(Some(credential)),
+        // `load` checked that every entry is a valid credential.
+        match stored_credential(credential) {
+            Some(Credential::ApiKey(credential)) => match &credential.key {
+                Some(key) if !key.is_empty() && !is_command_config_value(key) => {
+                    Ok(Some(Credential::ApiKey(ApiKeyCredential {
+                        key: resolve_config_value(key, credential.env.as_ref()),
+                        ..credential
+                    })))
+                }
+                _ => Ok(Some(Credential::ApiKey(credential))),
+            },
+            credential => Ok(credential),
         }
     }
 
@@ -690,7 +757,7 @@ impl CredentialStore for ReadOnlyAuthStorage {
         if let Some(signal) = &options.signal {
             throw_if_aborted(signal)?;
         }
-        let credentials = credential_infos(&*self.load()?);
+        let credentials = credential_infos(&*self.load()?)?;
         if let Some(signal) = &options.signal {
             throw_if_aborted(signal)?;
         }
@@ -1053,15 +1120,20 @@ impl AuthStorage {
         let Some(credential) = data.get(provider) else {
             return Ok(None);
         };
-        match credential_from_value(provider, credential)? {
-            Credential::ApiKey(ApiKeyCredential {
-                key: Some(key),
-                env,
-            }) => Ok(Some(Credential::ApiKey(ApiKeyCredential {
-                key: resolve_config_value(&key, env.as_ref()),
-                env,
-            }))),
-            credential => Ok(Some(credential)),
+        match stored_credential(credential) {
+            Some(Credential::ApiKey(credential)) => match &credential.key {
+                None => Ok(Some(Credential::ApiKey(credential))),
+                Some(key) => Ok(Some(Credential::ApiKey(ApiKeyCredential {
+                    key: resolve_config_value(key, credential.env.as_ref()),
+                    ..credential
+                }))),
+            },
+            Some(Credential::Unknown(Value::Object(object)))
+                if object.get("type").and_then(Value::as_str) == Some("api_key") =>
+            {
+                Ok(Some(Credential::Unknown(resolve_unknown_api_key(object)?)))
+            }
+            credential => Ok(credential),
         }
     }
 
@@ -1087,10 +1159,7 @@ impl AuthStorage {
         let operation = self.storage.with_lock_async(
             move |content| async move {
                 let mut current_data = parse_storage_data(content.as_deref())?;
-                let current = current_data
-                    .get(&provider)
-                    .map(|credential| credential_from_value(&provider, credential))
-                    .transpose()?;
+                let current = current_data.get(&provider).and_then(stored_credential);
                 let Some(next) = f(current.clone()).await? else {
                     let mut outcome = locked_outcome.lock();
                     outcome.latest_data = Arc::new(current_data);
@@ -1101,7 +1170,7 @@ impl AuthStorage {
                     });
                 };
 
-                current_data.insert(provider, credential_to_value(&next)?);
+                current_data.insert(provider, next.to_json());
                 let content = stringify_storage_data(&current_data);
                 let mut outcome = locked_outcome.lock();
                 outcome.latest_data = Arc::new(current_data);
@@ -1127,10 +1196,17 @@ impl AuthStorage {
             update_read_state(&read_state, latest_data, revision);
             // Command results are cached for the process. Saving a `!command` key, even the same one, runs it
             // again, so signing in to a secrets manager and saving the key again recovers from a failure.
-            if let Some(Credential::ApiKey(ApiKeyCredential { key: Some(key), .. })) = written
-                && !key.is_empty()
-            {
-                clear_config_value_cache_entry(&key);
+            let written_key = match &written {
+                Some(Credential::ApiKey(credential)) => credential.key.as_deref(),
+                Some(Credential::Unknown(Value::Object(object)))
+                    if object.get("type").and_then(Value::as_str) == Some("api_key") =>
+                {
+                    object.get("key").and_then(Value::as_str)
+                }
+                _ => None,
+            };
+            if let Some(key) = written_key.filter(|key| !key.is_empty()) {
+                clear_config_value_cache_entry(key);
             }
             Ok(result)
         }
@@ -1177,7 +1253,7 @@ impl AuthStorage {
         if let Some(signal) = &options.signal {
             throw_if_aborted(signal)?;
         }
-        Ok(credential_infos(&data))
+        credential_infos(&data)
     }
 }
 
@@ -1220,7 +1296,7 @@ pub fn read_stored_credential(provider_id: &str, auth_path: Option<&str>) -> Opt
     let auth_path = default_auth_path(auth_path).ok()?;
     let content = read_file_utf8(&auth_path).ok()?;
     let data = pi_js::json_parse(strip_bom(&content)).ok()?;
-    serde_json::from_value(data.get(provider_id)?.clone()).ok()
+    stored_credential(data.get(provider_id)?)
 }
 
 /// The part of proper-lockfile 4.1.2 that auth storage uses: `lock` and `lockSync` with `retries: 0`.
@@ -1671,5 +1747,355 @@ pub mod lockfile {
             })),
         };
         Ok(Box::new(move || held.release()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! What auth.json and the store's callers get from entries TypeScript writes. The expected text is the output of
+    //! upstream's `AuthStorage`, `RuntimeCredentials` and `resolveProviderAuth` at the pin, run under Node on the
+    //! same entries.
+
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use pi_ai::auth::context::default_provider_auth_context;
+    use pi_ai::auth::oauth::anthropic::anthropic_oauth;
+    use pi_ai::auth::oauth::openai_codex::openai_codex_oauth;
+    use pi_ai::auth::resolve::{
+        AuthProvider, refresh_stored_oauth_credential, resolve_provider_auth,
+    };
+    use pi_ai::auth::types::{ApiKeyAuth, AuthResult, ProviderAuth};
+    use pi_ai::types::stub_global_fetch;
+    use serde_json::json;
+
+    use super::*;
+    use crate::core::runtime_credentials::RuntimeCredentials;
+
+    /// A JWT whose payload carries `chatgpt_account_id: "acct"`, as the OpenAI Codex flow needs.
+    const CODEX_ACCESS: &str = "eyJhbGciOiJub25lIn0=.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjdCJ9fQ==.signature";
+
+    fn date_now() -> f64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as f64
+    }
+
+    fn json_response(body: Value) -> reqwest::Response {
+        http::Response::builder()
+            .status(200)
+            .header("Content-Type", "application/json")
+            .body(pi_js::stringify(&body))
+            .unwrap()
+            .into()
+    }
+
+    fn text<T: serde::Serialize>(value: &T) -> String {
+        pi_js::stringify(&serde_json::to_value(value).unwrap())
+    }
+
+    fn none() -> AuthOperationOptions {
+        AuthOperationOptions::default()
+    }
+
+    #[tokio::test]
+    async fn writes_refreshed_oauth_credentials_with_the_key_order_typescript_writes() {
+        let _stub = stub_global_fetch(Arc::new(|request: reqwest::Request| {
+            let body = if request.url().as_str().contains("openai") {
+                json!({ "access_token": CODEX_ACCESS, "refresh_token": "codex-refresh-2", "expires_in": 3600 })
+            } else {
+                json!({
+                    "access_token": "anthropic-access-2",
+                    "refresh_token": "anthropic-refresh-2",
+                    "expires_in": 3600,
+                })
+            };
+            async move { Ok(json_response(body)) }.boxed()
+        }));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("auth.json");
+        let path = path.to_str().unwrap();
+        std::fs::write(
+            path,
+            r#"{"other":{"type":"foo","x":1},"anthropic":{"type":"oauth","access":"a","refresh":"r","expires":0},"openai-codex":{"type":"oauth","refresh":"r","access":"a","expires":0,"accountId":"old"}}"#,
+        )
+        .unwrap();
+        let storage = AuthStorage::create(Some(path)).unwrap();
+        let signal = AbortController::new().signal().clone();
+        let before = date_now();
+        for (provider_id, oauth) in [
+            ("anthropic", anthropic_oauth()),
+            ("openai-codex", openai_codex_oauth()),
+        ] {
+            refresh_stored_oauth_credential(
+                &storage,
+                provider_id,
+                &oauth,
+                Arc::new(|_| true),
+                &signal,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        }
+        let after = date_now();
+
+        let written = std::fs::read_to_string(path).unwrap();
+        let data: Value = serde_json::from_str(&written).unwrap();
+        let expires = |provider_id: &str, lifetime_ms: f64| {
+            let expires = data[provider_id]["expires"].as_f64().unwrap();
+            assert!(
+                (before + lifetime_ms..=after + lifetime_ms).contains(&expires),
+                "{provider_id}: {expires}"
+            );
+            pi_js::number_to_string(expires)
+        };
+        let anthropic_expires = expires("anthropic", 3_300_000.0);
+        let codex_expires = expires("openai-codex", 3_600_000.0);
+        // TypeScript's file, with `Date.now()` at 1700000000000: `expires` 1700003300000 and 1700003600000.
+        let expected = format!(
+            r#"{{
+  "other": {{
+    "type": "foo",
+    "x": 1
+  }},
+  "anthropic": {{
+    "type": "oauth",
+    "refresh": "anthropic-refresh-2",
+    "access": "anthropic-access-2",
+    "expires": {anthropic_expires}
+  }},
+  "openai-codex": {{
+    "type": "oauth",
+    "access": "{CODEX_ACCESS}",
+    "refresh": "codex-refresh-2",
+    "expires": {codex_expires},
+    "accountId": "acct"
+  }}
+}}"#
+        );
+        assert_eq!(written, expected);
+    }
+
+    fn erased_entries() -> Value {
+        json!({
+            "unknown": { "type": "foo", "x": 1 },
+            "untyped": { "x": 1 },
+            "numtype": { "type": 7 },
+            "oauthMissing": { "type": "oauth", "access": "a" },
+            "oauthExtra": { "access": "a", "type": "oauth", "expires": 5, "refresh": "r", "enterpriseUrl": "e" },
+            "apiExtra": { "label": "L", "type": "api_key", "key": "$PI_TEST_AUTH_STORAGE_ERASED_KEY" },
+            "apiNull": { "type": "api_key", "key": null },
+            "apiNum": { "type": "api_key", "key": 5 },
+            "apiEnv": { "type": "api_key", "key": "$A-$B-$C", "env": { "A": "x", "B": 5, "C": [1, null, 2] } },
+            "apiEnvStr": { "env": "nope", "type": "api_key", "key": "$PI_TEST_AUTH_STORAGE_ERASED_KEY" },
+            "apiNoKey": { "type": "api_key", "env": 3 },
+            "str": "text",
+            "arr": [1],
+            "f": false,
+            "zero": 0,
+        })
+    }
+
+    fn erased_storage() -> AuthStorage {
+        // SAFETY: no other test reads or writes this variable.
+        unsafe { std::env::set_var("PI_TEST_AUTH_STORAGE_ERASED_KEY", "env-key") };
+        AuthStorage::in_memory(Some(erased_entries().as_object().unwrap().clone()))
+    }
+
+    #[tokio::test]
+    async fn reads_entries_that_are_no_valid_credential_as_typescript_does() {
+        let storage = erased_storage();
+        let expected = [
+            ("unknown", r#"{"type":"foo","x":1}"#),
+            ("untyped", r#"{"x":1}"#),
+            ("numtype", r#"{"type":7}"#),
+            ("oauthMissing", r#"{"type":"oauth","access":"a"}"#),
+            (
+                "oauthExtra",
+                r#"{"access":"a","type":"oauth","expires":5,"refresh":"r","enterpriseUrl":"e"}"#,
+            ),
+            (
+                "apiExtra",
+                r#"{"label":"L","type":"api_key","key":"env-key"}"#,
+            ),
+            (
+                "apiNull",
+                "ERR Cannot read properties of null (reading 'startsWith')",
+            ),
+            ("apiNum", "ERR config.startsWith is not a function"),
+            (
+                "apiEnv",
+                r#"{"type":"api_key","key":"x-5-1,,2","env":{"A":"x","B":5,"C":[1,null,2]}}"#,
+            ),
+            (
+                "apiEnvStr",
+                r#"{"env":"nope","type":"api_key","key":"env-key"}"#,
+            ),
+            ("apiNoKey", r#"{"type":"api_key","env":3}"#),
+            ("str", r#""text""#),
+            ("arr", "[1]"),
+            // TypeScript reads `false` and `0`, which every caller treats as `undefined`.
+            ("f", "undefined"),
+            ("zero", "undefined"),
+        ];
+        for (provider_id, expected) in expected {
+            let read = match storage.read(provider_id, none()).await {
+                Ok(Some(credential)) => text(&credential),
+                Ok(None) => "undefined".to_owned(),
+                Err(error) => format!("ERR {error}"),
+            };
+            assert_eq!(read, expected, "{provider_id}");
+        }
+    }
+
+    #[tokio::test]
+    async fn lists_and_modifies_entries_that_are_no_valid_credential_as_typescript_does() {
+        let storage = erased_storage();
+        let listed = r#"[{"providerId":"unknown","type":"foo"},{"providerId":"untyped"},{"providerId":"numtype","type":7},{"providerId":"oauthMissing","type":"oauth"},{"providerId":"oauthExtra","type":"oauth"},{"providerId":"apiExtra","type":"api_key"},{"providerId":"apiNull","type":"api_key"},{"providerId":"apiNum","type":"api_key"},{"providerId":"apiEnv","type":"api_key"},{"providerId":"apiEnvStr","type":"api_key"},{"providerId":"apiNoKey","type":"api_key"},{"providerId":"str"},{"providerId":"arr"},{"providerId":"f"},{"providerId":"zero"}]"#;
+        assert_eq!(text(&storage.list(none()).await.unwrap()), listed);
+
+        let storage = Arc::new(storage);
+        let runtime = RuntimeCredentials::new(storage.clone());
+        runtime.set_runtime_api_key("unknown", "over");
+        assert_eq!(
+            text(&runtime.list(none()).await.unwrap()),
+            listed.replacen(r#""type":"foo""#, r#""type":"api_key""#, 1)
+        );
+        assert_eq!(
+            text(&runtime.read("untyped", none()).await.unwrap()),
+            r#"{"x":1}"#
+        );
+
+        let with_null = AuthStorage::in_memory(Some(
+            json!({ "a": { "type": "api_key", "key": "k" }, "n": null })
+                .as_object()
+                .unwrap()
+                .clone(),
+        ));
+        assert_eq!(
+            with_null.list(none()).await.unwrap_err().to_string(),
+            "Cannot read properties of null (reading 'type')"
+        );
+
+        let seen = Arc::new(Mutex::new(None));
+        let seen_by_fn = seen.clone();
+        let result = storage
+            .modify(
+                "unknown",
+                Box::new(move |current| {
+                    *seen_by_fn.lock() = current;
+                    async { Ok(None) }.boxed()
+                }),
+                none(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(text(&*seen.lock()), r#"{"type":"foo","x":1}"#);
+        assert_eq!(text(&result), r#"{"type":"foo","x":1}"#);
+
+        let seen_by_fn = seen.clone();
+        let result = storage
+            .modify(
+                "oauthMissing",
+                Box::new(move |current| {
+                    *seen_by_fn.lock() = current;
+                    async {
+                        Ok(Some(Credential::ApiKey(ApiKeyCredential {
+                            key: Some("new".into()),
+                            ..ApiKeyCredential::default()
+                        })))
+                    }
+                    .boxed()
+                }),
+                none(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(text(&*seen.lock()), r#"{"type":"oauth","access":"a"}"#);
+        assert_eq!(text(&result), r#"{"type":"api_key","key":"new"}"#);
+
+        storage
+            .modify(
+                "other",
+                Box::new(|_| {
+                    async {
+                        Ok(Some(Credential::from_json(
+                            json!({ "type": "bar", "y": [1] }),
+                        )))
+                    }
+                    .boxed()
+                }),
+                none(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            text(&storage.read("other", none()).await.unwrap()),
+            r#"{"type":"bar","y":[1]}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn resolves_auth_from_entries_that_are_no_valid_credential_as_typescript_does() {
+        let storage = erased_storage();
+        let auth = ProviderAuth {
+            api_key: Some(ApiKeyAuth {
+                name: "k".into(),
+                login: None,
+                check: None,
+                resolve: Arc::new(|input| {
+                    async move {
+                        let stored = input.credential.is_some();
+                        let api_key = input
+                            .credential
+                            .and_then(|credential| credential.key)
+                            .unwrap_or_else(|| "ambient".into());
+                        Ok(Some(AuthResult {
+                            auth: pi_ai::auth::types::ModelAuth {
+                                api_key: Some(api_key),
+                                ..Default::default()
+                            },
+                            env: None,
+                            source: Some(if stored { "stored" } else { "ambient" }.into()),
+                        }))
+                    }
+                    .boxed()
+                }),
+            }),
+            oauth: None,
+        };
+        let ambient = r#"{"auth":{"apiKey":"ambient"},"source":"ambient"}"#;
+        let expected = [
+            ("unknown", "undefined"),
+            ("untyped", "undefined"),
+            ("f", ambient),
+            ("zero", ambient),
+            ("str", "undefined"),
+            (
+                "apiExtra",
+                r#"{"auth":{"apiKey":"env-key"},"source":"stored"}"#,
+            ),
+            ("missing", ambient),
+        ];
+        let context = default_provider_auth_context();
+        for (provider_id, expected) in expected {
+            let resolved = resolve_provider_auth(
+                AuthProvider {
+                    id: provider_id,
+                    auth: &auth,
+                },
+                &storage,
+                &context,
+                None,
+            )
+            .await
+            .unwrap();
+            let resolved = match resolved {
+                Some(result) => text(&result),
+                None => "undefined".to_owned(),
+            };
+            assert_eq!(resolved, expected, "{provider_id}");
+        }
     }
 }

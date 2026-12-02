@@ -17,8 +17,8 @@ use parking_lot::Mutex;
 use tokio::sync::oneshot;
 
 use pi_ai::auth::types::{
-    ApiKeyCredential, AuthError, AuthOperationOptions, AuthType, Credential, CredentialInfo,
-    CredentialStore, ModifyCredentialFn, auth_error, throw_if_aborted,
+    ApiKeyCredential, AuthError, AuthOperationOptions, Credential, CredentialInfo, CredentialStore,
+    CredentialType, ModifyCredentialFn, auth_error, throw_if_aborted,
 };
 
 type PendingModification = Shared<BoxFuture<'static, ()>>;
@@ -89,7 +89,7 @@ impl CredentialStore for RuntimeCredentials {
         match override_ {
             Some(key) => Ok(Some(Credential::ApiKey(ApiKeyCredential {
                 key: Some(key),
-                env: None,
+                ..ApiKeyCredential::default()
             }))),
             None => self.store.read(provider_id, options).await,
         }
@@ -112,7 +112,7 @@ impl CredentialStore for RuntimeCredentials {
                 provider_id.clone(),
                 CredentialInfo {
                     provider_id: provider_id.clone(),
-                    type_: AuthType::ApiKey,
+                    type_: CredentialType::ApiKey,
                 },
             );
         }

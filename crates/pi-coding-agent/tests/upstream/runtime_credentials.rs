@@ -15,8 +15,8 @@ mod runtimecredentials {
     use tokio::sync::oneshot;
 
     use pi_ai::auth::types::{
-        ApiKeyCredential, AuthError, AuthOperationOptions, AuthType, Credential, CredentialInfo,
-        CredentialStore, ModifyCredentialFn, auth_error,
+        ApiKeyCredential, AuthError, AuthOperationOptions, Credential, CredentialInfo,
+        CredentialStore, CredentialType, ModifyCredentialFn, auth_error,
     };
     use pi_coding_agent::core::auth_storage::{AuthStorage, AuthStorageData};
     use pi_coding_agent::core::runtime_credentials::RuntimeCredentials;
@@ -29,7 +29,7 @@ mod runtimecredentials {
     fn api_key(key: &str) -> Credential {
         Credential::ApiKey(ApiKeyCredential {
             key: Some(key.to_owned()),
-            env: None,
+            ..ApiKeyCredential::default()
         })
     }
 
@@ -95,11 +95,11 @@ mod runtimecredentials {
             vec![
                 CredentialInfo {
                     provider_id: "anthropic".into(),
-                    type_: AuthType::ApiKey
+                    type_: CredentialType::ApiKey
                 },
                 CredentialInfo {
                     provider_id: "openai".into(),
-                    type_: AuthType::ApiKey
+                    type_: CredentialType::ApiKey
                 },
             ]
         );

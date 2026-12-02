@@ -176,13 +176,13 @@ impl CredentialStore for InMemoryCredentialStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::auth::types::{ApiKeyCredential, AuthType};
+    use crate::auth::types::{ApiKeyCredential, CredentialType};
     use pi_js::abort::AbortController;
 
     fn key(value: &str) -> Credential {
         Credential::ApiKey(ApiKeyCredential {
             key: Some(value.into()),
-            env: None,
+            ..ApiKeyCredential::default()
         })
     }
 
@@ -220,7 +220,7 @@ mod tests {
             listed,
             vec![CredentialInfo {
                 provider_id: "p".into(),
-                type_: AuthType::ApiKey
+                type_: CredentialType::ApiKey
             }]
         );
         store

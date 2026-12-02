@@ -95,7 +95,7 @@ mod authstorage {
     fn api_key(key: &str) -> Credential {
         Credential::ApiKey(ApiKeyCredential {
             key: Some(key.to_owned()),
-            env: None,
+            ..ApiKeyCredential::default()
         })
     }
 
@@ -110,7 +110,7 @@ mod authstorage {
     fn info(provider_id: &str, type_: AuthType) -> CredentialInfo {
         CredentialInfo {
             provider_id: provider_id.to_owned(),
-            type_,
+            type_: type_.into(),
         }
     }
 
@@ -367,7 +367,7 @@ mod authstorage {
         let storage = fixture.create();
         let unresolved = Credential::ApiKey(ApiKeyCredential {
             key: None,
-            env: None,
+            ..ApiKeyCredential::default()
         });
         assert_eq!(
             storage.read("anthropic", none()).await.unwrap(),

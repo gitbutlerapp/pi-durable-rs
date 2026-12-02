@@ -3,7 +3,17 @@
 //! Deviations:
 //! - A rejected promise is an `AuthError`, a boxed error. Callers downcast it, as upstream checks `instanceof`.
 //! - `OAuthCredential`'s `type: "oauth"` tag lives on `Credential`, the stored shape. A bare `OAuthCredential`
-//!   serializes without it. `[key: string]: unknown` is `extra`, flattened into the same JSON object.
+//!   serializes without it. `[key: string]: unknown` is `extra`, flattened into the same JSON object; an
+//!   `ApiKeyCredential` has an `extra` too, since erased types keep any key a stored entry has.
+//! - A credential keeps the order of its keys, `type` among them, in a [`CredentialKeyOrder`]: a struct has one
+//!   field order, and auth.json, shared with the TypeScript app, has the key order of the object the code that
+//!   built a credential wrote (OpenAI Codex writes `access` before `refresh`, Anthropic `refresh` first). A
+//!   credential read from JSON keeps the order it was read in.
+//! - `Credential::Unknown` holds an entry that is no valid credential of the two types (another `type`, a missing or
+//!   mistyped field, no object), which upstream's erased types hand on unchanged. Code that switches on `type` treats
+//!   it as a credential of another type, also one of type `oauth` with a missing field, where upstream goes on with
+//!   `undefined` fields. `CredentialInfo.type` is a [`CredentialType`], which can hold such an entry's `type` or its
+//!   absence.
 //! - `ApiKeyAuth` and `OAuthAuth` are structs of shared closures, like upstream's object literals. Optional methods
 //!   (`login`, `check`) are `Option`s.
 //! - `AuthContext` and `CredentialStore` are traits. `CredentialStore::modify` and `delete` return a boxed future
@@ -21,7 +31,7 @@ use serde_json::Value;
 
 use pi_js::abort::{AbortReason, AbortSignal};
 
-use crate::types::{ProviderEnv, ProviderHeaders};
+use crate::types::{JsonObject, ProviderEnv, ProviderHeaders};
 use crate::utils::abort::race_with_abort_signal;
 
 /// A rejection from an auth operation, a store or a flow: any error, as JavaScript throws any value.
@@ -111,6 +121,12 @@ pub struct ApiKeyCredential {
     pub key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub env: Option<ProviderEnv>,
+    /// Keys a stored api-key credential has besides these, which erased TypeScript types keep.
+    #[serde(flatten)]
+    pub extra: IndexMap<String, Value>,
+    /// The order of the stored object's keys (crate docs, deviations).
+    #[serde(skip)]
+    pub key_order: CredentialKeyOrder,
 }
 
 /// OAuth token data returned by extension compatibility flows.
@@ -122,38 +138,226 @@ pub struct OAuthCredentials {
     /// `[key: string]: unknown`: provider-specific fields such as GitHub Copilot's `enterpriseUrl`.
     #[serde(flatten)]
     pub extra: IndexMap<String, Value>,
+    /// The order of the stored object's keys (crate docs, deviations).
+    #[serde(skip)]
+    pub key_order: CredentialKeyOrder,
 }
 
 /// Stored canonical OAuth credential.
 pub type OAuthCredential = OAuthCredentials;
 
+/// The order of a credential's keys, `type` among them, as the JavaScript object it stands for had them.
+///
+/// A credential writes the keys its order lists first, in that order, then the others: `type`, its fields in
+/// declaration order, then `extra`. Absent optional fields are left out wherever they are listed. Equality ignores
+/// the order, as `toEqual` does.
+#[derive(Clone, Debug, Default)]
+pub struct CredentialKeyOrder(Option<Arc<[String]>>);
+
+impl CredentialKeyOrder {
+    pub fn new<'a>(keys: impl IntoIterator<Item = &'a str>) -> Self {
+        Self(Some(keys.into_iter().map(str::to_owned).collect()))
+    }
+
+    /// Write `fields`, a credential's keys in their default order, in this order.
+    fn order(&self, mut fields: JsonObject) -> JsonObject {
+        let Some(keys) = &self.0 else {
+            return fields;
+        };
+        let mut ordered = JsonObject::new();
+        for key in keys.iter() {
+            if let Some(value) = fields.shift_remove(key) {
+                ordered.insert(key.clone(), value);
+            }
+        }
+        ordered.extend(fields);
+        ordered
+    }
+}
+
+impl PartialEq for CredentialKeyOrder {
+    /// Always equal: key order is not part of a credential's value.
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
 /// One type-tagged credential per provider — the shape of today's auth.json.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Credential {
-    #[serde(rename = "api_key")]
     ApiKey(ApiKeyCredential),
-    #[serde(rename = "oauth")]
     OAuth(OAuthCredential),
+    /// A stored entry that is neither: another `type`, a missing field or one of another JSON type than these
+    /// model, or no object at all. TypeScript's erased types hand such an entry on unchanged. Code that switches on
+    /// `type` sends it down the branch upstream gives a credential of another type, also when its `type` is
+    /// `oauth` or `api_key`: upstream would go on with `undefined` or mistyped fields, which the typed credentials
+    /// cannot hold.
+    Unknown(Value),
 }
 
 impl Credential {
     /// `credential.type`.
-    pub fn type_(&self) -> AuthType {
+    pub fn type_(&self) -> CredentialType {
         match self {
-            Credential::ApiKey(_) => AuthType::ApiKey,
-            Credential::OAuth(_) => AuthType::OAuth,
+            Credential::ApiKey(_) => CredentialType::ApiKey,
+            Credential::OAuth(_) => CredentialType::OAuth,
+            Credential::Unknown(value) => {
+                CredentialType::from_value(value.as_object().and_then(|object| object.get("type")))
+            }
+        }
+    }
+
+    /// The credential an auth.json entry stands for. An object of type `api_key` or `oauth` whose fields have the
+    /// JSON types these model is that credential, keeping the order of its keys and the keys it does not model.
+    pub fn from_json(value: Value) -> Credential {
+        let Value::Object(object) = &value else {
+            return Credential::Unknown(value);
+        };
+        let key_order = CredentialKeyOrder::new(object.keys().map(String::as_str));
+        let mut fields = object.clone();
+        let type_ = fields.shift_remove("type");
+        let credential = match type_.as_ref().and_then(Value::as_str) {
+            Some("api_key") => {
+                let valid_key = fields.get("key").is_none_or(Value::is_string);
+                let valid_env = match fields.get("env") {
+                    None => true,
+                    Some(Value::Object(env)) => env.values().all(Value::is_string),
+                    Some(_) => false,
+                };
+                (valid_key && valid_env)
+                    .then(|| serde_json::from_value(Value::Object(fields)).ok())
+                    .flatten()
+                    .map(|credential: ApiKeyCredential| {
+                        Credential::ApiKey(ApiKeyCredential {
+                            key_order,
+                            ..credential
+                        })
+                    })
+            }
+            Some("oauth")
+                if fields.get("refresh").is_some_and(Value::is_string)
+                    && fields.get("access").is_some_and(Value::is_string)
+                    && fields.get("expires").is_some_and(Value::is_number) =>
+            {
+                serde_json::from_value(Value::Object(fields)).ok().map(
+                    |credential: OAuthCredential| {
+                        Credential::OAuth(OAuthCredential {
+                            key_order,
+                            ..credential
+                        })
+                    },
+                )
+            }
+            _ => None,
+        };
+        credential.unwrap_or(Credential::Unknown(value))
+    }
+
+    /// The JSON object this credential stands for, in its key order.
+    pub fn to_json(&self) -> Value {
+        let tagged = |type_: &str, fields: Value, key_order: &CredentialKeyOrder| {
+            let mut object = JsonObject::new();
+            object.insert("type".into(), Value::String(type_.into()));
+            if let Value::Object(fields) = fields {
+                object.extend(fields);
+            }
+            Value::Object(key_order.order(object))
+        };
+        match self {
+            Credential::ApiKey(credential) => tagged(
+                "api_key",
+                serde_json::to_value(credential).unwrap_or_default(),
+                &credential.key_order,
+            ),
+            Credential::OAuth(credential) => tagged(
+                "oauth",
+                serde_json::to_value(credential).unwrap_or_default(),
+                &credential.key_order,
+            ),
+            Credential::Unknown(value) => value.clone(),
         }
     }
 }
 
+impl Serialize for Credential {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_json().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Credential {
+    /// Reads any JSON value, as `Credential::from_json` does.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Credential::from_json(Value::deserialize(deserializer)?))
+    }
+}
+
+/// `credential.type`: one of the two types this port models, or the value of an entry of another type, `None`
+/// when it has no `type` (`undefined`, which JSON leaves out).
+#[derive(Clone, Debug, PartialEq)]
+pub enum CredentialType {
+    ApiKey,
+    OAuth,
+    Other(Option<Value>),
+}
+
+impl CredentialType {
+    fn from_value(value: Option<&Value>) -> Self {
+        match value {
+            Some(Value::String(type_)) if type_ == "api_key" => CredentialType::ApiKey,
+            Some(Value::String(type_)) if type_ == "oauth" => CredentialType::OAuth,
+            value => CredentialType::Other(value.cloned()),
+        }
+    }
+
+    /// `type === undefined`.
+    pub fn is_undefined(&self) -> bool {
+        matches!(self, CredentialType::Other(None))
+    }
+}
+
+impl From<AuthType> for CredentialType {
+    fn from(type_: AuthType) -> Self {
+        match type_ {
+            AuthType::ApiKey => CredentialType::ApiKey,
+            AuthType::OAuth => CredentialType::OAuth,
+        }
+    }
+}
+
+impl Serialize for CredentialType {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            CredentialType::ApiKey => serializer.serialize_str("api_key"),
+            CredentialType::OAuth => serializer.serialize_str("oauth"),
+            CredentialType::Other(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for CredentialType {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(CredentialType::from_value(Some(&Value::deserialize(
+            deserializer,
+        )?)))
+    }
+}
+
 /// Non-secret credential metadata for account/status enumeration.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CredentialInfo {
     pub provider_id: String,
-    #[serde(rename = "type")]
-    pub type_: AuthType,
+    #[serde(
+        rename = "type",
+        default = "undefined_credential_type",
+        skip_serializing_if = "CredentialType::is_undefined"
+    )]
+    pub type_: CredentialType,
+}
+
+fn undefined_credential_type() -> CredentialType {
+    CredentialType::Other(None)
 }
 
 /// Optional cancellation for public auth and credential operations.
@@ -573,13 +777,56 @@ mod tests {
 
         let api_key = Credential::ApiKey(ApiKeyCredential {
             key: Some("k".into()),
-            env: None,
+            ..ApiKeyCredential::default()
         });
         assert_eq!(
             serde_json::to_value(&api_key).unwrap(),
             serde_json::json!({ "type": "api_key", "key": "k" })
         );
-        assert_eq!(api_key.type_(), AuthType::ApiKey);
+        assert_eq!(api_key.type_(), CredentialType::ApiKey);
+    }
+
+    #[test]
+    fn credentials_write_their_keys_in_the_order_they_were_read() {
+        let text = r#"{"access":"a","type":"oauth","expires":5,"refresh":"r","enterpriseUrl":"e"}"#;
+        let credential: Credential = serde_json::from_str(text).unwrap();
+        assert_eq!(credential.type_(), CredentialType::OAuth);
+        assert_eq!(pi_js::stringify(&credential.to_json()), text);
+
+        let text = r#"{"label":"L","key":"k","type":"api_key"}"#;
+        let credential: Credential = serde_json::from_str(text).unwrap();
+        let Credential::ApiKey(api_key) = &credential else {
+            panic!("expected an api-key credential")
+        };
+        assert_eq!(api_key.extra["label"], "L");
+        assert_eq!(pi_js::stringify(&credential.to_json()), text);
+    }
+
+    #[test]
+    fn entries_that_are_no_valid_credential_are_kept_unchanged() {
+        for (text, type_) in [
+            (
+                r#"{"type":"foo","x":1}"#,
+                CredentialType::Other(Some("foo".into())),
+            ),
+            (r#"{"type":"oauth","access":"a"}"#, CredentialType::OAuth),
+            (r#"{"type":"api_key","key":5}"#, CredentialType::ApiKey),
+            (r#"{"x":1}"#, CredentialType::Other(None)),
+            (r#""text""#, CredentialType::Other(None)),
+        ] {
+            let credential: Credential = serde_json::from_str(text).unwrap();
+            assert!(matches!(credential, Credential::Unknown(_)), "{text}");
+            assert_eq!(credential.type_(), type_, "{text}");
+            assert_eq!(pi_js::stringify(&credential.to_json()), text);
+        }
+        let info = CredentialInfo {
+            provider_id: "p".into(),
+            type_: CredentialType::Other(None),
+        };
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&info).unwrap()),
+            r#"{"providerId":"p"}"#
+        );
     }
 
     #[test]
