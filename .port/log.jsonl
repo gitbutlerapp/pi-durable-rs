@@ -310,3 +310,4 @@
 {"time": "2026-12-02T01:24:53+01:00", "event": "notes-added", "task": "durable-harness-tool", "text": "keep the skeleton fixes"}
 {"time": "2026-12-02T01:27:45+01:00", "event": "done", "task": "durable-tools-1", "commit": "5558f3b19f060e6a429e2da8695a419672f601f9", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. There are 23 unit tests across the 7 files, and all 23 pass.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T01:27:45+01:00", "event": "finished", "task": "durable-tools-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T01:27:46+01:00", "event": "claim", "task": "durable-search", "slot": 2, "attempt": 1}
