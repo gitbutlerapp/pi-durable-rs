@@ -6,9 +6,9 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 125 done, 0 failed, 0 deferred, 3 running, 42 todo, of 170.
+Tasks: 126 done, 0 failed, 0 deferred, 2 running, 42 todo, of 170.
 - Phase 0: 4 of 4 done
-- Phase 1: 25 of 32 done
+- Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 29 of 35 done
 - Phase 4: 33 of 54 done
@@ -16,8 +16,8 @@ Tasks: 125 done, 0 failed, 0 deferred, 3 running, 42 todo, of 170.
 
 ## Next
 
-Ready: fix-durable-api-4, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output, diff-chord-delta.
-Running: diff-harness-scenarios (agent 2541, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2).
+Ready: fix-durable-api-4, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests, chord-output.
+Running: diff-harness-scenarios (agent 2541, slot 3), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2).
 
 ## For David
 
@@ -376,6 +376,7 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 | fix-ca-model-runtime-src-1 | 2026-12-02T05:43 | 1 | 1a45443fc |
 | fix-chord-delta-diff-1 | 2026-12-02T05:19 | 1 | 43da06a7b |
 | fix-durable-api-3 | 2026-12-02T05:40 | 1 | 831f5dc1a |
+| fix-chord-delta-core-1 | 2026-12-02T05:43 | 1 | d7dade820 |
 | fix-chord-delta-tracker-1 | 2026-12-02T05:38 | 1 | d6bf72938 |
 
 ## Failed and deferred
@@ -385,8 +386,6 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 
 ## Last events
 
-- 2026-12-02T05:28:47+01:00 started task=ai-codex-tests-1, agent=2536
-- 2026-12-02T05:28:57+01:00 fix-added task=fix-chord-delta-core-1, source=chord-delta-core, findings=1
 - 2026-12-02T05:28:57+01:00 audit-queued task=chord-delta-tracker, text=supervisor: the overlay behind every document write
 - 2026-12-02T05:29:06+01:00 audit-claim task=chord-delta-tracker, attempt=1
 - 2026-12-02T05:29:07+01:00 started task=audit:chord-delta-tracker, agent=2537
@@ -415,3 +414,5 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 - 2026-12-02T05:42:10+01:00 fix-added task=fix-durable-api-4, source=durable-api, findings=2
 - 2026-12-02T05:43:58+01:00 done task=fix-ca-model-runtime-src-1, commit=1a45443fc8607c31733a2d0c9a02b9fb115e092b
 - 2026-12-02T05:43:58+01:00 finished task=fix-ca-model-runtime-src-1, state=done, outcome=DONE
+- 2026-12-02T05:43:58+01:00 done task=fix-chord-delta-core-1, commit=d7dade820604ab52b1cf9e517439ee6e33b1d88b
+- 2026-12-02T05:43:58+01:00 finished task=fix-chord-delta-core-1, state=done, outcome=DONE
