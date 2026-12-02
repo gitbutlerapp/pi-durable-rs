@@ -1587,6 +1587,16 @@ impl MessageJson {
         Self(Some(Arc::new(ReadJson { keys, unmodeled })))
     }
 
+    /// The record of a message built in Rust whose JavaScript object got its keys in `keys` order: it writes them in
+    /// that order, then the keys it has that `keys` does not list. Providers that build a message field by field set
+    /// it so the stored JSON has upstream's key order (anthropic_messages.rs).
+    pub fn with_key_order<'a>(keys: impl IntoIterator<Item = &'a str>) -> Self {
+        Self(Some(Arc::new(ReadJson {
+            keys: keys.into_iter().map(str::to_owned).collect(),
+            unmodeled: JsonObject::new(),
+        })))
+    }
+
     fn is_empty(&self) -> bool {
         self.0.is_none()
     }

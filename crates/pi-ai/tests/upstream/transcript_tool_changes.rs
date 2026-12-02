@@ -2,14 +2,24 @@
 //!
 //! Every case but "resolves the top-level tool boundary per transport" builds a provider request through
 //! `streamSimple` with an `onPayload` hook and checks the payload. Upstream takes `streamSimple` and `getModel` from
-//! `compat.ts`, which the port leaves out; the Rust stream entry point is `models.rs` (task ai-models-src) and the
-//! payloads come from the provider APIs: Anthropic Messages (task ai-anthropic-src, which depends on this task),
-//! OpenAI Responses and OpenAI Completions with the kimi-coding catalog (phase 7). Those cases are ported with their
-//! assertions on the payload JSON and ignored; [`capture_payload`] and [`get_model`] are the only code that changes
-//! once the providers exist.
+//! `compat.ts`, which the port leaves out; [`capture_payload`] calls the API module of `model.api` directly. The
+//! Anthropic Messages cases run; OpenAI Responses and OpenAI Completions with the kimi-coding catalog come in phase 7,
+//! so their cases are ported with their assertions on the payload JSON and ignored. [`capture_payload`] and
+//! [`get_model`] are the only code that changes once those providers exist.
+//! - `onPayload` cannot throw in Rust, so the capture records the payload and aborts the request's signal, which
+//!   stops the request before it is sent as upstream's throw does.
 
-use pi_ai::types::{Context, Message, SystemMessage, SystemMessageContent, Tool, ToolReference};
-use pi_ai::utils::transcript::{TranscriptToolSupport, TranscriptTools, resolve_transcript_tools};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use pi_ai::types::{
+    Context, Message, Model, OnPayload, ProviderRequestOptions, SimpleStreamOptions, StreamOptions,
+    SystemMessage, SystemMessageContent, Tool, ToolReference,
+};
+use pi_ai::utils::transcript::{
+    TranscriptToolSupport, TranscriptTools, normalize_context, resolve_transcript_tools,
+};
+use pi_js::AbortController;
 use serde_json::{Value, json};
 
 fn tool(name: &str) -> Tool {
@@ -25,11 +35,37 @@ fn tool(name: &str) -> Tool {
 /// Upstream's `capturePayload`: streams `context` with `streamSimple(model, context, { apiKey: "test-key", onPayload })`,
 /// where `onPayload` records the payload and throws to stop before any request is sent, and returns the payload.
 async fn capture_payload(model: &Value, context: &Context) -> Value {
-    let _ = context;
-    panic!(
-        "capturePayload needs streamSimple with onPayload and the {} API, which are not ported yet",
-        model["api"]
-    )
+    let model: Model = serde_json::from_value(model.clone()).expect("a model");
+    let captured: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
+    let controller = AbortController::new();
+    let on_capture = captured.clone();
+    let abort = controller.clone();
+    let on_payload: OnPayload<Model> = Arc::new(move |payload, _model| {
+        *on_capture.lock() = Some(payload);
+        abort.abort(None);
+        Box::pin(async { None })
+    });
+    let options = SimpleStreamOptions {
+        base: StreamOptions {
+            base: ProviderRequestOptions {
+                api_key: Some("test-key".to_owned()),
+                on_payload: Some(on_payload),
+                signal: Some(controller.signal().clone()),
+                ..ProviderRequestOptions::default()
+            },
+            ..StreamOptions::default()
+        },
+        ..SimpleStreamOptions::default()
+    };
+    let context = normalize_context(context);
+    let stream = match model.api.as_str() {
+        "anthropic-messages" => {
+            pi_ai::api::anthropic_messages::stream_simple(&model, &context, Some(options))
+        }
+        api => panic!("capturePayload needs the {api} API, which is not ported yet"),
+    };
+    stream.result().await;
+    captured.lock().take().expect("Expected payload capture")
 }
 
 /// Upstream's `getModel(provider, id)` from the generated catalog.
@@ -243,7 +279,6 @@ mod transcript_system_messages {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src)"]
     async fn sends_anthropic_updates_and_tool_changes_in_native_system_messages() {
         let payload = capture_payload(&anthropic_native_model(), &context()).await;
 
@@ -319,7 +354,6 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src)"]
     async fn redefines_an_anthropic_tool_by_value_under_the_same_name() {
         let redefined_tool = Tool {
             description: "changed".to_owned(),
@@ -367,7 +401,6 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src)"]
     async fn sends_the_current_anthropic_tool_list_without_an_initial_tool() {
         // Anthropic rejects a tool list where every tool (here: the placeholder) is deferred.
         let payload = capture_payload(
@@ -393,7 +426,6 @@ mod transcript_system_messages {
 
     // #11091
     #[tokio::test]
-    #[ignore = "phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src)"]
     async fn holds_an_anthropic_update_past_an_assistant_message_that_converts_to_no_blocks() {
         let reply = |text: &str, provider: &Value, api: &Value, model: &Value| {
             json!({
@@ -455,7 +487,6 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src)"]
     async fn folds_anthropic_updates_into_the_system_prompt_without_native_support() {
         let model = model(json!({
             "id": "claude-sonnet-4-5",
@@ -483,7 +514,6 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src)"]
     async fn requires_both_anthropic_capabilities_for_native_tool_changes() {
         let model = model(json!({
             "id": "claude-opus-5",

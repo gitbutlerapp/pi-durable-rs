@@ -3,8 +3,8 @@
 //! Deviations:
 //! - Upstream's `stream` and `streamSimple` come from `src/compat.ts`, which dispatches on `model.api`. The port
 //!   leaves compat.ts out; [`capture_payload`] and [`capture_simple_payload`] call the API modules directly. The
-//!   OpenAI Completions, OpenAI Responses and Azure OpenAI Responses APIs come in phase 7 and Anthropic Messages with
-//!   task ai-anthropic-src (which depends on this task), so every case is ported and ignored until its API lands.
+//!   OpenAI Completions, OpenAI Responses and Azure OpenAI Responses APIs come in phase 7, so their cases are ported
+//!   and ignored until their APIs land.
 //!   `buildBaseOptions` and `resolveSamplingParams`, which give the sampling params these payloads carry, have unit
 //!   tests in api/simple_options.rs.
 //! - `onPayload` cannot throw in Rust, so the capture records the payload and aborts the request's signal, which
@@ -392,7 +392,6 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task)"]
     async fn is_ignored_by_non_openai_compatible_apis() {
         let payload = capture_payload(
             &make_model("anthropic-messages", None, json!({})),
