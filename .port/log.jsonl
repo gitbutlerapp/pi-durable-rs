@@ -994,3 +994,7 @@
 {"time": "2026-12-02T07:14:44+01:00", "event": "started", "task": "fix-telemetry-memory-1", "agent": 2570}
 {"time": "2026-12-02T07:14:44+01:00", "event": "started", "task": "audit:diff-schema", "agent": 2571}
 {"time": "2026-12-02T07:14:52+01:00", "event": "fix-added", "task": "fix-schema-compiler-2", "source": "schema-compiler", "findings": 1}
+{"time": "2026-12-02T07:18:44+01:00", "event": "fix-added", "task": "fix-diff-schema-1", "source": "diff-schema", "findings": 2}
+{"time": "2026-12-02T07:18:44+01:00", "event": "audit-done", "task": "diff-schema", "findings": 2, "fix": "fix-diff-schema-1"}
+{"time": "2026-12-02T07:18:44+01:00", "event": "finished", "task": "audit:diff-schema", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T07:18:53+01:00", "event": "notes-added", "task": "fix-diff-schema-1", "text": "check every object walk for JS key order; fix-schema-compiler-2 waits for it"}

@@ -8163,7 +8163,9 @@ title = "Fix audit findings in schema-compiler"
 phase = 1
 kind = "fix"
 crate = "pi-schema"
-depends_on = []
+depends_on = [
+  "fix-diff-schema-1",
+]
 upstream_src = [
   "packages/schema/src/checks.ts",
   "packages/schema/src/compiler.ts",
@@ -8195,7 +8197,36 @@ audit = false
 skip_limit = 10
 check = "cargo test -p pi-schema --test pi_schema_upstream -- validator::"
 done = "python3 scripts/check-task.py fix-schema-compiler-2"
-notes = "Fix the findings of the audit of schema-compiler (.port/manual/schema-compiler.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-schema/src/checks.rs and compiler.rs (and every recursive walk: check, errors/explain, coerce, parse, typebox_errors): a `$ref` cycle that consumes nothing, such as `{\"$ref\": \"#\"}` or `{\"$defs\": {\"a\": {\"$ref\": \"#/$defs/a\"}}, \"$ref\": \"#/$defs/a\"}`, recurses without limit and overflows the native stack, which aborts the whole process. Tool schemas come from MCP servers and extensions, so one bad schema crashes the app's server. Upstream throws RangeError \"Maximum call stack size exceeded\" from check() and its callers catch it (pi-ai's tool argument validation, coerce's try/catch). Supervisor's decision: add a recursion depth limit (or stacker growth plus a depth limit, as pi-yaml does) to every recursive walk, and when it trips, fail the public call the way upstream's throw fails it: the public check/errors/coerce/parse entry points return a Result (or the existing error type) carrying \"Maximum call stack size exceeded\", and every caller in pi-ai, pi-durable, pi-mcp and pi-coding-agent handles it where upstream's catch does. Keep the hot path free of extra allocation (a counter on the existing context). Add the cycle schemas above, deep non-cyclic values (100,000 levels of nested arrays against a recursive schema) and the same through pi-ai tool validation as tests, and add consuming-nothing cycles to the diff-schema generator (crates/pi-schema/tests/diff) so they are compared with upstream."
+notes = "Fix the findings of the audit of schema-compiler (.port/manual/schema-compiler.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-schema/src/checks.rs and compiler.rs (and every recursive walk: check, errors/explain, coerce, parse, typebox_errors): a `$ref` cycle that consumes nothing, such as `{\"$ref\": \"#\"}` or `{\"$defs\": {\"a\": {\"$ref\": \"#/$defs/a\"}}, \"$ref\": \"#/$defs/a\"}`, recurses without limit and overflows the native stack, which aborts the whole process. Tool schemas come from MCP servers and extensions, so one bad schema crashes the app's server. Upstream throws RangeError \"Maximum call stack size exceeded\" from check() and its callers catch it (pi-ai's tool argument validation, coerce's try/catch). Supervisor's decision: add a recursion depth limit (or stacker growth plus a depth limit, as pi-yaml does) to every recursive walk, and when it trips, fail the public call the way upstream's throw fails it: the public check/errors/coerce/parse entry points return a Result (or the existing error type) carrying \"Maximum call stack size exceeded\", and every caller in pi-ai, pi-durable, pi-mcp and pi-coding-agent handles it where upstream's catch does. Keep the hot path free of extra allocation (a counter on the existing context). Add the cycle schemas above, deep non-cyclic values (100,000 levels of nested arrays against a recursive schema) and the same through pi-ai tool validation as tests, and add consuming-nothing cycles to the diff-schema generator (crates/pi-schema/tests/diff) so they are compared with upstream.\nIt waits for fix-diff-schema-1, which edits the same pi-schema files.\n"
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
+[[task]]
+id = "fix-diff-schema-1"
+title = "Fix audit findings in diff-schema"
+phase = 1
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 80
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-schema --test pi_schema_diff"
+done = "python3 scripts/check-task.py fix-diff-schema-1"
+notes = "Fix the findings of the audit of diff-schema (.port/audits/diff-schema.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-schema/src/coerce.rs:558: upstream coerce.ts (lines 126, 289, 356) builds the pattern list with `Object.entries(patternProperties)`, so an array-index pattern key such as \"1\" comes first. Each key is then converted by every matching pattern in that order. Rust's `patterns_of` uses the map's insertion order. With `{\"patternProperties\":{\"x\":{\"type\":\"array\"},\"1\":{\"type\":\"string\"}}}`, the member `{\"x1\":5}` coerces differently on the two sides. `js_entries` should be used here, and `main.rs` should generate several patterns per object, with an index-like key among them. Today it generates one pattern per object (main.rs:820), and none of the patterns in `PATTERNS` (main.rs:639) is an index-like key.\n- [bug] crates/pi-schema/src/compiler.rs:717: upstream `objectCore` builds the pattern checks over `Object.keys(patterns)`, index keys first. The Rust object check iterates `patterns` in insertion order. So for `{\"patternProperties\":{\"(\":{},\"0\":{\"type\":\"strin\"}}}` the first compile error differs: upstream reports the Error for `\"0\"`'s subschema, Rust the SyntaxError for \"(\". The commit switched `properties` two lines above to `js_entries` but left `patternProperties` as it was.\nAlso check every other walk over a schema or value object in pi-schema (dependentSchemas, dependentRequired, $defs, properties in coerce and annotations, required, enum objects, the hashing in typebox_errors) for insertion-order iteration where upstream uses Object.keys/entries/for-in, and switch each to js_entries/js_keys; make the generator produce index-like keys in every such position.\n"
 status = "todo"
 attempts = 0
 agent = 0

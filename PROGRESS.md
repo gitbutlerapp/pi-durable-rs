@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:15:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:18:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 145 done, 0 failed, 0 deferred, 4 running, 29 todo, of 178.
+Tasks: 145 done, 0 failed, 0 deferred, 4 running, 30 todo, of 179.
 - Phase 0: 4 of 4 done
-- Phase 1: 34 of 36 done
+- Phase 1: 34 of 37 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
@@ -16,7 +16,7 @@ Tasks: 145 done, 0 failed, 0 deferred, 4 running, 29 todo, of 178.
 
 ## Next
 
-Ready: fix-schema-compiler-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
+Ready: fix-diff-schema-1, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
 Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-telemetry-memory-1 (agent 2570, slot 2).
 
 ## For David
@@ -91,16 +91,16 @@ Found during the port:
 
 ## Score
 
-After diff-schema at 2026-12-02T07:14:25+01:00:
+After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 
-- Upstream cases: 1762 of 3388 passing; 1813 ported, 56 skipped, 51 ignored.
+- Upstream cases: 1821 of 3388 passing; 1872 ported, 56 skipped, 51 ignored.
 - Differential tests: 97 of 97 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1762 | 0 to 97 | 0 to 123 | 129 |
+| 2026-12-02 | 178 to 1821 | 0 to 97 | 0 to 123 | 130 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -112,7 +112,7 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 | pi-ai | 649 | 459 | 421 | 2 | 38 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 378 | 375 | 0 | 3 | 76/76 |
+| pi-durable | 1523 | 437 | 434 | 0 | 3 | 76/76 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 5/5 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -126,7 +126,7 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 | pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 179 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 105 |
-| pi-durable | 1523 | 422 | 0 | 513 | 0 | 3 | 452 |
+| pi-durable | 1523 | 487 | 0 | 578 | 0 | 3 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 77 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 0 |
@@ -280,7 +280,7 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
-| diff-schema | running |  |  |
+| diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -475,10 +475,6 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 
 ## Last events
 
-- 2026-12-02T06:58:30+01:00 done task=fix-ca-skills-1, commit=f14e47a2437872b7c22115b0ad7b3e23c913f186
-- 2026-12-02T06:58:30+01:00 finished task=fix-ca-skills-1, state=done, outcome=DONE
-- 2026-12-02T06:58:31+01:00 claim task=compat-golden-read, slot=1, attempt=1
-- 2026-12-02T06:59:36+01:00 started task=compat-golden-read, agent=2566
 - 2026-12-02T06:59:40+01:00 audit-queued task=fix-ca-skills-1, text=supervisor: new pi-yaml crate parsing user files
 - 2026-12-02T06:59:44+01:00 done task=fix-diff-chord-delta-1, commit=af58faa57b80df4bbc559b606ca5f080e1e967f2
 - 2026-12-02T06:59:44+01:00 finished task=fix-diff-chord-delta-1, state=done, outcome=DONE
@@ -505,3 +501,7 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 - 2026-12-02T07:14:44+01:00 started task=fix-telemetry-memory-1, agent=2570
 - 2026-12-02T07:14:44+01:00 started task=audit:diff-schema, agent=2571
 - 2026-12-02T07:14:52+01:00 fix-added task=fix-schema-compiler-2, source=schema-compiler, findings=1
+- 2026-12-02T07:18:44+01:00 fix-added task=fix-diff-schema-1, source=diff-schema, findings=2
+- 2026-12-02T07:18:44+01:00 audit-done task=diff-schema, findings=2, fix=fix-diff-schema-1
+- 2026-12-02T07:18:44+01:00 finished task=audit:diff-schema, state=done, outcome=AUDITED
+- 2026-12-02T07:18:53+01:00 notes-added task=fix-diff-schema-1, text=check every object walk for JS key order; fix-schema-compiler-2 waits for it
