@@ -247,11 +247,8 @@ impl Storage for KillableStorage {
         publish: Box<dyn FnOnce() + Send>,
         publish_context: &Context,
     ) -> Result<(), AbortReason> {
-        if self.dead.load(Ordering::SeqCst) {
-            // A hung call never returns: the publication never runs.
-            std::mem::forget(publish);
-            return Ok(());
-        }
+        // Upstream's SQLite storage has no `publishing`, so the Proxy never wraps it: the Session publishes stored
+        // commits directly, also after the kill. Delegating keeps that.
         self.inner.publishing(publish, publish_context)
     }
 
