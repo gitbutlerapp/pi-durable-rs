@@ -4483,7 +4483,7 @@ done = "python3 scripts/check-task.py durable-harness-tests-runs"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files.\nFrom the audit of fix-durable-harness-tests-lifecycle-1 (c962e95): harness methods now do their synchronous part at the call and return a BoxFuture (see harness::tests::call_time). Two call-time tests are missing; add them to that module: (1) the bound ConversationHandle and Submission methods, Harness::open, resolve_agent and build_env, each tested like the others there; (2) submission_wait_resumes_and_registers_at_the_call checks only the resume, so also check that the wait's read is on the Session line at the call (a wait registered at first poll must fail it). Call the methods directly in the ported tests, never through a spawn-and-flush helper.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2668
 slot = 2
 reason = ""
 
