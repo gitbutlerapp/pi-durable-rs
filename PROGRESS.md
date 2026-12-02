@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:32:19+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:32:26+01:00; do not edit.
 
 ## Status
 
@@ -297,7 +297,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:24:25+01:00 started task=audit:durable-harness-scheduler-1, agent=2461
 - 2026-12-02T02:24:31+01:00 notes-added task=durable-harness-scheduler-2, text=second-half stubs and scheduler tests
 - 2026-12-02T02:26:07+01:00 done task=fix-durable-harness-docs-1, commit=731f09ca4786964bb0b49c90d0c8788542a6fbe6
 - 2026-12-02T02:26:07+01:00 finished task=fix-durable-harness-docs-1, state=done, outcome=DONE
@@ -327,3 +326,4 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 - 2026-12-02T02:32:19+01:00 audit-claim task=durable-harness-tasks, attempt=1
 - 2026-12-02T02:32:19+01:00 started task=mcp-protocol, agent=2466
 - 2026-12-02T02:32:19+01:00 started task=audit:durable-harness-tasks, agent=2467
+- 2026-12-02T02:32:26+01:00 notes-added task=durable-harness-scheduler-2, text=compaction provider sessions, one RuntimeHookApi
