@@ -39,7 +39,6 @@ pub use crate::auth::types::*;
 pub use crate::cache_warming::*;
 pub use crate::models::*;
 pub use crate::models_store::*;
-#[allow(unused_imports, reason = "the file is a stub until its task ports it")]
 pub use crate::providers::faux::*;
 pub use crate::session_resources::*;
 pub use crate::types::*;
