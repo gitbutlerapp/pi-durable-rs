@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:54:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:55:41+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 140 done, 0 failed, 0 deferred, 4 running, 31 todo, of 175.
+Tasks: 141 done, 0 failed, 0 deferred, 3 running, 31 todo, of 175.
 - Phase 0: 4 of 4 done
-- Phase 1: 30 of 34 done
+- Phase 1: 31 of 34 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
@@ -17,7 +17,7 @@ Tasks: 140 done, 0 failed, 0 deferred, 4 running, 31 todo, of 175.
 ## Next
 
 Ready: telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests.
-Running: diff-schema (agent 2560, slot 2), schema-coerce-typebox (agent 2564, slot 3), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
+Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
 
 ## For David
 
@@ -88,16 +88,16 @@ Found during the port:
 
 ## Score
 
-After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
+After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
 
-- Upstream cases: 1568 of 3388 passing; 1617 ported, 23 skipped, 49 ignored.
+- Upstream cases: 1754 of 3388 passing; 1805 ported, 56 skipped, 51 ignored.
 - Differential tests: 87 of 87 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1568 | 0 to 87 | 0 to 123 | 124 |
+| 2026-12-02 | 178 to 1754 | 0 to 87 | 0 to 123 | 125 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -111,7 +111,7 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 378 | 375 | 0 | 3 | 76/76 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
-| pi-schema | 329 | 100 | 100 | 8 | 0 | 0/0 |
+| pi-schema | 329 | 288 | 286 | 41 | 2 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
 ## Tests per crate
@@ -124,7 +124,7 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 104 |
 | pi-durable | 1523 | 422 | 0 | 513 | 0 | 3 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
-| pi-schema | 329 | 102 | 8 | 245 | 0 | 0 | 71 |
+| pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 72 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -151,6 +151,41 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 | chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | matches native structural coercion ordering for splice, fill, and copyWithin: js-only: `valueOf` coercion of offsets inside native array methods; Rust offsets are integers evaluated before the call |
 | chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | does not report inherited methods as own array properties: js-only: property descriptors and inherited methods of a Proxy |
 | chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | uses one proxy identity per accessed container: js-only: Proxy identity; a Rust draft handle has no identity to compare |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 2: js-only: it converts undefined, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 9: js-only: it wraps undefined into an array, and no serde_json::Value is undefined |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 10: js-only: Type.BigInt() and 1n have no serde_json::Value |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 20: js-only: it converts the bigint 1n, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 17: js-only: it converts BigInt(0), which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 18: js-only: it converts BigInt(1), which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 19: js-only: it converts BigInt(2), which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 23: js-only: it converts undefined, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 1: js-only: Type.Literal(100n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 2: js-only: Type.Literal(100n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 3: js-only: Type.Literal(1n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 4: js-only: Type.Literal(0n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 5: js-only: Type.Literal(1n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 6: js-only: Type.Literal(0n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 7: js-only: Type.Literal(100n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 1: js-only: Type.Literal(100n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 2: js-only: Type.Literal(100n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 3: js-only: Type.Literal(1n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 4: js-only: Type.Literal(0n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 5: js-only: Type.Literal(1n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 6: js-only: Type.Literal(0n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | LiteralBigInt: Should convert 7: js-only: Type.Literal(100n) is a bigint const, and no serde_json::Value is a bigint |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 10: js-only: it converts BigInt(0), which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 11: js-only: it converts BigInt(1), which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 17: js-only: it converts undefined, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 10: js-only: it converts BigInt(0), which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 11: js-only: it converts a bigint above 2^53, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 19: js-only: it converts undefined, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 7: js-only: it keeps a property whose value is undefined, and no serde_json::Value is undefined (a JSON object has no such property) |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 5: js-only: it converts BigInt(12345), which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 8: js-only: it converts the bigint 42n, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 14: js-only: it converts undefined, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | skip | Should Convert 2: js-only: it converts undefined, which no serde_json::Value is |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | ignore `should_convert_8` | upstream-skips: the schema or the value has no JSON form (a symbol) |
+| schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | ignore `should_convert_18` | upstream-skips: the schema or the value has no JSON form (a symbol) |
 | durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
@@ -305,6 +340,7 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 | chord-delta-tracker-tests | 2026-12-02T06:25 | 1 | 0cde2476e |
 | chord-output | 2026-12-02T06:27 | 1 | 7a7f50bd3 |
 | diff-chord-delta | 2026-12-02T06:45 | 1 | 2190cfb35 |
+| schema-coerce-typebox | 2026-12-02T06:55 | 2 | 9498697e6 |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -429,8 +465,6 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 
 ## Last events
 
-- 2026-12-02T06:37:22+01:00 finished task=fix-chord-delta-core-2, state=done, outcome=DONE
-- 2026-12-02T06:37:22+01:00 claim task=fix-mcp-client-1, slot=3, attempt=1
 - 2026-12-02T06:37:23+01:00 started task=fix-mcp-client-1, agent=2559
 - 2026-12-02T06:40:16+01:00 done task=fix-diff-harness-scenarios-1, commit=2b92895f5f4358ddfe56285bf4fad87b33f50ed9
 - 2026-12-02T06:40:16+01:00 finished task=fix-diff-harness-scenarios-1, state=done, outcome=DONE
@@ -459,3 +493,5 @@ After fix-mcp-client-1 at 2026-12-02T06:53:17+01:00:
 - 2026-12-02T06:53:39+01:00 finished task=fix-mcp-client-1, state=done, outcome=DONE
 - 2026-12-02T06:53:39+01:00 claim task=schema-coerce-typebox, slot=3, attempt=2
 - 2026-12-02T06:53:39+01:00 started task=schema-coerce-typebox, agent=2564
+- 2026-12-02T06:55:41+01:00 done task=schema-coerce-typebox, commit=9498697e682982d6178ac09d959a0886a986e55e
+- 2026-12-02T06:55:41+01:00 finished task=schema-coerce-typebox, state=done, outcome=DONE
