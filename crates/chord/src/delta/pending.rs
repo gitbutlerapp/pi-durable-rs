@@ -11,6 +11,9 @@
 //!   the index `1` and one with the key `"1"` are different keys here and may share one upstream, which the doc comment
 //!   of `pathKey` says does not matter.
 //! - `take()` on an empty queue returns an empty batch of its own instead of the shared `NO_OPS` object.
+//! - An append that merges into a pending append extends that op's text in place instead of making a new tuple. The
+//!   pending op is the queue's own clone, never a received one, and a JavaScript string concatenation is a rope that
+//!   costs O(1), so copying the text on every merge would make a stream of appends quadratic here.
 
 // The pending queue: the ops a slow consumer of one state has not taken yet, folded while they wait.
 
@@ -178,6 +181,10 @@ fn merge_leaf(op: &Op, folding: &mut Folding) -> bool {
     let key = path_key(op);
     if let Some(&at) = folding.leaves.get(key) {
         // The index points at leaf ops only.
+        if let (Op::Append(_, previous), Op::Append(_, text)) = (&mut folding.ops[at], op) {
+            previous.push_str(text);
+            return true;
+        }
         if let Some(merged) = merge(&folding.ops[at], op) {
             folding.ops[at] = merged;
             return true;
