@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:49:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:52:27+01:00; do not edit.
 
 ## Status
 
@@ -65,7 +65,7 @@ Found during the port:
 
 ## Score
 
-After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
+After durable-harness-support at 2026-12-02T03:52:21+01:00:
 
 - Upstream cases: 959 of 3388 passing; 1004 ported, 17 skipped, 45 ignored.
 - Differential tests: 7 of 7 passing.
@@ -74,7 +74,7 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 73 |
+| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 74 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -225,7 +225,7 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
-| fix-ai-responses-shared-1 | running |  |  |
+| fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
@@ -333,8 +333,6 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 
 ## Last events
 
-- 2026-12-02T03:40:32+01:00 started task=schema-coerce, agent=2487
-- 2026-12-02T03:40:38+01:00 notes-added task=mcp-client, text=replace StandInClient with McpClient
 - 2026-12-02T03:40:45+01:00 done task=durable-harness-scheduler-2, commit=43f57eb463b2e7ccde2c2d30402ff39158844f72
 - 2026-12-02T03:40:45+01:00 for-david task=durable-harness-scheduler-2, item=none. No todo!() is left in harness/.
 - 2026-12-02T03:40:45+01:00 finished task=durable-harness-scheduler-2, state=done, outcome=DONE
@@ -363,3 +361,5 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 - 2026-12-02T03:49:43+01:00 audit-queued task=fix-ai-responses-shared-1, text=supervisor: unsafe SharedText in pi-ai core types
 - 2026-12-02T03:49:54+01:00 audit-claim task=fix-ai-responses-shared-1, attempt=1
 - 2026-12-02T03:49:54+01:00 started task=audit:fix-ai-responses-shared-1, agent=2493
+- 2026-12-02T03:52:19+01:00 audit-done task=fix-ai-responses-shared-1, findings=0, fix=
+- 2026-12-02T03:52:19+01:00 finished task=audit:fix-ai-responses-shared-1, state=done, outcome=AUDITED
