@@ -1029,3 +1029,4 @@
 {"time": "2026-12-02T07:30:30+01:00", "event": "for-david", "task": "fix-fix-ca-skills-1-1", "item": "Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the supervisor decided. It is the same open question as the existing lone-surrogate item: matching it needs a string type that can hold lone surrogates. It is now a row in PORTING.md's deviation table."}
 {"time": "2026-12-02T07:30:30+01:00", "event": "finished", "task": "fix-fix-ca-skills-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:30:30+01:00", "event": "claim", "task": "fix-ai-types-3", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T07:30:30+01:00", "event": "started", "task": "fix-ai-types-3", "agent": 2577}

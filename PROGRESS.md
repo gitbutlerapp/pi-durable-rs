@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 149 done, 0 failed, 0 deferred, 3 running, 30 todo, of 182.
+Tasks: 149 done, 0 failed, 0 deferred, 4 running, 29 todo, of 182.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
 - Phase 2: 28 of 32 done
@@ -16,8 +16,8 @@ Tasks: 149 done, 0 failed, 0 deferred, 3 running, 30 todo, of 182.
 
 ## Next
 
-Ready: fix-ai-types-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
-Running: durable-session-tests-3 (agent 2574, slot 2), fix-diff-schema-1 (agent 2572, slot 4), fix-durable-session-tests-2-1 (agent 2575, slot 1).
+Ready: durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash.
+Running: durable-session-tests-3 (agent 2574, slot 2), fix-diff-schema-1 (agent 2572, slot 4), fix-durable-session-tests-2-1 (agent 2575, slot 1), fix-ai-types-3 (agent 2577, slot 3).
 
 ## For David
 
@@ -484,8 +484,6 @@ After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 
 ## Last events
 
-- 2026-12-02T07:18:59+01:00 done task=durable-session-tests-2, commit=a374f98cc0da133195bd87acad76c660ca76586b
-- 2026-12-02T07:18:59+01:00 finished task=durable-session-tests-2, state=done, outcome=DONE
 - 2026-12-02T07:18:59+01:00 claim task=fix-diff-schema-1, slot=4, attempt=1
 - 2026-12-02T07:18:59+01:00 audit-claim task=durable-session-tests-2, attempt=1
 - 2026-12-02T07:19:00+01:00 started task=fix-diff-schema-1, agent=2572
@@ -514,3 +512,5 @@ After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 - 2026-12-02T07:30:30+01:00 done task=fix-fix-ca-skills-1-1, commit=768412753f5c479c8d858e04cb1d61b6c349bdba
 - 2026-12-02T07:30:30+01:00 for-david task=fix-fix-ca-skills-1-1, item=Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the supervisor decided. It is the same open question as the existing lone-surrogate item: matching it needs a string type that can hold lone surrogates. It is now a row in PORTING.md's deviation table.
 - 2026-12-02T07:30:30+01:00 finished task=fix-fix-ca-skills-1-1, state=done, outcome=DONE
+- 2026-12-02T07:30:30+01:00 claim task=fix-ai-types-3, slot=3, attempt=1
+- 2026-12-02T07:30:30+01:00 started task=fix-ai-types-3, agent=2577
