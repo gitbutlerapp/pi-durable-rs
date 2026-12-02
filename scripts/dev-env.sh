@@ -22,6 +22,11 @@ for name, v in sorted(json.load(sys.stdin)["variables"].items()):
 ' > "$_dev_cache.$$" && mv "$_dev_cache.$$" "$_dev_cache"
   fi
   . "$_dev_cache"
+  # David's cargo fork marks the build units each build uses, so `cargo clean gc` (run hourly on the slots) can drop
+  # the stale ones; without it the slots' target dirs grow by about 100 GB a day.
+  if [[ -x "$HOME/.local/share/patched-cargo/bin/cargo" ]]; then
+    export PATH="$HOME/.local/share/patched-cargo/bin:$PATH"
+  fi
   export PI_PORT_DEV_ENV="$_dev_key"
   unset _dev_root _dev_key _dev_cache
 fi
