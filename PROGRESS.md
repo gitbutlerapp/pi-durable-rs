@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:56:13+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:00:15+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 55 done, 0 failed, 0 deferred, 4 running, 77 todo, of 136.
+Tasks: 57 done, 0 failed, 0 deferred, 3 running, 76 todo, of 136.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
-- Phase 2: 14 of 25 done
+- Phase 2: 16 of 25 done
 - Phase 3: 16 of 28 done
 - Phase 4: 4 of 37 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: fix-durable-session-core-3, durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config.
-Running: durable-sqlite-storage (agent 2440, slot 2), durable-harness-context (agent 2448, slot 3), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-2 (agent 2447, slot 1).
+Ready: durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol.
+Running: durable-harness-context (agent 2448, slot 3), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-3 (agent 2449, slot 2).
 
 ## For David
 
@@ -50,19 +50,20 @@ Found during the port:
 - 2026-12-02 fix-ai-retry-http-1: none new. The bigint/undefined conversion question is already listed for David.
 - 2026-12-02 durable-harness-skeleton: Chord registries (packages/chord/src/registries/registry.ts) and native sources (packages/chord/src/state/native-source.ts) are not ported and no task owns them. registry_reader.rs declares the minimal RegistryValue, NativeObserver and NativeObservation it needs, with a comment naming the upstream source.
 - 2026-12-02 durable-harness-skeleton: Skeleton members that need the Session core (SessionImpl, Transaction) are left out, with a comment naming durable-session-core. These are TaskSchedulerOptions.session, storage, writeAtClose, settleOutcome and withdrawInputs, plus TaskScheduler.membershipKeys, ConversationViews::new, TaskGraphView::new, Submissions::new, and context.rs captureContextBounds, readContextFrom and readContext.
+- 2026-12-02 durable-sqlite-storage: sqlite-storage "scans of another limit compile nothing once their statements are prepared" is ignored. SQLite 3.54 compiles a statement again on every run when it has an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`), because the STAT4 and heuristic planner marks those parameters for reprepare. Upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4]. Writing the equalities as `= +?` makes the count 0 (I measured this), but the SQL would then differ from upstream, so David needs to decide.
 
 ## Score
 
-After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
+After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
 
-- Upstream cases: 708 of 3388 passing; 757 ported, 13 skipped, 49 ignored.
+- Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 708 | 0 to 0 | 0 to 0 | 39 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 41 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -73,7 +74,7 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 | pi-ai | 649 | 360 | 313 | 2 | 47 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 67 | 66 | 0 | 1 | 0/0 |
+| pi-durable | 1523 | 95 | 93 | 0 | 2 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -86,7 +87,7 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 110 |
 | pi-codemode | 109 | 116 | 7 | 116 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 84 | 0 | 114 | 0 | 1 | 196 |
+| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 195 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -107,6 +108,7 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | caps the interrupt budget and memory at the remote's limits: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | tells the remote to stop when the caller aborts: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | reports a failing or vanishing remote as a sandbox error: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
+| durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `openai_exposes_chatgpt_oauth_alongside_api_key_auth` | phase 7: providers/openai.ts and the openai-chatgpt OAuth flow |
@@ -193,6 +195,7 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
+| durable-sqlite-storage | running |  |  |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
@@ -232,6 +235,7 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 | durable-storage-conformance | 2026-12-02T01:02 | 1 | f7c3cff9a |
 | durable-sqlite-schema | 2026-12-02T01:15 | 1 | 4528e95cb |
 | durable-search | 2026-12-02T01:31 | 1 | 68c762069 |
+| durable-sqlite-storage | 2026-12-02T01:58 | 1 | c696c2644 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
@@ -261,6 +265,7 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 | fix-durable-harness-skeleton-1 | 2026-12-02T01:24 | 1 | 01e964911 |
 | fix-durable-tools-1-1 | 2026-12-02T01:33 | 1 | 3b827952c |
 | fix-durable-session-core-1 | 2026-12-02T01:55 | 1 | 92c935226 |
+| fix-durable-session-core-2 | 2026-12-02T02:00 | 1 | 794022bee |
 
 ## Failed and deferred
 
@@ -269,15 +274,6 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 
 ## Last events
 
-- 2026-12-02T01:38:44+01:00 started task=durable-tools-2, agent=2443
-- 2026-12-02T01:38:54+01:00 fix-added task=fix-codemode-execution-1, source=codemode-execution, findings=1
-- 2026-12-02T01:50:02+01:00 fix-added task=fix-durable-session-core-1, source=durable-session-core, findings=2
-- 2026-12-02T01:50:02+01:00 done task=durable-session-core, commit=d9ace963c7698f00ca0d17fe04c471f73a9c27c4
-- 2026-12-02T01:50:02+01:00 finished task=durable-session-core, state=done, outcome=DONE
-- 2026-12-02T01:50:02+01:00 claim task=fix-durable-session-core-1, slot=3, attempt=1
-- 2026-12-02T01:50:03+01:00 audit-claim task=durable-session-core, attempt=1
-- 2026-12-02T01:50:03+01:00 started task=fix-durable-session-core-1, agent=2444
-- 2026-12-02T01:50:03+01:00 started task=audit:durable-session-core, agent=2445
 - 2026-12-02T01:52:50+01:00 done task=durable-tools-2, commit=ffc9113b09e2052282218e8b9f5138e46a5e70f9
 - 2026-12-02T01:52:50+01:00 finished task=durable-tools-2, state=done, outcome=DONE
 - 2026-12-02T01:52:50+01:00 claim task=fix-codemode-execution-1, slot=4, attempt=1
@@ -299,3 +295,12 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 - 2026-12-02T01:55:59+01:00 claim task=durable-harness-context, slot=3, attempt=1
 - 2026-12-02T01:55:59+01:00 started task=durable-harness-context, agent=2448
 - 2026-12-02T01:56:13+01:00 fix-added task=fix-durable-session-core-3, source=durable-session-core, findings=2
+- 2026-12-02T01:58:42+01:00 done task=durable-sqlite-storage, commit=c696c2644749f7ed3de8129e48a61e34ca6fd01b
+- 2026-12-02T01:58:42+01:00 for-david task=durable-sqlite-storage, item=sqlite-storage "scans of another limit compile nothing once their statements are prepared" is ignored. SQLite 3.54 compiles a statement again on every run when it has an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`), because the STAT4 and heuristic planner marks those parameters for reprepare. Upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4]. Writing the equalities as `= +?` makes the count 0 (I measured this), but the SQL would then differ from upstream, so David needs to decide.
+- 2026-12-02T01:58:42+01:00 finished task=durable-sqlite-storage, state=done, outcome=DONE
+- 2026-12-02T01:58:43+01:00 claim task=fix-durable-session-core-3, slot=2, attempt=1
+- 2026-12-02T01:58:43+01:00 audit-claim task=durable-sqlite-storage, attempt=1
+- 2026-12-02T01:58:43+01:00 started task=fix-durable-session-core-3, agent=2449
+- 2026-12-02T01:58:43+01:00 started task=audit:durable-sqlite-storage, agent=2450
+- 2026-12-02T02:00:15+01:00 done task=fix-durable-session-core-2, commit=794022bee46716de3d554f0e6353e08a603425d4
+- 2026-12-02T02:00:15+01:00 finished task=fix-durable-session-core-2, state=done, outcome=DONE

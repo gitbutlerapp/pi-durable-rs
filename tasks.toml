@@ -1774,10 +1774,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- sqlite_commit:: sqlite_storage:: sqlite_facade::"
 done = "python3 scripts/check-task.py durable-sqlite-storage"
 notes = "sqlite-storage.test.ts runs the conformance suite on SQLite; it must pass all of it.\nFrom chord-sqlite (9de0dfa): node:sqlite binds every JS number as REAL. That stores the same as an Integer only in INTEGER, NUMERIC and STRICT INTEGER columns. For every number bound into a TEXT or untyped column, check what upstream stores (the oracle, or a TypeScript run's database dump) before binding SqliteValue::Integer; the compat tests compare stored bytes.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2440
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -6346,10 +6346,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- session::session::"
 done = "python3 scripts/check-task.py fix-durable-session-core-2"
 notes = "Fix the findings of the audit of durable-session-core (.port/audits/durable-session-core.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/session/session.rs:4670: upstream's toError turns a non-Error throw into new Error(String(error)), so the observer's listener_error end carries an Error with message \"not an error\". The Rust test a_guarded_observer_detaches_once_and_wraps_a_thrown_value only checks that the end's Debug text starts with \"end ListenerError\". It never checks the wrapped error's message or that it is an error, and it does not check the reported message either, so it would pass even if to_error did not wrap the value. It should assert that error_message of the end's error is \"not an error\", that is_error() holds, and that the one report is \"not an error\"."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2447
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -6379,9 +6379,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- session::session::"
 done = "python3 scripts/check-task.py fix-durable-session-core-3"
 notes = "Fix the findings of the audit of durable-session-core (.port/manual/durable-session-core-b.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/types.rs and session/session.rs: the Session trait reads `snapshot`, `watch_doc` and `observe_doc` are still async_trait methods, so they take their place on the mutation line at first poll, where upstream takes it at the call. A read started before a commit but polled after it then sees the commit's state, unlike upstream. Make them plain fns that return BoxFuture<'static, ...> and take the line place at the call, the way fix-durable-session-core-1 changed `Session::commit` and `close`, and add a test that a read started before a commit and polled after it sees the state before the commit.\n- [format-differs] crates/pi-durable/src/harness/types.rs: the Conversation trait's `commit` is still an `async fn`. Give it the same shape as the new `Session::commit` (plain fn, CommitChangeFn<'static, T>, BoxFuture<'static, ...>, line place at the call), so the Harness tasks implement it that way."
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2449
+slot = 2
 reason = ""
 

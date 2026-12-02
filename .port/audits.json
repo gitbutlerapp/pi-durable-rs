@@ -124,5 +124,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "1 findings, fix task fix-durable-session-core-2"
+ },
+ "durable-sqlite-storage": {
+  "status": "running",
+  "commit": "c696c2644749f7ed3de8129e48a61e34ca6fd01b",
+  "agent": 2450,
+  "attempts": 1,
+  "result": ""
  }
 }
