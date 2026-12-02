@@ -5087,7 +5087,7 @@ done = "python3 scripts/check-task.py mcp-streamable-http"
 notes = ""
 status = "running"
 attempts = 1
-agent = 0
+agent = 2522
 slot = 2
 reason = ""
 
