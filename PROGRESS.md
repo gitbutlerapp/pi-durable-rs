@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:33:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:35:19+01:00; do not edit.
 
 ## Status
 
@@ -371,7 +371,7 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
-| diff-ai-streams | running |  |  |
+| diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
@@ -594,8 +594,6 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 
 ## Last events
 
-- 2026-12-02T08:16:23+01:00 finished task=ai-models-tests, state=done, outcome=DONE
-- 2026-12-02T08:16:23+01:00 claim task=fix-ai-codex-tests-2-1, slot=3, attempt=1
 - 2026-12-02T08:16:23+01:00 started task=fix-ai-codex-tests-2-1, agent=2592
 - 2026-12-02T08:16:33+01:00 fix-added task=fix-telemetry-memory-2, source=telemetry-memory, findings=1
 - 2026-12-02T08:23:53+01:00 done task=ai-provider-tests, commit=2ae36e2bf7a1040e7b48695be1fd7d24129690fd
@@ -624,3 +622,5 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 - 2026-12-02T08:33:28+01:00 claim task=diff-codemode-journal, slot=4, attempt=1
 - 2026-12-02T08:33:28+01:00 started task=fix-ai-streaming-json-2, agent=2597
 - 2026-12-02T08:33:28+01:00 started task=diff-codemode-journal, agent=2598
+- 2026-12-02T08:35:19+01:00 audit-done task=diff-ai-streams, findings=0, fix=
+- 2026-12-02T08:35:19+01:00 finished task=audit:diff-ai-streams, state=done, outcome=AUDITED
