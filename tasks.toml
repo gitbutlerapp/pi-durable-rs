@@ -5135,10 +5135,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- model_runtime_auth_options:: model_runtime_classifiers:: model_runtime_credential_sync:: model_runtime_images::"
 done = "python3 scripts/check-task.py ca-model-runtime-tests-1"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
