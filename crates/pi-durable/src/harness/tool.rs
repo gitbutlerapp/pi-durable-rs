@@ -15,17 +15,17 @@
 //! - `performance.now()` is `pi_js::globals::performance_now`.
 //! - Values nested more than `pi_js::depth::MAX_DEPTH` levels deep fail with `pi_js::StackOverflow` ("Maximum call
 //!   stack size exceeded") where upstream's `copyJson` or `JSON.stringify` of them throws a RangeError: `details()`,
-//!   the arguments of `executeTool()`, and the details, structured output or park checkpoint a tool returns. Rust
-//!   finds deep details or structured output as soon as `execute()` returns, drops them without recursion and fails
-//!   the attempt as upstream's settling commit fails, so the task faults; `afterTool` hooks and the structured output
-//!   check that upstream runs before that commit do not see them. A park's checkpoint is held in a `pi_js::DropDeep`
-//!   (`ToolPark`), so the park keeps its identity for the composite check, and the commit runs without the checkpoint
-//!   and is marked (`scheduler::too_deep_to_copy`) to fail with the RangeError where upstream's `tx.setTask` copies
+//!   the arguments of `executeTool()`, and the details, structured output or park checkpoint a tool returns. Deep
+//!   details or structured output that `execute()` or an `afterTool` hook returns are taken out of the result into
+//!   [`DeepValues`] and never cloned or dropped with recursion, so the `afterTool` hooks get the result without them
+//!   where upstream's hooks see them. The structured output check still sees the structured output, and deep
+//!   details, or deep structured output a nested call keeps, fail the attempt once the result is final, as upstream's
+//!   settling commit fails copying them; a model-issued call stores no structured output, so a deep one that passes
+//!   the check, or that the check reports and drops, lets the call complete. A park's checkpoint is held in a
+//!   `pi_js::DropDeep` (`ToolPark`), so the park keeps its identity for the composite check, and the commit runs
+//!   without the checkpoint and is marked (`scheduler::too_deep_to_copy`) to fail with the RangeError where upstream's `tx.setTask` copies
 //!   it, after the commit's checks of the sleep or wait, so the call ends with an `invalid_park` result; a cleanup
-//!   `cancel` gets a copy of the checkpoint. Deep details or structured output an `afterTool` hook returns are taken
-//!   out of the result too (`DeepAfterTool`), so the hooks after it get the result without them; the structured
-//!   output check still sees the structured output, and deep details, or deep structured output a nested call keeps,
-//!   fail the attempt once the result is final, as upstream's settling commit fails copying them.
+//!   `cancel` gets a copy of the checkpoint.
 //! - A nested call's `ToolTaskInput.call` is a [`NestedCallInput`]: a `ToolCall` whose `arguments` may be any JSON
 //!   value, as upstream stores what `executeTool()` got without checking it is an object. Validation refuses one that
 //!   is not; until then hooks and the rest of the task see the call as a `ToolCall` with arguments `{}` in its place.
@@ -1155,22 +1155,15 @@ fn invalid(message: &str) -> ToolExecutionResult {
     harness_error("invalid_arguments", message)
 }
 
-/// Rust-only: takes the details and structured output a tool's result holds out of `returned` and drops them without
-/// recursion when one nests more than `MAX_DEPTH` levels deep, where upstream's settling commit throws a RangeError
-/// copying it. Returns whether it took one. A park's checkpoint stays: `ToolPark` holds it in a `pi_js::DropDeep`, and
-/// `park()` handles it.
-fn take_too_deep(returned: &mut ToolReturn) -> bool {
-    let ToolReturn::Result(result) = returned else {
-        return false;
-    };
-    let mut found = false;
-    for value in [&mut result.details, &mut result.structured_output] {
-        if let Some(deep) = value.take_if(|value| pi_js::depth::check_depth(value).is_err()) {
-            pi_js::drop_deep(deep);
-            found = true;
-        }
+/// Rust-only: takes the details and structured output that nest more than `MAX_DEPTH` levels deep out of the result
+/// `execute()` returned, before anything clones it; `final_result` goes on with them as upstream goes on with the
+/// result. A park's checkpoint stays: `ToolPark` holds it in a `pi_js::DropDeep`, and `park()` handles it.
+fn take_too_deep(returned: &mut ToolReturn) -> DeepValues {
+    let mut deep = DeepValues::default();
+    if let ToolReturn::Result(result) = returned {
+        deep.take_from(result);
     }
-    found
+    deep
 }
 
 /// What a running tool reported through its api: output, the last details, and diagnostics.
@@ -1247,8 +1240,8 @@ async fn run(
             })
         }
     };
-    // Rust-only: values upstream's settling commit cannot copy, taken out before anything clones them.
-    let too_deep = take_too_deep(&mut returned);
+    // Rust-only: values upstream's copies cannot walk, taken out before anything clones them.
+    let deep = take_too_deep(&mut returned);
     // Details still waiting for a progress commit settle with the next commit, the park's or the result's.
     let pending = attempt.end().await?;
     // Upstream's `await attempt.end()` and `await finalResult(...)` below resume a microtask after their async
@@ -1257,10 +1250,6 @@ async fn run(
     // harness_park_children's `park_on_their_handles_with_policy_any_and_collect_the_results_by_key_across_wakes`).
     crate::session::core_thread::microtask().await;
     let settled: Result<bool, AbortReason> = async {
-        // A result fails as upstream's settling commit does.
-        if too_deep {
-            return Err(AbortReason::error(pi_js::StackOverflow));
-        }
         if let ToolReturn::Park(park_value) = &returned {
             let invalid = park(
                 runtime,
@@ -1292,7 +1281,8 @@ async fn run(
             unreachable!("a park was handled above")
         };
         let reported = attempt.reported.clone();
-        let settled = final_result(runtime, input, call, tool, result, &reported, context).await?;
+        let settled =
+            final_result(runtime, input, call, tool, result, deep, &reported, context).await?;
         crate::session::core_thread::microtask().await;
         settle(
             runtime,
@@ -2336,13 +2326,15 @@ fn publish_progress(
 /// after those reported through the api, `afterTool` applied, explicit text bounded, and `structuredOutput` checked
 /// against the tool's schema, with the Harness's diagnostics last. A nested call whose `structuredOutput` breaks the
 /// contract gets an error result without it; a model-issued call only loses it, and the break is reported to the
-/// host.
+/// host. Rust-only: `deep` holds the values of `result` nested too deep to clone ([`DeepValues`]).
+#[allow(clippy::too_many_arguments)]
 async fn final_result(
     runtime: &Runtime,
     input: &ToolTaskInput,
     call: &ToolHookCall,
     tool: &ToolRegistration,
     result: ToolExecutionResult,
+    deep: DeepValues,
     reported: &Arc<Mutex<Reported>>,
     context: &Context,
 ) -> Result<ToolExecutionResult, AbortReason> {
@@ -2366,7 +2358,7 @@ async fn final_result(
     diagnostics.extend(result.diagnostics.clone().unwrap_or_default());
     let final_ = ToolExecutionResult {
         output: Some(Arc::clone(&output)),
-        details: if result.details.is_none() {
+        details: if result.details.is_none() && deep.details.is_none() {
             reported_details
         } else {
             result.details.clone()
@@ -2374,7 +2366,7 @@ async fn final_result(
         diagnostics: Some(diagnostics),
         ..result
     };
-    let (mut final_, mut deep) = run_after_tool(runtime, call, final_, context).await?;
+    let (mut final_, mut deep) = run_after_tool(runtime, call, final_, deep, context).await?;
     // The retained output's truncation applies only while afterTool kept that output.
     if let Some(retained) = &retained
         && retained.dropped_bytes > 0
@@ -2400,7 +2392,7 @@ async fn final_result(
             Some(limits.retain),
         ));
     }
-    // A deep structured output a hook returned goes back for the check alone; pi-schema walks it within its depth limit.
+    // A deep structured output goes back for the check alone; pi-schema walks it within its depth limit.
     if let Some(structured_output) = deep.structured_output.take() {
         final_.structured_output = Some(structured_output.into_inner());
     }
@@ -2466,24 +2458,42 @@ fn too_deep(value: &JsonValue) -> bool {
     pi_js::depth::check_depth(value).is_err()
 }
 
-/// Rust-only: details and structured output an `afterTool` hook returned nested more than `MAX_DEPTH` levels deep.
-/// `run_after_tool` takes them out of the result, so the hooks after it get the result without them, and nothing
-/// clones or drops them with `Value`'s recursion. A later hook's details or structured output replaces them.
+/// Rust-only: the details and structured output of a result, from `execute()` or an `afterTool` hook, that nest more
+/// than `MAX_DEPTH` levels deep. They are taken out of the result, so the hooks get the result without them, and
+/// nothing clones or drops them with `Value`'s recursion. A later hook's details or structured output replaces them.
 #[derive(Default)]
-struct DeepAfterTool {
+struct DeepValues {
     details: Option<pi_js::DropDeep>,
     structured_output: Option<pi_js::DropDeep>,
 }
 
-/// Run the `afterTool` chain over `result`: each hook's result replaces it. Rust-only: with the deep values the hooks
-/// returned, taken out ([`DeepAfterTool`]).
+impl DeepValues {
+    /// Take the deep values out of `result`, which replaces the result these were taken from: its details or
+    /// structured output that are not too deep replace these.
+    fn take_from(&mut self, result: &mut ToolExecutionResult) {
+        for (value, kept) in [
+            (&mut result.details, &mut self.details),
+            (&mut result.structured_output, &mut self.structured_output),
+        ] {
+            if let Some(value) = value.take_if(|value| too_deep(value)) {
+                *kept = Some(pi_js::DropDeep(value));
+            } else if value.is_some() {
+                *kept = None;
+            }
+        }
+    }
+}
+
+/// Run the `afterTool` chain over `result`: each hook's result replaces it. Rust-only: `deep` holds the values of
+/// `result` too deep to clone, and the chain returns them with those the hooks returned ([`DeepValues`]).
 async fn run_after_tool(
     runtime: &Runtime,
     call: &ToolHookCall,
     result: ToolExecutionResult,
+    deep: DeepValues,
     context: &Context,
-) -> Result<(ToolExecutionResult, DeepAfterTool), AbortReason> {
-    let current = Arc::new(Mutex::new((result, DeepAfterTool::default())));
+) -> Result<(ToolExecutionResult, DeepValues), AbortReason> {
+    let current = Arc::new(Mutex::new((result, deep)));
     let hook_api: Arc<dyn HookApi> = crate::harness::scheduler::hook_api(runtime);
     {
         let current = current.clone();
@@ -2505,17 +2515,7 @@ async fn run_after_tool(
                         let result = current.lock().0.clone();
                         if let Some(mut replaced) = hook(call, result, hook_api, context).await? {
                             let mut current = current.lock();
-                            let (_, deep) = &mut *current;
-                            for (value, kept) in [
-                                (&mut replaced.details, &mut deep.details),
-                                (&mut replaced.structured_output, &mut deep.structured_output),
-                            ] {
-                                if let Some(value) = value.take_if(|value| too_deep(value)) {
-                                    *kept = Some(pi_js::DropDeep(value));
-                                } else if value.is_some() {
-                                    *kept = None;
-                                }
-                            }
+                            current.1.take_from(&mut replaced);
                             current.0 = replaced;
                         }
                         Ok(())
@@ -2579,7 +2579,8 @@ async fn after_harness_result(
     context: &Context,
 ) -> Result<ToolExecutionResult, AbortReason> {
     let original_output = result.output.clone();
-    let (final_, deep) = run_after_tool(runtime, call, result, context).await?;
+    let (final_, deep) =
+        run_after_tool(runtime, call, result, DeepValues::default(), context).await?;
     // Rust-only: upstream's settling commit throws a RangeError copying deep details; the hooks' structured output is
     // dropped below.
     if deep.details.is_some() {

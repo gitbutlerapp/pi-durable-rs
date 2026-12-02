@@ -3339,3 +3339,454 @@ mod tool_progress_and_lifetime {
         harness.close(&context()).await.unwrap();
     }
 }
+
+/// Rust-only: tools whose `execute()` returns details or structured output nested 100,000 levels deep, which
+/// upstream's copies cannot walk (`copyJson` throws a RangeError). The expected values are what upstream stores and
+/// reports at the pin, read with a vitest script run against it: the structured output check sees the value first, so
+/// a model-issued call reports a schema-less tool's structured output and completes, and stores none; deep details,
+/// and the deep structured output a nested call keeps, fault the call in its settling commit. A blocked call never
+/// runs `execute()`. Unlike upstream, the `afterTool` hooks get the result without the deep values.
+mod execute_returning_values_nested_too_deep {
+    use super::*;
+
+    const DEPTH: usize = 100_000;
+
+    /// `DEPTH` arrays inside one another, built without recursion.
+    fn deep() -> JsonValue {
+        let mut value = json!([]);
+        for _ in 1..DEPTH {
+            value = JsonValue::Array(vec![value]);
+        }
+        value
+    }
+
+    /// How tool `p` is called.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Call {
+        /// By the model.
+        Model,
+        /// By the model, and a `beforeTool` hook blocks it.
+        Blocked,
+        /// Through `executeTool()` by tool `caller`, which the model calls.
+        Nested,
+    }
+
+    /// What `p` returns nested too deep.
+    #[derive(Clone, Copy)]
+    enum Field {
+        Details,
+        StructuredOutput,
+        Both,
+    }
+
+    /// The structured output schema of `p`.
+    #[derive(Clone, Copy)]
+    enum Schema {
+        None,
+        /// `{}`, which every value matches.
+        Any,
+        /// `{ "type": "array" }`, which checks only the outer array.
+        Array,
+    }
+
+    /// What a run left: the tool result entries without the ids and times a run varies, the input and state of the
+    /// model-issued call's task and of the nested call's, the nested call's result as the caller got it, and the
+    /// host's reports.
+    struct Ran {
+        results: Vec<JsonValue>,
+        task: JsonValue,
+        nested_task: Option<JsonValue>,
+        nested: Option<JsonValue>,
+        reports: Vec<String>,
+    }
+
+    /// Run one call of tool `p`, which returns output "x" and `field` nested too deep, with the schema `schema`, as
+    /// `how` says.
+    async fn run(field: Field, schema: Schema, how: Call) -> Ran {
+        let nested = how == Call::Nested;
+        let setup = setup();
+        let nested_result: Arc<Mutex<Option<JsonValue>>> = Arc::default();
+        if nested {
+            let nested_result = nested_result.clone();
+            add_tool(
+                &setup.registry,
+                tool(
+                    "caller",
+                    execute(move |_args, api, call_context| {
+                        let nested_result = nested_result.clone();
+                        async move {
+                            let result = api
+                                .execute_tool("p", json!({}), &call_context, None)
+                                .await?;
+                            *nested_result.lock() = Some(json!({
+                                "taskId": result.task_id,
+                                "isError": result.is_error,
+                                "structuredOutput": result.structured_output,
+                                "details": result.details.is_some(),
+                                "diagnostics": serde_json::to_value(&result.diagnostics).unwrap(),
+                            }));
+                            Ok(ToolReturn::Result(ToolExecutionResult {
+                                output: text_output("called"),
+                                ..Default::default()
+                            }))
+                        }
+                    }),
+                    no_extra,
+                ),
+                None,
+            );
+        }
+        add_tool(
+            &setup.registry,
+            tool(
+                "p",
+                execute(move |_, _, _| async move {
+                    let (details, structured_output) = match field {
+                        Field::Details => (Some(deep()), None),
+                        Field::StructuredOutput => (None, Some(deep())),
+                        Field::Both => (Some(deep()), Some(deep())),
+                    };
+                    Ok(ToolReturn::Result(ToolExecutionResult {
+                        output: text_output("x"),
+                        details,
+                        structured_output,
+                        ..Default::default()
+                    }))
+                }),
+                move |registration| {
+                    registration.structured_output_schema = match schema {
+                        Schema::None => None,
+                        Schema::Any => Some(json!({})),
+                        Schema::Array => Some(json!({ "type": "array" })),
+                    };
+                },
+            ),
+            None,
+        );
+        add_hooks(
+            &setup.registry,
+            &TOOL_TASK,
+            ToolHooks {
+                before_tool: Some(Arc::new(move |_call, _api, _context| {
+                    let decision = (how == Call::Blocked).then(|| BeforeToolDecision {
+                        block: Some("no".to_owned()),
+                        ..Default::default()
+                    });
+                    async move { Ok(decision) }.boxed()
+                })),
+                after_tool: Some(Arc::new(|_call, _result, _api, _context| {
+                    async { Ok(None) }.boxed()
+                })),
+            },
+            None,
+        );
+        let called = if nested { "caller" } else { "p" };
+        setup
+            .faux
+            .set_responses(vec![calls(&[(called, json!({}), "c1")]), DONE()]);
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
+        opened.harness.resume().unwrap();
+        assert_eq!(
+            submit_and_wait(opened.root.as_ref(), "go").await["status"],
+            "done"
+        );
+        let results = all_entries(opened.root.as_ref(), None)
+            .await
+            .unwrap()
+            .iter()
+            .filter(|entry| TOOL_RESULT_ENTRY.is(Some(entry)))
+            .map(|entry| {
+                let mut entry = serde_json::to_value(entry).unwrap();
+                let members = entry.as_object_mut().unwrap();
+                for key in ["id", "conversationId", "byTaskId"] {
+                    members.remove(key);
+                }
+                for message in members["model"].as_array_mut().unwrap() {
+                    let message = message.as_object_mut().unwrap();
+                    message.remove("timestamp");
+                    message.remove("durationMs");
+                }
+                entry
+            })
+            .collect();
+        let harness = opened.harness.as_ref();
+        let task = |id| async move {
+            let task =
+                serde_json::to_value(harness.get_task(TaskId(id), &context()).await.unwrap())
+                    .unwrap();
+            json!({ "input": task["input"], "state": task["state"] })
+        };
+        let ran = Ran {
+            results,
+            task: task(12).await,
+            nested_task: if nested { Some(task(14).await) } else { None },
+            nested: nested_result.lock().take(),
+            reports: setup.reports.lock().iter().map(message).collect(),
+        };
+        opened.harness.close(&context()).await.unwrap();
+        ran
+    }
+
+    fn call_input() -> JsonValue {
+        json!({ "kind": "model", "assistant": 11, "callId": "c1" })
+    }
+
+    const FAULTED: &str = "Maximum call stack size exceeded";
+
+    const NO_SCHEMA: &str =
+        "Tool p returned structuredOutput but declares no structuredOutputSchema";
+
+    const NO_STRUCTURED_OUTPUT: &str = "Tool p returned no structuredOutput";
+
+    /// The model-issued call faulted in its settling commit, before it wrote a result.
+    fn model_faulted(ran: &Ran, reports: &[&str]) {
+        assert_eq!(ran.results, Vec::<JsonValue>::new());
+        assert_eq!(
+            ran.task,
+            json!({
+                "input": call_input(),
+                "state": {
+                    "status": "terminal",
+                    "outcome": { "status": "faulted", "error": { "message": FAULTED } },
+                },
+            })
+        );
+        assert_eq!(ran.reports, reports);
+    }
+
+    /// The model-issued call completed with the output "x" and nothing else.
+    fn model_completed(ran: &Ran, reports: &[&str]) {
+        assert_eq!(
+            ran.results,
+            [json!({
+                "model": [{
+                    "role": "toolResult",
+                    "toolCallId": "c1",
+                    "toolName": "p",
+                    "content": [{ "type": "text", "text": "x" }],
+                    "isError": false,
+                }],
+                "data": { "diagnostics": [] },
+                "kind": "pi.tool-result",
+            })]
+        );
+        assert_eq!(
+            ran.task,
+            json!({
+                "input": call_input(),
+                "state": {
+                    "status": "terminal",
+                    "outcome": { "status": "completed", "result": { "kind": "model", "entryId": 13 } },
+                },
+            })
+        );
+        assert_eq!(ran.reports, reports);
+    }
+
+    #[tokio::test]
+    async fn deep_structured_output_of_a_tool_without_a_schema_is_dropped_and_reported() {
+        model_completed(
+            &run(Field::StructuredOutput, Schema::None, Call::Model).await,
+            &[NO_SCHEMA],
+        );
+    }
+
+    #[tokio::test]
+    async fn deep_structured_output_that_matches_the_schema_is_not_stored_for_a_model_issued_call()
+    {
+        model_completed(
+            &run(Field::StructuredOutput, Schema::Any, Call::Model).await,
+            &[],
+        );
+        model_completed(
+            &run(Field::StructuredOutput, Schema::Array, Call::Model).await,
+            &[],
+        );
+    }
+
+    #[tokio::test]
+    async fn deep_details_fault_the_call_in_its_settling_commit() {
+        model_faulted(
+            &run(Field::Details, Schema::None, Call::Model).await,
+            &[FAULTED],
+        );
+    }
+
+    #[tokio::test]
+    async fn deep_details_of_a_schema_tool_report_the_missing_structured_output_then_fault() {
+        model_faulted(
+            &run(Field::Details, Schema::Any, Call::Model).await,
+            &[NO_STRUCTURED_OUTPUT, FAULTED],
+        );
+        model_faulted(
+            &run(Field::Details, Schema::Array, Call::Model).await,
+            &[NO_STRUCTURED_OUTPUT, FAULTED],
+        );
+    }
+
+    #[tokio::test]
+    async fn deep_details_and_structured_output_report_the_missing_schema_then_fault() {
+        model_faulted(
+            &run(Field::Both, Schema::None, Call::Model).await,
+            &[NO_SCHEMA, FAULTED],
+        );
+    }
+
+    #[tokio::test]
+    async fn deep_details_and_structured_output_that_matches_the_schema_fault() {
+        model_faulted(
+            &run(Field::Both, Schema::Any, Call::Model).await,
+            &[FAULTED],
+        );
+        model_faulted(
+            &run(Field::Both, Schema::Array, Call::Model).await,
+            &[FAULTED],
+        );
+    }
+
+    /// The caller's tool result and task, which completes whatever its nested call did.
+    fn caller_completed(ran: &Ran) {
+        assert_eq!(
+            ran.results,
+            [json!({
+                "model": [{
+                    "role": "toolResult",
+                    "toolCallId": "c1",
+                    "toolName": "caller",
+                    "content": [{ "type": "text", "text": "called" }],
+                    "isError": false,
+                }],
+                "data": { "diagnostics": [] },
+                "kind": "pi.tool-result",
+            })]
+        );
+        assert_eq!(
+            ran.task,
+            json!({
+                "input": call_input(),
+                "state": {
+                    "status": "terminal",
+                    "outcome": { "status": "completed", "result": { "kind": "model", "entryId": 15 } },
+                },
+            })
+        );
+    }
+
+    fn nested_input() -> JsonValue {
+        json!({
+            "kind": "nested",
+            "parent": 12,
+            "parentCallId": "c1",
+            "key": "1",
+            "call": { "type": "toolCall", "id": "c1/1", "name": "p", "arguments": {} },
+        })
+    }
+
+    /// The nested call faulted in its settling commit, and its caller got a `faulted` result.
+    fn nested_faulted(ran: &Ran) {
+        caller_completed(ran);
+        assert_eq!(
+            ran.nested_task,
+            Some(json!({
+                "input": nested_input(),
+                "state": {
+                    "status": "terminal",
+                    "outcome": { "status": "faulted", "error": { "message": FAULTED } },
+                },
+            }))
+        );
+        assert_eq!(
+            ran.nested,
+            Some(json!({
+                "taskId": 14,
+                "isError": true,
+                "structuredOutput": null,
+                "details": false,
+                "diagnostics": [{
+                    "severity": "error",
+                    "code": "faulted",
+                    "message": "Tool p failed: Maximum call stack size exceeded",
+                }],
+            }))
+        );
+        assert_eq!(ran.reports, [FAULTED]);
+    }
+
+    #[tokio::test]
+    async fn deep_structured_output_of_a_nested_call_without_a_schema_gives_way_to_the_output() {
+        let ran = run(Field::StructuredOutput, Schema::None, Call::Nested).await;
+        caller_completed(&ran);
+        assert_eq!(
+            ran.nested_task,
+            Some(json!({
+                "input": nested_input(),
+                "state": { "status": "terminal", "outcome": { "status": "completed", "result": { "kind": "nested" } } },
+            }))
+        );
+        assert_eq!(
+            ran.nested,
+            Some(json!({
+                "taskId": 14,
+                "isError": true,
+                "structuredOutput": "x",
+                "details": false,
+                "diagnostics": [{ "severity": "error", "code": "invalid_structured_output", "message": NO_SCHEMA }],
+            }))
+        );
+        assert_eq!(ran.reports, Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn deep_structured_output_of_a_nested_call_that_matches_the_schema_faults_it() {
+        nested_faulted(&run(Field::StructuredOutput, Schema::Any, Call::Nested).await);
+        nested_faulted(&run(Field::StructuredOutput, Schema::Array, Call::Nested).await);
+    }
+
+    #[tokio::test]
+    async fn deep_details_of_a_nested_call_fault_it() {
+        for schema in [Schema::None, Schema::Any, Schema::Array] {
+            nested_faulted(&run(Field::Details, schema, Call::Nested).await);
+            nested_faulted(&run(Field::Both, schema, Call::Nested).await);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_blocked_call_never_runs_the_tool() {
+        for field in [Field::Details, Field::StructuredOutput, Field::Both] {
+            for schema in [Schema::None, Schema::Any, Schema::Array] {
+                let ran = run(field, schema, Call::Blocked).await;
+                assert_eq!(
+                    ran.results,
+                    [json!({
+                        "model": [{
+                            "role": "toolResult",
+                            "toolCallId": "c1",
+                            "toolName": "p",
+                            "content": [{ "type": "text", "text": "<harness>\n[error] Tool call blocked: no\n</harness>" }],
+                            "isError": true,
+                        }],
+                        "data": { "diagnostics": [{ "severity": "error", "code": "blocked", "message": "Tool call blocked: no" }] },
+                        "kind": "pi.tool-result",
+                    })]
+                );
+                assert_eq!(
+                    ran.task,
+                    json!({
+                        "input": call_input(),
+                        "state": {
+                            "status": "terminal",
+                            "outcome": { "status": "completed", "result": { "kind": "model", "entryId": 13 } },
+                        },
+                    })
+                );
+                assert_eq!(ran.reports, Vec::<String>::new());
+            }
+        }
+    }
+}
