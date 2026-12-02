@@ -942,3 +942,5 @@
 {"time": "2026-12-02T06:45:29+01:00", "event": "finished", "task": "diff-chord-delta", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:45:30+01:00", "event": "claim", "task": "schema-coerce-typebox", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T06:45:30+01:00", "event": "audit-claim", "task": "diff-chord-delta", "attempt": 1}
+{"time": "2026-12-02T06:45:30+01:00", "event": "started", "task": "schema-coerce-typebox", "agent": 2561}
+{"time": "2026-12-02T06:45:30+01:00", "event": "started", "task": "audit:diff-chord-delta", "agent": 2562}

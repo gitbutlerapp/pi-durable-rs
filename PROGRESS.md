@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:45:29+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:45:30+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 139 done, 0 failed, 0 deferred, 3 running, 32 todo, of 174.
+Tasks: 139 done, 0 failed, 0 deferred, 4 running, 31 todo, of 174.
 - Phase 0: 4 of 4 done
 - Phase 1: 30 of 33 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 139 done, 0 failed, 0 deferred, 3 running, 32 todo, of 174.
 
 ## Next
 
-Ready: schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2.
-Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
+Ready: telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests.
+Running: diff-schema (agent 2560, slot 2), schema-coerce-typebox (agent 2561, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
 
 ## For David
 
@@ -236,7 +236,7 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
-| diff-chord-delta | todo |  |  |
+| diff-chord-delta | running |  |  |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
@@ -425,10 +425,6 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 
 ## Last events
 
-- 2026-12-02T06:25:35+01:00 claim task=fix-diff-harness-scenarios-1, slot=2, attempt=1
-- 2026-12-02T06:26:20+01:00 started task=fix-diff-harness-scenarios-1, agent=2555
-- 2026-12-02T06:26:40+01:00 fix-added task=fix-chord-delta-core-2, source=chord-delta-core, findings=1
-- 2026-12-02T06:27:58+01:00 done task=chord-output, commit=7a7f50bd3e99a1b5395540769a986efd59e92bb3
 - 2026-12-02T06:27:58+01:00 finished task=chord-output, state=done, outcome=DONE
 - 2026-12-02T06:27:58+01:00 done task=mcp-client, commit=34fc3e6c69c23edcc07e8fd412c9157b80972672
 - 2026-12-02T06:27:58+01:00 finished task=mcp-client, state=done, outcome=DONE
@@ -455,3 +451,7 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 - 2026-12-02T06:45:29+01:00 done task=diff-chord-delta, commit=2190cfb359fe94c89d9264cf26c1dbc5cf8826ee
 - 2026-12-02T06:45:29+01:00 for-david task=diff-chord-delta, item=A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs.
 - 2026-12-02T06:45:29+01:00 finished task=diff-chord-delta, state=done, outcome=DONE
+- 2026-12-02T06:45:30+01:00 claim task=schema-coerce-typebox, slot=4, attempt=1
+- 2026-12-02T06:45:30+01:00 audit-claim task=diff-chord-delta, attempt=1
+- 2026-12-02T06:45:30+01:00 started task=schema-coerce-typebox, agent=2561
+- 2026-12-02T06:45:30+01:00 started task=audit:diff-chord-delta, agent=2562
