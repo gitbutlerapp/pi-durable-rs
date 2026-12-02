@@ -7,3 +7,14 @@
 pub fn utf8_byte_length(content: &str) -> usize {
     content.len()
 }
+
+// early: needed by durable-tools-2
+
+/// The last character boundary at or before `index`.
+pub fn character_end(bytes: &[u8], index: usize) -> usize {
+    let mut end = index;
+    while end > 0 && (bytes.get(end).copied().unwrap_or(0) & 0xc0) == 0x80 {
+        end -= 1;
+    }
+    end
+}
