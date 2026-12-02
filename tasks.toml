@@ -10158,7 +10158,9 @@ title = "Fix audit findings in fix-ai-auth-1"
 phase = 3
 kind = "fix"
 crate = "pi-ai"
-depends_on = []
+depends_on = [
+  "fix-durable-harness-tests-ownership-4",
+]
 upstream_src = [
   "packages/ai/src/auth/context.ts",
   "packages/ai/src/auth/credential-store.ts",

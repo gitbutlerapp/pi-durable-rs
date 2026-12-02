@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:59:55+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:00:00+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 218 done, 0 failed, 1 deferred, 2 running, 6 todo, of 227.
 
 ## Next
 
-Ready: fix-fix-ai-auth-1-1.
+Ready: none.
 Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-ai-auth-1 (agent 2788, slot 1).
 
 ## For David
@@ -857,7 +857,6 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 
 ## Last events
 
-- 2026-12-02T16:28:49+01:00 started task=fix-ca-skills-context-1, agent=2778
 - 2026-12-02T16:33:21+01:00 done task=mcp-oauth-2, commit=06cc142ba1abf24026ccaea42d3bca428d459a9f
 - 2026-12-02T16:33:21+01:00 finished task=mcp-oauth-2, state=done, outcome=DONE
 - 2026-12-02T16:33:22+01:00 audit-claim task=mcp-oauth-2, attempt=1
@@ -887,3 +886,4 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 - 2026-12-02T16:52:22+01:00 claim task=fix-ai-auth-1, slot=1, attempt=1
 - 2026-12-02T16:52:22+01:00 started task=fix-ai-auth-1, agent=2788
 - 2026-12-02T16:59:55+01:00 fix-added task=fix-fix-ai-auth-1-1, source=fix-ai-auth-1, findings=1
+- 2026-12-02T17:00:00+01:00 notes-added task=fix-fix-ai-auth-1-1, text=after -ownership-4: harness/util.rs is in that task's rewrite
