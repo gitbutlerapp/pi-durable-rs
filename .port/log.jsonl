@@ -1413,3 +1413,4 @@
 {"time": "2026-12-02T13:58:52+01:00", "event": "claim", "task": "fix-fix-diff-harness-crash-1-2", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T13:58:52+01:00", "event": "started", "task": "fix-fix-diff-harness-crash-1-2", "agent": 2717}
 {"time": "2026-12-02T13:59:04+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-signals-1", "source": "durable-harness-tests-signals", "findings": 1}
+{"time": "2026-12-02T13:59:08+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-signals-1", "text": "call-time sweep of Tx and public async APIs; after the core-thread change (same files); audited"}
