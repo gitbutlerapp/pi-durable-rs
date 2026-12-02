@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:08:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:18:36+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 198 done, 0 failed, 1 deferred, 4 running, 10 todo, of 213.
-- Phase 0: 10 of 11 done
+Tasks: 199 done, 0 failed, 1 deferred, 3 running, 10 todo, of 213.
+- Phase 0: 11 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
@@ -17,7 +17,7 @@ Tasks: 198 done, 0 failed, 1 deferred, 4 running, 10 todo, of 213.
 ## Next
 
 Ready: fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-harness-tests-context-1 (agent 2721, slot 1), fix-fix-fix-setup-js-compat-5-1-1 (agent 2715, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-harness-tests-context-1 (agent 2721, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -111,7 +111,7 @@ Decided:
 
 ## Score
 
-After fix-fix-diff-harness-crash-1-2 at 2026-12-02T14:08:19+01:00:
+After fix-fix-fix-setup-js-compat-5-1-1 at 2026-12-02T14:18:13+01:00:
 
 - Upstream cases: 2765 of 3388 passing; 2849 ported, 57 skipped, 84 ignored.
 - Differential tests: 201 of 201 passing.
@@ -120,7 +120,7 @@ After fix-fix-diff-harness-crash-1-2 at 2026-12-02T14:08:19+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2765 | 0 to 201 | 0 to 132 | 182 |
+| 2026-12-02 | 178 to 2765 | 0 to 201 | 0 to 132 | 183 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -144,10 +144,10 @@ After fix-fix-diff-harness-crash-1-2 at 2026-12-02T14:08:19+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 50 |
-| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 258 |
-| pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 110 |
-| pi-durable | 1523 | 1309 | 1 | 1445 | 0 | 5 | 533 |
+| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 266 |
+| pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
+| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 111 |
+| pi-durable | 1523 | 1309 | 1 | 1445 | 0 | 5 | 534 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 34 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -647,6 +647,7 @@ After fix-fix-diff-harness-crash-1-2 at 2026-12-02T14:08:19+01:00:
 | fix-durable-env-node-tests-1 | 2026-12-02T13:58 | 1 | 36d418bc9 |
 | fix-durable-harness-tests-recovery-1 | 2026-12-02T13:27 | 1 | e10ed369a |
 | fix-fix-diff-harness-crash-1-2 | 2026-12-02T14:08 | 1 | df4db6739 |
+| fix-fix-fix-setup-js-compat-5-1-1 | 2026-12-02T14:18 | 1 | ec025a6af |
 
 ## Failed and deferred
 
@@ -656,8 +657,6 @@ After fix-fix-diff-harness-crash-1-2 at 2026-12-02T14:08:19+01:00:
 
 ## Last events
 
-- 2026-12-02T13:38:20+01:00 finished task=audit:fix-fix-setup-js-compat-5-1, state=done, outcome=AUDITED
-- 2026-12-02T13:38:34+01:00 notes-added task=fix-fix-fix-setup-js-compat-5-1-1, text=sweep str::trim vs JS trim across crates
 - 2026-12-02T13:49:30+01:00 fix-added task=fix-durable-harness-tests-ownership-4, source=durable-harness-tests-ownership, findings=1
 - 2026-12-02T13:49:37+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=Harness core not on its own thread as PLAN/PORTING require; audited, priority up
 - 2026-12-02T13:49:37+01:00 decision task=fix-durable-harness-tests-ownership-4, text=The Harness core runs on a dedicated current-thread runtime per Harness whatever runtime the caller uses (PLAN 'Harness concurrency'); tests must also pass on a multi-thread runtime
@@ -686,3 +685,5 @@ After fix-fix-diff-harness-crash-1-2 at 2026-12-02T14:08:19+01:00:
 - 2026-12-02T14:08:33+01:00 finished task=fix-fix-diff-harness-crash-1-2, state=done, outcome=DONE
 - 2026-12-02T14:08:34+01:00 claim task=fix-durable-harness-tests-context-1, slot=1, attempt=1
 - 2026-12-02T14:08:34+01:00 started task=fix-durable-harness-tests-context-1, agent=2721
+- 2026-12-02T14:18:36+01:00 done task=fix-fix-fix-setup-js-compat-5-1-1, commit=ec025a6afdab4d6b0ad38bc0d49568a1e9c1ceab
+- 2026-12-02T14:18:36+01:00 finished task=fix-fix-fix-setup-js-compat-5-1-1, state=done, outcome=DONE
