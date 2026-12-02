@@ -387,3 +387,4 @@
 {"time": "2026-12-02T02:02:32+01:00", "event": "finished", "task": "audit:durable-sqlite-storage", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T02:04:09+01:00", "event": "done", "task": "fix-durable-session-core-3", "commit": "82c6854476bb8c00c54a842bdfee9ae74c1e892f", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; session::session:: unit tests 26 of 26 passing, including the new reads_started_before_a_commit_and_polled_after_it_see_the_state_before_it", "scenarios: 0/120 checks (main: 0/120); pi-durable: 0 of 0 differential"]}
 {"time": "2026-12-02T02:04:09+01:00", "event": "finished", "task": "fix-durable-session-core-3", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T02:04:09+01:00", "event": "claim", "task": "fix-durable-sqlite-storage-1", "slot": 2, "attempt": 1}
