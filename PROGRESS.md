@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:44:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:47:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 126 done, 0 failed, 0 deferred, 4 running, 40 todo, of 170.
+Tasks: 127 done, 0 failed, 0 deferred, 3 running, 40 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
-- Phase 3: 29 of 35 done
+- Phase 3: 30 of 35 done
 - Phase 4: 33 of 54 done
 - Phase 5: 8 of 15 done
 
 ## Next
 
 Ready: ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema.
-Running: diff-harness-scenarios (agent 2541, slot 3), durable-codemode-tests (agent 2543, slot 4), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2), fix-durable-api-4 (agent 2542, slot 1).
+Running: diff-harness-scenarios (agent 2541, slot 3), durable-codemode-tests (agent 2543, slot 4), fix-durable-api-4 (agent 2542, slot 1).
 
 ## For David
 
@@ -82,7 +82,7 @@ Found during the port:
 
 ## Score
 
-After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
+After fix-ai-anthropic-tests-1-1 at 2026-12-02T05:46:47+01:00:
 
 - Upstream cases: 1295 of 3388 passing; 1336 ported, 18 skipped, 41 ignored.
 - Differential tests: 76 of 76 passing.
@@ -91,7 +91,7 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1295 | 0 to 76 | 0 to 82 | 110 |
+| 2026-12-02 | 178 to 1295 | 0 to 76 | 0 to 82 | 111 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -200,6 +200,11 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 | fix-durable-sqlite-storage-1 | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | fix-ai-types-2 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-durable-harness-tests-lifecycle-1 | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
+| fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_strict_tool_fallback.rs | ignore `preserves_prefer_through_pi_messages_so_the_gateway_s_anthropic_adapter_can_fall_back` | phase 7: pi-messages |
+| fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_normalize_user_defined_tool_matching_cc_name_todowrite_todowrite_todowrite` | credentials: ANTHROPIC_OAUTH_TOKEN |
+| fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_pi_s_built_in_tools_read_write_edit_bash` | credentials: ANTHROPIC_OAUTH_TOKEN |
+| fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_not_map_find_to_glob_find_is_not_a_cc_tool_name` | credentials: ANTHROPIC_OAUTH_TOKEN |
+| fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_custom_tools_that_don_t_match_any_cc_tool_names` | credentials: ANTHROPIC_OAUTH_TOKEN |
 
 ## Audits
 
@@ -378,6 +383,7 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 | fix-chord-delta-diff-1 | 2026-12-02T05:19 | 1 | 43da06a7b |
 | fix-durable-api-3 | 2026-12-02T05:40 | 1 | 831f5dc1a |
 | fix-chord-delta-core-1 | 2026-12-02T05:43 | 1 | d7dade820 |
+| fix-ai-anthropic-tests-1-1 | 2026-12-02T05:47 | 1 | b4b926b19 |
 | fix-chord-delta-tracker-1 | 2026-12-02T05:38 | 1 | d6bf72938 |
 
 ## Failed and deferred
@@ -387,8 +393,6 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 
 ## Last events
 
-- 2026-12-02T05:32:46+01:00 started task=fix-chord-delta-core-1, agent=2538
-- 2026-12-02T05:32:52+01:00 fix-added task=fix-ai-anthropic-tests-1-1, source=ai-anthropic-tests-1, findings=1
 - 2026-12-02T05:33:47+01:00 fix-added task=fix-chord-delta-tracker-1, source=chord-delta-tracker, findings=1
 - 2026-12-02T05:33:47+01:00 audit-done task=chord-delta-tracker, findings=1, fix=fix-chord-delta-tracker-1
 - 2026-12-02T05:33:47+01:00 finished task=audit:chord-delta-tracker, state=done, outcome=AUDITED
@@ -417,3 +421,5 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 - 2026-12-02T05:44:22+01:00 audit-queued task=fix-chord-delta-core-1, text=supervisor: SharedText unsafe code reworked (mutex, tail sharing)
 - 2026-12-02T05:44:25+01:00 audit-claim task=fix-chord-delta-core-1, attempt=1
 - 2026-12-02T05:44:26+01:00 started task=audit:fix-chord-delta-core-1, agent=2544
+- 2026-12-02T05:47:02+01:00 done task=fix-ai-anthropic-tests-1-1, commit=b4b926b199848ba062681cc82645b85eb39cb2c3
+- 2026-12-02T05:47:02+01:00 finished task=fix-ai-anthropic-tests-1-1, state=done, outcome=DONE
