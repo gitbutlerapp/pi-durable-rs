@@ -560,10 +560,10 @@
   "result": "2 findings, fix task fix-durable-harness-tests-telemetry-1"
  },
  "mcp-oauth-2": {
-  "status": "todo",
+  "status": "running",
   "commit": "06cc142ba1abf24026ccaea42d3bca428d459a9f",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
