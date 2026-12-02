@@ -587,3 +587,4 @@
 {"time": "2026-12-02T03:40:45+01:00", "event": "started", "task": "durable-harness-support", "agent": 2488}
 {"time": "2026-12-02T03:40:45+01:00", "event": "started", "task": "durable-codemode-src", "agent": 2489}
 {"time": "2026-12-02T03:40:45+01:00", "event": "started", "task": "audit:durable-harness-scheduler-2", "agent": 2490}
+{"time": "2026-12-02T03:41:44+01:00", "event": "fix-added", "task": "fix-ca-config-auth-1", "source": "ca-config-auth", "findings": 2}

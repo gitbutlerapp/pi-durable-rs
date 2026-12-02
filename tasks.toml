@@ -6967,3 +6967,52 @@ agent = 2486
 slot = 2
 reason = ""
 
+[[task]]
+id = "fix-ca-config-auth-1"
+title = "Fix audit findings in ca-config-auth"
+phase = 5
+kind = "fix"
+crate = "pi-coding-agent"
+depends_on = []
+upstream_src = [
+  "packages/coding-agent/src/core/auth-storage.ts",
+  "packages/coding-agent/src/core/resolve-config-value.ts",
+  "packages/coding-agent/src/core/runtime-credentials.ts",
+]
+upstream_tests = [
+  "packages/coding-agent/test/auth-storage.test.ts",
+  "packages/coding-agent/test/resolve-config-value.test.ts",
+  "packages/coding-agent/test/runtime-credentials.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-coding-agent/src/core/auth_storage.rs",
+  "crates/pi-coding-agent/src/core/resolve_config_value.rs",
+  "crates/pi-coding-agent/src/core/runtime_credentials.rs",
+]
+rust_tests = [
+  "crates/pi-coding-agent/tests/upstream/auth_storage.rs",
+  "crates/pi-coding-agent/tests/upstream/resolve_config_value.rs",
+  "crates/pi-coding-agent/tests/upstream/runtime_credentials.rs",
+]
+test_modules = [
+  "auth_storage",
+  "resolve_config_value",
+  "runtime_credentials",
+]
+upstream_cases = 0
+src_lines = 880
+test_lines = 933
+priority = 52
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- auth_storage:: resolve_config_value:: runtime_credentials::"
+done = "python3 scripts/check-task.py fix-ca-config-auth-1"
+notes = "Fix the findings of the audit of ca-config-auth (.port/manual/ca-config-auth.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-coding-agent/src/auth_storage.rs (modify): an OAuth credential written after a refresh serializes in pi-ai's Credential field order (type, refresh, access, expires), while upstream writes the key order of the object its refresh code returned. auth.json is shared with the TypeScript app, so the bytes on disk must equal what TypeScript writes. Check the key order each in-scope refresh path builds at the pin (Anthropic and OpenAI Codex OAuth refresh and login, and the `{ type: \"oauth\", ...credentials }` spreads in auth-storage.ts), and make the written JSON text equal upstream's byte for byte, for example by keeping the credential's key order the way pi-ai's Usage keeps UsageKeyOrder, or by keeping credentials as JSON objects in the order they were built. Test the auth.json text after a refresh for both providers against upstream's output.\n- [bug] crates/pi-coding-agent/src/auth_storage.rs (read, modify, list): an entry that is no valid pi-ai Credential makes read and modify fail and list drop it, where upstream returns the stored object unchanged (its types are erased). Make read, modify, list and every caller (getApiKey, RuntimeCredentials) do exactly what upstream does with an entry of an unknown type or with extra or missing fields, and test each case against upstream."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
