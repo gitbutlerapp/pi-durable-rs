@@ -5,7 +5,6 @@
 //! - Where upstream calls `close()` or `start()` and checks state before awaiting it, the test polls the future
 //!   once, which runs it up to its first wait as JavaScript runs an async function.
 //! - Fake timers are a paused tokio clock.
-//! - `McpClient` is `StandInClient` (helpers.rs) until task mcp-client ports it.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -592,32 +591,45 @@ mod pipetransport_with_a_real_program {
     use serde_json::json;
 
     use super::{FIXTURE, spawn_pipe};
-    use crate::helpers::StandInClient;
+    use pi_mcp::client::{ClientState, McpClient, McpClientOptions, McpRequestOptions};
 
     #[tokio::test]
     async fn runs_initialize_tools_list_and_tools_call() {
         let transport = Arc::new(PipeTransport::new(PipeTransportOptions::new(Box::new(
             |handlers| async move { spawn_pipe(&["node", FIXTURE], handlers).await }.boxed(),
         ))));
-        let client = StandInClient::new("pipe-test", "1.0.0");
+        let client = McpClient::new(McpClientOptions::new("pipe-test", "1.0.0"));
         let result = client.connect(transport.clone()).await.unwrap();
         assert_eq!(
-            result["serverInfo"],
+            serde_json::to_value(result.server_info).unwrap(),
             json!({ "name": "stdio-fixture", "version": "1.0.0" })
         );
         assert_eq!(
-            client.list_tools().await.unwrap(),
+            serde_json::to_value(
+                client
+                    .list_tools(McpRequestOptions::default())
+                    .await
+                    .unwrap()
+            )
+            .unwrap(),
             json!([{ "name": "echo", "inputSchema": { "type": "object" } }])
         );
         assert_eq!(
-            client
-                .call_tool("echo", json!({ "text": "hello" }))
-                .await
-                .unwrap(),
+            serde_json::to_value(
+                client
+                    .call_tool(
+                        "echo",
+                        json!({ "text": "hello" }).as_object().cloned(),
+                        McpRequestOptions::default()
+                    )
+                    .await
+                    .unwrap()
+            )
+            .unwrap(),
             json!({ "content": [{ "type": "text", "text": "hello" }] })
         );
         assert!(transport.stderr().contains("stdio fixture ready"));
         client.close().await;
-        assert_eq!(client.connection_state(), "closed");
+        assert_eq!(client.connection_state(), ClientState::Closed);
     }
 }

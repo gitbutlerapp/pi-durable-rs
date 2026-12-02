@@ -1,9 +1,6 @@
 //! Port of packages/mcp/test/streamable-http.test.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - `McpClient` is `stand_in::McpClient` below until task mcp-client ports it. It follows client.ts for what
-//!   these tests use: the `initialize` / `server/discover` fallback, request timeouts, signals and cancellation,
-//!   `x-mcp-header` bindings, notifications and `subscriptions/listen`.
 //! - The test server reads each request's body before the handler runs; handlers get it as text.
 //! - `ReadableStream`s are `ByteStream`s. Cancelling one is dropping it before it ended.
 //! - `vi.spyOn(Buffer, "byteLength")` has no counterpart: the linear time case checks the event and a time bound.
@@ -311,8 +308,8 @@ async fn wait_for(mut condition: impl FnMut() -> bool) {
     }
 }
 
-fn client() -> stand_in::McpClient {
-    stand_in::McpClient::new("http-test", "1.0.0")
+fn client() -> pi_mcp::client::McpClient {
+    pi_mcp::client::McpClient::new(pi_mcp::client::McpClientOptions::new("http-test", "1.0.0"))
 }
 
 fn transport(
@@ -527,11 +524,12 @@ mod streamablehttptransport {
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 
-    use super::stand_in::RequestOptions;
     use super::{
         DropFlag, Req, Requests, client, close_servers, handler, protocol_handler, respond, sse,
         start_server, stream_response, transport,
     };
+    use pi_mcp::client::McpRequestOptions;
+    use pi_mcp::protocol::content::CallToolResult;
 
     fn options(url: &str) -> StreamableHttpTransportOptions {
         StreamableHttpTransportOptions::new(url)
@@ -544,8 +542,8 @@ mod streamablehttptransport {
         }
     }
 
-    fn hello() -> Value {
-        json!({ "content": [{ "type": "text", "text": "hello" }] })
+    fn hello() -> CallToolResult {
+        serde_json::from_value(json!({ "content": [{ "type": "text", "text": "hello" }] })).unwrap()
     }
 
     fn tools_list_request() -> JsonRpcMessage {
@@ -588,15 +586,21 @@ mod streamablehttptransport {
         client.connect(transport.clone()).await.unwrap();
         assert_eq!(transport.session_id().as_deref(), Some("session-1"));
         assert_eq!(
-            client.list_tools(RequestOptions::default()).await.unwrap(),
+            serde_json::to_value(
+                client
+                    .list_tools(McpRequestOptions::default())
+                    .await
+                    .unwrap()
+            )
+            .unwrap(),
             json!([{ "name": "echo", "inputSchema": { "type": "object" } }])
         );
         assert_eq!(
             client
                 .call_tool(
                     "echo",
-                    Some(json!({ "text": "hello" })),
-                    RequestOptions::default()
+                    json!({ "text": "hello" }).as_object().cloned(),
+                    McpRequestOptions::default()
                 )
                 .await
                 .unwrap(),
@@ -675,17 +679,17 @@ mod streamablehttptransport {
         let client = Arc::new(client());
         let errors = Arc::new(Mutex::new(Vec::new()));
         let recorded = errors.clone();
-        client.on_error(move |error| recorded.lock().push(error));
+        let _ = client.on_error(Arc::new(move |error| recorded.lock().push(error)));
         client.connect(transport(no_get(&url))).await.unwrap();
 
         let slow_client = client.clone();
         let slow = tokio::spawn(async move {
             slow_client
-                .call_tool("slow", None, RequestOptions::default())
+                .call_tool("slow", None, McpRequestOptions::default())
                 .await
         });
         let error = client
-            .call_tool("broken", None, RequestOptions::default())
+            .call_tool("broken", None, McpRequestOptions::default())
             .await
             .unwrap_err();
         assert!(
@@ -725,10 +729,13 @@ mod streamablehttptransport {
         let client = client();
         client.connect(transport(options(&url))).await.unwrap();
         client
-            .call_tool("echo", None, RequestOptions::default())
+            .call_tool("echo", None, McpRequestOptions::default())
             .await
             .unwrap();
-        client.list_tools(RequestOptions::default()).await.unwrap();
+        client
+            .list_tools(McpRequestOptions::default())
+            .await
+            .unwrap();
         client.close().await;
         let order = order.lock().clone();
         let index = |name: &str| order.iter().position(|entry| entry == name);
@@ -776,14 +783,19 @@ mod streamablehttptransport {
         let client = client();
         let errors = Arc::new(Mutex::new(Vec::new()));
         let recorded = errors.clone();
-        client.on_error(move |error| recorded.lock().push(error.to_string()));
+        let _ = client.on_error(Arc::new(move |error| {
+            recorded.lock().push(error.to_string())
+        }));
         client.connect(transport(no_get(&url))).await.unwrap();
         assert_eq!(
             client
-                .call_tool("echo", None, RequestOptions::default())
+                .call_tool("echo", None, McpRequestOptions::default())
                 .await
                 .unwrap(),
-            json!({ "content": [{ "type": "text", "text": "resumed" }] })
+            serde_json::from_value::<CallToolResult>(
+                json!({ "content": [{ "type": "text", "text": "resumed" }] })
+            )
+            .unwrap()
         );
         assert_eq!(*resume_headers.lock(), vec!["1".to_string()]);
         assert_eq!(*errors.lock(), Vec::<String>::new());
@@ -814,16 +826,18 @@ mod streamablehttptransport {
         let client = client();
         let errors = Arc::new(Mutex::new(Vec::new()));
         let recorded = errors.clone();
-        client.on_error(move |error| recorded.lock().push(error.to_string()));
+        let _ = client.on_error(Arc::new(move |error| {
+            recorded.lock().push(error.to_string())
+        }));
         client.connect(transport(no_get(&url))).await.unwrap();
         assert_eq!(
             client
                 .call_tool(
                     "echo",
-                    Some(json!({})),
-                    RequestOptions {
+                    json!({}).as_object().cloned(),
+                    McpRequestOptions {
                         timeout_ms: Some(2_000.0),
-                        ..RequestOptions::default()
+                        ..McpRequestOptions::default()
                     }
                 )
                 .await
@@ -855,10 +869,10 @@ mod streamablehttptransport {
         let error = client
             .call_tool(
                 "echo",
-                Some(json!({})),
-                RequestOptions {
+                json!({}).as_object().cloned(),
+                McpRequestOptions {
                     timeout_ms: Some(5_000.0),
-                    ..RequestOptions::default()
+                    ..McpRequestOptions::default()
                 },
             )
             .await
@@ -906,13 +920,16 @@ mod streamablehttptransport {
         let (second_change, second) = tokio::sync::oneshot::channel::<()>();
         let second_change = Mutex::new(Some(second_change));
         let counter = changes.clone();
-        client.on_notification("notifications/tools/list_changed", move |_| {
-            if counter.fetch_add(1, Ordering::SeqCst) + 1 == 2
-                && let Some(resolve) = second_change.lock().take()
-            {
-                let _ = resolve.send(());
-            }
-        });
+        let _ = client.on_notification(
+            "notifications/tools/list_changed",
+            Arc::new(move |_| {
+                if counter.fetch_add(1, Ordering::SeqCst) + 1 == 2
+                    && let Some(resolve) = second_change.lock().take()
+                {
+                    let _ = resolve.send(());
+                }
+            }),
+        );
         client
             .connect(transport(StreamableHttpTransportOptions {
                 reconnect: Some(StreamableHttpReconnectOptions {
@@ -945,7 +962,7 @@ mod streamablehttptransport {
         let client = client();
         client.connect(transport(no_get(&url))).await.unwrap();
         let error = client
-            .call_tool("echo", None, RequestOptions::default())
+            .call_tool("echo", None, McpRequestOptions::default())
             .await
             .unwrap_err();
         assert!(error.to_string().contains("without a response"), "{error}");
@@ -1141,7 +1158,7 @@ mod streamablehttptransport {
             .unwrap();
         assert_eq!(
             client
-                .call_tool("echo", None, RequestOptions::default())
+                .call_tool("echo", None, McpRequestOptions::default())
                 .await
                 .unwrap(),
             hello()
@@ -1237,25 +1254,29 @@ mod streamablehttptransport {
             .await
             .unwrap();
         let controller = AbortController::new();
-        let call = |name: &'static str, options: RequestOptions| {
+        let call = |name: &'static str, options: McpRequestOptions| {
             let client = client.clone();
-            tokio::spawn(async move { client.call_tool(name, Some(json!({})), options).await })
+            tokio::spawn(async move {
+                client
+                    .call_tool(name, json!({}).as_object().cloned(), options)
+                    .await
+            })
         };
         let aborted = call(
             "aborted",
-            RequestOptions {
+            McpRequestOptions {
                 signal: Some(controller.signal().clone()),
-                ..RequestOptions::default()
+                ..McpRequestOptions::default()
             },
         );
         let timed_out = call(
             "timed-out",
-            RequestOptions {
+            McpRequestOptions {
                 timeout_ms: Some(200.0),
-                ..RequestOptions::default()
+                ..McpRequestOptions::default()
             },
         );
-        let kept = call("kept", RequestOptions::default());
+        let kept = call("kept", McpRequestOptions::default());
         all_waiting.notified().await;
         controller.abort(None);
         assert_eq!(aborted.await.unwrap().unwrap_err().name(), "AbortError");
@@ -1375,7 +1396,13 @@ mod streamablehttptransport {
                     .await
                     .unwrap();
                 assert_eq!(
-                    client.list_tools(RequestOptions::default()).await.unwrap(),
+                    serde_json::to_value(
+                        client
+                            .list_tools(McpRequestOptions::default())
+                            .await
+                            .unwrap()
+                    )
+                    .unwrap(),
                     json!([{ "name": "echo", "inputSchema": { "type": "object" } }])
                 );
                 client.close().await;
@@ -1407,7 +1434,7 @@ mod streamablehttptransport {
         let client = client();
         client.connect(transport(no_get(&url))).await.unwrap();
         let error = client
-            .list_tools(RequestOptions::default())
+            .list_tools(McpRequestOptions::default())
             .await
             .unwrap_err();
         assert!(
@@ -1433,11 +1460,13 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    use super::stand_in::RequestOptions;
     use super::{
         RecordedRequest, Req, Requests, client, close_servers, handler, respond, start_server,
         stateless_handler, stream_response, transport, wait_for,
     };
+    use pi_mcp::client::{McpListenOptions, McpRequestOptions};
+    use pi_mcp::protocol::content::CallToolResult;
+    use pi_mcp::protocol::types::SubscriptionFilter;
 
     fn options(url: &str) -> StreamableHttpTransportOptions {
         StreamableHttpTransportOptions::new(url)
@@ -1465,20 +1494,26 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
         let client = client();
         client.connect(transport.clone()).await.unwrap();
         assert_eq!(client.protocol_version().as_deref(), Some("2026-07-28"));
-        client.list_tools(RequestOptions::default()).await.unwrap();
+        client
+            .list_tools(McpRequestOptions::default())
+            .await
+            .unwrap();
         assert_eq!(
             client
                 .call_tool(
                     "deploy",
-                    Some(json!({ "region": "Zürich" })),
-                    RequestOptions::default()
+                    json!({ "region": "Zürich" }).as_object().cloned(),
+                    McpRequestOptions::default()
                 )
                 .await
                 .unwrap(),
-            json!({ "content": [{ "type": "text", "text": "done" }] })
+            serde_json::from_value::<CallToolResult>(
+                json!({ "content": [{ "type": "text", "text": "done" }] })
+            )
+            .unwrap()
         );
         let error = client
-            .read_resource("file:///missing", RequestOptions::default())
+            .read_resource("file:///missing", McpRequestOptions::default())
             .await
             .unwrap_err();
         let McpTransportError::Mcp(error) = &error else {
@@ -1563,7 +1598,10 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
         let transport = transport(options(&url));
         let client = client();
         client.connect(transport.clone()).await.unwrap();
-        client.list_tools(RequestOptions::default()).await.unwrap();
+        client
+            .list_tools(McpRequestOptions::default())
+            .await
+            .unwrap();
         client.close().await;
         assert_eq!(
             methods(&requests),
@@ -1652,11 +1690,20 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
         client.connect(transport(options(&url))).await.unwrap();
         let changes = Arc::new(AtomicUsize::new(0));
         let counter = changes.clone();
-        client.on_notification("notifications/tools/list_changed", move |_| {
-            counter.fetch_add(1, Ordering::SeqCst);
-        });
+        let _ = client.on_notification(
+            "notifications/tools/list_changed",
+            Arc::new(move |_| {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
         let subscription = client
-            .listen(json!({ "toolsListChanged": true }))
+            .listen(
+                SubscriptionFilter {
+                    tools_list_changed: Some(true),
+                    ..SubscriptionFilter::default()
+                },
+                McpListenOptions::default(),
+            )
             .await
             .unwrap();
         wait_for(|| changes.load(Ordering::SeqCst) == 1).await;
@@ -1733,10 +1780,10 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
                 client
                     .call_tool(
                         "wait",
-                        Some(json!({})),
-                        RequestOptions {
+                        json!({}).as_object().cloned(),
+                        McpRequestOptions {
                             signal: Some(signal),
-                            ..RequestOptions::default()
+                            ..McpRequestOptions::default()
                         },
                     )
                     .await
@@ -1755,7 +1802,11 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
         wait_for(|| *closed.lock() == vec!["wait".to_string()]).await;
 
         let error = client
-            .call_tool("dropped", Some(json!({})), RequestOptions::default())
+            .call_tool(
+                "dropped",
+                json!({}).as_object().cloned(),
+                McpRequestOptions::default(),
+            )
             .await
             .unwrap_err();
         assert!(
@@ -1773,848 +1824,5 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
                 .any(|entry| entry.message_method().as_deref() == Some("notifications/cancelled"))
         );
         close_servers().await;
-    }
-}
-
-/// Stands in for `McpClient` (packages/mcp/src/client.ts) until task mcp-client ports it.
-pub mod stand_in {
-    use std::collections::HashMap;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Weak};
-
-    use futures::FutureExt;
-    use futures::future::{BoxFuture, Shared};
-    use indexmap::IndexMap;
-    use parking_lot::Mutex;
-    use pi_js::abort::AbortListenerId;
-    use pi_js::{AbortController, AbortSignal};
-    use pi_mcp::protocol::http_headers::{
-        ToolHeaderBinding, ToolHeaderBindings, tool_header_bindings, tool_param_headers,
-    };
-    use pi_mcp::protocol::jsonrpc::{
-        JsonRpcId, JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse,
-        JsonRpcVersion, McpAbortError, McpConnectionClosedError, McpError, McpTimeoutError,
-        normalize_own_request_id,
-    };
-    use pi_mcp::protocol::stateless::{
-        STATELESS_ERROR_CODES, StatelessRequestMeta, StatelessResult, read_stateless_result,
-        read_subscription_filter, subscription_id_of, validate_discover_result,
-        with_stateless_meta,
-    };
-    use pi_mcp::protocol::types::{
-        ClientCapabilities, Implementation, LATEST_PROTOCOL_VERSION, STATELESS_PROTOCOL_VERSION,
-        SUPPORTED_PROTOCOL_VERSIONS,
-    };
-    use pi_mcp::transports::streamable_http::json_rpc_error_in;
-    use pi_mcp::transports::transport::{
-        McpTransport, McpTransportError, McpTransportSendOptions, McpTransportUnsubscribe,
-    };
-    use serde_json::{Map, Value, json};
-    use tokio::sync::oneshot;
-
-    const DEFAULT_REQUEST_TIMEOUT_MS: f64 = 30_000.0;
-    const DISCOVER_AFTER_INITIALIZE_TIMEOUT_MS: f64 = 10_000.0;
-
-    #[derive(Clone, Debug, Default)]
-    pub struct RequestOptions {
-        pub signal: Option<AbortSignal>,
-        pub timeout_ms: Option<f64>,
-    }
-
-    type NotificationListener = Arc<dyn Fn(Option<Value>) + Send + Sync>;
-    type ErrorListener = Arc<dyn Fn(McpTransportError) + Send + Sync>;
-
-    struct Pending {
-        sender: oneshot::Sender<Result<Value, McpTransportError>>,
-        send_controller: AbortController,
-        abort: Option<(AbortSignal, AbortListenerId)>,
-        timer: Option<tokio::task::JoinHandle<()>>,
-    }
-
-    struct SubscriptionEntry {
-        acknowledge: Option<oneshot::Sender<Value>>,
-        ended_by_server: Arc<AtomicBool>,
-    }
-
-    #[derive(Default)]
-    struct ClientState {
-        state: &'static str,
-        transport: Option<Arc<dyn McpTransport>>,
-        next_request_id: i64,
-        stateless: bool,
-        protocol_version: Option<String>,
-        tool_headers: HashMap<String, Vec<ToolHeaderBinding>>,
-        pending: HashMap<i64, Pending>,
-        subscriptions: HashMap<i64, SubscriptionEntry>,
-        disposers: Vec<McpTransportUnsubscribe>,
-    }
-
-    struct ClientInner {
-        meta: StatelessRequestMeta,
-        state: Mutex<ClientState>,
-        notification_listeners: Mutex<Vec<(String, NotificationListener)>>,
-        error_listeners: Mutex<Vec<ErrorListener>>,
-    }
-
-    pub struct McpClient {
-        inner: Arc<ClientInner>,
-    }
-
-    /// An open `subscriptions/listen` stream.
-    pub struct McpSubscription {
-        pub notifications: Value,
-        pub closed: Shared<BoxFuture<'static, Result<(), McpTransportError>>>,
-        controller: AbortController,
-    }
-
-    impl McpSubscription {
-        pub fn close(&self) {
-            self.controller.abort(None);
-        }
-    }
-
-    enum InitializeError {
-        /// `StatelessInitializeError`.
-        Stateless,
-        Failed(McpTransportError),
-    }
-
-    impl From<McpTransportError> for InitializeError {
-        fn from(error: McpTransportError) -> InitializeError {
-            InitializeError::Failed(error)
-        }
-    }
-
-    fn own_id(id: &JsonRpcId) -> Option<i64> {
-        match normalize_own_request_id(id.clone()) {
-            JsonRpcId::Number(id) if id.fract() == 0.0 => Some(id as i64),
-            JsonRpcId::Number(_) | JsonRpcId::String(_) => None,
-        }
-    }
-
-    fn initialize_rejection(error: &McpTransportError) -> Option<&'static str> {
-        let code = match error {
-            McpTransportError::Mcp(error) => Some(error.code),
-            McpTransportError::Http(error) if error.status == 400 => {
-                json_rpc_error_in(&error.body).map(|error| error.code)
-            }
-            _ => return None,
-        };
-        Some(match code {
-            Some(code) if STATELESS_ERROR_CODES.contains(&code) => "stateless",
-            _ => "unknown",
-        })
-    }
-
-    fn is_connection_lost(error: &McpTransportError) -> bool {
-        matches!(error, McpTransportError::ConnectionClosed(_)) || error.code() == Some("EPIPE")
-    }
-
-    impl McpClient {
-        pub fn new(name: &str, version: &str) -> McpClient {
-            McpClient {
-                inner: Arc::new(ClientInner {
-                    meta: StatelessRequestMeta {
-                        protocol_version: STATELESS_PROTOCOL_VERSION.to_string(),
-                        client_info: Implementation {
-                            name: name.to_string(),
-                            version: version.to_string(),
-                            title: None,
-                        },
-                        client_capabilities: ClientCapabilities::default(),
-                        log_level: None,
-                    },
-                    state: Mutex::new(ClientState {
-                        state: "idle",
-                        next_request_id: 1,
-                        ..ClientState::default()
-                    }),
-                    notification_listeners: Mutex::default(),
-                    error_listeners: Mutex::default(),
-                }),
-            }
-        }
-
-        pub fn protocol_version(&self) -> Option<String> {
-            self.inner.state.lock().protocol_version.clone()
-        }
-
-        pub fn on_error(&self, listener: impl Fn(McpTransportError) + Send + Sync + 'static) {
-            self.inner.error_listeners.lock().push(Arc::new(listener));
-        }
-
-        pub fn on_notification(
-            &self,
-            method: &str,
-            listener: impl Fn(Option<Value>) + Send + Sync + 'static,
-        ) {
-            self.inner
-                .notification_listeners
-                .lock()
-                .push((method.to_string(), Arc::new(listener)));
-        }
-
-        pub async fn connect(
-            &self,
-            transport: Arc<dyn McpTransport>,
-        ) -> Result<Value, McpTransportError> {
-            let inner = &self.inner;
-            {
-                let mut state = inner.state.lock();
-                if state.state != "idle" {
-                    return Err(McpTransportError::message(format!(
-                        "Cannot connect MCP client in {} state",
-                        state.state
-                    )));
-                }
-                state.state = "connecting";
-                state.transport = Some(transport.clone());
-            }
-            let weak = Arc::downgrade(inner);
-            let on_message = {
-                let weak = weak.clone();
-                transport.on_message(Arc::new(move |message| {
-                    if let Some(inner) = weak.upgrade() {
-                        inner.handle_message(message);
-                    }
-                }))
-            };
-            let on_error = {
-                let weak = weak.clone();
-                transport.on_error(Arc::new(move |error| {
-                    if let Some(inner) = weak.upgrade() {
-                        inner.emit_error(error);
-                    }
-                }))
-            };
-            let on_close = transport.on_close(Arc::new(move || {
-                if let Some(inner) = weak.upgrade() {
-                    inner.mark_closed(McpConnectionClosedError::default().into());
-                }
-            }));
-            inner.state.lock().disposers = vec![on_message, on_error, on_close];
-            let result = async {
-                transport.start().await?;
-                inner.initialize_or_discover(&transport).await
-            }
-            .await;
-            match result {
-                Ok(result) => {
-                    inner.state.lock().state = "connected";
-                    Ok(result)
-                }
-                Err(error) => {
-                    self.close().await;
-                    Err(error)
-                }
-            }
-        }
-
-        pub async fn list_tools(
-            &self,
-            options: RequestOptions,
-        ) -> Result<Value, McpTransportError> {
-            let result = self
-                .inner
-                .request_connected("tools/list", None, options, None)
-                .await?;
-            let tools = result["tools"].as_array().cloned().unwrap_or_default();
-            let (stateless, sends_headers) = {
-                let state = self.inner.state.lock();
-                (
-                    state.stateless,
-                    state
-                        .transport
-                        .as_ref()
-                        .is_some_and(|transport| transport.sends_headers()),
-                )
-            };
-            if !stateless || !sends_headers {
-                return Ok(Value::Array(tools));
-            }
-            let mut kept = Vec::new();
-            let mut headers = HashMap::new();
-            for tool in tools {
-                let schema = tool["inputSchema"].as_object().cloned().unwrap_or_default();
-                match tool_header_bindings(&schema) {
-                    ToolHeaderBindings::Invalid { reason } => {
-                        self.inner.emit_error(McpTransportError::message(format!(
-                            "Excluded MCP tool \"{}\": {reason}",
-                            tool["name"].as_str().unwrap_or_default()
-                        )));
-                        continue;
-                    }
-                    ToolHeaderBindings::Valid { bindings } => {
-                        if !bindings.is_empty() {
-                            headers.insert(
-                                tool["name"].as_str().unwrap_or_default().to_string(),
-                                bindings,
-                            );
-                        }
-                    }
-                }
-                kept.push(tool);
-            }
-            self.inner.state.lock().tool_headers = headers;
-            Ok(Value::Array(kept))
-        }
-
-        pub async fn read_resource(
-            &self,
-            uri: &str,
-            options: RequestOptions,
-        ) -> Result<Value, McpTransportError> {
-            let mut params = Map::new();
-            params.insert("uri".to_string(), Value::String(uri.to_string()));
-            self.inner
-                .request_connected("resources/read", Some(params), options, None)
-                .await
-        }
-
-        pub async fn call_tool(
-            &self,
-            name: &str,
-            args: Option<Value>,
-            options: RequestOptions,
-        ) -> Result<Value, McpTransportError> {
-            let mut params = Map::new();
-            params.insert("name".to_string(), Value::String(name.to_string()));
-            if let Some(args) = &args {
-                params.insert("arguments".to_string(), args.clone());
-            }
-            let bindings = self.inner.state.lock().tool_headers.get(name).cloned();
-            let headers = bindings.map(|bindings| {
-                tool_param_headers(&bindings, args.as_ref().and_then(Value::as_object))
-            });
-            let mut result = self
-                .inner
-                .request_connected("tools/call", Some(params), options, headers)
-                .await?;
-            if let Some(object) = result.as_object_mut()
-                && !object.contains_key("content")
-            {
-                object.insert("content".to_string(), json!([]));
-            }
-            Ok(result)
-        }
-
-        pub async fn listen(&self, filter: Value) -> Result<McpSubscription, McpTransportError> {
-            if !self.inner.state.lock().stateless {
-                return Err(McpTransportError::message(
-                    "subscriptions/listen needs a server on the stateless revision",
-                ));
-            }
-            let controller = AbortController::new();
-            let ended_by_server = Arc::new(AtomicBool::new(false));
-            let (acknowledge, acknowledged) = oneshot::channel::<Value>();
-            let id = Arc::new(Mutex::new(None::<i64>));
-            let mut params = Map::new();
-            params.insert("notifications".to_string(), filter);
-            let request = {
-                let inner = self.inner.clone();
-                let (ended_by_server, id) = (ended_by_server.clone(), id.clone());
-                let options = RequestOptions {
-                    signal: Some(controller.signal().clone()),
-                    timeout_ms: Some(f64::INFINITY),
-                };
-                let on_id: Box<dyn FnOnce(i64) + Send> = Box::new({
-                    let inner = Arc::downgrade(&self.inner);
-                    move |request_id| {
-                        *id.lock() = Some(request_id);
-                        if let Some(inner) = inner.upgrade() {
-                            inner.state.lock().subscriptions.insert(
-                                request_id,
-                                SubscriptionEntry {
-                                    acknowledge: Some(acknowledge),
-                                    ended_by_server,
-                                },
-                            );
-                        }
-                    }
-                });
-                async move {
-                    inner
-                        .request_internal(
-                            "subscriptions/listen",
-                            Some(params),
-                            options,
-                            false,
-                            None,
-                            Some(on_id),
-                        )
-                        .await
-                }
-            };
-            let signal = controller.signal().clone();
-            let inner = self.inner.clone();
-            let ended = ended_by_server.clone();
-            let task = tokio::spawn(async move {
-                let result = request.await;
-                if let Some(id) = *id.lock() {
-                    inner.state.lock().subscriptions.remove(&id);
-                }
-                match result {
-                    Ok(_) => Ok(()),
-                    Err(_) if ended.load(Ordering::SeqCst) || signal.aborted() => Ok(()),
-                    Err(error) => Err(error),
-                }
-            });
-            let closed: BoxFuture<'static, Result<(), McpTransportError>> = Box::pin(async move {
-                task.await
-                    .unwrap_or_else(|_| Err(McpConnectionClosedError::default().into()))
-            });
-            let closed = closed.shared();
-            tokio::select! {
-                notifications = acknowledged => match notifications {
-                    Ok(notifications) => Ok(McpSubscription { notifications, closed, controller }),
-                    Err(_) => Err(McpTransportError::message("MCP subscription ended before the server acknowledged it")),
-                },
-                _ = closed.clone() => Err(McpTransportError::message(
-                    "MCP subscription ended before the server acknowledged it",
-                )),
-            }
-        }
-
-        pub async fn close(&self) {
-            let (transport, disposers) = {
-                let mut state = self.inner.state.lock();
-                (state.transport.take(), std::mem::take(&mut state.disposers))
-            };
-            for dispose in disposers {
-                dispose();
-            }
-            self.inner
-                .mark_closed(McpConnectionClosedError::default().into());
-            if let Some(transport) = transport {
-                transport.close().await;
-            }
-        }
-    }
-
-    impl ClientInner {
-        async fn initialize_or_discover(
-            self: &Arc<Self>,
-            transport: &Arc<dyn McpTransport>,
-        ) -> Result<Value, McpTransportError> {
-            let error = match self.initialize(transport).await {
-                Ok(result) => return Ok(result),
-                Err(error) => error,
-            };
-            let rejection = match &error {
-                InitializeError::Stateless => Some("stateless"),
-                InitializeError::Failed(error) => initialize_rejection(error),
-            };
-            let Some(rejection) = rejection else {
-                let InitializeError::Failed(error) = error else {
-                    unreachable!()
-                };
-                return Err(error);
-            };
-            let timeout_ms = if rejection == "stateless" {
-                DEFAULT_REQUEST_TIMEOUT_MS
-            } else {
-                DEFAULT_REQUEST_TIMEOUT_MS.min(DISCOVER_AFTER_INITIALIZE_TIMEOUT_MS)
-            };
-            match self.discover(transport, timeout_ms).await {
-                Ok(result) => Ok(result),
-                Err(discover_error) => {
-                    let answered = matches!(discover_error, McpTransportError::Mcp(_));
-                    if rejection == "stateless" && !answered && !is_connection_lost(&discover_error)
-                    {
-                        return Err(discover_error);
-                    }
-                    let message = if rejection == "stateless" && answered {
-                        discover_error.to_string()
-                    } else {
-                        match error {
-                            InitializeError::Stateless => {
-                                "MCP server answered initialize with the stateless protocol revision".to_string()
-                            }
-                            InitializeError::Failed(error) => error.to_string(),
-                        }
-                    };
-                    // `McpInitializeRejectedError`.
-                    Err(McpTransportError::message(message))
-                }
-            }
-        }
-
-        async fn initialize(
-            self: &Arc<Self>,
-            transport: &Arc<dyn McpTransport>,
-        ) -> Result<Value, InitializeError> {
-            let mut params = Map::new();
-            params.insert(
-                "protocolVersion".to_string(),
-                json!(LATEST_PROTOCOL_VERSION),
-            );
-            params.insert("capabilities".to_string(), json!({}));
-            params.insert(
-                "clientInfo".to_string(),
-                serde_json::to_value(&self.meta.client_info).unwrap(),
-            );
-            let result = self
-                .request_internal(
-                    "initialize",
-                    Some(params),
-                    RequestOptions::default(),
-                    true,
-                    None,
-                    None,
-                )
-                .await?;
-            let version = result["protocolVersion"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string();
-            if version == STATELESS_PROTOCOL_VERSION {
-                return Err(InitializeError::Stateless);
-            }
-            if !SUPPORTED_PROTOCOL_VERSIONS.contains(&version.as_str()) {
-                return Err(McpTransportError::message(format!(
-                    "MCP server selected unsupported protocol version {version}"
-                ))
-                .into());
-            }
-            self.state.lock().protocol_version = Some(version.clone());
-            transport.set_protocol_version(&version);
-            transport
-                .send(
-                    &JsonRpcMessage::Notification(JsonRpcNotification {
-                        jsonrpc: JsonRpcVersion::V2,
-                        method: "notifications/initialized".to_string(),
-                        params: None,
-                    }),
-                    McpTransportSendOptions::default(),
-                )
-                .await?;
-            Ok(result)
-        }
-
-        async fn discover(
-            self: &Arc<Self>,
-            transport: &Arc<dyn McpTransport>,
-            timeout_ms: f64,
-        ) -> Result<Value, McpTransportError> {
-            self.state.lock().stateless = true;
-            transport.set_protocol_version(STATELESS_PROTOCOL_VERSION);
-            let result = self
-                .request_internal(
-                    "server/discover",
-                    None,
-                    RequestOptions {
-                        signal: None,
-                        timeout_ms: Some(timeout_ms),
-                    },
-                    true,
-                    None,
-                    None,
-                )
-                .await?;
-            let discovered = validate_discover_result(&result)?;
-            if !discovered
-                .result
-                .supported_versions
-                .iter()
-                .any(|version| version == STATELESS_PROTOCOL_VERSION)
-            {
-                return Err(McpTransportError::message(
-                    "MCP server supports none of this client's protocol versions",
-                ));
-            }
-            self.state.lock().protocol_version = Some(STATELESS_PROTOCOL_VERSION.to_string());
-            Ok(result)
-        }
-
-        async fn request_connected(
-            self: &Arc<Self>,
-            method: &str,
-            params: Option<Map<String, Value>>,
-            options: RequestOptions,
-            headers: Option<IndexMap<String, String>>,
-        ) -> Result<Value, McpTransportError> {
-            let stateless = self.state.lock().stateless;
-            let result = self
-                .request_internal(method, params, options, false, headers, None)
-                .await?;
-            if !stateless {
-                return Ok(result);
-            }
-            match read_stateless_result(method, &result)? {
-                StatelessResult::Complete { result } => Ok(result),
-                StatelessResult::InputRequired { .. } | StatelessResult::Extension { .. } => Err(
-                    McpTransportError::message("the McpClient stand-in answers no input requests"),
-                ),
-            }
-        }
-
-        async fn request_internal(
-            self: &Arc<Self>,
-            method: &str,
-            params: Option<Map<String, Value>>,
-            options: RequestOptions,
-            allow_connecting: bool,
-            headers: Option<IndexMap<String, String>>,
-            on_id: Option<Box<dyn FnOnce(i64) + Send>>,
-        ) -> Result<Value, McpTransportError> {
-            let (transport, id, stateless) = {
-                let mut state = self.state.lock();
-                let transport = match &state.transport {
-                    Some(transport)
-                        if state.state == "connected"
-                            || (allow_connecting && state.state == "connecting") =>
-                    {
-                        transport.clone()
-                    }
-                    _ => {
-                        return Err(McpConnectionClosedError::new(Some(format!(
-                            "MCP client is {}",
-                            state.state
-                        )))
-                        .into());
-                    }
-                };
-                if options.signal.as_ref().is_some_and(AbortSignal::aborted) {
-                    return Err(McpAbortError::default().into());
-                }
-                let id = state.next_request_id;
-                state.next_request_id += 1;
-                (transport, id, state.stateless)
-            };
-            if let Some(on_id) = on_id {
-                on_id(id);
-            }
-            let params = if stateless {
-                Some(with_stateless_meta(params.as_ref(), &self.meta))
-            } else {
-                params
-            };
-            let message = JsonRpcMessage::Request(JsonRpcRequest {
-                jsonrpc: JsonRpcVersion::V2,
-                id: JsonRpcId::from(id),
-                method: method.to_string(),
-                params: params.map(Value::Object),
-            });
-            let (sender, receiver) = oneshot::channel();
-            let send_controller = AbortController::new();
-            let cancellable = method != "initialize";
-            let send_signal = send_controller.signal().clone();
-            self.state.lock().pending.insert(
-                id,
-                Pending {
-                    sender,
-                    send_controller,
-                    abort: None,
-                    timer: None,
-                },
-            );
-            if let Some(signal) = &options.signal {
-                let weak = Arc::downgrade(self);
-                let reason_signal = signal.downgrade();
-                let listener = signal.add_abort_listener(move || {
-                    let reason = reason_signal
-                        .upgrade()
-                        .and_then(|signal| signal.reason())
-                        .map_or_else(|| "Aborted".to_string(), |reason| reason.to_string());
-                    if let Some(inner) = weak.upgrade() {
-                        inner.cancel_pending(
-                            id,
-                            McpAbortError::default().into(),
-                            cancellable,
-                            Some(reason),
-                        );
-                    }
-                });
-                if let Some(entry) = self.state.lock().pending.get_mut(&id) {
-                    entry.abort = Some((signal.clone(), listener));
-                }
-            }
-            let timeout_ms = options.timeout_ms.unwrap_or(DEFAULT_REQUEST_TIMEOUT_MS);
-            if timeout_ms.is_finite() && timeout_ms > 0.0 {
-                let weak: Weak<ClientInner> = Arc::downgrade(self);
-                let timer = tokio::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs_f64(timeout_ms / 1000.0))
-                        .await;
-                    if let Some(inner) = weak.upgrade() {
-                        inner.cancel_pending(
-                            id,
-                            McpTimeoutError::new(timeout_ms).into(),
-                            cancellable,
-                            Some("Request timed out".to_string()),
-                        );
-                    }
-                });
-                if let Some(entry) = self.state.lock().pending.get_mut(&id) {
-                    entry.timer = Some(timer);
-                }
-            }
-            let inner = self.clone();
-            tokio::spawn(async move {
-                let options = McpTransportSendOptions {
-                    signal: Some(send_signal),
-                    headers,
-                };
-                if let Err(error) = transport.send(&message, options).await {
-                    inner.cancel_pending(id, error, false, None);
-                }
-            });
-            receiver
-                .await
-                .unwrap_or_else(|_| Err(McpConnectionClosedError::default().into()))
-        }
-
-        fn remove_pending(&self, id: i64) -> Option<Pending> {
-            let entry = self.state.lock().pending.remove(&id)?;
-            if let Some(timer) = &entry.timer {
-                timer.abort();
-            }
-            if let Some((signal, listener)) = &entry.abort {
-                signal.remove_abort_listener(*listener);
-            }
-            entry.send_controller.abort(None);
-            Some(entry)
-        }
-
-        fn cancel_pending(
-            &self,
-            id: i64,
-            error: McpTransportError,
-            notify_server: bool,
-            reason: Option<String>,
-        ) {
-            let Some(entry) = self.remove_pending(id) else {
-                return;
-            };
-            let _ = entry.sender.send(Err(error));
-            let transport = self.state.lock().transport.clone();
-            if notify_server && let Some(transport) = transport {
-                let mut params = Map::new();
-                params.insert("requestId".to_string(), json!(id));
-                if let Some(reason) = reason {
-                    params.insert("reason".to_string(), Value::String(reason));
-                }
-                let errors = self.error_listeners.lock().clone();
-                tokio::spawn(async move {
-                    let message = JsonRpcMessage::Notification(JsonRpcNotification {
-                        jsonrpc: JsonRpcVersion::V2,
-                        method: "notifications/cancelled".to_string(),
-                        params: Some(Value::Object(params)),
-                    });
-                    if let Err(error) = transport
-                        .send(&message, McpTransportSendOptions::default())
-                        .await
-                    {
-                        for listener in errors {
-                            listener(error.clone());
-                        }
-                    }
-                });
-            }
-        }
-
-        fn handle_message(&self, message: JsonRpcMessage) {
-            match message {
-                JsonRpcMessage::Response(response) => self.handle_response(response),
-                JsonRpcMessage::Notification(notification) => {
-                    self.handle_notification(&notification.method, notification.params)
-                }
-                JsonRpcMessage::Request(_) => {}
-            }
-        }
-
-        fn handle_response(&self, response: JsonRpcResponse) {
-            let (id, result) = match response {
-                JsonRpcResponse::Success(success) => (success.id, Ok(success.result)),
-                JsonRpcResponse::Error(error) => (
-                    error.id,
-                    Err(
-                        McpError::new(error.error.code, error.error.message, error.error.data)
-                            .into(),
-                    ),
-                ),
-            };
-            let Some(entry) = own_id(&id).and_then(|own| self.remove_pending(own)) else {
-                self.emit_error(McpTransportError::message(format!(
-                    "Received response for unknown MCP request {}",
-                    serde_json::to_value(&id).unwrap()
-                )));
-                return;
-            };
-            let _ = entry.sender.send(result);
-        }
-
-        fn handle_notification(&self, method: &str, params: Option<Value>) {
-            if method == "notifications/cancelled" {
-                let request_id = params
-                    .as_ref()
-                    .and_then(|params| params.get("requestId"))
-                    .and_then(JsonRpcId::from_value);
-                if let Some(id) = request_id.as_ref().and_then(own_id) {
-                    let ended = self
-                        .state
-                        .lock()
-                        .subscriptions
-                        .get(&id)
-                        .map(|entry| entry.ended_by_server.clone());
-                    if let Some(ended) = ended {
-                        ended.store(true, Ordering::SeqCst);
-                        self.cancel_pending(
-                            id,
-                            McpConnectionClosedError::new(Some(
-                                "MCP subscription ended".to_string(),
-                            ))
-                            .into(),
-                            false,
-                            None,
-                        );
-                    }
-                }
-            } else if method == "notifications/subscriptions/acknowledged" {
-                let id = subscription_id_of(params.as_ref())
-                    .and_then(JsonRpcId::from_value)
-                    .and_then(|id| own_id(&id));
-                let acknowledge = id.and_then(|id| {
-                    self.state
-                        .lock()
-                        .subscriptions
-                        .get_mut(&id)
-                        .and_then(|entry| entry.acknowledge.take())
-                });
-                if let Some(acknowledge) = acknowledge {
-                    let filter = read_subscription_filter(params.as_ref());
-                    let _ = acknowledge.send(serde_json::to_value(filter).unwrap());
-                }
-            }
-            let listeners: Vec<NotificationListener> = self
-                .notification_listeners
-                .lock()
-                .iter()
-                .filter(|(name, _)| name == method)
-                .map(|(_, listener)| listener.clone())
-                .collect();
-            for listener in listeners {
-                listener(params.clone());
-            }
-        }
-
-        fn mark_closed(&self, error: McpTransportError) {
-            let ids: Vec<i64> = {
-                let mut state = self.state.lock();
-                state.state = "closed";
-                state.pending.keys().copied().collect()
-            };
-            for id in ids {
-                if let Some(entry) = self.remove_pending(id) {
-                    let _ = entry.sender.send(Err(error.clone()));
-                }
-            }
-        }
-
-        fn emit_error(&self, error: McpTransportError) {
-            let listeners = self.error_listeners.lock().clone();
-            for listener in listeners {
-                listener(error.clone());
-            }
-        }
     }
 }

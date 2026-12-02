@@ -3,6 +3,7 @@
 //! Deviations:
 //! - The interfaces are serde structs with upstream's field names; `Record<string, unknown>` is a
 //!   `serde_json::Map`. Closed string unions are enums.
+//! - `ServerCapabilities` keeps the JSON the server sent, which upstream casts unchecked (see its docs).
 //! - `SupportedProtocolVersion` is `&'static str`, one of `SUPPORTED_PROTOCOL_VERSIONS`.
 
 use indexmap::IndexMap;
@@ -99,22 +100,42 @@ pub struct ClientCapabilities {
     pub elicitation: Option<Map<String, Value>>,
 }
 
+/// What a server offers, as the server sent it. Upstream checks only that it is an object and casts it, so the
+/// members keep whatever JSON they have; the accessors name upstream's fields: `experimental`, `extensions`,
+/// `logging`, `prompts` (`{ listChanged?: boolean }`), `resources` (`{ subscribe?: boolean; listChanged?:
+/// boolean }`), `tools` (`{ listChanged?: boolean }`) and `completions`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct ServerCapabilities {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub experimental: Option<Map<String, Value>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub extensions: Option<IndexMap<String, Map<String, Value>>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub logging: Option<Map<String, Value>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompts: Option<ListChangedCapability>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resources: Option<ResourcesCapability>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tools: Option<ListChangedCapability>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completions: Option<Map<String, Value>>,
+#[serde(transparent)]
+pub struct ServerCapabilities(pub Map<String, Value>);
+
+impl ServerCapabilities {
+    pub fn experimental(&self) -> Option<&Value> {
+        self.0.get("experimental")
+    }
+
+    pub fn extensions(&self) -> Option<&Value> {
+        self.0.get("extensions")
+    }
+
+    pub fn logging(&self) -> Option<&Value> {
+        self.0.get("logging")
+    }
+
+    pub fn prompts(&self) -> Option<&Value> {
+        self.0.get("prompts")
+    }
+
+    pub fn resources(&self) -> Option<&Value> {
+        self.0.get("resources")
+    }
+
+    pub fn tools(&self) -> Option<&Value> {
+        self.0.get("tools")
+    }
+
+    pub fn completions(&self) -> Option<&Value> {
+        self.0.get("completions")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -143,8 +164,9 @@ pub struct DiscoverResult {
     pub capabilities: ServerCapabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
+    /// Unchecked, as upstream leaves it.
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<Value>,
 }
 
 /// Notification types a `subscriptions/listen` stream delivers (MCP 2026-07-28).

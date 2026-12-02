@@ -6,8 +6,8 @@
 //! Deviations:
 //! - Functions that throw return `Result<_, McpError>`.
 //! - `validateDiscoverResult` returns `ValidatedDiscoverResult`. Upstream casts the checked object to
-//!   `DiscoverResult`; Rust reads it with serde, so a result whose capabilities do not have the declared types is
-//!   invalid too.
+//!   `DiscoverResult`; Rust builds it from the members upstream checks and keeps the unchecked ones (`capabilities`
+//!   members, `_meta`) as the JSON they are, so it accepts every result upstream accepts.
 //! - `subscriptionIdOf` returns `None` for `undefined`.
 
 use indexmap::IndexMap;
@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use crate::protocol::jsonrpc::{JSON_RPC_ERROR_CODES, McpError, is_object, js_string};
 use crate::protocol::types::{
     ClientCapabilities, DiscoverResult, Implementation, InputRequest, LoggingLevel,
-    SubscriptionFilter,
+    ServerCapabilities, SubscriptionFilter,
 };
 
 /// Error code of a request whose `Mcp-*` headers do not match its body (MCP 2026-07-28).
@@ -184,17 +184,32 @@ pub fn validate_discover_result(value: &Value) -> Result<ValidatedDiscoverResult
     let Some(object) = is_object(value) else {
         return Err(invalid_result());
     };
-    let versions_valid = object
+    let versions = object
         .get("supportedVersions")
         .and_then(Value::as_array)
-        .is_some_and(|versions| versions.iter().all(Value::is_string));
-    let capabilities_valid = object.get("capabilities").is_some_and(Value::is_object);
-    let instructions_valid = object.get("instructions").is_none_or(Value::is_string);
-    if !versions_valid || !capabilities_valid || !instructions_valid {
+        .and_then(|versions| {
+            versions
+                .iter()
+                .map(|version| version.as_str().map(str::to_string))
+                .collect::<Option<Vec<String>>>()
+        });
+    let capabilities = object.get("capabilities").and_then(is_object);
+    let instructions = match object.get("instructions") {
+        None => Some(None),
+        Some(Value::String(instructions)) => Some(Some(instructions.clone())),
+        Some(_) => None,
+    };
+    let (Some(supported_versions), Some(capabilities), Some(instructions)) =
+        (versions, capabilities, instructions)
+    else {
         return Err(invalid_result());
-    }
-    let result: DiscoverResult =
-        serde_json::from_value(value.clone()).map_err(|_| invalid_result())?;
+    };
+    let result = DiscoverResult {
+        supported_versions,
+        capabilities: ServerCapabilities(capabilities.clone()),
+        instructions,
+        meta: object.get("_meta").cloned(),
+    };
     // Servers SHOULD name themselves, but need not.
     let info = object
         .get("_meta")

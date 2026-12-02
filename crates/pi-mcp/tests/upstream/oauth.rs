@@ -1,9 +1,6 @@
 //! Port of packages/mcp/test/oauth.test.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - `McpClient` (task mcp-client) is not ported yet: the first case connects with `StandInClient` (helpers.rs),
-//!   which reports a failed connection by its message, so the case checks the message of
-//!   `McpOAuthAuthorizationRequiredError`.
 //! - `TestOAuthProvider` keeps its fields behind mutexes, so the tests can change them while the flow holds the
 //!   provider.
 
@@ -16,6 +13,7 @@ use hyper::body::Incoming;
 use parking_lot::Mutex;
 use pi_js::AbortController;
 use pi_mcp::auth_provider::UnauthorizedContext;
+use pi_mcp::client::{McpClient, McpClientOptions, McpRequestOptions};
 use pi_mcp::oauth::discovery::DiscoverAuthorizationServerMetadataOptions;
 use pi_mcp::oauth::errors::McpOAuthError;
 use pi_mcp::oauth::flow::InvalidateCredentialsKind;
@@ -34,12 +32,13 @@ use pi_mcp::transports::streamable_http::{
     StreamableHttpTransport, StreamableHttpTransportOptions,
 };
 use pi_mcp::transports::transport::McpTransport;
+use pi_mcp::transports::transport::McpTransportError;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::authorization_server::{fetch, http, respond};
-use crate::helpers::{HttpBody, StandInClient, close_servers, listen, read_body};
+use crate::helpers::{HttpBody, close_servers, listen, read_body};
 
 struct TestOAuthProvider {
     redirect_url: String,
@@ -358,12 +357,21 @@ mod mcp_oauth {
             .await
             .unwrap();
         let provider = Arc::new(TestOAuthProvider::new(&callback.redirect_url));
-        let first_client = StandInClient::new("oauth-test", "1.0.0");
+        let first_client = McpClient::new(McpClientOptions::new("oauth-test", "1.0.0"));
         let error = first_client
             .connect(transport(&origin, provider.clone()))
             .await
             .expect_err("expected McpOAuthAuthorizationRequiredError");
-        assert_eq!(error, "MCP OAuth authorization requires user interaction");
+        let McpTransportError::Other(error) = &error else {
+            panic!("expected McpOAuthAuthorizationRequiredError, got {error:?}");
+        };
+        assert!(
+            matches!(
+                error.downcast_ref::<McpOAuthError>(),
+                Some(McpOAuthError::AuthorizationRequired(_))
+            ),
+            "{error:?}"
+        );
         let authorization_url = provider.authorization_url().unwrap();
         assert_eq!(
             search_param(&authorization_url, "scope").as_deref(),
@@ -400,13 +408,19 @@ mod mcp_oauth {
             OAuthFlowResult::Authorized
         );
 
-        let client = StandInClient::new("oauth-test", "1.0.0");
+        let client = McpClient::new(McpClientOptions::new("oauth-test", "1.0.0"));
         client
             .connect(transport(&origin, provider.clone()))
             .await
             .unwrap();
         assert_eq!(
-            client.list_tools().await.unwrap(),
+            serde_json::to_value(
+                client
+                    .list_tools(McpRequestOptions::default())
+                    .await
+                    .unwrap()
+            )
+            .unwrap(),
             json!([{ "name": "issues", "inputSchema": { "type": "object" } }])
         );
         client.close().await;
@@ -416,7 +430,7 @@ mod mcp_oauth {
             let tokens = token_set.as_mut().unwrap();
             tokens.access_token = "stale-token".to_string();
         }
-        let refreshed_client = StandInClient::new("oauth-test", "1.0.0");
+        let refreshed_client = McpClient::new(McpClientOptions::new("oauth-test", "1.0.0"));
         refreshed_client
             .connect(transport(&origin, provider.clone()))
             .await

@@ -8,7 +8,8 @@
 //! - `McpTransportError` is the `Error` a transport reports or rejects with: the errors of `protocol/jsonrpc.rs`,
 //!   `JSON.parse`'s `SyntaxError`, Node's system errors (`McpSystemError`, with their `code`), `new Error(message)`,
 //!   and any other error. `toError` has no counterpart: every error is already one of these. The Streamable HTTP
-//!   transport adds `McpHttpError` and fetch's `TypeError` (`McpFetchError`).
+//!   transport adds `McpHttpError` and fetch's `TypeError` (`McpFetchError`). The client (client.rs) fails `connect`
+//!   with `McpInitializeRejectedError`, so the errors of a client call are this type too.
 //! - `set_timeout_duration` is the delay Node gives `setTimeout`, shared by the transports.
 
 use std::fmt;
@@ -20,6 +21,7 @@ use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_js::AbortSignal;
 
+use crate::client::McpInitializeRejectedError;
 use crate::protocol::jsonrpc::{
     JsonRpcMessage, McpAbortError, McpConnectionClosedError, McpError, McpTimeoutError,
 };
@@ -201,6 +203,9 @@ pub enum McpTransportError {
     /// The `TypeError` `fetch` fails with.
     #[error(transparent)]
     Fetch(#[from] McpFetchError),
+    /// `McpInitializeRejectedError`, which `McpClient.connect` fails with.
+    #[error(transparent)]
+    InitializeRejected(#[from] McpInitializeRejectedError),
     /// `new Error(message)`.
     #[error("{0}")]
     Message(String),
@@ -228,6 +233,7 @@ impl McpTransportError {
             McpTransportError::Syntax(_) => "SyntaxError",
             McpTransportError::Http(error) => error.name(),
             McpTransportError::Fetch(error) => error.name(),
+            McpTransportError::InitializeRejected(error) => error.name(),
             McpTransportError::System(_)
             | McpTransportError::Message(_)
             | McpTransportError::Other(_) => "Error",
@@ -245,6 +251,7 @@ impl McpTransportError {
             | McpTransportError::Syntax(_)
             | McpTransportError::Http(_)
             | McpTransportError::Fetch(_)
+            | McpTransportError::InitializeRejected(_)
             | McpTransportError::Message(_)
             | McpTransportError::Other(_) => None,
         }

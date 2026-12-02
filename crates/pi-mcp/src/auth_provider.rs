@@ -1,7 +1,5 @@
 //! Port of packages/mcp/src/auth-provider.ts at upstream 0b251093e.
 //!
-//! early: needed by mcp-streamable-http. Task mcp-client owns this file.
-//!
 //! Deviations:
 //! - `McpFetch` has the shape of pi-ai's `FetchFunction`: it sends a `reqwest::Request` and resolves to its
 //!   `reqwest::Response`. The request carries no signal; callers race the fetch against their signal and drop the

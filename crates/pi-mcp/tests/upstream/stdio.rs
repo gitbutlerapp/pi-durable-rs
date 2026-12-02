@@ -2,7 +2,6 @@
 //!
 //! Deviations:
 //! - `process.execPath` is `node` from PATH, which the dev shell provides.
-//! - `McpClient` is `StandInClient` (helpers.rs) until task mcp-client ports it.
 //! - `it.skipIf(process.platform === "win32")` is `#[cfg(unix)]`.
 
 use std::time::{Duration, Instant};
@@ -60,7 +59,7 @@ mod stdiotransport {
     use serde_json::json;
 
     use super::{EXITING_PARENT, FIXTURE, STUBBORN, is_alive, pid_after, wait_for};
-    use crate::helpers::StandInClient;
+    use pi_mcp::client::{ClientState, McpClient, McpClientOptions, McpRequestOptions};
 
     #[tokio::test]
     async fn connects_to_a_newline_delimited_mcp_server_and_captures_stderr() {
@@ -74,17 +73,30 @@ mod stdiotransport {
             })),
             ..StdioTransportOptions::default()
         }));
-        let client = StandInClient::new("stdio-test", "1.0.0");
+        let client = McpClient::new(McpClientOptions::new("stdio-test", "1.0.0"));
         client.connect(transport.clone()).await.unwrap();
         assert_eq!(
-            client.list_tools().await.unwrap(),
+            serde_json::to_value(
+                client
+                    .list_tools(McpRequestOptions::default())
+                    .await
+                    .unwrap()
+            )
+            .unwrap(),
             json!([{ "name": "echo", "inputSchema": { "type": "object" } }])
         );
         assert_eq!(
-            client
-                .call_tool("echo", json!({ "text": "hello" }))
-                .await
-                .unwrap(),
+            serde_json::to_value(
+                client
+                    .call_tool(
+                        "echo",
+                        json!({ "text": "hello" }).as_object().cloned(),
+                        McpRequestOptions::default()
+                    )
+                    .await
+                    .unwrap()
+            )
+            .unwrap(),
             json!({ "content": [{ "type": "text", "text": "hello" }] })
         );
         assert!(transport.pid().is_some());
@@ -92,7 +104,7 @@ mod stdiotransport {
         assert!(stderr.lock().concat().contains("stdio fixture ready"));
         assert!(transport.stderr().contains("stdio fixture ready"));
         client.close().await;
-        assert_eq!(client.connection_state(), "closed");
+        assert_eq!(client.connection_state(), ClientState::Closed);
     }
 
     #[cfg(unix)]
@@ -104,7 +116,7 @@ mod stdiotransport {
             close_timeout_ms: Some(100.0),
             ..StdioTransportOptions::default()
         }));
-        let client = StandInClient::new("stdio-test", "1.0.0");
+        let client = McpClient::new(McpClientOptions::new("stdio-test", "1.0.0"));
         client.connect(transport.clone()).await.unwrap();
         let mut grandchild = None;
         for _ in 0..100 {
