@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 44 done, 0 failed, 0 deferred, 3 running, 84 todo, of 131.
+Tasks: 44 done, 0 failed, 0 deferred, 4 running, 83 todo, of 131.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
 - Phase 2: 9 of 22 done
@@ -16,8 +16,8 @@ Tasks: 44 done, 0 failed, 0 deferred, 3 running, 84 todo, of 131.
 
 ## Next
 
-Ready: fix-durable-harness-skeleton-1, codemode-execution, durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers.
-Running: durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2).
+Ready: codemode-execution, durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
+Running: durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2), fix-durable-harness-skeleton-1 (agent 2434, slot 4).
 
 ## For David
 
@@ -223,8 +223,6 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 
 ## Last events
 
-- 2026-12-02T01:05:35+01:00 claim task=codemode-vm, slot=4, attempt=1
-- 2026-12-02T01:05:35+01:00 started task=codemode-vm, agent=2428
 - 2026-12-02T01:05:37+01:00 notes-added task=ai-api-shared, text=move V8 JSON.parse messages to pi-js for codemode
 - 2026-12-02T01:06:04+01:00 done task=ai-faux, commit=23177919cf281b50134ddf6b5b3844be794dbdc0
 - 2026-12-02T01:06:04+01:00 finished task=ai-faux, state=done, outcome=DONE
@@ -253,3 +251,5 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 - 2026-12-02T01:18:58+01:00 notes-added task=fix-durable-harness-skeleton-1, text=atomic abort listener in pi_js
 - 2026-12-02T01:19:21+01:00 done task=codemode-vm, commit=a714071cded0f03de3a7feee0e8f1e1cd14f50e9
 - 2026-12-02T01:19:21+01:00 finished task=codemode-vm, state=done, outcome=DONE
+- 2026-12-02T01:19:21+01:00 claim task=fix-durable-harness-skeleton-1, slot=4, attempt=1
+- 2026-12-02T01:19:21+01:00 started task=fix-durable-harness-skeleton-1, agent=2434

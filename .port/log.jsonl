@@ -300,3 +300,4 @@
 {"time": "2026-12-02T01:19:21+01:00", "event": "done", "task": "codemode-vm", "commit": "a714071cded0f03de3a7feee0e8f1e1cd14f50e9", "tests": ["packages/codemode/test/deterministic.test.ts: 16 of 16 cases ported, 16 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi-codemode: 0 of 0 differential"]}
 {"time": "2026-12-02T01:19:21+01:00", "event": "finished", "task": "codemode-vm", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T01:19:21+01:00", "event": "claim", "task": "fix-durable-harness-skeleton-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T01:19:21+01:00", "event": "started", "task": "fix-durable-harness-skeleton-1", "agent": 2434}
