@@ -10674,9 +10674,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_signals:: harness_sleep:: harness_idle_scopes:: harness_park_children::"
 done = "python3 scripts/check-task.py fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1"
 notes = "Fix the findings of the audit of fix-fix-fix-durable-harness-tests-signals-1-1-1 (.port/audits/fix-fix-fix-durable-harness-tests-signals-1-1-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/chord/src/watch.rs:423: upstream's `queueMicrotask` runs a started watch's deliveries on the one event loop, so they always happen. Rust's `schedule()` (called from `start()` at :333 and :811) runs `tokio::spawn` on the starting thread's runtime and sets `scheduled`, so feeds from the core skip scheduling (:424) until that task runs. A starting runtime that shuts down leaves the watch delivering nothing for good, an undriven current-thread runtime delays delivery, and a thread with no runtime panics. The watches handed to callers are made at harness/task_graph.rs:363, harness/view.rs:463 and session/session.rs:3708. The Session and the Harness do not stall: feeds are synchronous and nothing in them waits on a watch's drain. Fix by running the drain on the Session's core, either with a spawner given to `Watch::new` at those sites (`CoreHandle::spawn`) or by routing `start()` onto the core as `detach_here` does."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
