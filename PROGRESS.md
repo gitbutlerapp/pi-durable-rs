@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:23:55+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:29:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 185 done, 0 failed, 1 deferred, 1 running, 13 todo, of 200.
+Tasks: 185 done, 0 failed, 1 deferred, 4 running, 10 todo, of 200.
 - Phase 0: 8 of 9 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 185 done, 0 failed, 1 deferred, 1 running, 13 todo, of 200.
 
 ## Next
 
-Ready: fix-setup-js-compat-6, fix-diff-harness-crash-1, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks.
-Running: durable-harness-tests-ownership (agent 2653, slot 2).
+Ready: durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
+Running: durable-harness-tests-ownership (agent 2653, slot 2), durable-harness-tests-recovery (agent 2666, slot 4), fix-diff-harness-crash-1 (agent 2665, slot 3), fix-setup-js-compat-6 (agent 2664, slot 1).
 
 ## For David
 
@@ -106,16 +106,16 @@ Found during the port:
 
 ## Score
 
-After fix-setup-js-compat-4 at 2026-12-02T12:23:42+01:00:
+After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 
-- Upstream cases: 2525 of 3388 passing; 2609 ported, 57 skipped, 84 ignored.
+- Upstream cases: 2586 of 3388 passing; 2670 ported, 57 skipped, 84 ignored.
 - Differential tests: 196 of 201 passing.
 - Scenarios: 43 of 44 match TypeScript end to end; checks 131 of 132, provider 44/44, storage 44/44, harness 43/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2525 | 0 to 196 | 0 to 131 | 169 |
+| 2026-12-02 | 178 to 2586 | 0 to 196 | 0 to 131 | 170 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -128,7 +128,7 @@ After fix-setup-js-compat-4 at 2026-12-02T12:23:42+01:00:
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 986 | 981 | 1 | 5 | 117/122 |
+| pi-durable | 1523 | 1047 | 1042 | 1 | 5 | 117/122 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -142,7 +142,7 @@ After fix-setup-js-compat-4 at 2026-12-02T12:23:42+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 255 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 110 |
-| pi-durable | 1523 | 1057 | 1 | 1193 | 0 | 5 | 515 |
+| pi-durable | 1523 | 1122 | 1 | 1258 | 0 | 5 | 515 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 31 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -420,7 +420,7 @@ After fix-setup-js-compat-4 at 2026-12-02T12:23:42+01:00:
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
-| fix-setup-js-compat-4 | todo |  |  |
+| fix-setup-js-compat-4 | running |  |  |
 | fix-setup-js-compat-5 | todo |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -629,17 +629,6 @@ After fix-setup-js-compat-4 at 2026-12-02T12:23:42+01:00:
 
 ## Last events
 
-- 2026-12-02T11:49:33+01:00 started task=durable-harness-tests-ownership, agent=2653
-- 2026-12-02T11:49:33+01:00 started task=audit:durable-harness-tests-hooks, agent=2654
-- 2026-12-02T12:09:33+01:00 fix-added task=fix-durable-harness-tests-hooks-1, source=durable-harness-tests-hooks, findings=1
-- 2026-12-02T12:09:33+01:00 audit-done task=durable-harness-tests-hooks, findings=1, fix=fix-durable-harness-tests-hooks-1
-- 2026-12-02T12:09:33+01:00 finished task=audit:durable-harness-tests-hooks, state=done, outcome=AUDITED
-- 2026-12-02T12:09:34+01:00 audit-claim task=durable-harness-tests-inbox, attempt=1
-- 2026-12-02T12:09:34+01:00 started task=audit:durable-harness-tests-inbox, agent=2657
-- 2026-12-02T12:09:47+01:00 requeue task=fix-setup-js-compat-4, reason=the main checkout was dirty when it tried to land, text=vents kept in the reader's state.
-  - streamable_http body_stream: `response.chunk()` loses only to the abort, which ends the stream.
-- pi-js abort.rs has `select!` only in a doc comment. `WaitAborted` keeps its state in the future and removes its listener on drop.
-- I also checked the tokio::time::timeout sites (tools/env.rs, testing/runner.rs, harness/util.rs, pi-mcp client_settings.rs and pipe.rs). Each is a one-shot that abandons the operation on timeout, so none loops back over a lost item.
 - 2026-12-02T12:09:47+01:00 finished task=fix-setup-js-compat-4, state=done, outcome=REQUEUE
 - 2026-12-02T12:09:47+01:00 requeue task=fix-setup-js-compat-5, reason=the main checkout was dirty when it tried to land, text=json, models.json, models-store.json and Credential::Unknown.
 
@@ -671,3 +660,11 @@ The disk was full, which broke one test run. Each slot's target directory holds 
 - 2026-12-02T12:23:55+01:00 finished task=fix-setup-js-compat-5, state=done, outcome=DONE
 - 2026-12-02T12:23:55+01:00 done task=fix-durable-harness-tests-hooks-1, commit=46c68308142f58f98085ca5bdb08394e75323de5
 - 2026-12-02T12:23:55+01:00 finished task=fix-durable-harness-tests-hooks-1, state=done, outcome=DONE
+- 2026-12-02T12:23:55+01:00 claim task=fix-setup-js-compat-6, slot=1, attempt=1
+- 2026-12-02T12:23:55+01:00 claim task=fix-diff-harness-crash-1, slot=3, attempt=1
+- 2026-12-02T12:23:55+01:00 claim task=durable-harness-tests-recovery, slot=4, attempt=1
+- 2026-12-02T12:23:55+01:00 audit-claim task=fix-setup-js-compat-4, attempt=1
+- 2026-12-02T12:29:01+01:00 started task=fix-setup-js-compat-6, agent=2664
+- 2026-12-02T12:29:01+01:00 started task=fix-diff-harness-crash-1, agent=2665
+- 2026-12-02T12:29:01+01:00 started task=durable-harness-tests-recovery, agent=2666
+- 2026-12-02T12:29:01+01:00 started task=audit:fix-setup-js-compat-4, agent=2667

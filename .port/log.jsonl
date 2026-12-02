@@ -1283,3 +1283,7 @@
 {"time": "2026-12-02T12:23:55+01:00", "event": "claim", "task": "fix-diff-harness-crash-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T12:23:55+01:00", "event": "claim", "task": "durable-harness-tests-recovery", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T12:23:55+01:00", "event": "audit-claim", "task": "fix-setup-js-compat-4", "attempt": 1}
+{"time": "2026-12-02T12:29:01+01:00", "event": "started", "task": "fix-setup-js-compat-6", "agent": 2664}
+{"time": "2026-12-02T12:29:01+01:00", "event": "started", "task": "fix-diff-harness-crash-1", "agent": 2665}
+{"time": "2026-12-02T12:29:01+01:00", "event": "started", "task": "durable-harness-tests-recovery", "agent": 2666}
+{"time": "2026-12-02T12:29:01+01:00", "event": "started", "task": "audit:fix-setup-js-compat-4", "agent": 2667}
