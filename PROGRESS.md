@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:58:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:59:04+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 197 done, 0 failed, 1 deferred, 4 running, 10 todo, of 212.
+Tasks: 197 done, 0 failed, 1 deferred, 4 running, 11 todo, of 213.
 - Phase 0: 10 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 60 of 69 done
+- Phase 4: 60 of 70 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: fix-durable-harness-tests-context-1, fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context.
+Ready: fix-durable-harness-tests-signals-1, fix-durable-harness-tests-context-1, fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
 Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-fix-diff-harness-crash-1-2 (agent 2717, slot 1), fix-fix-fix-setup-js-compat-5-1-1 (agent 2715, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
@@ -655,7 +655,6 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 
 ## Last events
 
-- 2026-12-02T13:33:26+01:00 notes-added task=fix-durable-harness-tests-context-1, text=decided: shared entries in ConversationView (Arc::ptr_eq), Weak leak check; audited
 - 2026-12-02T13:33:26+01:00 decision task=fix-durable-harness-tests-context-1, text=ConversationView shares entries across revisions (Arc), so upstream's toBe identity checks port as Arc::ptr_eq
 - 2026-12-02T13:36:11+01:00 audit-done task=fix-durable-harness-tests-ownership-1, findings=0, fix=
 - 2026-12-02T13:36:11+01:00 finished task=audit:fix-durable-harness-tests-ownership-1, state=done, outcome=AUDITED
@@ -685,3 +684,4 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 - 2026-12-02T13:58:51+01:00 finished task=fix-durable-env-node-tests-1, state=done, outcome=DONE
 - 2026-12-02T13:58:52+01:00 claim task=fix-fix-diff-harness-crash-1-2, slot=1, attempt=1
 - 2026-12-02T13:58:52+01:00 started task=fix-fix-diff-harness-crash-1-2, agent=2717
+- 2026-12-02T13:59:04+01:00 fix-added task=fix-durable-harness-tests-signals-1, source=durable-harness-tests-signals, findings=1
