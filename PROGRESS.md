@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 175 done, 0 failed, 1 deferred, 3 running, 17 todo, of 196.
+Tasks: 175 done, 0 failed, 1 deferred, 4 running, 16 todo, of 196.
 - Phase 0: 5 of 6 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 175 done, 0 failed, 1 deferred, 3 running, 17 todo, of 196.
 
 ## Next
 
-Ready: fix-durable-harness-tests-compaction-1, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler.
-Running: durable-harness-tests-context (agent 2612, slot 4), durable-harness-tests-generation (agent 2619, slot 3), fix-setup-js-compat-3 (agent 2615, slot 1).
+Ready: durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals.
+Running: durable-harness-tests-context (agent 2612, slot 4), durable-harness-tests-generation (agent 2619, slot 3), fix-setup-js-compat-3 (agent 2615, slot 1), fix-durable-harness-tests-compaction-1 (agent 2621, slot 2).
 fix-durable-sqlite-storage-2 (deferred) blocks 1 tasks: fix-diff-harness-crash-1.
 
 ## For David
@@ -612,8 +612,6 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 
 ## Last events
 
-- 2026-12-02T09:12:48+01:00 audit-claim task=diff-harness-crash, attempt=1
-- 2026-12-02T09:12:48+01:00 started task=durable-env-node-tests, agent=2605
 - 2026-12-02T09:12:48+01:00 started task=durable-harness-tests-compaction, agent=2606
 - 2026-12-02T09:12:48+01:00 started task=audit:diff-harness-crash, agent=2607
 - 2026-12-02T09:14:56+01:00 fix-added task=fix-diff-harness-crash-1, source=diff-harness-crash, findings=2
@@ -642,3 +640,5 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 - 2026-12-02T10:01:41+01:00 deferred task=fix-durable-sqlite-storage-2, reason=check-task passes, but I did not land. With the change, the crash tests compaction-then-turn 2 and 3 ("TypeScript writes, Rust resumes") fail, and they pass on main, so the workspace check would fail. The branch at d385aef has three parts. (1) The chord driver runs SQLite synchronously on the caller's thread. One rusqlite connection and upstream's SerialOperationQueue sit behind a parking_lot mutex that is never held across an await. Operations queued behind a transaction run inside its release. The SQLite thread and its channels are gone. rusqlite's prepare_cached holds the statements, and an IndexSet keeps upstream's order of the 256-statement LRU. (2) Each upstream await in node.ts, storage.ts, commit.ts and statements.ts takes one tokio yield. A commit then takes 37 to 42 turns in Rust against about 40 microtasks in TypeScript. I measured this with a tick counter in both runners. (3) All sqlite tests pass, and 175 of 176 scenario tests pass, which is what main has. Even so, nested-
 - 2026-12-02T10:01:41+01:00 for-david task=fix-durable-sqlite-storage-2, item=How to make the order of concurrent Harness tasks match TypeScript. Matching upstream's turns only in the SQLite storage does not do it, and it costs 7 times as much per commit. Three ways forward: (a) a single-thread executor with a cheap FIFO microtask queue, plus a port of every upstream await in Session and Harness, which is a large task of its own; (b) compare the scenario and crash events of independent concurrent tasks without their relative order; (c) keep the SQLite thread.
 - 2026-12-02T10:01:41+01:00 finished task=fix-durable-sqlite-storage-2, state=done, outcome=DEFERRED
+- 2026-12-02T10:01:41+01:00 claim task=fix-durable-harness-tests-compaction-1, slot=2, attempt=1
+- 2026-12-02T10:01:41+01:00 started task=fix-durable-harness-tests-compaction-1, agent=2621
