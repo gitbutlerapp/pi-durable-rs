@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:49:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:49:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 168 done, 0 failed, 0 deferred, 4 running, 19 todo, of 191.
+Tasks: 168 done, 0 failed, 0 deferred, 4 running, 20 todo, of 192.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
-- Phase 2: 35 of 35 done
+- Phase 2: 35 of 36 done
 - Phase 3: 38 of 39 done
 - Phase 4: 38 of 57 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
+Ready: fix-durable-sqlite-storage-2, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
 Running: diff-harness-crash (agent 2599, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3), fix-durable-harness-scheduler-1-1 (agent 2600, slot 4).
 
 ## For David
@@ -597,7 +597,6 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 
 ## Last events
 
-- 2026-12-02T08:28:06+01:00 started task=fix-ai-provider-tests-1, agent=2594
 - 2026-12-02T08:30:20+01:00 done task=diff-ai-streams, commit=815bdc2cbc8ae334279d9377252fa96058b66e8d
 - 2026-12-02T08:30:20+01:00 for-david task=diff-ai-streams, item=Streams recorded from real Anthropic and Codex traffic need credentials, so none are here yet. Every fixture is synthetic.
 - 2026-12-02T08:30:20+01:00 finished task=diff-ai-streams, state=done, outcome=DONE
@@ -627,3 +626,4 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 - 2026-12-02T08:49:22+01:00 audit-claim task=diff-codemode-journal, attempt=1
 - 2026-12-02T08:49:22+01:00 started task=fix-durable-harness-scheduler-1-1, agent=2600
 - 2026-12-02T08:49:22+01:00 started task=audit:diff-codemode-journal, agent=2601
+- 2026-12-02T08:49:44+01:00 fix-added task=fix-durable-sqlite-storage-2, source=durable-sqlite-storage, findings=1

@@ -1144,3 +1144,4 @@
 {"time": "2026-12-02T08:49:22+01:00", "event": "audit-claim", "task": "diff-codemode-journal", "attempt": 1}
 {"time": "2026-12-02T08:49:22+01:00", "event": "started", "task": "fix-durable-harness-scheduler-1-1", "agent": 2600}
 {"time": "2026-12-02T08:49:22+01:00", "event": "started", "task": "audit:diff-codemode-journal", "agent": 2601}
+{"time": "2026-12-02T08:49:44+01:00", "event": "fix-added", "task": "fix-durable-sqlite-storage-2", "source": "durable-sqlite-storage", "findings": 1}
