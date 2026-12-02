@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:26:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:26:40+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 134 done, 0 failed, 0 deferred, 4 running, 34 todo, of 172.
+Tasks: 134 done, 0 failed, 0 deferred, 4 running, 35 todo, of 173.
 - Phase 0: 4 of 4 done
-- Phase 1: 27 of 32 done
+- Phase 1: 27 of 33 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 36 of 55 done
@@ -16,7 +16,7 @@ Tasks: 134 done, 0 failed, 0 deferred, 4 running, 34 todo, of 172.
 
 ## Next
 
-Ready: diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4.
+Ready: fix-chord-delta-core-2, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
 Running: chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2).
 
 ## For David
@@ -419,7 +419,6 @@ After chord-output at 2026-12-02T06:26:19+01:00:
 
 ## Last events
 
-- 2026-12-02T06:13:25+01:00 finished task=ca-skills, state=done, outcome=DONE
 - 2026-12-02T06:13:25+01:00 claim task=chord-delta-tracker-tests, slot=2, attempt=1
 - 2026-12-02T06:13:25+01:00 started task=chord-delta-tracker-tests, agent=2549
 - 2026-12-02T06:13:29+01:00 audit-queued task=ca-skills, text=supervisor: YAML parser replaced (granit-parser for the yaml package)
@@ -449,3 +448,4 @@ After chord-output at 2026-12-02T06:26:19+01:00:
 - 2026-12-02T06:25:34+01:00 finished task=chord-delta-tracker-tests, state=done, outcome=DONE
 - 2026-12-02T06:25:35+01:00 claim task=fix-diff-harness-scenarios-1, slot=2, attempt=1
 - 2026-12-02T06:26:20+01:00 started task=fix-diff-harness-scenarios-1, agent=2555
+- 2026-12-02T06:26:40+01:00 fix-added task=fix-chord-delta-core-2, source=chord-delta-core, findings=1

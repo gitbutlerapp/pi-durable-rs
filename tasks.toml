@@ -7928,3 +7928,60 @@ agent = 2555
 slot = 2
 reason = ""
 
+[[task]]
+id = "fix-chord-delta-core-2"
+title = "Fix audit findings in chord-delta-core"
+phase = 1
+kind = "fix"
+crate = "chord"
+depends_on = []
+upstream_src = [
+  "packages/chord/src/delta/index.ts",
+  "packages/chord/src/delta/draft.ts",
+  "packages/chord/src/delta/apply-immutable-trusted.ts",
+  "packages/chord/src/delta/revision-validator.ts",
+]
+upstream_tests = [
+  "packages/chord/test/delta.test.ts",
+  "packages/chord/test/delta-apply-immutable.test.ts",
+  "packages/chord/test/delta-clone.test.ts",
+  "packages/chord/test/delta-append-text.test.ts",
+  "packages/chord/test/delta-op-text-retention.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/chord/src/delta/mod.rs",
+  "crates/chord/src/delta/draft.rs",
+  "crates/chord/src/delta/apply_immutable_trusted.rs",
+  "crates/chord/src/delta/revision_validator.rs",
+]
+rust_tests = [
+  "crates/chord/tests/upstream/delta.rs",
+  "crates/chord/tests/upstream/delta_apply_immutable.rs",
+  "crates/chord/tests/upstream/delta_clone.rs",
+  "crates/chord/tests/upstream/delta_append_text.rs",
+  "crates/chord/tests/upstream/delta_op_text_retention.rs",
+]
+test_modules = [
+  "delta",
+  "delta_apply_immutable",
+  "delta_clone",
+  "delta_append_text",
+  "delta_op_text_retention",
+]
+upstream_cases = 0
+src_lines = 976
+test_lines = 1166
+priority = 74
+audit = false
+skip_limit = 10
+check = "cargo test -p chord --test chord_upstream -- delta:: delta_apply_immutable:: delta_clone:: delta_append_text:: delta_op_text_retention::"
+done = "python3 scripts/check-task.py fix-chord-delta-core-2"
+notes = "Fix the findings of the audit of chord-delta-core (.port/manual/chord-delta-core.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/chord/src/delta/mod.rs (Json objects) and crates/chord/src/delta/tracker.rs: JavaScript objects list integer-like keys (pi_js::array_index) first in ascending numeric order, then the other keys in insertion order (OrdinaryOwnPropertyKeys). Chord's Json objects keep plain insertion order, so iteration over an object with integer-like keys differs from upstream: recipe-visible reads (Object.keys, entries), the order of ops the tracker emits for new or changed keys, diff_revisions output, and anything sent as a delta to clients. pi_js::stringify already writes JS order, so stored JSON text is unaffected, but deltas and reads are not. Supervisor's decision: make Chord's Json object order be JavaScript's own-keys order everywhere (an insert of an array-index key goes to its sorted place among the leading index keys; other keys append), so every iteration matches upstream without sorting at each read. Un-skip the three js-only cases in crates/chord/tests/upstream/delta_tracker (and any similar skips elsewhere in chord's tests): \"orders new integer-like object keys before strings for recipe-visible reads\", \"keeps native integer and string ordering across deletion and re-addition\", \"orders integer-like keys on null-prototype objects\" (null-prototype objects order the same way in JS), and port them with upstream's assertions. Add a differential test through the oracle comparing the ops and the final JSON of a sequence of writes with integer-like and string keys. Update the deviation note in mod.rs and tracker.rs headers and PORTING.md."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
