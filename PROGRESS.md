@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:04:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:05:37+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 39 done, 0 failed, 0 deferred, 4 running, 87 todo, of 130.
+Tasks: 40 done, 0 failed, 0 deferred, 4 running, 86 todo, of 130.
 - Phase 0: 4 of 4 done
-- Phase 1: 14 of 28 done
+- Phase 1: 15 of 28 done
 - Phase 2: 7 of 21 done
 - Phase 3: 14 of 28 done
 - Phase 4: 0 of 36 done
@@ -17,7 +17,7 @@ Tasks: 39 done, 0 failed, 0 deferred, 4 running, 87 todo, of 130.
 ## Next
 
 Ready: durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
-Running: codemode-declarations (agent 2424, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-sqlite-schema (agent 2426, slot 2), ai-faux (agent 2425, slot 1).
+Running: codemode-vm (agent 2428, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-sqlite-schema (agent 2426, slot 2), ai-faux (agent 2425, slot 1).
 
 ## For David
 
@@ -51,16 +51,16 @@ Found during the port:
 
 ## Score
 
-After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
+After codemode-declarations at 2026-12-02T01:05:16+01:00:
 
-- Upstream cases: 476 of 3388 passing; 506 ported, 6 skipped, 30 ignored.
+- Upstream cases: 500 of 3388 passing; 530 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 476 | 0 to 0 | 0 to 0 | 23 |
+| 2026-12-02 | 178 to 500 | 0 to 0 | 0 to 0 | 24 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -69,7 +69,7 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
 | pi-ai | 649 | 267 | 238 | 2 | 29 | 0/0 |
-| pi-codemode | 109 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-codemode | 109 | 24 | 24 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 11 | 11 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
@@ -82,7 +82,7 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
 | pi-ai | 649 | 287 | 2 | 533 | 0 | 31 | 98 |
-| pi-codemode | 109 | 0 | 0 | 0 | 0 | 0 | 21 |
+| pi-codemode | 109 | 24 | 7 | 24 | 0 | 0 | 28 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 13 | 0 | 44 | 0 | 0 | 88 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -98,6 +98,13 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | chord-delta-core | crates/chord/tests/upstream/delta_append_text.rs | ignore `costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly` | deferred: Json strings are Arc<str>, so every append copies the whole string (O(length) per change); linear streaming needs a rope or shared-buffer string in Json, a value representation decision |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | fails a script that computes past its interrupt budget as a timeout: out-of-scope: InlineCodemodeSandbox (runtime/inline.ts) is not ported |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | counts the budget across waits on tools: out-of-scope: InlineCodemodeSandbox (runtime/inline.ts) is not ported |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | runs tools in the caller and the script on the remote: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | batches output instead of making one exchange per line: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | caps the interrupt budget and memory at the remote's limits: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | tells the remote to stop when the caller aborts: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | reports a failing or vanishing remote as a sandbox error: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `openai_exposes_chatgpt_oauth_alongside_api_key_auth` | phase 7: providers/openai.ts and the openai-chatgpt OAuth flow |
@@ -172,6 +179,7 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 | chord-delta-core | 2026-12-01T23:56 | 1 | 43d38a430 |
 | chord-watch | 2026-12-02T00:03 | 1 | 5aa44b854 |
 | chord-sqlite | 2026-12-02T00:30 | 1 | 9de0dfa07 |
+| codemode-declarations | 2026-12-02T01:05 | 1 | 5dbd5706a |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
@@ -207,11 +215,6 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 
 ## Last events
 
-- 2026-12-02T00:52:31+01:00 claim task=durable-storage-conformance, slot=2, attempt=1
-- 2026-12-02T00:52:31+01:00 started task=durable-storage-conformance, agent=2423
-- 2026-12-02T00:52:38+01:00 notes-added task=durable-session-transaction, text=build records with the key-order helpers
-- 2026-12-02T00:52:38+01:00 notes-added task=durable-session-core, text=build records with the key-order helpers
-- 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-scheduler-1, text=build records with the key-order helpers
 - 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-tasks, text=build records with the key-order helpers
 - 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-tool, text=build records with the key-order helpers
 - 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-generation, text=build records with the key-order helpers
@@ -237,3 +240,8 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 - 2026-12-02T01:02:40+01:00 started task=audit:durable-storage-conformance, agent=2427
 - 2026-12-02T01:04:32+01:00 audit-done task=durable-storage-conformance, findings=0, fix=
 - 2026-12-02T01:04:32+01:00 finished task=audit:durable-storage-conformance, state=done, outcome=AUDITED
+- 2026-12-02T01:05:35+01:00 done task=codemode-declarations, commit=5dbd5706aad09a5171f5144d8898c5c63d661a1e
+- 2026-12-02T01:05:35+01:00 finished task=codemode-declarations, state=done, outcome=DONE
+- 2026-12-02T01:05:35+01:00 claim task=codemode-vm, slot=4, attempt=1
+- 2026-12-02T01:05:35+01:00 started task=codemode-vm, agent=2428
+- 2026-12-02T01:05:37+01:00 notes-added task=ai-api-shared, text=move V8 JSON.parse messages to pi-js for codemode
