@@ -857,3 +857,5 @@
 {"time": "2026-12-02T05:43:58+01:00", "event": "finished", "task": "fix-chord-delta-core-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:43:58+01:00", "event": "claim", "task": "fix-durable-api-4", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T05:43:58+01:00", "event": "claim", "task": "durable-codemode-tests", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T05:43:58+01:00", "event": "started", "task": "fix-durable-api-4", "agent": 2542}
+{"time": "2026-12-02T05:43:58+01:00", "event": "started", "task": "durable-codemode-tests", "agent": 2543}
