@@ -4736,6 +4736,7 @@ mod tests {
 
     struct Calls {
         calls: Mutex<Vec<String>>,
+        ends: Mutex<Vec<WatchEnd>>,
         fail: bool,
     }
 
@@ -4750,6 +4751,7 @@ mod tests {
 
         fn end(&self, end: WatchEnd) {
             self.calls.lock().push(format!("end {end:?}"));
+            self.ends.lock().push(end);
         }
     }
 
@@ -4759,6 +4761,7 @@ mod tests {
         let reported = Arc::new(Mutex::new(Vec::new()));
         let observer = Arc::new(Calls {
             calls: Mutex::new(Vec::new()),
+            ends: Mutex::new(Vec::new()),
             fail: true,
         });
         let count = detached.clone();
@@ -4775,16 +4778,22 @@ mod tests {
         guarded.end(WatchEnd::Ended);
         guarded.detach();
         assert_eq!(detached.load(Ordering::SeqCst), 1);
-        assert_eq!(reported.lock().len(), 1);
-        let calls = observer.calls.lock().clone();
-        assert_eq!(calls.len(), 1);
-        assert!(calls[0].starts_with("end ListenerError"), "{calls:?}");
+        assert_eq!(reported.lock().clone(), vec!["not an error".to_owned()]);
+        let ends = observer.ends.lock();
+        assert_eq!(ends.len(), 1);
+        let WatchEnd::ListenerError { error } = &ends[0] else {
+            panic!("the observer ends listener_error: {ends:?}");
+        };
+        assert!(error.is_error(), "{error:?}");
+        assert_eq!(error_message(error), "not an error");
+        assert_eq!(observer.calls.lock().len(), 1);
     }
 
     #[test]
     fn a_guarded_observer_ends_once() {
         let observer = Arc::new(Calls {
             calls: Mutex::new(Vec::new()),
+            ends: Mutex::new(Vec::new()),
             fail: false,
         });
         let guarded = guard_observer(
