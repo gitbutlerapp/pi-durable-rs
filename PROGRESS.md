@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:49:35+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:52:43+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 139 done, 0 failed, 0 deferred, 4 running, 32 todo, of 175.
+Tasks: 139 done, 0 failed, 1 deferred, 3 running, 32 todo, of 175.
 - Phase 0: 4 of 4 done
 - Phase 1: 30 of 34 done
 - Phase 2: 26 of 30 done
@@ -17,7 +17,7 @@ Tasks: 139 done, 0 failed, 0 deferred, 4 running, 32 todo, of 175.
 ## Next
 
 Ready: fix-diff-chord-delta-1, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2.
-Running: diff-schema (agent 2560, slot 2), schema-coerce-typebox (agent 2561, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
+Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
 
 ## For David
 
@@ -84,6 +84,7 @@ Found during the port:
 - 2026-12-02 diff-chord-delta: A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs.
 - 2026-12-02 diff-chord-delta: audit finding [other] crates/chord/src/delta/mod.rs:23: upstream's `assertSafePath`, `okRef` and the `#` check take any non-negative integer. A segment like `1e21` on an object writes the key `"1e+21"`, and a path id of `1e21` defines and resolves. Rust stores segments and ids as `usize` (`non_negative_integer`, line 476). It refuses them with `UnsafePathError`, `bad path id` (line 1165) or `# shape` (line 1265). The file header records this, but the PORTING.md "Deviations from upstream" table does not list it. The tests avoid it (tests/diff/main.rs:868, 917).
 - 2026-12-02 diff-chord-delta: audit finding [other] crates/chord/src/delta/mod.rs:489: upstream keeps a splice index, remove count or trim count of 2^64 or more as the number it was given, so a decoded op's JSON text says `1e+21`. Rust's `non_negative_count` saturates it to `usize::MAX`, and `Op::to_json` and `WireOp::to_json` then write `18446744073709552000`. The header mentions only the saturation, not that the op text changes. The test hides it with `below_2_64` (tests/diff/main.rs:917-933). Keeping the original number would need a different count type in `Op`.
+- 2026-12-02 schema-coerce-typebox: Raise skip_limit for schema-coerce-typebox in tasks.toml from 10 to 15. 15% of 221 cases allows exactly 33 skips, 16 leaves some margin. With that change check-task passes and the branch can land unchanged. The 33 js-only skips are every case whose value or schema is a bigint or undefined. There are 25 bigint cases: Type.Literal(Nn) twice 7, BigInt(...) values under Boolean, Null, Number and String, and Type.Array(Type.BigInt()). There are 8 undefined cases: Any 2, Unknown 2, Array 9, Boolean 23 (second), Null 17, Number 19, String 14, and Object 7 with { x: undefined }. pi-schema's Rust coercer takes serde_json::Value, which has no bigint or undefined (coerce.rs, "Deviations"), so none of these can run. The two Symbol cases are upstream's own it.skip and are ported as upstream-skips ignores, which don't count against the limit.
 
 ## Score
 
@@ -424,12 +425,10 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 
 | task | status | reason | branch |
 | --- | --- | --- | --- |
+| schema-coerce-typebox | deferred | All work is committed on task/schema-coerce-typebox in slot-4, 3 wip commits on main 91268e5. Every non-skipped case passes. clippy is clean on pi-schema, and the whole pi-schema test suite passes. The only check-task failure is the skip limit: 33 js-only skips against 22 allowed at 10%. I didn't run land.sh, because it runs check-task and would fail. Once the limit is raised, a retry only needs to run `scripts/land.sh schema-coerce-typebox` from the slot. The `Type` helper in the test file returns the JSON that TypeBox 1.3.27 at the pin gives. I got it by running JSON.stringify on each builder with node against .cache/upstream/<pin>/node_modules/typebox, read only. Tuples have draft-7 `items` arrays, records use patternProperties, and optional properties are left out of `required`. The 3.14 literals needed `#![allow(clippy::approx_constant)]` at the top of the test file. The -0 change is visible to other crates that use pi-schema coercion, such as pi-ai tool arguments, but only for th | task/schema-coerce-typebox |
 
 ## Last events
 
-- 2026-12-02T06:27:59+01:00 started task=diff-chord-delta, agent=2557
-- 2026-12-02T06:28:21+01:00 audit-queued task=mcp-client, text=supervisor: MCP client the app calls; lenient result reading
-- 2026-12-02T06:28:24+01:00 audit-claim task=mcp-client, attempt=1
 - 2026-12-02T06:28:24+01:00 started task=audit:mcp-client, agent=2558
 - 2026-12-02T06:32:37+01:00 for-david task=mcp-client, item=audit finding [other] crates/pi-mcp/src/lib.rs:62-64: index.ts exports McpAuthRequiredError and McpSessionExpiredError; lib.rs re-exports only McpHttpError and leaves out McpHttpErrorKind, the Rust form of those two classes, even though its header says the pub use lines re-export what index.ts exports. Needs a decision on how to export them.
 - 2026-12-02T06:32:37+01:00 fix-added task=fix-mcp-client-1, source=mcp-client, findings=9
@@ -457,3 +456,6 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 - 2026-12-02T06:49:21+01:00 audit-done task=diff-chord-delta, findings=3, fix=fix-diff-chord-delta-1
 - 2026-12-02T06:49:21+01:00 finished task=audit:diff-chord-delta, state=done, outcome=AUDITED
 - 2026-12-02T06:49:27+01:00 notes-added task=fix-diff-chord-delta-1, text=keep refusal for >=2^64, record in PORTING.md; cover integer segments on objects
+- 2026-12-02T06:52:43+01:00 deferred task=schema-coerce-typebox, reason=All work is committed on task/schema-coerce-typebox in slot-4, 3 wip commits on main 91268e5. Every non-skipped case passes. clippy is clean on pi-schema, and the whole pi-schema test suite passes. The only check-task failure is the skip limit: 33 js-only skips against 22 allowed at 10%. I didn't run land.sh, because it runs check-task and would fail. Once the limit is raised, a retry only needs to run `scripts/land.sh schema-coerce-typebox` from the slot. The `Type` helper in the test file returns the JSON that TypeBox 1.3.27 at the pin gives. I got it by running JSON.stringify on each builder with node against .cache/upstream/<pin>/node_modules/typebox, read only. Tuples have draft-7 `items` arrays, records use patternProperties, and optional properties are left out of `required`. The 3.14 literals needed `#![allow(clippy::approx_constant)]` at the top of the test file. The -0 change is visible to other crates that use pi-schema coercion, such as pi-ai tool arguments, but only for th
+- 2026-12-02T06:52:43+01:00 for-david task=schema-coerce-typebox, item=Raise skip_limit for schema-coerce-typebox in tasks.toml from 10 to 15. 15% of 221 cases allows exactly 33 skips, 16 leaves some margin. With that change check-task passes and the branch can land unchanged. The 33 js-only skips are every case whose value or schema is a bigint or undefined. There are 25 bigint cases: Type.Literal(Nn) twice 7, BigInt(...) values under Boolean, Null, Number and String, and Type.Array(Type.BigInt()). There are 8 undefined cases: Any 2, Unknown 2, Array 9, Boolean 23 (second), Null 17, Number 19, String 14, and Object 7 with { x: undefined }. pi-schema's Rust coercer takes serde_json::Value, which has no bigint or undefined (coerce.rs, "Deviations"), so none of these can run. The two Symbol cases are upstream's own it.skip and are ported as upstream-skips ignores, which don't count against the limit.
+- 2026-12-02T06:52:43+01:00 finished task=schema-coerce-typebox, state=done, outcome=DEFERRED

@@ -1170,11 +1170,11 @@ skip_limit = 10
 check = "cargo test -p pi-schema --test pi_schema_upstream -- coerce_typebox::"
 done = "python3 scripts/check-task.py schema-coerce-typebox"
 notes = ""
-status = "running"
+status = "deferred"
 attempts = 1
-agent = 2561
-slot = 4
-reason = ""
+agent = 0
+slot = 0
+reason = "All work is committed on task/schema-coerce-typebox in slot-4, 3 wip commits on main 91268e5. Every non-skipped case passes. clippy is clean on pi-schema, and the whole pi-schema test suite passes. The only check-task failure is the skip limit: 33 js-only skips against 22 allowed at 10%. I didn't run land.sh, because it runs check-task and would fail. Once the limit is raised, a retry only needs to run `scripts/land.sh schema-coerce-typebox` from the slot. The `Type` helper in the test file returns the JSON that TypeBox 1.3.27 at the pin gives. I got it by running JSON.stringify on each builder with node against .cache/upstream/<pin>/node_modules/typebox, read only. Tuples have draft-7 `items` arrays, records use patternProperties, and optional properties are left out of `required`. The 3.14 literals needed `#![allow(clippy::approx_constant)]` at the top of the test file. The -0 change is visible to other crates that use pi-schema coercion, such as pi-ai tool arguments, but only for th"
 
 [[task]]
 id = "telemetry-memory"
@@ -8053,9 +8053,9 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_diff"
 done = "python3 scripts/check-task.py fix-diff-chord-delta-1"
 notes = "Fix the findings of the audit of diff-chord-delta (.port/audits/diff-chord-delta.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/chord/tests/diff/main.rs:8: upstream's path keys are `JSON.stringify(path)` (pending.ts:162, index.ts:580), so `1` and `\"1\"` are different keys, just as Rust's `Vec<Seg>` equality makes them. The comment claims TypeScript cannot tell them apart and uses that to justify `member_path` (line 270). Because of it, valid ops never put an integer segment on an object, such as `[\"s\", [\"o\", 1], v]`. That leaves `Seg::key` untested in apply, applyImmutable, PendingOps folding and the encoder, and the reason given for the gap is false.\nSupervisor's decisions:\n- The two [other] findings (segments, path ids and counts of 2^64 or more): keep Rust's behaviour. Only a broken or hostile client sends such numbers, and refusing a segment or id is the safe outcome. Do not change Seg or Op count types. Record both in the PORTING.md \"Deviations from upstream\" table: the refusal (UnsafePathError, bad path id, # shape), and that a saturated count is written back as 18446744073709552000 where upstream writes 1e+21.\n- The [missing-check] finding: fix the false comment in crates/chord/tests/diff/main.rs, remove the member_path restriction, and let the generators put integer segments on objects ([\"s\", [\"o\", 1], v]) so Seg::key is covered in apply, applyImmutable, PendingOps folding and the encoder. Fix any divergence this exposes in crates/chord/src/delta.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
