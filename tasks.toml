@@ -9238,7 +9238,9 @@ title = "Fix audit findings in durable-env-node-tests"
 phase = 4
 kind = "fix"
 crate = "pi-durable"
-depends_on = []
+depends_on = [
+  "fix-fix-diff-harness-crash-1-1",
+]
 upstream_src = [
   "packages/durable/src/testing/env-conformance.ts",
 ]

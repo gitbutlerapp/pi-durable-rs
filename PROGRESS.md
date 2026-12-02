@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:52:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:52:56+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 187 done, 0 failed, 1 deferred, 4 running, 14 todo, of 206.
 
 ## Next
 
-Ready: fix-durable-env-node-tests-1, fix-fix-diff-harness-crash-1-1, fix-fix-setup-js-compat-5-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry.
+Ready: fix-fix-diff-harness-crash-1-1, fix-fix-setup-js-compat-5-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools.
 Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-setup-js-compat-6 (agent 2664, slot 1), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3).
 
 ## For David
@@ -636,7 +636,6 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 
 ## Last events
 
-- 2026-12-02T12:33:23+01:00 decided task=fix-ca-skills-1, ref_time=2026-12-02T07:04:46+01:00, decision=David: leave as is., ref_item=audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut a
 - 2026-12-02T12:33:23+01:00 decided task=fix-fix-ca-skills-1-1, ref_time=2026-12-02T07:30:30+01:00, decision=David: leave as is., ref_item=Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the s
 - 2026-12-02T12:33:23+01:00 decided task=durable-sqlite-storage, ref_time=2026-12-02T01:58:42+01:00, decision=David: leave as is., ref_item=sqlite-storage "scans of another limit compile nothing once their statements are
 - 2026-12-02T12:33:23+01:00 decided task=chord-delta-core, ref_time=2026-12-01T23:56:30+01:00, decision=David: leave as is., ref_item=delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_all
@@ -666,3 +665,4 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 - 2026-12-02T12:47:47+01:00 finished task=audit:fix-diff-harness-crash-1, state=done, outcome=AUDITED
 - 2026-12-02T12:47:53+01:00 notes-added task=fix-fix-diff-harness-crash-1-1, text=audited; signal step waits like release
 - 2026-12-02T12:52:51+01:00 fix-added task=fix-durable-env-node-tests-1, source=durable-env-node-tests, findings=2
+- 2026-12-02T12:52:56+01:00 notes-added task=fix-durable-env-node-tests-1, text=after fix-fix-diff-harness-crash-1-1 (both touch the scenario runners)
