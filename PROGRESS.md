@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 76 done, 0 failed, 0 deferred, 3 running, 66 todo, of 145.
+Tasks: 76 done, 0 failed, 0 deferred, 4 running, 65 todo, of 145.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 20 of 27 done
@@ -16,8 +16,8 @@ Tasks: 76 done, 0 failed, 0 deferred, 3 running, 66 todo, of 145.
 
 ## Next
 
-Ready: fix-durable-harness-generation-2, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider.
-Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3).
+Ready: ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider, chord-delta-diff.
+Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3), fix-durable-harness-generation-2 (agent 2477, slot 4).
 
 ## For David
 
@@ -316,8 +316,6 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 
 ## Last events
 
-- 2026-12-02T02:48:53+01:00 finished task=durable-harness-tool, state=done, outcome=DONE
-- 2026-12-02T02:48:53+01:00 claim task=durable-harness-scheduler-2, slot=1, attempt=1
 - 2026-12-02T02:48:53+01:00 audit-claim task=durable-harness-tool, attempt=1
 - 2026-12-02T02:48:53+01:00 started task=durable-harness-scheduler-2, agent=2472
 - 2026-12-02T02:48:53+01:00 started task=audit:durable-harness-tool, agent=2473
@@ -346,3 +344,5 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 - 2026-12-02T03:01:29+01:00 fix-added task=fix-durable-harness-generation-2, source=durable-harness-generation, findings=1
 - 2026-12-02T03:04:54+01:00 done task=fix-durable-session-tests-1-1, commit=296bd4e637fd543c65b88df8c34bad06d62b321e
 - 2026-12-02T03:04:54+01:00 finished task=fix-durable-session-tests-1-1, state=done, outcome=DONE
+- 2026-12-02T03:04:54+01:00 claim task=fix-durable-harness-generation-2, slot=4, attempt=1
+- 2026-12-02T03:04:54+01:00 started task=fix-durable-harness-generation-2, agent=2477
