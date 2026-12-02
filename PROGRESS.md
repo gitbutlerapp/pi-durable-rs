@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:19:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:21:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 132 done, 0 failed, 0 deferred, 4 running, 35 todo, of 171.
+Tasks: 133 done, 0 failed, 0 deferred, 3 running, 35 todo, of 171.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 36 of 54 done
-- Phase 5: 10 of 16 done
+- Phase 5: 11 of 16 done
 
 ## Next
 
 Ready: fix-ca-skills-1, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
-Running: chord-delta-tracker-tests (agent 2549, slot 2), chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4), mcp-oauth-1 (agent 2548, slot 1).
+Running: chord-delta-tracker-tests (agent 2549, slot 2), chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4).
 
 ## For David
 
@@ -82,16 +82,16 @@ Found during the port:
 
 ## Score
 
-After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
+After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 
-- Upstream cases: 1414 of 3388 passing; 1463 ported, 19 skipped, 49 ignored.
+- Upstream cases: 1436 of 3388 passing; 1485 ported, 19 skipped, 49 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1414 | 0 to 76 | 0 to 123 | 116 |
+| 2026-12-02 | 178 to 1436 | 0 to 76 | 0 to 123 | 117 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -104,7 +104,7 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 378 | 375 | 0 | 3 | 76/76 |
-| pi-mcp | 177 | 88 | 88 | 0 | 0 | 0/0 |
+| pi-mcp | 177 | 110 | 110 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 100 | 100 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
@@ -117,7 +117,7 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 104 |
 | pi-durable | 1523 | 422 | 0 | 513 | 0 | 3 | 451 |
-| pi-mcp | 177 | 109 | 0 | 108 | 0 | 0 | 21 |
+| pi-mcp | 177 | 132 | 0 | 131 | 0 | 0 | 25 |
 | pi-schema | 329 | 102 | 8 | 245 | 0 | 0 | 71 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
@@ -348,6 +348,7 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 | mcp-streamable-http | 2026-12-02T05:12 | 1 | bfa7d35c3 |
 | ca-model-runtime-tests-1 | 2026-12-02T06:01 | 1 | 7d66f42a1 |
 | ca-skills | 2026-12-02T06:13 | 1 | e1c34a951 |
+| mcp-oauth-1 | 2026-12-02T06:21 | 1 | ad858b59d |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -409,8 +410,6 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 
 ## Last events
 
-- 2026-12-02T05:47:27+01:00 finished task=audit:fix-chord-delta-core-1, state=done, outcome=AUDITED
-- 2026-12-02T06:01:39+01:00 done task=durable-codemode-tests, commit=ff5064052a30a41ab4d7acd7fdfe9536ae4e03d4
 - 2026-12-02T06:01:39+01:00 finished task=durable-codemode-tests, state=done, outcome=DONE
 - 2026-12-02T06:01:39+01:00 done task=ca-model-runtime-tests-1, commit=7d66f42a18e3f5e8d6841c43fdda5835f66faedd
 - 2026-12-02T06:01:39+01:00 finished task=ca-model-runtime-tests-1, state=done, outcome=DONE
@@ -439,3 +438,5 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 - 2026-12-02T06:19:11+01:00 audit-done task=ca-skills, findings=10, fix=fix-ca-skills-1
 - 2026-12-02T06:19:11+01:00 finished task=audit:ca-skills, state=done, outcome=AUDITED
 - 2026-12-02T06:19:37+01:00 notes-added task=fix-ca-skills-1, text=port yaml 2.9.0 parse path as pi-yaml instead of patching granit
+- 2026-12-02T06:21:59+01:00 done task=mcp-oauth-1, commit=ad858b59d6aeef081c468231c84d363317348110
+- 2026-12-02T06:21:59+01:00 finished task=mcp-oauth-1, state=done, outcome=DONE

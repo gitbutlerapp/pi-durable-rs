@@ -5291,10 +5291,10 @@ skip_limit = 10
 check = "cargo test -p pi-mcp --test pi_mcp_upstream -- auth_provider:: oauth::"
 done = "python3 scripts/check-task.py mcp-oauth-1"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2548
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
