@@ -1390,3 +1390,4 @@
 {"time": "2026-12-02T13:36:12+01:00", "event": "started", "task": "audit:fix-fix-setup-js-compat-5-1", "agent": 2704}
 {"time": "2026-12-02T13:36:40+01:00", "event": "audit-done", "task": "fix-fix-diff-harness-crash-1-1", "findings": 0, "fix": ""}
 {"time": "2026-12-02T13:36:40+01:00", "event": "finished", "task": "audit:fix-fix-diff-harness-crash-1-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T13:36:47+01:00", "event": "fix-added", "task": "fix-fix-diff-harness-crash-1-2", "source": "fix-diff-harness-crash-1", "findings": 1}
