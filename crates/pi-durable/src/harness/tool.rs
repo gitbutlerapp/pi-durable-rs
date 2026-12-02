@@ -253,7 +253,7 @@ pub static NESTED_CALL_DOC: LazyLock<TaskDocFamilyToken<NestedCallState, ()>> =
                 checkpoint_when: never,
             },
             semantics: DocumentSemantics::Task,
-            initial: Arc::new(|_| Ok(Json::object(IndexMap::new()))),
+            initial: Arc::new(|_| Ok(Json::object(chord::delta::JsonObject::new()))),
             _value: std::marker::PhantomData,
         })
         .expect("a valid document family")

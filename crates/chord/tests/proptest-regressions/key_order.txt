@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 495e773c2b50054cad73d21568e65acbecd7f71dfd3db35604990b5a25b70a8d # shrinks to initial = Object {"object": Object {}}, changes = [[Write { root: false, key: "10", value: Some(Number(0)) }, Write { root: false, key: "0", value: Some(Number(0)) }]]

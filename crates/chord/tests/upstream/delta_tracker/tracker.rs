@@ -779,7 +779,26 @@ mod delta_tracker_policy_view {
         assert_eq!(keys(&tracker.value()), ["second", "first"]);
     }
 
-    // skip: orders new integer-like object keys before strings for recipe-visible reads: js-only: JavaScript objects list integer-like keys before string keys; chord's Json objects keep insertion order (tracker.rs deviation)
+    #[test]
+    fn orders_new_integer_like_object_keys_before_strings_for_recipe_visible_reads() {
+        let tracker = track(j(json!({ "object": { "label": "x" }, "first": "" })));
+        let base = clone(&tracker.value());
+        let mut change = tracker.begin_change();
+        let state = change.state().unwrap();
+        let object = state.at("object").unwrap();
+        object.set("2", "two").unwrap();
+        object.set("1", "one").unwrap();
+        assert_eq!(keys(&object.value().unwrap()), ["1", "2", "label"]);
+        let first = keys(&object.value().unwrap())[0].clone();
+        state.set("first", first.as_str()).unwrap();
+        let prepared = change.prepare().unwrap();
+        assert_eq!(prepared.value()["first"], j(json!("1")));
+        assert_eq!(keys(&prepared.value()["object"]), ["1", "2", "label"]);
+        assert_eq!(replay(&base, prepared.ops()), *prepared.value());
+        tracker.adopt(&prepared).unwrap();
+        assert_eq!(tracker.value()["first"], j(json!("1")));
+        assert_eq!(keys(&tracker.value()["object"]), ["1", "2", "label"]);
+    }
 
     #[test]
     fn normalizes_deeply_equal_container_assignments_before_direct_candidate_materialization() {
@@ -798,9 +817,58 @@ mod delta_tracker_policy_view {
         tracker.adopt(&prepared).unwrap();
     }
 
-    // skip: keeps native integer and string ordering across deletion and re-addition: js-only: JavaScript objects list integer-like keys before string keys; chord's Json objects keep insertion order (tracker.rs deviation)
+    #[test]
+    fn keeps_native_integer_and_string_ordering_across_deletion_and_re_addition() {
+        let tracker = track(j(json!({
+            "object": { "1": "one", "2": "two", "first": "a", "second": "b" },
+        })));
+        let mut change = tracker.begin_change();
+        let state = change.state().unwrap();
+        let object = state.at("object").unwrap();
+        object.delete("2").unwrap();
+        object.set("2", "two").unwrap();
+        object.delete("first").unwrap();
+        object.set("first", "a").unwrap();
+        object.set("3", "three").unwrap();
+        object.set("0", "zero").unwrap();
+        assert_eq!(
+            keys(&object.value().unwrap()),
+            ["0", "1", "2", "3", "second", "first"]
+        );
+        let prepared = change.prepare().unwrap();
+        assert_eq!(
+            keys(&prepared.value()["object"]),
+            ["0", "1", "2", "3", "second", "first"]
+        );
+        tracker.adopt(&prepared).unwrap();
+        assert_eq!(
+            keys(&tracker.value()["object"]),
+            ["0", "1", "2", "3", "second", "first"]
+        );
+    }
 
-    // skip: orders integer-like keys on null-prototype objects: js-only: null prototypes and the integer-like key order of JavaScript objects; chord's Json objects have no prototype and keep insertion order
+    /// Rust objects have no prototype, so this ports the key order on the object upstream builds with
+    /// `Object.create(null)`; the prototype assertions have no Rust meaning.
+    #[test]
+    fn orders_integer_like_keys_on_null_prototype_objects() {
+        let mut object = chord::delta::JsonObject::new();
+        object.insert("label".to_owned(), j(json!("x")));
+        let mut root = chord::delta::JsonObject::new();
+        root.insert("object".to_owned(), Json::object(object));
+        let tracker = track(Json::object(root));
+        let base = clone(&tracker.value());
+        let mut change = tracker.begin_change();
+        let state = change.state().unwrap();
+        let object = state.at("object").unwrap();
+        object.set("2", "two").unwrap();
+        object.set("1", "one").unwrap();
+        assert_eq!(keys(&object.value().unwrap()), ["1", "2", "label"]);
+        let prepared = change.prepare().unwrap();
+        assert_eq!(keys(&prepared.value()["object"]), ["1", "2", "label"]);
+        assert_eq!(replay(&base, prepared.ops()), *prepared.value());
+        tracker.adopt(&prepared).unwrap();
+        assert_eq!(keys(&tracker.value()["object"]), ["1", "2", "label"]);
+    }
 
     // skip: forwards borrowed mutators to ordinary generic array receivers: js-only: a draft's array methods are Rust methods of the handle and cannot be called on another receiver
 

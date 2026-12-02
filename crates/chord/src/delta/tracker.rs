@@ -13,8 +13,6 @@
 //!   by index. Written values are held in place, so `stored`, `StoredRef`, `storeValue` and `RELEASED` are gone.
 //! - `writeKey`/`writes` and `deleteKey`/`deletes` are one insertion-ordered map and set each: upstream keeps a single
 //!   key outside its `Map` to save the allocation, and emits it in the same order the map gives.
-//! - Object keys keep insertion order (`Json` objects do, and so does replaying the ops); upstream's `ownKeys` lists
-//!   integer-like keys first, as JavaScript objects do.
 //! - Placements are copied with `deep_copy` (fresh containers, strings shared), as `copyJson` copies them.
 //! - `sort` takes a comparator of current values; it runs without the context's lock, so it may use the draft. The
 //!   default comparator compares `String(value)` by UTF-16 code units, as JavaScript does.
@@ -807,9 +805,16 @@ pub(crate) fn delete_property(
     Ok(())
 }
 
-/// The keys of an object node: the base's keys that remain, then the written keys the base did not hold.
+/// The keys of an object node in JavaScript's order: the base's keys that remain, then the written keys the base did
+/// not hold, with the array-index keys moved to the front in ascending order.
 fn own_keys(node: &OverlayNode) -> Vec<String> {
     let base = node.base.as_object().expect("an object node");
+    let existing_keys_only = node.deletes.is_empty()
+        && node.readded.is_empty()
+        && node.writes.keys().all(|key| base.contains_key(key));
+    if existing_keys_only {
+        return base.keys().cloned().collect();
+    }
     let mut keys: Vec<String> = base
         .keys()
         .filter(|key| !is_object_deleted(node, key) && !node.readded.contains(key.as_str()))
@@ -820,7 +825,20 @@ fn own_keys(node: &OverlayNode) -> Vec<String> {
             keys.push(key.clone());
         }
     }
-    keys
+    let mut indices: Vec<u32> = Vec::new();
+    let mut strings: Vec<String> = Vec::new();
+    for key in keys {
+        match pi_js::array_index(&key) {
+            None => strings.push(key),
+            Some(index) => indices.push(index),
+        }
+    }
+    indices.sort_unstable();
+    indices
+        .into_iter()
+        .map(|index| index.to_string())
+        .chain(strings)
+        .collect()
 }
 
 fn create_node(

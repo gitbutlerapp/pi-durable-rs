@@ -31,8 +31,9 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   with upstream's field names (`#[serde(rename_all = "camelCase")]`), the same optional fields
   (`#[serde(skip_serializing_if = "Option::is_none")]` where TypeScript omits `undefined`), and tagged unions as
   `#[serde(tag = "kind")]` (or the tag name upstream uses). The stored JSON must equal what TypeScript writes.
-- JSON values are `serde_json::Value` (the workspace enables `preserve_order`, so key order follows insertion like
-  JavaScript objects). JSON text that TypeScript makes with `JSON.stringify` comes from `pi_js::stringify`, never
+- JSON values are `serde_json::Value` (the workspace enables `preserve_order`, so key order follows insertion, as
+  JavaScript objects order their non-index keys; `pi_js::stringify` writes array-index keys first, as JavaScript
+  does, and Chord's `JsonObject` keeps them first). JSON text that TypeScript makes with `JSON.stringify` comes from `pi_js::stringify`, never
   `serde_json::to_string`, because number formatting differs (`1e21` versus `1e+21`, `1.0` versus `1`).
 - JavaScript numbers are `f64`. Use an integer type only where upstream guarantees an integer (ids, counts, seq) and
   serializes it as one.
@@ -130,7 +131,7 @@ Record each in the file's header and keep this list current.
 | `AbortController`, `AbortSignal` globals | `pi_js::abort` | One signal type shared by chord, pi-ai and pi-durable; reasons are `AbortReason` |
 | `copyJson(unknown)`, `isJsonValue(unknown)` | `chord::json` on any `Serialize` value | `None` is `undefined`; cycles and prototypes don't exist in Rust values |
 | Chord drafts as Proxies | Explicit draft API | No Proxies in Rust; ops and values stay the same |
-| Chord delta `JsonValue` | `chord::delta::Json`, containers behind `Arc`, strings `pi_js::SharedText` | Revisions share what they did not change; JS identity is `Json::same` (pointer equality); an append op extends the string in place, see "Streaming partials" |
+| Chord delta `JsonValue` | `chord::delta::Json`, containers behind `Arc`, strings `pi_js::SharedText`, objects `chord::delta::JsonObject` | Revisions share what they did not change; JS identity is `Json::same` (pointer equality); an append op extends the string in place, see "Streaming partials"; `JsonObject` keeps JavaScript's key order (array-index keys first, ascending, then insertion order), so reads, tracker ops and diffs visit members as upstream does |
 | `quickjs-wasi` JS glue, Node workers | wasmtime host in `pi-codemode/src/runtime/host.rs`, threads | Same `quickjs.wasm`, same VM fingerprint |
 | `diff` package | Its `diffLines` ported in pi-durable `tools/edit_diff.rs` | Line alignment and patch text identical to diff 8.0.4's |
 | photon, image worker threads | `pi-images.wasm` under wasmtime (pi-durable `images/pi_images/processor.rs`), `spawn_blocking` | The same file upstream loads (`crates/pi-durable/wasm/SOURCE.md`): same bytes out, same 512 MiB ceiling, a trap loses only its instance |

@@ -5,8 +5,10 @@
 //!   "Chord delta"). Cloning a value is O(1), and JavaScript identity (`===` on an object) is pointer identity
 //!   ([`Json::same`]). Strings are [`pi_js::SharedText`], an append-only buffer that clones share: an append op
 //!   extends the newest revision's string in place, as a JavaScript concatenation does not copy its left side, so
-//!   streaming text into a document costs time and memory linear in its length (PORTING.md, "Streaming partials"). Upstream re-exports `JsonValue` from `json.ts`; [`Json`] converts from and to that
-//!   `serde_json::Value`. Objects keep insertion order; JavaScript would list integer-like keys first.
+//!   streaming text into a document costs time and memory linear in its length (PORTING.md, "Streaming partials").
+//!   Upstream re-exports `JsonValue` from `json.ts`; [`Json`] converts from and to that `serde_json::Value`.
+//! - Objects are [`JsonObject`], which keeps JavaScript's own-keys order itself: array-index keys first, ascending,
+//!   then the other keys in insertion order. A `serde_json::Map` or a plain `IndexMap` keeps insertion order only.
 //! - Ops are typed ([`Op`], [`WireOp`]), so a Rust op cannot hold a negative index, a fractional count or a path that
 //!   is not an array. Untrusted ops arrive as JSON: [`assert_valid_op`] and [`assert_valid_wire_op`] check them with
 //!   upstream's rules and errors and return the typed op. [`apply`] checks what the type leaves open (an empty path
@@ -38,8 +40,156 @@ pub use crate::json::TypeError;
 
 // ─── Values ──────────────────────────────────────────────────────────────────
 
-/// The members of a JSON object, in insertion order.
-pub type JsonObject = IndexMap<String, Json>;
+/// The members of a JSON object, in JavaScript's own-keys order (`OrdinaryOwnPropertyKeys`): the array-index keys
+/// ([`pi_js::array_index`]) first, ascending, then the other keys in insertion order. An insert puts a new index key
+/// in its sorted place among the leading index keys and appends any other new key; replacing a value keeps the key's
+/// place, and a removal keeps the order of the rest. So every iteration (`Object.keys`, `entries`, the order the
+/// tracker and `diffRevisions` visit members) matches upstream's without sorting at each read.
+#[derive(Clone, Default, PartialEq)]
+pub struct JsonObject {
+    members: IndexMap<String, Json>,
+    /// How many leading keys are array indices.
+    indices: usize,
+}
+
+impl JsonObject {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            members: IndexMap::with_capacity(capacity),
+            indices: 0,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.members.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.members.is_empty()
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        self.members.get(key)
+    }
+
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut Json> {
+        self.members.get_mut(key)
+    }
+
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.members.contains_key(key)
+    }
+
+    /// Sets the member as a JavaScript assignment does: an existing key keeps its place, a new key goes where
+    /// JavaScript lists it. Returns the value it replaced.
+    pub fn insert(&mut self, key: String, value: Json) -> Option<Json> {
+        if let Some(slot) = self.members.get_mut(&key) {
+            return Some(std::mem::replace(slot, value));
+        }
+        match pi_js::array_index(&key) {
+            Some(index) => {
+                let place = self.members.as_slice()[..self.indices]
+                    .partition_point(|member, _| pi_js::array_index(member) < Some(index));
+                self.members.shift_insert(place, key, value);
+                self.indices += 1;
+            }
+            None => {
+                self.members.insert(key, value);
+            }
+        }
+        None
+    }
+
+    /// Removes the member as `delete` does, keeping the order of the others.
+    pub fn shift_remove(&mut self, key: &str) -> Option<Json> {
+        let (place, _, value) = self.members.shift_remove_full(key)?;
+        if place < self.indices {
+            self.indices -= 1;
+        }
+        Some(value)
+    }
+
+    pub fn iter(&self) -> indexmap::map::Iter<'_, String, Json> {
+        self.members.iter()
+    }
+
+    pub fn iter_mut(&mut self) -> indexmap::map::IterMut<'_, String, Json> {
+        self.members.iter_mut()
+    }
+
+    pub fn keys(&self) -> indexmap::map::Keys<'_, String, Json> {
+        self.members.keys()
+    }
+
+    pub fn values(&self) -> indexmap::map::Values<'_, String, Json> {
+        self.members.values()
+    }
+
+    pub fn values_mut(&mut self) -> indexmap::map::ValuesMut<'_, String, Json> {
+        self.members.values_mut()
+    }
+}
+
+impl fmt::Debug for JsonObject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map().entries(self.members.iter()).finish()
+    }
+}
+
+impl FromIterator<(String, Json)> for JsonObject {
+    fn from_iter<I: IntoIterator<Item = (String, Json)>>(members: I) -> Self {
+        let mut object = Self::new();
+        object.extend(members);
+        object
+    }
+}
+
+impl Extend<(String, Json)> for JsonObject {
+    fn extend<I: IntoIterator<Item = (String, Json)>>(&mut self, members: I) {
+        for (key, value) in members {
+            self.insert(key, value);
+        }
+    }
+}
+
+impl IntoIterator for JsonObject {
+    type Item = (String, Json);
+    type IntoIter = indexmap::map::IntoIter<String, Json>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.members.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a JsonObject {
+    type Item = (&'a String, &'a Json);
+    type IntoIter = indexmap::map::Iter<'a, String, Json>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.members.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut JsonObject {
+    type Item = (&'a String, &'a mut Json);
+    type IntoIter = indexmap::map::IterMut<'a, String, Json>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.members.iter_mut()
+    }
+}
+
+impl std::ops::Index<&str> for JsonObject {
+    type Output = Json;
+
+    fn index(&self, key: &str) -> &Json {
+        &self.members[key]
+    }
+}
 
 /// A JSON value whose containers and strings are shared, so revisions share everything they did not change.
 #[derive(Clone, Default)]

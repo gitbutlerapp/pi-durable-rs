@@ -801,16 +801,18 @@ fn advance(
             return Ok(());
         }
         if !doc_ops.is_empty() {
-            let docs = Json::object(IndexMap::from([(
+            let docs = Json::object(chord::delta::JsonObject::from_iter([(
                 "docs".to_owned(),
-                Json::object(state.docs.clone()),
+                Json::object(state.docs.clone().into_iter().collect()),
             )]));
             let applied = apply_immutable(&docs, &doc_ops).map_err(AbortReason::error)?;
             state.docs = applied
                 .get("docs")
                 .and_then(Json::as_object)
                 .cloned()
-                .unwrap_or_default();
+                .unwrap_or_default()
+                .into_iter()
+                .collect();
         }
         (state.observers.clone(), state.docs.clone())
     };
