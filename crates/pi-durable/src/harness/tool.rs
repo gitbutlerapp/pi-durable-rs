@@ -244,7 +244,7 @@ pub struct NestedCallState {
 /// caller.
 pub static NESTED_CALL_DOC: LazyLock<TaskDocFamilyToken<NestedCallState, ()>> =
     LazyLock::new(|| {
-        let never: CheckpointWhen = Arc::new(|_, _, _| false);
+        let never: CheckpointWhen = Arc::new(|_, _, _| Ok(false));
         define_doc_family(DocFamilyDefinition {
             common: CommonDocDefinition {
                 kind: "pi.tool.nested-call".into(),

@@ -14,7 +14,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -406,7 +405,7 @@ impl Inner {
             return;
         }
         // A throwing callback must not stop watching.
-        let _ = catch_unwind(AssertUnwindSafe(|| (self.on_change)(change)));
+        let _ = (self.on_change)(change);
     }
 
     fn schedule_poll(self: &Arc<Self>, state: &mut State) {
@@ -1114,7 +1113,10 @@ mod tests {
                 exclude: None,
             }],
             str::to_owned,
-            Arc::new(move |change| sink.lock().push(change)),
+            Arc::new(move |change| {
+                sink.lock().push(change);
+                Ok(())
+            }),
             NodeWatchOptions {
                 mode: Some(mode),
                 poll_interval_ms: Some(100.0),
@@ -1172,7 +1174,7 @@ mod tests {
                 exclude: None,
             }],
             str::to_owned,
-            Arc::new(|_| {}),
+            Arc::new(|_| Ok(())),
             NodeWatchOptions {
                 mode: Some(WatchMode::Polling),
                 poll_interval_ms: None,
@@ -1213,7 +1215,10 @@ mod tests {
                 },
             ],
             str::to_owned,
-            Arc::new(move |change| sink.lock().push(change)),
+            Arc::new(move |change| {
+                sink.lock().push(change);
+                Ok(())
+            }),
             NodeWatchOptions::default(),
         )
         .await

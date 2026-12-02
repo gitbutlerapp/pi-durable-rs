@@ -1597,8 +1597,9 @@ pub struct HarnessOptions<T: AsToolRegistration = ToolRegistration> {
     /// copies. Table reads throw `ReadAfterWrite`, as in `init`; a throw fails the creating commit.
     pub conversation_created: Option<ConversationCreated>,
     /// The Harness clock, epoch milliseconds; default `Date.now`. Sleeping tasks store deadlines on it, so every
-    /// process that opens the same storage must use the same clock.
-    pub now: Option<Arc<dyn Fn() -> f64 + Send + Sync>>,
+    /// process that opens the same storage must use the same clock. An `Err` is the clock's throw: the Harness
+    /// reports the first and reads `Date.now` instead.
+    pub now: Option<Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>>,
     /// Arms the timers of the Session, the scheduler, and its tasks: pacing progress commits, freeing idle memory
     /// (`background`), and, without `onWake`, resuming sleeping tasks; and the timers of `TaskRuntime.setTimer()`. The
     /// Node.js environment, file watcher, and image worker keep their own timers. Default `setTimeout`, with

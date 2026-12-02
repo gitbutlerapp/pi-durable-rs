@@ -467,8 +467,8 @@ impl<'a> From<&'a Vec<u8>> for FileContent<'a> {
     }
 }
 
-/// The `onChange` callback of `FileSystem.watch`.
-pub type OnFileChange = Arc<dyn Fn(FileChange) + Send + Sync>;
+/// The `onChange` callback of `FileSystem.watch`. An `Err` is its throw, which does not stop watching.
+pub type OnFileChange = Arc<dyn Fn(FileChange) -> Result<(), ErrorCause> + Send + Sync>;
 
 /// Portable filesystem capability. Operations return failures rather than throwing.
 #[async_trait]
@@ -614,8 +614,10 @@ pub struct ShellExecResult {
     pub spill_path: Option<String>,
 }
 
-/// The `onOutput` callback of `ShellExecOptions`.
-pub type OnShellOutput = Arc<dyn Fn(&str, &Context, &ShellOutputInfo) + Send + Sync>;
+/// The `onOutput` callback of `ShellExecOptions`. An `Err` is its throw: `exec` stops the command and fails with a
+/// `callback_error` carrying the error's message.
+pub type OnShellOutput =
+    Arc<dyn Fn(&str, &Context, &ShellOutputInfo) -> Result<(), ErrorCause> + Send + Sync>;
 
 #[derive(Clone, Default)]
 pub struct ShellExecOptions {

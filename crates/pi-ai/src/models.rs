@@ -6,8 +6,9 @@
 //!   `Provider { id, stream, ..Provider::default() }` where upstream writes an object literal.
 //! - `Models` and `MutableModels` are traits; `createModels` returns an `Arc<dyn MutableModels>`. The overloads of
 //!   `getAuth(providerId | model)` take an [`AuthTarget`].
-//! - A provider's `getModels()` must not throw, and `Models` treats one that does as having no models. A Rust
-//!   closure that panics is that throw: `Models` catches the panic.
+//! - A provider's `getModels()` and `getAllModels()` return their throw as `Err`. `getModels()` and
+//!   `getAllModels()` of `Models` treat a provider that returns `Err` as having no models; `getAvailable()` and
+//!   `getAllAvailable()` reject with the error, as upstream's do.
 //! - Chat, image and classifier models are separate types, so `assertChatModel` and `assertImageModel` have nothing to
 //!   check: the type system rules out a model of the wrong type. `ProviderModel<TApi>` is `AnyModel`.
 //! - `AnyModel` holds only the types this version knows, so `hasKnownModelType` runs where models are read from
@@ -26,7 +27,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -250,8 +250,8 @@ pub enum RefreshModelsAuth {
     Configured,
 }
 
-pub type GetModelsFn = Arc<dyn Fn() -> Vec<Model> + Send + Sync>;
-pub type GetAllModelsFn = Arc<dyn Fn() -> Vec<AnyModel> + Send + Sync>;
+pub type GetModelsFn = Arc<dyn Fn() -> Result<Vec<Model>, ProviderError> + Send + Sync>;
+pub type GetAllModelsFn = Arc<dyn Fn() -> Result<Vec<AnyModel>, ProviderError> + Send + Sync>;
 pub type RefreshModelsFn = Arc<
     dyn Fn(RefreshModelsContext) -> BoxFuture<'static, Result<(), ProviderError>> + Send + Sync,
 >;
@@ -343,7 +343,7 @@ impl Default for Provider {
             base_url: None,
             headers: None,
             auth: ProviderAuth::default(),
-            get_models: Arc::new(Vec::new),
+            get_models: Arc::new(|| Ok(Vec::new())),
             get_all_models: None,
             refresh_models: None,
             refresh_models_auth: None,
@@ -374,24 +374,24 @@ impl std::fmt::Debug for Provider {
 }
 
 impl Provider {
-    /// `provider.getModels()`, with a panic as upstream's throw: no models.
+    /// `provider.getModels()`, with a throw as no models.
     fn models_or_empty(&self) -> Vec<Model> {
-        catch_unwind(AssertUnwindSafe(|| (self.get_models)())).unwrap_or_default()
+        (self.get_models)().unwrap_or_default()
     }
 
-    /// `provider.getAllModels?.() ?? provider.getModels()`, with a panic as upstream's throw: no models.
+    /// `provider.getAllModels?.() ?? provider.getModels()`, with a throw as no models.
     fn all_models_or_empty(&self) -> Vec<AnyModel> {
-        catch_unwind(AssertUnwindSafe(|| self.all_models())).unwrap_or_default()
+        self.all_models().unwrap_or_default()
     }
 
     /// `provider.getAllModels?.() ?? provider.getModels()`.
-    fn all_models(&self) -> Vec<AnyModel> {
+    pub fn all_models(&self) -> Result<Vec<AnyModel>, ProviderError> {
         match &self.get_all_models {
             Some(get_all_models) => get_all_models(),
-            None => (self.get_models)()
+            None => Ok((self.get_models)()?
                 .into_iter()
                 .map(AnyModel::Chat)
-                .collect(),
+                .collect()),
         }
     }
 }
@@ -1530,16 +1530,15 @@ impl Models for ModelsImpl {
                 .inner
                 .get_authenticated_providers(provider_id, &signal)
                 .await?;
-            Ok(providers
-                .into_iter()
-                .flat_map(|(provider, credential)| {
-                    let models = (provider.get_models)();
-                    match &provider.filter_models {
-                        Some(filter_models) => filter_models(&models, credential.as_ref()),
-                        None => models,
-                    }
-                })
-                .collect())
+            let mut available = Vec::new();
+            for (provider, credential) in providers {
+                let models = (provider.get_models)()?;
+                available.extend(match &provider.filter_models {
+                    Some(filter_models) => filter_models(&models, credential.as_ref()),
+                    None => models,
+                });
+            }
+            Ok(available)
         };
         race_with_signal(available, &signal).await
     }
@@ -1569,30 +1568,28 @@ impl Models for ModelsImpl {
                 .inner
                 .get_authenticated_providers(provider_id, &signal)
                 .await?;
-            Ok(providers
-                .into_iter()
-                .flat_map(|(provider, credential)| {
-                    let models = provider.all_models();
-                    if let Some(filter_all_models) = &provider.filter_all_models {
-                        return filter_all_models(&models, credential.as_ref());
-                    }
-                    let Some(filter_models) = &provider.filter_models else {
-                        return models;
-                    };
-                    let available_chat_ids: HashSet<String> =
-                        filter_models(&(provider.get_models)(), credential.as_ref())
-                            .into_iter()
-                            .map(|model| model.id)
-                            .collect();
-                    models
+            let mut available = Vec::new();
+            for (provider, credential) in providers {
+                let models = provider.all_models()?;
+                if let Some(filter_all_models) = &provider.filter_all_models {
+                    available.extend(filter_all_models(&models, credential.as_ref()));
+                    continue;
+                }
+                let Some(filter_models) = &provider.filter_models else {
+                    available.extend(models);
+                    continue;
+                };
+                let available_chat_ids: HashSet<String> =
+                    filter_models(&(provider.get_models)()?, credential.as_ref())
                         .into_iter()
-                        .filter(|model| {
-                            !is_model_type(model, ModelType::Chat)
-                                || available_chat_ids.contains(model.id())
-                        })
-                        .collect()
-                })
-                .collect())
+                        .map(|model| model.id)
+                        .collect();
+                available.extend(models.into_iter().filter(|model| {
+                    !is_model_type(model, ModelType::Chat)
+                        || available_chat_ids.contains(model.id())
+                }));
+            }
+            Ok(available)
         };
         race_with_signal(available, &signal).await
     }
@@ -2206,11 +2203,11 @@ pub fn create_provider(input: CreateProviderOptions) -> Result<Provider, CreateP
         auth: input.auth.clone(),
         get_models: {
             let catalog = catalog.clone();
-            Arc::new(move || catalog.read().chat_models.clone())
+            Arc::new(move || Ok(catalog.read().chat_models.clone()))
         },
         get_all_models: {
             let catalog = catalog.clone();
-            Some(Arc::new(move || catalog.read().all_models.clone()))
+            Some(Arc::new(move || Ok(catalog.read().all_models.clone())))
         },
         refresh_models,
         refresh_models_auth: None,
@@ -2605,7 +2602,7 @@ mod tests {
                 api_key: Some(ambient_auth()),
                 oauth: None,
             }),
-            get_models: Arc::new(move || models.clone()),
+            get_models: Arc::new(move || Ok(models.clone())),
             stream: Arc::new(move |model, _context, options| {
                 calls
                     .lock()
@@ -2659,13 +2656,41 @@ mod tests {
         assert!(models.get_providers().is_empty());
     }
 
+    #[tokio::test]
+    async fn get_available_rejects_with_a_failing_source() {
+        let models = create_models(None);
+        models.set_provider(test_provider("a", None, None));
+        models.set_provider(Provider {
+            get_models: Arc::new(|| Err("source failed".into())),
+            ..test_provider("broken", None, None)
+        });
+        let available = models
+            .get_available(None, AuthOperationOptions::default())
+            .await
+            .unwrap_err();
+        assert_eq!(available.to_string(), "source failed");
+        let all_available = models
+            .get_all_available(Some("broken"), AuthOperationOptions::default())
+            .await
+            .unwrap_err();
+        assert_eq!(all_available.to_string(), "source failed");
+        assert_eq!(
+            models
+                .get_all_available(Some("a"), AuthOperationOptions::default())
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
     #[test]
-    fn lists_and_finds_models_and_swallows_panicking_sources() {
+    fn lists_and_finds_models_and_swallows_failing_sources() {
         let models = create_models(None);
         models.set_provider(test_provider("a", None, None));
         models.set_provider(Provider {
             id: "broken".to_owned(),
-            get_models: Arc::new(|| panic!("source failed")),
+            get_models: Arc::new(|| Err("source failed".into())),
             ..Provider::default()
         });
         assert_eq!(models.get_models(None).len(), 1);

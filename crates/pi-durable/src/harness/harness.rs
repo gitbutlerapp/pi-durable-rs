@@ -9,7 +9,7 @@
 //! - `SCHEDULER_INDEX_SIZES` and `SCHEDULER_IDLE_STATE` are the names of [`HarnessImpl::index_sizes`] and
 //!   [`HarnessImpl::idle_state`], which tests reach through [`harness_impl`].
 //! - `Harness.wake()` cannot throw in Rust: after close it answers from the closed scheduler, which is inactive.
-//! - `HarnessOptions.now` cannot throw; a panic in it is the throw `safe_now` contains.
+//! - `HarnessOptions.now` returns its throw as `Err`, which `safe_now` contains.
 //! - A JavaScript async method runs up to its first `await` at its call. The `Conversation`, `Harness`,
 //!   `ConversationHandle` and `Submission` methods, `resolve_agent`, `build_env` and `Harness::open` are plain
 //!   functions that do that part at the call (checks, `resume()`, the read or commit on the Session line) and return
@@ -373,15 +373,9 @@ impl HarnessImpl {
             .clone()
             .unwrap_or_else(|| NOOP_TELEMETRY_CONTEXT.clone());
         let report = safe_report(options.on_report.clone(), telemetry);
-        let host_now = options.now.clone().map(|now| {
-            Arc::new(move || {
-                catch_unwind(AssertUnwindSafe(|| now()))
-                    .map_err(|_| plain_error("The Harness clock panicked"))
-            }) as Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>
-        });
         let report_ = report.clone();
         let now = safe_now(
-            host_now,
+            options.now.clone(),
             Arc::new(move |error, info| report_(error, info, None)),
         );
         let host_settings = current_settings(options.settings.clone());
@@ -392,16 +386,19 @@ impl HarnessImpl {
         let session = SessionImpl::new(
             raw_storage,
             SessionOptions {
-                now: Some(now.clone()),
+                now: Some({
+                    let now = now.clone();
+                    Arc::new(move || Ok(now()))
+                }),
                 document_retention_ms: Some(Arc::new(move || {
-                    retention_settings().and_then(|settings| settings.document_retention_ms)
+                    Ok(retention_settings().and_then(|settings| settings.document_retention_ms))
                 })),
                 set_timer: options.set_timer.clone(),
                 read_only,
                 persist_within_ms: Some(Arc::new(move || {
-                    persist_settings()
+                    Ok(persist_settings()
                         .and_then(|settings| settings.progress)
-                        .and_then(|progress| progress.persist_within_ms)
+                        .and_then(|progress| progress.persist_within_ms))
                 })),
             },
         );
@@ -1751,7 +1748,7 @@ pub(crate) mod tests {
                 now: Some(Arc::new(move || {
                     let mut now = tick.lock();
                     *now += 1.0;
-                    *now
+                    Ok(*now)
                 })),
                 set_timer: None,
                 on_wake: None,

@@ -21,7 +21,7 @@
 //! - `TaskCreationOptions` holds the `TaskOptions` it extends in `options`. `createTask` runs the definition's
 //!   `initial` before its first await, since the task is borrowed, but reports its error where upstream calls it.
 //! - `adopt` and `adoptHeld` return the tracker's refusal as an error instead of throwing it.
-//! - A checkpoint predicate's throw is a panic, which settlement catches and returns as the commit's error.
+//! - A checkpoint predicate returns its throw as `Err`, which settlement returns as the commit's error.
 //! - The overloads of `entry` and `appendEntry` that take an entry token are `entry_of` and `append_typed_entry`.
 //! - `settleSubmission` and `placeSubmission` return the error for a settled transaction; through [`Tx`], whose
 //!   methods return nothing, they panic with it, which a callback's `&dyn Tx` cannot reach.
@@ -249,8 +249,8 @@ pub trait TransactionHost: Send + Sync {
     fn storage(&self) -> Arc<dyn Storage>;
     /// Wait while `key` has an unpublished writer; `None` when it has none.
     fn touch(&self, key: &str) -> Option<TouchGate>;
-    /// Wall clock for task lifecycle times.
-    fn now(&self) -> f64;
+    /// Wall clock for task lifecycle times; `Err` is the clock's throw.
+    fn now(&self) -> Result<f64, AbortReason>;
     /// Return the cached current incarnation without loading.
     fn cached(&self, address_id: &str) -> Option<Arc<LoadedDocument>>;
     /// Return the cached current incarnation, cold-loading and migrating it when necessary.
@@ -1077,7 +1077,7 @@ impl Transaction {
                 // Read after the await: a delivery started alongside, in `join!`, may have staged the key since.
                 let record = tx.inner.state.lock().candidate(task_id).or(committed);
                 let delivered =
-                    deliver_signal(record.as_ref(), &token, &key, &value, tx.host().now());
+                    deliver_signal(record.as_ref(), &token, &key, &value, tx.host().now()?);
                 if let Some(record) = delivered.record {
                     tx.set_task(record)?;
                 }
@@ -1137,7 +1137,7 @@ impl Transaction {
             }
             None => value,
         };
-        let stamped = self.stamp_times(composed, candidate);
+        let stamped = self.stamp_times(composed, candidate)?;
         let kind = match task.write.as_ref().map(|write| write.kind) {
             Some(TaskWriteKind::Create) => TaskWriteKind::Create,
             _ => TaskWriteKind::Replace,
@@ -2020,22 +2020,11 @@ impl Transaction {
                 })
                 .collect()
         };
-        // A predicate that panics throws, as upstream's may: the commit fails with its message.
+        // A predicate's throw fails the commit with its error.
         let checkpoints: Vec<(usize, JsonObject, bool)> = candidates
             .into_iter()
             .map(|(index, value, definition, ops, info)| {
-                let base = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    definition.checkpoint_when(&value, &ops, info)
-                }))
-                .map_err(|panic| {
-                    error(
-                        panic
-                            .downcast_ref::<&str>()
-                            .map(|message| (*message).to_owned())
-                            .or_else(|| panic.downcast_ref::<String>().cloned())
-                            .unwrap_or_else(|| "panic".to_owned()),
-                    )
-                })?;
+                let base = definition.checkpoint_when(&value, &ops, info)?;
                 Ok((index, value, base))
             })
             .collect::<Result<_, AbortReason>>()?;
@@ -2100,7 +2089,7 @@ impl Transaction {
             &SUBMISSION_SETTLED,
             &notify.key,
             &record,
-            self.host().now(),
+            self.host().now()?,
         );
         if let Some(record) = delivered.record {
             self.stage_task(&mut state, record)?;
@@ -2236,19 +2225,25 @@ impl Transaction {
         &self,
         value: AnyTaskRecord,
         candidate: Option<&AnyTaskRecord>,
-    ) -> AnyTaskRecord {
+    ) -> Result<AnyTaskRecord, AbortReason> {
         let status = value.state.status();
-        let now = |stamps: bool| stamps.then(|| self.host().now());
-        let started_at = candidate
+        let now = |stamps: bool| stamps.then(|| self.host().now()).transpose();
+        let started_at = match candidate
             .and_then(|candidate| candidate.started_at)
             .or(value.started_at)
-            .or_else(|| now(status == TaskStatus::Running));
-        let ended_at = candidate
+        {
+            Some(at) => Some(at),
+            None => now(status == TaskStatus::Running)?,
+        };
+        let ended_at = match candidate
             .and_then(|candidate| candidate.ended_at)
             .or(value.ended_at)
-            .or_else(|| now(status == TaskStatus::Terminal));
+        {
+            Some(at) => Some(at),
+            None => now(status == TaskStatus::Terminal)?,
+        };
         if started_at == value.started_at && ended_at == value.ended_at {
-            return value;
+            return Ok(value);
         }
         let mut added = Vec::new();
         if started_at.is_some() {
@@ -2258,12 +2253,12 @@ impl Transaction {
             added.push("endedAt");
         }
         let key_order = spread_keys(&value, &added);
-        AnyTaskRecord {
+        Ok(AnyTaskRecord {
             started_at,
             ended_at,
             key_order,
             ..value
-        }
+        })
     }
 
     /// Latest candidate task record, falling back to committed state; not a caller table read.
@@ -2829,8 +2824,8 @@ mod tests {
             self.gate.lock().take()
         }
 
-        fn now(&self) -> f64 {
-            1_000.0
+        fn now(&self) -> Result<f64, AbortReason> {
+            Ok(1_000.0)
         }
 
         fn cached(&self, address_id: &str) -> Option<Arc<LoadedDocument>> {
@@ -2950,7 +2945,7 @@ mod tests {
                 kind: "notes".to_owned(),
                 version: 1,
                 migrate: None,
-                checkpoint_when: Arc::new(|_, _, _| false),
+                checkpoint_when: Arc::new(|_, _, _| Ok(false)),
             },
             semantics: DocumentSemantics::Conversation {
                 history: DocumentHistory::Latest,
@@ -3257,7 +3252,7 @@ mod tests {
                 kind: "scratch".to_owned(),
                 version: 1,
                 migrate: None,
-                checkpoint_when: Arc::new(|_, _, _| false),
+                checkpoint_when: Arc::new(|_, _, _| Ok(false)),
             },
             semantics: DocumentSemantics::Task,
             initial: Arc::new(|| Ok(Json::from(serde_json::json!({})))),

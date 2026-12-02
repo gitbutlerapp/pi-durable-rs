@@ -301,8 +301,10 @@ pub type DocFamilyInitial =
     Arc<dyn Fn(&JsonValue) -> Result<JsonObject, AbortReason> + Send + Sync>;
 /// `migrate(value, fromVersion)`.
 pub type DocMigrate = Arc<dyn Fn(JsonObject, u32) -> Result<JsonObject, AbortReason> + Send + Sync>;
-/// `checkpointWhen(value, ops, info)`: return true to store the change as a complete base instead of a delta.
-pub type CheckpointWhen = Arc<dyn Fn(&JsonObject, &[Op], CheckpointInfo) -> bool + Send + Sync>;
+/// `checkpointWhen(value, ops, info)`: return true to store the change as a complete base instead of a delta. An
+/// `Err` fails the commit with it.
+pub type CheckpointWhen =
+    Arc<dyn Fn(&JsonObject, &[Op], CheckpointInfo) -> Result<bool, AbortReason> + Send + Sync>;
 
 /// Definition fields shared by singleton documents and document families.
 #[derive(Clone)]

@@ -69,7 +69,7 @@ pub static AGENT_DOC: LazyLock<ConversationDocToken<AgentState>> = LazyLock::new
             kind: "pi.agent".to_owned(),
             version: 1,
             migrate: None,
-            checkpoint_when: Arc::new(|_, _, _| true),
+            checkpoint_when: Arc::new(|_, _, _| Ok(true)),
         },
         semantics: DocumentSemantics::Conversation {
             history: DocumentHistory::Rewindable,

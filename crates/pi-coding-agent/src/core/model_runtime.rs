@@ -2159,7 +2159,7 @@ mod tests {
                 }),
                 oauth: None,
             },
-            get_models: Arc::new(move || models.clone()),
+            get_models: Arc::new(move || Ok(models.clone())),
             ..Provider::default()
         }
     }

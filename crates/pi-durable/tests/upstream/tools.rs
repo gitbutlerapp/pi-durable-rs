@@ -765,7 +765,10 @@ impl Hooks for TimeoutOutput {
                     stream: ShellOutputStream::Stdout,
                     skipped: None,
                 },
-            );
+            )
+            .map_err(|cause| {
+                ExecutionError::new(ExecutionErrorCode::CallbackError, cause.to_string(), Some(cause))
+            })?;
         }
         let timeout = options
             .timeout
@@ -1603,7 +1606,10 @@ mod durable_tools {
                             stream: ShellOutputStream::Stdout,
                             skipped: None,
                         },
-                    );
+                    )
+                    .map_err(|cause| {
+                        ExecutionError::new(ExecutionErrorCode::CallbackError, cause.to_string(), Some(cause))
+                    })?;
                 }
                 Ok(ShellExecResult {
                     exit_code: self.exit_code,
@@ -1767,7 +1773,10 @@ mod durable_tools {
                             stream: ShellOutputStream::Stdout,
                             skipped: Some(self.skipped),
                         },
-                    );
+                    )
+                    .map_err(|cause| {
+                        ExecutionError::new(ExecutionErrorCode::CallbackError, cause.to_string(), Some(cause))
+                    })?;
                 }
                 Ok(ShellExecResult {
                     exit_code: 0,

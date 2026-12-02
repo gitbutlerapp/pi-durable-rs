@@ -90,10 +90,10 @@ pub static INBOX_DOC: LazyLock<ConversationDocToken<InboxState>> = LazyLock::new
             version: 1,
             migrate: None,
             checkpoint_when: Arc::new(|value, _, _| {
-                value
+                Ok(value
                     .get("items")
                     .and_then(Json::as_array)
-                    .is_some_and(Vec::is_empty)
+                    .is_some_and(Vec::is_empty))
             }),
         },
         semantics: DocumentSemantics::Conversation {

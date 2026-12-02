@@ -256,15 +256,9 @@ pub type PersonalizeCatalog = Arc<
         + Sync,
 >;
 
-/// `provider.getAllModels?.() ?? provider.getModels()`.
-fn provider_all_models(provider: &Provider) -> Vec<AnyModel> {
-    match &provider.get_all_models {
-        Some(get_all_models) => get_all_models(),
-        None => (provider.get_models)()
-            .into_iter()
-            .map(AnyModel::Chat)
-            .collect(),
-    }
+/// `provider.getAllModels?.() ?? provider.getModels()`, or what it threw.
+fn provider_all_models(provider: &Provider) -> Result<Vec<AnyModel>, ProviderError> {
+    provider.all_models()
 }
 
 /// `context.publish({ update })`: the publication that only replaces the in-memory list.
@@ -297,18 +291,23 @@ pub fn with_remote_catalog(
                 .filter(|model| is_model_type(model, ModelType::Chat))
                 .cloned()
                 .collect();
-            chat_models(merge_models(
-                (base.get_models)()
+            Ok(chat_models(merge_models(
+                (base.get_models)()?
                     .into_iter()
                     .map(AnyModel::Chat)
                     .collect(),
                 &dynamic,
-            ))
+            )))
         })
     };
     let get_all_models = {
         let (base, dynamic_models) = (base.clone(), dynamic_models.clone());
-        Arc::new(move || merge_models(provider_all_models(&base), &dynamic_models.read()))
+        Arc::new(move || {
+            Ok(merge_models(
+                provider_all_models(&base)?,
+                &dynamic_models.read(),
+            ))
+        })
     };
     let refresh_models = {
         let provider_id = provider.id.clone();
@@ -502,14 +501,14 @@ pub fn with_personalized_catalog(
             if personal.is_empty() {
                 provider_all_models(&base)
             } else {
-                personal.clone()
+                Ok(personal.clone())
             }
         })
     };
 
     let get_models = {
         let all_models = all_models.clone();
-        Arc::new(move || chat_models(all_models()))
+        Arc::new(move || Ok(chat_models(all_models()?)))
     };
     let refresh_models = {
         let provider_id = provider.id.clone();
@@ -566,7 +565,7 @@ pub fn with_personalized_catalog(
                     }
                 }
                 let personalized = personalize(
-                    merge_models(provider_all_models(&base), &remote),
+                    merge_models(provider_all_models(&base)?, &remote),
                     context.clone(),
                 )
                 .await?;

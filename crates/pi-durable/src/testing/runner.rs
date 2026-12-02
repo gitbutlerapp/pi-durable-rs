@@ -126,6 +126,8 @@ impl CollectingRunner {
 }
 
 async fn run_case(case: &CollectedCase) -> Result<(), String> {
+    // A failed assertion in a case panics. The runner catches it so that one failing case is reported and the run
+    // goes on to the next, as a test runner does.
     let run = AssertUnwindSafe((case.run)()).catch_unwind();
     let outcome = match case.timeout_ms {
         Some(timeout_ms) => {

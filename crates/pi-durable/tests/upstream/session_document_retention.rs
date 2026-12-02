@@ -4,8 +4,7 @@
 //! from Storage again; documents with a watch or a document state never leave it.
 //!
 //! Deviations from upstream:
-//! - A clock or a checkpoint predicate that throws is one that panics; the Session catches the panic as upstream
-//!   catches the throw.
+//! - A clock or a checkpoint predicate that throws returns `Err`.
 //! - A retention that is not a number (`"soon"`) is `None`: the retention callback returns an `Option<f64>`.
 //! - Recording the batches Storage gets is `ControlledStorage.commits`, which records every batch, instead of a
 //!   replaced `commit` method.
@@ -53,7 +52,7 @@ use crate::chat_support::{OpenedChat, chat_setup, open_chat};
 use crate::harness_support::add_tool;
 use crate::live_support::view_history;
 use crate::session_support::{
-    ControlledStorage, assert_throws, context, create_conversation, on_value, tx_change,
+    ControlledStorage, assert_throws, context, create_conversation, on_value, plain_error, tx_change,
 };
 use crate::task_support::{deferred, eventually};
 
@@ -62,7 +61,7 @@ fn common(kind: &str, version: u32) -> CommonDocDefinition {
         kind: kind.to_owned(),
         version,
         migrate: None,
-        checkpoint_when: Arc::new(|_, _, _| false),
+        checkpoint_when: Arc::new(|_, _, _| Ok(false)),
     }
 }
 
@@ -120,7 +119,7 @@ fn session_counter_doc() -> AnyDocToken {
 fn failing() -> AnyDocToken {
     define_doc(DocDefinition::<JsonObject> {
         common: CommonDocDefinition {
-            checkpoint_when: Arc::new(|_, _, _| panic!("checkpoint failed")),
+            checkpoint_when: Arc::new(|_, _, _| Err(plain_error("checkpoint failed"))),
             ..common("test.retention.failing", 1)
         },
         semantics: DocumentSemantics::Session,
@@ -195,8 +194,8 @@ fn open_with(retention: Option<f64>) -> Opened {
     let session = SessionImpl::new(
         storage.clone(),
         SessionOptions {
-            now: Some(Arc::new(move || now.now())),
-            document_retention_ms: Some(Arc::new(move || retention)),
+            now: Some(Arc::new(move || Ok(now.now()))),
+            document_retention_ms: Some(Arc::new(move || Ok(retention))),
             ..SessionOptions::default()
         },
     );
@@ -445,7 +444,7 @@ mod document_cache_retention {
         let reopened = SessionImpl::new(
             storage.clone(),
             SessionOptions {
-                document_retention_ms: Some(Arc::new(|| Some(0.0))),
+                document_retention_ms: Some(Arc::new(|| Ok(Some(0.0)))),
                 ..SessionOptions::default()
             },
         );
@@ -563,11 +562,11 @@ mod document_cache_retention {
                 SessionOptions {
                     now: Some(Arc::new(move || {
                         if fail.load(Ordering::SeqCst) {
-                            panic!("clock");
+                            return Err(plain_error("clock"));
                         }
-                        clock.now()
+                        Ok(clock.now())
                     })),
-                    document_retention_ms: Some(Arc::new(|| Some(0.0))),
+                    document_retention_ms: Some(Arc::new(|| Ok(Some(0.0)))),
                     ..SessionOptions::default()
                 },
             )
@@ -625,8 +624,8 @@ mod document_cache_retention {
             SessionImpl::new(
                 storage,
                 SessionOptions {
-                    now: Some(Arc::new(move || clock.now())),
-                    document_retention_ms: Some(Arc::new(move || Some(*retention.lock()))),
+                    now: Some(Arc::new(move || Ok(clock.now()))),
+                    document_retention_ms: Some(Arc::new(move || Ok(Some(*retention.lock())))),
                     ..SessionOptions::default()
                 },
             )
@@ -722,7 +721,7 @@ mod document_cache_retention {
         let session = SessionImpl::new(
             storage,
             SessionOptions {
-                document_retention_ms: Some(Arc::new(|| Some(20.0))),
+                document_retention_ms: Some(Arc::new(|| Ok(Some(20.0)))),
                 ..SessionOptions::default()
             },
         );
@@ -844,8 +843,8 @@ mod document_cache_retention {
         let session = SessionImpl::new(
             storage,
             SessionOptions {
-                now: Some(Arc::new(move || now.now())),
-                document_retention_ms: Some(Arc::new(|| Some(1_000.0))),
+                now: Some(Arc::new(move || Ok(now.now()))),
+                document_retention_ms: Some(Arc::new(|| Ok(Some(1_000.0)))),
                 set_timer: Some(set_timer),
                 ..SessionOptions::default()
             },

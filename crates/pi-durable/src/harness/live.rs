@@ -277,9 +277,9 @@ pub static LIVE_DOC: LazyLock<ConversationDocToken<LiveState>> = LazyLock::new(|
             // caller's task documents, never here. Do not add a delta-count bound; the tool output benchmark checks
             // this rule.
             checkpoint_when: Arc::new(|value, _, _| {
-                value.get("generation").is_none()
+                Ok(value.get("generation").is_none()
                     && !any_running(value.get("tools"))
-                    && !any_running(value.get("nestedTools"))
+                    && !any_running(value.get("nestedTools")))
             }),
         },
         semantics: DocumentSemantics::Conversation {
@@ -851,6 +851,7 @@ mod tests {
                     deltas_since_base: 3,
                 },
             )
+            .unwrap()
         };
         assert!(checkpoint(json!({})));
         assert!(!checkpoint(json!({ "generation": { "attempt": 0 } })));

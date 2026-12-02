@@ -419,7 +419,7 @@ pub fn with_virtual_models(
                 }),
                 oauth: None,
             },
-            get_models: Arc::new(move || listed.clone()),
+            get_models: Arc::new(move || Ok(listed.clone())),
             stream: Arc::new(|model, _context, _options| unrouted_stream(model)),
             stream_simple: Arc::new(|model, _context, _options| unrouted_stream(model)),
             ..Provider::default()
@@ -437,24 +437,17 @@ pub fn with_virtual_models(
     let get_models = {
         let (base, ids, virtual_models) = (base.clone(), ids.clone(), virtual_models.clone());
         Arc::new(move || {
-            let mut models = physical_chat((base.get_models)(), &ids);
+            let mut models = physical_chat((base.get_models)()?, &ids);
             models.extend(virtual_models.iter().cloned());
-            models
+            Ok(models)
         })
     };
     let get_all_models = {
         let (base, ids, virtual_models) = (base.clone(), ids.clone(), virtual_models.clone());
         Arc::new(move || {
-            let all = match &base.get_all_models {
-                Some(get_all_models) => get_all_models(),
-                None => (base.get_models)()
-                    .into_iter()
-                    .map(AnyModel::Chat)
-                    .collect(),
-            };
-            let mut models = physical_all(all, &ids);
+            let mut models = physical_all(base.all_models()?, &ids);
             models.extend(virtual_models.iter().cloned().map(AnyModel::Chat));
-            models
+            Ok(models)
         })
     };
     let filter_models = {

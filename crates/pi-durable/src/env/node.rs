@@ -15,17 +15,15 @@
 //!   the loop, which pauses reading as upstream's backpressure does, and the 100 ms post-exit grace counts only time
 //!   spent waiting for output. An `exec` future dropped before its command exited kills the command's process group;
 //!   a JavaScript promise cannot be dropped.
-//! - `onOutput` cannot throw in Rust; a panic in it is caught and becomes the `callback_error` upstream returns for a
-//!   throw, with the panic message as the error message.
+//! - `onOutput` returns its throw as `Err`, which becomes the `callback_error` upstream returns for a throw, with the
+//!   error's message.
 //! - Node's `AbortSignal` support in `readFile` and `writeFile` is a check of the context's signal before writing and
 //!   after reading.
 
-use std::any::Any;
 use std::collections::HashSet;
 use std::fmt;
 use std::fs::{Metadata, OpenOptions};
 use std::io;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::{ExitStatus, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1040,28 +1038,6 @@ impl Drop for ChildGuard<'_> {
     }
 }
 
-/// An error a panicking `onOutput` callback raised.
-#[derive(Debug, Clone)]
-struct CallbackPanic(String);
-
-impl fmt::Display for CallbackPanic {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for CallbackPanic {}
-
-fn panic_message(payload: &(dyn Any + Send)) -> String {
-    if let Some(message) = payload.downcast_ref::<&str>() {
-        return (*message).to_owned();
-    }
-    if let Some(message) = payload.downcast_ref::<String>() {
-        return message.clone();
-    }
-    "onOutput panicked".to_owned()
-}
-
 /// The state of one `exec` call: upstream's closure variables of the promise executor.
 struct Execution<'a> {
     env: &'a NodeExecutionEnv,
@@ -1090,14 +1066,13 @@ impl Execution<'_> {
         }
     }
 
-    fn fail_callback(&mut self, message: String) {
+    fn fail_callback(&mut self, cause: ErrorCause) {
         if self.callback_error.is_some() {
             return;
         }
-        let cause: ErrorCause = Arc::new(CallbackPanic(message.clone()));
         self.callback_error = Some(ExecutionError::new(
             ExecutionErrorCode::CallbackError,
-            message,
+            cause.to_string(),
             Some(cause),
         ));
         self.on_abort();
@@ -1117,8 +1092,8 @@ impl Execution<'_> {
             skipped: None,
         };
         let context = self.context;
-        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| on_output(text, context, &info))) {
-            self.fail_callback(panic_message(payload.as_ref()));
+        if let Err(cause) = on_output(text, context, &info) {
+            self.fail_callback(cause);
         }
     }
 
@@ -2537,6 +2512,7 @@ mod tests {
             on_output: Some(Arc::new(
                 move |text: &str, _: &Context, _: &ShellOutputInfo| {
                     sink.lock().push_str(text);
+                    Ok(())
                 },
             )),
             ..ShellExecOptions::default()
@@ -2554,7 +2530,7 @@ mod tests {
 
         let failing = ShellExecOptions {
             on_output: Some(Arc::new(|_: &str, _: &Context, _: &ShellOutputInfo| {
-                panic!("callback failed")
+                Err(Arc::new(std::io::Error::other("callback failed")) as ErrorCause)
             })),
             ..ShellExecOptions::default()
         };
@@ -2688,6 +2664,7 @@ mod tests {
             on_output: Some(Arc::new(
                 move |text: &str, _: &Context, _: &ShellOutputInfo| {
                     sink.lock().push_str(text);
+                    Ok(())
                 },
             )),
             spill: Some(super::super::ShellSpillOptions {

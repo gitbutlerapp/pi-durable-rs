@@ -187,7 +187,7 @@ pub struct RunState {
 }
 
 fn never_checkpoint() -> crate::types::CheckpointWhen {
-    Arc::new(|_, _, _| false)
+    Arc::new(|_, _, _| Ok(false))
 }
 
 pub static CODEMODE_RUN_DOC: LazyLock<TaskDocToken<RunState>> = LazyLock::new(|| {
@@ -269,7 +269,7 @@ pub static CODEMODE_STORE_DOC: LazyLock<ConversationDocToken<StoreState>> = Lazy
             kind: "pi.codemode.store".to_owned(),
             version: 1,
             migrate: None,
-            checkpoint_when: Arc::new(|_value, _ops, info| info.deltas_since_base >= 64),
+            checkpoint_when: Arc::new(|_value, _ops, info| Ok(info.deltas_since_base >= 64)),
         },
         semantics: DocumentSemantics::Conversation {
             history: DocumentHistory::Rewindable,

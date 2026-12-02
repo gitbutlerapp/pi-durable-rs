@@ -65,7 +65,7 @@ mod tests {
         let oauth = provider.auth.oauth.as_ref().unwrap();
         assert_eq!(oauth.name, "OpenAI (ChatGPT Plus/Pro)");
         assert_eq!(oauth.is_subscription, Some(true));
-        let models = (provider.get_models)();
+        let models = (provider.get_models)().unwrap();
         assert_eq!(models.len(), OPENAI_CODEX_MODELS.len());
         assert!(
             models

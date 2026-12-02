@@ -281,7 +281,7 @@ fn session_doc(kind: &str) -> AnyDocToken {
             kind: kind.to_owned(),
             version: 1,
             migrate: None,
-            checkpoint_when: Arc::new(|_, _, _| false),
+            checkpoint_when: Arc::new(|_, _, _| Ok(false)),
         },
         semantics: DocumentSemantics::Session,
         initial: Arc::new(|| Ok(Json::from(json!({ "text": "" })))),

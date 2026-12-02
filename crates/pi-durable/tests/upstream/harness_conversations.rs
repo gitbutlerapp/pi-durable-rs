@@ -78,7 +78,7 @@ static NOTE_DOC: LazyLock<AnyDocToken> = LazyLock::new(|| {
             kind: "test.note".to_owned(),
             version: 1,
             migrate: None,
-            checkpoint_when: Arc::new(|_, _, _| false),
+            checkpoint_when: Arc::new(|_, _, _| Ok(false)),
         },
         semantics: DocumentSemantics::Conversation {
             history: DocumentHistory::Rewindable,

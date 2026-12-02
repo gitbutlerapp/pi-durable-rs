@@ -796,7 +796,7 @@ pub fn open_test_session() -> TestSession {
     let session = SessionImpl::new(
         storage.clone(),
         SessionOptions {
-            document_retention_ms: Some(Arc::new(|| Some(600_000.0))),
+            document_retention_ms: Some(Arc::new(|| Ok(Some(600_000.0)))),
             ..SessionOptions::default()
         },
     );

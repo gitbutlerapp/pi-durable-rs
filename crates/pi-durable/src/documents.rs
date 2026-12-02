@@ -104,7 +104,12 @@ impl AnyDocDefinition {
     }
 
     /// `definition.checkpointWhen(value, ops, info)`.
-    pub fn checkpoint_when(&self, value: &JsonObject, ops: &[Op], info: CheckpointInfo) -> bool {
+    pub fn checkpoint_when(
+        &self,
+        value: &JsonObject,
+        ops: &[Op],
+        info: CheckpointInfo,
+    ) -> Result<bool, AbortReason> {
         (self.checkpoint_when)(value, ops, info)
     }
 }
@@ -374,7 +379,7 @@ mod tests {
             kind: kind.to_owned(),
             version,
             migrate,
-            checkpoint_when: Arc::new(|_, _, _| false),
+            checkpoint_when: Arc::new(|_, _, _| Ok(false)),
         }
     }
 

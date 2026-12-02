@@ -386,12 +386,17 @@ pub(crate) mod testing {
                     stream: ShellOutputStream::Stdout,
                     skipped: None,
                 };
-                on_output(&String::from_utf8_lossy(&output.stdout), context, &info);
+                let callback_error = |cause: crate::env::ErrorCause| {
+                    ExecutionError::new(ExecutionErrorCode::CallbackError, cause.to_string(), Some(cause))
+                };
+                on_output(&String::from_utf8_lossy(&output.stdout), context, &info)
+                    .map_err(callback_error)?;
                 let info = ShellOutputInfo {
                     stream: ShellOutputStream::Stderr,
                     skipped: None,
                 };
-                on_output(&String::from_utf8_lossy(&output.stderr), context, &info);
+                on_output(&String::from_utf8_lossy(&output.stderr), context, &info)
+                    .map_err(callback_error)?;
             }
             Ok(ShellExecResult {
                 exit_code: output.status.code().unwrap_or(-1),

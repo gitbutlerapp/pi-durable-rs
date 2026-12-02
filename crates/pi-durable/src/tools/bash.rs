@@ -19,7 +19,7 @@ use pi_schema::builders::{bool, num, obj, opt, str};
 use serde::{Deserialize, Serialize};
 
 use crate::env::{
-    ExecCommand, ExecutionErrorCode, ShellExecOptions, ShellExecResult, ShellSpillOptions,
+    ErrorCause, ExecCommand, ExecutionErrorCode, ShellExecOptions, ShellExecResult, ShellSpillOptions,
 };
 use crate::errors::error_message;
 use crate::harness::define::define_tool;
@@ -29,6 +29,18 @@ use crate::harness::types::{
 };
 use crate::tools::env::{ToolError, require_env};
 use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES};
+
+/// The error `api.output()` threw out of `onOutput`, as the cause of the environment's `callback_error`.
+#[derive(Debug)]
+struct OutputFailed(AbortReason);
+
+impl std::fmt::Display for OutputFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&error_message(&self.0))
+    }
+}
+
+impl std::error::Error for OutputFailed {}
 
 const MAX_TIMEOUT_SECONDS: f64 = 2_147_483_647.0 / 1000.0;
 
@@ -201,11 +213,11 @@ async fn run_command(
             inherit_env: Some(execution.inherit_env),
             timeout,
             on_output: Some(Arc::new(move |text, _context, info| {
-                // Upstream's `api.output()` throws out of `onOutput`; a Rust `onOutput` panics instead, and the
-                // environment fails `exec` with the message (`callback_error`).
-                if let Err(error) = output_api.output(OutputChunk::Text(text), info.skipped) {
-                    panic!("{}", error_message(&error));
-                }
+                // Upstream's `api.output()` throws out of `onOutput`, and the environment fails `exec` with the
+                // message (`callback_error`).
+                output_api
+                    .output(OutputChunk::Text(text), info.skipped)
+                    .map_err(|error| Arc::new(OutputFailed(error)) as ErrorCause)
             })),
             spill: Some(ShellSpillOptions {
                 after_bytes: DEFAULT_MAX_BYTES as f64,

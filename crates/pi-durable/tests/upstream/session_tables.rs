@@ -69,7 +69,7 @@ fn common(kind: &str) -> CommonDocDefinition {
         kind: kind.to_owned(),
         version: 1,
         migrate: None,
-        checkpoint_when: Arc::new(|_, _, _| false),
+        checkpoint_when: Arc::new(|_, _, _| Ok(false)),
     }
 }
 

@@ -37,7 +37,7 @@ pub static USAGE_DOC: LazyLock<ConversationDocToken<UsageState>> = LazyLock::new
             kind: "pi.usage".to_owned(),
             version: 1,
             migrate: None,
-            checkpoint_when: Arc::new(|_, _, _| true),
+            checkpoint_when: Arc::new(|_, _, _| Ok(true)),
         },
         semantics: DocumentSemantics::Conversation {
             history: DocumentHistory::Latest,

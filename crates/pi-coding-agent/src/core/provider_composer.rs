@@ -413,16 +413,15 @@ fn truthy(value: Option<&str>) -> Option<&str> {
     value.filter(|value| !value.is_empty())
 }
 
-fn get_all_provider_models(provider: Option<&Provider>) -> Vec<AnyModel> {
+/// A provider's models, or what its `getModels()` threw, with the same message.
+fn get_all_provider_models(
+    provider: Option<&Provider>,
+) -> Result<Vec<AnyModel>, ProviderComposeError> {
     match provider {
-        Some(provider) => match &provider.get_all_models {
-            Some(get_all_models) => get_all_models(),
-            None => (provider.get_models)()
-                .into_iter()
-                .map(AnyModel::Chat)
-                .collect(),
-        },
-        None => Vec::new(),
+        Some(provider) => provider
+            .all_models()
+            .map_err(|error| compose_error(error.to_string())),
+        None => Ok(Vec::new()),
     }
 }
 
@@ -1402,7 +1401,7 @@ pub fn validate_extension_provider(
     }
     apply_extension(
         provider_id,
-        &apply_models_json(provider_id, &get_all_provider_models(base), models_config)?,
+        &apply_models_json(provider_id, &get_all_provider_models(base)?, models_config)?,
         Some(extension),
         None,
     )?;
@@ -1428,7 +1427,7 @@ impl Composition {
             &self.provider_id,
             &apply_models_json(
                 &self.provider_id,
-                &get_all_provider_models(self.base.as_deref()),
+                &get_all_provider_models(self.base.as_deref())?,
                 self.config.as_deref(),
             )?,
             self.extension.as_deref(),
@@ -1486,12 +1485,13 @@ impl Composition {
             .collect())
     }
 
-    fn supports_base_api(&self, model: &Model) -> bool {
-        self.base.as_ref().is_some_and(|base| {
-            (base.get_models)()
-                .iter()
-                .any(|entry| entry.api == model.api)
-        })
+    fn supports_base_api(&self, model: &Model) -> Result<bool, ProviderError> {
+        let Some(base) = &self.base else {
+            return Ok(false);
+        };
+        Ok((base.get_models)()?
+            .iter()
+            .any(|entry| entry.api == model.api))
     }
 }
 
@@ -1548,7 +1548,7 @@ fn stream_with(
                 )));
             }
             if let Some(base) = &composition.base
-                && composition.supports_base_api(&requested)
+                && composition.supports_base_api(&requested)?
             {
                 return Ok(LazySource::from(match request {
                     StreamRequest::Simple(options) => {
@@ -1667,20 +1667,24 @@ pub fn compose_model_provider(
 
     let get_all_models = {
         let composition = composition.clone();
-        Arc::new(move || composition.get_all_models().unwrap_or_default())
+        Arc::new(move || {
+            composition
+                .get_all_models()
+                .map_err(|error| Box::new(error) as ProviderError)
+        })
     };
     let get_models = {
         let composition = composition.clone();
         Arc::new(move || {
-            composition
+            Ok(composition
                 .get_all_models()
-                .unwrap_or_default()
+                .map_err(|error| Box::new(error) as ProviderError)?
                 .into_iter()
                 .filter_map(|model| match model {
                     AnyModel::Chat(model) => Some(model),
                     _ => None,
                 })
-                .collect()
+                .collect())
         })
     };
     let stream = {
@@ -1917,7 +1921,7 @@ mod tests {
                 }),
                 oauth: None,
             },
-            get_models: Arc::new(move || models.clone()),
+            get_models: Arc::new(move || Ok(models.clone())),
             ..Provider::default()
         }
     }
@@ -1936,7 +1940,7 @@ mod tests {
         }));
         let models = apply_models_json(
             "p",
-            &get_all_provider_models(Some(&base)),
+            &get_all_provider_models(Some(&base)).unwrap(),
             Some(&provider_config),
         )
         .unwrap();

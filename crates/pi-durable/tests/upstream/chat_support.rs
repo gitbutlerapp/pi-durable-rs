@@ -140,7 +140,7 @@ pub async fn open_chat(
             conversation_created: None,
             now: Some(Arc::new(move || {
                 let now = now.lock().clone();
-                now()
+                Ok(now())
             })),
             set_timer: None,
             on_wake: None,

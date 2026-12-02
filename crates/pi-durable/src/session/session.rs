@@ -15,8 +15,8 @@
 //!   runs after the publication that queued it, before the continuations of the waits that publication resolves.
 //! - Errors (`unknown`) are [`AbortReason`]s. A host observer's throw is its `Err`; a close listener's throw, a
 //!   telemetry adapter's and a Storage scope's are panics, which the Session catches as upstream catches the throw.
-//! - A throw of the clock (`now`) or of the retention callbacks is a panic, which the Session catches as upstream
-//!   catches the throw.
+//! - The clock (`now`) and the retention callbacks return their throw as `Err`, which the Session handles as
+//!   upstream's catch does: now, and the default.
 //! - The overloads of `snapshot`, `watchDoc`, `observeDoc` and `snapshotAsOf` take the owner and key as [`DocArgs`].
 //!   `snapshotAsOf`'s `at` is an [`EntryId`]; it is checked to be a safe integer.
 //! - `observeCommits`, `subscribeClose` and `followCommits` throw on a failed or closed Session. Through the
@@ -240,21 +240,27 @@ const TELEMETRY: ReportInfo = ReportInfo::HostError {
 #[derive(Clone, Default)]
 pub struct SessionOptions {
     /// The wall clock for task times; default `Date.now`.
-    pub now: Option<Arc<dyn Fn() -> f64 + Send + Sync>>,
+    pub now: Option<SessionClock>,
     /// Document retention in milliseconds, read at each use; `None` for the default.
-    pub document_retention_ms: Option<Arc<dyn Fn() -> Option<f64> + Send + Sync>>,
+    pub document_retention_ms: Option<SessionSetting>,
     /// Arms the timers that evict idle documents; default `setTimeout` (see `HarnessOptions.setTimer`).
     pub set_timer: Option<SetTimer>,
     /// Refuse every commit with writes (`HarnessOptions.readOnly`).
     pub read_only: bool,
     /// Default `withinMs` of a deferred commit (`CommitPersistence`), read at each use; `None` for 1,000.
-    pub persist_within_ms: Option<Arc<dyn Fn() -> Option<f64> + Send + Sync>>,
+    pub persist_within_ms: Option<SessionSetting>,
 }
+
+/// The wall clock a host gives a Session: epoch milliseconds, or the error it throws.
+pub type SessionClock = Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>;
+
+/// A number of milliseconds a host gives a Session, read at each use: `None` for the default, or the error it throws.
+pub type SessionSetting = Arc<dyn Fn() -> Result<Option<f64>, AbortReason> + Send + Sync>;
 
 /// The options of `createSession()`.
 #[derive(Clone, Default)]
 pub struct CreateSessionOptions {
-    pub now: Option<Arc<dyn Fn() -> f64 + Send + Sync>>,
+    pub now: Option<SessionClock>,
     pub document_retention_ms: Option<f64>,
     pub set_timer: Option<SetTimer>,
     /// Default `withinMs` of a deferred commit (`CommitPersistence`); default 1,000.
@@ -275,12 +281,11 @@ pub fn create_session(
         storage,
         SessionOptions {
             now: options.now,
-            document_retention_ms: retention.map(|retention| {
-                Arc::new(move || Some(retention)) as Arc<dyn Fn() -> Option<f64> + Send + Sync>
-            }),
+            document_retention_ms: retention
+                .map(|retention| Arc::new(move || Ok(Some(retention))) as SessionSetting),
             set_timer: options.set_timer,
             read_only: false,
-            persist_within_ms: Some(Arc::new(move || within)),
+            persist_within_ms: Some(Arc::new(move || Ok(within))),
         },
     )
 }
@@ -464,9 +469,9 @@ pub struct SessionImpl {
     /// Newest entry and head marker per conversation; none for a read-only Session, whose Storage another process
     /// writes.
     tails: Option<Arc<ConversationTails>>,
-    clock: Arc<dyn Fn() -> f64 + Send + Sync>,
-    document_retention_ms: Arc<dyn Fn() -> Option<f64> + Send + Sync>,
-    persist_within_ms: Arc<dyn Fn() -> Option<f64> + Send + Sync>,
+    clock: SessionClock,
+    document_retention_ms: SessionSetting,
+    persist_within_ms: SessionSetting,
     /// Refuse every commit with writes (`HarnessOptions.readOnly`).
     read_only: bool,
     timers: Timers,
@@ -502,7 +507,7 @@ impl SessionImpl {
             .boxed()
             .shared();
         let read_only = options.read_only;
-        let now = options.now.unwrap_or_else(|| Arc::new(date_now));
+        let now = options.now.unwrap_or_else(|| Arc::new(|| Ok(date_now())));
         Arc::new_cyclic(|weak: &Weak<SessionImpl>| {
             // A read-only Session shows a Storage another process writes, so nothing it reads stays current.
             let cached = (!read_only).then(|| Arc::new(CachedStorage::new(storage.clone())));
@@ -553,10 +558,10 @@ impl SessionImpl {
                 clock: now,
                 document_retention_ms: options
                     .document_retention_ms
-                    .unwrap_or_else(|| Arc::new(|| None)),
+                    .unwrap_or_else(|| Arc::new(|| Ok(None))),
                 persist_within_ms: options
                     .persist_within_ms
-                    .unwrap_or_else(|| Arc::new(|| None)),
+                    .unwrap_or_else(|| Arc::new(|| Ok(None))),
                 read_only,
                 timers,
                 host,
@@ -614,17 +619,17 @@ impl SessionImpl {
     }
 
     /// Cache bookkeeping must never change the outcome of the operation it follows: a clock or a retention setting
-    /// that panics counts as now, and as the default.
+    /// that throws counts as now, and as the default.
     fn clock(&self) -> f64 {
-        catch_unwind(AssertUnwindSafe(|| (self.clock)())).unwrap_or_else(|_| date_now())
+        (self.clock)().unwrap_or_else(|_| date_now())
     }
 
     fn retention(&self) -> f64 {
-        document_retention(catch_unwind(AssertUnwindSafe(|| (self.document_retention_ms)())).unwrap_or(None))
+        document_retention((self.document_retention_ms)().unwrap_or(None))
     }
 
     fn persist_within_ms(&self) -> f64 {
-        persist_within(catch_unwind(AssertUnwindSafe(|| (self.persist_within_ms)())).unwrap_or(None))
+        persist_within((self.persist_within_ms)().unwrap_or(None))
     }
 
     /// Settles once the Session has closed, Storage included.
@@ -2907,7 +2912,7 @@ struct Follow {
 struct SessionTransactionHost {
     session: Weak<SessionImpl>,
     gated: Arc<GatedStorage>,
-    now: Arc<dyn Fn() -> f64 + Send + Sync>,
+    now: SessionClock,
 }
 
 impl SessionTransactionHost {
@@ -2928,7 +2933,7 @@ impl TransactionHost for SessionTransactionHost {
         self.session.upgrade()?.touch(key)
     }
 
-    fn now(&self) -> f64 {
+    fn now(&self) -> Result<f64, AbortReason> {
         (self.now)()
     }
 
@@ -3866,7 +3871,7 @@ mod tests {
                 kind: "notes".to_owned(),
                 version: 1,
                 migrate: None,
-                checkpoint_when: Arc::new(|_, _, _| false),
+                checkpoint_when: Arc::new(|_, _, _| Ok(false)),
             },
             semantics: DocumentSemantics::Conversation {
                 history: DocumentHistory::Latest,

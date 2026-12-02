@@ -288,7 +288,7 @@ mod tests {
             provider.base_url.as_deref(),
             Some("https://api.anthropic.com")
         );
-        assert_eq!((provider.get_models)().len(), ANTHROPIC_MODELS.len());
+        assert_eq!((provider.get_models)().unwrap().len(), ANTHROPIC_MODELS.len());
         assert!(provider.auth.api_key.is_some() && provider.auth.oauth.is_some());
     }
 }

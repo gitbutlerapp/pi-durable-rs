@@ -191,7 +191,7 @@ pub async fn open_tasks(
             settings: options.settings.map(HarnessSettingsSource::Settings),
             env: None,
             conversation_created: None,
-            now: options.now,
+            now: options.now.map(|now| Arc::new(move || Ok(now())) as _),
             set_timer: options.set_timer,
             on_wake: options.on_wake,
             on_report: Some(Arc::new(move |report| {

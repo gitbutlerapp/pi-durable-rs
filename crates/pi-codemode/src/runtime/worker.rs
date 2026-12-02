@@ -91,6 +91,8 @@ where
         .name(name.to_owned())
         .stack_size(STACK_SIZE)
         .spawn(move || {
+            // A panic in the body must not end the thread unseen: the threads waiting on this worker learn it
+            // exited, with the panic's message, as they would from an exiting Node worker.
             let exit = match catch_unwind(AssertUnwindSafe(|| body(context))) {
                 Ok(()) => WorkerExit::Returned,
                 Err(panic) => WorkerExit::Panicked(panic_message(panic.as_ref())),
