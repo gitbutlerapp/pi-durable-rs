@@ -1359,3 +1359,5 @@
 {"time": "2026-12-02T13:27:29+01:00", "event": "started", "task": "fix-durable-env-node-tests-1", "agent": 2691}
 {"time": "2026-12-02T13:27:29+01:00", "event": "started", "task": "durable-harness-tests-scheduler", "agent": 2692}
 {"time": "2026-12-02T13:27:29+01:00", "event": "started", "task": "audit:durable-harness-tests-runs", "agent": 2693}
+{"time": "2026-12-02T13:27:38+01:00", "event": "done", "task": "fix-durable-harness-tests-ownership-1", "commit": "442b064f203417ffe3c241cf19fc7bd86439c78b", "tests": ["packages/durable/test/harness-ownership.test.ts: 37 of 37 cases ported, 37 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-submit-in-commit.test.ts: 24 of 24 cases ported, 24 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 42 of 42 differential, pi_durable_compat: 76 of 76"]}
+{"time": "2026-12-02T13:27:38+01:00", "event": "finished", "task": "fix-durable-harness-tests-ownership-1", "state": "done", "outcome": "DONE"}

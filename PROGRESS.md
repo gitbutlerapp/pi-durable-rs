@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:27:29+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:27:38+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 192 done, 0 failed, 1 deferred, 4 running, 10 todo, of 207.
+Tasks: 193 done, 0 failed, 1 deferred, 3 running, 10 todo, of 207.
 - Phase 0: 10 of 10 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 55 of 66 done
+- Phase 4: 56 of 66 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3), fix-durable-env-node-tests-1 (agent 2691, slot 1), fix-durable-harness-tests-recovery-1 (agent 2678, slot 4).
+Ready: fix-durable-harness-tests-ownership-2, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context.
+Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-env-node-tests-1 (agent 2691, slot 1), fix-durable-harness-tests-recovery-1 (agent 2678, slot 4).
 
 ## For David
 
@@ -426,6 +426,7 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
+| fix-durable-harness-tests-ownership-1 | todo |  |  |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-fix-diff-harness-crash-1-1 | todo |  |  |
 | fix-fix-setup-js-compat-5-1 | todo |  |  |
@@ -634,6 +635,7 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 | fix-setup-js-compat-5 | 2026-12-02T12:23 | 1 | 2fb00edf3 |
 | fix-durable-harness-tests-hooks-1 | 2026-12-02T12:23 | 1 | 46c683081 |
 | fix-setup-js-compat-6 | 2026-12-02T12:53 | 1 | dc9d4ff7b |
+| fix-durable-harness-tests-ownership-1 | 2026-12-02T13:27 | 1 | 442b064f2 |
 | fix-fix-setup-js-compat-5-1 | 2026-12-02T13:09 | 1 | 9985dfe7c |
 | fix-fix-diff-harness-crash-1-1 | 2026-12-02T13:24 | 1 | 31330ee60 |
 
@@ -645,8 +647,6 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T12:53:01+01:00 done task=fix-setup-js-compat-6, commit=dc9d4ff7be094599e0e764aa30cc882ae46960f6
-- 2026-12-02T12:53:01+01:00 finished task=fix-setup-js-compat-6, state=done, outcome=DONE
 - 2026-12-02T12:53:01+01:00 claim task=fix-fix-diff-harness-crash-1-1, slot=1, attempt=1
 - 2026-12-02T12:53:02+01:00 started task=fix-fix-diff-harness-crash-1-1, agent=2673
 - 2026-12-02T12:59:51+01:00 audit-queued task=durable-harness-tests-recovery, text=scheduler abort change; settings-read count that filters by caller stack frame
@@ -675,3 +675,5 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 - 2026-12-02T13:27:29+01:00 started task=fix-durable-env-node-tests-1, agent=2691
 - 2026-12-02T13:27:29+01:00 started task=durable-harness-tests-scheduler, agent=2692
 - 2026-12-02T13:27:29+01:00 started task=audit:durable-harness-tests-runs, agent=2693
+- 2026-12-02T13:27:38+01:00 done task=fix-durable-harness-tests-ownership-1, commit=442b064f203417ffe3c241cf19fc7bd86439c78b
+- 2026-12-02T13:27:38+01:00 finished task=fix-durable-harness-tests-ownership-1, state=done, outcome=DONE
