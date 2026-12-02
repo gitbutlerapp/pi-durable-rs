@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:18:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:25:27+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 212 done, 0 failed, 1 deferred, 4 running, 5 todo, of 222.
+Tasks: 213 done, 0 failed, 1 deferred, 3 running, 5 todo, of 222.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
 - Phase 4: 72 of 78 done
-- Phase 5: 16 of 19 done
+- Phase 5: 17 of 19 done
 
 ## Next
 
 Ready: fix-durable-harness-tests-tools-1.
-Running: ca-model-runtime-tests-2 (agent 2757, slot 4), ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Running: ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -96,6 +96,8 @@ Found during the port:
 - 2026-12-02 fix-durable-sqlite-storage-2: Info only: the relative order of independent concurrent Harness tasks (parallel tools, a compaction racing a generation) differs from TypeScript, because upstream's order comes from microtask counts. Matching it would need a port of every upstream await and breaks on each upstream change, and the synchronous-SQLite attempt cost 7x per commit without fixing it. Decided: not matched; scenarios gate such races so both runtimes take the same order, and PORTING.md lists the deviation.
 - 2026-12-02 durable-harness-tests-context: audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:459: upstream asserts expect(frames[0].value.entries).toBe(initial.entries), an identity check that revisions share the unchanged entries array; Rust compares by value, because ConversationView.entries is a Vec<EntryRecord> with no identity. PORTING.md says toBe should become Arc::ptr_eq. Doing that means changing ConversationView in view.rs, a public type outside this task, so it needs a decision.
 - 2026-12-02 durable-harness-tests-context: audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:989: upstream asserts expect(frames[2].value.entries[0]).toBe(frames[1].value.entries[3]), that a splice moves entries and never copies them; Rust compares the two entries by value, for the same type reason as line 459, so the same decision applies.
+- 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
+- 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 
 Decided:
 
@@ -111,16 +113,16 @@ Decided:
 
 ## Score
 
-After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
+After ca-model-runtime-tests-2 at 2026-12-02T16:25:13+01:00:
 
-- Upstream cases: 3060 of 3388 passing; 3144 ported, 58 skipped, 84 ignored.
+- Upstream cases: 3102 of 3388 passing; 3186 ported, 58 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3060 | 0 to 202 | 0 to 132 | 196 |
+| 2026-12-02 | 178 to 3102 | 0 to 202 | 0 to 132 | 197 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -132,7 +134,7 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
-| pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
+| pi-coding-agent | 269 | 156 | 148 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 1521 | 1516 | 2 | 5 | 122/122 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
@@ -146,7 +148,7 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 50 |
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 266 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
-| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 111 |
+| pi-coding-agent | 269 | 158 | 1 | 150 | 0 | 8 | 111 |
 | pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 534 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 34 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
@@ -572,6 +574,7 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 | ca-skills | 2026-12-02T06:13 | 1 | e1c34a951 |
 | mcp-client | 2026-12-02T06:27 | 1 | 34fc3e6c6 |
 | mcp-oauth-1 | 2026-12-02T06:21 | 1 | ad858b59d |
+| ca-model-runtime-tests-2 | 2026-12-02T16:25 | 1 | 349f40c05 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -679,10 +682,6 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 
 ## Last events
 
-- 2026-12-02T15:59:38+01:00 done task=fix-durable-harness-tests-tasks-1, commit=f14d6f3e3d9fe0e190c0f8d4ac3d41d1b0690475
-- 2026-12-02T15:59:38+01:00 finished task=fix-durable-harness-tests-tasks-1, state=done, outcome=DONE
-- 2026-12-02T15:59:38+01:00 claim task=fix-durable-codemode-tests-1, slot=4, attempt=1
-- 2026-12-02T15:59:39+01:00 started task=fix-durable-codemode-tests-1, agent=2753
 - 2026-12-02T16:06:02+01:00 done task=fix-durable-codemode-tests-1, commit=72cce9220896b6f9ef956769ad777e8a23e792d0
 - 2026-12-02T16:06:02+01:00 finished task=fix-durable-codemode-tests-1, state=done, outcome=DONE
 - 2026-12-02T16:06:02+01:00 claim task=ca-model-runtime-tests-2, slot=4, attempt=1
@@ -709,3 +708,7 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 - 2026-12-02T16:18:33+01:00 finished task=audit:durable-harness-tests-telemetry, state=done, outcome=AUDITED
 - 2026-12-02T16:18:44+01:00 notes-added task=fix-durable-harness-tests-telemetry-1, text=decided: async CommitObserver form like guardObserver; shared propagation object in the in-memory recorder; after -ownership-4; audited
 - 2026-12-02T16:18:44+01:00 decision task=fix-durable-harness-tests-telemetry-1, text=Commit listeners may be async as upstream's are: a rejection is reported later with the publication's context and detaches the observer then
+- 2026-12-02T16:25:27+01:00 done task=ca-model-runtime-tests-2, commit=349f40c05e028cbf3154d730c5e5eec6dd95ec5a
+- 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
+- 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
+- 2026-12-02T16:25:27+01:00 finished task=ca-model-runtime-tests-2, state=done, outcome=DONE
