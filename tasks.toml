@@ -1368,10 +1368,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::types:: harness::define:: harness::json:: harness::util:: harness::registry:: harness::registry_reader::"
 done = "python3 scripts/check-task.py durable-harness-skeleton"
 notes = "Port these files in full. Then, in each other harness/*.rs stub, declare every item the TypeScript file exports (types in full, functions and methods with their signatures and todo!() bodies) so later tasks can work on the harness modules in parallel. Mark that block `// skeleton: filled by <task id>` per file, using the task ids in tasks.toml, and keep each such file's first line (the stub line) unchanged so its owner task still counts as not done. This is the one task allowed to leave todo!() in files it does not own; durable-harness-scheduler-2 checks that none is left."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2422
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -1453,10 +1453,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- session::transaction::"
 done = "python3 scripts/check-task.py durable-session-transaction"
 notes = "\nFrom fix-durable-types-1 (9bf24ab): stored JSON must have upstream's key order byte for byte. EntryRecord, EntryDraft, SubmissionRecord and TaskRecord carry a key_order (types.rs, KeyOrder); build records only with the helpers that set upstream's order: EntryDraft::into_record for #appendEntry, TypedEntryDraft::with_kind for { ...draft, kind }, SubmissionCreate::with_id for { ...create, id }. Where upstream deletes a key and adds it again (progressed, withAbortMark on restarts), JavaScript moves the key to the end; do the same through key_order. Check what you write against the recorded commits in fixtures/scenarios/expected/*/commits.jsonl as JSON text, not as parsed values.\n"
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2430
+slot = 3
 reason = ""
 
 [[task]]
@@ -1487,7 +1487,7 @@ audit = true
 skip_limit = 10
 check = "cargo test -p pi-durable --lib -- session::session::"
 done = "python3 scripts/check-task.py durable-session-core"
-notes = "Runs on the Harness core's single-threaded executor (PLAN section 4, Harness concurrency). Read packages/durable/docs/group-commit.md first.\nFrom fix-durable-types-1 (9bf24ab): stored JSON must have upstream's key order byte for byte. EntryRecord, EntryDraft, SubmissionRecord and TaskRecord carry a key_order (types.rs, KeyOrder); build records only with the helpers that set upstream's order: EntryDraft::into_record for #appendEntry, TypedEntryDraft::with_kind for { ...draft, kind }, SubmissionCreate::with_id for { ...create, id }. Where upstream deletes a key and adds it again (progressed, withAbortMark on restarts), JavaScript moves the key to the end; do the same through key_order. Check what you write against the recorded commits in fixtures/scenarios/expected/*/commits.jsonl as JSON text, not as parsed values.\n"
+notes = "Runs on the Harness core's single-threaded executor (PLAN section 4, Harness concurrency). Read packages/durable/docs/group-commit.md first.\nFrom fix-durable-types-1 (9bf24ab): stored JSON must have upstream's key order byte for byte. EntryRecord, EntryDraft, SubmissionRecord and TaskRecord carry a key_order (types.rs, KeyOrder); build records only with the helpers that set upstream's order: EntryDraft::into_record for #appendEntry, TypedEntryDraft::with_kind for { ...draft, kind }, SubmissionCreate::with_id for { ...create, id }. Where upstream deletes a key and adds it again (progressed, withAbortMark on restarts), JavaScript moves the key to the end; do the same through key_order. Check what you write against the recorded commits in fixtures/scenarios/expected/*/commits.jsonl as JSON text, not as parsed values.\n\nFrom durable-harness-skeleton (09d9a49): skeleton members that need the Session core were left out, each with a comment naming durable-session-core: TaskSchedulerOptions.session, storage, writeAtClose, settleOutcome and withdrawInputs; TaskScheduler.membershipKeys; ConversationViews::new, TaskGraphView::new, Submissions::new; and in harness/context.rs captureContextBounds, readContextFrom and readContext. Add each of them (signatures as upstream, bodies todo!() where a Harness task owns the body, `// skeleton: filled by <owner task>`), so the Harness tasks find them; grep for durable-session-core under crates/pi-durable/src/harness.\n"
 status = "todo"
 attempts = 0
 agent = 0

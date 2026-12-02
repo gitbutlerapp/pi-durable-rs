@@ -276,3 +276,12 @@
 {"time": "2026-12-02T01:06:04+01:00", "event": "finished", "task": "ai-faux", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T01:06:04+01:00", "event": "claim", "task": "durable-env-node", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T01:06:04+01:00", "event": "started", "task": "durable-env-node", "agent": 2429}
+{"time": "2026-12-02T01:14:53+01:00", "event": "notes-added", "task": "durable-session-core", "text": "add the skeleton members left for the session"}
+{"time": "2026-12-02T01:14:53+01:00", "event": "done", "task": "durable-harness-skeleton", "commit": "09d9a4981238912dfe76295161cec272028cb6e4", "tests": ["(no upstream test files): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T01:14:53+01:00", "event": "for-david", "task": "durable-harness-skeleton", "item": "Chord registries (packages/chord/src/registries/registry.ts) and native sources (packages/chord/src/state/native-source.ts) are not ported and no task owns them. registry_reader.rs declares the minimal RegistryValue, NativeObserver and NativeObservation it needs, with a comment naming the upstream source."}
+{"time": "2026-12-02T01:14:53+01:00", "event": "for-david", "task": "durable-harness-skeleton", "item": "Skeleton members that need the Session core (SessionImpl, Transaction) are left out, with a comment naming durable-session-core. These are TaskSchedulerOptions.session, storage, writeAtClose, settleOutcome and withdrawInputs, plus TaskScheduler.membershipKeys, ConversationViews::new, TaskGraphView::new, Submissions::new, and context.rs captureContextBounds, readContextFrom and readContext."}
+{"time": "2026-12-02T01:14:53+01:00", "event": "finished", "task": "durable-harness-skeleton", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T01:14:53+01:00", "event": "claim", "task": "durable-session-transaction", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T01:14:53+01:00", "event": "audit-claim", "task": "durable-harness-skeleton", "attempt": 1}
+{"time": "2026-12-02T01:14:53+01:00", "event": "started", "task": "durable-session-transaction", "agent": 2430}
+{"time": "2026-12-02T01:14:53+01:00", "event": "started", "task": "audit:durable-harness-skeleton", "agent": 2431}

@@ -89,5 +89,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "0 findings"
+ },
+ "durable-harness-skeleton": {
+  "status": "running",
+  "commit": "09d9a4981238912dfe76295161cec272028cb6e4",
+  "agent": 2431,
+  "attempts": 1,
+  "result": ""
  }
 }

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:06:13+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:14:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 41 done, 0 failed, 0 deferred, 4 running, 85 todo, of 130.
+Tasks: 42 done, 0 failed, 0 deferred, 4 running, 84 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 15 of 28 done
-- Phase 2: 7 of 21 done
+- Phase 2: 8 of 21 done
 - Phase 3: 15 of 28 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff.
-Running: codemode-vm (agent 2428, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-sqlite-schema (agent 2426, slot 2), durable-env-node (agent 2429, slot 1).
+Ready: durable-tools-1, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
+Running: codemode-vm (agent 2428, slot 4), durable-session-transaction (agent 2430, slot 3), durable-sqlite-schema (agent 2426, slot 2), durable-env-node (agent 2429, slot 1).
 
 ## For David
 
@@ -48,10 +48,12 @@ Found during the port:
 - 2026-12-02 fix-ai-models-src-1: crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detailed User-Agent is `pi/<version> (<platform>; rust; <arch>)`, but upstream sends `node/<version>` or `bun/<version>` there. Rust has no Node or Bun version to report. I left it unchanged. David should decide whether this header value is acceptable.
 - 2026-12-02 ai-retry-http: In validation_probes.rs, 4 cases assert what Rust does instead of upstream's result: `bigint {"n":1}`, `bigint {"n":"12"}`, "BigInt from a JSON string" and "Undefined from JSON null". No serde_json::Value can be a bigint or undefined, so pi-schema's `bigint` and `undefined` types accept no value and Rust rejects these arguments. Upstream converts them to `1n`/`12n`/`42n`, or drops the property. I did this on purpose, with a `js-only` comment at each case. Skipping them would have gone over the file's skip limit of 1, which check-task computes from 7 cases because it counts each loop as one case. David should decide two things: whether pi-schema needs a way to represent bigint and undefined, and whether this test should be ported this way or skipped.
 - 2026-12-02 fix-ai-retry-http-1: none new. The bigint/undefined conversion question is already listed for David.
+- 2026-12-02 durable-harness-skeleton: Chord registries (packages/chord/src/registries/registry.ts) and native sources (packages/chord/src/state/native-source.ts) are not ported and no task owns them. registry_reader.rs declares the minimal RegistryValue, NativeObserver and NativeObservation it needs, with a comment naming the upstream source.
+- 2026-12-02 durable-harness-skeleton: Skeleton members that need the Session core (SessionImpl, Transaction) are left out, with a comment naming durable-session-core. These are TaskSchedulerOptions.session, storage, writeAtClose, settleOutcome and withdrawInputs, plus TaskScheduler.membershipKeys, ConversationViews::new, TaskGraphView::new, Submissions::new, and context.rs captureContextBounds, readContextFrom and readContext.
 
 ## Score
 
-After ai-faux at 2026-12-02T01:05:51+01:00:
+After durable-harness-skeleton at 2026-12-02T01:14:25+01:00:
 
 - Upstream cases: 524 of 3388 passing; 554 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -60,7 +62,7 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 524 | 0 to 0 | 0 to 0 | 25 |
+| 2026-12-02 | 178 to 524 | 0 to 0 | 0 to 0 | 26 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -84,7 +86,7 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 24 | 7 | 24 | 0 | 0 | 28 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 13 | 0 | 44 | 0 | 0 | 88 |
+| pi-durable | 1523 | 13 | 0 | 44 | 0 | 0 | 104 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -153,6 +155,7 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
+| durable-harness-skeleton | running |  |  |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
@@ -183,6 +186,7 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
+| durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
 | durable-session-helpers | 2026-12-02T00:43 | 1 | aed6e2228 |
 | durable-storage-memory | 2026-12-02T00:45 | 1 | a3a792ff2 |
 | durable-storage-conformance | 2026-12-02T01:02 | 1 | f7c3cff9a |
@@ -216,15 +220,6 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 
 ## Last events
 
-- 2026-12-02T00:54:54+01:00 for-david task=fix-ai-retry-http-1, item=none new. The bigint/undefined conversion question is already listed for David.
-- 2026-12-02T00:54:54+01:00 finished task=fix-ai-retry-http-1, state=done, outcome=DONE
-- 2026-12-02T00:54:54+01:00 claim task=codemode-declarations, slot=4, attempt=1
-- 2026-12-02T00:54:54+01:00 started task=codemode-declarations, agent=2424
-- 2026-12-02T00:54:54+01:00 stall key=flat:c28ec3c7a2b464d3085b916efdba02126695eb70, text=the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1)
-- 2026-12-02T00:56:11+01:00 partial-added task=codemode-declarations, text=packages/codemode/test/portable.test.ts: every case tests InlineCodemodeSandbox or RemoteCodemodeSandbox (runtime/inline
-- 2026-12-02T00:56:22+01:00 done task=fix-ai-streaming-json-1, commit=660c15cfbd9a789a3bbf58a3d6e4584fda8957c9
-- 2026-12-02T00:56:22+01:00 finished task=fix-ai-streaming-json-1, state=done, outcome=DONE
-- 2026-12-02T00:56:22+01:00 claim task=ai-faux, slot=1, attempt=1
 - 2026-12-02T00:56:22+01:00 started task=ai-faux, agent=2425
 - 2026-12-02T00:56:22+01:00 stall key=flat:660c15cfbd9a789a3bbf58a3d6e4584fda8957c9, text=the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1)
 - 2026-12-02T00:56:24+01:00 notes-added task=ai-anthropic-src, text=partial arguments through shared_object_value
@@ -246,3 +241,12 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 - 2026-12-02T01:06:04+01:00 finished task=ai-faux, state=done, outcome=DONE
 - 2026-12-02T01:06:04+01:00 claim task=durable-env-node, slot=1, attempt=1
 - 2026-12-02T01:06:04+01:00 started task=durable-env-node, agent=2429
+- 2026-12-02T01:14:53+01:00 notes-added task=durable-session-core, text=add the skeleton members left for the session
+- 2026-12-02T01:14:53+01:00 done task=durable-harness-skeleton, commit=09d9a4981238912dfe76295161cec272028cb6e4
+- 2026-12-02T01:14:53+01:00 for-david task=durable-harness-skeleton, item=Chord registries (packages/chord/src/registries/registry.ts) and native sources (packages/chord/src/state/native-source.ts) are not ported and no task owns them. registry_reader.rs declares the minimal RegistryValue, NativeObserver and NativeObservation it needs, with a comment naming the upstream source.
+- 2026-12-02T01:14:53+01:00 for-david task=durable-harness-skeleton, item=Skeleton members that need the Session core (SessionImpl, Transaction) are left out, with a comment naming durable-session-core. These are TaskSchedulerOptions.session, storage, writeAtClose, settleOutcome and withdrawInputs, plus TaskScheduler.membershipKeys, ConversationViews::new, TaskGraphView::new, Submissions::new, and context.rs captureContextBounds, readContextFrom and readContext.
+- 2026-12-02T01:14:53+01:00 finished task=durable-harness-skeleton, state=done, outcome=DONE
+- 2026-12-02T01:14:53+01:00 claim task=durable-session-transaction, slot=3, attempt=1
+- 2026-12-02T01:14:53+01:00 audit-claim task=durable-harness-skeleton, attempt=1
+- 2026-12-02T01:14:53+01:00 started task=durable-session-transaction, agent=2430
+- 2026-12-02T01:14:53+01:00 started task=audit:durable-harness-skeleton, agent=2431
