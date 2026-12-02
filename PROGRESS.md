@@ -648,7 +648,7 @@ After fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 at 2026-12-0
 | fix-fix-fix-durable-harness-tests-ownership-4-1-1 | done | 5 findings, fix task fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | .port/audits/fix-fix-fix-durable-harness-tests-ownership-4-1-1.md |
 | fix-fix-fix-durable-harness-tests-signals-1-1-1 | done | 1 findings, fix task fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1 | .port/audits/fix-fix-fix-durable-harness-tests-signals-1-1-1.md |
 | fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | done | 5 findings, fix task fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | .port/audits/fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1.md |
-| fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | todo |  |  |
+| fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | running |  |  |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -911,8 +911,6 @@ After fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 at 2026-12-0
 
 ## Last events
 
-- 2026-12-02T23:28:06+01:00 audit-claim task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, attempt=1
-- 2026-12-02T23:28:06+01:00 started task=audit:fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, agent=2880
 - 2026-12-02T23:33:43+01:00 fix-added task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, source=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, findings=5
 - 2026-12-02T23:33:43+01:00 audit-done task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, findings=5, fix=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1
 - 2026-12-02T23:33:43+01:00 finished task=audit:fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, state=done, outcome=AUDITED
@@ -941,3 +939,5 @@ After fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 at 2026-12-0
 - 2026-12-03T00:11:53+01:00 notes-added task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, text=watch drains on the core; no panic; idle/shutdown/no-runtime tests; audited
 - 2026-12-03T00:32:11+01:00 done task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, commit=957d0e00d3bf273198c65974afd982b65baaf359
 - 2026-12-03T00:32:11+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, state=done, outcome=DONE
+- 2026-12-03T00:32:11+01:00 audit-claim task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, attempt=1
+- 2026-12-03T00:32:11+01:00 started task=audit:fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, agent=2890
