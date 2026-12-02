@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:45:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:45:37+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 217 done, 0 failed, 1 deferred, 2 running, 4 todo, of 224.
+Tasks: 217 done, 0 failed, 1 deferred, 2 running, 5 todo, of 225.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 73 of 78 done
+- Phase 4: 73 of 79 done
 - Phase 5: 20 of 21 done
 
 ## Next
 
-Ready: none.
+Ready: fix-fix-durable-harness-tests-tools-1-1.
 Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-mcp-oauth-2-1 (agent 2780, slot 2).
 
 ## For David
@@ -609,7 +609,7 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
-| fix-durable-harness-tests-tools-1 | running |  |  |
+| fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
@@ -856,9 +856,6 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 
 ## Last events
 
-- 2026-12-02T16:18:33+01:00 audit-done task=durable-harness-tests-telemetry, findings=2, fix=fix-durable-harness-tests-telemetry-1
-- 2026-12-02T16:18:33+01:00 finished task=audit:durable-harness-tests-telemetry, state=done, outcome=AUDITED
-- 2026-12-02T16:18:44+01:00 notes-added task=fix-durable-harness-tests-telemetry-1, text=decided: async CommitObserver form like guardObserver; shared propagation object in the in-memory recorder; after -ownership-4; audited
 - 2026-12-02T16:18:44+01:00 decision task=fix-durable-harness-tests-telemetry-1, text=Commit listeners may be async as upstream's are: a rejection is reported later with the publication's context and detaches the observer then
 - 2026-12-02T16:25:27+01:00 done task=ca-model-runtime-tests-2, commit=349f40c05e028cbf3154d730c5e5eec6dd95ec5a
 - 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
@@ -886,3 +883,6 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 - 2026-12-02T16:42:52+01:00 started task=audit:fix-durable-harness-tests-tools-1, agent=2785
 - 2026-12-02T16:43:10+01:00 done task=fix-ca-skills-context-1, commit=f743b5b71061498c722b18f2d08e766685562b82
 - 2026-12-02T16:43:10+01:00 finished task=fix-ca-skills-context-1, state=done, outcome=DONE
+- 2026-12-02T16:45:37+01:00 fix-added task=fix-fix-durable-harness-tests-tools-1-1, source=fix-durable-harness-tests-tools-1, findings=3
+- 2026-12-02T16:45:37+01:00 audit-done task=fix-durable-harness-tests-tools-1, findings=3, fix=fix-fix-durable-harness-tests-tools-1-1
+- 2026-12-02T16:45:37+01:00 finished task=audit:fix-durable-harness-tests-tools-1, state=done, outcome=AUDITED
