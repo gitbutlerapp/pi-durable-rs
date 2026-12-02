@@ -1,9 +1,10 @@
 // Runs one scenario (fixtures/scenarios/<name>.json) on upstream TypeScript at the pin, on a fresh SQLite file, and
 // writes what the Rust scenario checks compare against (crates/pi-durable/tests/scenarios):
 //
-// - requests.jsonl: one line per faux provider request, {"index", "incarnation", "model", "context", "options",
-//   "events"}: the request's model ID, its transcript context and options as JSON, and every event the faux provider
-//   streamed for it.
+// - requests.jsonl: one line per faux provider request, {"index", "incarnation", "responded", "model", "context",
+//   "options", "events"}: the number of `respond` steps its incarnation had run when the request was made (the faux
+//   core takes the request's response from its queue then), the request's model ID, its transcript context and
+//   options as JSON, and every event the faux provider streamed for it.
 // - commits.jsonl: one line per batch Storage.commit() stored, in order, {"call", "seq", "writes"}: the index of the
 //   commit() call that carried it (group commit), the seq the storage gave it, and its StorageWrite list.
 // - dump.json: the normalized database dump after the run (normalizeDump below).
@@ -273,10 +274,13 @@ async function main() {
 			...(scenario.faux?.models === undefined ? {} : { models: scenario.faux.models }),
 		});
 		const own = incarnation;
+		// The `respond` steps run on this core so far.
+		let responded = 0;
 		const wrap = (stream) => (model, transcript, options) => {
 			const request = {
 				index: requests.length,
 				incarnation: own,
+				responded,
 				model: model.id,
 				context: json(transcript),
 				options: requestOptions(options),
@@ -305,7 +309,11 @@ async function main() {
 		const models = createModels();
 		models.setProvider(provider);
 		core.setResponses(responses.map((response) => fauxResponse(faux, response)));
-		return { core, models };
+		const respond = (more) => {
+			core.appendResponses(more.map((response) => fauxResponse(faux, response)));
+			responded++;
+		};
+		return { core, models, respond };
 	}
 
 	const signals = new Map();
@@ -342,7 +350,7 @@ async function main() {
 	async function open(responses, crashes) {
 		const own = { dead: false, crashes };
 		const storage = recordingStorage(await openNodeSqliteStorage(path), own);
-		const { core, models } = fauxSetup(responses);
+		const { models, respond } = fauxSetup(responses);
 		const harness = await durable.Harness.open(
 			storage,
 			{
@@ -381,7 +389,7 @@ async function main() {
 			},
 			context,
 		);
-		return { harness, root, own, core };
+		return { harness, root, own, respond };
 	}
 
 	// Waits for `promise`, firing timers whenever nothing else can happen. Rejects when nothing can happen and no timer
@@ -476,7 +484,7 @@ async function main() {
 				await settle(submission.wait(context));
 			}
 		} else if (step.respond !== undefined) {
-			state.core.appendResponses(step.respond.map((response) => fauxResponse(faux, response)));
+			state.respond(step.respond);
 		} else {
 			throw new Error(`unknown step ${JSON.stringify(step)}`);
 		}

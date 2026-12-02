@@ -1,0 +1,41 @@
+{
+ "description": "A request finds the response queue empty and fails; `respond` steps then queue responses for the later turns.",
+ "settings": {
+  "retry": {
+   "enabled": false
+  }
+ },
+ "responses": [],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Hello"
+   }
+  },
+  {
+   "respond": ["Hi there."]
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "Again"
+   }
+  },
+  {
+   "respond": ["Second answer.", "Third answer."]
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "More"
+   }
+  },
+  {
+   "submit": {
+    "type": "input",
+    "content": "Last"
+   }
+  }
+ ]
+}

@@ -12,7 +12,7 @@ test target `pi_durable_scenarios` (`crates/pi-durable/tests/scenarios/`). RUNBO
 ## Recorded files
 
 - `requests.jsonl`: one line per faux provider request, in order: `index`, `incarnation` (0, or 1 after a crash),
-  `model` (the model ID), `context` (the transcript context: system prompt, messages, tools), `options` (the request
+  `responded` (how many of its incarnation's `respond` steps had run when the request was made), `model` (the model ID), `context` (the transcript context: system prompt, messages, tools), `options` (the request
   options without callbacks and the abort signal) and `events` (every event the faux provider streamed).
 - `commits.jsonl`: one line per batch that `Storage.commit()` stored, in order: `call` (the index of the `commit()`
   call; one call stores several batches under group commit), `seq` and `writes` (its `StorageWrite` list).
@@ -97,7 +97,7 @@ Steps run in order against the root conversation, or the one `conversation` name
 - `{"reset": {"handoff"}}`, `{"configure": AgentChange}`, `{"abort": true}`.
 - `{"fork": {"at", "ownership", "agent", "submit"}}`: fork at entry `at` (ownership default ownerless), then submit
   to the fork and wait.
-- `{"respond": [response, ...]}`: queue more responses.
+- `{"respond": [response, ...]}`: queue more responses. A request made before the step doesn't see them.
 
 After the steps the runner waits for idle and closes the Harness. With `crash`, the storage stops once `afterCommit`
 batches are stored: the batch that reaches the count is stored, then that `commit()` and every later Storage call of

@@ -3,10 +3,16 @@
 //!
 //! The check sets up the faux provider as `fauxSetup` in oracle/run-scenario.mjs does: one `createFauxCore` per
 //! incarnation with `api: "faux"`, the scenario's `faux.tokenSize` and `faux.models`, queued with the incarnation's
-//! responses (`responses` and the `respond` steps for incarnation 0, `crash.responses` and the crash's `respond`
-//! steps for incarnation 1). It replays the incarnation's recorded requests in order on that core, each with its
-//! recorded model, context and options, so the simulated prompt cache sees the same request sequence. The streamed
-//! events, as `JSON.stringify` text, must equal the recorded ones: kinds, order, every partial and the final message.
+//! initial responses (`responses` for incarnation 0, `crash.responses` for incarnation 1). It replays the
+//! incarnation's recorded requests in order on that core, each with its recorded model, context and options, so the
+//! simulated prompt cache sees the same request sequence. The streamed events, as `JSON.stringify` text, must equal
+//! the recorded ones: kinds, order, every partial and the final message.
+//!
+//! The runner's `respond` steps append responses with `appendResponses` when they run, between requests, and the faux
+//! core takes a request's response from its queue when the request is made. Each recorded request says how many of
+//! its incarnation's `respond` steps had run then (`responded`), so before replaying it the check appends the
+//! responses of the steps that ran since the previous request. A request made with the queue empty thus fails as it
+//! did in the runner, even when a later `respond` step has responses.
 //!
 //! What the runner fixes and the check takes from the recording:
 //! - The clock. TypeScript's runner fixes `Date.now()` to its virtual clock, which moves only when a timer fires, so
@@ -97,8 +103,23 @@ fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
             token_size: Some(token_size.clone()),
             ..RegisterFauxProviderOptions::default()
         });
-        core.set_responses(incarnation_responses(responses, steps, &clock)?);
+        core.set_responses(faux_responses(responses, &clock)?);
+        let mut respond_steps = respond_steps(steps).into_iter();
+        let mut responded = 0;
         for request in requests {
+            let request_responded = request["responded"]
+                .as_u64()
+                .ok_or_else(|| failed(format!("request {} has no responded", request["index"])))?;
+            while responded < request_responded {
+                let step = respond_steps.next().ok_or_else(|| {
+                    failed(format!(
+                        "request {} follows {request_responded} respond steps, the scenario has {responded}",
+                        request["index"]
+                    ))
+                })?;
+                core.append_responses(faux_responses(step, &clock)?);
+                responded += 1;
+            }
             let difference = runtime.block_on(replay(&core, &clock, request))?;
             if let Some(difference) = difference {
                 return Ok(Some(format!("request {}: {difference}", request["index"])));
@@ -184,22 +205,22 @@ fn parse<T: serde::de::DeserializeOwned>(model: &Value, key: &str) -> Result<Opt
     }
 }
 
-/// The responses an incarnation's core is queued with: the initial ones, then those of every `respond` step, as
-/// `setResponses` and `appendResponses` queue them.
-fn incarnation_responses(
-    responses: &Value,
-    steps: &Value,
-    clock: &Clock,
-) -> Result<Vec<FauxResponseStep>, Problem> {
-    let initial = responses.as_array().into_iter().flatten();
-    let responded = steps
+/// The response lists of an incarnation's `respond` steps, in the order the runner runs them.
+fn respond_steps(steps: &Value) -> Vec<&Value> {
+    steps
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|step| step["respond"].as_array())
-        .flatten();
-    initial
-        .chain(responded)
+        .filter_map(|step| step.get("respond"))
+        .collect()
+}
+
+/// A list of scenario responses as faux response steps, absent meaning none.
+fn faux_responses(responses: &Value, clock: &Clock) -> Result<Vec<FauxResponseStep>, Problem> {
+    responses
+        .as_array()
+        .into_iter()
+        .flatten()
         .map(|response| faux_response(response, clock))
         .collect()
 }

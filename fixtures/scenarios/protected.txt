@@ -42,6 +42,8 @@ plain-turn::provider
 plain-turn::storage
 reset-handoff::provider
 reset-handoff::storage
+respond-after-empty::provider
+respond-after-empty::storage
 sequential-tools::provider
 sequential-tools::storage
 steer-while-busy::provider
