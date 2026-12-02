@@ -567,3 +567,4 @@
 {"time": "2026-12-02T03:25:20+01:00", "event": "notes-added", "task": "ai-anthropic-src", "text": "built message key order; waits for fix-ai-responses-shared-1"}
 {"time": "2026-12-02T03:32:14+01:00", "event": "done", "task": "fix-durable-harness-generation-3", "commit": "13272f0f464ea5c475b2624dbdf714caed8d1d73", "tests": ["packages/durable/src/harness/generation.ts (source only, no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The harness::generation:: unit tests pass: 15 tests, 4 of them new.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential; pi_durable_compat: 7 of 7 differential"]}
 {"time": "2026-12-02T03:32:14+01:00", "event": "finished", "task": "fix-durable-harness-generation-3", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T03:32:14+01:00", "event": "claim", "task": "fix-ai-responses-shared-1", "slot": 2, "attempt": 1}
