@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:00:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:02:58+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 91 done, 0 failed, 0 deferred, 4 running, 57 todo, of 152.
+Tasks: 92 done, 0 failed, 0 deferred, 3 running, 57 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 20 of 30 done
-- Phase 4: 20 of 46 done
+- Phase 4: 21 of 46 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
-Running: compat-cross-writer (agent 2496, slot 3), durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4), fix-durable-harness-scheduler-2-1 (agent 2492, slot 2).
+Running: compat-cross-writer (agent 2496, slot 3), durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4).
 
 ## For David
 
@@ -66,7 +66,7 @@ Found during the port:
 
 ## Score
 
-After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
+After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 
 - Upstream cases: 959 of 3388 passing; 1004 ported, 17 skipped, 45 ignored.
 - Differential tests: 7 of 7 passing.
@@ -75,7 +75,7 @@ After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 75 |
+| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 76 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -100,7 +100,7 @@ After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
 | pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 146 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 327 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 330 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -329,6 +329,7 @@ After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
 | fix-durable-harness-generation-3 | 2026-12-02T03:32 | 1 | 13272f0f4 |
 | fix-ai-responses-shared-1 | 2026-12-02T03:49 | 1 | a62d99221 |
 | fix-ca-config-auth-1 | 2026-12-02T04:00 | 1 | f01ff94bb |
+| fix-durable-harness-scheduler-2-1 | 2026-12-02T04:02 | 1 | 9a8d482f4 |
 
 ## Failed and deferred
 
@@ -337,8 +338,6 @@ After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
 
 ## Last events
 
-- 2026-12-02T03:44:20+01:00 finished task=schema-coerce, state=done, outcome=DONE
-- 2026-12-02T03:44:20+01:00 claim task=fix-ca-config-auth-1, slot=3, attempt=1
 - 2026-12-02T03:44:20+01:00 started task=fix-ca-config-auth-1, agent=2491
 - 2026-12-02T03:45:00+01:00 fix-added task=fix-durable-harness-scheduler-2-1, source=durable-harness-scheduler-2, findings=4
 - 2026-12-02T03:45:00+01:00 audit-done task=durable-harness-scheduler-2, findings=4, fix=fix-durable-harness-scheduler-2-1
@@ -367,3 +366,5 @@ After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
 - 2026-12-02T04:00:32+01:00 finished task=fix-ca-config-auth-1, state=done, outcome=DONE
 - 2026-12-02T04:00:32+01:00 claim task=compat-cross-writer, slot=3, attempt=1
 - 2026-12-02T04:00:37+01:00 started task=compat-cross-writer, agent=2496
+- 2026-12-02T04:02:58+01:00 done task=fix-durable-harness-scheduler-2-1, commit=9a8d482f41457ef5ea66befe7fb4acb9886d2a7f
+- 2026-12-02T04:02:58+01:00 finished task=fix-durable-harness-scheduler-2-1, state=done, outcome=DONE
