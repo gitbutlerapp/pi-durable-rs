@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:32:15+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:32:21+01:00; do not edit.
 
 ## Status
 
@@ -322,8 +322,6 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 
 ## Last events
 
-- 2026-12-02T03:11:50+01:00 finished task=audit:compat-fixture-dbs, state=done, outcome=AUDITED
-- 2026-12-02T03:11:50+01:00 claim task=fix-compat-fixture-dbs-1, slot=4, attempt=1
 - 2026-12-02T03:11:50+01:00 started task=fix-compat-fixture-dbs-1, agent=2481
 - 2026-12-02T03:12:59+01:00 fix-added task=fix-durable-harness-generation-3, source=durable-harness-generation, findings=1
 - 2026-12-02T03:14:22+01:00 notes-added task=compat-golden-read, text=typed round trip of every record
@@ -352,3 +350,5 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 - 2026-12-02T03:32:14+01:00 finished task=fix-durable-harness-generation-3, state=done, outcome=DONE
 - 2026-12-02T03:32:14+01:00 claim task=fix-ai-responses-shared-1, slot=2, attempt=1
 - 2026-12-02T03:32:15+01:00 started task=fix-ai-responses-shared-1, agent=2486
+- 2026-12-02T03:32:21+01:00 notes-added task=ai-codex-src, text=Unknown content blocks as upstream
+- 2026-12-02T03:32:21+01:00 notes-added task=ai-anthropic-src, text=Unknown content blocks as upstream
