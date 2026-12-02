@@ -1120,3 +1120,5 @@
 {"time": "2026-12-02T08:30:20+01:00", "event": "finished", "task": "diff-ai-streams", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T08:30:20+01:00", "event": "claim", "task": "fix-durable-harness-tool-3", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T08:30:20+01:00", "event": "audit-claim", "task": "diff-ai-streams", "attempt": 1}
+{"time": "2026-12-02T08:31:35+01:00", "event": "started", "task": "fix-durable-harness-tool-3", "agent": 2595}
+{"time": "2026-12-02T08:31:35+01:00", "event": "started", "task": "audit:diff-ai-streams", "agent": 2596}

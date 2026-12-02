@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:30:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:31:35+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 164 done, 0 failed, 0 deferred, 3 running, 22 todo, of 189.
+Tasks: 164 done, 0 failed, 0 deferred, 4 running, 21 todo, of 189.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 38 done
 - Phase 2: 34 of 35 done
@@ -16,8 +16,8 @@ Tasks: 164 done, 0 failed, 0 deferred, 3 running, 22 todo, of 189.
 
 ## Next
 
-Ready: fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
-Running: fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-telemetry-memory-2 (agent 2593, slot 4), fix-ai-provider-tests-1 (agent 2594, slot 3).
+Ready: diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox.
+Running: fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-telemetry-memory-2 (agent 2593, slot 4), fix-ai-provider-tests-1 (agent 2594, slot 3).
 
 ## For David
 
@@ -102,7 +102,7 @@ Found during the port:
 
 ## Score
 
-After diff-ai-streams at 2026-12-02T08:30:07+01:00:
+After fix-ai-provider-tests-1 at 2026-12-02T08:31:33+01:00:
 
 - Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
 - Differential tests: 155 of 155 passing.
@@ -111,7 +111,7 @@ After diff-ai-streams at 2026-12-02T08:30:07+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 155 | 0 to 123 | 148 |
+| 2026-12-02 | 178 to 2074 | 0 to 155 | 0 to 123 | 149 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -135,7 +135,7 @@ After diff-ai-streams at 2026-12-02T08:30:07+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 49 |
-| pi-ai | 649 | 786 | 2 | 968 | 0 | 94 | 242 |
+| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 242 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
 | pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 457 |
@@ -346,7 +346,7 @@ After diff-ai-streams at 2026-12-02T08:30:07+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
-| diff-ai-streams | todo |  |  |
+| diff-ai-streams | running |  |  |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
@@ -567,10 +567,6 @@ After diff-ai-streams at 2026-12-02T08:30:07+01:00:
 
 ## Last events
 
-- 2026-12-02T08:07:56+01:00 done task=fix-schema-compiler-2, commit=ff1f81765e3cd0ac3f86c3b2c81d1e295eb0d073
-- 2026-12-02T08:07:56+01:00 finished task=fix-schema-compiler-2, state=done, outcome=DONE
-- 2026-12-02T08:07:56+01:00 claim task=ai-provider-tests, slot=4, attempt=1
-- 2026-12-02T08:09:56+01:00 started task=ai-provider-tests, agent=2590
 - 2026-12-02T08:10:05+01:00 done task=ai-codex-tests-2, commit=07e31c25132eb12bb3bd4c9daff19879380f2f10
 - 2026-12-02T08:10:05+01:00 finished task=ai-codex-tests-2, state=done, outcome=DONE
 - 2026-12-02T08:10:05+01:00 claim task=diff-ai-streams, slot=2, attempt=1
@@ -597,3 +593,7 @@ After diff-ai-streams at 2026-12-02T08:30:07+01:00:
 - 2026-12-02T08:30:20+01:00 done task=diff-ai-streams, commit=815bdc2cbc8ae334279d9377252fa96058b66e8d
 - 2026-12-02T08:30:20+01:00 for-david task=diff-ai-streams, item=Streams recorded from real Anthropic and Codex traffic need credentials, so none are here yet. Every fixture is synthetic.
 - 2026-12-02T08:30:20+01:00 finished task=diff-ai-streams, state=done, outcome=DONE
+- 2026-12-02T08:30:20+01:00 claim task=fix-durable-harness-tool-3, slot=2, attempt=1
+- 2026-12-02T08:30:20+01:00 audit-claim task=diff-ai-streams, attempt=1
+- 2026-12-02T08:31:35+01:00 started task=fix-durable-harness-tool-3, agent=2595
+- 2026-12-02T08:31:35+01:00 started task=audit:diff-ai-streams, agent=2596
