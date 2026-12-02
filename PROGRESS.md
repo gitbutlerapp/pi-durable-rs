@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:30:11+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:30:19+01:00; do not edit.
 
 ## Status
 
@@ -202,6 +202,7 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 
 | task | status | result | report |
 | --- | --- | --- | --- |
+| ai-anthropic-src | todo |  |  |
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
@@ -349,7 +350,6 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 
 ## Last events
 
-- 2026-12-02T04:15:16+01:00 audit-claim task=durable-harness-tests-lifecycle, attempt=1
 - 2026-12-02T04:15:57+01:00 started task=durable-images, agent=2503
 - 2026-12-02T04:15:57+01:00 started task=audit:durable-harness-tests-lifecycle, agent=2504
 - 2026-12-02T04:17:22+01:00 done task=fix-scenarios-storage-1, commit=b222da30664c849e82f166e344cd4222de50ee5c
@@ -379,3 +379,4 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 - 2026-12-02T04:30:01+01:00 finished task=ai-anthropic-src, state=done, outcome=DONE
 - 2026-12-02T04:30:01+01:00 claim task=scenarios-provider, slot=4, attempt=1
 - 2026-12-02T04:30:02+01:00 started task=scenarios-provider, agent=2509
+- 2026-12-02T04:30:19+01:00 audit-queued task=ai-anthropic-src, text=supervisor: the app's main provider

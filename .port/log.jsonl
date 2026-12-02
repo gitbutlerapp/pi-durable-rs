@@ -682,3 +682,4 @@
 {"time": "2026-12-02T04:30:01+01:00", "event": "finished", "task": "ai-anthropic-src", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:30:01+01:00", "event": "claim", "task": "scenarios-provider", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T04:30:02+01:00", "event": "started", "task": "scenarios-provider", "agent": 2509}
+{"time": "2026-12-02T04:30:19+01:00", "event": "audit-queued", "task": "ai-anthropic-src", "text": "supervisor: the app's main provider"}
