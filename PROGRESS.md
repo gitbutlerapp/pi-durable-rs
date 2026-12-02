@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:45:21+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:50:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 51 done, 0 failed, 0 deferred, 4 running, 78 todo, of 133.
+Tasks: 51 done, 0 failed, 0 deferred, 4 running, 79 todo, of 134.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
-- Phase 2: 12 of 22 done
+- Phase 2: 12 of 23 done
 - Phase 3: 15 of 28 done
 - Phase 4: 3 of 37 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: fix-codemode-execution-1, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Ready: fix-durable-session-core-1, fix-codemode-execution-1, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff.
 Running: durable-session-core (agent 2438, slot 3), durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1), durable-tools-2 (agent 2443, slot 4).
 
 ## For David
@@ -53,7 +53,7 @@ Found during the port:
 
 ## Score
 
-After codemode-execution at 2026-12-02T01:38:25+01:00:
+After durable-session-core at 2026-12-02T01:49:41+01:00:
 
 - Upstream cases: 621 of 3388 passing; 651 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -62,7 +62,7 @@ After codemode-execution at 2026-12-02T01:38:25+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 621 | 0 to 0 | 0 to 0 | 35 |
+| 2026-12-02 | 178 to 621 | 0 to 0 | 0 to 0 | 36 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,7 +86,7 @@ After codemode-execution at 2026-12-02T01:38:25+01:00:
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 116 | 7 | 116 | 0 | 0 | 37 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 46 | 0 | 77 | 0 | 0 | 166 |
+| pi-durable | 1523 | 46 | 0 | 77 | 0 | 0 | 187 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -232,7 +232,6 @@ After codemode-execution at 2026-12-02T01:38:25+01:00:
 
 ## Last events
 
-- 2026-12-02T01:29:09+01:00 done task=durable-env-node, commit=d134572f93f6b97dc2cc66bb930cfbc24adbe383
 - 2026-12-02T01:29:09+01:00 finished task=durable-env-node, state=done, outcome=DONE
 - 2026-12-02T01:29:09+01:00 claim task=fix-durable-tools-1-1, slot=1, attempt=1
 - 2026-12-02T01:29:09+01:00 started task=fix-durable-tools-1-1, agent=2437
@@ -262,3 +261,4 @@ After codemode-execution at 2026-12-02T01:38:25+01:00:
 - 2026-12-02T01:38:44+01:00 claim task=durable-tools-2, slot=4, attempt=1
 - 2026-12-02T01:38:44+01:00 started task=durable-tools-2, agent=2443
 - 2026-12-02T01:38:54+01:00 fix-added task=fix-codemode-execution-1, source=codemode-execution, findings=1
+- 2026-12-02T01:50:02+01:00 fix-added task=fix-durable-session-core-1, source=durable-session-core, findings=2

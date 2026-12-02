@@ -6286,3 +6286,36 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-session-core-1"
+title = "Fix audit findings in durable-session-core"
+phase = 2
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/session/session.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/session/session.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 2130
+test_lines = 0
+priority = 35
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --lib -- session::session::"
+done = "python3 scripts/check-task.py fix-durable-session-core-1"
+notes = "Fix the findings of the audit of durable-session-core (.port/manual/durable-session-core.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/session/session.rs: `commit_with`, `read_on_line` and `maintain` take their place on the mutation line at the call, but the work runs only when the returned future is polled. If a caller awaits a later commit before an earlier one has been polled (or drops the earlier one), the later one waits forever; in JavaScript the earlier commit runs anyway. Harness code that starts several commits and awaits them in another order, or awaits only some, would hang. Make queued work run without being polled (spawn it at the call on the current runtime and return a handle future, as chord-sqlite's executor methods do), so it runs in call order whatever the caller polls; a dropped handle must not cancel the work. Add tests: await a later commit while the earlier future is never polled, and drop the earlier future.\n- [format-differs] crates/pi-durable/src/types.rs (Session trait): commits through the `Session` trait take their place at first poll, because the trait method is async, so their order is the poll order, not the call order as upstream. Make the trait methods plain fns that return a boxed future and take the place at the call, the same as SessionImpl's own methods, and add a test that two trait commits polled in reverse order run in call order."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
