@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:30:01+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:30:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 100 done, 0 failed, 0 deferred, 3 running, 52 todo, of 155.
+Tasks: 100 done, 0 failed, 0 deferred, 4 running, 51 todo, of 155.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 100 done, 0 failed, 0 deferred, 3 running, 52 todo, of 155.
 
 ## Next
 
-Ready: scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1.
-Running: ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
+Ready: ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, durable-codemode-tests.
+Running: ai-codex-src (agent 2506, slot 2), scenarios-provider (agent 2509, slot 4), durable-images (agent 2503, slot 1), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
 
 ## For David
 
@@ -349,8 +349,6 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 
 ## Last events
 
-- 2026-12-02T04:15:16+01:00 finished task=durable-harness-tests-lifecycle, state=done, outcome=DONE
-- 2026-12-02T04:15:16+01:00 claim task=durable-images, slot=1, attempt=1
 - 2026-12-02T04:15:16+01:00 audit-claim task=durable-harness-tests-lifecycle, attempt=1
 - 2026-12-02T04:15:57+01:00 started task=durable-images, agent=2503
 - 2026-12-02T04:15:57+01:00 started task=audit:durable-harness-tests-lifecycle, agent=2504
@@ -379,3 +377,5 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 - 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=`options.client` (a prebuilt SDK client such as AnthropicVertex) does not exist, because the port has no SDK.
 - 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=My file holds minimal copies of github-copilot-headers.ts (hasCopilotVisionInput, buildCopilotDynamicHeaders) and utils/openrouter-cost.ts (isOpenRouterModel, applyOpenRouterReportedCost), with comments naming the source. Both upstream files are phase 7 and have no task yet. Their tasks should replace these copies.
 - 2026-12-02T04:30:01+01:00 finished task=ai-anthropic-src, state=done, outcome=DONE
+- 2026-12-02T04:30:01+01:00 claim task=scenarios-provider, slot=4, attempt=1
+- 2026-12-02T04:30:02+01:00 started task=scenarios-provider, agent=2509
