@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:20:13+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:20:15+01:00; do not edit.
 
 ## Status
 
@@ -627,7 +627,7 @@ After fix-fix-ai-auth-1-1 at 2026-12-02T17:19:46+01:00:
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
-| fix-fix-ai-auth-1-1 | todo |  |  |
+| fix-fix-ai-auth-1-1 | running |  |  |
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
@@ -876,8 +876,6 @@ After fix-fix-ai-auth-1-1 at 2026-12-02T17:19:46+01:00:
 
 ## Last events
 
-- 2026-12-02T16:39:08+01:00 started task=fix-mcp-oauth-2-1, agent=2780
-- 2026-12-02T16:39:27+01:00 done task=fix-durable-harness-tests-tools-1, commit=3e1f28a3dfbb096f73c125f1172b4fe3abb990e7
 - 2026-12-02T16:39:27+01:00 finished task=fix-durable-harness-tests-tools-1, state=done, outcome=DONE
 - 2026-12-02T16:39:27+01:00 audit-claim task=fix-durable-harness-tests-tools-1, attempt=1
 - 2026-12-02T16:42:52+01:00 started task=audit:fix-durable-harness-tests-tools-1, agent=2785
@@ -906,3 +904,5 @@ After fix-fix-ai-auth-1-1 at 2026-12-02T17:19:46+01:00:
 - 2026-12-02T17:20:12+01:00 audit-queued task=fix-fix-ai-auth-1-1, text=drop guards across Harness Waiters, codemode, pi-codemode execution, CombinedAbortSignal: check upstream behaviour unchanged when futures run to completion, and the Rust-only drop paths (withdrawn waits, aborted execution) cannot fire for a future that is still awaited
 - 2026-12-02T17:20:13+01:00 done task=fix-fix-ai-auth-1-1, commit=06cfd2b83939ff3fe47a2e268aafd41db6a82684
 - 2026-12-02T17:20:13+01:00 finished task=fix-fix-ai-auth-1-1, state=done, outcome=DONE
+- 2026-12-02T17:20:14+01:00 audit-claim task=fix-fix-ai-auth-1-1, attempt=1
+- 2026-12-02T17:20:15+01:00 started task=audit:fix-fix-ai-auth-1-1, agent=2791
