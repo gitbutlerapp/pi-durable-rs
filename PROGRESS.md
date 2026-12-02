@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 50 done, 0 failed, 0 deferred, 3 running, 79 todo, of 132.
+Tasks: 50 done, 0 failed, 0 deferred, 4 running, 78 todo, of 132.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
 - Phase 2: 12 of 22 done
@@ -16,8 +16,8 @@ Tasks: 50 done, 0 failed, 0 deferred, 3 running, 79 todo, of 132.
 
 ## Next
 
-Ready: ai-api-shared, durable-tools-2, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff.
-Running: codemode-execution (agent 2435, slot 4), durable-session-core (agent 2438, slot 3), durable-sqlite-storage (agent 2440, slot 2).
+Ready: durable-tools-2, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Running: codemode-execution (agent 2435, slot 4), durable-session-core (agent 2438, slot 3), durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1).
 
 ## For David
 
@@ -231,8 +231,6 @@ After fix-durable-tools-1-1 at 2026-12-02T01:33:44+01:00:
 
 ## Last events
 
-- 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tasks, text=keep the skeleton fixes
-- 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tool, text=keep the skeleton fixes
 - 2026-12-02T01:27:45+01:00 done task=durable-tools-1, commit=5558f3b19f060e6a429e2da8695a419672f601f9
 - 2026-12-02T01:27:45+01:00 finished task=durable-tools-1, state=done, outcome=DONE
 - 2026-12-02T01:27:46+01:00 claim task=durable-search, slot=2, attempt=1
@@ -261,3 +259,5 @@ After fix-durable-tools-1-1 at 2026-12-02T01:33:44+01:00:
 - 2026-12-02T01:32:46+01:00 finished task=audit:durable-session-transaction, state=done, outcome=AUDITED
 - 2026-12-02T01:33:56+01:00 done task=fix-durable-tools-1-1, commit=3b827952ce2d69c7a98e80417ec3bf7cf96db375
 - 2026-12-02T01:33:56+01:00 finished task=fix-durable-tools-1-1, state=done, outcome=DONE
+- 2026-12-02T01:33:56+01:00 claim task=ai-api-shared, slot=1, attempt=1
+- 2026-12-02T01:33:56+01:00 started task=ai-api-shared, agent=2442
