@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:36:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:36:13+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 179 done, 0 failed, 1 deferred, 4 running, 13 todo, of 197.
-- Phase 0: 6 of 7 done
+Tasks: 179 done, 0 failed, 1 deferred, 4 running, 14 todo, of 198.
+- Phase 0: 6 of 8 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
@@ -16,7 +16,7 @@ Tasks: 179 done, 0 failed, 1 deferred, 4 running, 13 todo, of 197.
 
 ## Next
 
-Ready: fix-setup-js-compat-4, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks.
+Ready: fix-setup-js-compat-5, fix-setup-js-compat-4, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured.
 Running: durable-harness-tests-hooks (agent 2635, slot 2), durable-harness-tests-inbox (agent 2636, slot 3), durable-harness-tests-nested (agent 2637, slot 4), fix-diff-harness-crash-1 (agent 2634, slot 1).
 
 ## For David
@@ -618,7 +618,6 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 
 ## Last events
 
-- 2026-12-02T10:01:41+01:00 finished task=fix-durable-sqlite-storage-2, state=done, outcome=DEFERRED
 - 2026-12-02T10:01:41+01:00 claim task=fix-durable-harness-tests-compaction-1, slot=2, attempt=1
 - 2026-12-02T10:01:41+01:00 started task=fix-durable-harness-tests-compaction-1, agent=2621
 - 2026-12-02T10:01:57+01:00 notes-added task=fix-diff-harness-crash-1, text=ordering decision: gate racing scenarios, order-insensitive check only where gating cannot; ORDERING emptied; no longer waits for fix-durable-sqlite-storage-2; audited
@@ -648,3 +647,4 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 - 2026-12-02T10:35:01+01:00 started task=audit:durable-harness-tests-generation, agent=2638
 - 2026-12-02T10:35:32+01:00 fix-added task=fix-setup-js-compat-4, source=setup-js-compat, findings=1
 - 2026-12-02T10:35:36+01:00 notes-added task=fix-setup-js-compat-4, text=select! cancel-safety sweep; audited
+- 2026-12-02T10:36:13+01:00 fix-added task=fix-setup-js-compat-5, source=setup-js-compat, findings=1
