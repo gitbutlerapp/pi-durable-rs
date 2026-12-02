@@ -692,3 +692,5 @@
 {"time": "2026-12-02T04:39:24+01:00", "event": "started", "task": "ca-model-runtime-src", "agent": 2511}
 {"time": "2026-12-02T04:39:24+01:00", "event": "started", "task": "audit:scenarios-provider", "agent": 2512}
 {"time": "2026-12-02T04:39:30+01:00", "event": "notes-added", "task": "diff-harness-scenarios", "text": "virtual clock and mulberry32"}
+{"time": "2026-12-02T04:39:38+01:00", "event": "done", "task": "ai-codex-src", "commit": "6cc4a3286a9964f2d2aec0b17928cc67b1acbaa7", "tests": ["packages/ai/src/api/openai-codex-responses.ts: no upstream test file (upstream_cases 0); 10 unit tests in the module, 10 passing", "packages/ai/test/max-thinking.test.ts: 15 of 15 cases ported, 15 passing, 0 skipped, 0 ignored (the 8 Codex `sends_max_as_the_initial_reasoning_effort_*` cases are no longer ignored)", "scenarios: 40/120 checks at check-task time, 80/120 after landing (provider 40/40, storage 40/40, harness 0/40), 0 of 40 end to end (main before: 40/120); pi_ai_diff: 0 of 0 differential tests"]}
+{"time": "2026-12-02T04:39:38+01:00", "event": "finished", "task": "ai-codex-src", "state": "done", "outcome": "DONE"}

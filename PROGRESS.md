@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:30+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:38+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 101 done, 0 failed, 0 deferred, 4 running, 50 todo, of 155.
+Tasks: 102 done, 0 failed, 0 deferred, 3 running, 50 todo, of 155.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 22 of 30 done
+- Phase 3: 23 of 30 done
 - Phase 4: 25 of 48 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, durable-codemode-tests, ca-skills.
-Running: ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
+Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
+Running: durable-images (agent 2503, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
 
 ## For David
 
@@ -280,6 +280,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | ai-oauth-providers | 2026-12-02T02:57 | 1 | de821616a |
 | ai-responses-shared | 2026-12-02T03:25 | 1 | ea8703d4f |
 | ai-anthropic-src | 2026-12-02T04:30 | 1 | 170495dc7 |
+| ai-codex-src | 2026-12-02T04:39 | 1 | 6cc4a3286 |
 | scenarios-provider | 2026-12-02T04:35 | 1 | f7f4a31be |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
@@ -344,8 +345,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:18:50+01:00 started task=ai-codex-src, agent=2506
-- 2026-12-02T04:19:16+01:00 fix-added task=fix-durable-harness-tests-lifecycle-1, source=durable-harness-tests-lifecycle, findings=7
 - 2026-12-02T04:19:16+01:00 audit-done task=durable-harness-tests-lifecycle, findings=7, fix=fix-durable-harness-tests-lifecycle-1
 - 2026-12-02T04:19:16+01:00 finished task=audit:durable-harness-tests-lifecycle, state=done, outcome=AUDITED
 - 2026-12-02T04:19:23+01:00 notes-added task=fix-durable-harness-tests-lifecycle-1, text=all harness methods take their line place at the call
@@ -374,3 +373,5 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:39:24+01:00 started task=ca-model-runtime-src, agent=2511
 - 2026-12-02T04:39:24+01:00 started task=audit:scenarios-provider, agent=2512
 - 2026-12-02T04:39:30+01:00 notes-added task=diff-harness-scenarios, text=virtual clock and mulberry32
+- 2026-12-02T04:39:38+01:00 done task=ai-codex-src, commit=6cc4a3286a9964f2d2aec0b17928cc67b1acbaa7
+- 2026-12-02T04:39:38+01:00 finished task=ai-codex-src, state=done, outcome=DONE
