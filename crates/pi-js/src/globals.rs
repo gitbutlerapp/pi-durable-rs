@@ -30,6 +30,19 @@ static GLOBALS: RwLock<Option<Arc<dyn Globals>>> = RwLock::new(None);
 /// The origin of the default `performance.now()`.
 static ORIGIN: LazyLock<Instant> = LazyLock::new(Instant::now);
 
+/// `performance.timeOrigin`: the wall-clock time, in epoch milliseconds, of the default `performance.now()`'s zero.
+/// It reads the system clocks and never the replaced globals, as `vi.spyOn(Date, "now")` and `oracle/run-scenario.mjs`
+/// leave `performance.timeOrigin` alone.
+pub fn time_origin() -> f64 {
+    static TIME_ORIGIN: LazyLock<f64> = LazyLock::new(|| {
+        let wall = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0.0, |elapsed| elapsed.as_secs_f64() * 1000.0);
+        wall - ORIGIN.elapsed().as_secs_f64() * 1000.0
+    });
+    *TIME_ORIGIN
+}
+
 /// Replaces the globals for the whole process, or restores the defaults with `None`. Returns the replaced ones.
 #[cfg(feature = "test-hooks")]
 pub fn set_globals(globals: Option<Arc<dyn Globals>>) -> Option<Arc<dyn Globals>> {
@@ -150,5 +163,19 @@ mod tests {
         let first = performance_now();
         assert!(performance_now() >= first);
         assert!((0.0..1.0).contains(&math_random()));
+    }
+
+    #[test]
+    fn the_time_origin_is_the_wall_clock_time_of_the_monotonic_clocks_zero() {
+        let wall = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64()
+            * 1000.0;
+        let origin = time_origin();
+        // The default clocks: no replacement is installed in this crate's unit tests.
+        let monotonic = ORIGIN.elapsed().as_secs_f64() * 1000.0;
+        assert!((origin + monotonic - wall).abs() < 1000.0);
+        assert_eq!(time_origin(), origin);
     }
 }

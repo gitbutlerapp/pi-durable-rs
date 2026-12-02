@@ -6,8 +6,9 @@
 //! - `InMemoryTelemetryContext::new` returns an `Arc`, so the recorder can hand itself out as its own `metrics`,
 //!   `propagation` and root context.
 //! - `Date.now()` and `performance.now()` are `pi_js::globals`, which tests replace as upstream's tests spy on the
-//!   globals. `performance.timeOrigin` is the wall clock less `performance.now()` at the first read. `telemetry_now`
-//!   reads both clocks while it holds the anchor's lock, so concurrent callers do not anchor on stale readings.
+//!   globals. `performance.timeOrigin` is `pi_js::globals::time_origin`, which reads the system clocks and not the
+//!   replaced globals, as vitest's spies leave `performance.timeOrigin` alone. `telemetry_now` reads both clocks
+//!   while it holds the anchor's lock, so concurrent callers do not anchor on stale readings.
 //! - `findTraces` reads its cursor as upstream's `JSON.parse(cursor) as [number, string]` does ([`TraceCursor`]): text
 //!   that is not JSON fails with V8's `SyntaxError` (`pi_js::json_parse`), and JSON of another shape is indexed and
 //!   compared with JavaScript's coercions. With `limit: 0` and matches it fails with the `TypeError` upstream throws
@@ -21,7 +22,7 @@ use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_js::AbortReason;
-use pi_js::globals::{date_now, performance_now};
+use pi_js::globals::{date_now, performance_now, time_origin};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -145,7 +146,7 @@ fn carrier_id(carrier: &TelemetryCarrier) -> String {
 const TOLERANCE_MS: f64 = 10.0;
 
 /// The wall-clock time of `performance.now()`'s zero; `performance.timeOrigin` until the first step is followed.
-static ANCHOR: LazyLock<Mutex<f64>> = LazyLock::new(|| Mutex::new(date_now() - performance_now()));
+static ANCHOR: LazyLock<Mutex<f64>> = LazyLock::new(|| Mutex::new(time_origin()));
 
 /// Now as milliseconds since the epoch, rounded to the microsecond: `performance.now()` (monotonic, sub-millisecond)
 /// plus an anchor to the wall clock. While the two agree within 10 ms, times in one process keep their order and
