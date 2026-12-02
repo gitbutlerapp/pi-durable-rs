@@ -1871,7 +1871,7 @@ done = "python3 scripts/check-task.py scenarios-storage"
 notes = "Fill crates/pi-durable/tests/scenarios/stage_storage.rs: apply each scenario's expected commits.jsonl through Rust SQLite storage to a fresh file, in order, and compare the normalized dump with dump.json. A difference is a storage bug: fix it in pi-durable's storage (CHANGED OUTSIDE TASK FILES); a difference that needs a format change is deferred with the scenario named. Done when every storage check is ok."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2497
 slot = 2
 reason = ""
 

@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 92 done, 0 failed, 0 deferred, 3 running, 57 todo, of 152.
+Tasks: 92 done, 0 failed, 0 deferred, 4 running, 56 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 92 done, 0 failed, 0 deferred, 3 running, 57 todo, of 152.
 
 ## Next
 
-Ready: scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
-Running: compat-cross-writer (agent 2496, slot 3), durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4).
+Ready: ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
+Running: compat-cross-writer (agent 2496, slot 3), scenarios-storage (agent 2497, slot 2), durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4).
 
 ## For David
 
@@ -338,8 +338,6 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 
 ## Last events
 
-- 2026-12-02T03:44:20+01:00 started task=fix-ca-config-auth-1, agent=2491
-- 2026-12-02T03:45:00+01:00 fix-added task=fix-durable-harness-scheduler-2-1, source=durable-harness-scheduler-2, findings=4
 - 2026-12-02T03:45:00+01:00 audit-done task=durable-harness-scheduler-2, findings=4, fix=fix-durable-harness-scheduler-2-1
 - 2026-12-02T03:45:00+01:00 finished task=audit:durable-harness-scheduler-2, state=done, outcome=AUDITED
 - 2026-12-02T03:45:06+01:00 notes-added task=fix-durable-harness-scheduler-2-1, text=check every runtime method's ended guard
@@ -368,3 +366,5 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 - 2026-12-02T04:00:37+01:00 started task=compat-cross-writer, agent=2496
 - 2026-12-02T04:02:58+01:00 done task=fix-durable-harness-scheduler-2-1, commit=9a8d482f41457ef5ea66befe7fb4acb9886d2a7f
 - 2026-12-02T04:02:58+01:00 finished task=fix-durable-harness-scheduler-2-1, state=done, outcome=DONE
+- 2026-12-02T04:02:58+01:00 claim task=scenarios-storage, slot=2, attempt=1
+- 2026-12-02T04:02:58+01:00 started task=scenarios-storage, agent=2497
