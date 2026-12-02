@@ -8,17 +8,20 @@
 //! - the `sqlite3 .dump` of both copies is the same text, so the migrations wrote the same schema and rows;
 //! - Rust's storage reads every record of its copy as TypeScript's storage reads its own (`readAll`): each scan in
 //!   small pages, each record by ID, submissions by request ID, tasks by kind and documents by address, which read
-//!   the indexed columns schema v3 turned from JSON literals into plain text.
+//!   the indexed columns schema v3 turned from JSON literals into plain text. Documents are also read at every
+//!   commit seq up to the newest one the reads saw, which reaches the retired incarnations, among them the only
+//!   keyed documents of the fixtures, and every revision of each document.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use chord::context::{BACKGROUND_CONTEXT, Context};
+use pi_durable::errors::StorageRequestError;
 use pi_durable::storage::sqlite::node::open_node_sqlite_storage;
 use pi_durable::storage::sqlite::storage::SqliteStorage;
 use pi_durable::types::{
-    ConversationQuery, Cursor, DocumentAddress, DocumentPoint, DocumentQuery, DocumentScope,
-    EntryQuery, Page, ScanOrder, Storage, SubmissionQuery, TaskQuery,
+    ConversationQuery, Cursor, DocumentAddress, DocumentPoint, DocumentQuery, DocumentRecord,
+    DocumentScope, EntryQuery, Page, ScanOrder, Seq, Storage, SubmissionQuery, TaskQuery,
 };
 use pi_js::AbortReason;
 use pi_oracle::Oracle;
@@ -153,6 +156,45 @@ async fn check_reads(name: &str, version: &str) {
         let items = expected[key].as_array().map_or(0, Vec::len);
         assert!(items > 0, "TypeScript read no {key}");
     }
+    // The only keyed documents of the fixtures are retired task documents, so only the scans and address reads at
+    // earlier points read them and the keyed address columns schema v3 rewrote. Task documents keep no history, so
+    // reading them by ID at an earlier point fails, which TypeScript and Rust must report alike.
+    let keyed_retired =
+        |record: &Value| record.get("key").is_some() && record.get("retiredAt").is_some();
+    let array = |key: &str| expected[key].as_array().unwrap().clone();
+    assert!(
+        array("documentHistory")
+            .iter()
+            .flat_map(|scope| scope["points"].as_array().unwrap().clone())
+            .flat_map(|point| point["items"].as_array().unwrap().clone())
+            .any(|record| keyed_retired(&record)),
+        "TypeScript scanned no retired keyed document"
+    );
+    assert!(
+        array("documentsByAddressAt")
+            .iter()
+            .any(|read| keyed_retired(&read["found"])),
+        "TypeScript found no retired keyed document by address"
+    );
+    let revisions = array("documentRevisions");
+    assert!(
+        revisions.iter().any(|revisions| {
+            let points = revisions["points"].as_array().unwrap();
+            points
+                .iter()
+                .filter(|point| point["document"].is_object())
+                .count()
+                > 1
+        }),
+        "TypeScript read no earlier revision of a document"
+    );
+    assert!(
+        revisions
+            .iter()
+            .flat_map(|revisions| revisions["points"].as_array().unwrap().clone())
+            .any(|point| point.get("error").is_some()),
+        "TypeScript read no document that keeps no history"
+    );
     let keys: Vec<&String> = expected.keys().collect();
     assert_eq!(keys, actual.keys().collect::<Vec<_>>());
     for (key, value) in &expected {
@@ -318,7 +360,18 @@ async fn read_all(storage: &SqliteStorage, limit: usize) -> Map<String, Value> {
     let mut documents = Vec::new();
     let mut documents_by_id = Vec::new();
     let mut documents_by_address = Vec::new();
-    for scope in scopes {
+    let address_of = |record: &DocumentRecord| DocumentAddress {
+        kind: record.kind.clone(),
+        scope: record.scope,
+        key: record.key.clone(),
+    };
+    let mut last_seq = 0;
+    for stored in &entries_by_id {
+        if let Some(seq) = stored["commitSeq"].as_u64() {
+            last_seq = last_seq.max(seq);
+        }
+    }
+    for &scope in &scopes {
         let query = DocumentQuery {
             scope,
             at: DocumentPoint::Current,
@@ -333,25 +386,98 @@ async fn read_all(storage: &SqliteStorage, limit: usize) -> Map<String, Value> {
             continue;
         }
         for record in &items {
+            last_seq = last_seq.max(record.created_at.0);
             documents_by_id.push(optional(
                 storage
                     .document(record.id, DocumentPoint::Current, context)
                     .await
                     .unwrap(),
             ));
-            let address = DocumentAddress {
-                kind: record.kind.clone(),
-                scope: record.scope,
-                key: record.key.clone(),
-            };
             documents_by_address.push(optional(
                 storage
-                    .find_document(&address, DocumentPoint::Current, context)
+                    .find_document(&address_of(record), DocumentPoint::Current, context)
                     .await
                     .unwrap(),
             ));
         }
         documents.push(json!({ "scope": to_json(&scope), "items": to_json(&items) }));
+    }
+    let mut document_history = Vec::new();
+    let mut incarnations: Vec<DocumentRecord> = Vec::new();
+    for &scope in &scopes {
+        let mut points = Vec::new();
+        let mut previous = "[]".to_owned();
+        for at in 1..=last_seq {
+            let query = DocumentQuery {
+                scope,
+                at: DocumentPoint::Seq(Seq(at)),
+                kind: None,
+            };
+            let items = scan_all(limit, |n, c| {
+                let query = &query;
+                async move { storage.scan_documents(query, n, c.as_ref(), context).await }
+            })
+            .await;
+            let items_json = to_json(&items);
+            let text = pi_js::stringify(&items_json);
+            if text == previous {
+                continue;
+            }
+            previous = text;
+            points.push(json!({ "at": at, "items": items_json }));
+            for record in items {
+                if !incarnations.iter().any(|seen| seen.id == record.id) {
+                    incarnations.push(record);
+                }
+            }
+        }
+        if !points.is_empty() {
+            document_history.push(json!({ "scope": to_json(&scope), "points": points }));
+        }
+    }
+    let mut document_revisions = Vec::new();
+    let mut documents_by_address_at = Vec::new();
+    for record in &incarnations {
+        let mut points = Vec::new();
+        let mut previous = "null".to_owned();
+        let end = record.retired_at.map_or(last_seq + 1, |seq| seq.0);
+        let ats = (record.created_at.0..end).chain(record.retired_at.map(|seq| seq.0));
+        for at in ats {
+            let stored = match storage
+                .document(record.id, DocumentPoint::Seq(Seq(at)), context)
+                .await
+            {
+                Ok(stored) => optional(stored),
+                Err(reason) => {
+                    // A current-only document refuses every historical read.
+                    let error = reason
+                        .downcast_ref::<StorageRequestError>()
+                        .unwrap_or_else(|| panic!("document {} at {at}: {reason:?}", record.id));
+                    points.push(json!({
+                        "at": at,
+                        "error": { "name": error.name(), "message": error.message },
+                    }));
+                    break;
+                }
+            };
+            let text = pi_js::stringify(&stored);
+            if text == previous && Some(Seq(at)) != record.retired_at {
+                continue;
+            }
+            previous = text;
+            points.push(json!({ "at": at, "document": stored }));
+        }
+        document_revisions.push(json!({ "id": to_json(&record.id), "points": points }));
+        for at in [record.created_at.0, end - 1] {
+            let found = optional(
+                storage
+                    .find_document(&address_of(record), DocumentPoint::Seq(Seq(at)), context)
+                    .await
+                    .unwrap(),
+            );
+            documents_by_address_at
+                .push(json!({ "id": to_json(&record.id), "at": at, "found": found }));
+        }
     }
 
     let mut out = Map::new();
@@ -377,6 +503,12 @@ async fn read_all(storage: &SqliteStorage, limit: usize) -> Map<String, Value> {
     out.insert(
         "documentsByAddress".into(),
         Value::Array(documents_by_address),
+    );
+    out.insert("documentHistory".into(), Value::Array(document_history));
+    out.insert("documentRevisions".into(), Value::Array(document_revisions));
+    out.insert(
+        "documentsByAddressAt".into(),
+        Value::Array(documents_by_address_at),
     );
     out
 }
