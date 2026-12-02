@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:52:25+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T20:23:14+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 229 done, 0 failed, 1 deferred, 4 running, 0 todo, of 234.
+Tasks: 231 done, 0 failed, 1 deferred, 2 running, 0 todo, of 234.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 82 of 86 done
+- Phase 4: 84 of 86 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-durable-harness-tests-telemetry-1-1 (agent 2833, slot 3), fix-fix-durable-harness-tests-signals-1-1 (agent 2832, slot 2), fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1 (agent 2835, slot 1), fix-fix-fix-durable-harness-tests-ownership-4-1-1 (agent 2836, slot 4).
+Running: fix-fix-durable-harness-tests-signals-1-1 (agent 2832, slot 2), fix-fix-fix-durable-harness-tests-ownership-4-1-1 (agent 2836, slot 4).
 
 ## For David
 
@@ -117,7 +117,7 @@ Decided:
 
 ## Score
 
-After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29+01:00:
+After fix-fix-durable-harness-tests-telemetry-1-1 at 2026-12-02T20:22:54+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -126,7 +126,7 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 213 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 215 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -153,7 +153,7 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 269 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
-| pi-durable | 1523 | 1635 | 2 | 1771 | 0 | 5 | 553 |
+| pi-durable | 1523 | 1645 | 2 | 1781 | 0 | 5 | 556 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -640,6 +640,7 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
 | fix-fix-durable-harness-tests-ownership-4-1 | done | 5 findings, fix task fix-fix-fix-durable-harness-tests-ownership-4-1-1 | .port/audits/fix-fix-durable-harness-tests-ownership-4-1.md |
+| fix-fix-durable-harness-tests-telemetry-1-1 | todo |  |  |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -885,7 +886,9 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 | fix-fix-ai-auth-1-1 | 2026-12-02T17:20 | 1 | 06cfd2b83 |
 | fix-fix-durable-harness-tests-ownership-4-1 | 2026-12-02T19:41 | 1 | 8119d27a2 |
 | fix-fix-fix-durable-harness-tests-tools-1-1-1 | 2026-12-02T19:19 | 1 | 360029e04 |
+| fix-fix-durable-harness-tests-telemetry-1-1 | 2026-12-02T20:23 | 1 | 91f7ef482 |
 | fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 | 2026-12-02T19:47 | 1 | dda5af88d |
+| fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1 | 2026-12-02T20:12 | 1 | b059011c7 |
 
 ## Failed and deferred
 
@@ -895,10 +898,6 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 
 ## Last events
 
-- 2026-12-02T19:19:57+01:00 claim task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, slot=1, attempt=1
-- 2026-12-02T19:19:57+01:00 started task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, agent=2823
-- 2026-12-02T19:21:29+01:00 audit-done task=fix-durable-harness-tests-ownership-3, findings=0, fix=
-- 2026-12-02T19:21:29+01:00 finished task=audit:fix-durable-harness-tests-ownership-3, state=done, outcome=AUDITED
 - 2026-12-02T19:21:55+01:00 audit-done task=fix-durable-harness-tests-scheduler-1, findings=0, fix=
 - 2026-12-02T19:21:55+01:00 finished task=audit:fix-durable-harness-tests-scheduler-1, state=done, outcome=AUDITED
 - 2026-12-02T19:41:57+01:00 done task=fix-fix-durable-harness-tests-ownership-4-1, commit=8119d27a2c5b823ba25c598d7520e0cbf1481171
@@ -925,3 +924,7 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 - 2026-12-02T19:51:48+01:00 claim task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, slot=4, attempt=1
 - 2026-12-02T19:51:49+01:00 started task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, agent=2836
 - 2026-12-02T19:52:14+01:00 notes-added task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, text=David's decision: drop the current-thread hold; run_on_core for tests needing upstream's order; audited
+- 2026-12-02T20:12:17+01:00 done task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, commit=b059011c7c7d63a379534ebc640ed5dc542f7934
+- 2026-12-02T20:12:17+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, state=done, outcome=DONE
+- 2026-12-02T20:23:14+01:00 done task=fix-fix-durable-harness-tests-telemetry-1-1, commit=91f7ef4828f3cd2ea4891d61fcce36fb411633a5
+- 2026-12-02T20:23:14+01:00 finished task=fix-fix-durable-harness-tests-telemetry-1-1, state=done, outcome=DONE
