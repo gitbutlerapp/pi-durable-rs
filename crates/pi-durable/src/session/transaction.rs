@@ -5,8 +5,8 @@
 //!   holding Chord's [`TypeError`]. Document and tracker errors convert the same way.
 //! - `Transaction` is a cheap handle (`Clone`) on shared state behind a mutex, so the operations it starts are
 //!   `'static` futures. `#track` makes each one a [`Shared`] future and keeps a clone until it settles, as upstream's
-//!   set of pending promises: settlement drains them by polling them to the end. A Rust future runs only when polled,
-//!   so the part of an operation before its first `await` runs at its first poll, not at the call.
+//!   set of pending promises: settlement drains them by polling them to the end. An operation starts at the call: it
+//!   runs up to its first pending `await` there, and on from it as a task of the core ([`start`]).
 //! - Memoized promises (`committedRead`, `draftPromise`) are [`Shared`] futures.
 //! - `TransactionHost.storage` is a method returning the shared Storage. `conversationCreated` gets the transaction as
 //!   a `&Transaction`.
@@ -58,6 +58,7 @@ use crate::documents::{
 };
 use crate::errors::ReadAfterWrite;
 use crate::ids::{Identity, check_identity, id_from_number};
+use crate::session::core_thread::CoreHandle;
 use crate::signals::{SUBMISSION_SETTLED, SignalResult, SignalToken, deliver_signal, is_settled};
 use crate::types::{
     CheckpointInfo, ConversationId, ConversationOwner, ConversationOwnership, ConversationParent,
@@ -353,9 +354,24 @@ type Tracked<T> = Shared<BoxFuture<'static, Result<T, AbortReason>>>;
 
 /// Run a tracked operation up to its first pending `await`, as calling an async function does in JavaScript: what
 /// upstream does before its first `await` (minting IDs, starting Storage reads, staging) happens at the call, not
-/// when the caller first polls. Called without the state lock, which the operation may take.
+/// when the caller first polls. An operation still pending then runs on to its end as a task of the core, as a
+/// JavaScript promise does whether or not anyone awaits it: two appends waiting at the same unpublished commit mint
+/// their IDs in call order, not in the order their callers poll them. Called without the state lock, which the
+/// operation may take.
 fn start<T: Clone + Send + Sync + 'static>(tracked: &Tracked<T>) {
-    let _ = tracked.clone().now_or_never();
+    if tracked.clone().now_or_never().is_some() {
+        return;
+    }
+    let rest = tracked.clone().map(drop);
+    match CoreHandle::current() {
+        Some(core) => drop(core.spawn(rest)),
+        // A transaction used without a Session (its own unit tests) runs on the caller's runtime.
+        None => {
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                drop(runtime.spawn(rest));
+            }
+        }
+    }
 }
 
 /// Pending once, then ready: JavaScript's `await` of a settled promise, which still lets the calls made before it run
@@ -3711,8 +3727,20 @@ mod tests {
                 let started = write(tx, id);
                 let failure = tx.task(id).await.unwrap_err();
                 assert!(read_after_write(&failure), "{name}: {}", message(&failure));
-                // The write itself may fail (the fork names no entry); only its mark matters here.
-                let _ = started.await;
+                assert_eq!(
+                    message(&failure),
+                    "Tx.task() cannot read tables after the first table write",
+                    "{name}"
+                );
+                // Upstream (oracle run at the pin): every write resolves but the fork, whose entry is not visible.
+                let started = started.await.map_err(|error| message(&error));
+                let expected = match name {
+                    "fork_conversation" => {
+                        Err("Entry 1 is not visible from conversation 1".to_owned())
+                    }
+                    _ => Ok(()),
+                };
+                assert_eq!(started, expected, "{name}");
                 transaction.settle_failure().await;
             }
         }
@@ -3730,7 +3758,11 @@ mod tests {
                 .await
                 .unwrap();
             let first = first.await.unwrap();
-            assert!(first.id < second.id, "{} then {}", first.id, second.id);
+            // Upstream (oracle run at the pin) mints 2 and 3.
+            assert_eq!(
+                [first.id, second.id],
+                [ConversationId(2), ConversationId(3)]
+            );
 
             let first = tx.create_task(&Counter, serde_json::json!(1), root_task());
             let second = tx
@@ -3738,14 +3770,14 @@ mod tests {
                 .await
                 .unwrap();
             let first = first.await.unwrap();
-            assert!(first < second, "{first} then {second}");
+            assert_eq!([first, second], [TaskId(4), TaskId(5)]);
 
             let first = tx.create_submission(queued(ROOT_CONVERSATION_ID));
             let mut other = queued(ROOT_CONVERSATION_ID);
             other.request_id = Some("r2".to_owned());
             let second = tx.create_submission(other).await.unwrap();
             let first = first.await.unwrap();
-            assert!(first.id < second.id, "{} then {}", first.id, second.id);
+            assert_eq!([first.id, second.id], [SubmissionId(6), SubmissionId(7)]);
 
             let first = tx.append_entry(ROOT_CONVERSATION_ID, EntryDraft::new("first"));
             let second = tx
@@ -3753,7 +3785,7 @@ mod tests {
                 .await
                 .unwrap();
             let first = first.await.unwrap();
-            assert!(first.id < second.id, "{} then {}", first.id, second.id);
+            assert_eq!([first.id, second.id], [EntryId(8), EntryId(9)]);
             let (writes, ..) = store(&host, &transaction).await;
             let kinds: Vec<&str> = writes
                 .iter()
@@ -3788,16 +3820,9 @@ mod tests {
             retired.await.unwrap();
             draft.await.unwrap();
             let (writes, ..) = store(&host, &transaction).await;
-            assert!(
-                writes.contains(&StorageWrite::DocumentRetire { id: stored }),
-                "{writes:?}"
-            );
-            assert!(
-                !writes
-                    .iter()
-                    .any(|write| matches!(write, StorageWrite::DocumentCreate { .. })),
-                "{writes:?}"
-            );
+            // Upstream (oracle run at the pin): the batch is exactly `[document.retire 2]`.
+            assert_eq!(stored, DocumentId(2));
+            assert_eq!(writes, vec![StorageWrite::DocumentRetire { id: stored }]);
         }
 
         fn approval() -> SignalToken {
@@ -3850,7 +3875,16 @@ mod tests {
             let [StorageWrite::Task { value }] = &writes[..] else {
                 panic!("expected one task write, got {writes:?}");
             };
-            assert_eq!(value.memos.as_ref().map(|memos| memos.len()), Some(3));
+            // Upstream (oracle run at the pin): one task write with the three memos.
+            let approved = serde_json::json!({ "version": 1, "value": { "approved": true } });
+            assert_eq!(
+                serde_json::to_value(&value.memos).unwrap(),
+                serde_json::json!({
+                    "pi.signal.test.call-time/a": approved,
+                    "pi.signal.test.call-time/b": approved,
+                    "pi.signal.test.call-time/c": approved,
+                })
+            );
         }
 
         #[tokio::test]

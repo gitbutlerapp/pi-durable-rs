@@ -102,7 +102,7 @@ use crate::harness::types::{
     TaskInspectionState, Unsubscribe, Wake,
 };
 use crate::harness::util::{Waiters, closed_error, conversation_entries, scan_all};
-use crate::session::core_thread::{listener_on_core, spawn_on_core, start_now};
+use crate::session::core_thread::{listener_on_core, spawn_on_core, start_now, start_on_core};
 use crate::session::keys::{
     ALL_KEYS, INTENT_KEY, ROOTS_KEY, conversation_key, owned_key, task_key,
 };
@@ -3223,16 +3223,18 @@ impl TaskScheduler {
 
     /// Make every sleeping task whose time has come a reservation candidate.
     fn wake_due(&self) {
-        let now = (self.now)();
-        self.with_state(|state| {
-            let due: Vec<TaskId> = state
-                .sleeping
-                .iter()
-                .copied()
-                .filter(|id| !state.asleep(&state.live[id], now))
-                .collect();
-            state.runnable.extend(due);
-        });
+        // The clock is read once per sleeping task, as upstream's loop calls `this.#now()` for each, and outside the
+        // state lock, as it is the host's.
+        let sleeping: Vec<TaskId> =
+            self.with_state(|state| state.sleeping.iter().copied().collect());
+        for id in sleeping {
+            let now = (self.now)();
+            self.with_state(|state| {
+                if !state.asleep(&state.live[&id], now) {
+                    state.runnable.insert(id);
+                }
+            });
+        }
     }
 
     /// What a report about `task`'s current definition says of its extension: the one that installed it.
@@ -5098,7 +5100,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             (this.scheduler.env)(this.invocation.conversation_id, context.clone()).await
@@ -5401,7 +5403,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             let context = context.clone();
@@ -5421,7 +5423,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<SettledTask, AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             this.scheduler
@@ -5439,7 +5441,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<Vec<TaskRecord>, AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             let scheduler = this.scheduler.clone();
@@ -5495,7 +5497,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<(), AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             let bound = with_abort_signal(this.invocation.controller.signal(), context);
@@ -5528,7 +5530,7 @@ impl InvocationRuntime {
         let this = self.clone();
         let ids = ids.to_vec();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let ids = &ids[..];
             let context = &context;
             this.ended()?;
@@ -5560,7 +5562,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<Option<Arc<dyn ConversationHandle>>, AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             let binding: Arc<dyn InvocationBinding> = Arc::new(Binding(this.invocation.clone()));
@@ -5575,7 +5577,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             let conversation_id = this.invocation.conversation_id;
@@ -5610,7 +5612,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             let scan = conversation_entries(this.invocation.conversation_id, &query);
@@ -5637,7 +5639,7 @@ impl InvocationRuntime {
     ) -> BoxFuture<'static, Result<ContextView, AbortReason>> {
         let this = self.clone();
         let context = context.clone();
-        start_now(async move {
+        start_on_core(async move {
             let context = &context;
             this.ended()?;
             let scheduler = &this.scheduler;

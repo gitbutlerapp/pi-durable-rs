@@ -433,16 +433,14 @@ impl HarnessImpl {
                 storage: storage.clone(),
                 registry: options.registry.clone(),
                 models: current_models(options.models.clone(), options.identity.as_ref()),
-                agent: Arc::new(move |id, snapshot, call_context| {
-                    let harness = agent_harness.clone();
-                    async move {
-                        let harness = harness.upgrade().ok_or_else(closed)?;
-                        harness
-                            .resolve_agent(id, Some(snapshot), &call_context)
-                            .await
-                    }
-                    .boxed()
-                }),
+                // Resolved at the call, as upstream's `resolveAgent()` takes the registry snapshot and starts the
+                // `pi.agent` read before it returns.
+                agent: Arc::new(
+                    move |id, snapshot, call_context| match agent_harness.upgrade() {
+                        Some(harness) => harness.resolve_agent(id, Some(snapshot), &call_context),
+                        None => futures::future::ready(Err(closed())).boxed(),
+                    },
+                ),
                 settings: settings.clone(),
                 env: Arc::new(move |id, call_context| {
                     let harness = env_harness.clone();
@@ -2282,7 +2280,7 @@ pub(crate) mod tests {
         assert_eq!(
             entries,
             vec![
-                r#"{"model":[{"role":"user","content":"hi","timestamp":21}],"kind":"pi.user","id":7,"conversationId":1}"#,
+                r#"{"model":[{"role":"user","content":"hi","timestamp":20}],"kind":"pi.user","id":7,"conversationId":1}"#,
                 r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"hello"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":0,"cacheWrite":2,"totalTokens":4,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":10,"conversationId":1,"byTaskId":9}"#,
             ]
         );
@@ -2586,7 +2584,7 @@ pub(crate) mod tests {
         assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
         assert_eq!(
             entries.last().unwrap(),
-            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":90}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
+            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":76}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
         );
         let cleaned = cleaned_up(async { harness.close(&BACKGROUND_CONTEXT).await.unwrap() }).await;
         assert!(cleaned.contains(&session_id), "{cleaned:?}");
@@ -2858,11 +2856,368 @@ pub(crate) mod tests {
             })
             .await
             .unwrap();
-            assert!(
-                failure
-                    .downcast_ref::<crate::errors::ReadAfterWrite>()
-                    .is_some(),
-                "{failure:?}"
+            // Upstream (oracle run at the pin): "ReadAfterWrite: submit(tx, draft) cannot read tables after the first
+            // table write".
+            let read_after_write = failure
+                .downcast_ref::<crate::errors::ReadAfterWrite>()
+                .unwrap_or_else(|| panic!("{failure:?}"));
+            assert_eq!(
+                format!("{}: {read_after_write}", read_after_write.name()),
+                "ReadAfterWrite: submit(tx, draft) cannot read tables after the first table write"
+            );
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        /// Upstream's `admit()` asks for progress first: the scheduler's `wakeDue()` reads the clock once per sleeping
+        /// task, and only then does the admission read it, for the input's timestamp. Oracle run at the pin, this
+        /// setup, for 0, 1 and 2 sleeping tasks: `resume()` reads the clock 0, 1 and 2 times, the call to `admit()`
+        /// reads it 2, 3 and 4 times, and the input's timestamp is the 1st, 2nd and 3rd of those reads, after the
+        /// reads of `wakeDue()`.
+        #[tokio::test]
+        async fn admit_reads_the_clock_after_resume_woke_each_sleeping_task() {
+            for sleepers in 0..3u32 {
+                let count = Arc::new(parking_lot::Mutex::new(0.0));
+                let clock = count.clone();
+                let Opened { harness, faux, .. } = open_harness_clocked(
+                    Arc::new(MemoryStorage::new()),
+                    Vec::new(),
+                    None,
+                    None,
+                    Arc::new(move || {
+                        let mut now = clock.lock();
+                        *now += 1.0;
+                        Ok(*now)
+                    }),
+                )
+                .await;
+                faux.set_responses(vec![
+                    faux_assistant_message("ok", Default::default()).into(),
+                ]);
+                let root = harness
+                    .root(
+                        &BACKGROUND_CONTEXT,
+                        Some(RootOptions {
+                            agent: Some(faux_agent()),
+                            init: None,
+                        }),
+                    )
+                    .await
+                    .unwrap();
+                harness.resume().unwrap();
+                let mut naps = Vec::new();
+                for _ in 0..sleepers {
+                    naps.push(create_steps(root.as_ref(), json!({ "phase": "nap" })).await);
+                }
+                for id in naps {
+                    eventually_async(|| {
+                        let harness = harness.clone();
+                        async move {
+                            harness
+                                .get_task(id, &BACKGROUND_CONTEXT)
+                                .await
+                                .unwrap()
+                                .is_some_and(|task| {
+                                    task.state.status() == crate::types::TaskStatus::Sleeping
+                                })
+                        }
+                    })
+                    .await;
+                }
+                crate::session::core_thread::flush().await;
+                let before = *count.lock();
+                harness.resume().unwrap();
+                let resume_reads = *count.lock() - before;
+                crate::session::core_thread::flush().await;
+                let reads = count.clone();
+                let admitting = root.clone();
+                let (start, admitted, id) = commit_on(harness.as_ref(), move |tx| {
+                    async move {
+                        let start = *reads.lock();
+                        let admission = admitting.admit(tx, input("go"));
+                        let admitted = *reads.lock();
+                        Ok((start, admitted, admission.await?))
+                    }
+                    .boxed()
+                })
+                .await
+                .unwrap();
+                let entry = commit_on(harness.as_ref(), move |tx| {
+                    async move {
+                        let submission = tx.submission(id).await?.unwrap();
+                        Ok(tx.entry(submission.entry.unwrap()).await?.unwrap())
+                    }
+                    .boxed()
+                })
+                .await
+                .unwrap();
+                let timestamp = serde_json::to_value(&entry).unwrap()["model"][0]["timestamp"]
+                    .as_f64()
+                    .unwrap();
+                let sleepers = f64::from(sleepers);
+                assert_eq!(
+                    (resume_reads, timestamp - start),
+                    (sleepers, sleepers + 1.0),
+                    "{sleepers} sleeping"
+                );
+                // Upstream's call reads it `sleepers + 2` times: after the admission's read, its document loads touch
+                // the cache once before their first `await`, where Rust's touch it twice.
+                assert_eq!(admitted - start, sleepers + 3.0, "{sleepers} sleeping");
+                harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+            }
+        }
+
+        /// Upstream's `runtime.abortOwned()` is an async function that runs to its end unawaited: after its read of
+        /// the child it aborts it, so a phase that drops the call and waits for the child sees it aborted (oracle run
+        /// at the pin: `{"status":"terminal","outcome":{"status":"aborted"}}`).
+        #[tokio::test]
+        async fn an_unawaited_abort_owned_runs_on_after_its_read() {
+            let mut phases: IndexMap<
+                String,
+                crate::types::PhaseHandler<JsonValue, JsonValue, JsonValue, ()>,
+            > = IndexMap::new();
+            phases.insert(
+                "parent".to_owned(),
+                Arc::new(
+                    |_task,
+                     runtime: Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+                     context| {
+                        async move {
+                            let owner = runtime.task_id();
+                            runtime
+                                .commit(
+                                    Box::new(move |tx, _current| {
+                                        async move {
+                                            tx.create_task(
+                                                &*STEPS,
+                                                json!({ "phase": "nap" }),
+                                                TaskOptions::new(TaskOwnership::Task {
+                                                    task_id: owner,
+                                                }),
+                                            )
+                                            .await?;
+                                            Ok(None)
+                                        }
+                                        .boxed()
+                                    }),
+                                    &context,
+                                    None,
+                                )
+                                .await?;
+                            let child = runtime.owned_tasks(&context).await?[0].id;
+                            while runtime.get_task(child, &context).await?.is_none_or(|task| {
+                                task.state.status() != crate::types::TaskStatus::Sleeping
+                            }) {
+                                tokio::time::sleep(Duration::from_millis(5)).await;
+                            }
+                            // Dropped after its first poll, at the read on the line.
+                            drop(runtime.abort_owned(child, &context));
+                            let settled = runtime.wait_for_task(child, &context).await?;
+                            let result =
+                                serde_json::to_value(&settled.state).map_err(AbortReason::error)?;
+                            runtime
+                                .commit(
+                                    Box::new(move |_tx, _current| {
+                                        async move {
+                                            Ok(Some(NextTaskState::Terminal {
+                                                outcome: TaskOutcome::Completed { result },
+                                            }))
+                                        }
+                                        .boxed()
+                                    }),
+                                    &context,
+                                    None,
+                                )
+                                .await
+                        }
+                        .boxed()
+                    },
+                ),
+            );
+            let parent: JsonTask = define_task(TaskDefinition {
+                name: "app.parent".to_owned(),
+                version: 1,
+                initial: Arc::new(|_input: &JsonValue| Ok(json!({ "phase": "parent" }))),
+                phases,
+                abort: Arc::new(|_task, _runtime, _context| async { Ok(()) }.boxed()),
+                migrate: None,
+                hooks: None,
+            })
+            .unwrap();
+            let Opened {
+                harness,
+                registry,
+                reports,
+                ..
+            } = open_harness().await;
+            let mut extension = Extension::new("parent");
+            extension.tasks = Some(vec![AnyTask::new(parent.clone())]);
+            registry.install(Arc::new(extension)).unwrap();
+            let root = harness
+                .root(
+                    &BACKGROUND_CONTEXT,
+                    Some(RootOptions {
+                        agent: Some(faux_agent()),
+                        init: None,
+                    }),
+                )
+                .await
+                .unwrap();
+            let id = root
+                .commit(
+                    Box::new(move |tx| {
+                        async move {
+                            let id = tx
+                                .create_task(
+                                    &parent,
+                                    JsonValue::Null,
+                                    TaskOptions::new(TaskOwnership::Conversation),
+                                )
+                                .await?;
+                            Ok(Box::new(id) as CommitValue)
+                        }
+                        .boxed()
+                    }),
+                    &BACKGROUND_CONTEXT,
+                    None,
+                )
+                .await
+                .unwrap();
+            let id = downcast_commit::<TaskId>(id).unwrap();
+            let settled = tokio::time::timeout(
+                Duration::from_secs(5),
+                harness.wait_for_task(id, &BACKGROUND_CONTEXT),
+            )
+            .await
+            .expect("the child is aborted")
+            .unwrap();
+            assert_eq!(
+                serde_json::to_value(&settled.state).unwrap()["outcome"]["result"],
+                json!({ "status": "terminal", "outcome": { "status": "aborted" } }),
+                "{:?}",
+                reports
+                    .lock()
+                    .iter()
+                    .map(|report| report.error.to_string())
+                    .collect::<Vec<_>>()
+            );
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        /// Upstream's `runtime.agent()` resolves at the call: the registry snapshot and the `pi.agent` read are taken
+        /// before it returns, so a phase that calls it and then commits a change to the agent gets the agent from
+        /// before the change, and keeps it for the phase (oracle run at the pin: `[null, null]`).
+        #[tokio::test]
+        async fn a_phase_agent_resolves_at_the_call() {
+            let mut phases: IndexMap<
+                String,
+                crate::types::PhaseHandler<JsonValue, JsonValue, JsonValue, ()>,
+            > = IndexMap::new();
+            phases.insert(
+                "probe".to_owned(),
+                Arc::new(
+                    |_task,
+                     runtime: Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+                     context| {
+                        async move {
+                            let pending = runtime.agent(&context);
+                            let conversation_id = runtime.conversation_id();
+                            runtime
+                                .commit(
+                                    Box::new(move |tx, _current| {
+                                        async move {
+                                            configure(
+                                                tx,
+                                                conversation_id,
+                                                &AgentChange {
+                                                    instructions: Some(Some("newer".to_owned())),
+                                                    ..AgentChange::default()
+                                                },
+                                            )
+                                            .await?;
+                                            Ok(None)
+                                        }
+                                        .boxed()
+                                    }),
+                                    &context,
+                                    None,
+                                )
+                                .await?;
+                            let agent = pending.await?;
+                            let later = runtime.agent(&context).await?;
+                            let result = json!([agent.instructions, later.instructions]);
+                            runtime
+                                .commit(
+                                    Box::new(move |_tx, _current| {
+                                        async move {
+                                            Ok(Some(NextTaskState::Terminal {
+                                                outcome: TaskOutcome::Completed { result },
+                                            }))
+                                        }
+                                        .boxed()
+                                    }),
+                                    &context,
+                                    None,
+                                )
+                                .await
+                        }
+                        .boxed()
+                    },
+                ),
+            );
+            let probe: JsonTask = define_task(TaskDefinition {
+                name: "app.probe".to_owned(),
+                version: 1,
+                initial: Arc::new(|_input: &JsonValue| Ok(json!({ "phase": "probe" }))),
+                phases,
+                abort: Arc::new(|_task, _runtime, _context| async { Ok(()) }.boxed()),
+                migrate: None,
+                hooks: None,
+            })
+            .unwrap();
+            let Opened {
+                harness, registry, ..
+            } = open_harness().await;
+            let mut extension = Extension::new("probe");
+            extension.tasks = Some(vec![AnyTask::new(probe.clone())]);
+            registry.install(Arc::new(extension)).unwrap();
+            let root = harness
+                .root(
+                    &BACKGROUND_CONTEXT,
+                    Some(RootOptions {
+                        agent: Some(faux_agent()),
+                        init: None,
+                    }),
+                )
+                .await
+                .unwrap();
+            let id = root
+                .commit(
+                    Box::new(move |tx| {
+                        async move {
+                            let id = tx
+                                .create_task(
+                                    &probe,
+                                    JsonValue::Null,
+                                    TaskOptions::new(TaskOwnership::Conversation),
+                                )
+                                .await?;
+                            Ok(Box::new(id) as CommitValue)
+                        }
+                        .boxed()
+                    }),
+                    &BACKGROUND_CONTEXT,
+                    None,
+                )
+                .await
+                .unwrap();
+            let id = downcast_commit::<TaskId>(id).unwrap();
+            let settled = harness
+                .wait_for_task(id, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(&settled.state).unwrap()["outcome"]["result"],
+                json!([null, null])
             );
             harness.close(&BACKGROUND_CONTEXT).await.unwrap();
         }

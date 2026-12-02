@@ -10,8 +10,8 @@
 //! - A JavaScript async method runs up to its first `await` at its call. `submit`, `get`, `status`, `wait` and `abort`
 //!   are plain functions that do that part at the call (`resume()`, the read or commit on the Session line) and
 //!   return the rest as a future. Rust's span starter runs its callback only when polled, so `traced` polls the
-//!   span's future once at the call ([`start_now`]), which opens the span and puts the admission's commit on the
-//!   line, as upstream's synchronous `startSpan` does.
+//!   span's future once at the call ([`start_on_core`]), which opens the span and puts the admission's commit on the
+//!   line, as upstream's synchronous `startSpan` does, and runs it on by itself from there.
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,6 +45,7 @@ use crate::harness::types::{
     SubmissionAbortResult, SubmissionDraft, SubmissionDraftKind, WhenBusy, WhenIdle,
 };
 use crate::harness::util::{Waiters, closed_error};
+use crate::session::core_thread::start_on_core;
 use crate::session::session::{ObservedCommit, SessionImpl};
 use crate::signals::is_settled;
 use crate::types::{
@@ -212,35 +213,44 @@ impl Submissions {
             .boxed();
         }
         let context = transaction.context();
-        let now = (self.now)();
-        let queue_modes = (self.queue_modes)();
+        // Owned, so the admission runs on by itself after its first wait, as upstream's does unawaited.
+        let transaction = transaction.clone();
+        let now = self.now.clone();
+        let queue_modes = self.queue_modes.clone();
         let admitted = draft.clone();
-        let admission = self.traced(conversation_id, &draft, &context, move |span| async move {
-            admit_submission(
-                tx,
-                conversation_id,
-                &admitted,
-                now,
-                queue_modes,
-                Some(&*span),
-            )
-            .await
+        // The clock and the queue modes are read in the span, after `traced` asked for progress, as upstream's
+        // `admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span)`.
+        let admission = self.traced(conversation_id, &draft, &context, move |span| {
+            let now = now();
+            let queue_modes = queue_modes();
+            async move {
+                admit_submission(
+                    &transaction,
+                    conversation_id,
+                    &admitted,
+                    now,
+                    queue_modes,
+                    Some(&*span),
+                )
+                .await
+            }
         });
         async move { Ok(admission.await?.id) }.boxed()
     }
 
     /// Run one admission in its `pi.durable.submit` span, asking for progress first, as the run it starts needs it.
-    /// The span opens and `admit` runs up to its first wait at the call.
-    fn traced<'a, F, Fut>(
+    /// The span opens and `admit` runs up to its first wait at the call, and on by itself from there, so the span
+    /// ends with the admission whether or not the caller awaits it.
+    fn traced<F, Fut>(
         &self,
         conversation_id: ConversationId,
         draft: &SubmissionDraft,
         context: &Context,
         admit: F,
-    ) -> BoxFuture<'a, Result<Admission, AbortReason>>
+    ) -> BoxFuture<'static, Result<Admission, AbortReason>>
     where
-        F: FnOnce(Arc<dyn TelemetrySpan>) -> Fut + Send + 'a,
-        Fut: Future<Output = Result<Admission, AbortReason>> + Send + 'a,
+        F: FnOnce(Arc<dyn TelemetrySpan>) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<Admission, AbortReason>> + Send + 'static,
     {
         if let Err(error) = (self.resume)() {
             return futures::future::ready(Err(error)).boxed();
@@ -264,7 +274,7 @@ impl Submissions {
             ),
         ]);
         let starter = create_typed_span_starter(parent, &[&DURABLE_TELEMETRY_SCHEMA]);
-        start_now(async move {
+        start_on_core(async move {
             starter
                 .start_span(
                     "pi.durable.submit",
@@ -484,18 +494,6 @@ impl Submission for SubmissionHandle {
             }
         }
         .boxed()
-    }
-}
-
-/// Run `future` up to its first wait now, as a JavaScript async function runs up to its first `await` at its call,
-/// and return the rest. It is polled once with a waker that does nothing; the caller's first poll registers its own
-/// waker, and every future rechecks its state when polled, so no wakeup is lost.
-fn start_now<'a, T: Send + 'a>(future: impl Future<Output = T> + Send + 'a) -> BoxFuture<'a, T> {
-    let mut future = future.boxed();
-    let mut poll_context = std::task::Context::from_waker(futures::task::noop_waker_ref());
-    match future.as_mut().poll(&mut poll_context) {
-        std::task::Poll::Ready(value) => futures::future::ready(value).boxed(),
-        std::task::Poll::Pending => future,
     }
 }
 

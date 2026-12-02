@@ -4292,6 +4292,83 @@ pub(crate) mod tests {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 
+    /// Upstream (oracle run at the pin): a Tx operation started at the call runs to its end on its own. Both appends
+    /// wait at conversation 2's unpublished creating commit; the first one started mints first and is written first,
+    /// though the callback awaits the second one before it.
+    #[tokio::test]
+    async fn a_started_tx_operation_runs_on_after_a_held_commit_without_its_caller() {
+        let failing = Arc::new(Failing::new());
+        let session = create_session(failing.clone(), None);
+        session
+            .commit_with(
+                change(|tx| async move { tx.create_root_conversation().await.map(drop) }.boxed()),
+                &context(),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        let release = failing.hold_commits();
+        let created = session.commit_with(
+            change(|tx| {
+                async move {
+                    let created = tx
+                        .create_conversation(crate::types::ConversationOwnership::Ownerless)
+                        .await?;
+                    Ok(created.id)
+                }
+                .boxed()
+            }),
+            &context(),
+            None,
+            None,
+        );
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let seen = log.clone();
+        let second = session.commit_with(
+            change(move |tx| {
+                async move {
+                    seen.lock().push("second callback runs");
+                    let first = tx.append_entry(ConversationId(2), EntryDraft::new("first"));
+                    let second = tx
+                        .append_entry(ConversationId(2), EntryDraft::new("second"))
+                        .await?;
+                    Ok(vec![first.await?.id, second.id])
+                }
+                .boxed()
+            }),
+            &context(),
+            None,
+            None,
+        );
+        let (created, second, ()) = futures::join!(created, second, async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            log.lock().push("releasing");
+            let _ = release.send(());
+        });
+        assert_eq!(created.unwrap(), ConversationId(2));
+        assert_eq!(second.unwrap(), vec![EntryId(3), EntryId(4)]);
+        assert_eq!(*log.lock(), vec!["second callback runs", "releasing"]);
+        let mut query = EntryQuery::new(ConversationId(2));
+        query.order = Some(crate::types::ScanOrder::Ascending);
+        let written: Vec<(EntryId, String)> = failing
+            .memory
+            .scan_entries(&query, 100, None, &context())
+            .await
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|entry| (entry.id, entry.kind))
+            .collect();
+        assert_eq!(
+            written,
+            vec![
+                (EntryId(3), "first".to_owned()),
+                (EntryId(4), "second".to_owned())
+            ]
+        );
+    }
+
     #[tokio::test]
     async fn commits_run_in_call_order_whatever_the_poll_order() {
         let (memory, session) = session_with_root().await;
@@ -4825,11 +4902,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn close_stores_held_changes() {
-        let failing = Arc::new(Failing {
-            memory: MemoryStorage::new(),
-            fail: AtomicBool::new(false),
-            closed: AtomicBool::new(false),
-        });
+        let failing = Arc::new(Failing::new());
         let session = create_session(failing.clone(), None);
         session
             .commit_with(
@@ -4860,11 +4933,7 @@ pub(crate) mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_held_change_is_stored_by_its_deadline() {
-        let failing = Arc::new(Failing {
-            memory: MemoryStorage::new(),
-            fail: AtomicBool::new(false),
-            closed: AtomicBool::new(false),
-        });
+        let failing = Arc::new(Failing::new());
         let session = create_session(failing.clone(), None);
         steady(session.commit_with(
             change(|tx| {
@@ -5140,6 +5209,8 @@ pub(crate) mod tests {
         pub(crate) memory: MemoryStorage,
         pub(crate) fail: AtomicBool,
         pub(crate) closed: AtomicBool,
+        /// While set, a commit waits for it before it reaches `memory` (`Failing::hold_commits`).
+        pub(crate) hold: Mutex<Option<futures::future::Shared<oneshot::Receiver<()>>>>,
     }
 
     impl Failing {
@@ -5149,7 +5220,15 @@ pub(crate) mod tests {
                 memory: MemoryStorage::new(),
                 fail: AtomicBool::new(false),
                 closed: AtomicBool::new(false),
+                hold: Mutex::new(None),
             }
+        }
+
+        /// Hold every commit until the returned sender is dropped or sent to.
+        pub(crate) fn hold_commits(&self) -> oneshot::Sender<()> {
+            let (release, held) = oneshot::channel();
+            *self.hold.lock() = Some(held.shared());
+            release
         }
     }
 
@@ -5161,6 +5240,10 @@ pub(crate) mod tests {
             receive: &mut (dyn FnMut(usize, Seq) + Send),
             context: &Context,
         ) -> Result<CommitResult, AbortReason> {
+            let held = self.hold.lock().clone();
+            if let Some(held) = held {
+                let _ = held.await;
+            }
             if self.fail.load(Ordering::SeqCst) {
                 return Err(error("disk full"));
             }
@@ -5318,11 +5401,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn a_storage_failure_fails_the_session_and_every_later_outcome() {
-        let failing = Arc::new(Failing {
-            memory: MemoryStorage::new(),
-            fail: AtomicBool::new(false),
-            closed: AtomicBool::new(false),
-        });
+        let failing = Arc::new(Failing::new());
         let session = create_session(failing.clone(), None);
         let hooks = Arc::new(Hooks::default());
         let dyn_hooks: Arc<dyn SessionHooks> = hooks.clone();

@@ -4826,12 +4826,12 @@ mod tests {
             assert_eq!(
                 stored(root.as_ref()).await,
                 vec![
-                    r#"{"model":[{"role":"user","content":"go","timestamp":21}],"kind":"pi.user","id":7,"conversationId":1}"#,
-                    r#"{"model":[{"role":"system","content":"","toolsAdded":[{"name":"outer","description":"The outer tool","parameters":{"type":"object"}},{"name":"inner","description":"The inner tool","parameters":{"type":"object"}}],"timestamp":49}],"kind":"pi.system","id":10,"conversationId":1,"byTaskId":9}"#,
+                    r#"{"model":[{"role":"user","content":"go","timestamp":20}],"kind":"pi.user","id":7,"conversationId":1}"#,
+                    r#"{"model":[{"role":"system","content":"","toolsAdded":[{"name":"outer","description":"The outer tool","parameters":{"type":"object"}},{"name":"inner","description":"The inner tool","parameters":{"type":"object"}}],"timestamp":45}],"kind":"pi.system","id":10,"conversationId":1,"byTaskId":9}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"toolCall","id":"call-1","name":"outer","arguments":{}}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":0,"cacheWrite":47,"totalTokens":49,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"toolUse","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":11,"conversationId":1,"byTaskId":9}"#,
                     r#"{"kind":"app.step","data":"first","id":17,"conversationId":1,"byTaskId":16}"#,
                     r#"{"kind":"app.step","data":"second","id":18,"conversationId":1,"byTaskId":16}"#,
-                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"outer","content":[{"type":"text","text":"outer done"}],"details":{"step":1},"isError":false,"durationMs":0,"timestamp":209}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":19,"conversationId":1,"byTaskId":12}"#,
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"outer","content":[{"type":"text","text":"outer done"}],"details":{"step":1},"isError":false,"durationMs":0,"timestamp":189}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":19,"conversationId":1,"byTaskId":12}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"finished"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":47,"cacheWrite":12,"totalTokens":61,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":21,"conversationId":1,"byTaskId":20}"#,
                 ]
             );
@@ -4884,7 +4884,96 @@ mod tests {
                 .iter()
                 .find(|entry| entry.contains(r#""kind":"pi.tool-result""#))
                 .unwrap();
-            assert!(result.contains(r#""details":{"step":1}"#), "{result}");
+            // Upstream (oracle run at the pin, this setup) writes the same entry with `"timestamp":86`: Rust reads the
+            // test's counter clock more often before the tool runs (in `root()`, 18 reads where upstream makes 17, and
+            // a scheduled wake that upstream's microtask coalesces with the next is a separate pass here).
+            assert_eq!(
+                result,
+                r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"detailer","content":[{"type":"text","text":"done"}],"details":{"step":1},"isError":false,"durationMs":0,"timestamp":97}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
+            );
+        }
+
+        /// Upstream's `readSignal()` reads the task's memos at the call: a read made before the tool delivers a signal
+        /// to its own task finds nothing, though awaited after the delivery, and a read after it finds the value
+        /// (oracle run at the pin: `{"before":null,"delivered":"delivered","after":{"kind":"value",...}}`).
+        #[tokio::test]
+        async fn read_signal_reads_at_the_call() {
+            let token = crate::signals::define_signal(crate::signals::SignalDefinition {
+                name: "test.read".to_owned(),
+                version: 1,
+                schema: pi_schema::builders::obj([(
+                    "approved",
+                    pi_schema::builders::bool().into(),
+                )])
+                .typed(),
+                migrate: None,
+            })
+            .unwrap();
+            let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+            let record = seen.clone();
+            let reader = tool(
+                "reader",
+                std::sync::Arc::new(move |_args, api, context| {
+                    let record = record.clone();
+                    let token = token.clone();
+                    async move {
+                        let before = api.read_signal(&token, "k", &context);
+                        let task_id = api.task_id();
+                        let signalled = token.clone();
+                        let delivered = api
+                            .commit(
+                                Box::new(move |tx| {
+                                    async move {
+                                        let result = tx
+                                            .signal(
+                                                task_id,
+                                                &signalled,
+                                                "k",
+                                                json!({ "approved": true }),
+                                            )
+                                            .await?;
+                                        Ok(Box::new(result) as crate::harness::types::CommitValue)
+                                    }
+                                    .boxed()
+                                }),
+                                &context,
+                                None,
+                            )
+                            .await?;
+                        let delivered = *delivered
+                            .downcast::<crate::signals::SignalResult>()
+                            .expect("a signal result");
+                        let after = api.read_signal(&token, "k", &context);
+                        let before = before.await?;
+                        let after = after.await?;
+                        record.lock().push(json!({
+                            "before": before,
+                            "delivered": delivered,
+                            "after": after,
+                        }));
+                        Ok(result("done"))
+                    }
+                    .boxed()
+                }),
+            );
+            let (opened, _root) = run(
+                vec![reader],
+                vec![
+                    call("reader", "call-1"),
+                    answer("finished", StopReason::Stop),
+                ],
+            )
+            .await;
+            assert_eq!(
+                *seen.lock(),
+                vec![json!({
+                    "before": null,
+                    "delivered": "delivered",
+                    "after": { "kind": "value", "value": { "approved": true } },
+                })]
+            );
+            assert!(opened.reports.lock().is_empty());
+            opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
         }
 
         /// The checkpoints `cancel` saw, by tool name.
@@ -4984,7 +5073,7 @@ mod tests {
             );
             assert_eq!(
                 stored(root.as_ref()).await[3],
-                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":140}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
+                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":131}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
             );
             assert_eq!(stored(root.as_ref()).await.len(), 4);
             assert!(opened.reports.lock().is_empty());
@@ -5015,7 +5104,7 @@ mod tests {
             assert_eq!(
                 stored[3..],
                 [
-                    r#"{"model":[{"role":"toolResult","toolCallId":"call-w","toolName":"waiter","content":[{"type":"text","text":"<harness>\n[error] Tool waiter returned an invalid park: task 999 is not owned by the call\n</harness>"}],"isError":true,"durationMs":0,"timestamp":102}],"data":{"diagnostics":[{"severity":"error","code":"invalid_park","message":"Tool waiter returned an invalid park: task 999 is not owned by the call"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#,
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-w","toolName":"waiter","content":[{"type":"text","text":"<harness>\n[error] Tool waiter returned an invalid park: task 999 is not owned by the call\n</harness>"}],"isError":true,"durationMs":0,"timestamp":93}],"data":{"diagnostics":[{"severity":"error","code":"invalid_park","message":"Tool waiter returned an invalid park: task 999 is not owned by the call"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"after"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":26,"cacheWrite":35,"totalTokens":63,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":15,"conversationId":1,"byTaskId":14}"#,
                 ]
             );

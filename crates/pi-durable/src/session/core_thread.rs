@@ -842,6 +842,23 @@ pub fn start_now<'a, T: Send + 'a>(
     }
 }
 
+/// [`start_now`] for a `'static` future, which then runs on by itself, as a JavaScript async function runs to its end
+/// whether or not its caller awaits it: a future still pending after the first poll goes on as a task of the core, and
+/// the returned future waits for that task. Off a core thread it returns the rest as [`start_now`] does.
+pub fn start_on_core<T: Send + 'static>(
+    future: impl Future<Output = T> + Send + 'static,
+) -> BoxFuture<'static, T> {
+    let mut future = future.boxed();
+    let mut poll_context = Context::from_waker(futures::task::noop_waker_ref());
+    match future.as_mut().poll(&mut poll_context) {
+        Poll::Ready(value) => futures::future::ready(value).boxed(),
+        Poll::Pending => match CoreHandle::current() {
+            Some(core) => join(core.spawn(future)),
+            None => future,
+        },
+    }
+}
+
 /// A task of the core whose wakeups from other threads enter through the inbox ([`Message::Wake`]), so the tasks one
 /// event on another thread wakes (such as a promise two handlers await, resolved by a host) join the core's queue
 /// together and in order, as the continuations a JavaScript resolution queues do, and after what the core runs now.

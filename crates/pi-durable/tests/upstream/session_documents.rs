@@ -862,22 +862,32 @@ mod session_document_transactions {
         let mints = storage.mint_count.load(Ordering::SeqCst);
         let pending: Pending = Arc::default();
         let stash = pending.clone();
-        let commit = commit(&session, move |tx| {
-            async move {
-                let tx = tx.clone();
-                let acquisition =
-                    async move { tx.doc(&late_doc, DocArgs::session(), None).await }.boxed();
-                *stash.lock() = Some(started(acquisition).await);
-                Ok(())
-            }
-            .boxed()
-        });
-        gate.entered().await;
-        gate.release();
-        assert_throws(commit.await, "pending Tx operations");
-        assert_throws(take_pending(&pending).await, "Transaction has settled");
-        assert_eq!(initialized.load(Ordering::SeqCst), 0);
-        assert_eq!(storage.mint_count.load(Ordering::SeqCst), mints);
+        // On the core, as upstream's test runs on the Session's event loop: the continuation after `gate.entered`
+        // runs once the callback's synchronous part is done, so the release cannot reach the acquisition before the
+        // callback returns. From the test's own thread it raced the callback's poll.
+        let on_core = session.clone();
+        let held = storage.clone();
+        session
+            .run_on_core(move || async move {
+                let commit = commit(&on_core, move |tx| {
+                    async move {
+                        let tx = tx.clone();
+                        let acquisition =
+                            async move { tx.doc(&late_doc, DocArgs::session(), None).await }
+                                .boxed();
+                        *stash.lock() = Some(started(acquisition).await);
+                        Ok(())
+                    }
+                    .boxed()
+                });
+                gate.entered().await;
+                gate.release();
+                assert_throws(commit.await, "pending Tx operations");
+                assert_throws(take_pending(&pending).await, "Transaction has settled");
+                assert_eq!(initialized.load(Ordering::SeqCst), 0);
+                assert_eq!(held.mint_count.load(Ordering::SeqCst), mints);
+            })
+            .await;
     }
 
     #[tokio::test]
@@ -892,20 +902,27 @@ mod session_document_transactions {
         let gate = storage.hold_find_document();
         let pending: Pending = Arc::default();
         let stash = pending.clone();
-        let commit = commit(&session, move |tx| {
-            async move {
-                let tx = tx.clone();
-                let acquisition =
-                    async move { tx.doc(&live_doc(), conv(conversation_id), None).await }.boxed();
-                *stash.lock() = Some(started(acquisition).await);
-                Err::<(), _>(plain_error("callback failed"))
-            }
-            .boxed()
-        });
-        gate.entered().await;
-        gate.release();
-        assert_throws(commit.await, "callback failed");
-        assert_throws(take_pending(&pending).await, "Transaction has settled");
+        // On the core, so the release cannot race the callback's poll (see the test above).
+        let on_core = session.clone();
+        session
+            .run_on_core(move || async move {
+                let commit = commit(&on_core, move |tx| {
+                    async move {
+                        let tx = tx.clone();
+                        let acquisition =
+                            async move { tx.doc(&live_doc(), conv(conversation_id), None).await }
+                                .boxed();
+                        *stash.lock() = Some(started(acquisition).await);
+                        Err::<(), _>(plain_error("callback failed"))
+                    }
+                    .boxed()
+                });
+                gate.entered().await;
+                gate.release();
+                assert_throws(commit.await, "callback failed");
+                assert_throws(take_pending(&pending).await, "Transaction has settled");
+            })
+            .await;
     }
 
     #[tokio::test]
