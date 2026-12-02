@@ -6244,3 +6244,45 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-codemode-execution-1"
+title = "Fix audit findings in codemode-execution"
+phase = 1
+kind = "fix"
+crate = "pi-codemode"
+depends_on = []
+upstream_src = [
+  "packages/codemode/src/runtime/execution.ts",
+]
+upstream_tests = [
+  "packages/codemode/test/sandbox.test.ts",
+  "packages/codemode/test/worker-lifetime.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-codemode/src/runtime/execution.rs",
+]
+rust_tests = [
+  "crates/pi-codemode/tests/upstream/sandbox.rs",
+  "crates/pi-codemode/tests/upstream/worker_lifetime.rs",
+]
+test_modules = [
+  "sandbox",
+  "worker_lifetime",
+]
+upstream_cases = 0
+src_lines = 574
+test_lines = 1139
+priority = 34
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-codemode --test pi_codemode_upstream -- sandbox:: worker_lifetime::"
+done = "python3 scripts/check-task.py fix-codemode-execution-1"
+notes = "Fix the findings of the audit of codemode-execution (.port/manual/codemode-execution.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-codemode (bridge values): a script can build a value nested 10,000+ levels deep in a few lines (`let x = []; for (let i = 0; i < 1e5; i++) x = [x]`) and pass it to a tool, `deliver` or its result. Bridge JSON now decodes without a depth limit, but cloning, dropping and `pi_js::stringify` of such a serde_json::Value recurse once per level, so on a normal 2 MiB tokio thread the host overflows its stack and the whole process aborts. Upstream never crashes the host: V8's JSON.stringify throws a RangeError that the sandbox reports as an error. Make every host path that handles script-made values safe at any depth: either reject values deeper than a fixed limit at decode time with the same error upstream gives for the equivalent stringify failure (record it with the oracle), or make drop, clone and stringify iterative. Add a test that runs a script building a 100,000-level value on a default-sized tokio worker thread and checks the outcome matches upstream's."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
