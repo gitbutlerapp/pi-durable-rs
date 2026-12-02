@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:02:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:03:06+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 169 done, 0 failed, 0 deferred, 4 running, 19 todo, of 192.
-- Phase 0: 4 of 4 done
+Tasks: 169 done, 0 failed, 0 deferred, 4 running, 20 todo, of 193.
+- Phase 0: 4 of 5 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 38 of 39 done
@@ -16,7 +16,7 @@ Tasks: 169 done, 0 failed, 0 deferred, 4 running, 19 todo, of 192.
 
 ## Next
 
-Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
+Ready: fix-setup-js-compat-2, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
 Running: diff-harness-crash (agent 2599, slot 1), fix-ai-streaming-json-2 (agent 2597, slot 3), fix-durable-harness-scheduler-1-1 (agent 2600, slot 4), fix-durable-sqlite-storage-2 (agent 2603, slot 2).
 
 ## For David
@@ -600,7 +600,6 @@ After fix-durable-harness-scheduler-1-1 at 2026-12-02T09:02:51+01:00:
 
 ## Last events
 
-- 2026-12-02T08:33:28+01:00 claim task=diff-codemode-journal, slot=4, attempt=1
 - 2026-12-02T08:33:28+01:00 started task=fix-ai-streaming-json-2, agent=2597
 - 2026-12-02T08:33:28+01:00 started task=diff-codemode-journal, agent=2598
 - 2026-12-02T08:35:19+01:00 audit-done task=diff-ai-streams, findings=0, fix=
@@ -630,3 +629,4 @@ After fix-durable-harness-scheduler-1-1 at 2026-12-02T09:02:51+01:00:
 - 2026-12-02T08:59:42+01:00 finished task=fix-durable-harness-tool-3, state=done, outcome=DONE
 - 2026-12-02T08:59:43+01:00 claim task=fix-durable-sqlite-storage-2, slot=2, attempt=1
 - 2026-12-02T09:02:53+01:00 started task=fix-durable-sqlite-storage-2, agent=2603
+- 2026-12-02T09:03:06+01:00 fix-added task=fix-setup-js-compat-2, source=setup-js-compat, findings=1

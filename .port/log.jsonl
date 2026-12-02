@@ -1158,3 +1158,4 @@
 {"time": "2026-12-02T08:59:42+01:00", "event": "finished", "task": "fix-durable-harness-tool-3", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T08:59:43+01:00", "event": "claim", "task": "fix-durable-sqlite-storage-2", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T09:02:53+01:00", "event": "started", "task": "fix-durable-sqlite-storage-2", "agent": 2603}
+{"time": "2026-12-02T09:03:06+01:00", "event": "fix-added", "task": "fix-setup-js-compat-2", "source": "setup-js-compat", "findings": 1}
