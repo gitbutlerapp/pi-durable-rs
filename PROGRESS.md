@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 39 done, 0 failed, 0 deferred, 3 running, 88 todo, of 130.
+Tasks: 39 done, 0 failed, 0 deferred, 4 running, 87 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 14 of 28 done
 - Phase 2: 7 of 21 done
@@ -16,8 +16,8 @@ Tasks: 39 done, 0 failed, 0 deferred, 3 running, 88 todo, of 130.
 
 ## Next
 
-Ready: durable-sqlite-schema, durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: codemode-declarations (agent 2424, slot 4), durable-harness-skeleton (agent 2422, slot 3), ai-faux (agent 2425, slot 1).
+Ready: durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
+Running: codemode-declarations (agent 2424, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-sqlite-schema (agent 2426, slot 2), ai-faux (agent 2425, slot 1).
 
 ## For David
 
@@ -147,7 +147,7 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-storage-conformance | todo |  |  |
+| durable-storage-conformance | running |  |  |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -207,10 +207,6 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 
 ## Last events
 
-- 2026-12-02T00:50:40+01:00 done task=fix-durable-storage-memory-1, commit=696292167ebb2f197d57c4ab3794b33e725730f0
-- 2026-12-02T00:50:40+01:00 finished task=fix-durable-storage-memory-1, state=done, outcome=DONE
-- 2026-12-02T00:50:40+01:00 claim task=durable-harness-skeleton, slot=3, attempt=1
-- 2026-12-02T00:50:40+01:00 started task=durable-harness-skeleton, agent=2422
 - 2026-12-02T00:52:31+01:00 done task=fix-durable-types-1, commit=9bf24ab8f36e1e74ba01fe231b3c176627374c57
 - 2026-12-02T00:52:31+01:00 finished task=fix-durable-types-1, state=done, outcome=DONE
 - 2026-12-02T00:52:31+01:00 claim task=durable-storage-conformance, slot=2, attempt=1
@@ -237,3 +233,7 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 - 2026-12-02T00:56:24+01:00 notes-added task=ai-codex-src, text=partial arguments through shared_object_value
 - 2026-12-02T01:02:40+01:00 done task=durable-storage-conformance, commit=f7c3cff9a9f7cfa8cc9a1e21d0326f76c7ed53e3
 - 2026-12-02T01:02:40+01:00 finished task=durable-storage-conformance, state=done, outcome=DONE
+- 2026-12-02T01:02:40+01:00 claim task=durable-sqlite-schema, slot=2, attempt=1
+- 2026-12-02T01:02:40+01:00 audit-claim task=durable-storage-conformance, attempt=1
+- 2026-12-02T01:02:40+01:00 started task=durable-sqlite-schema, agent=2426
+- 2026-12-02T01:02:40+01:00 started task=audit:durable-storage-conformance, agent=2427

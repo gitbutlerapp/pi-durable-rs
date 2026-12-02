@@ -263,3 +263,5 @@
 {"time": "2026-12-02T01:02:40+01:00", "event": "finished", "task": "durable-storage-conformance", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T01:02:40+01:00", "event": "claim", "task": "durable-sqlite-schema", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T01:02:40+01:00", "event": "audit-claim", "task": "durable-storage-conformance", "attempt": 1}
+{"time": "2026-12-02T01:02:40+01:00", "event": "started", "task": "durable-sqlite-schema", "agent": 2426}
+{"time": "2026-12-02T01:02:40+01:00", "event": "started", "task": "audit:durable-storage-conformance", "agent": 2427}
