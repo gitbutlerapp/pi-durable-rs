@@ -1532,3 +1532,4 @@
 {"time": "2026-12-02T16:25:27+01:00", "event": "for-david", "task": "ca-model-runtime-tests-2", "item": "ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to."}
 {"time": "2026-12-02T16:25:27+01:00", "event": "finished", "task": "ca-model-runtime-tests-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T16:25:27+01:00", "event": "claim", "task": "fix-durable-harness-tests-tools-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T16:28:23+01:00", "event": "started", "task": "fix-durable-harness-tests-tools-1", "agent": 2777}

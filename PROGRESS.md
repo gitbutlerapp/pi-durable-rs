@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:25:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:28:23+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 213 done, 0 failed, 1 deferred, 3 running, 5 todo, of 222.
+Tasks: 213 done, 0 failed, 1 deferred, 4 running, 4 todo, of 222.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 213 done, 0 failed, 1 deferred, 3 running, 5 todo, of 222.
 
 ## Next
 
-Ready: fix-durable-harness-tests-tools-1.
-Running: ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: none.
+Running: ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4).
 
 ## For David
 
@@ -113,16 +113,16 @@ Decided:
 
 ## Score
 
-After ca-model-runtime-tests-2 at 2026-12-02T16:25:13+01:00:
+After ca-skills-context at 2026-12-02T16:28:18+01:00:
 
-- Upstream cases: 3102 of 3388 passing; 3186 ported, 58 skipped, 84 ignored.
+- Upstream cases: 3130 of 3388 passing; 3214 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3102 | 0 to 202 | 0 to 132 | 197 |
+| 2026-12-02 | 178 to 3130 | 0 to 202 | 0 to 132 | 198 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -134,7 +134,7 @@ After ca-model-runtime-tests-2 at 2026-12-02T16:25:13+01:00:
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
-| pi-coding-agent | 269 | 156 | 148 | 1 | 8 | 0/0 |
+| pi-coding-agent | 269 | 184 | 176 | 85 | 8 | 0/0 |
 | pi-durable | 1523 | 1521 | 1516 | 2 | 5 | 122/122 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
@@ -148,7 +148,7 @@ After ca-model-runtime-tests-2 at 2026-12-02T16:25:13+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 50 |
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 266 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
-| pi-coding-agent | 269 | 158 | 1 | 150 | 0 | 8 | 111 |
+| pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 117 |
 | pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 534 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 34 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
@@ -682,8 +682,6 @@ After ca-model-runtime-tests-2 at 2026-12-02T16:25:13+01:00:
 
 ## Last events
 
-- 2026-12-02T16:06:02+01:00 done task=fix-durable-codemode-tests-1, commit=72cce9220896b6f9ef956769ad777e8a23e792d0
-- 2026-12-02T16:06:02+01:00 finished task=fix-durable-codemode-tests-1, state=done, outcome=DONE
 - 2026-12-02T16:06:02+01:00 claim task=ca-model-runtime-tests-2, slot=4, attempt=1
 - 2026-12-02T16:08:52+01:00 started task=ca-model-runtime-tests-2, agent=2757
 - 2026-12-02T16:09:01+01:00 done task=durable-harness-tests-tools, commit=545e995e52d72de03963db685535dff1c1bd1ed6
@@ -712,3 +710,5 @@ After ca-model-runtime-tests-2 at 2026-12-02T16:25:13+01:00:
 - 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 - 2026-12-02T16:25:27+01:00 finished task=ca-model-runtime-tests-2, state=done, outcome=DONE
+- 2026-12-02T16:25:27+01:00 claim task=fix-durable-harness-tests-tools-1, slot=4, attempt=1
+- 2026-12-02T16:28:23+01:00 started task=fix-durable-harness-tests-tools-1, agent=2777
