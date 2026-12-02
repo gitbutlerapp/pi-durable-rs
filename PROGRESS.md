@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 166 done, 0 failed, 0 deferred, 2 running, 22 todo, of 190.
+Tasks: 166 done, 0 failed, 0 deferred, 4 running, 20 todo, of 190.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
 - Phase 2: 34 of 35 done
@@ -16,8 +16,8 @@ Tasks: 166 done, 0 failed, 0 deferred, 2 running, 22 todo, of 190.
 
 ## Next
 
-Ready: fix-ai-streaming-json-2, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
-Running: fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2).
+Ready: diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
+Running: diff-codemode-journal (agent 2598, slot 4), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3).
 
 ## For David
 
@@ -594,10 +594,6 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 
 ## Last events
 
-- 2026-12-02T08:10:44+01:00 fix-added task=fix-ai-codex-tests-2-1, source=ai-codex-tests-2, findings=1
-- 2026-12-02T08:16:23+01:00 done task=ai-models-tests, commit=89126afeee0c5c264250afe055e957e37feb1a27
-- 2026-12-02T08:16:23+01:00 for-david task=ai-models-tests, item=model_cost_tiers.rs has a local port of `openRouterCost` (providers/openrouter-api.ts, phase 7), a cut-down `buildOpenRouterCatalog` (catalog/sources/openrouter.ts) and `getAiGatewayCost` (catalog/sources/vercel-ai-gateway.ts). The catalog generator is out of scope, so these live in the test file. They should be replaced by the real ports when those exist.
-- 2026-12-02T08:16:23+01:00 for-david task=ai-models-tests, item=identity.rs: the 4 "client identity in requests" cases need api/openai-completions.ts and are `#[ignore = "phase 7: openai-completions"]`. Stub stream functions that panic stand in for the completions API.
 - 2026-12-02T08:16:23+01:00 finished task=ai-models-tests, state=done, outcome=DONE
 - 2026-12-02T08:16:23+01:00 claim task=fix-ai-codex-tests-2-1, slot=3, attempt=1
 - 2026-12-02T08:16:23+01:00 started task=fix-ai-codex-tests-2-1, agent=2592
@@ -624,3 +620,7 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 - 2026-12-02T08:33:27+01:00 finished task=fix-telemetry-memory-2, state=done, outcome=DONE
 - 2026-12-02T08:33:27+01:00 done task=fix-ai-provider-tests-1, commit=ad01c1dcff2a2e3336e1e48252738398a8e3b37f
 - 2026-12-02T08:33:27+01:00 finished task=fix-ai-provider-tests-1, state=done, outcome=DONE
+- 2026-12-02T08:33:28+01:00 claim task=fix-ai-streaming-json-2, slot=3, attempt=1
+- 2026-12-02T08:33:28+01:00 claim task=diff-codemode-journal, slot=4, attempt=1
+- 2026-12-02T08:33:28+01:00 started task=fix-ai-streaming-json-2, agent=2597
+- 2026-12-02T08:33:28+01:00 started task=diff-codemode-journal, agent=2598

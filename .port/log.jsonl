@@ -1129,3 +1129,5 @@
 {"time": "2026-12-02T08:33:27+01:00", "event": "finished", "task": "fix-ai-provider-tests-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T08:33:28+01:00", "event": "claim", "task": "fix-ai-streaming-json-2", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T08:33:28+01:00", "event": "claim", "task": "diff-codemode-journal", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T08:33:28+01:00", "event": "started", "task": "fix-ai-streaming-json-2", "agent": 2597}
+{"time": "2026-12-02T08:33:28+01:00", "event": "started", "task": "diff-codemode-journal", "agent": 2598}
