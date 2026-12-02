@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:24:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:25:17+01:00; do not edit.
 
 ## Status
 
@@ -231,7 +231,7 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
-| durable-tool-search | running |  |  |
+| durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -352,8 +352,6 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 
 ## Last events
 
-- 2026-12-02T04:10:56+01:00 claim task=fix-scenarios-storage-1, slot=3, attempt=1
-- 2026-12-02T04:10:56+01:00 audit-claim task=compat-cross-writer, attempt=1
 - 2026-12-02T04:10:56+01:00 started task=fix-scenarios-storage-1, agent=2501
 - 2026-12-02T04:10:56+01:00 started task=audit:compat-cross-writer, agent=2502
 - 2026-12-02T04:13:29+01:00 audit-done task=compat-cross-writer, findings=0, fix=
@@ -382,3 +380,5 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 - 2026-12-02T04:24:15+01:00 audit-claim task=durable-tool-search, attempt=1
 - 2026-12-02T04:24:15+01:00 started task=fix-durable-harness-tests-lifecycle-1, agent=2507
 - 2026-12-02T04:24:15+01:00 started task=audit:durable-tool-search, agent=2508
+- 2026-12-02T04:25:17+01:00 audit-done task=durable-tool-search, findings=0, fix=
+- 2026-12-02T04:25:17+01:00 finished task=audit:durable-tool-search, state=done, outcome=AUDITED
