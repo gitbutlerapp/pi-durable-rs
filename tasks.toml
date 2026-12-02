@@ -8564,7 +8564,7 @@ done = "python3 scripts/check-task.py fix-ai-codex-tests-2-1"
 notes = "Fix the findings of the audit of ai-codex-tests-2 (.port/manual/ai-codex-tests-2.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [other] crates/pi-js/src/globals.rs (set_thread_globals and its thread_local, added by ai-codex-tests-2 07e31c2) and crates/pi-ai/src/types.rs (global_web_socket, stub_global_web_socket, GlobalWebSocketStub, and stub_global_fetch/GlobalFetchStub if only tests call them): these exist only for tests, and every Date.now/performance.now/Math.random read and every Codex WebSocket connect now checks them in release builds. Supervisor's rule (fix-durable-session-tests-2-1): test-only code must cost nothing in the app's build. Put them behind each crate's `test-hooks` cargo feature, added the same way as in chord, pi-durable, pi-mcp and pi-coding-agent (a self dev-dependency with the feature), and gate the lookups at their call sites (globals::date_now and friends, connect_websocket, global_fetch) so release builds read the process-wide globals and connect directly. Keep pi_js::globals::set_globals ungated only if non-test code needs it; otherwise gate it too. Crates whose tests use these stubs (pi-coding-agent's auth_storage tests) must enable pi-ai's or pi-js's `test-hooks` through their dev-dependencies. Check `cargo build --release` and `cargo clippy -- -D warnings` without the features for pi-js, pi-ai and their dependents, and that the workspace tests pass with them."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2592
 slot = 3
 reason = ""
 

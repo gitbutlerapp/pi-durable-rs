@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 161 done, 0 failed, 0 deferred, 3 running, 23 todo, of 187.
+Tasks: 161 done, 0 failed, 0 deferred, 4 running, 22 todo, of 187.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 37 done
 - Phase 2: 34 of 35 done
@@ -16,8 +16,8 @@ Tasks: 161 done, 0 failed, 0 deferred, 3 running, 23 todo, of 187.
 
 ## Next
 
-Ready: fix-ai-codex-tests-2-1, fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
-Running: ai-provider-tests (agent 2590, slot 4), diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
+Ready: fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
+Running: ai-provider-tests (agent 2590, slot 4), diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-ai-codex-tests-2-1 (agent 2592, slot 3).
 
 ## For David
 
@@ -536,8 +536,6 @@ After ai-models-tests at 2026-12-02T08:16:00+01:00:
 
 ## Last events
 
-- 2026-12-02T07:58:02+01:00 audit-claim task=fix-durable-session-tests-3-1, attempt=1
-- 2026-12-02T07:58:02+01:00 started task=audit:fix-durable-session-tests-3-1, agent=2587
 - 2026-12-02T07:59:51+01:00 done task=fix-durable-session-tests-4-1, commit=726d9c9ee0a1224028a16393855001858daff1ad
 - 2026-12-02T07:59:51+01:00 finished task=fix-durable-session-tests-4-1, state=done, outcome=DONE
 - 2026-12-02T07:59:52+01:00 claim task=ai-models-tests, slot=3, attempt=1
@@ -566,3 +564,5 @@ After ai-models-tests at 2026-12-02T08:16:00+01:00:
 - 2026-12-02T08:16:23+01:00 for-david task=ai-models-tests, item=model_cost_tiers.rs has a local port of `openRouterCost` (providers/openrouter-api.ts, phase 7), a cut-down `buildOpenRouterCatalog` (catalog/sources/openrouter.ts) and `getAiGatewayCost` (catalog/sources/vercel-ai-gateway.ts). The catalog generator is out of scope, so these live in the test file. They should be replaced by the real ports when those exist.
 - 2026-12-02T08:16:23+01:00 for-david task=ai-models-tests, item=identity.rs: the 4 "client identity in requests" cases need api/openai-completions.ts and are `#[ignore = "phase 7: openai-completions"]`. Stub stream functions that panic stand in for the completions API.
 - 2026-12-02T08:16:23+01:00 finished task=ai-models-tests, state=done, outcome=DONE
+- 2026-12-02T08:16:23+01:00 claim task=fix-ai-codex-tests-2-1, slot=3, attempt=1
+- 2026-12-02T08:16:23+01:00 started task=fix-ai-codex-tests-2-1, agent=2592

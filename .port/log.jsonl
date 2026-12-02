@@ -1103,3 +1103,4 @@
 {"time": "2026-12-02T08:16:23+01:00", "event": "for-david", "task": "ai-models-tests", "item": "identity.rs: the 4 \"client identity in requests\" cases need api/openai-completions.ts and are `#[ignore = \"phase 7: openai-completions\"]`. Stub stream functions that panic stand in for the completions API."}
 {"time": "2026-12-02T08:16:23+01:00", "event": "finished", "task": "ai-models-tests", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T08:16:23+01:00", "event": "claim", "task": "fix-ai-codex-tests-2-1", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T08:16:23+01:00", "event": "started", "task": "fix-ai-codex-tests-2-1", "agent": 2592}
