@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 86 done, 0 failed, 0 deferred, 3 running, 61 todo, of 150.
+Tasks: 87 done, 0 failed, 0 deferred, 2 running, 61 todo, of 150.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 19 of 30 done
 - Phase 4: 19 of 45 done
-- Phase 5: 3 of 13 done
+- Phase 5: 4 of 13 done
 
 ## Next
 
-Ready: durable-harness-support, durable-codemode-src, compat-cross-writer, scenarios-storage, scenarios-provider, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
-Running: schema-coerce (agent 2487, slot 3), ca-config-auth (agent 2484, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
+Ready: durable-harness-support, durable-codemode-src, compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff.
+Running: schema-coerce (agent 2487, slot 3), fix-ai-responses-shared-1 (agent 2486, slot 2).
 
 ## For David
 
@@ -285,6 +285,7 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
+| ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
 | mcp-transports | 2026-12-02T03:37 | 1 | 63616b014 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
@@ -326,8 +327,6 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 
 ## Last events
 
-- 2026-12-02T03:17:00+01:00 finished task=fix-compat-fixture-dbs-1, state=done, outcome=DONE
-- 2026-12-02T03:17:00+01:00 claim task=fix-durable-harness-tool-2, slot=4, attempt=1
 - 2026-12-02T03:17:00+01:00 started task=fix-durable-harness-tool-2, agent=2483
 - 2026-12-02T03:17:09+01:00 notes-added task=compat-golden-read, text=compare delta replay at earlier points
 - 2026-12-02T03:21:42+01:00 done task=fix-durable-harness-tool-2, commit=6b8e6210067380c67b04ccb9f5b4ec8322fe0360
@@ -356,3 +355,5 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 - 2026-12-02T03:40:45+01:00 done task=durable-harness-scheduler-2, commit=43f57eb463b2e7ccde2c2d30402ff39158844f72
 - 2026-12-02T03:40:45+01:00 for-david task=durable-harness-scheduler-2, item=none. No todo!() is left in harness/.
 - 2026-12-02T03:40:45+01:00 finished task=durable-harness-scheduler-2, state=done, outcome=DONE
+- 2026-12-02T03:40:45+01:00 done task=ca-config-auth, commit=ebb2ffbe1e7558a71d0d83b7750c7d690a69598f
+- 2026-12-02T03:40:45+01:00 finished task=ca-config-auth, state=done, outcome=DONE
