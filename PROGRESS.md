@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:03:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:03:45+01:00; do not edit.
 
 ## Status
 
@@ -639,7 +639,6 @@ After durable-harness-tests-recovery at 2026-12-02T12:59:35+01:00:
 
 ## Last events
 
-- 2026-12-02T12:38:52+01:00 finished task=fix-diff-harness-crash-1, state=done, outcome=DONE
 - 2026-12-02T12:38:53+01:00 claim task=fix-durable-harness-tests-ownership-1, slot=3, attempt=1
 - 2026-12-02T12:38:53+01:00 started task=fix-durable-harness-tests-ownership-1, agent=2671
 - 2026-12-02T12:39:12+01:00 fix-added task=fix-durable-harness-tests-ownership-3, source=durable-harness-tests-ownership, findings=1
@@ -669,3 +668,4 @@ After durable-harness-tests-recovery at 2026-12-02T12:59:35+01:00:
 - 2026-12-02T13:03:36+01:00 fix-added task=fix-durable-harness-tests-recovery-1, source=durable-harness-tests-recovery, findings=1
 - 2026-12-02T13:03:36+01:00 audit-done task=durable-harness-tests-recovery, findings=1, fix=fix-durable-harness-tests-recovery-1
 - 2026-12-02T13:03:36+01:00 finished task=audit:durable-harness-tests-recovery, state=done, outcome=AUDITED
+- 2026-12-02T13:03:45+01:00 notes-added task=fix-durable-harness-tests-recovery-1, text=sweep ignored close results across tests

@@ -1343,3 +1343,4 @@
 {"time": "2026-12-02T13:03:36+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-recovery-1", "source": "durable-harness-tests-recovery", "findings": 1}
 {"time": "2026-12-02T13:03:36+01:00", "event": "audit-done", "task": "durable-harness-tests-recovery", "findings": 1, "fix": "fix-durable-harness-tests-recovery-1"}
 {"time": "2026-12-02T13:03:36+01:00", "event": "finished", "task": "audit:durable-harness-tests-recovery", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T13:03:45+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-recovery-1", "text": "sweep ignored close results across tests"}
