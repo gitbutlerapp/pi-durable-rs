@@ -312,3 +312,4 @@
 {"time": "2026-12-02T01:27:45+01:00", "event": "finished", "task": "durable-tools-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T01:27:46+01:00", "event": "claim", "task": "durable-search", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T01:27:46+01:00", "event": "started", "task": "durable-search", "agent": 2436}
+{"time": "2026-12-02T01:27:47+01:00", "event": "fix-added", "task": "fix-durable-tools-1-1", "source": "durable-tools-1", "findings": 1}
