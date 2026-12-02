@@ -823,10 +823,10 @@ skip_limit = 10
 check = "cargo test -p pi-schema --test pi_schema_upstream -- coerce::"
 done = "python3 scripts/check-task.py schema-coerce"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]
@@ -4989,10 +4989,10 @@ skip_limit = 10
 check = "cargo test -p pi-mcp --test pi_mcp_upstream -- lines:: pipe:: stdio::"
 done = "python3 scripts/check-task.py mcp-transports"
 notes = "test/fixtures/ holds small MCP servers in JS used over stdio; keep them as fixtures run with node (dev-only Node is allowed), copied with git archive."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2485
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

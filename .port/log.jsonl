@@ -571,3 +571,6 @@
 {"time": "2026-12-02T03:32:15+01:00", "event": "started", "task": "fix-ai-responses-shared-1", "agent": 2486}
 {"time": "2026-12-02T03:32:21+01:00", "event": "notes-added", "task": "ai-codex-src", "text": "Unknown content blocks as upstream"}
 {"time": "2026-12-02T03:32:21+01:00", "event": "notes-added", "task": "ai-anthropic-src", "text": "Unknown content blocks as upstream"}
+{"time": "2026-12-02T03:37:36+01:00", "event": "done", "task": "mcp-transports", "commit": "63616b0145ba3fa0d8a5af322cb021fc9d693d7b", "tests": ["packages/mcp/test/lines.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "packages/mcp/test/pipe.test.ts: 15 of 15 cases ported, 15 passing, 0 skipped, 0 ignored", "packages/mcp/test/stdio.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi-mcp: no differential tests"]}
+{"time": "2026-12-02T03:37:36+01:00", "event": "finished", "task": "mcp-transports", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T03:37:37+01:00", "event": "claim", "task": "schema-coerce", "slot": 3, "attempt": 1}

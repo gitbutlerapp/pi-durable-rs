@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:32:30+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:37:36+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 84 done, 0 failed, 0 deferred, 4 running, 62 todo, of 150.
+Tasks: 85 done, 0 failed, 0 deferred, 3 running, 62 todo, of 150.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 19 of 30 done
 - Phase 4: 18 of 45 done
-- Phase 5: 2 of 13 done
+- Phase 5: 3 of 13 done
 
 ## Next
 
-Ready: schema-coerce, compat-cross-writer, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending, chord-delta-tracker, ca-skills.
-Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), mcp-transports (agent 2485, slot 3), fix-ai-responses-shared-1 (agent 2486, slot 2).
+Ready: schema-coerce, compat-cross-writer, scenarios-storage, scenarios-provider, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
+Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
 
 ## For David
 
@@ -64,16 +64,16 @@ Found during the port:
 
 ## Score
 
-After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
+After mcp-transports at 2026-12-02T03:37:22+01:00:
 
-- Upstream cases: 844 of 3388 passing; 890 ported, 13 skipped, 46 ignored.
+- Upstream cases: 866 of 3388 passing; 912 ported, 13 skipped, 46 ignored.
 - Differential tests: 7 of 7 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 844 | 0 to 7 | 0 to 0 | 68 |
+| 2026-12-02 | 178 to 866 | 0 to 7 | 0 to 0 | 69 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,7 +86,7 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 147 | 143 | 0 | 4 | 7/7 |
-| pi-mcp | 177 | 36 | 36 | 0 | 0 | 0/0 |
+| pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
@@ -99,7 +99,7 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
 | pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 314 |
-| pi-mcp | 177 | 56 | 0 | 56 | 0 | 0 | 14 |
+| pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
@@ -282,6 +282,7 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
+| mcp-transports | 2026-12-02T03:37 | 1 | 63616b014 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -322,8 +323,6 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 
 ## Last events
 
-- 2026-12-02T03:11:50+01:00 started task=fix-compat-fixture-dbs-1, agent=2481
-- 2026-12-02T03:12:59+01:00 fix-added task=fix-durable-harness-generation-3, source=durable-harness-generation, findings=1
 - 2026-12-02T03:14:22+01:00 notes-added task=compat-golden-read, text=typed round trip of every record
 - 2026-12-02T03:14:32+01:00 done task=fix-durable-session-tests-1-2, commit=03f903dafbe82575e64da4d31b380e907f25abbc
 - 2026-12-02T03:14:32+01:00 finished task=fix-durable-session-tests-1-2, state=done, outcome=DONE
@@ -352,3 +351,5 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 - 2026-12-02T03:32:15+01:00 started task=fix-ai-responses-shared-1, agent=2486
 - 2026-12-02T03:32:21+01:00 notes-added task=ai-codex-src, text=Unknown content blocks as upstream
 - 2026-12-02T03:32:21+01:00 notes-added task=ai-anthropic-src, text=Unknown content blocks as upstream
+- 2026-12-02T03:37:36+01:00 done task=mcp-transports, commit=63616b0145ba3fa0d8a5af322cb021fc9d693d7b
+- 2026-12-02T03:37:36+01:00 finished task=mcp-transports, state=done, outcome=DONE
