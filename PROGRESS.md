@@ -216,7 +216,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
-| durable-images | todo |  |  |
+| durable-images | running |  |  |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
@@ -352,8 +352,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:35:28+01:00 done task=scenarios-provider, commit=f7f4a31bef91cc4c6754b0657f1909b53a4e9e5c
-- 2026-12-02T04:35:28+01:00 finished task=scenarios-provider, state=done, outcome=DONE
 - 2026-12-02T04:35:28+01:00 claim task=ca-model-runtime-src, slot=4, attempt=1
 - 2026-12-02T04:35:28+01:00 audit-claim task=scenarios-provider, attempt=1
 - 2026-12-02T04:39:24+01:00 started task=ca-model-runtime-src, agent=2511
@@ -382,3 +380,5 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:41:29+01:00 fix-added task=fix-scenarios-provider-1, source=scenarios-provider, findings=1
 - 2026-12-02T04:41:29+01:00 audit-done task=scenarios-provider, findings=1, fix=fix-scenarios-provider-1
 - 2026-12-02T04:41:29+01:00 finished task=audit:scenarios-provider, state=done, outcome=AUDITED
+- 2026-12-02T04:41:29+01:00 audit-claim task=durable-images, attempt=1
+- 2026-12-02T04:41:29+01:00 started task=audit:durable-images, agent=2516
