@@ -6385,3 +6385,50 @@ agent = 2449
 slot = 2
 reason = ""
 
+[[task]]
+id = "fix-durable-sqlite-storage-1"
+title = "Fix audit findings in durable-sqlite-storage"
+phase = 2
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/storage/sqlite/commit.ts",
+  "packages/durable/src/storage/sqlite/storage.ts",
+]
+upstream_tests = [
+  "packages/durable/test/sqlite-commit.test.ts",
+  "packages/durable/test/sqlite-storage.test.ts",
+  "packages/durable/test/sqlite-facade.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/storage/sqlite/commit.rs",
+  "crates/pi-durable/src/storage/sqlite/storage.rs",
+]
+rust_tests = [
+  "crates/pi-durable/tests/upstream/sqlite_commit.rs",
+  "crates/pi-durable/tests/upstream/sqlite_storage.rs",
+  "crates/pi-durable/tests/upstream/sqlite_facade.rs",
+]
+test_modules = [
+  "sqlite_commit",
+  "sqlite_storage",
+  "sqlite_facade",
+]
+upstream_cases = 0
+src_lines = 1221
+test_lines = 1758
+priority = 38
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- sqlite_commit:: sqlite_storage:: sqlite_facade::"
+done = "python3 scripts/check-task.py fix-durable-sqlite-storage-1"
+notes = "Fix the findings of the audit of durable-sqlite-storage (.port/audits/durable-sqlite-storage.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/storage/sqlite/storage.rs:695: upstream `admitRead` runs `assertOpen()` and `admittedReads++` in one synchronous step, so `close()` can't run between them; Rust checks `closed` (line 695) and only then calls `admitted_reads.fetch_add` (line 696). A `close()` on another thread can set `closed`, see a count of 0 and close the database in that gap. The admitted read then sends its queries to a closed database and fails with the driver's error instead of `SqliteStorage is closed`. The fix is to increment first, then check `closed`, and decrement when the check fails.\n- [missing-check] crates/pi-durable/tests/upstream/sqlite_storage.rs:332: upstream's \"SqliteStorage\" conformance factory closes the storage in `afterEach` with `await storage.close(context)`, so a close that fails fails the test; the Rust factory ignores the close result with `drop(storage.close(context()).await)`. The \"across reopen\" factory at line 412 does pass the close error on with `?`."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
