@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:39:57+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:39:58+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 153 done, 0 failed, 0 deferred, 3 running, 27 todo, of 183.
+Tasks: 153 done, 0 failed, 0 deferred, 4 running, 26 todo, of 183.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
 - Phase 2: 30 of 33 done
@@ -16,8 +16,8 @@ Tasks: 153 done, 0 failed, 0 deferred, 3 running, 27 todo, of 183.
 
 ## Next
 
-Ready: fix-durable-session-tests-3-1, fix-compat-golden-read-1, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash.
-Running: durable-session-tests-4 (agent 2578, slot 2), ai-anthropic-tests-2 (agent 2580, slot 1), fix-schema-compiler-2 (agent 2581, slot 4).
+Ready: fix-compat-golden-read-1, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests.
+Running: durable-session-tests-4 (agent 2578, slot 2), ai-anthropic-tests-2 (agent 2580, slot 1), fix-schema-compiler-2 (agent 2581, slot 4), fix-durable-session-tests-3-1 (agent 2582, slot 3).
 
 ## For David
 
@@ -490,8 +490,6 @@ After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
 
 ## Last events
 
-- 2026-12-02T07:27:21+01:00 for-david task=compat-golden-read, item=Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust.
-- 2026-12-02T07:28:46+01:00 fix-added task=fix-compat-golden-read-1, source=compat-golden-read, findings=1
 - 2026-12-02T07:28:46+01:00 audit-done task=compat-golden-read, findings=1, fix=fix-compat-golden-read-1
 - 2026-12-02T07:28:46+01:00 finished task=audit:compat-golden-read, state=done, outcome=AUDITED
 - 2026-12-02T07:28:51+01:00 notes-added task=fix-compat-golden-read-1, text=type-check replayed values; waits for fix-ai-types-3
@@ -520,3 +518,5 @@ After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
 - 2026-12-02T07:38:14+01:00 notes-added task=fix-durable-session-tests-3-1, text=strong Session while watch attached and hold timer pending; sweep other Weak back-refs
 - 2026-12-02T07:39:57+01:00 done task=fix-ai-types-3, commit=d118f5a5018be4677a064bcc123ae1a00c436270
 - 2026-12-02T07:39:57+01:00 finished task=fix-ai-types-3, state=done, outcome=DONE
+- 2026-12-02T07:39:57+01:00 claim task=fix-durable-session-tests-3-1, slot=3, attempt=1
+- 2026-12-02T07:39:58+01:00 started task=fix-durable-session-tests-3-1, agent=2582
