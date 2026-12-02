@@ -8383,7 +8383,7 @@ done = "python3 scripts/check-task.py fix-compat-golden-read-1"
 notes = "Fix the findings of the audit of compat-golden-read (.port/audits/compat-golden-read.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-durable/examples/golden_read.rs:736: the task asks for every built-in document value to be read into its Rust type, written back and compared byte for byte; the typed check reads only the stored base revisions (`WHERE r.kind = 'base'`). A value that only exists after deltas are applied, such as the current value of a document with deltas after its base (the app database has 4,080 delta revisions), is never read into `AgentState`, `InboxState` and the other value types. A delta that gives a value a shape the Rust types reject goes unreported, because the dump compares only the raw JSON from replay.\nIt waits for fix-ai-types-3, which changes ImageContent and reruns golden-read.sh. Read into the Rust types every current document value (after replaying its deltas) and every revision value the dump reads at earlier points, not only base revisions, and write each back for the byte-for-byte comparison.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2583
 slot = 1
 reason = ""
 

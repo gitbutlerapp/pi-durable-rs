@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:50:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:53:15+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 154 done, 0 failed, 0 deferred, 3 running, 26 todo, of 183.
+Tasks: 154 done, 0 failed, 0 deferred, 4 running, 25 todo, of 183.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
 - Phase 2: 30 of 33 done
@@ -16,8 +16,8 @@ Tasks: 154 done, 0 failed, 0 deferred, 3 running, 26 todo, of 183.
 
 ## Next
 
-Ready: fix-compat-golden-read-1, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests.
-Running: durable-session-tests-4 (agent 2578, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-durable-session-tests-3-1 (agent 2582, slot 3).
+Ready: ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction.
+Running: durable-session-tests-4 (agent 2578, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1), fix-durable-session-tests-3-1 (agent 2582, slot 3).
 
 ## For David
 
@@ -95,16 +95,16 @@ Found during the port:
 
 ## Score
 
-After ai-anthropic-tests-2 at 2026-12-02T07:50:33+01:00:
+After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 
-- Upstream cases: 1930 of 3388 passing; 1996 ported, 56 skipped, 66 ignored.
+- Upstream cases: 1984 of 3388 passing; 2051 ported, 56 skipped, 67 ignored.
 - Differential tests: 99 of 99 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1930 | 0 to 99 | 0 to 123 | 138 |
+| 2026-12-02 | 178 to 1984 | 0 to 99 | 0 to 123 | 139 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -116,7 +116,7 @@ After ai-anthropic-tests-2 at 2026-12-02T07:50:33+01:00:
 | pi-ai | 649 | 541 | 488 | 2 | 53 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 479 | 476 | 0 | 3 | 76/76 |
+| pi-durable | 1523 | 534 | 530 | 0 | 4 | 76/76 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 7/7 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -130,7 +130,7 @@ After ai-anthropic-tests-2 at 2026-12-02T07:50:33+01:00:
 | pi-ai | 649 | 649 | 2 | 861 | 0 | 65 | 182 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
-| pi-durable | 1523 | 529 | 0 | 620 | 0 | 3 | 452 |
+| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 80 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -512,8 +512,6 @@ After ai-anthropic-tests-2 at 2026-12-02T07:50:33+01:00:
 
 ## Last events
 
-- 2026-12-02T07:30:30+01:00 done task=fix-fix-ca-skills-1-1, commit=768412753f5c479c8d858e04cb1d61b6c349bdba
-- 2026-12-02T07:30:30+01:00 for-david task=fix-fix-ca-skills-1-1, item=Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the supervisor decided. It is the same open question as the existing lone-surrogate item: matching it needs a string type that can hold lone surrogates. It is now a row in PORTING.md's deviation table.
 - 2026-12-02T07:30:30+01:00 finished task=fix-fix-ca-skills-1-1, state=done, outcome=DONE
 - 2026-12-02T07:30:30+01:00 claim task=fix-ai-types-3, slot=3, attempt=1
 - 2026-12-02T07:30:30+01:00 started task=fix-ai-types-3, agent=2577
@@ -542,3 +540,5 @@ After ai-anthropic-tests-2 at 2026-12-02T07:50:33+01:00:
 - 2026-12-02T07:50:49+01:00 done task=ai-anthropic-tests-2, commit=5ba0c72c5f626450d12a02513bd491c398616b65
 - 2026-12-02T07:50:49+01:00 for-david task=ai-anthropic-tests-2, item=3 cases are ignored with credentials: ANTHROPIC_API_KEY: anthropic_thinking_disable E2E and the two cache_retention cases that upstream skips without the key. They run once David provides the key.
 - 2026-12-02T07:50:49+01:00 finished task=ai-anthropic-tests-2, state=done, outcome=DONE
+- 2026-12-02T07:50:50+01:00 claim task=fix-compat-golden-read-1, slot=1, attempt=1
+- 2026-12-02T07:53:15+01:00 started task=fix-compat-golden-read-1, agent=2583

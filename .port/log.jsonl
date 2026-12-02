@@ -1056,3 +1056,4 @@
 {"time": "2026-12-02T07:50:49+01:00", "event": "for-david", "task": "ai-anthropic-tests-2", "item": "3 cases are ignored with credentials: ANTHROPIC_API_KEY: anthropic_thinking_disable E2E and the two cache_retention cases that upstream skips without the key. They run once David provides the key."}
 {"time": "2026-12-02T07:50:49+01:00", "event": "finished", "task": "ai-anthropic-tests-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:50:50+01:00", "event": "claim", "task": "fix-compat-golden-read-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T07:53:15+01:00", "event": "started", "task": "fix-compat-golden-read-1", "agent": 2583}
