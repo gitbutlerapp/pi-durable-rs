@@ -3675,10 +3675,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- tools:: tools_read_differential::"
 done = "python3 scripts/check-task.py durable-tools-2"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
