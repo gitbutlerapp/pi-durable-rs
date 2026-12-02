@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:01:41+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:01:57+01:00; do not edit.
 
 ## Status
 
@@ -16,9 +16,8 @@ Tasks: 175 done, 0 failed, 1 deferred, 4 running, 16 todo, of 196.
 
 ## Next
 
-Ready: durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals.
+Ready: fix-diff-harness-crash-1, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler.
 Running: durable-harness-tests-context (agent 2612, slot 4), durable-harness-tests-generation (agent 2619, slot 3), fix-setup-js-compat-3 (agent 2615, slot 1), fix-durable-harness-tests-compaction-1 (agent 2621, slot 2).
-fix-durable-sqlite-storage-2 (deferred) blocks 1 tasks: fix-diff-harness-crash-1.
 
 ## For David
 
@@ -103,6 +102,7 @@ Found during the port:
 - 2026-12-02 fix-durable-harness-tool-3: Rust refuses values nested more than 1,000 levels deep. Upstream fails only where V8's stack runs out: 6,035 levels for `JSON.stringify` with an empty stack, 3,192 for `structuredClone`, less inside the Harness. For depths between those, Rust fails where upstream may not. This follows the supervisor's choice of one shared limit, and PORTING.md now lists it as a deviation.
 - 2026-12-02 fix-durable-harness-tool-3: `pi_js::json_parse` still uses `serde_json::from_str`, which stops at 128 levels where V8's `JSON.parse` reads any depth. I only fixed the SQLite storage reads (`rows::parse_json`). The other callers of `json_parse` need the same fix.
 - 2026-12-02 fix-durable-sqlite-storage-2: How to make the order of concurrent Harness tasks match TypeScript. Matching upstream's turns only in the SQLite storage does not do it, and it costs 7 times as much per commit. Three ways forward: (a) a single-thread executor with a cheap FIFO microtask queue, plus a port of every upstream await in Session and Harness, which is a large task of its own; (b) compare the scenario and crash events of independent concurrent tasks without their relative order; (c) keep the SQLite thread.
+- 2026-12-02 fix-durable-sqlite-storage-2: Info only: the relative order of independent concurrent Harness tasks (parallel tools, a compaction racing a generation) differs from TypeScript, because upstream's order comes from microtask counts. Matching it would need a port of every upstream await and breaks on each upstream change, and the synchronous-SQLite attempt cost 7x per commit without fixing it. Decided: not matched; scenarios gate such races so both runtimes take the same order, and PORTING.md lists the deviation.
 
 ## Score
 
@@ -608,12 +608,10 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 
 | task | status | reason | branch |
 | --- | --- | --- | --- |
-| fix-durable-sqlite-storage-2 | deferred | check-task passes, but I did not land. With the change, the crash tests compaction-then-turn 2 and 3 ("TypeScript writes, Rust resumes") fail, and they pass on main, so the workspace check would fail. The branch at d385aef has three parts. (1) The chord driver runs SQLite synchronously on the caller's thread. One rusqlite connection and upstream's SerialOperationQueue sit behind a parking_lot mutex that is never held across an await. Operations queued behind a transaction run inside its release. The SQLite thread and its channels are gone. rusqlite's prepare_cached holds the statements, and an IndexSet keeps upstream's order of the 256-statement LRU. (2) Each upstream await in node.ts, storage.ts, commit.ts and statements.ts takes one tokio yield. A commit then takes 37 to 42 turns in Rust against about 40 microtasks in TypeScript. I measured this with a tick counter in both runners. (3) All sqlite tests pass, and 175 of 176 scenario tests pass, which is what main has. Even so, nested- | task/fix-durable-sqlite-storage-2 |
+| fix-durable-sqlite-storage-2 | deferred | supervisor: not pursued. Matching upstream's microtask counts is not the contract and costs 7x per commit; the SQLite thread stays. The ordering checks moved to fix-diff-harness-crash-1 (gated scenarios). | task/fix-durable-sqlite-storage-2 |
 
 ## Last events
 
-- 2026-12-02T09:12:48+01:00 started task=durable-harness-tests-compaction, agent=2606
-- 2026-12-02T09:12:48+01:00 started task=audit:diff-harness-crash, agent=2607
 - 2026-12-02T09:14:56+01:00 fix-added task=fix-diff-harness-crash-1, source=diff-harness-crash, findings=2
 - 2026-12-02T09:14:56+01:00 audit-done task=diff-harness-crash, findings=2, fix=fix-diff-harness-crash-1
 - 2026-12-02T09:14:56+01:00 finished task=audit:diff-harness-crash, state=done, outcome=AUDITED
@@ -642,3 +640,5 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 - 2026-12-02T10:01:41+01:00 finished task=fix-durable-sqlite-storage-2, state=done, outcome=DEFERRED
 - 2026-12-02T10:01:41+01:00 claim task=fix-durable-harness-tests-compaction-1, slot=2, attempt=1
 - 2026-12-02T10:01:41+01:00 started task=fix-durable-harness-tests-compaction-1, agent=2621
+- 2026-12-02T10:01:57+01:00 notes-added task=fix-diff-harness-crash-1, text=ordering decision: gate racing scenarios, order-insensitive check only where gating cannot; ORDERING emptied; no longer waits for fix-durable-sqlite-storage-2; audited
+- 2026-12-02T10:01:57+01:00 for-david task=fix-durable-sqlite-storage-2, item=Info only: the relative order of independent concurrent Harness tasks (parallel tools, a compaction racing a generation) differs from TypeScript, because upstream's order comes from microtask counts. Matching it would need a port of every upstream await and breaks on each upstream change, and the synchronous-SQLite attempt cost 7x per commit without fixing it. Decided: not matched; scenarios gate such races so both runtimes take the same order, and PORTING.md lists the deviation.
