@@ -983,7 +983,7 @@ done = "python3 scripts/check-task.py schema-conformance"
 notes = "Copy packages/schema/test/fixtures/ to crates/pi-schema/tests/fixtures/ with `git -C ~/code/pi archive <pin> packages/schema/test/fixtures | tar -x --strip-components=3 -C crates/pi-schema/tests`. Upstream passes 2,222 of 2,223; the Rust port must pass the same set and skip the same case."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2531
 slot = 3
 reason = ""
 

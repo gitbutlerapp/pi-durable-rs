@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:14:41+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:15:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 115 done, 0 failed, 0 deferred, 3 running, 46 todo, of 164.
+Tasks: 115 done, 0 failed, 0 deferred, 4 running, 45 todo, of 164.
 - Phase 0: 4 of 4 done
 - Phase 1: 20 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 115 done, 0 failed, 0 deferred, 3 running, 46 todo, of 164.
 
 ## Next
 
-Ready: schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client.
-Running: chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), fix-durable-api-1 (agent 2526, slot 1).
+Ready: ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
+Running: chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
 
@@ -81,16 +81,16 @@ Found during the port:
 
 ## Score
 
-After chord-delta-diff at 2026-12-02T05:14:31+01:00:
+After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 
-- Upstream cases: 1192 of 3388 passing; 1231 ported, 17 skipped, 39 ignored.
+- Upstream cases: 1214 of 3388 passing; 1253 ported, 18 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1192 | 0 to 76 | 0 to 82 | 99 |
+| 2026-12-02 | 178 to 1214 | 0 to 76 | 0 to 82 | 100 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -98,7 +98,7 @@ After chord-delta-diff at 2026-12-02T05:14:31+01:00:
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 175 | 174 | 0 | 1 | 0/0 |
+| chord | 299 | 197 | 196 | 1 | 1 | 0/0 |
 | pi-ai | 649 | 377 | 344 | 2 | 33 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
@@ -111,7 +111,7 @@ After chord-delta-diff at 2026-12-02T05:14:31+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 184 | 0 | 183 | 0 | 1 | 13 |
+| chord | 299 | 206 | 1 | 205 | 0 | 1 | 13 |
 | pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 180 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
@@ -374,8 +374,6 @@ After chord-delta-diff at 2026-12-02T05:14:31+01:00:
 
 ## Last events
 
-- 2026-12-02T05:03:56+01:00 finished task=ca-model-runtime-src, state=done, outcome=DONE
-- 2026-12-02T05:03:56+01:00 claim task=fix-durable-api-2, slot=4, attempt=1
 - 2026-12-02T05:04:31+01:00 started task=fix-durable-api-2, agent=2525
 - 2026-12-02T05:04:35+01:00 audit-queued task=ca-model-runtime-src, text=supervisor: reported divergences in model runtime
 - 2026-12-02T05:08:39+01:00 done task=fix-durable-images-1, commit=0a0d606e3a602d5dac3c0939971c9047680dc626
@@ -404,3 +402,5 @@ After chord-delta-diff at 2026-12-02T05:14:31+01:00:
 - 2026-12-02T05:13:16+01:00 notes-added task=fix-ca-model-runtime-src-1, text=fallible get_models; TypeBox error form; waits for fix-durable-api-1
 - 2026-12-02T05:14:41+01:00 done task=chord-delta-diff, commit=3294ca88b2972d49aadd5f3d53c53f9a22ed1ad8
 - 2026-12-02T05:14:41+01:00 finished task=chord-delta-diff, state=done, outcome=DONE
+- 2026-12-02T05:14:41+01:00 claim task=schema-conformance, slot=3, attempt=1
+- 2026-12-02T05:15:52+01:00 started task=schema-conformance, agent=2531
