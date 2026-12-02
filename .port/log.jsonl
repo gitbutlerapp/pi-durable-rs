@@ -1541,3 +1541,4 @@
 {"time": "2026-12-02T16:33:21+01:00", "event": "done", "task": "mcp-oauth-2", "commit": "06cc142ba1abf24026ccaea42d3bca428d459a9f", "tests": ["packages/mcp/test/sign-in.test.ts: 26 of 26 cases ported, 26 passing, 0 skipped, 0 ignored", "packages/mcp/test/loopback.test.ts: 6 of 6 cases ported, 6 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); workspace: 202 of 202 differential"]}
 {"time": "2026-12-02T16:33:21+01:00", "event": "finished", "task": "mcp-oauth-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T16:33:22+01:00", "event": "audit-claim", "task": "mcp-oauth-2", "attempt": 1}
+{"time": "2026-12-02T16:33:22+01:00", "event": "started", "task": "audit:mcp-oauth-2", "agent": 2779}

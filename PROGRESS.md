@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:33:21+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:33:22+01:00; do not edit.
 
 ## Status
 
@@ -532,7 +532,7 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
-| mcp-oauth-2 | todo |  |  |
+| mcp-oauth-2 | running |  |  |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
@@ -769,8 +769,6 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 
 ## Last events
 
-- 2026-12-02T16:14:07+01:00 started task=audit:durable-harness-tests-tools, agent=2760
-- 2026-12-02T16:14:37+01:00 done task=durable-harness-tests-telemetry, commit=8c94c5b3776c81c12f75a9629534bf7614f156ab
 - 2026-12-02T16:14:37+01:00 finished task=durable-harness-tests-telemetry, state=done, outcome=DONE
 - 2026-12-02T16:14:37+01:00 claim task=mcp-oauth-2, slot=2, attempt=1
 - 2026-12-02T16:14:38+01:00 audit-claim task=durable-harness-tests-telemetry, attempt=1
@@ -799,3 +797,5 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 - 2026-12-02T16:28:49+01:00 started task=fix-ca-skills-context-1, agent=2778
 - 2026-12-02T16:33:21+01:00 done task=mcp-oauth-2, commit=06cc142ba1abf24026ccaea42d3bca428d459a9f
 - 2026-12-02T16:33:21+01:00 finished task=mcp-oauth-2, state=done, outcome=DONE
+- 2026-12-02T16:33:22+01:00 audit-claim task=mcp-oauth-2, attempt=1
+- 2026-12-02T16:33:22+01:00 started task=audit:mcp-oauth-2, agent=2779
