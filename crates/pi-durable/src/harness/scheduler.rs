@@ -10,6 +10,9 @@
 //!   active task metric) is collected in [`Effects`] and run as soon as the mutex is released, in the same synchronous
 //!   span, before anything else runs on the line.
 //! - `queueMicrotask` is `tokio::spawn` on the current runtime, as the Session does.
+//! - `open`, `abort`, `waitForTask` and `abortConversation` are plain functions that do what upstream does before
+//!   their first `await` at the call (subscriptions, the read or commit on the Session line) and return the rest as
+//!   a future, as a JavaScript async method runs up to its first `await` when called.
 //! - A downward-index node (`TaskId | \`c${number}\``) is [`Node`]; its `Display` is upstream's string, which
 //!   `ownedKey` keys.
 //! - The generators `#above` and `#walkDown` take a visitor that returns `ControlFlow::Break` where upstream's caller
@@ -831,22 +834,29 @@ impl TaskScheduler {
 
     /// Load live tasks and change surviving `running` tasks back to `pending`, counting the restart. Dispatches
     /// nothing; a task cut off `settings.restartLimit` times ends when it is next reserved. Read-only, it only loads
-    /// them: a `running` task stays as committed, running in another process.
-    pub async fn open(&self, context: &Context) -> Result<(), AbortReason> {
+    /// them: a `running` task stays as committed, running in another process. Subscribes and puts its commit on the
+    /// line at the call.
+    pub fn open(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>> {
         let weak = self.weak.clone();
-        self.session
+        if let Err(error) = self
+            .session
             .follow_commits(Arc::new(move |publication, _context| {
                 if let Some(this) = weak.upgrade() {
                     this.observe(publication);
                 }
                 Ok(())
-            }))?;
+            }))
+        {
+            return futures::future::ready(Err(error)).boxed();
+        }
         let weak = self.weak.clone();
-        self.session.try_subscribe_close(Arc::new(move || {
+        if let Err(error) = self.session.try_subscribe_close(Arc::new(move || {
             if let Some(this) = weak.upgrade() {
                 this.seal();
             }
-        }))?;
+        })) {
+            return futures::future::ready(Err(error)).boxed();
+        }
         let weak = self.weak.clone();
         let unsubscribe = self.registry.subscribe(Arc::new(move || {
             let Some(this) = weak.upgrade() else { return };
@@ -867,74 +877,77 @@ impl TaskScheduler {
         }));
         self.with_state(|state| state.unsubscribe_registry = Some(unsubscribe));
         let this = self.arc();
-        self.session
-            .commit_with(
-                change(move |tx| {
-                    async move {
-                        this.published().await?;
-                        // Every table read before the first write.
-                        let mut scans = Vec::new();
-                        for status in LIVE_STATUSES {
-                            scans.push(
-                                scan_all(|cursor| {
-                                    let query = TaskQuery {
-                                        status: Some(status),
-                                        ..TaskQuery::default()
-                                    };
-                                    tx.scan_tasks(query, SCAN_PAGE_SIZE, cursor)
-                                })
-                                .await?,
-                            );
-                        }
-                        for records in scans {
-                            for record in records {
-                                let record = Arc::new(record);
-                                this.with_state(|state| {
-                                    state.track(None, &record);
-                                    state.resumed.insert(record.id);
-                                });
-                                if this.read_only {
-                                    continue;
+        let committed = self.session.commit_with(
+            change(move |tx| {
+                async move {
+                    this.published().await?;
+                    // Every table read before the first write.
+                    let mut scans = Vec::new();
+                    for status in LIVE_STATUSES {
+                        scans.push(
+                            scan_all(|cursor| {
+                                let query = TaskQuery {
+                                    status: Some(status),
+                                    ..TaskQuery::default()
+                                };
+                                tx.scan_tasks(query, SCAN_PAGE_SIZE, cursor)
+                            })
+                            .await?,
+                        );
+                    }
+                    for records in scans {
+                        for record in records {
+                            let record = Arc::new(record);
+                            this.with_state(|state| {
+                                state.track(None, &record);
+                                state.resumed.insert(record.id);
+                            });
+                            if this.read_only {
+                                continue;
+                            }
+                            // The registry may differ from the one a call parked at its gates under.
+                            this.wake_gate(&record);
+                            this.with_state(|state| {
+                                if record.abandon_on_restart == Some(true) {
+                                    state.abandoned.insert(record.id);
                                 }
-                                // The registry may differ from the one a call parked at its gates under.
-                                this.wake_gate(&record);
-                                this.with_state(|state| {
-                                    if record.abandon_on_restart == Some(true) {
-                                        state.abandoned.insert(record.id);
-                                    }
-                                    if let TaskState::Waiting { policy, .. } = &record.state
-                                        && *policy == crate::types::JoinPolicy::FailFast
-                                    {
-                                        state.fail_fast_checks.insert(record.id);
-                                    }
-                                });
-                                if matches!(record.state, TaskState::Running { .. }) {
-                                    let restarts = record.restarts.unwrap_or(0) + 1;
-                                    let mut next = pending_again(&record);
-                                    with_restarts(&mut next, restarts);
-                                    tx.set_task(next)?;
+                                if let TaskState::Waiting { policy, .. } = &record.state
+                                    && *policy == crate::types::JoinPolicy::FailFast
+                                {
+                                    state.fail_fast_checks.insert(record.id);
                                 }
+                            });
+                            if matches!(record.state, TaskState::Running { .. }) {
+                                let restarts = record.restarts.unwrap_or(0) + 1;
+                                let mut next = pending_again(&record);
+                                with_restarts(&mut next, restarts);
+                                tx.set_task(next)?;
                             }
                         }
-                        Ok(())
                     }
-                    .boxed()
-                }),
-                context,
-                None,
-                None,
-            )
-            .await?;
-        if self.read_only {
-            return Ok(());
+                    Ok(())
+                }
+                .boxed()
+            }),
+            context,
+            None,
+            None,
+        );
+        let this = self.arc();
+        async move {
+            committed.await?;
+            if this.read_only {
+                return Ok(());
+            }
+            // Derive abort marks a crash left unapplied below cancelled owners, and finalize held outcomes.
+            this.with_state(|state| {
+                state.cascade_pending = true;
+                state.schedule_reconcile();
+            });
+            this.schedule_wake();
+            Ok(())
         }
-        // Derive abort marks a crash left unapplied below cancelled owners, and finalize held outcomes.
-        self.with_state(|state| {
-            state.cascade_pending = true;
-            state.schedule_reconcile();
-        });
-        self.schedule_wake();
-        Ok(())
+        .boxed()
     }
 
     /// Enable scheduling, and make sleeping tasks that are due runnable: a host wakeup, such as an alarm, calls this.
@@ -1116,121 +1129,125 @@ impl TaskScheduler {
     /// owns is live, then join the run invocation seen on the line; the commit listener signalled it. The abort
     /// invocation starts once the task's ordinary owned work is gone. A `completing` task is only marked. A request
     /// replaces a `restart` mark, so a task abandoned after a restart that waits for its definition is orphaned; with
-    /// `keep_restart`, as for an owner's own cleanup, such a task keeps its mark and waits on.
-    pub async fn abort(
+    /// `keep_restart`, as for an owner's own cleanup, such a task keeps its mark and waits on. The commit takes its
+    /// place on the line at the call.
+    pub fn abort(
         &self,
         id: TaskId,
         context: &Context,
         keep_restart: bool,
-    ) -> Result<AbortTaskResult, AbortReason> {
+    ) -> BoxFuture<'static, Result<AbortTaskResult, AbortReason>> {
         let this = self.arc();
-        let marked: Marked = self
-            .session
-            .commit_with(
-                change(move |tx| {
-                    async move {
-                        let Some(current) = tx.task(id).await? else {
-                            return Err(error(format!("Task {id} does not exist")));
+        let marking = self.session.commit_with(
+            change(move |tx| {
+                async move {
+                    let Some(current) = tx.task(id).await? else {
+                        return Err(error(format!("Task {id} does not exist")));
+                    };
+                    if matches!(current.state, TaskState::Terminal { .. }) {
+                        return Ok((AbortTaskResult::Terminal, None));
+                    }
+                    let current = Arc::new(current);
+                    let invocation = this.with_state(|state| state.invocations.get(&id).cloned());
+                    // A restart-marked task has no run invocation; it only waits for its abort.
+                    if keep_restart && current.abort_reason == Some(AbortReasonKind::Restart) {
+                        return Ok((AbortTaskResult::Marked, None));
+                    }
+                    if invocation.is_none()
+                        && !matches!(current.state, TaskState::Completing { .. })
+                    {
+                        this.load_scopes(false).await?;
+                        let owns = this
+                            .region(|state| state.has_owned_live(id, None, None), true)
+                            .await?;
+                        // Resolved once that decision stands, as it may run `migrate`.
+                        let resolution = if owns {
+                            None
+                        } else {
+                            Some(this.resolve(&current, this.registry.snapshot()))
                         };
-                        if matches!(current.state, TaskState::Terminal { .. }) {
-                            return Ok((AbortTaskResult::Terminal, None));
-                        }
-                        let current = Arc::new(current);
-                        let invocation =
-                            this.with_state(|state| state.invocations.get(&id).cloned());
-                        // A restart-marked task has no run invocation; it only waits for its abort.
-                        if keep_restart && current.abort_reason == Some(AbortReasonKind::Restart) {
+                        if let Some(Resolution::Blocked { reason }) = resolution {
+                            this.terminate(
+                                tx,
+                                &current,
+                                TaskOutcome::Orphaned {
+                                    reason: reason.as_str().to_owned(),
+                                },
+                            )
+                            .await?;
                             return Ok((AbortTaskResult::Marked, None));
                         }
-                        if invocation.is_none()
-                            && !matches!(current.state, TaskState::Completing { .. })
-                        {
-                            this.load_scopes(false).await?;
-                            let owns = this
-                                .region(|state| state.has_owned_live(id, None, None), true)
-                                .await?;
-                            // Resolved once that decision stands, as it may run `migrate`.
-                            let resolution = if owns {
-                                None
-                            } else {
-                                Some(this.resolve(&current, this.registry.snapshot()))
-                            };
-                            if let Some(Resolution::Blocked { reason }) = resolution {
-                                this.terminate(
-                                    tx,
-                                    &current,
-                                    TaskOutcome::Orphaned {
-                                        reason: reason.as_str().to_owned(),
-                                    },
-                                )
-                                .await?;
-                                return Ok((AbortTaskResult::Marked, None));
-                            }
-                        }
-                        if !current.abort_requested || current.abort_reason.is_some() {
-                            tx.set_task(with_abort_mark(&current, None))?;
-                        }
-                        let run =
-                            invocation.filter(|invocation| invocation.mode == InvocationMode::Run);
-                        Ok((AbortTaskResult::Marked, run))
                     }
-                    .boxed()
-                }),
-                context,
-                None,
-                None,
-            )
-            .await?;
-        let (result, run) = marked;
-        // The commit listener signalled the run; join it. A run that ignores its signal can outlive a failed Session,
-        // which ends the wait instead.
-        if let Some(run) = run {
-            let done = run.done.clone();
-            let failed = self.session.failed();
-            await_with_context(
-                async move {
-                    futures::future::select(done, failed).await;
-                    Ok::<(), AbortReason>(())
-                },
-                context,
-            )
-            .await?;
+                    if !current.abort_requested || current.abort_reason.is_some() {
+                        tx.set_task(with_abort_mark(&current, None))?;
+                    }
+                    let run =
+                        invocation.filter(|invocation| invocation.mode == InvocationMode::Run);
+                    Ok((AbortTaskResult::Marked, run))
+                }
+                .boxed()
+            }),
+            context,
+            None,
+            None,
+        );
+        let session = self.session.clone();
+        let context = context.clone();
+        async move {
+            let marked: Marked = marking.await?;
+            let (result, run) = marked;
+            // The commit listener signalled the run; join it. A run that ignores its signal can outlive a failed
+            // Session, which ends the wait instead.
+            if let Some(run) = run {
+                let done = run.done.clone();
+                let failed = session.failed();
+                await_with_context(
+                    async move {
+                        futures::future::select(done, failed).await;
+                        Ok::<(), AbortReason>(())
+                    },
+                    &context,
+                )
+                .await?;
+            }
+            Ok(result)
         }
-        Ok(result)
+        .boxed()
     }
 
-    pub async fn wait_for_task(
+    /// Takes its place on the line at the call.
+    pub fn wait_for_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<SettledTask, AbortReason> {
+    ) -> BoxFuture<'static, Result<SettledTask, AbortReason>> {
         // Check and register on the line so no terminal publication falls between them.
         let this = self.arc();
         let waiter_context = context.clone();
-        let found: BoxFuture<'static, Result<SettledTask, AbortReason>> = self
-            .session
-            .read_on_line(move |storage| {
-                async move {
-                    if this.closing() {
-                        return Err(closed_error(this.session.failure().as_ref()));
-                    }
-                    if this
-                        .region(|state| state.live_record(id).is_some(), false)
-                        .await?
-                    {
-                        let wait =
-                            this.with_state(|state| state.task_waiters.add(id, &waiter_context));
-                        return Ok(wait.boxed());
-                    }
-                    let Some(record) = storage.task(id, &waiter_context).await? else {
-                        return Err(error(format!("Task {id} does not exist")));
-                    };
-                    Ok(futures::future::ready(Ok(record)).boxed())
+        let found = self.session.read_on_line(move |storage| {
+            async move {
+                if this.closing() {
+                    return Err(closed_error(this.session.failure().as_ref()));
                 }
-                .boxed()
-            })
-            .await?;
-        found.await
+                if this
+                    .region(|state| state.live_record(id).is_some(), false)
+                    .await?
+                {
+                    let wait = this.with_state(|state| state.task_waiters.add(id, &waiter_context));
+                    return Ok(wait.boxed());
+                }
+                let Some(record) = storage.task(id, &waiter_context).await? else {
+                    return Err(error(format!("Task {id} does not exist")));
+                };
+                Ok(futures::future::ready(Ok(record)).boxed())
+            }
+            .boxed()
+        });
+        async move {
+            let found: BoxFuture<'static, Result<SettledTask, AbortReason>> = found.await?;
+            found.await
+        }
+        .boxed()
     }
 
     /// Resolve when ordinary traversal from the conversation, or from every ownerless conversation, reaches no live
@@ -1255,73 +1272,77 @@ impl TaskScheduler {
 
     /// `Conversation.abort()`: in one commit, withdraw the queued inputs and mark every live non-background task that
     /// ordinary traversal from the conversation reaches; resolves once the scope is idle. With `background`, traversal
-    /// crosses background boundaries, and the wait also covers every task it reached.
-    pub async fn abort_conversation(
+    /// crosses background boundaries, and the wait also covers every task it reached. The commit takes its place on
+    /// the line at the call.
+    pub fn abort_conversation(
         &self,
         conversation_id: ConversationId,
         background: bool,
         context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
         let this = self.arc();
-        let reached: Vec<TaskId> = self
-            .session
-            .commit_with(
-                change(move |tx| {
-                    async move {
-                        this.published().await?;
-                        let queued = this.load_scopes(true).await?;
-                        let scope = Scope::Conversation(conversation_id);
-                        let (reached, marks, withdraw) = this.with_state(|state| {
-                            let mut reached = Vec::new();
-                            let mut marks = Vec::new();
-                            state.walk_down(
-                                conversation_node(conversation_id),
-                                None,
-                                background,
-                                None,
-                                &mut |item| {
-                                    if let Some(live) = item.live
-                                        && (!item.node.background || background)
-                                    {
-                                        reached.push(live.id);
-                                        if !live.abort_requested || live.abort_reason.is_some() {
-                                            marks.push(with_abort_mark(&live, None));
-                                        }
+        let reaching = self.session.commit_with(
+            change(move |tx| {
+                async move {
+                    this.published().await?;
+                    let queued = this.load_scopes(true).await?;
+                    let scope = Scope::Conversation(conversation_id);
+                    let (reached, marks, withdraw) = this.with_state(|state| {
+                        let mut reached = Vec::new();
+                        let mut marks = Vec::new();
+                        state.walk_down(
+                            conversation_node(conversation_id),
+                            None,
+                            background,
+                            None,
+                            &mut |item| {
+                                if let Some(live) = item.live
+                                    && (!item.node.background || background)
+                                {
+                                    reached.push(live.id);
+                                    if !live.abort_requested || live.abort_reason.is_some() {
+                                        marks.push(with_abort_mark(&live, None));
                                     }
-                                    ControlFlow::Continue(())
-                                },
-                            );
-                            let withdraw: Vec<ConversationId> = queued
-                                .iter()
-                                .copied()
-                                .filter(|id| {
-                                    state.in_scope(Up::Conversation(*id), scope, background)
-                                        == Some(true)
-                                })
-                                .collect();
-                            (reached, marks, withdraw)
-                        });
-                        for mark in marks {
-                            tx.set_task(mark)?;
-                        }
-                        for id in withdraw {
-                            (this.withdraw_inputs)(tx, id).await?;
-                        }
-                        Ok(reached)
+                                }
+                                ControlFlow::Continue(())
+                            },
+                        );
+                        let withdraw: Vec<ConversationId> = queued
+                            .iter()
+                            .copied()
+                            .filter(|id| {
+                                state.in_scope(Up::Conversation(*id), scope, background)
+                                    == Some(true)
+                            })
+                            .collect();
+                        (reached, marks, withdraw)
+                    });
+                    for mark in marks {
+                        tx.set_task(mark)?;
                     }
-                    .boxed()
-                }),
-                context,
-                None,
-                None,
-            )
-            .await?;
-        if background {
-            for id in reached {
-                self.wait_for_task(id, context).await?;
+                    for id in withdraw {
+                        (this.withdraw_inputs)(tx, id).await?;
+                    }
+                    Ok(reached)
+                }
+                .boxed()
+            }),
+            context,
+            None,
+            None,
+        );
+        let this = self.arc();
+        let context = context.clone();
+        async move {
+            let reached: Vec<TaskId> = reaching.await?;
+            if background {
+                for id in reached {
+                    this.wait_for_task(id, &context).await?;
+                }
             }
+            this.wait_for_idle(Some(conversation_id), &context).await
         }
-        self.wait_for_idle(Some(conversation_id), context).await
+        .boxed()
     }
 
     /// The ownership memberships a commit's task and conversation changes write (group commit §4.2), at its

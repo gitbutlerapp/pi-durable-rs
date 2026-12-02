@@ -3651,7 +3651,7 @@ mod tests {
         let storage = session.storage();
         let view = crate::harness::context::read_context(
             &session,
-            &*storage,
+            storage,
             ROOT_CONVERSATION_ID,
             &chord::context::BACKGROUND_CONTEXT,
             None,

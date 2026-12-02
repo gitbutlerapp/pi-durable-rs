@@ -8,6 +8,8 @@
 //!   ascending ID order.
 //! - `TaskGraphView` keeps its state behind an `Arc`, so the Session's listeners can reach it.
 //! - `GraphObserver` has `is_watch()`, for `closeEndOf()`'s `instanceof Watch`.
+//! - `observe`, `watch` and `attach` are plain functions that put the attachment on the Session line at the call, as
+//!   upstream's do before their first `await`, and return the rest as a future.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
@@ -16,6 +18,7 @@ use chord::context::{BACKGROUND_CONTEXT, Context, without_abort_signal};
 use chord::delta::{Json, Op, Seg};
 use chord::watch::{PlainError, Watch, WatchCall, WatchEnd, WatchHandle};
 use futures::FutureExt;
+use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_js::AbortReason;
@@ -296,14 +299,14 @@ impl TaskGraphView {
     }
 
     /// Attach a synchronous observer of the graph (`Harness.observeTaskGraph()`), behind `guardObserver()`; `context`
-    /// governs only the attachment.
-    pub async fn observe(
+    /// governs only the attachment. The attachment takes its place on the line at the call.
+    pub fn observe(
         &self,
         observer: Arc<dyn Observer<TaskGraph>>,
         context: &Context,
-    ) -> Result<Observation<TaskGraph>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Observation<TaskGraph>, AbortReason>> {
         let session = Arc::downgrade(&self.inner.session);
-        let attached = attach(
+        let attaching = attach(
             &self.inner,
             move |_value, release| {
                 // `(error) => this.#session.report(error)`: the guard's context is dropped, so a listener error
@@ -322,25 +325,33 @@ impl TaskGraphView {
                 (guarded.clone(), guarded as Arc<dyn GraphObserver>)
             },
             context,
-        )
-        .await?;
-        if let Some(signal) = context.abort_signal()
-            && signal.aborted()
-        {
-            (attached.detach)();
-            return Err(signal.reason().unwrap_or_else(|| plain_error("aborted")));
+        );
+        let context = context.clone();
+        async move {
+            let attached = attaching.await?;
+            if let Some(signal) = context.abort_signal()
+                && signal.aborted()
+            {
+                (attached.detach)();
+                return Err(signal.reason().unwrap_or_else(|| plain_error("aborted")));
+            }
+            let guarded = attached.observer;
+            Ok(Observation {
+                value: attached.value,
+                detach: Arc::new(move || guarded.detach()) as Detach,
+            })
         }
-        let guarded = attached.observer;
-        Ok(Observation {
-            value: attached.value,
-            detach: Arc::new(move || guarded.detach()),
-        })
+        .boxed()
     }
 
-    /// A serialized watch of the graph, an observer of its mount; aborting `context` ends it `aborted`.
-    pub async fn watch(&self, context: &Context) -> Result<TaskGraphWatch, AbortReason> {
+    /// A serialized watch of the graph, an observer of its mount; aborting `context` ends it `aborted`. The
+    /// attachment takes its place on the line at the call.
+    pub fn watch(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<TaskGraphWatch, AbortReason>> {
         let session = Arc::downgrade(&self.inner.session);
-        let attached = attach(
+        let attaching = attach(
             &self.inner,
             move |value, release| {
                 let watch = Arc::new(Watch::new(
@@ -355,68 +366,69 @@ impl TaskGraphView {
                 (watch.clone(), watch as Arc<dyn GraphObserver>)
             },
             context,
-        )
-        .await?;
-        let observer = attached.observer;
-        if let Some(signal) = context.abort_signal() {
-            if signal.aborted() {
-                observer.abort();
-                return Err(signal.reason().unwrap_or_else(|| plain_error("aborted")));
+        );
+        let context = context.clone();
+        async move {
+            let observer = attaching.await?.observer;
+            if let Some(signal) = context.abort_signal() {
+                if signal.aborted() {
+                    observer.abort();
+                    return Err(signal.reason().unwrap_or_else(|| plain_error("aborted")));
+                }
+                // Installed once, on a fresh watch.
+                let _ = observer.observe_abort(signal);
             }
-            // Installed once, on a fresh watch.
-            let _ = observer.observe_abort(signal);
+            Ok(observer as TaskGraphWatch)
         }
-        Ok(observer)
+        .boxed()
     }
 }
 
 /// Register an observer created from the current revision, atomically on the Session line. Resolves with the
-/// observer, its release as `detach`, and that revision.
-async fn attach<O: Send + 'static>(
+/// observer, its release as `detach`, and that revision. Takes its place on the line at the call.
+fn attach<O: Send + 'static>(
     inner: &Arc<Inner>,
     create: impl FnOnce(TaskGraph, Detach) -> (O, Arc<dyn GraphObserver>) + Send + 'static,
     context: &Context,
-) -> Result<Attached<O>, AbortReason> {
+) -> BoxFuture<'static, Result<Attached<O>, AbortReason>> {
     let inner = inner.clone();
     let context = context.clone();
     let session = inner.session.clone();
-    session
-        .read_on_line(move |storage| {
-            async move {
-                let mount = match inner.mount() {
-                    Some(mount) => mount,
-                    None => {
-                        let (value, records) = build(&inner, storage, &context).await?;
-                        Arc::new(Mutex::new(Mount {
-                            value,
-                            observers: Vec::new(),
-                            records,
-                        }))
-                    }
-                };
-                let slot: ObserverSlot = Arc::new(Mutex::new(None));
-                let detach = release(&inner, &mount, &slot);
-                let value = mount.lock().value.clone();
-                let (observer, advanced) = create(value.clone(), detach.clone());
-                // Close or cancellation may begin while the mount builds; register nothing then.
-                if inner.closed.load(Ordering::SeqCst) {
-                    return Err(closed_error(inner.session.failure().as_ref()));
+    session.read_on_line(move |storage| {
+        async move {
+            let mount = match inner.mount() {
+                Some(mount) => mount,
+                None => {
+                    let (value, records) = build(&inner, storage, &context).await?;
+                    Arc::new(Mutex::new(Mount {
+                        value,
+                        observers: Vec::new(),
+                        records,
+                    }))
                 }
-                if let Some(signal) = context.abort_signal() {
-                    signal.throw_if_aborted()?;
-                }
-                *slot.lock() = Some(advanced.clone());
-                *inner.mount.lock() = Some(mount.clone());
-                mount.lock().observers.push(advanced);
-                Ok(Attached {
-                    observer,
-                    detach,
-                    value,
-                })
+            };
+            let slot: ObserverSlot = Arc::new(Mutex::new(None));
+            let detach = release(&inner, &mount, &slot);
+            let value = mount.lock().value.clone();
+            let (observer, advanced) = create(value.clone(), detach.clone());
+            // Close or cancellation may begin while the mount builds; register nothing then.
+            if inner.closed.load(Ordering::SeqCst) {
+                return Err(closed_error(inner.session.failure().as_ref()));
             }
-            .boxed()
-        })
-        .await
+            if let Some(signal) = context.abort_signal() {
+                signal.throw_if_aborted()?;
+            }
+            *slot.lock() = Some(advanced.clone());
+            *inner.mount.lock() = Some(mount.clone());
+            mount.lock().observers.push(advanced);
+            Ok(Attached {
+                observer,
+                detach,
+                value,
+            })
+        }
+        .boxed()
+    })
 }
 
 /// Whether two observers are the same object.

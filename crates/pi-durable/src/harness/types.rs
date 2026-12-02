@@ -188,13 +188,22 @@ pub enum SubmissionAbortResult {
     Settled,
 }
 
-/// Awaitable host object for one durably admitted submission.
-#[async_trait]
+/// Awaitable host object for one durably admitted submission. Each operation does what upstream does before its
+/// first `await` at the call (checks, `resume()`, its place on the Session line), not at the first poll.
 pub trait Submission: Send + Sync {
     fn id(&self) -> SubmissionId;
-    async fn status(&self, context: &Context) -> Result<SubmissionRecord, AbortReason>;
-    async fn wait(&self, context: &Context) -> Result<SettledSubmissionRecord, AbortReason>;
-    async fn abort(&self, context: &Context) -> Result<SubmissionAbortResult, AbortReason>;
+    fn status(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>>;
+    fn wait(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>>;
+    fn abort(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<SubmissionAbortResult, AbortReason>>;
 }
 
 /// A task record whose state is `terminal`.
@@ -394,24 +403,24 @@ pub struct ConversationAbortOptions {
 #[async_trait]
 pub trait ConversationHandle: Send + Sync {
     fn id(&self) -> ConversationId;
-    async fn submit(
+    fn submit(
         &self,
         submission: SubmissionDraft,
         context: &Context,
-    ) -> Result<Arc<dyn Submission>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Arc<dyn Submission>, AbortReason>>;
     async fn admit(
         &self,
         tx: &dyn Tx,
         submission: SubmissionDraft,
     ) -> Result<SubmissionId, AbortReason>;
     /// `Conversation.abort()`: withdraw queued inputs, abort the ordinary ownership scope, and wait until it is idle.
-    async fn abort(
+    fn abort(
         &self,
         context: &Context,
         options: Option<ConversationAbortOptions>,
-    ) -> Result<(), AbortReason>;
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Resolve when the conversation's ordinary ownership scope has no live non-background task.
-    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason>;
+    fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>>;
 }
 
 /// Post-tools controls requested by a tool result.
@@ -1688,15 +1697,21 @@ pub struct ContextView {
     pub messages: Vec<Message>,
 }
 
-/// Stateless handle for one conversation, bound to the Harness that returned it. Compare handles by `id`.
+/// Stateless handle for one conversation, bound to the Harness that returned it. Compare handles by `id`. Each
+/// operation but `admit` does what upstream does before its first `await` at the call, as a JavaScript call does:
+/// its checks, `resume()`, and its read or commit's place on the Session line. The returned future does the rest.
 #[async_trait]
 pub trait Conversation: Send + Sync {
     fn id(&self) -> ConversationId;
 
     /// Resolved with the current registry snapshot and settings.
-    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason>;
+    fn agent(&self, context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>>;
     /// `configure()` in its own commit.
-    async fn configure(&self, change: AgentChange, context: &Context) -> Result<(), AbortReason>;
+    fn configure(
+        &self,
+        change: AgentChange,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
 
     /// Durably admit user input, a passive entry write, or a continue. A busy conversation, or one with queued items,
     /// queues input and writes that affect model context in `pi.inbox`; `whenBusy: "reject"` rejects input with
@@ -1704,11 +1719,11 @@ pub trait Conversation: Send + Sync {
     /// `ConversationIdle` and writes nothing. A write of only `kind` and `data` (no `model`, `head`, or `edits`) is
     /// appended at once, even mid-run, as it changes nothing the model sees. A continue starts a run on the context as
     /// it is, after placing queued items; a busy conversation rejects it with `ConversationBusy`, as it never queues.
-    async fn submit(
+    fn submit(
         &self,
         submission: SubmissionDraft,
         context: &Context,
-    ) -> Result<Arc<dyn Submission>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Arc<dyn Submission>, AbortReason>>;
     /// Admit a submission inside the caller's commit `tx` (`Harness.commit()`, `Conversation.commit()`, a task's
     /// `runtime.commit()`), with the same rules, and return its ID: the admission is stored with that commit, or not
     /// at all when the callback throws later or the commit fails. Call it before the commit's first table write
@@ -1725,14 +1740,18 @@ pub trait Conversation: Send + Sync {
     ) -> Result<SubmissionId, AbortReason>;
     /// Admit a write of a `pi.reset` entry that starts a new context, carrying `handoff` as a user message when given.
     /// Resolves after admission; while busy, it is placed at the next boundary.
-    async fn reset(&self, handoff: Option<String>, context: &Context) -> Result<(), AbortReason>;
+    fn reset(
+        &self,
+        handoff: Option<String>,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Admit a manual compaction task and return its ID. It summarizes while the conversation keeps working and places
     /// its summary through a write submission: at once when idle, otherwise at the next boundary (spec §8.7).
-    async fn compact(
+    fn compact(
         &self,
         instructions: Option<String>,
         context: &Context,
-    ) -> Result<TaskId, AbortReason>;
+    ) -> BoxFuture<'static, Result<TaskId, AbortReason>>;
 
     /// Session commit whose `tx.createTask()` defaults to this conversation; `options` as for `Session.commit()`. As
     /// there, the commit takes its place on the line at the call, not at the first poll, and runs whether or not the
@@ -1745,44 +1764,44 @@ pub trait Conversation: Send + Sync {
     ) -> BoxFuture<'static, Result<CommitValue, AbortReason>>;
     /// Committed raw active transcript and model context. With `at`, the context as of that visible entry: the same
     /// view `fork(at)` would start with, without creating a conversation.
-    async fn context(
+    fn context(
         &self,
         context: &Context,
         at: Option<EntryId>,
-    ) -> Result<ContextView, AbortReason>;
+    ) -> BoxFuture<'static, Result<ContextView, AbortReason>>;
     /// Fork-aware history of this conversation, newest first unless `query.order` is `ascending`.
     /// `query.conversation_id` is ignored.
-    async fn entries(
+    fn entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
         context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason>;
-    async fn fork(
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>>;
+    fn fork(
         &self,
         at: EntryId,
         options: ConversationCreateOptions,
         context: &Context,
-    ) -> Result<Arc<dyn Conversation>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Arc<dyn Conversation>, AbortReason>>;
     /// Withdraw queued inputs (queued writes stay), mark every live non-background task of the ordinary ownership
     /// scope, signal them, and resolve once the scope is idle. Background subtrees survive unless `background` is set.
-    async fn abort(
+    fn abort(
         &self,
         context: &Context,
         options: Option<ConversationAbortOptions>,
-    ) -> Result<(), AbortReason>;
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Resolve when the ordinary ownership scope has no live non-background task: this conversation and the
     /// conversations owned, transitively, by its non-background tasks.
-    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason>;
+    fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// The structural view (spec §9.3) as a serialized watch; commits made while its listener runs arrive folded. Its
     /// `entries` are a window over the transcript, as `window` says: the newest 50 by default, then appends, dropping
     /// the oldest past 100. Built on the same mount as `Harness.observeConversation()`.
-    async fn watch(
+    fn watch(
         &self,
         context: &Context,
         window: Option<ConversationWindow>,
-    ) -> Result<ConversationWatch, AbortReason>;
+    ) -> BoxFuture<'static, Result<ConversationWatch, AbortReason>>;
 }
 
 pub type ConversationWatch = Arc<dyn WatchHandle<ConversationView>>;
@@ -1812,8 +1831,9 @@ pub enum AbortTaskResult {
     Terminal,
 }
 
-/// Durable agent harness over one Session. `Any`, so adapters find the Harness behind an `Arc<dyn Harness>`.
-#[async_trait]
+/// Durable agent harness over one Session. `Any`, so adapters find the Harness behind an `Arc<dyn Harness>`. As for
+/// `Conversation`, each operation does what upstream does before its first `await` at the call: its checks,
+/// `resume()`, and its read or commit's place on the Session line.
 pub trait Harness: Session + Any {
     /// Enable task scheduling. Idempotent; throws after close, and `ReadOnlySession` on a read-only Harness. Calls
     /// that ask for progress enable it too: `Conversation.submit()`, `Conversation.compact()`, `Conversation.abort()`,
@@ -1827,91 +1847,97 @@ pub trait Harness: Session + Any {
     fn wake(&self) -> Wake;
 
     /// Return the reserved root conversation, creating it with `agent` and `init` in one commit when absent.
-    async fn root(
+    fn root(
         &self,
         context: &Context,
         options: Option<RootOptions>,
-    ) -> Result<Arc<dyn Conversation>, AbortReason>;
-    async fn conversation(
+    ) -> BoxFuture<'static, Result<Arc<dyn Conversation>, AbortReason>>;
+    fn conversation(
         &self,
         id: ConversationId,
         context: &Context,
-    ) -> Result<Option<Arc<dyn Conversation>>, AbortReason>;
-    async fn create_conversation(
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn Conversation>>, AbortReason>>;
+    fn create_conversation(
         &self,
         options: ConversationCreateOptions,
         context: &Context,
-    ) -> Result<Arc<dyn Conversation>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Arc<dyn Conversation>, AbortReason>>;
 
-    async fn get_task(
+    fn get_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<Option<TaskRecord>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>>;
     /// Live tasks and unsettled submissions. Writes nothing and runs no task code.
-    async fn inspect(&self, context: &Context) -> Result<HarnessInspection, AbortReason>;
+    fn inspect(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<HarnessInspection, AbortReason>>;
     /// Reacquire a submission, for example after reopen.
-    async fn submission(
+    fn submission(
         &self,
         id: SubmissionId,
         context: &Context,
-    ) -> Result<Option<Arc<dyn Submission>>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn Submission>>, AbortReason>>;
     /// `not_found` for an unknown submission or one of another conversation than `conversation_id`.
-    async fn abort_submission(
+    fn abort_submission(
         &self,
         id: SubmissionId,
         context: &Context,
         conversation_id: Option<ConversationId>,
-    ) -> Result<AbortSubmissionResult, AbortReason>;
+    ) -> BoxFuture<'static, Result<AbortSubmissionResult, AbortReason>>;
     /// Commit the abort mark, signal and join an active run invocation, and schedule the abort invocation. A task
     /// whose definition cannot take it settles as `orphaned` instead.
-    async fn abort_task(
+    fn abort_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<AbortTaskResult, AbortReason>;
+    ) -> BoxFuture<'static, Result<AbortTaskResult, AbortReason>>;
     /// `tx.signal()` in a commit of its own: deliver `value` to task `task_id` under `key`. Enables scheduling, so a
     /// host arms its recovery wakeup first, as before `submit()`. Checks nothing about the caller.
-    async fn signal(
+    fn signal(
         &self,
         task_id: TaskId,
         token: &SignalToken,
         key: &str,
         value: JsonValue,
         context: &Context,
-    ) -> Result<SignalResult, AbortReason>;
+    ) -> BoxFuture<'static, Result<SignalResult, AbortReason>>;
     /// Resolve with the terminal receipt; cancelling `context` cancels only this wait.
-    async fn wait_for_task(
+    fn wait_for_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<SettledTask, AbortReason>;
+    ) -> BoxFuture<'static, Result<SettledTask, AbortReason>>;
     /// Resolve when the ordinary ownership scope of every ownerless conversation has no live non-background task.
-    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason>;
+    fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Session total: every conversation's `pi.usage` summed.
-    async fn usage(&self, context: &Context) -> Result<UsageState, AbortReason>;
+    fn usage(&self, context: &Context) -> BoxFuture<'static, Result<UsageState, AbortReason>>;
     /// Every live task with its owner edge, status, and owned conversations (spec §9.4), as a serialized watch;
     /// commits made while its listener runs arrive folded.
-    async fn watch_task_graph(&self, context: &Context) -> Result<TaskGraphWatch, AbortReason>;
+    fn watch_task_graph(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<TaskGraphWatch, AbortReason>>;
     /// Attach a synchronous `Observer` to a conversation's structural view (spec §9.3), atomically on the Session
     /// line, for adapters: `advance` gets each next revision with its operations as memory adopts the commit, inside
     /// Storage's `adopt` for a stored one and before it is stored for a deferred one, so it only records it. `window`
     /// as for `Conversation.watch()`; each observer has its own. `context` governs only the attachment.
-    async fn observe_conversation(
+    fn observe_conversation(
         &self,
         id: ConversationId,
         observer: Arc<dyn Observer<ConversationView>>,
         context: &Context,
         window: Option<ConversationWindow>,
-    ) -> Result<Observation<ConversationView>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Observation<ConversationView>, AbortReason>>;
     /// Attach a synchronous `Observer` to the task graph (spec §9.4), as `observeConversation()` does to a view. A
     /// `blocked` reason that changes without a commit (a registry change, a failed migration) advances it on the
     /// Session line outside any commit and `adopt`, with the background context.
-    async fn observe_task_graph(
+    fn observe_task_graph(
         &self,
         observer: Arc<dyn Observer<TaskGraph>>,
         context: &Context,
-    ) -> Result<Observation<TaskGraph>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Observation<TaskGraph>, AbortReason>>;
 }
 
 /// What a hook may use: committed reads and the asking task's memos, which hooks and the task share. Hooks run off the

@@ -6,11 +6,16 @@
 //! - A range's baseline is compared with the leading system message by value (`leadWithSystem()` compares identity):
 //!   the baseline is a copy of the message the range contributes.
 //! - Session reads take `&SessionImpl`; the Session line job holds the Session through its own `Arc`.
+//! - `readContext` is a plain function that puts its capture on the Session line at the call and returns the rest as
+//!   a future, so it takes the off-line `storage` as an `Arc`.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use chord::context::Context;
 use chord::watch::PlainError;
+use futures::FutureExt;
+use futures::future::BoxFuture;
 use pi_ai::types::{
     AssistantContent, Message, StopReason, TextContent, TextOrImageContent, ToolCall,
     ToolResultMessage, ToolResultRole,
@@ -194,37 +199,40 @@ pub async fn read_context_from(
     Ok((range.view.clone(), Some(range)))
 }
 
-/// `capture_context_bounds()` as a job on the Session line.
-async fn capture_on_line(
+/// `capture_context_bounds()` as a job on the Session line, registered there at the call.
+fn capture_on_line(
     session: &crate::session::session::SessionImpl,
     conversation_id: ConversationId,
     context: &Context,
     at: Option<EntryId>,
     visible: bool,
-) -> Result<Option<ContextBounds>, AbortReason> {
-    use futures::FutureExt;
+) -> BoxFuture<'static, Result<Option<ContextBounds>, AbortReason>> {
     let owned = session.arc();
     let context = context.clone();
-    session
-        .read_on_line(move |line| {
-            async move {
-                capture_context_bounds(&owned, &*line, conversation_id, &context, at, visible).await
-            }
-            .boxed()
-        })
-        .await
+    session.read_on_line(move |line| {
+        async move {
+            capture_context_bounds(&owned, &*line, conversation_id, &context, at, visible).await
+        }
+        .boxed()
+    })
 }
 
-/// Committed context of one conversation: bounds captured on the Session line, entries derived off it.
-pub async fn read_context(
+/// Committed context of one conversation: bounds captured on the Session line, entries derived off it. The capture
+/// takes its place on the line at the call, as upstream's `readOnLine` does before the function's first `await`.
+pub fn read_context(
     session: &crate::session::session::SessionImpl,
-    storage: &dyn Storage,
+    storage: Arc<dyn Storage>,
     conversation_id: ConversationId,
     context: &Context,
     at: Option<EntryId>,
-) -> Result<ContextView, AbortReason> {
-    let bounds = capture_on_line(session, conversation_id, context, at, false).await?;
-    derive_context(storage, conversation_id, bounds.as_ref(), context).await
+) -> BoxFuture<'static, Result<ContextView, AbortReason>> {
+    let capture = capture_on_line(session, conversation_id, context, at, false);
+    let context = context.clone();
+    async move {
+        let bounds = capture.await?;
+        derive_context(&*storage, conversation_id, bounds.as_ref(), &context).await
+    }
+    .boxed()
 }
 
 /// Derive the active transcript and model context of one conversation within captured bounds.
@@ -808,9 +816,15 @@ pub(crate) mod tests {
             }],
         )
         .await;
-        let view = read_context(&session, &*memory, ROOT_CONVERSATION_ID, &context(), None)
-            .await
-            .unwrap();
+        let view = read_context(
+            &session,
+            memory.clone(),
+            ROOT_CONVERSATION_ID,
+            &context(),
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(view.head.as_ref().map(|head| head.id), Some(marker[0].id));
         let ids: Vec<EntryId> = view.entries.iter().map(|entry| entry.id).collect();
         assert_eq!(ids[0], marker[0].id);
@@ -824,7 +838,7 @@ pub(crate) mod tests {
         // Cut off before the marker: the whole transcript, with the error answer excluded.
         let cut = read_context(
             &session,
-            &*memory,
+            memory.clone(),
             ROOT_CONVERSATION_ID,
             &context(),
             Some(kept),
@@ -837,7 +851,7 @@ pub(crate) mod tests {
 
         let missing = read_context(
             &session,
-            &*memory,
+            memory.clone(),
             ROOT_CONVERSATION_ID,
             &context(),
             Some(EntryId(9999)),

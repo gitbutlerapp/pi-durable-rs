@@ -7,6 +7,11 @@
 //!   callback sets the span's status itself, as upstream's does.
 //! - `copyJson(..., { omitUndefinedProperties: true })` of a queued item's value is its serialization: typed drafts
 //!   hold no `undefined`.
+//! - A JavaScript async method runs up to its first `await` at its call. `submit`, `get`, `status`, `wait` and `abort`
+//!   are plain functions that do that part at the call (`resume()`, the read or commit on the Session line) and
+//!   return the rest as a future. Rust's span starter runs its callback only when polled, so `traced` polls the
+//!   span's future once at the call ([`start_now`]), which opens the span and puts the admission's commit on the
+//!   line, as upstream's synchronous `startSpan` does.
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -133,46 +138,47 @@ impl Submissions {
         submissions
     }
 
-    /// Admit a submission in one commit; see `admit_submission()`.
-    pub async fn submit(
+    /// Admit a submission in one commit; see `admit_submission()`. The commit takes its place on the line at the
+    /// call.
+    pub fn submit(
         self: &Arc<Self>,
         conversation_id: ConversationId,
         draft: SubmissionDraft,
         context: &Context,
-    ) -> Result<Arc<dyn Submission>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Arc<dyn Submission>, AbortReason>> {
         let session = self.session.clone();
         let now = self.now.clone();
         let queue_modes = self.queue_modes.clone();
         let commit_context = context.clone();
         let admitted = draft.clone();
-        let Admission { id, .. } = self
-            .traced(conversation_id, &draft, context, move |span| {
-                let context = with_telemetry(span.clone(), &commit_context);
-                session.commit_with(
-                    Box::new(move |tx| {
-                        async move {
-                            admit_submission(
-                                tx,
-                                conversation_id,
-                                &admitted,
-                                now(),
-                                queue_modes(),
-                                Some(&*span),
-                            )
-                            .await
-                        }
-                        .boxed()
-                    }),
-                    &context,
-                    None,
-                    None,
-                )
-            })
-            .await?;
-        Ok(Arc::new(SubmissionHandle {
-            id,
-            submissions: self.clone(),
-        }))
+        let admission = self.traced(conversation_id, &draft, context, move |span| {
+            let context = with_telemetry(span.clone(), &commit_context);
+            session.commit_with(
+                Box::new(move |tx| {
+                    async move {
+                        admit_submission(
+                            tx,
+                            conversation_id,
+                            &admitted,
+                            now(),
+                            queue_modes(),
+                            Some(&*span),
+                        )
+                        .await
+                    }
+                    .boxed()
+                }),
+                &context,
+                None,
+                None,
+            )
+        });
+        let submissions = self.clone();
+        async move {
+            let Admission { id, .. } = admission.await?;
+            Ok(Arc::new(SubmissionHandle { id, submissions }) as Arc<dyn Submission>)
+        }
+        .boxed()
     }
 
     /// Admit a submission inside the caller's commit `tx`, with the rules of `submit()`. The admission is stored or
@@ -204,18 +210,21 @@ impl Submissions {
     }
 
     /// Run one admission in its `pi.durable.submit` span, asking for progress first, as the run it starts needs it.
-    async fn traced<F, Fut>(
+    /// The span opens and `admit` runs up to its first wait at the call.
+    fn traced<'a, F, Fut>(
         &self,
         conversation_id: ConversationId,
         draft: &SubmissionDraft,
         context: &Context,
         admit: F,
-    ) -> Result<Admission, AbortReason>
+    ) -> BoxFuture<'a, Result<Admission, AbortReason>>
     where
-        F: FnOnce(Arc<dyn TelemetrySpan>) -> Fut + Send,
-        Fut: Future<Output = Result<Admission, AbortReason>> + Send,
+        F: FnOnce(Arc<dyn TelemetrySpan>) -> Fut + Send + 'a,
+        Fut: Future<Output = Result<Admission, AbortReason>> + Send + 'a,
     {
-        (self.resume)()?;
+        if let Err(error) = (self.resume)() {
+            return futures::future::ready(Err(error)).boxed();
+        }
         // Inputs and continues start runs: root traces linked to their callers.
         let starts_run = !matches!(draft.draft, SubmissionDraftKind::Write { .. });
         let parent: Arc<dyn TelemetryContext> = if starts_run {
@@ -234,155 +243,164 @@ impl Submissions {
                 AttributeValue::Number(conversation_id.get() as f64),
             ),
         ]);
-        create_typed_span_starter(parent, &[&DURABLE_TELEMETRY_SCHEMA])
-            .start_span(
-                "pi.durable.submit",
-                attributes,
-                move |span, _child| async move {
-                    if starts_run {
-                        span.add_link(&SpanLink::new(caller));
-                    }
-                    match admit(span.clone()).await {
-                        Ok(admission) => {
-                            span.set_attributes(&IndexMap::from([
-                                (
-                                    "submission.id".to_owned(),
-                                    AttributeValue::Number(admission.id.get() as f64),
-                                ),
-                                (
-                                    "result".to_owned(),
-                                    AttributeValue::from(admission.status.as_str()),
-                                ),
-                            ]));
-                            Ok(admission)
+        let starter = create_typed_span_starter(parent, &[&DURABLE_TELEMETRY_SCHEMA]);
+        start_now(async move {
+            starter
+                .start_span(
+                    "pi.durable.submit",
+                    attributes,
+                    move |span, _child| async move {
+                        if starts_run {
+                            span.add_link(&SpanLink::new(caller));
                         }
-                        Err(error) => {
-                            // Error text may contain caller content. Record only the status.
-                            span.set_status(&SpanStatus::Error { error: None });
-                            Err(SpanFailure(error))
+                        match admit(span.clone()).await {
+                            Ok(admission) => {
+                                span.set_attributes(&IndexMap::from([
+                                    (
+                                        "submission.id".to_owned(),
+                                        AttributeValue::Number(admission.id.get() as f64),
+                                    ),
+                                    (
+                                        "result".to_owned(),
+                                        AttributeValue::from(admission.status.as_str()),
+                                    ),
+                                ]));
+                                Ok(admission)
+                            }
+                            Err(error) => {
+                                // Error text may contain caller content. Record only the status.
+                                span.set_status(&SpanStatus::Error { error: None });
+                                Err(SpanFailure(error))
+                            }
                         }
-                    }
-                },
-            )
-            .await
-            .map_err(|SpanFailure(error)| error)
+                    },
+                )
+                .await
+                .map_err(|SpanFailure(error)| error)
+        })
     }
 
-    /// Handle for an existing submission, or `None`.
-    pub async fn get(
+    /// Handle for an existing submission, or `None`. The read takes its place on the line at the call.
+    pub fn get(
         self: &Arc<Self>,
         id: SubmissionId,
         context: &Context,
-    ) -> Result<Option<Arc<dyn Submission>>, AbortReason> {
-        let record = self.read(id, context).await?;
-        Ok(record.map(|record| {
-            Arc::new(SubmissionHandle {
-                id: record.id,
-                submissions: self.clone(),
-            }) as Arc<dyn Submission>
-        }))
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn Submission>>, AbortReason>> {
+        let read = self.read(id, context);
+        let submissions = self.clone();
+        async move {
+            let record = read.await?;
+            Ok(record.map(|record| {
+                Arc::new(SubmissionHandle {
+                    id: record.id,
+                    submissions,
+                }) as Arc<dyn Submission>
+            }))
+        }
+        .boxed()
     }
 
-    pub async fn status(
+    /// The read takes its place on the line at the call.
+    pub fn status(
         &self,
         id: SubmissionId,
         context: &Context,
-    ) -> Result<SubmissionRecord, AbortReason> {
-        self.read(id, context)
-            .await?
-            .ok_or_else(|| does_not_exist(id))
+    ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>> {
+        let read = self.read(id, context);
+        async move { read.await?.ok_or_else(|| does_not_exist(id)) }.boxed()
     }
 
-    /// The committed record of `id`, read on the line.
-    async fn read(
+    /// The committed record of `id`, read on the line; registered there at the call.
+    fn read(
         &self,
         id: SubmissionId,
         context: &Context,
-    ) -> Result<Option<SubmissionRecord>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>> {
         let context = context.clone();
-        self.session
-            .read_on_line(move |storage| {
-                async move { storage.submission(id, &context).await }.boxed()
-            })
-            .await
+        self.session.read_on_line(move |storage| {
+            async move { storage.submission(id, &context).await }.boxed()
+        })
     }
 
-    pub async fn wait(
+    /// Asks for progress and takes its place on the line at the call.
+    pub fn wait(
         &self,
         id: SubmissionId,
         context: &Context,
-    ) -> Result<SettledSubmissionRecord, AbortReason> {
-        (self.resume)()?;
+    ) -> BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>> {
+        if let Err(error) = (self.resume)() {
+            return futures::future::ready(Err(error)).boxed();
+        }
         // Check and register on the line so no settling publication falls between them.
         let session = self.session.clone();
         let waiters = self.waiters.clone();
         let closed = self.closed.clone();
         let wait_context = context.clone();
-        let found: BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>> = self
-            .session
-            .read_on_line(move |storage| {
-                async move {
-                    let Some(record) = storage.submission(id, &wait_context).await? else {
-                        return Err(does_not_exist(id));
-                    };
-                    if is_settled(&record) {
-                        return Ok(futures::future::ready(Ok(record)).boxed());
-                    }
-                    // Close rejects registered waiters synchronously and may begin during the read.
-                    if closed.load(Ordering::SeqCst) {
-                        return Err(closed_error(session.failure().as_ref()));
-                    }
-                    Ok(waiters.add(id, &wait_context).boxed())
+        let found = self.session.read_on_line(move |storage| {
+            async move {
+                let Some(record) = storage.submission(id, &wait_context).await? else {
+                    return Err(does_not_exist(id));
+                };
+                if is_settled(&record) {
+                    return Ok(futures::future::ready(Ok(record)).boxed());
                 }
-                .boxed()
-            })
-            .await?;
-        found.await
+                // Close rejects registered waiters synchronously and may begin during the read.
+                if closed.load(Ordering::SeqCst) {
+                    return Err(closed_error(session.failure().as_ref()));
+                }
+                Ok(waiters.add(id, &wait_context).boxed())
+            }
+            .boxed()
+        });
+        async move {
+            let found: BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>> =
+                found.await?;
+            found.await
+        }
+        .boxed()
     }
 
     /// Withdraw a queued submission and remove its inbox item; placed inputs and settled submissions are reported.
-    /// `not_found` for an unknown one or one of another conversation than `conversation_id`.
-    pub async fn abort(
+    /// `not_found` for an unknown one or one of another conversation than `conversation_id`. The commit takes its
+    /// place on the line at the call.
+    pub fn abort(
         &self,
         id: SubmissionId,
         context: &Context,
         conversation_id: Option<ConversationId>,
-    ) -> Result<AbortSubmissionResult, AbortReason> {
-        self.session
-            .commit_with(
-                Box::new(move |tx| {
-                    async move {
-                        let record = tx.submission(id).await?;
-                        let Some(record) = record.filter(|record| {
-                            conversation_id
-                                .is_none_or(|expected| record.conversation_id == expected)
-                        }) else {
-                            return Ok(AbortSubmissionResult::NotFound);
-                        };
-                        if record.status == SubmissionStatus::Queued {
-                            tx.settle_submission(
-                                id,
-                                SubmissionSettlement::Unanswered {
-                                    reason: "aborted".to_owned(),
-                                    detail: None,
-                                },
-                            )?;
-                            remove_inbox_item(tx, record.conversation_id, id).await?;
-                            return Ok(AbortSubmissionResult::Aborted);
-                        }
-                        Ok(if record.status == SubmissionStatus::Placed {
-                            AbortSubmissionResult::AlreadyPlaced
-                        } else {
-                            AbortSubmissionResult::Settled
-                        })
+    ) -> BoxFuture<'static, Result<AbortSubmissionResult, AbortReason>> {
+        self.session.commit_with(
+            Box::new(move |tx| {
+                async move {
+                    let record = tx.submission(id).await?;
+                    let Some(record) = record.filter(|record| {
+                        conversation_id.is_none_or(|expected| record.conversation_id == expected)
+                    }) else {
+                        return Ok(AbortSubmissionResult::NotFound);
+                    };
+                    if record.status == SubmissionStatus::Queued {
+                        tx.settle_submission(
+                            id,
+                            SubmissionSettlement::Unanswered {
+                                reason: "aborted".to_owned(),
+                                detail: None,
+                            },
+                        )?;
+                        remove_inbox_item(tx, record.conversation_id, id).await?;
+                        return Ok(AbortSubmissionResult::Aborted);
                     }
-                    .boxed()
-                }),
-                context,
-                None,
-                None,
-            )
-            .await
+                    Ok(if record.status == SubmissionStatus::Placed {
+                        AbortSubmissionResult::AlreadyPlaced
+                    } else {
+                        AbortSubmissionResult::Settled
+                    })
+                }
+                .boxed()
+            }),
+            context,
+            None,
+            None,
+        )
     }
 
     fn observe(&self, publication: &ObservedCommit) {
@@ -408,27 +426,52 @@ pub struct SubmissionHandle {
     pub submissions: Arc<Submissions>,
 }
 
-#[async_trait::async_trait]
 impl Submission for SubmissionHandle {
     fn id(&self) -> SubmissionId {
         self.id
     }
 
-    async fn status(&self, context: &Context) -> Result<SubmissionRecord, AbortReason> {
-        self.submissions.status(self.id, context).await
+    fn status(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>> {
+        self.submissions.status(self.id, context)
     }
 
-    async fn wait(&self, context: &Context) -> Result<SettledSubmissionRecord, AbortReason> {
-        self.submissions.wait(self.id, context).await
+    fn wait(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>> {
+        self.submissions.wait(self.id, context)
     }
 
-    async fn abort(&self, context: &Context) -> Result<SubmissionAbortResult, AbortReason> {
-        match self.submissions.abort(self.id, context, None).await? {
-            AbortSubmissionResult::Aborted => Ok(SubmissionAbortResult::Aborted),
-            AbortSubmissionResult::AlreadyPlaced => Ok(SubmissionAbortResult::AlreadyPlaced),
-            AbortSubmissionResult::Settled => Ok(SubmissionAbortResult::Settled),
-            AbortSubmissionResult::NotFound => Err(does_not_exist(self.id)),
+    fn abort(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<SubmissionAbortResult, AbortReason>> {
+        let id = self.id;
+        let aborted = self.submissions.abort(id, context, None);
+        async move {
+            match aborted.await? {
+                AbortSubmissionResult::Aborted => Ok(SubmissionAbortResult::Aborted),
+                AbortSubmissionResult::AlreadyPlaced => Ok(SubmissionAbortResult::AlreadyPlaced),
+                AbortSubmissionResult::Settled => Ok(SubmissionAbortResult::Settled),
+                AbortSubmissionResult::NotFound => Err(does_not_exist(id)),
+            }
         }
+        .boxed()
+    }
+}
+
+/// Run `future` up to its first wait now, as a JavaScript async function runs up to its first `await` at its call,
+/// and return the rest. It is polled once with a waker that does nothing; the caller's first poll registers its own
+/// waker, and every future rechecks its state when polled, so no wakeup is lost.
+fn start_now<'a, T: Send + 'a>(future: impl Future<Output = T> + Send + 'a) -> BoxFuture<'a, T> {
+    let mut future = future.boxed();
+    let mut poll_context = std::task::Context::from_waker(futures::task::noop_waker_ref());
+    match future.as_mut().poll(&mut poll_context) {
+        std::task::Poll::Ready(value) => futures::future::ready(value).boxed(),
+        std::task::Poll::Pending => future,
     }
 }
 

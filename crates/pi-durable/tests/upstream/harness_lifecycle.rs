@@ -2,9 +2,6 @@
 //!
 //! Deviations from upstream:
 //! - Tasks are typed over JSON (`Task<JsonValue, JsonValue, JsonValue, ()>`); `null` input is `JsonValue::Null`.
-//! - A JavaScript promise starts at its call. Rust's `async fn` methods start at their first poll, so calls upstream
-//!   leaves running in the background, or queues before a later call, are spawned and given a flush to reach the
-//!   Session line first ([`spawn`]).
 //! - `harness.commit()` is `Session::commit` of the Harness behind the handle ([`harness_commit`]), and
 //!   `(harness as SessionImpl).unloadDocuments()` calls it on the Harness's Session.
 //! - The cancelled watch case counts commit followers with `SessionImpl::commit_follower_count()` before and after,
@@ -183,15 +180,6 @@ fn commit_followers(harness: &dyn Harness) -> usize {
 
 fn with_signal(controller: &AbortController) -> Context {
     with_abort_signal(controller.signal(), &context())
-}
-
-/// Start `future` as a JavaScript call would, and let it run up to its first wait.
-async fn spawn<T: Send + 'static>(
-    future: impl std::future::Future<Output = T> + Send + 'static,
-) -> tokio::task::JoinHandle<T> {
-    let handle = tokio::spawn(future);
-    flush().await;
-    handle
 }
 
 /// The session resources faux answers allocate, and what the process-wide cleanup released.
@@ -588,20 +576,15 @@ mod harness_open {
         let held = storage.hold_commits();
         storage.fail_next_commit(plain_error("disk full"));
         let controller = AbortController::new();
-        let opening = {
-            let (storage, reader) = (storage.clone(), reader.clone());
-            let open_context = with_signal(&controller);
-            spawn(async move {
-                <dyn Harness>::open(storage, harness_options(reader), &open_context)
-                    .await
-                    .map(|_| ())
-            })
-            .await
-        };
+        let opening = <dyn Harness>::open(
+            storage.clone(),
+            harness_options(reader.clone()),
+            &with_signal(&controller),
+        );
         held.entered().await;
         controller.abort(Some(plain_error("caller gave up")));
         held.release();
-        match opening.await.unwrap() {
+        match opening.await {
             Ok(_) => panic!("expected open to fail"),
             Err(error) => assert!(message(&error).contains("disk full"), "{error}"),
         }
@@ -1237,15 +1220,11 @@ mod harness_close {
         unload_documents(harness.as_ref()).await;
         let find = storage.hold_find_document();
         let controller = AbortController::new();
-        let view_watch = {
-            let root = root.clone();
-            let watch_context = with_signal(&controller);
-            spawn(async move { root.watch(&watch_context, None).await.map(|_| ()) }).await
-        };
+        let view_watch = root.watch(&with_signal(&controller), None);
         find.entered().await;
         controller.abort(Some(plain_error("cancelled")));
         find.release();
-        let error = view_watch.await.unwrap().unwrap_err();
+        let error = view_watch.await.err().expect("the watch is cancelled");
         assert!(message(&error).contains("cancelled"), "{error}");
         // No observer kept the mount: the next observer builds a new one, and the one after that another.
         let views = conversation_views(&harness).unwrap();
@@ -1294,10 +1273,7 @@ mod harness_close {
             .boxed()
         });
         held.entered().await;
-        let queued_inspect = {
-            let harness = harness.clone();
-            spawn(async move { harness.inspect(&context()).await }).await
-        };
+        let queued_inspect = harness.inspect(&context());
         let closing = harness.close(&context());
         let task: TaskId = id_from_number(1);
         let ctx = context();
@@ -1408,7 +1384,7 @@ mod harness_close {
         held.release();
         blocking.await.unwrap();
         assert_eq!(
-            queued_inspect.await.unwrap().unwrap().scheduling,
+            queued_inspect.await.unwrap().scheduling,
             Scheduling::Closing
         );
         closing.await.unwrap();
@@ -1465,64 +1441,58 @@ mod harness_close {
                 other => outcome(other),
             }
         }
-        let mut queued: Vec<(&str, tokio::task::JoinHandle<String>)> = Vec::new();
-        {
-            let root = root.clone();
-            queued.push((
+        type Settled = futures::future::BoxFuture<'static, String>;
+        let queued: Vec<(&str, Settled)> = vec![
+            (
                 "context",
-                spawn(async move { outcome(root.context(&context(), None).await) }).await,
-            ));
-        }
-        let snapshot = harness.snapshot(&notes, DocArgs::session(), &context());
-        queued.push((
-            "snapshot",
-            spawn(async move { settle(snapshot.await) }).await,
-        ));
-        {
-            let write = write.clone();
-            queued.push((
-                "settledWait",
-                spawn(async move { outcome(write.wait(&context()).await) }).await,
-            ));
-        }
-        let absent_watch = harness.watch_doc(&absent, DocArgs::session(), &context());
-        queued.push((
-            "absentWatch",
-            spawn(async move { settle(absent_watch.await) }).await,
-        ));
-        {
-            let harness = harness.clone();
-            queued.push((
+                root.context(&context(), None).map(outcome).boxed(),
+            ),
+            (
+                "snapshot",
+                harness
+                    .snapshot(&notes, DocArgs::session(), &context())
+                    .map(settle)
+                    .boxed(),
+            ),
+            ("settledWait", write.wait(&context()).map(outcome).boxed()),
+            (
+                "absentWatch",
+                harness
+                    .watch_doc(&absent, DocArgs::session(), &context())
+                    .map(settle)
+                    .boxed(),
+            ),
+            (
                 "waitForTask",
-                spawn(async move { outcome(harness.wait_for_task(task_id, &context()).await) })
-                    .await,
-            ));
-        }
-        let watch_doc = harness.watch_doc(&notes, DocArgs::session(), &context());
-        queued.push((
-            "watchDoc",
-            spawn(async move { settle(watch_doc.await) }).await,
-        ));
-        {
-            let root = root.clone();
-            queued.push((
-                "watch",
-                spawn(async move { outcome(root.watch(&context(), None).await) }).await,
-            ));
-        }
-        {
-            let harness = harness.clone();
-            queued.push((
+                harness
+                    .wait_for_task(task_id, &context())
+                    .map(outcome)
+                    .boxed(),
+            ),
+            (
+                "watchDoc",
+                harness
+                    .watch_doc(&notes, DocArgs::session(), &context())
+                    .map(settle)
+                    .boxed(),
+            ),
+            ("watch", root.watch(&context(), None).map(outcome).boxed()),
+            (
                 "watchTaskGraph",
-                spawn(async move { outcome(harness.watch_task_graph(&context()).await) }).await,
-            ));
-        }
+                harness.watch_task_graph(&context()).map(outcome).boxed(),
+            ),
+        ];
+        // Each `settle` chain runs on its own, as a promise's handlers do, whether or not anyone awaits it yet.
+        let queued: Vec<(&str, tokio::task::JoinHandle<String>)> = queued
+            .into_iter()
+            .map(|(name, settled)| (name, tokio::spawn(settled)))
+            .collect();
         let closing = harness.close(&context());
         held.release();
         blocking.await.unwrap();
         let mut outcomes: IndexMap<&str, String> = IndexMap::new();
-        for (name, handle) in queued {
-            outcomes.insert(name, handle.await.unwrap());
+        for (name, settled) in queued {
+            outcomes.insert(name, settled.await.unwrap());
         }
         let expected: IndexMap<&str, String> = [
             ("context", "resolved"),
@@ -1672,57 +1642,54 @@ mod scheduling_on_a_paused_harness {
     async fn schedules_from_every_progress_call() {
         let calls: Vec<(&str, Call)> = vec![
             ("submit", |opened| {
-                let root = opened.root.clone();
-                async move {
-                    root.submit(
+                opened
+                    .root
+                    .submit(
                         draft(json!({ "type": "write", "entry": { "kind": "note" } })),
                         &context(),
                     )
-                    .await
-                    .map(|_| ())
-                }
-                .boxed()
+                    .map(|result| result.map(|_| ()))
+                    .boxed()
             }),
             ("compact", |opened| {
-                let root = opened.root.clone();
-                async move { root.compact(None, &context()).await.map(|_| ()) }.boxed()
+                opened
+                    .root
+                    .compact(None, &context())
+                    .map(|result| result.map(|_| ()))
+                    .boxed()
             }),
-            ("abort", |opened| {
-                let root = opened.root.clone();
-                async move { root.abort(&context(), None).await }.boxed()
-            }),
+            ("abort", |opened| opened.root.abort(&context(), None)),
             ("conversationIdle", |opened| {
-                let root = opened.root.clone();
-                async move { root.wait_for_idle(&context()).await }.boxed()
+                opened.root.wait_for_idle(&context())
             }),
             ("submissionWait", |opened| {
-                let harness = opened.harness.clone();
-                let id = opened.submission_id;
-                async move {
-                    harness
-                        .submission(id, &context())
+                // An async function upstream: its continuation runs whether or not anyone awaits it.
+                let looked_up = opened.harness.submission(opened.submission_id, &context());
+                let waited = tokio::spawn(async move {
+                    looked_up
                         .await?
                         .expect("the submission")
                         .wait(&context())
                         .await
                         .map(|_| ())
-                }
-                .boxed()
+                });
+                async move { waited.await.expect("the wait ran") }.boxed()
             }),
             ("waitForTask", |opened| {
-                let harness = opened.harness.clone();
-                let id = opened.id;
-                async move { harness.wait_for_task(id, &context()).await.map(|_| ()) }.boxed()
+                opened
+                    .harness
+                    .wait_for_task(opened.id, &context())
+                    .map(|result| result.map(|_| ()))
+                    .boxed()
             }),
             ("harnessIdle", |opened| {
-                let harness = opened.harness.clone();
-                async move { harness.wait_for_idle(&context()).await }.boxed()
+                opened.harness.wait_for_idle(&context())
             }),
         ];
         for (name, call) in calls {
             let opened = paused().await;
             // A queued write's wait settles only on placement; close rejects it.
-            let pending = tokio::spawn(call(&opened));
+            let pending = call(&opened);
             let ran = opened.ran.clone();
             let reached = tokio::spawn(async move {
                 eventually(move || ran.load(Ordering::SeqCst)).await;

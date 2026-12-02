@@ -7,6 +7,8 @@
 //! - `attach` returns the observer `create` made for the caller next to the one the mount advances, since Rust
 //!   cannot narrow one trait object to its concrete type.
 //! - The mounted documents are read on first use, not at module load: the built-in tokens are statics.
+//! - `observe`, `watch` and `attach` are plain functions that put the attachment on the Session line at the call, as
+//!   upstream's do before their first `await`, and return the rest as a future.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +18,7 @@ use chord::context::{Context, without_abort_signal};
 use chord::delta::{Json, Op, Seg, apply_immutable, op_at};
 use chord::watch::{PlainError, Watch, WatchCall, WatchEnd, WatchHandle};
 use futures::FutureExt;
+use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_js::AbortReason;
@@ -398,89 +401,95 @@ impl ConversationViews {
     }
 
     /// Attach a synchronous observer of the view (`Harness.observeConversation()`), behind `guardObserver()`;
-    /// `context` governs only the attachment.
-    pub async fn observe(
+    /// `context` governs only the attachment. The attachment takes its place on the line at the call.
+    pub fn observe(
         &self,
         id: ConversationId,
         observer: Arc<dyn Observer<ConversationView>>,
         context: &Context,
         window: Option<ConversationWindow>,
-    ) -> Result<Observation<ConversationView>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Observation<ConversationView>, AbortReason>> {
         let session = Arc::downgrade(&self.session);
-        let attached = self
-            .attach(
-                id,
-                window,
-                move |_value, release| {
-                    // `(error) => this.report(error)`: the guard's context is dropped, so a listener error records
-                    // no report event on a context.
-                    let report: crate::session::session::GuardReport =
-                        Arc::new(move |error, _context: Option<&Context>| {
-                            if let Some(session) = session.upgrade() {
-                                session.report(error, ReportInfo::ListenerError, None);
-                            }
-                        });
-                    let guarded = Arc::new(guard_observer(
-                        Arc::new(ObserverAdapter(observer))
-                            as Arc<dyn SyncObserver<WatchCall<ConversationView>>>,
-                        Box::new(move || release()),
-                        report,
-                    ));
-                    (guarded.clone(), guarded as Arc<dyn ViewObserver>)
-                },
-                context,
-            )
-            .await?;
-        if let Some(signal) = context.abort_signal()
-            && signal.aborted()
-        {
-            (attached.detach)();
-            return Err(signal.reason().unwrap_or_else(|| plain_error("aborted")));
+        let attaching = self.attach(
+            id,
+            window,
+            move |_value, release| {
+                // `(error) => this.report(error)`: the guard's context is dropped, so a listener error records
+                // no report event on a context.
+                let report: crate::session::session::GuardReport =
+                    Arc::new(move |error, _context: Option<&Context>| {
+                        if let Some(session) = session.upgrade() {
+                            session.report(error, ReportInfo::ListenerError, None);
+                        }
+                    });
+                let guarded = Arc::new(guard_observer(
+                    Arc::new(ObserverAdapter(observer))
+                        as Arc<dyn SyncObserver<WatchCall<ConversationView>>>,
+                    Box::new(move || release()),
+                    report,
+                ));
+                (guarded.clone(), guarded as Arc<dyn ViewObserver>)
+            },
+            context,
+        );
+        let context = context.clone();
+        async move {
+            let attached = attaching.await?;
+            if let Some(signal) = context.abort_signal()
+                && signal.aborted()
+            {
+                (attached.detach)();
+                return Err(signal.reason().unwrap_or_else(|| plain_error("aborted")));
+            }
+            let guarded = attached.observer;
+            Ok(Observation {
+                value: attached.value,
+                detach: Arc::new(move || guarded.detach()) as crate::types::Detach,
+            })
         }
-        let guarded = attached.observer;
-        Ok(Observation {
-            value: attached.value,
-            detach: Arc::new(move || guarded.detach()),
-        })
+        .boxed()
     }
 
-    /// A serialized watch of the view, an observer of its mount; aborting `context` ends it `aborted`.
-    pub async fn watch(
+    /// A serialized watch of the view, an observer of its mount; aborting `context` ends it `aborted`. The
+    /// attachment takes its place on the line at the call.
+    pub fn watch(
         &self,
         id: ConversationId,
         context: &Context,
         window: Option<ConversationWindow>,
-    ) -> Result<Arc<dyn WatchHandle<ConversationView>>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Arc<dyn WatchHandle<ConversationView>>, AbortReason>> {
         let session = Arc::downgrade(&self.session);
-        let attached = self
-            .attach(
-                id,
-                window,
-                move |value, release| {
-                    let watch = Arc::new(Watch::new(
-                        value,
-                        move || release(),
-                        move |error| {
-                            if let Some(session) = session.upgrade() {
-                                session.report(error, ReportInfo::ListenerError, None);
-                            }
-                        },
-                    ));
-                    (watch.clone(), watch as Arc<dyn ViewObserver>)
-                },
-                context,
-            )
-            .await?;
-        let observer = attached.observer;
-        if let Some(signal) = context.abort_signal() {
-            if signal.aborted() {
-                observer.abort();
-                return Err(signal.reason().unwrap_or_else(|| plain_error("aborted")));
+        let attaching = self.attach(
+            id,
+            window,
+            move |value, release| {
+                let watch = Arc::new(Watch::new(
+                    value,
+                    move || release(),
+                    move |error| {
+                        if let Some(session) = session.upgrade() {
+                            session.report(error, ReportInfo::ListenerError, None);
+                        }
+                    },
+                ));
+                (watch.clone(), watch as Arc<dyn ViewObserver>)
+            },
+            context,
+        );
+        let context = context.clone();
+        async move {
+            let observer = attaching.await?.observer;
+            if let Some(signal) = context.abort_signal() {
+                if signal.aborted() {
+                    observer.abort();
+                    return Err(signal.reason().unwrap_or_else(|| plain_error("aborted")));
+                }
+                // Installed once, on a fresh watch.
+                let _ = observer.observe_abort(signal);
             }
-            // Installed once, on a fresh watch.
-            let _ = observer.observe_abort(signal);
+            Ok(observer as Arc<dyn WatchHandle<ConversationView>>)
         }
-        Ok(observer)
+        .boxed()
     }
 
     /// Register an observer created from its window's first revision, atomically on the Session line: it sees every
@@ -488,8 +497,8 @@ impl ConversationViews {
     /// the observer, its release as `detach`, and that first revision, which the mount stops keeping at the next one.
     /// The mount is looked up after the window's read: one its last observer let go of meanwhile missed the
     /// publications since, so it is hydrated again rather than put back stale. An absent conversation is rejected
-    /// before the read.
-    async fn attach<O: Send + 'static>(
+    /// before the read. The window is resolved, and the read takes its place on the line, at the call.
+    fn attach<O: Send + 'static>(
         &self,
         id: ConversationId,
         window: Option<ConversationWindow>,
@@ -497,61 +506,62 @@ impl ConversationViews {
         + Send
         + 'static,
         context: &Context,
-    ) -> Result<Attached<O>, AbortReason> {
-        let bounds = resolve_window(window.as_ref())?;
+    ) -> BoxFuture<'static, Result<Attached<O>, AbortReason>> {
+        let bounds = match resolve_window(window.as_ref()) {
+            Ok(bounds) => bounds,
+            Err(error) => return futures::future::ready(Err(error)).boxed(),
+        };
         let this = self.arc();
         let context = context.clone();
-        self.session
-            .read_on_line(move |storage| {
-                async move {
-                    // The record never changes: a mount's, else the stored one (the read `build` made before), absent
-                    // rejected first.
-                    let mounted = this.mounts.lock().get(&id).cloned();
-                    let conversation = match mounted {
-                        Some(mount) => Some(mount.conversation.clone()),
-                        None => storage.conversation(id, &context).await?,
-                    };
-                    let Some(conversation) = conversation else {
-                        return Err(plain_error(format!("Conversation {id} does not exist")));
-                    };
-                    let (entries, before) = load_window(&*storage, id, bounds, &context).await?;
-                    // No await between this lookup and the registration below once a mount is found: a mount found
-                    // here is the one publications advance.
-                    let existing = this.mounts.lock().get(&id).cloned();
-                    let mount = match existing {
-                        Some(mount) => mount,
-                        None => this.build(conversation, &context).await?,
-                    };
-                    let docs = mount.state.lock().docs.clone();
-                    let value = view(&mount.conversation, entries, before, docs);
-                    let slot: WindowSlot = Arc::new(Mutex::new(None));
-                    let detach = this.release(id, &mount, &slot);
-                    let (observer, advanced) = create(value.clone(), detach.clone());
-                    // Close or cancellation may begin while the mount hydrates; register nothing then.
-                    if this.closed.load(Ordering::SeqCst) {
-                        return Err(closed_error(this.session.failure().as_ref()));
-                    }
-                    if let Some(signal) = context.abort_signal() {
-                        signal.throw_if_aborted()?;
-                    }
-                    let windowed = Arc::new(Windowed {
-                        min: bounds.min,
-                        max: bounds.max,
-                        value: Mutex::new(value.clone()),
-                        observer: advanced,
-                    });
-                    *slot.lock() = Some(windowed.clone());
-                    this.mounts.lock().insert(id, mount.clone());
-                    mount.state.lock().observers.push(windowed);
-                    Ok(Attached {
-                        observer,
-                        detach,
-                        value,
-                    })
+        self.session.read_on_line(move |storage| {
+            async move {
+                // The record never changes: a mount's, else the stored one (the read `build` made before), absent
+                // rejected first.
+                let mounted = this.mounts.lock().get(&id).cloned();
+                let conversation = match mounted {
+                    Some(mount) => Some(mount.conversation.clone()),
+                    None => storage.conversation(id, &context).await?,
+                };
+                let Some(conversation) = conversation else {
+                    return Err(plain_error(format!("Conversation {id} does not exist")));
+                };
+                let (entries, before) = load_window(&*storage, id, bounds, &context).await?;
+                // No await between this lookup and the registration below once a mount is found: a mount found
+                // here is the one publications advance.
+                let existing = this.mounts.lock().get(&id).cloned();
+                let mount = match existing {
+                    Some(mount) => mount,
+                    None => this.build(conversation, &context).await?,
+                };
+                let docs = mount.state.lock().docs.clone();
+                let value = view(&mount.conversation, entries, before, docs);
+                let slot: WindowSlot = Arc::new(Mutex::new(None));
+                let detach = this.release(id, &mount, &slot);
+                let (observer, advanced) = create(value.clone(), detach.clone());
+                // Close or cancellation may begin while the mount hydrates; register nothing then.
+                if this.closed.load(Ordering::SeqCst) {
+                    return Err(closed_error(this.session.failure().as_ref()));
                 }
-                .boxed()
-            })
-            .await
+                if let Some(signal) = context.abort_signal() {
+                    signal.throw_if_aborted()?;
+                }
+                let windowed = Arc::new(Windowed {
+                    min: bounds.min,
+                    max: bounds.max,
+                    value: Mutex::new(value.clone()),
+                    observer: advanced,
+                });
+                *slot.lock() = Some(windowed.clone());
+                this.mounts.lock().insert(id, mount.clone());
+                mount.state.lock().observers.push(windowed);
+                Ok(Attached {
+                    observer,
+                    detach,
+                    value,
+                })
+            }
+            .boxed()
+        })
     }
 
     /// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one.

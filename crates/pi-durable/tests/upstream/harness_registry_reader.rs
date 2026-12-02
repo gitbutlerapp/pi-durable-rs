@@ -295,11 +295,10 @@ mod registryreader {
             .await
             .map(|value| downcast_commit::<TaskId>(value).unwrap())
             .unwrap();
-        let waiting = harness.clone();
-        let done_wait = tokio::spawn(async move { waiting.wait_for_task(id, &context()).await });
+        let done_wait = harness.wait_for_task(id, &context());
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         install();
-        let settled = done_wait.await.unwrap().unwrap();
+        let settled = done_wait.await.unwrap();
         match settled.state.outcome() {
             Some(TaskOutcome::Completed { result }) => assert_eq!(*result, JsonValue::Null),
             other => panic!("expected a completed outcome, got {other:?}"),
