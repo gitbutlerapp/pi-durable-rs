@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 105 done, 0 failed, 0 deferred, 3 running, 52 todo, of 160.
+Tasks: 105 done, 0 failed, 0 deferred, 4 running, 51 todo, of 160.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 105 done, 0 failed, 0 deferred, 3 running, 52 todo, of 160.
 
 ## Next
 
-Ready: fix-durable-images-2, fix-ai-codex-src-1, fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-scenarios-provider-1 (agent 2517, slot 2).
+Ready: fix-ai-codex-src-1, fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1.
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-scenarios-provider-1 (agent 2517, slot 2), fix-durable-images-2 (agent 2518, slot 3).
 
 ## For David
 
@@ -356,8 +356,6 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 
 ## Last events
 
-- 2026-12-02T04:39:55+01:00 for-david task=durable-images, item=The native pi-images library has no memory ceiling of its own. The 512 MiB trap is emulated from the decoded size, so it only covers formats that decode whole (GIF, BMP). The streamed PNG and scaled JPEG paths are never trapped.
-- 2026-12-02T04:39:55+01:00 for-david task=durable-images, item=A panic inside the pi-images library aborts the process, because its exports are extern "C". Upstream's wasm instance would trap and only that instance would be lost.
 - 2026-12-02T04:39:55+01:00 for-david task=durable-images, item=Photon's processor is not ported. The "same sizes as Photon's processor" tests compare against the shared policy's fitted_size and the format Photon returned, not against Photon's own output.
 - 2026-12-02T04:39:55+01:00 finished task=durable-images, state=done, outcome=DONE
 - 2026-12-02T04:39:55+01:00 claim task=durable-api, slot=1, attempt=1
@@ -386,3 +384,5 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 - 2026-12-02T04:46:06+01:00 fix-added task=fix-durable-images-2, source=durable-images, findings=2
 - 2026-12-02T04:46:06+01:00 audit-done task=durable-images, findings=2, fix=fix-durable-images-2
 - 2026-12-02T04:46:06+01:00 finished task=audit:durable-images, state=done, outcome=AUDITED
+- 2026-12-02T04:46:06+01:00 claim task=fix-durable-images-2, slot=3, attempt=1
+- 2026-12-02T04:46:06+01:00 started task=fix-durable-images-2, agent=2518
