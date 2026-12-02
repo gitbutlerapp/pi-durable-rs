@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:00:15+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:00:16+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 57 done, 0 failed, 0 deferred, 3 running, 76 todo, of 136.
+Tasks: 57 done, 0 failed, 0 deferred, 4 running, 75 todo, of 136.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
 - Phase 2: 16 of 25 done
@@ -16,8 +16,8 @@ Tasks: 57 done, 0 failed, 0 deferred, 3 running, 76 todo, of 136.
 
 ## Next
 
-Ready: durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol.
-Running: durable-harness-context (agent 2448, slot 3), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-3 (agent 2449, slot 2).
+Ready: durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs.
+Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-3 (agent 2449, slot 2).
 
 ## For David
 
@@ -274,8 +274,6 @@ After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
 
 ## Last events
 
-- 2026-12-02T01:52:50+01:00 done task=durable-tools-2, commit=ffc9113b09e2052282218e8b9f5138e46a5e70f9
-- 2026-12-02T01:52:50+01:00 finished task=durable-tools-2, state=done, outcome=DONE
 - 2026-12-02T01:52:50+01:00 claim task=fix-codemode-execution-1, slot=4, attempt=1
 - 2026-12-02T01:52:51+01:00 started task=fix-codemode-execution-1, agent=2446
 - 2026-12-02T01:52:52+01:00 notes-added task=durable-images, text=From durable-tools-2 (ffc9113): implement pi_durable::tools::image_processor::Im
@@ -304,3 +302,5 @@ After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
 - 2026-12-02T01:58:43+01:00 started task=audit:durable-sqlite-storage, agent=2450
 - 2026-12-02T02:00:15+01:00 done task=fix-durable-session-core-2, commit=794022bee46716de3d554f0e6353e08a603425d4
 - 2026-12-02T02:00:15+01:00 finished task=fix-durable-session-core-2, state=done, outcome=DONE
+- 2026-12-02T02:00:15+01:00 claim task=durable-harness-docs, slot=1, attempt=1
+- 2026-12-02T02:00:16+01:00 started task=durable-harness-docs, agent=2451
