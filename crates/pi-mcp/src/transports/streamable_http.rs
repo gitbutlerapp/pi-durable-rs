@@ -89,6 +89,24 @@ impl<'a> ConsumeSseOptions<'a> {
     }
 }
 
+#[cfg(feature = "test-hooks")]
+thread_local! {
+    static SSE_BYTES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Bytes the SSE parsers on this thread read so far: each chunk scanned for line ends, then each complete line.
+/// Upstream's test counts the same with a spy on `Buffer.byteLength`.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub fn sse_bytes_read() -> usize {
+    SSE_BYTES_READ.with(std::cell::Cell::get)
+}
+
+fn count_bytes_read(_bytes: usize) {
+    #[cfg(feature = "test-hooks")]
+    SSE_BYTES_READ.with(|read| read.set(read.get() + _bytes));
+}
+
 /// The parser state of `consumeSseStream`.
 struct SseParser<'o, 'a> {
     options: &'o mut ConsumeSseOptions<'a>,
@@ -132,6 +150,7 @@ impl SseParser<'_, '_> {
     }
 
     fn process_line(&mut self, line: &str) -> Result<(), McpTransportError> {
+        count_bytes_read(line.len());
         if line.is_empty() {
             self.dispatch();
             return Ok(());
@@ -177,6 +196,7 @@ impl SseParser<'_, '_> {
     // SSE lines end with CRLF, LF, or a lone CR.
     fn consume_lines(&mut self, text: &str) -> Result<(), McpTransportError> {
         let bytes = text.as_bytes();
+        count_bytes_read(bytes.len());
         let mut start = 0;
         let mut i = 0;
         while i < bytes.len() {

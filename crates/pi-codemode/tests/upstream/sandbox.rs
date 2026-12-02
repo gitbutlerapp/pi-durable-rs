@@ -1009,13 +1009,20 @@ mod worker_backend {
         #[tokio::test]
         async fn terminates_a_synchronous_infinite_loop_on_timeout() {
             let sandbox = create_sandbox(vec![]);
+            let timeout_ms = 200.0;
             let started = std::time::Instant::now();
-            let result = execute_with(&sandbox, "while (true) {}", with_timeout(200.0)).await;
+            let result = execute_with(&sandbox, "while (true) {}", with_timeout(timeout_ms)).await;
             assert_match(
                 &result,
                 json!({ "ok": false, "error": { "kind": "timeout" } }),
             );
-            assert!(started.elapsed() < Duration::from_secs(5));
+            // The loop never ends, so any limit tells a timeout from a hang. Upstream allows 5 s, 25 times the
+            // timeout; this allows 100 times, for a loaded machine.
+            assert!(
+                started.elapsed() < Duration::from_secs_f64(timeout_ms * 100.0 / 1000.0),
+                "{:?}",
+                started.elapsed()
+            );
         }
 
         #[tokio::test]

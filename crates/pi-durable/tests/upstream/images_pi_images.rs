@@ -290,14 +290,15 @@ mod one_instance_per_burst {
 
     #[test]
     fn never_keeps_a_node_process_alive_while_it_waits_to_drop_the_instance() {
-        // A runtime that prepared an image with an hour's idleMs shuts down at once.
-        let started = Instant::now();
+        // A runtime that prepared an image with an hour's idleMs shuts down at once. Only the shutdown is timed, not
+        // the module's compilation, and against a minute: a shutdown that waited for the drop timer takes the hour.
+        let idle_ms = 3_600_000.0;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
         let mime_type = runtime.block_on(async {
-            let images = create_pi_images(wasm(), idle(3_600_000.0));
+            let images = create_pi_images(wasm(), idle(idle_ms));
             let limits = ImageLimits {
                 max_width: 10.0,
                 max_height: 10.0,
@@ -307,9 +308,10 @@ mod one_instance_per_burst {
                 .await
                 .map(|prepared| prepared.mime_type)
         });
+        let shutdown = Instant::now();
         drop(runtime);
+        assert!(shutdown.elapsed() < Duration::from_secs_f64(idle_ms / 1000.0 / 60.0));
         assert_eq!(mime_type.as_deref(), Some("image/gif"));
-        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[tokio::test]

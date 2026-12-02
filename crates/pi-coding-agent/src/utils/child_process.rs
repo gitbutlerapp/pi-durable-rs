@@ -370,8 +370,10 @@ mod tests {
             ..piped()
         };
         let started = Instant::now();
-        let result = spawn_process_sync("/bin/sleep", &["5"], &options);
-        assert!(started.elapsed() < Duration::from_secs(4));
+        let result = spawn_process_sync("/bin/sleep", &["60"], &options);
+        // The signal shows the timeout killed the child. The limit, half the child's minute, catches a wait for it to
+        // exit and leaves a loaded machine plenty of time.
+        assert!(started.elapsed() < Duration::from_secs(30));
         assert_eq!(result.status, None);
         assert_eq!(result.signal.as_deref(), Some("SIGTERM"));
         assert_eq!(

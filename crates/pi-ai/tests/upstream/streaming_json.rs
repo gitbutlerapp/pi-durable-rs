@@ -1424,23 +1424,32 @@ mod streamingjsonparser_cost {
 
     #[test]
     fn reads_deep_nesting_without_recursion_and_in_linear_time() {
-        let depth = 200_000;
-        let text = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
-        let started = std::time::Instant::now();
-        let mut parser = StreamingJsonParser::new();
-        for piece in pieces(&text, ChunkSize::Fixed(7)) {
-            parser.append(piece);
-            parser.snapshot();
-        }
-        let mut value = parser.snapshot().unwrap();
-        for _ in 0..depth {
-            value = &value.as_array().unwrap()[0];
-        }
-        assert_eq!(value.to_value(), json!(1));
+        // Bytes allocated reading `depth` nested arrays in 7-character pieces with a snapshot after each. Snapshots copy
+        // the open path, so the allocations measure the copy work; a parser that copied the whole path every time
+        // would allocate quadratically in the depth. Counting work instead of timing it keeps the test independent of
+        // machine load: it once took 5.66 s against a 5 s limit while four slots built at once.
+        let nested_allocation = |depth: usize| {
+            let text = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+            allocated_bytes(|| {
+                let mut parser = StreamingJsonParser::new();
+                for piece in pieces(&text, ChunkSize::Fixed(7)) {
+                    parser.append(piece);
+                    parser.snapshot();
+                }
+                let mut value = parser.snapshot().unwrap();
+                for _ in 0..depth {
+                    value = &value.as_array().unwrap()[0];
+                }
+                assert_eq!(value.to_value(), json!(1));
+                parser
+            })
+        };
+        let small_bytes = nested_allocation(20_000);
+        let large_bytes = nested_allocation(200_000);
+        // Ten times the depth: linear growth is about 10x, quadratic about 100x.
         assert!(
-            started.elapsed().as_millis() < 5_000,
-            "{:?}",
-            started.elapsed()
+            (large_bytes as f64 / small_bytes as f64) < 20.0,
+            "{large_bytes} / {small_bytes}"
         );
     }
 

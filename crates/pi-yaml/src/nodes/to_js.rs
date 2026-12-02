@@ -306,6 +306,12 @@ fn alias_to_json(
     Ok(ctx.anchors[&target].res.clone().expect("checked above"))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The nodes `getAliasCount` visited on this thread, cached counts not included.
+    pub(crate) static ALIAS_COUNT_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// `getAliasCount(doc, node, anchors)`.
 fn get_alias_count(ctx: &mut ToJsContext<'_>, node: Option<NodeId>) -> f64 {
     alias_count(ctx, node).0
@@ -324,6 +330,8 @@ fn alias_count_of(ctx: &mut ToJsContext<'_>, node: Option<NodeId>) -> (f64, bool
     if let Some(&count) = ctx.fixed_alias_counts.get(&node) {
         return (count, false);
     }
+    #[cfg(test)]
+    ALIAS_COUNT_VISITS.with(|visits| visits.set(visits.get() + 1));
     let doc = ctx.doc;
     let (count, has_alias) = match &doc.nodes.get(node).kind {
         NodeKind::Alias(_) => {

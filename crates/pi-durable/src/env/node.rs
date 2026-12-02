@@ -2602,13 +2602,27 @@ mod tests {
     async fn settles_while_a_descendant_holds_stdio_and_maps_signals() {
         let root = tempfile::tempdir().unwrap();
         let env = env(root.path());
-        let started = std::time::Instant::now();
         let result = env
-            .exec("sleep 5 & printf done".into(), None, &BACKGROUND_CONTEXT)
+            .exec(
+                "sleep 60 & echo $! > descendant; printf done".into(),
+                None,
+                &BACKGROUND_CONTEXT,
+            )
             .await
             .unwrap();
         assert_eq!(result.exit_code, 0);
-        assert!(started.elapsed() < Duration::from_secs(3));
+        // The descendant still runs, so exec settled without waiting for the stdio it holds. Checked by the process,
+        // not the time, so a loaded machine has the descendant's whole minute.
+        let descendant: libc::pid_t = std::fs::read_to_string(root.path().join("descendant"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        // SAFETY: signal 0 only checks that the process exists.
+        let running = unsafe { libc::kill(descendant, 0) } == 0;
+        // SAFETY: SIGKILL to the descendant this test started.
+        unsafe { libc::kill(descendant, libc::SIGKILL) };
+        assert!(running);
 
         let result = env
             .exec("kill -9 $$".into(), None, &BACKGROUND_CONTEXT)

@@ -139,20 +139,20 @@ mod tests {
     /// documents: an anchor of 1,000 empty arrays with 5,000 aliases, and one of 30,000 with 10,000.
     #[test]
     fn aliases_share_their_anchor() {
+        use crate::nodes::to_js::ALIAS_COUNT_VISITS;
         for (items, aliases) in [(1_000, 5_000), (30_000, 10_000)] {
             let mut src = format!("x0: &x0 [{}]\n", vec!["[]"; items].join(","));
             for i in 0..aliases {
                 src += &format!("k{i}: *x0\n");
             }
-            let started = std::time::Instant::now();
+            ALIAS_COUNT_VISITS.with(|visits| visits.set(0));
             let parsed = parse(&src).expect("parses");
-            assert!(
-                started.elapsed() < std::time::Duration::from_secs(5),
-                "{:?}",
-                started.elapsed()
-            );
             // The anchor's array, its items and the top-level object.
             assert_eq!(parsed.heap.len(), items + 2);
+            // The alias count limit walks the anchor once, not once per alias: about 30,000 visits for the second
+            // document instead of 300 million. Counted, not timed, so a loaded machine can't fail it.
+            let visits = ALIAS_COUNT_VISITS.with(std::cell::Cell::get);
+            assert!(visits <= items + 1, "{visits} visits");
         }
     }
 

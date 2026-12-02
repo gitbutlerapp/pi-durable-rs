@@ -550,9 +550,11 @@ mod rust_process_lifetime {
                 "aborted"
             }
         );
-        assert!(settled < Duration::from_millis(1000), "{settled:?}");
+        // Run to completion, the script's indexOf takes about 15 s in the test build. Upstream allows 1 s for each
+        // step; 5 s still tells a prompt stop from a run to completion and leaves room for a loaded machine.
+        assert!(settled < Duration::from_secs(5), "{settled:?}");
         assert!(
-            exited - settled < Duration::from_millis(1000),
+            exited - settled < Duration::from_secs(5),
             "{settled:?} {exited:?}"
         );
     }

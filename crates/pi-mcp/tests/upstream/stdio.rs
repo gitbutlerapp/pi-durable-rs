@@ -110,10 +110,11 @@ mod stdiotransport {
     #[cfg(unix)]
     #[tokio::test]
     async fn kills_a_server_that_ignores_shutdown_including_its_children() {
+        let close_timeout_ms = 100.0;
         let transport = Arc::new(StdioTransport::new(StdioTransportOptions {
             command: "node".to_string(),
             args: Some(vec![STUBBORN.to_string()]),
-            close_timeout_ms: Some(100.0),
+            close_timeout_ms: Some(close_timeout_ms),
             ..StdioTransportOptions::default()
         }));
         let client = McpClient::new(McpClientOptions::new("stdio-test", "1.0.0"));
@@ -130,7 +131,14 @@ mod stdiotransport {
 
         let started_at = Instant::now();
         client.close().await;
-        assert!(started_at.elapsed() < Duration::from_millis(5_000));
+        // The server ignores stdin EOF and SIGTERM, so close() returns only once it sent SIGKILL after the close
+        // timeout. The limit catches a close that waits for the server instead, with slack for a loaded machine:
+        // upstream allows 5 s, 50 times the close timeout; this allows 100 times.
+        assert!(
+            started_at.elapsed() < Duration::from_secs_f64(close_timeout_ms * 100.0 / 1000.0),
+            "{:?}",
+            started_at.elapsed()
+        );
         let mut alive = true;
         for _ in 0..100 {
             if !is_alive(grandchild) {

@@ -335,11 +335,12 @@ impl Drop for DropFlag {
 mod consumessestream {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::time::{Duration, Instant};
 
     use bytes::Bytes;
     use futures::StreamExt;
-    use pi_mcp::transports::streamable_http::{ConsumeSseOptions, SseEvent, consume_sse_stream};
+    use pi_mcp::transports::streamable_http::{
+        ConsumeSseOptions, SseEvent, consume_sse_stream, sse_bytes_read,
+    };
     use pretty_assertions::assert_eq;
 
     use super::{DropFlag, chunk_stream};
@@ -407,11 +408,12 @@ mod consumessestream {
     async fn reads_a_large_event_split_across_many_chunks_in_linear_time() {
         let text = format!("data: {}\n\n", "x".repeat(1024 * 1024));
         let chunks = text.as_bytes().chunks(4096).map(<[u8]>::to_vec).collect();
-        let started = Instant::now();
+        let before = sse_bytes_read();
         let events = parse(chunks).await;
+        let measured = sse_bytes_read() - before;
         assert_eq!(events, vec![event(None, &"x".repeat(1024 * 1024))]);
-        // Scanning the pending line again for each chunk would take far longer than this.
-        assert!(started.elapsed() < Duration::from_secs(5));
+        // Each chunk once, then the complete data line once.
+        assert!(measured <= 2 * text.len(), "{measured} for {}", text.len());
     }
 
     #[tokio::test]
