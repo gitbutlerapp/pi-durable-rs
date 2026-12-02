@@ -995,6 +995,7 @@ kind = "tests"
 crate = "chord"
 depends_on = [
   "chord-delta-tracker",
+  "fix-chord-delta-core-1",
 ]
 upstream_src = []
 upstream_tests = [
@@ -1022,7 +1023,7 @@ audit = false
 skip_limit = 50
 check = "cargo test -p chord --test chord_upstream -- delta_tracker::tracker:: delta_tracker::retention::"
 done = "python3 scripts/check-task.py chord-delta-tracker-tests"
-notes = "Proxy-specific cases (property enumeration traps, instanceof) have no Rust meaning: skip each with the reason. Keep every case about recorded ops and resulting values."
+notes = "Proxy-specific cases (property enumeration traps, instanceof) have no Rust meaning: skip each with the reason. Keep every case about recorded ops and resulting values.\nIt waits for fix-chord-delta-core-1, which changes Chord's Json string representation for linear appendText.\n"
 status = "todo"
 attempts = 0
 agent = 0
