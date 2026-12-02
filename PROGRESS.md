@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:19:43+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:24:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 44 done, 0 failed, 0 deferred, 4 running, 83 todo, of 131.
+Tasks: 45 done, 0 failed, 0 deferred, 3 running, 83 todo, of 131.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
-- Phase 2: 9 of 22 done
+- Phase 2: 10 of 22 done
 - Phase 3: 15 of 28 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
@@ -17,7 +17,7 @@ Tasks: 44 done, 0 failed, 0 deferred, 4 running, 83 todo, of 131.
 ## Next
 
 Ready: codemode-execution, durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2), fix-durable-harness-skeleton-1 (agent 2434, slot 4).
+Running: durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2).
 
 ## For David
 
@@ -53,7 +53,7 @@ Found during the port:
 
 ## Score
 
-After codemode-vm at 2026-12-02T01:19:08+01:00:
+After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 
 - Upstream cases: 546 of 3388 passing; 576 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -62,7 +62,7 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 546 | 0 to 0 | 0 to 0 | 28 |
+| 2026-12-02 | 178 to 546 | 0 to 0 | 0 to 0 | 29 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,7 +86,7 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 40 | 7 | 40 | 0 | 0 | 36 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 19 | 0 | 50 | 0 | 0 | 114 |
+| pi-durable | 1523 | 19 | 0 | 50 | 0 | 0 | 118 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -215,6 +215,7 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 | fix-ai-models-src-1 | 2026-12-02T00:47 | 1 | b36008ae8 |
 | fix-durable-storage-memory-1 | 2026-12-02T00:50 | 1 | 696292167 |
 | fix-ai-retry-http-1 | 2026-12-02T00:54 | 1 | c28ec3c7a |
+| fix-durable-harness-skeleton-1 | 2026-12-02T01:24 | 1 | 01e964911 |
 
 ## Failed and deferred
 
@@ -223,8 +224,6 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 
 ## Last events
 
-- 2026-12-02T01:06:04+01:00 done task=ai-faux, commit=23177919cf281b50134ddf6b5b3844be794dbdc0
-- 2026-12-02T01:06:04+01:00 finished task=ai-faux, state=done, outcome=DONE
 - 2026-12-02T01:06:04+01:00 claim task=durable-env-node, slot=1, attempt=1
 - 2026-12-02T01:06:04+01:00 started task=durable-env-node, agent=2429
 - 2026-12-02T01:14:53+01:00 notes-added task=durable-session-core, text=add the skeleton members left for the session
@@ -253,3 +252,5 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 - 2026-12-02T01:19:21+01:00 claim task=fix-durable-harness-skeleton-1, slot=4, attempt=1
 - 2026-12-02T01:19:21+01:00 started task=fix-durable-harness-skeleton-1, agent=2434
 - 2026-12-02T01:19:36+01:00 notes-added task=codemode-execution, text=test the early execution code, exit codes, deep JSON
+- 2026-12-02T01:24:51+01:00 done task=fix-durable-harness-skeleton-1, commit=01e9649116f6044d154d029e873e15a10361d372
+- 2026-12-02T01:24:51+01:00 finished task=fix-durable-harness-skeleton-1, state=done, outcome=DONE
