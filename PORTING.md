@@ -132,7 +132,7 @@ Record each in the file's header and keep this list current.
 | Chord drafts as Proxies | Explicit draft API | No Proxies in Rust; ops and values stay the same |
 | Chord delta `JsonValue` | `chord::delta::Json`, containers and strings behind `Arc` | Revisions share what they did not change; JS identity is `Json::same` (pointer equality) |
 | `quickjs-wasi` JS glue, Node workers | wasmtime host in `pi-codemode/src/runtime/host.rs`, threads | Same `quickjs.wasm`, same VM fingerprint |
-| `diff` package | `similar` | Same diff text for the tested cases |
+| `diff` package | Its `diffLines` ported in pi-durable `tools/edit_diff.rs` | Line alignment and patch text identical to diff 8.0.4's |
 | photon, image worker threads | `pi-images` crate, `spawn_blocking` | Same code as upstream's pi-images |
 | Vendor SDKs (Anthropic, OpenAI) | Direct HTTP and SSE | pi-ai uses the SDKs only to build requests |
 | `node:sqlite` | rusqlite (bundled) | |

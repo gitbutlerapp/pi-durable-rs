@@ -23,7 +23,6 @@ tokio = { workspace = true }
 futures = { workspace = true }
 async-trait = { workspace = true }
 rusqlite = { workspace = true }
-similar = { workspace = true }
 notify = { workspace = true }
 libc = { workspace = true }
 regex = { workspace = true }
