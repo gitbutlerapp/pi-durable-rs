@@ -1,9 +1,5 @@
 //! Port of packages/codemode/src/runtime/execution.ts at upstream 0b251093e.
 //!
-//! early: needed by codemode-vm. deterministic.test.ts runs its scripts through `CodemodeSandbox`, so task
-//! codemode-vm ports this file ahead of its task (codemode-execution), which checks it against sandbox.test.ts and
-//! worker-lifetime.test.ts.
-//!
 //! Host side of an execution, shared by every place a VM can run.
 //!
 //! The host owns everything the script must not influence: the tool table, call records, output, the deadline, the
@@ -28,16 +24,17 @@
 //! - JavaScript's single event loop becomes a tokio runtime: an execution captures the runtime it is created on, and
 //!   handles the VM's events in order on one task of it, as Node handles a worker's messages on the host thread.
 //!   `execute` and `start` must be called inside a tokio runtime.
-//! - `VmEvents::message` takes a `WorkerToHostMessage`, which a Rust launcher cannot get wrong, so the
-//!   `isWorkerToHostMessage` check has no counterpart here.
+//! - `VmEvents::message` takes a message in its JSON form, a `serde_json::Value`, as upstream takes any structured
+//!   clone. A message of a known type whose fields do not have the protocol's types fails the execution with
+//!   `Sandbox host failed: <why>`, where upstream coerces such fields or throws while handling them.
 //! - Methods that throw return `Err(CodemodeSandboxError)` with upstream's message, and `execute` reports
 //!   "Sandbox is closed" the same way instead of rejecting.
-//! - `Sandbox host failed` (an exception thrown by a run's own callback) has no counterpart: Rust callbacks do not
+//! - `Sandbox host failed` from an exception thrown by a run's own callback has no counterpart: Rust callbacks do not
 //!   throw.
 //! - A `CodemodeOutcome`'s value and properties are `serde_json` values, which always serialize, and its properties
 //!   are a `Map`, which is always an object: `deliver` cannot fail on either.
-//! - Bridge JSON goes through `serde_json`, which refuses nesting deeper than 128 levels, where `JSON.parse` has no
-//!   limit.
+//! - Bridge JSON goes through `parse_json`: serde_json without its recursion limit, on a stack that grows on the heap,
+//!   so that nesting has no limit, as with `JSON.parse`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -46,13 +43,14 @@ use std::time::{Duration, Instant};
 use futures::future::BoxFuture;
 use pi_js::abort::AbortListenerId;
 use pi_js::{AbortController, AbortSignal};
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, watch};
 
 use crate::identifier::to_codemode_identifier;
 use crate::runtime::protocol::{
     HostToWorkerMessage, VmDeterministic, VmStartData, VmStartGlobal, VmStartTool, WorkerDone,
-    WorkerToHostMessage,
+    WorkerToHostMessage, is_worker_to_host_message,
 };
 use crate::types::{
     CodemodeCall, CodemodeCallStatus, CodemodeDeclaredGlobal, CodemodeDeclaredTool,
@@ -103,8 +101,8 @@ impl CodemodeSandboxError {
 /// Callbacks a launcher uses to report what its VM does.
 #[derive(Clone)]
 pub struct VmEvents {
-    /// A message from the VM.
-    pub message: Arc<dyn Fn(WorkerToHostMessage) + Send + Sync>,
+    /// A message from the VM, in its JSON form. Validated here, so launchers can pass through anything they receive.
+    pub message: Arc<dyn Fn(Value) + Send + Sync>,
     /// The VM failed or stopped outside the bridge, for example a worker exit or a remote error.
     pub failure: Arc<dyn Fn(CodemodeError) + Send + Sync>,
 }
@@ -143,8 +141,30 @@ fn serialize_store(store: Option<&Map<String, Value>>) -> Map<String, Value> {
 #[derive(Debug)]
 struct BridgeError(String);
 
+/// Why a message failed the execution: a `BridgeError`, or any other failure while handling it.
+enum ReceiveError {
+    Bridge(BridgeError),
+    Host(String),
+}
+
+impl From<BridgeError> for ReceiveError {
+    fn from(error: BridgeError) -> Self {
+        ReceiveError::Bridge(error)
+    }
+}
+
+/// `JSON.parse`, which has no nesting limit: serde_json runs without its recursion limit (128 levels), and
+/// serde_stacker moves the parse to a stack on the heap as the nesting deepens.
+fn parse_json(json: &str) -> Result<Value, serde_json::Error> {
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    deserializer.disable_recursion_limit();
+    let value = Value::deserialize(serde_stacker::Deserializer::new(&mut deserializer))?;
+    deserializer.end()?;
+    Ok(value)
+}
+
 fn parse_bridge_json(json: &str, what: &str) -> Result<Value, BridgeError> {
-    serde_json::from_str(json).map_err(|_| BridgeError(format!("{what} is not valid JSON")))
+    parse_json(json).map_err(|_| BridgeError(format!("{what} is not valid JSON")))
 }
 
 fn parse_store_writes(json: &str) -> Result<CodemodeStoreWrites, BridgeError> {
@@ -273,7 +293,7 @@ struct ExecutionOptions {
 
 /// What a VM reports, in the order the launcher reported it.
 enum VmEvent {
-    Message(WorkerToHostMessage),
+    Message(Value),
     Failure(CodemodeError),
 }
 
@@ -597,25 +617,28 @@ impl Execution {
     }
 
     /// An error here would escape into the launcher's transport and leave the execution unsettled.
-    fn receive(self: &Arc<Self>, message: WorkerToHostMessage) {
-        if let Err(BridgeError(message)) = self.handle_message(message) {
-            self.finish(
-                Some(sandbox_error(format!(
-                    "Sandbox bridge broken: {message}. The script may have modified built-ins such as a \
-                     prototype's toJSON."
-                ))),
-                None,
-                None,
-                None,
-            );
-        }
+    fn receive(self: &Arc<Self>, message: Value) {
+        let message = match self.handle_message(message) {
+            Ok(()) => return,
+            Err(ReceiveError::Bridge(BridgeError(message))) => format!(
+                "Sandbox bridge broken: {message}. The script may have modified built-ins such as a prototype's \
+                 toJSON."
+            ),
+            Err(ReceiveError::Host(message)) => format!("Sandbox host failed: {message}"),
+        };
+        self.finish(Some(sandbox_error(message)), None, None, None);
     }
 
-    fn handle_message(self: &Arc<Self>, message: WorkerToHostMessage) -> Result<(), BridgeError> {
+    fn handle_message(self: &Arc<Self>, message: Value) -> Result<(), ReceiveError> {
         let mut state = self.lock();
         if state.finished {
             return Ok(());
         }
+        if !is_worker_to_host_message(&message) {
+            return Err(BridgeError("unknown message from the worker".to_owned()).into());
+        }
+        let message = serde_json::from_value::<WorkerToHostMessage>(message)
+            .map_err(|error| ReceiveError::Host(error.to_string()))?;
         match message {
             WorkerToHostMessage::Output { item } => state.output.push(item),
             WorkerToHostMessage::Call {
@@ -625,7 +648,7 @@ impl Execution {
                 args,
             } => {
                 if state.pending.contains_key(&id) {
-                    return Err(BridgeError(format!("duplicate call id {id}")));
+                    return Err(BridgeError(format!("duplicate call id {id}")).into());
                 }
                 drop(state);
                 if self.has_control {
@@ -777,9 +800,7 @@ impl Execution {
                     )
                 })?;
                 let args = match &args {
-                    Some(args) => Some(
-                        serde_json::from_str::<Value>(args).map_err(|error| error.to_string())?,
-                    ),
+                    Some(args) => Some(parse_json(args).map_err(|error| error.to_string())?),
                     None => None,
                 };
                 (tool.execute)(args, CodemodeToolContext { signal })
@@ -1259,6 +1280,60 @@ mod tests {
                 ("fail", CodemodeCallStatus::Error),
                 ("echo", CodemodeCallStatus::Ok)
             ]
+        );
+    }
+
+    /// A worker whose main returns without settling the script exits with code 0, and one that panics reports the
+    /// panic first, as Node reports an uncaught exception (`error`) before the exit with code 1.
+    #[tokio::test]
+    async fn reports_how_a_worker_exits() {
+        use std::sync::Arc;
+
+        use crate::types::{
+            CodemodeError, CodemodeErrorKind, CodemodeResult, CodemodeSandboxOptions,
+        };
+
+        let worker = |panics: bool| {
+            let sandbox = CodemodeSandbox::new(CodemodeSandboxOptions {
+                worker_url: Some(Arc::new(move || {
+                    let main: crate::types::CodemodeWorkerMain = Box::new(move |_, _, _| {
+                        if panics {
+                            panic!("worker failed");
+                        }
+                    });
+                    Ok(main)
+                })),
+                ..Default::default()
+            })
+            .unwrap();
+            async move {
+                match sandbox
+                    .execute("return 1", Default::default())
+                    .await
+                    .unwrap()
+                {
+                    CodemodeResult::Err(result) => result.error,
+                    CodemodeResult::Ok(result) => panic!("{result:?}"),
+                }
+            }
+        };
+        assert_eq!(
+            worker(false).await,
+            CodemodeError {
+                kind: CodemodeErrorKind::Sandbox,
+                name: None,
+                message: "Worker exited with code 0 before the script settled".to_owned(),
+                stack: None,
+            }
+        );
+        assert_eq!(
+            worker(true).await,
+            CodemodeError {
+                kind: CodemodeErrorKind::Sandbox,
+                name: Some("Error".to_owned()),
+                message: "worker failed".to_owned(),
+                stack: None,
+            }
         );
     }
 }

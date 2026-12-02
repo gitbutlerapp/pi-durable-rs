@@ -8,7 +8,10 @@
 //!   field of type `True` or `False`, so the JSON shape stays `{ "ok": true, ... }`.
 //! - `CodemodeTool.execute` is a boxed async closure that returns `Result`; a thrown error is
 //!   `Err(CodemodeToolError)` with the message the script sees.
-//! - `CodemodeSandboxOptions.workerUrl` has no counterpart: Rust runs each VM on a thread of its own process.
+//! - `CodemodeSandboxOptions.wasm` is a `CodemodeWasmPromise`, a shared future of the module or of the loading error.
+//! - `CodemodeSandboxOptions.workerUrl` names the module a Node worker runs. Rust runs each VM on a thread of its own
+//!   process, so `worker_url` is the function that thread runs (`CodemodeWorkerUrl`), resolved when the worker is
+//!   created, as `new Worker(url)` resolves its module.
 //! - `CodemodeRun` is a trait; `result` is an async method.
 
 use std::fmt;
@@ -22,6 +25,8 @@ use serde::ser::Serializer;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::runtime::protocol::{HostToWorkerMessage, WorkerData};
+use crate::runtime::worker::WorkerContext;
 use crate::wasm::CodemodeWasmModule;
 
 #[derive(Clone)]
@@ -328,12 +333,71 @@ pub type CodemodeWorkerExited = Pin<Box<dyn Future<Output = ()> + Send>>;
 pub type CodemodeOnWorkerStarted =
     Arc<dyn Fn(CodemodeWorkerExited) -> Result<(), String> + Send + Sync>;
 
+/// `CodemodeWasmModule | Promise<CodemodeWasmModule>`: a module, or one being loaded, shared by every execution. An
+/// error is the loading failure's message.
+#[derive(Clone)]
+pub struct CodemodeWasmPromise(
+    futures::future::Shared<
+        futures::future::BoxFuture<'static, Result<CodemodeWasmModule, String>>,
+    >,
+);
+
+impl CodemodeWasmPromise {
+    /// A module the future loads.
+    pub fn new(
+        future: impl Future<Output = Result<CodemodeWasmModule, String>> + Send + 'static,
+    ) -> Self {
+        use futures::FutureExt;
+        CodemodeWasmPromise(future.boxed().shared())
+    }
+
+    /// `Promise.reject(new Error(message))`.
+    pub fn reject(message: impl Into<String>) -> Self {
+        let message = message.into();
+        CodemodeWasmPromise::new(async move { Err(message) })
+    }
+
+    /// The module, or the loading failure's message.
+    pub async fn get(&self) -> Result<CodemodeWasmModule, String> {
+        self.0.clone().await
+    }
+}
+
+impl From<CodemodeWasmModule> for CodemodeWasmPromise {
+    fn from(module: CodemodeWasmModule) -> Self {
+        CodemodeWasmPromise::new(async move { Ok(module) })
+    }
+}
+
+impl fmt::Debug for CodemodeWasmPromise {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CodemodeWasmPromise")
+            .finish_non_exhaustive()
+    }
+}
+
+/// `parentPort.postMessage(message)` from a worker. The host checks what arrives, as it checks a structured clone.
+pub type CodemodeWorkerPost = Arc<dyn Fn(Value) + Send + Sync>;
+
+/// What a worker thread runs, the code of a worker module: it gets `workerData`, the host's messages and the
+/// interrupt (`parentPort` and `workerData.interrupt`), and a function that posts to the host. The thread ends when it
+/// returns, and a panic is the worker's `error` event.
+pub type CodemodeWorkerMain =
+    Box<dyn FnOnce(WorkerData, WorkerContext<HostToWorkerMessage>, CodemodeWorkerPost) + Send>;
+
+/// `workerUrl`: resolves the code each worker runs when the worker is created. An error is a worker that cannot be
+/// created, as `new Worker(url)` throws for a module it cannot resolve.
+pub type CodemodeWorkerUrl = Arc<dyn Fn() -> Result<CodemodeWorkerMain, String> + Send + Sync>;
+
 /// Options of `CodemodeSandbox`, which runs each VM on a thread of its own.
 #[derive(Clone, Default)]
 pub struct CodemodeSandboxOptions {
     pub base: CodemodeSandboxBaseOptions,
     /// Compiled `quickjs-wasi/quickjs.wasm`, usually from `load_quickjs_wasm`. Default: the embedded module.
-    pub wasm: Option<CodemodeWasmModule>,
+    pub wasm: Option<CodemodeWasmPromise>,
+    /// The code each worker thread runs. Default: `runtime::host::default_worker_url()`, this crate's own worker
+    /// (runtime/worker.rs).
+    pub worker_url: Option<CodemodeWorkerUrl>,
     /// Synchronously reserves capacity immediately before creating each worker, after loading wasm.
     /// Return an error to deny admission without starting a worker. Return a release callback, called once if
     /// worker construction fails or when the worker actually exits, not when the result settles.
@@ -351,6 +415,7 @@ impl fmt::Debug for CodemodeSandboxOptions {
         f.debug_struct("CodemodeSandboxOptions")
             .field("base", &self.base)
             .field("wasm", &self.wasm)
+            .field("worker_url", &self.worker_url.is_some())
             .field("acquire_worker", &self.acquire_worker.is_some())
             .field("on_worker_started", &self.on_worker_started.is_some())
             .finish()

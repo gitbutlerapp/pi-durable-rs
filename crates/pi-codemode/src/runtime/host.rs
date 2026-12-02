@@ -18,9 +18,10 @@
 //! - `QuickJSOptions::terminate` is new: a `runtime::worker::Interrupt` whose `set` stops wasm at the next epoch tick,
 //!   which is what `worker.terminate()` does to a Node worker that spins in wasm.
 //!
-//! `worker_launcher` and `CodemodeSandbox`, the code of host.ts itself, are at the end of the file (early: needed by
-//! codemode-vm, whose tests run through `CodemodeSandbox`). A worker is a thread from `runtime::worker`; the worker's
-//! `exit` event is the thread's end, `error` its panic, and `workerUrl` has no counterpart.
+//! `default_worker_url`, `worker_launcher` and `CodemodeSandbox`, the code of host.ts itself, are at the end of the
+//! file. A worker is a thread from `runtime::worker`; the worker's `exit` event is the thread's end, `error` its panic,
+//! and `workerUrl` is the function the thread runs (`CodemodeWorkerUrl`). Its exit code is 0 when that function
+//! returns and 1 when it panics, as Node's is 1 after an uncaught exception.
 //! Not ported from the glue: snapshots, extensions, the module loader (the module hooks keep the glue's behaviour
 //! without one), bytecode, promises, symbols, BigInt, array buffers, property enumeration and `dump`, none of which
 //! codemode uses.
@@ -38,13 +39,18 @@ use wasmtime::{
 
 use std::sync::Arc;
 
+use serde_json::Value;
+
 use crate::runtime::execution::{
     CodemodeSandboxBase, CodemodeSandboxError, VmChannel, VmEvents, VmLauncher,
 };
-use crate::runtime::protocol::{HostToWorkerMessage, VmStartData, WorkerToHostMessage};
+use crate::runtime::protocol::{HostToWorkerMessage, VmStartData, WorkerData, WorkerToHostMessage};
 use crate::runtime::vm::{StartVmOptions, VmPost, VmSession, start_vm};
 use crate::runtime::worker::{Interrupt, WorkerContext, WorkerExit};
-use crate::types::{CodemodeError, CodemodeErrorKind, CodemodeSandboxOptions};
+use crate::types::{
+    CodemodeError, CodemodeErrorKind, CodemodeSandboxOptions, CodemodeWorkerMain,
+    CodemodeWorkerPost, CodemodeWorkerUrl,
+};
 use crate::wasm::{CodemodeWasmModule, load_quickjs_wasm};
 
 // ---- Public types ----
@@ -1728,7 +1734,46 @@ impl JSValueHandle {
 }
 
 // ---- host.ts: workerLauncher and CodemodeSandbox ----
-// early: needed by codemode-vm
+
+/// `defaultWorkerUrl()`: this crate's own worker (runtime/worker.rs), which starts a VM (runtime/vm.rs) with the
+/// worker's data and hands it the host's messages.
+pub fn default_worker_url() -> CodemodeWorkerUrl {
+    Arc::new(|| {
+        let main: CodemodeWorkerMain = Box::new(
+            |data: WorkerData,
+             context: WorkerContext<HostToWorkerMessage>,
+             post: CodemodeWorkerPost| {
+                let post: VmPost = Rc::new(move |message: WorkerToHostMessage| {
+                    post(serde_json::to_value(message).expect("protocol messages serialize"))
+                });
+                let crash = Rc::clone(&post);
+                let WorkerData {
+                    data,
+                    wasm,
+                    interrupt,
+                } = data;
+                crate::runtime::worker::main(
+                    context,
+                    |should_interrupt| {
+                        start_vm(StartVmOptions {
+                            data,
+                            wasm,
+                            max_stack_size: None,
+                            interrupt_budget: None,
+                            post,
+                            should_interrupt,
+                            terminate: Some(interrupt),
+                        })
+                        .map_err(|error| error.to_string())
+                    },
+                    |session: &mut VmSession, message| session.deliver(message),
+                    move |message| crash(WorkerToHostMessage::Crash { message }),
+                );
+            },
+        );
+        Ok(main)
+    })
+}
 
 /// The host's side of one worker: messages go to its thread, and `stop` terminates it.
 struct WorkerChannel {
@@ -1754,6 +1799,14 @@ impl VmChannel for WorkerChannel {
     }
 }
 
+/// Whether a message is one of the dependency reports Node 24/26 `--watch` leaks onto the worker channel
+/// (nodejs/node#65044). Rust workers never post them, but a worker main a host passes may.
+fn is_watch_notification(message: &Value) -> bool {
+    message.as_object().is_some_and(|message| {
+        message.contains_key("watch:import") || message.contains_key("watch:require")
+    })
+}
+
 /// Each execution gets its own worker thread and QuickJS VM. A fresh worker per run keeps termination simple: a
 /// runaway script, including one that only spins the microtask queue, is killed with `terminate()` and cannot poison
 /// a later run. Before terminating, the host sets a shared interrupt flag that the VM polls, and wasm that does not
@@ -1763,47 +1816,45 @@ fn worker_launcher(options: CodemodeSandboxOptions) -> VmLauncher {
     Arc::new(move |data: VmStartData, events: VmEvents| {
         let options = options.clone();
         Box::pin(async move {
-            let module = match options.wasm.clone() {
-                Some(module) => module,
+            let module = match &options.wasm {
+                Some(wasm) => wasm.get().await,
                 None => tokio::task::spawn_blocking(|| load_quickjs_wasm(None))
                     .await
                     .map_err(|error| error.to_string())
-                    .and_then(|loaded| loaded.map_err(|error| error.to_string()))
-                    .map_err(|error| format!("Failed to load QuickJS: {error}"))?,
-            };
+                    .and_then(|loaded| loaded.map_err(|error| error.to_string())),
+            }
+            .map_err(|error| format!("Failed to load QuickJS: {error}"))?;
             let release = match &options.acquire_worker {
                 Some(acquire_worker) => Some(acquire_worker()?),
                 None => None,
             };
-            let post_events = events.clone();
-            let spawned = crate::runtime::worker::spawn(
-                "codemode-worker",
-                move |context: WorkerContext<HostToWorkerMessage>| {
-                    let terminate = context.interrupt.clone();
-                    let post: VmPost = {
-                        let message = Arc::clone(&post_events.message);
-                        Rc::new(move |value| message(value))
-                    };
-                    let crash = Rc::clone(&post);
-                    crate::runtime::worker::main(
-                        context,
-                        |should_interrupt| {
-                            start_vm(StartVmOptions {
-                                data,
-                                wasm: module,
-                                max_stack_size: None,
-                                interrupt_budget: None,
-                                post,
-                                should_interrupt,
-                                terminate: Some(terminate),
-                            })
-                            .map_err(|error| error.to_string())
-                        },
-                        |session: &mut VmSession, message| session.deliver(message),
-                        move |message| crash(WorkerToHostMessage::Crash { message }),
-                    );
-                },
-            );
+            let worker_url = options
+                .worker_url
+                .clone()
+                .unwrap_or_else(default_worker_url);
+            let post: CodemodeWorkerPost = {
+                let message = Arc::clone(&events.message);
+                Arc::new(move |value: Value| {
+                    if is_watch_notification(&value) {
+                        return;
+                    }
+                    message(value);
+                })
+            };
+            let spawned = worker_url().and_then(|main| {
+                crate::runtime::worker::spawn(
+                    "codemode-worker",
+                    move |context: WorkerContext<HostToWorkerMessage>| {
+                        let data = WorkerData {
+                            data,
+                            wasm: module,
+                            interrupt: context.interrupt.clone(),
+                        };
+                        main(data, context, post);
+                    },
+                )
+                .map_err(|error| error.to_string())
+            });
             let worker = match spawned {
                 Ok(worker) => worker,
                 Err(error) => {
@@ -1814,7 +1865,9 @@ fn worker_launcher(options: CodemodeSandboxOptions) -> VmLauncher {
                 }
             };
             let exited = worker.exited();
-            let started_exited = worker.exited();
+            // `onWorkerStarted`'s promise resolves after the release, as upstream registers `releaseWorker` on the
+            // `exit` event before it.
+            let (reported_exit, started_exited) = tokio::sync::oneshot::channel::<()>();
             tokio::spawn(async move {
                 let exit = exited.await;
                 let code = match exit {
@@ -1838,13 +1891,14 @@ fn worker_launcher(options: CodemodeSandboxOptions) -> VmLauncher {
                 if let Some(release) = release {
                     release();
                 }
+                let _ = reported_exit.send(());
             });
             let channel = Arc::new(WorkerChannel {
                 worker: std::sync::Mutex::new(worker),
             });
             if let Some(on_worker_started) = &options.on_worker_started
                 && let Err(error) = on_worker_started(Box::pin(async move {
-                    started_exited.await;
+                    let _ = started_exited.await;
                 }))
             {
                 let _ = channel.stop().await;
