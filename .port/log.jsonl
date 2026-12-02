@@ -1183,3 +1183,4 @@
 {"time": "2026-12-02T09:33:07+01:00", "event": "finished", "task": "fix-setup-js-compat-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T09:33:07+01:00", "event": "claim", "task": "durable-harness-tests-context", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T09:33:07+01:00", "event": "started", "task": "durable-harness-tests-context", "agent": 2612}
+{"time": "2026-12-02T09:33:16+01:00", "event": "fix-added", "task": "fix-setup-js-compat-3", "source": "setup-js-compat", "findings": 1}
