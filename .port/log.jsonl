@@ -851,3 +851,5 @@
 {"time": "2026-12-02T05:40:45+01:00", "event": "claim", "task": "diff-harness-scenarios", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T05:42:05+01:00", "event": "started", "task": "diff-harness-scenarios", "agent": 2541}
 {"time": "2026-12-02T05:42:10+01:00", "event": "fix-added", "task": "fix-durable-api-4", "source": "durable-api", "findings": 2}
+{"time": "2026-12-02T05:43:58+01:00", "event": "done", "task": "fix-ca-model-runtime-src-1", "commit": "1a45443fc8607c31733a2d0c9a02b9fb115e092b", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The check command's unit tests all pass, including new oracle-backed tests: models.json error text against upstream's ModelConfig.load for 26 documents, the Rust schema JSON against upstream's ModelsConfigSchema, and TypeBox Errors() for 32 schema/value pairs.", "scenarios: 82/123 checks (main: 82/123); pi-coding-agent: no differential tests (workspace differential 76 of 76)"]}
+{"time": "2026-12-02T05:43:58+01:00", "event": "finished", "task": "fix-ca-model-runtime-src-1", "state": "done", "outcome": "DONE"}

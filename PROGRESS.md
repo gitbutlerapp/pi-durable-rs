@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:42:10+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:43:58+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 124 done, 0 failed, 0 deferred, 4 running, 42 todo, of 170.
+Tasks: 125 done, 0 failed, 0 deferred, 3 running, 42 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 25 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 29 of 35 done
 - Phase 4: 33 of 54 done
-- Phase 5: 7 of 15 done
+- Phase 5: 8 of 15 done
 
 ## Next
 
 Ready: fix-durable-api-4, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output, diff-chord-delta.
-Running: diff-harness-scenarios (agent 2541, slot 3), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-chord-delta-core-1 (agent 2538, slot 4), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2).
+Running: diff-harness-scenarios (agent 2541, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2).
 
 ## For David
 
@@ -82,16 +82,16 @@ Found during the port:
 
 ## Score
 
-After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
+After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 
-- Upstream cases: 1294 of 3388 passing; 1336 ported, 18 skipped, 42 ignored.
+- Upstream cases: 1295 of 3388 passing; 1336 ported, 18 skipped, 41 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1294 | 0 to 76 | 0 to 82 | 109 |
+| 2026-12-02 | 178 to 1295 | 0 to 76 | 0 to 82 | 110 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -99,7 +99,7 @@ After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 197 | 196 | 1 | 1 | 0/0 |
+| chord | 299 | 197 | 197 | 1 | 0 | 0/0 |
 | pi-ai | 649 | 459 | 421 | 2 | 38 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
@@ -112,8 +112,8 @@ After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 206 | 1 | 205 | 0 | 1 | 34 |
-| pi-ai | 649 | 545 | 2 | 777 | 0 | 45 | 181 |
+| chord | 299 | 206 | 1 | 206 | 0 | 0 | 34 |
+| pi-ai | 649 | 545 | 2 | 777 | 0 | 45 | 179 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 97 |
 | pi-durable | 1523 | 361 | 0 | 452 | 0 | 3 | 450 |
@@ -129,7 +129,6 @@ After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
-| chord-delta-core | crates/chord/tests/upstream/delta_append_text.rs | ignore `costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly` | deferred: Json strings are Arc<str>, so every append copies the whole string (O(length) per change); linear streaming needs a rope or shared-buffer string in Json, a value representation decision |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | fails a script that computes past its interrupt budget as a timeout: out-of-scope: InlineCodemodeSandbox (runtime/inline.ts) is not ported |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | counts the budget across waits on tools: out-of-scope: InlineCodemodeSandbox (runtime/inline.ts) is not ported |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | runs tools in the caller and the script on the remote: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
@@ -374,6 +373,7 @@ After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 | fix-ai-oauth-providers-1 | 2026-12-02T05:08 | 1 | 43028f1dd |
 | fix-durable-api-1 | 2026-12-02T05:21 | 1 | 6a2458c35 |
 | fix-durable-api-2 | 2026-12-02T05:08 | 1 | 676793fe1 |
+| fix-ca-model-runtime-src-1 | 2026-12-02T05:43 | 1 | 1a45443fc |
 | fix-chord-delta-diff-1 | 2026-12-02T05:19 | 1 | 43da06a7b |
 | fix-durable-api-3 | 2026-12-02T05:40 | 1 | 831f5dc1a |
 | fix-chord-delta-tracker-1 | 2026-12-02T05:38 | 1 | d6bf72938 |
@@ -385,8 +385,6 @@ After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 
 ## Last events
 
-- 2026-12-02T05:28:47+01:00 finished task=chord-delta-tracker, state=done, outcome=DONE
-- 2026-12-02T05:28:47+01:00 claim task=ai-codex-tests-1, slot=2, attempt=1
 - 2026-12-02T05:28:47+01:00 started task=ai-codex-tests-1, agent=2536
 - 2026-12-02T05:28:57+01:00 fix-added task=fix-chord-delta-core-1, source=chord-delta-core, findings=1
 - 2026-12-02T05:28:57+01:00 audit-queued task=chord-delta-tracker, text=supervisor: the overlay behind every document write
@@ -415,3 +413,5 @@ After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 - 2026-12-02T05:40:45+01:00 claim task=diff-harness-scenarios, slot=3, attempt=1
 - 2026-12-02T05:42:05+01:00 started task=diff-harness-scenarios, agent=2541
 - 2026-12-02T05:42:10+01:00 fix-added task=fix-durable-api-4, source=durable-api, findings=2
+- 2026-12-02T05:43:58+01:00 done task=fix-ca-model-runtime-src-1, commit=1a45443fc8607c31733a2d0c9a02b9fb115e092b
+- 2026-12-02T05:43:58+01:00 finished task=fix-ca-model-runtime-src-1, state=done, outcome=DONE
