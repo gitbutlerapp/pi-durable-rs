@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 95 done, 0 failed, 0 deferred, 3 running, 56 todo, of 154.
+Tasks: 95 done, 0 failed, 0 deferred, 4 running, 55 todo, of 154.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 25 of 30 done
@@ -16,8 +16,8 @@ Tasks: 95 done, 0 failed, 0 deferred, 3 running, 56 todo, of 154.
 
 ## Next
 
-Ready: fix-scenarios-storage-1, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2).
+Ready: ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
+Running: ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2), fix-scenarios-storage-1 (agent 2501, slot 3).
 
 ## For David
 
@@ -208,7 +208,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
-| compat-cross-writer | todo |  |  |
+| compat-cross-writer | running |  |  |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -345,10 +345,6 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 
 ## Last events
 
-- 2026-12-02T03:54:35+01:00 finished task=audit:durable-harness-support, state=done, outcome=AUDITED
-- 2026-12-02T04:00:32+01:00 done task=fix-ca-config-auth-1, commit=f01ff94bb18e32ffe50681336026a06013819767
-- 2026-12-02T04:00:32+01:00 for-david task=fix-ca-config-auth-1, item=An auth.json entry of type `oauth` with a missing or mistyped field (for example no `expires`) is read, listed and modified unchanged, as upstream does. Callers that switch on `type` (pi-ai resolve and models) treat it as a credential of another type and resolve no auth. Upstream instead goes on with `undefined` fields: no refresh, and `toAuth` with `access`. Matching that needs `OAuthCredential` fields that can be absent across every OAuth flow. The same applies to an `api_key` entry whose `env` is malformed: its key resolves as upstream's does, but resolve passes it on as no stored credential.
-- 2026-12-02T04:00:32+01:00 finished task=fix-ca-config-auth-1, state=done, outcome=DONE
 - 2026-12-02T04:00:32+01:00 claim task=compat-cross-writer, slot=3, attempt=1
 - 2026-12-02T04:00:37+01:00 started task=compat-cross-writer, agent=2496
 - 2026-12-02T04:02:58+01:00 done task=fix-durable-harness-scheduler-2-1, commit=9a8d482f41457ef5ea66befe7fb4acb9886d2a7f
@@ -375,3 +371,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 - 2026-12-02T04:09:25+01:00 notes-added task=fix-scenarios-storage-1, text=canonical array index, shared
 - 2026-12-02T04:10:56+01:00 done task=compat-cross-writer, commit=c3fa338fb0e43507c4dd7483b68ba3f21b8b2745
 - 2026-12-02T04:10:56+01:00 finished task=compat-cross-writer, state=done, outcome=DONE
+- 2026-12-02T04:10:56+01:00 claim task=fix-scenarios-storage-1, slot=3, attempt=1
+- 2026-12-02T04:10:56+01:00 audit-claim task=compat-cross-writer, attempt=1
+- 2026-12-02T04:10:56+01:00 started task=fix-scenarios-storage-1, agent=2501
+- 2026-12-02T04:10:56+01:00 started task=audit:compat-cross-writer, agent=2502
