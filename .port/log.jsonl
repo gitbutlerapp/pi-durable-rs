@@ -517,3 +517,4 @@
 {"time": "2026-12-02T03:01:23+01:00", "event": "done", "task": "fix-durable-harness-generation-1", "commit": "281b9ea6fc8fb5e0a730fc44ecbc2c8daa0a1bae", "tests": ["packages/durable/src/harness/generation.ts (no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; the check `harness::generation::` runs 9 tests and all pass, including the new `convert_partial_keeps_the_stored_key_order_and_unmodeled_keys`", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
 {"time": "2026-12-02T03:01:23+01:00", "event": "finished", "task": "fix-durable-harness-generation-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:01:23+01:00", "event": "claim", "task": "fix-durable-session-tests-1-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T03:01:24+01:00", "event": "started", "task": "fix-durable-session-tests-1-1", "agent": 2476}
