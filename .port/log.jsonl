@@ -1368,3 +1368,4 @@
 {"time": "2026-12-02T13:27:38+01:00", "event": "started", "task": "fix-durable-harness-tests-ownership-2", "agent": 2694}
 {"time": "2026-12-02T13:27:38+01:00", "event": "started", "task": "durable-harness-tests-signals", "agent": 2695}
 {"time": "2026-12-02T13:28:34+01:00", "event": "notes-added", "task": "durable-harness-tests-context", "text": "supervisor: audit claim lost at 10:23 (loop.js JSON parse break); back to todo"}
+{"time": "2026-12-02T13:28:37+01:00", "event": "audit-claim", "task": "durable-harness-tests-context", "attempt": 1}
