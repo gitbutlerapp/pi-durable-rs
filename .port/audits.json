@@ -315,10 +315,10 @@
   "result": "4 findings, fix task fix-diff-harness-scenarios-1"
  },
  "mcp-client": {
-  "status": "running",
+  "status": "done",
   "commit": "34fc3e6c69c23edcc07e8fd412c9157b80972672",
-  "agent": 2558,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "10 findings, fix task fix-mcp-client-1"
  }
 }

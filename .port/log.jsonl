@@ -924,3 +924,7 @@
 {"time": "2026-12-02T06:28:21+01:00", "event": "audit-queued", "task": "mcp-client", "text": "supervisor: MCP client the app calls; lenient result reading"}
 {"time": "2026-12-02T06:28:24+01:00", "event": "audit-claim", "task": "mcp-client", "attempt": 1}
 {"time": "2026-12-02T06:28:24+01:00", "event": "started", "task": "audit:mcp-client", "agent": 2558}
+{"time": "2026-12-02T06:32:37+01:00", "event": "for-david", "task": "mcp-client", "item": "audit finding [other] crates/pi-mcp/src/lib.rs:62-64: index.ts exports McpAuthRequiredError and McpSessionExpiredError; lib.rs re-exports only McpHttpError and leaves out McpHttpErrorKind, the Rust form of those two classes, even though its header says the pub use lines re-export what index.ts exports. Needs a decision on how to export them."}
+{"time": "2026-12-02T06:32:37+01:00", "event": "fix-added", "task": "fix-mcp-client-1", "source": "mcp-client", "findings": 9}
+{"time": "2026-12-02T06:32:37+01:00", "event": "audit-done", "task": "mcp-client", "findings": 10, "fix": "fix-mcp-client-1"}
+{"time": "2026-12-02T06:32:37+01:00", "event": "finished", "task": "audit:mcp-client", "state": "done", "outcome": "AUDITED"}

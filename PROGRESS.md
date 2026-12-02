@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:28:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:32:37+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 136 done, 0 failed, 0 deferred, 4 running, 33 todo, of 173.
+Tasks: 136 done, 0 failed, 0 deferred, 4 running, 34 todo, of 174.
 - Phase 0: 4 of 4 done
 - Phase 1: 28 of 33 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 36 of 55 done
-- Phase 5: 12 of 16 done
+- Phase 5: 12 of 17 done
 
 ## Next
 
-Ready: diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2.
+Ready: fix-mcp-client-1, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4.
 Running: diff-chord-delta (agent 2557, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2), fix-chord-delta-core-2 (agent 2556, slot 3).
 
 ## For David
@@ -80,6 +80,7 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-src: audit finding [other] crates/pi-coding-agent/src/core/provider_composer.rs:1670: upstream's composed `getModels`/`getAllModels` throw when a later base catalog makes composition fail. pi-ai's `Models.getModels` catches that, but `getAvailable` and `getAllAvailable` call `provider.getModels()` without a catch, so they reject. Rust's `unwrap_or_default()` returns no models, so `getAvailable` resolves with an empty list. Matching upstream needs a fallible `Provider::get_models` in pi-ai, so David has to decide.
 - 2026-12-02 ai-anthropic-tests-1: anthropic-tool-name-normalization: all 4 cases run against the live API with an Anthropic OAuth token. They are ignored as "credentials: ANTHROPIC_OAUTH_TOKEN" and read that env var, not ~/.pi/agent/auth.json as upstream's resolveApiKey does.
 - 2026-12-02 diff-harness-scenarios: audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays.
+- 2026-12-02 mcp-client: audit finding [other] crates/pi-mcp/src/lib.rs:62-64: index.ts exports McpAuthRequiredError and McpSessionExpiredError; lib.rs re-exports only McpHttpError and leaves out McpHttpErrorKind, the Rust form of those two classes, even though its header says the pub use lines re-export what index.ts exports. Needs a decision on how to export them.
 
 ## Score
 
@@ -265,7 +266,7 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
-| mcp-client | running |  |  |
+| mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
@@ -422,10 +423,6 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 
 ## Last events
 
-- 2026-12-02T06:19:11+01:00 fix-added task=fix-ca-skills-1, source=ca-skills, findings=10
-- 2026-12-02T06:19:11+01:00 audit-done task=ca-skills, findings=10, fix=fix-ca-skills-1
-- 2026-12-02T06:19:11+01:00 finished task=audit:ca-skills, state=done, outcome=AUDITED
-- 2026-12-02T06:19:37+01:00 notes-added task=fix-ca-skills-1, text=port yaml 2.9.0 parse path as pi-yaml instead of patching granit
 - 2026-12-02T06:21:59+01:00 done task=mcp-oauth-1, commit=ad858b59d6aeef081c468231c84d363317348110
 - 2026-12-02T06:21:59+01:00 finished task=mcp-oauth-1, state=done, outcome=DONE
 - 2026-12-02T06:21:59+01:00 claim task=fix-ca-skills-1, slot=1, attempt=1
@@ -452,3 +449,7 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 - 2026-12-02T06:28:21+01:00 audit-queued task=mcp-client, text=supervisor: MCP client the app calls; lenient result reading
 - 2026-12-02T06:28:24+01:00 audit-claim task=mcp-client, attempt=1
 - 2026-12-02T06:28:24+01:00 started task=audit:mcp-client, agent=2558
+- 2026-12-02T06:32:37+01:00 for-david task=mcp-client, item=audit finding [other] crates/pi-mcp/src/lib.rs:62-64: index.ts exports McpAuthRequiredError and McpSessionExpiredError; lib.rs re-exports only McpHttpError and leaves out McpHttpErrorKind, the Rust form of those two classes, even though its header says the pub use lines re-export what index.ts exports. Needs a decision on how to export them.
+- 2026-12-02T06:32:37+01:00 fix-added task=fix-mcp-client-1, source=mcp-client, findings=9
+- 2026-12-02T06:32:37+01:00 audit-done task=mcp-client, findings=10, fix=fix-mcp-client-1
+- 2026-12-02T06:32:37+01:00 finished task=audit:mcp-client, state=done, outcome=AUDITED
