@@ -1,0 +1,6 @@
+# Audit of durable-harness-tests-scheduler at b372a5214
+
+AUDIT: findings
+FINDINGS:
+- [missing-check] crates/pi-durable/tests/upstream/harness_observers.rs:833 (attach at 792-812, claim at 11-14): upstream checks with a WeakRef that the first values of the view, the graph and the doc are all collected once a later commit replaces them; Rust checks only the doc's value and the contexts, based on a false claim that ConversationView has no shared allocation (its `entries` is an `Arc<[Arc<EntryRecord>]>` that revisions share), so a view first value Durable keeps alive goes unnoticed. Add a Weak to `view.value.entries` and assert it is gone after `collect()`.
+- [bug] crates/pi-durable/tests/upstream/harness_scheduler_indexes.rs:176: upstream Probe races its gate against `aborted(signal)`, which rejects, so an abort ends the phase with the abort error; Rust's `opened()` returns false, Probe ignores it and after an abort still calls `owned_tasks()`, records it and commits `completed` (lines 176-183), so "rejects once its invocation has ended" runs a different task path than upstream. `opened()`-based Hold here and Hold/Spawner/Rejected in harness_scheduler_retention.rs also return Ok(()) where upstream's phase throws. Propagate the abort error as harness_group_commit.rs's Hold does (`rejected = aborted(...) => rejected?`).
