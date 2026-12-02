@@ -305,3 +305,4 @@
 {"time": "2026-12-02T01:24:51+01:00", "event": "done", "task": "fix-durable-harness-skeleton-1", "commit": "01e9649116f6044d154d029e873e15a10361d372", "tests": ["(no upstream test files; source-only fix task): check-task passed (DONE), with the new unit tests in harness::util, harness::registry, harness::tool, harness::compaction and pi_js::abort all passing", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
 {"time": "2026-12-02T01:24:51+01:00", "event": "finished", "task": "fix-durable-harness-skeleton-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T01:24:51+01:00", "event": "claim", "task": "codemode-execution", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T01:24:51+01:00", "event": "started", "task": "codemode-execution", "agent": 2435}

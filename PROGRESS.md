@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 45 done, 0 failed, 0 deferred, 3 running, 83 todo, of 131.
+Tasks: 45 done, 0 failed, 0 deferred, 4 running, 82 todo, of 131.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
 - Phase 2: 10 of 22 done
@@ -16,8 +16,8 @@ Tasks: 45 done, 0 failed, 0 deferred, 3 running, 83 todo, of 131.
 
 ## Next
 
-Ready: codemode-execution, durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2).
+Ready: durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
+Running: codemode-execution (agent 2435, slot 4), durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2).
 
 ## For David
 
@@ -224,8 +224,6 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 
 ## Last events
 
-- 2026-12-02T01:06:04+01:00 claim task=durable-env-node, slot=1, attempt=1
-- 2026-12-02T01:06:04+01:00 started task=durable-env-node, agent=2429
 - 2026-12-02T01:14:53+01:00 notes-added task=durable-session-core, text=add the skeleton members left for the session
 - 2026-12-02T01:14:53+01:00 done task=durable-harness-skeleton, commit=09d9a4981238912dfe76295161cec272028cb6e4
 - 2026-12-02T01:14:53+01:00 for-david task=durable-harness-skeleton, item=Chord registries (packages/chord/src/registries/registry.ts) and native sources (packages/chord/src/state/native-source.ts) are not ported and no task owns them. registry_reader.rs declares the minimal RegistryValue, NativeObserver and NativeObservation it needs, with a comment naming the upstream source.
@@ -254,3 +252,5 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 - 2026-12-02T01:19:36+01:00 notes-added task=codemode-execution, text=test the early execution code, exit codes, deep JSON
 - 2026-12-02T01:24:51+01:00 done task=fix-durable-harness-skeleton-1, commit=01e9649116f6044d154d029e873e15a10361d372
 - 2026-12-02T01:24:51+01:00 finished task=fix-durable-harness-skeleton-1, state=done, outcome=DONE
+- 2026-12-02T01:24:51+01:00 claim task=codemode-execution, slot=4, attempt=1
+- 2026-12-02T01:24:51+01:00 started task=codemode-execution, agent=2435
