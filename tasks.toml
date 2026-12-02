@@ -7845,9 +7845,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- spec_usage:: conversation_transcript:: session_document_retention::"
 done = "python3 scripts/check-task.py fix-durable-api-4"
 notes = "Fix the findings of the audit of durable-api (.port/manual/durable-api.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/harness/scheduler.rs (the phase-duration histogram record): when the telemetry adapter's histogram record throws, upstream lets the throw propagate and fail the invocation; Rust reports it as TELEMETRY and goes on (noted as a deviation in the header by fix-durable-api-3, 831f5dc). Make the Err fail the invocation exactly as upstream's throw does, remove the deviation note, and test it with a failing in-memory adapter against upstream's outcome.\n- [bug] crates/pi-ai/src/telemetry.rs (the request observer): an adapter Err stops the observer's calls but the error is dropped because LazyStreamObserver has no error path. Check what upstream's stream does when the adapter throws inside its request observer (the stream's result, error message, events and whether the request is sent), give LazyStreamObserver the error path that makes Rust do the same, remove the deviation note, and test it against upstream through the oracle."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2542
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
