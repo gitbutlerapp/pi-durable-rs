@@ -290,7 +290,12 @@ fn build_value(root: Visit<'_>) -> Value {
         match task {
             Task::Visit(Visit::Value(SharedJson::Array(items))) => {
                 tasks.push(Task::Array(items.len()));
-                tasks.extend(items.iter().rev().map(|item| Task::Visit(Visit::Value(item))));
+                tasks.extend(
+                    items
+                        .iter()
+                        .rev()
+                        .map(|item| Task::Visit(Visit::Value(item))),
+                );
             }
             Task::Visit(Visit::Value(SharedJson::Object(members))) => {
                 tasks.push(Task::Visit(Visit::Object(members)));
@@ -317,7 +322,11 @@ fn build_value(root: Visit<'_>) -> Value {
             Task::Object(members) => {
                 let values = built.split_off(built.len() - members.len());
                 built.push(Value::Object(
-                    members.keys().map(|key| key.to_string()).zip(values).collect(),
+                    members
+                        .keys()
+                        .map(|key| key.to_string())
+                        .zip(values)
+                        .collect(),
                 ));
             }
         }
@@ -373,7 +382,12 @@ fn detach_children(value: &mut SharedJson, stack: &mut Vec<SharedJson>) {
         }
         SharedJson::Object(members) => {
             if let Some(members) = Arc::get_mut(members) {
-                stack.extend(members.drain(..).map(|(_, member)| member).filter(is_container));
+                stack.extend(
+                    members
+                        .drain(..)
+                        .map(|(_, member)| member)
+                        .filter(is_container),
+                );
             }
         }
         _ => {}
@@ -1296,7 +1310,6 @@ fn pending_scalar_value(token: &str) -> Option<Value> {
         NumberToken::Invalid => None,
     }
 }
-
 
 fn is_leaf(value: &Value) -> bool {
     !matches!(value, Value::Array(_) | Value::Object(_))

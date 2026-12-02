@@ -7,7 +7,9 @@
 //!
 //! Deviations:
 //! - `fetch` is `crate::types::global_fetch()`. A request reads its whole body under the request's signal, so a
-//!   response is its status, status text and body text.
+//!   response is its status, status text and body text. The status text is undici's `response.statusText`
+//!   (`response_status_text`): the server's own HTTP/1 reason phrase, or `""` for HTTP/2 and a response a custom
+//!   `fetch` builds.
 //! - `node:crypto`'s `randomBytes` is `rand`, so `createState` never throws.
 //! - `atob` is a forgiving base64 decode whose bytes become one character each, as `atob` returns a binary string.
 
@@ -34,6 +36,7 @@ use crate::auth::types::{
     race_with_signal,
 };
 use crate::types::global_fetch;
+use crate::utils::error_body::response_status_text;
 use crate::utils::provider_env::get_provider_env_value;
 use pi_js::abort::AbortSignal;
 
@@ -214,11 +217,12 @@ async fn fetch(
         async move {
             let response = fetch(request).await?;
             let status = response.status();
+            let status_text = response_status_text(&response);
             let body = response.text().await.map_err(|error| error.to_string());
             Ok::<_, AuthError>(BufferedResponse {
                 status: status.as_u16(),
                 ok: status.is_success(),
-                status_text: status.canonical_reason().unwrap_or_default().to_owned(),
+                status_text,
                 body,
             })
         },
@@ -726,5 +730,64 @@ mod tests {
         );
         assert_eq!(get_account_id("not-a-jwt"), None);
         assert_eq!(create_state().len(), 32);
+    }
+
+    /// The error a token refresh fails with when `fetch` resolves to `response`.
+    async fn refresh_error_with(
+        response: impl Fn() -> reqwest::Response + Send + Sync + 'static,
+    ) -> String {
+        let _stub = crate::types::stub_global_fetch(Arc::new(move |_| {
+            let response = response();
+            Box::pin(async move { Ok(response) })
+        }));
+        refresh_access_token("refresh", pi_js::abort::AbortController::new().signal())
+            .await
+            .unwrap_err()
+            .to_string()
+    }
+
+    /// The error a token refresh fails with when the token endpoint answers with the raw HTTP `response`.
+    async fn refresh_error_from_server(response: &'static str) -> String {
+        let base_url = crate::utils::error_body::raw_http_server(response);
+        let _stub = crate::types::stub_global_fetch(Arc::new(move |mut request| {
+            let base_url = base_url.clone();
+            Box::pin(async move {
+                *request.url_mut() = base_url.parse().unwrap();
+                Ok(reqwest::Client::new().execute(request).await?)
+            })
+        }));
+        refresh_access_token("refresh", pi_js::abort::AbortController::new().signal())
+            .await
+            .unwrap_err()
+            .to_string()
+    }
+
+    // Upstream, under Node 24 with undici: `statusText` is the server's reason phrase as sent, `""` when the
+    // status line has none, and `""` for `new Response("", { status: 401 })`.
+    #[tokio::test]
+    async fn token_failure_without_a_body_shows_undici_s_status_text() {
+        assert_eq!(
+            refresh_error_from_server("HTTP/1.1 401 Token Expired\r\ncontent-length: 0\r\n\r\n")
+                .await,
+            "OpenAI Codex token refresh failed (401): Token Expired"
+        );
+        assert_eq!(
+            refresh_error_from_server("HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n\r\n")
+                .await,
+            "OpenAI Codex token refresh failed (401): Unauthorized"
+        );
+        assert_eq!(
+            refresh_error_from_server("HTTP/1.1 401 \r\ncontent-length: 0\r\n\r\n").await,
+            "OpenAI Codex token refresh failed (401): "
+        );
+        assert_eq!(
+            refresh_error_with(|| http::Response::builder()
+                .status(401)
+                .body("")
+                .unwrap()
+                .into())
+            .await,
+            "OpenAI Codex token refresh failed (401): "
+        );
     }
 }
