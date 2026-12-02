@@ -1159,3 +1159,5 @@
 {"time": "2026-12-02T08:59:43+01:00", "event": "claim", "task": "fix-durable-sqlite-storage-2", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T09:02:53+01:00", "event": "started", "task": "fix-durable-sqlite-storage-2", "agent": 2603}
 {"time": "2026-12-02T09:03:06+01:00", "event": "fix-added", "task": "fix-setup-js-compat-2", "source": "setup-js-compat", "findings": 1}
+{"time": "2026-12-02T09:06:40+01:00", "event": "done", "task": "fix-durable-harness-scheduler-1-1", "commit": "8cd25ea9f7cb4395b0031bf7d599308bf0de3a08", "tests": ["(no upstream test file for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; the 19 scheduler lib tests pass, including 2 new multi-thread tests", "scenarios: 131/132 checks (main: 131/132); pi_durable_diff: 3 of 3 differential, pi_durable_compat: 76 of 76"]}
+{"time": "2026-12-02T09:06:40+01:00", "event": "finished", "task": "fix-durable-harness-scheduler-1-1", "state": "done", "outcome": "DONE"}
