@@ -16,7 +16,7 @@ Tasks: 83 done, 0 failed, 0 deferred, 4 running, 63 todo, of 150.
 
 ## Next
 
-Ready: fix-ai-responses-shared-1, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, chord-delta-diff.
+Ready: fix-ai-responses-shared-1, schema-coerce, compat-cross-writer, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
 Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), mcp-transports (agent 2485, slot 3), fix-durable-harness-generation-3 (agent 2482, slot 2).
 
 ## For David
@@ -321,8 +321,6 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 
 ## Last events
 
-- 2026-12-02T03:11:34+01:00 started task=ai-responses-shared, agent=2480
-- 2026-12-02T03:11:39+01:00 fix-added task=fix-durable-harness-tool-2, source=durable-harness-tool, findings=1
 - 2026-12-02T03:11:50+01:00 done task=fix-durable-harness-generation-2, commit=713a87997f5f5d93fcf5f881eeef3fc561187efd
 - 2026-12-02T03:11:50+01:00 finished task=fix-durable-harness-generation-2, state=done, outcome=DONE
 - 2026-12-02T03:11:50+01:00 fix-added task=fix-compat-fixture-dbs-1, source=compat-fixture-dbs, findings=1
@@ -351,3 +349,5 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 - 2026-12-02T03:25:07+01:00 claim task=mcp-transports, slot=3, attempt=1
 - 2026-12-02T03:25:08+01:00 started task=mcp-transports, agent=2485
 - 2026-12-02T03:25:20+01:00 fix-added task=fix-ai-responses-shared-1, source=ai-responses-shared, findings=1
+- 2026-12-02T03:25:20+01:00 notes-added task=ai-codex-src, text=built message key order; waits for fix-ai-responses-shared-1
+- 2026-12-02T03:25:20+01:00 notes-added task=ai-anthropic-src, text=built message key order; waits for fix-ai-responses-shared-1

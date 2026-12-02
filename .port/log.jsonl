@@ -563,3 +563,5 @@
 {"time": "2026-12-02T03:25:07+01:00", "event": "claim", "task": "mcp-transports", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T03:25:08+01:00", "event": "started", "task": "mcp-transports", "agent": 2485}
 {"time": "2026-12-02T03:25:20+01:00", "event": "fix-added", "task": "fix-ai-responses-shared-1", "source": "ai-responses-shared", "findings": 1}
+{"time": "2026-12-02T03:25:20+01:00", "event": "notes-added", "task": "ai-codex-src", "text": "built message key order; waits for fix-ai-responses-shared-1"}
+{"time": "2026-12-02T03:25:20+01:00", "event": "notes-added", "task": "ai-anthropic-src", "text": "built message key order; waits for fix-ai-responses-shared-1"}
