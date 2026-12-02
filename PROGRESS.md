@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:55:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:58:31+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 141 done, 0 failed, 0 deferred, 4 running, 30 todo, of 175.
+Tasks: 142 done, 0 failed, 0 deferred, 3 running, 30 todo, of 175.
 - Phase 0: 4 of 4 done
 - Phase 1: 31 of 34 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
-- Phase 5: 13 of 17 done
+- Phase 5: 14 of 17 done
 
 ## Next
 
 Ready: compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests.
-Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
+Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), fix-diff-chord-delta-1 (agent 2563, slot 4).
 
 ## For David
 
@@ -88,16 +88,16 @@ Found during the port:
 
 ## Score
 
-After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
+After fix-ca-skills-1 at 2026-12-02T06:58:12+01:00:
 
 - Upstream cases: 1754 of 3388 passing; 1805 ported, 56 skipped, 51 ignored.
-- Differential tests: 87 of 87 passing.
+- Differential tests: 92 of 92 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1754 | 0 to 87 | 0 to 123 | 125 |
+| 2026-12-02 | 178 to 1754 | 0 to 92 | 0 to 123 | 126 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -113,6 +113,7 @@ After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
+| pi_yaml | 0 | 0 | 0 | 0 | 0 | 5/5 |
 
 ## Tests per crate
 
@@ -121,7 +122,7 @@ After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 46 |
 | pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 179 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 104 |
+| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 105 |
 | pi-durable | 1523 | 422 | 0 | 513 | 0 | 3 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 72 |
@@ -454,6 +455,7 @@ After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
 | fix-ai-anthropic-tests-1-1 | 2026-12-02T05:47 | 1 | b4b926b19 |
 | fix-chord-delta-tracker-1 | 2026-12-02T05:38 | 1 | d6bf72938 |
 | fix-durable-api-4 | 2026-12-02T06:01 | 1 | 5f0b1161d |
+| fix-ca-skills-1 | 2026-12-02T06:58 | 1 | f14e47a24 |
 | fix-diff-harness-scenarios-1 | 2026-12-02T06:40 | 1 | 2b92895f5 |
 | fix-chord-delta-core-2 | 2026-12-02T06:37 | 1 | 2fa83521e |
 | fix-mcp-client-1 | 2026-12-02T06:53 | 1 | 4f7c1290e |
@@ -465,8 +467,6 @@ After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
 
 ## Last events
 
-- 2026-12-02T06:40:16+01:00 finished task=fix-diff-harness-scenarios-1, state=done, outcome=DONE
-- 2026-12-02T06:40:16+01:00 claim task=diff-schema, slot=2, attempt=1
 - 2026-12-02T06:40:17+01:00 started task=diff-schema, agent=2560
 - 2026-12-02T06:45:29+01:00 done task=diff-chord-delta, commit=2190cfb359fe94c89d9264cf26c1dbc5cf8826ee
 - 2026-12-02T06:45:29+01:00 for-david task=diff-chord-delta, item=A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs.
@@ -495,3 +495,5 @@ After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
 - 2026-12-02T06:55:41+01:00 finished task=schema-coerce-typebox, state=done, outcome=DONE
 - 2026-12-02T06:55:41+01:00 claim task=telemetry-memory, slot=3, attempt=1
 - 2026-12-02T06:55:41+01:00 started task=telemetry-memory, agent=2565
+- 2026-12-02T06:58:30+01:00 done task=fix-ca-skills-1, commit=f14e47a2437872b7c22115b0ad7b3e23c913f186
+- 2026-12-02T06:58:30+01:00 finished task=fix-ca-skills-1, state=done, outcome=DONE
