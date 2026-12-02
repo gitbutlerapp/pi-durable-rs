@@ -658,7 +658,7 @@ fn coerce_primitive(value: &Value, t: &str) -> Value {
         "number" | "integer" => {
             match value {
                 Value::Null => return number(0.0),
-                Value::String(s) if !js_trim(s).is_empty() => {
+                Value::String(s) if !pi_js::trim(s).is_empty() => {
                     let parsed = js_to_number(s);
                     let ok = if t == "number" { parsed.is_finite() } else { parsed.is_finite() && parsed.fract() == 0.0 };
                     if ok {
@@ -712,21 +712,9 @@ fn number(n: f64) -> Value {
 }
 
 /// JavaScript's whitespace and line terminators, which `String.prototype.trim` and `Number(string)` strip.
-fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\u{9}' | '\u{a}' | '\u{b}' | '\u{c}' | '\u{d}' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
-    )
-}
-
-fn js_trim(s: &str) -> &str {
-    s.trim_matches(is_js_whitespace)
-}
-
 /// JavaScript's `Number(string)` (StringToNumber): NaN when the trimmed text is no numeric literal.
 fn js_to_number(s: &str) -> f64 {
-    let s = js_trim(s);
+    let s = pi_js::trim(s);
     if s.is_empty() {
         return 0.0;
     }

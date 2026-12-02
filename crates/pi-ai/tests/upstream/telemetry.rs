@@ -1,11 +1,6 @@
 //! Port of packages/ai/test/telemetry.test.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - Upstream sends the requests through `createModels()` and `createProvider()` (models.ts, task ai-models-src,
-//!   which depends on this task). Until it lands, [`stand_in`] is a minimal Models runtime that dispatches as
-//!   `ModelsImpl.stream`/`streamSimple`/`streamDeferred` and `createProvider` do: `lazyStream` with
-//!   `observeModelRequest`, without auth resolution. Task ai-api-shared switches these tests to `pi_ai::models`; each
-//!   case that goes through the stand-in says so in a `// stand-in until ai-api-shared` comment.
 //! - Events and messages are values: identity checks (`toBe`) compare values, and the stream's timing of the final
 //!   message (`durationMs`, set in place upstream) is left out of the comparison.
 //! - `vi.spyOn(performance, "now")` is a paused tokio clock; `vi.spyOn(telemetry, "histogram")` is a span whose
@@ -26,12 +21,16 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use futures::stream::{self, StreamExt};
 use parking_lot::Mutex;
+use pi_ai::auth::types::{ApiKeyAuth, AuthResult, ProviderAuth};
+use pi_ai::models::{
+    CreateProviderOptions, MutableModels, ProviderApi, create_models, create_provider,
+};
 use pi_ai::telemetry::{AI_TELEMETRY_SCHEMA, ObservedRequestOptions, observe_model_request};
 use pi_ai::types::{
-    AssistantContent, AssistantMessage, AssistantMessageEvent, DeferredFetchOptions,
-    DeferredHandle, Model, ModelCost, ModelInputModality, ProviderStreamOptions,
-    SimpleStreamOptions, StopReason, TextContent, ThinkingContent, ThinkingLevel, ToolCall, Usage,
-    UsageCost,
+    AnyModel, AssistantContent, AssistantMessage, AssistantMessageEvent, Context,
+    DeferredFetchOptions, DeferredHandle, Model, ModelCost, ModelInputModality,
+    ProviderStreamOptions, ProviderStreams, SimpleStreamOptions, StopReason, TextContent,
+    ThinkingContent, ThinkingLevel, ToolCall, Usage, UsageCost,
 };
 use pi_ai::utils::event_stream::{
     AssistantMessageEventStream, LazySource, LazyStreamObserver, lazy_stream,
@@ -46,229 +45,6 @@ use pi_telemetry::{
     TelemetryPropagation, TelemetrySpan,
 };
 use serde_json::{Value, json};
-
-/// A minimal Models runtime for these tests, until task ai-models-src ports models.ts.
-pub(crate) mod stand_in {
-    use super::*;
-
-    pub type StreamFn =
-        Arc<dyn Fn(&Model, &ProviderStreamOptions) -> AssistantMessageEventStream + Send + Sync>;
-    pub type StreamSimpleFn =
-        Arc<dyn Fn(&Model, &SimpleStreamOptions) -> AssistantMessageEventStream + Send + Sync>;
-    pub type FetchDeferredFn = Arc<
-        dyn Fn(&Model, &DeferredHandle, &DeferredFetchOptions) -> AssistantMessageEventStream
-            + Send
-            + Sync,
-    >;
-    pub type CancelDeferredFn =
-        Arc<dyn Fn(&Model, &DeferredHandle, &pi_ai::types::DeferredCancelOptions) + Send + Sync>;
-
-    /// `ProviderStreams`.
-    #[derive(Clone)]
-    pub struct ProviderApi {
-        pub stream: StreamFn,
-        pub stream_simple: StreamSimpleFn,
-        pub fetch_deferred: Option<FetchDeferredFn>,
-        pub cancel_deferred: Option<CancelDeferredFn>,
-    }
-
-    /// `createProvider({ id, models, api })`.
-    pub struct Provider {
-        pub id: String,
-        pub models: Vec<Model>,
-        pub api: ProviderApi,
-    }
-
-    impl Provider {
-        pub fn stream(
-            &self,
-            model: &Model,
-            options: &ProviderStreamOptions,
-        ) -> AssistantMessageEventStream {
-            (self.api.stream)(model, options)
-        }
-
-        pub fn stream_simple(
-            &self,
-            model: &Model,
-            options: &SimpleStreamOptions,
-        ) -> AssistantMessageEventStream {
-            (self.api.stream_simple)(model, options)
-        }
-
-        pub fn fetch_deferred(
-            &self,
-            model: &Model,
-            handle: &DeferredHandle,
-            options: &DeferredFetchOptions,
-        ) -> AssistantMessageEventStream {
-            let implementation = self.api.fetch_deferred.clone();
-            let (setup_model, handle, setup_options) =
-                (model.clone(), handle.clone(), options.clone());
-            lazy_stream(
-                model,
-                async move {
-                    let implementation =
-                        implementation.ok_or("API does not support deferred responses")?;
-                    Ok(implementation(&setup_model, &handle, &setup_options).into())
-                },
-                None,
-                options.signal.clone(),
-            )
-        }
-
-        pub fn cancel_deferred(
-            &self,
-            model: &Model,
-            handle: &DeferredHandle,
-            options: &pi_ai::types::DeferredCancelOptions,
-        ) {
-            if let Some(cancel) = &self.api.cancel_deferred {
-                cancel(model, handle, options);
-            }
-        }
-    }
-
-    type SetupResult = Result<LazySource, Box<dyn std::error::Error + Send + Sync>>;
-
-    /// `createModels()` with `setProvider()`.
-    #[derive(Default)]
-    pub struct Models {
-        providers: Vec<Arc<Provider>>,
-    }
-
-    impl Models {
-        pub fn new() -> Self {
-            Self::default()
-        }
-
-        pub fn set_provider(&mut self, provider: Provider) {
-            self.providers.retain(|existing| existing.id != provider.id);
-            self.providers.push(Arc::new(provider));
-        }
-
-        fn require_chat_provider(
-            providers: &[Arc<Provider>],
-            model: &Model,
-        ) -> Result<Arc<Provider>, Box<dyn std::error::Error + Send + Sync>> {
-            providers
-                .iter()
-                .find(|provider| provider.id == model.provider)
-                .cloned()
-                .ok_or_else(|| format!("Unknown provider: {}", model.provider).into())
-        }
-
-        fn dispatch(
-            &self,
-            model: &Model,
-            observed: ObservedRequestOptions,
-            poll: bool,
-            signal: Option<pi_js::AbortSignal>,
-            run: impl FnOnce(&Provider, &Model) -> AssistantMessageEventStream + Send + 'static,
-        ) -> AssistantMessageEventStream {
-            let providers = self.providers.clone();
-            let setup_model = model.clone();
-            let setup = async move {
-                let provider = Self::require_chat_provider(&providers, &setup_model)?;
-                let result: SetupResult = Ok(run(&provider, &setup_model).into());
-                result
-            };
-            lazy_stream(
-                model,
-                setup,
-                Some(observe_model_request(model, Some(&observed), poll)),
-                signal,
-            )
-        }
-
-        pub fn stream(
-            &self,
-            model: &Model,
-            options: ProviderStreamOptions,
-        ) -> AssistantMessageEventStream {
-            let observed = ObservedRequestOptions {
-                telemetry: options.telemetry.clone(),
-                reasoning: options.extra.get("reasoning").cloned(),
-            };
-            let signal = options.signal.clone();
-            self.dispatch(model, observed, false, signal, move |provider, model| {
-                provider.stream(model, &options)
-            })
-        }
-
-        pub async fn complete(
-            &self,
-            model: &Model,
-            options: ProviderStreamOptions,
-        ) -> AssistantMessage {
-            self.stream(model, options).result().await
-        }
-
-        pub fn stream_simple(
-            &self,
-            model: &Model,
-            options: SimpleStreamOptions,
-        ) -> AssistantMessageEventStream {
-            let observed = ObservedRequestOptions {
-                telemetry: options.telemetry.clone(),
-                reasoning: options.reasoning.map(|reasoning| {
-                    serde_json::to_value(reasoning).expect("a thinking level is JSON")
-                }),
-            };
-            let signal = options.signal.clone();
-            self.dispatch(model, observed, false, signal, move |provider, model| {
-                provider.stream_simple(model, &options)
-            })
-        }
-
-        pub async fn complete_simple(
-            &self,
-            model: &Model,
-            options: SimpleStreamOptions,
-        ) -> AssistantMessage {
-            self.stream_simple(model, options).result().await
-        }
-
-        pub fn stream_deferred(
-            &self,
-            model: &Model,
-            handle: &DeferredHandle,
-            options: DeferredFetchOptions,
-        ) -> AssistantMessageEventStream {
-            let observed = ObservedRequestOptions {
-                telemetry: options.telemetry.clone(),
-                reasoning: None,
-            };
-            let signal = options.signal.clone();
-            let handle = handle.clone();
-            self.dispatch(model, observed, true, signal, move |provider, model| {
-                provider.fetch_deferred(model, &handle, &options)
-            })
-        }
-
-        pub async fn fetch_deferred(
-            &self,
-            model: &Model,
-            handle: &DeferredHandle,
-            options: DeferredFetchOptions,
-        ) -> AssistantMessage {
-            self.stream_deferred(model, handle, options).result().await
-        }
-
-        pub fn cancel_deferred(
-            &self,
-            model: &Model,
-            handle: &DeferredHandle,
-            options: &pi_ai::types::DeferredCancelOptions,
-        ) {
-            if let Ok(provider) = Self::require_chat_provider(&self.providers, model) {
-                provider.cancel_deferred(model, handle, options);
-            }
-        }
-    }
-}
-
-use stand_in::{Models, Provider, ProviderApi};
 
 fn model() -> Model {
     Model {
@@ -427,8 +203,8 @@ fn untimed_event(event: &AssistantMessageEvent) -> AssistantMessageEvent {
     }
 }
 
-fn setup(result: AssistantMessage) -> (Models, Vec<AssistantMessageEvent>) {
-    let mut models = Models::new();
+fn setup(result: AssistantMessage) -> (Arc<dyn MutableModels>, Vec<AssistantMessageEvent>) {
+    let models = create_models(None);
     let stream_events = events(&result);
     let respond = {
         let stream_events = stream_events.clone();
@@ -443,16 +219,29 @@ fn setup(result: AssistantMessage) -> (Models, Vec<AssistantMessageEvent>) {
     };
     let (stream_respond, simple_respond, deferred_respond) =
         (respond.clone(), respond.clone(), respond);
-    models.set_provider(Provider {
-        id: model().provider,
-        models: vec![model()],
-        api: ProviderApi {
-            stream: Arc::new(move |_, _| stream_respond()),
-            stream_simple: Arc::new(move |_, _| simple_respond()),
-            fetch_deferred: Some(Arc::new(move |_, _, _| deferred_respond())),
-            cancel_deferred: None,
-        },
-    });
+    models.set_provider(
+        create_provider(CreateProviderOptions {
+            id: model().provider,
+            models: vec![AnyModel::Chat(model())],
+            auth: ProviderAuth {
+                api_key: Some(ApiKeyAuth {
+                    name: "Test".to_owned(),
+                    login: None,
+                    check: None,
+                    resolve: Arc::new(|_| async { Ok(Some(AuthResult::default())) }.boxed()),
+                }),
+                oauth: None,
+            },
+            api: Some(ProviderApi::Single(ProviderStreams {
+                stream: Arc::new(move |_, _, _| stream_respond()),
+                stream_simple: Arc::new(move |_, _, _| simple_respond()),
+                fetch_deferred: Some(Arc::new(move |_, _, _| deferred_respond())),
+                cancel_deferred: None,
+            })),
+            ..CreateProviderOptions::default()
+        })
+        .expect("the provider has an API"),
+    );
     (models, stream_events)
 }
 
@@ -601,18 +390,20 @@ async fn observes_without_changing_delivered_events_or_results(method: Method) {
     telemetry
         .start_span(SpanOptions::new("caller"), |parent| async move {
             let stream = match method {
-                Method::StreamDeferred => {
-                    models.stream_deferred(&model(), &handle(), deferred_options(&parent))
-                }
+                Method::StreamDeferred => models.stream_deferred(
+                    &model(),
+                    &handle(),
+                    Some(deferred_options(&parent).into()),
+                ),
                 Method::Stream => {
                     let mut options = stream_options(&parent);
                     options.extra.insert("reasoning".to_owned(), json!("high"));
-                    models.stream(&model(), options)
+                    models.stream(&model(), &Context::default(), Some(options.into()))
                 }
                 Method::StreamSimple => {
                     let mut options = simple_options(&parent);
                     options.reasoning = Some(ThinkingLevel::High);
-                    models.stream_simple(&model(), options)
+                    models.stream_simple(&model(), &Context::default(), Some(options.into()))
                 }
             };
             let mut received = Vec::new();
@@ -723,7 +514,11 @@ async fn reports_status_without_error_attributes_or_events(reason: StopReason) {
         .start_span(SpanOptions::new("caller"), |span| async move {
             Ok::<_, Infallible>(
                 models
-                    .complete_simple(&model(), simple_options(&span))
+                    .complete_simple(
+                        &model(),
+                        &Context::default(),
+                        Some(simple_options(&span).into()),
+                    )
                     .await,
             )
         })
@@ -781,7 +576,7 @@ async fn bounds_poll_error_messages(missing: bool) {
         .start_span(SpanOptions::new("caller"), |span| async move {
             Ok::<_, Infallible>(
                 models
-                    .fetch_deferred(&model(), &handle(), deferred_options(&span))
+                    .fetch_deferred(&model(), &handle(), Some(deferred_options(&span).into()))
                     .await,
             )
         })
@@ -823,7 +618,7 @@ async fn records_usage_for_a_poll_only_when_final(reason: StopReason) {
         .start_span(SpanOptions::new("caller"), |span| async move {
             Ok::<_, Infallible>(
                 models
-                    .fetch_deferred(&model(), &handle(), deferred_options(&span))
+                    .fetch_deferred(&model(), &handle(), Some(deferred_options(&span).into()))
                     .await,
             )
         })
@@ -848,50 +643,42 @@ async fn records_usage_for_a_poll_only_when_final(reason: StopReason) {
 mod ai_telemetry {
     use super::*;
 
-    // stand-in until ai-api-shared: `Models.stream` and `createProvider`.
     #[tokio::test]
     async fn observes_stream_without_changing_delivered_events_or_results() {
         observes_without_changing_delivered_events_or_results(Method::Stream).await;
     }
 
-    // stand-in until ai-api-shared: `Models.streamSimple` and `createProvider`.
     #[tokio::test]
     async fn observes_streamsimple_without_changing_delivered_events_or_results() {
         observes_without_changing_delivered_events_or_results(Method::StreamSimple).await;
     }
 
-    // stand-in until ai-api-shared: `Models.streamDeferred` and `createProvider`.
     #[tokio::test]
     async fn observes_streamdeferred_without_changing_delivered_events_or_results() {
         observes_without_changing_delivered_events_or_results(Method::StreamDeferred).await;
     }
 
-    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn reports_error_status_without_error_attributes_or_events() {
         reports_status_without_error_attributes_or_events(StopReason::Error).await;
     }
 
-    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn reports_aborted_status_without_error_attributes_or_events() {
         reports_status_without_error_attributes_or_events(StopReason::Aborted).await;
     }
 
-    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn bounds_poll_error_messages_including_missing_messages_missing_false() {
         bounds_poll_error_messages(false).await;
     }
 
-    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn bounds_poll_error_messages_including_missing_messages_missing_true() {
         bounds_poll_error_messages(true).await;
     }
 
     // #9265
-    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn keeps_a_bounded_error_message_that_does_not_hold_the_provider_s_whole_message_alive() {
         let telemetry = InMemoryTelemetryContext::new();
@@ -903,7 +690,11 @@ mod ai_telemetry {
                 .start_span(SpanOptions::new("caller"), |span| async move {
                     Ok::<_, Infallible>(
                         models
-                            .fetch_deferred(&model(), &handle(), deferred_options(&span))
+                            .fetch_deferred(
+                                &model(),
+                                &handle(),
+                                Some(deferred_options(&span).into()),
+                            )
                             .await,
                     )
                 })
@@ -925,19 +716,21 @@ mod ai_telemetry {
         assert!(serde_json::to_string(span).unwrap().len() < 2_000_000);
     }
 
-    // stand-in until ai-api-shared: `Models.complete` with no provider, its setup dispatch and the
-    // "Unknown provider: test" text.
     #[tokio::test]
     async fn includes_setup_failures_and_omits_non_scalar_native_reasoning() {
         let telemetry = InMemoryTelemetryContext::new();
-        let models = Models::new();
+        let models = create_models(None);
         let result = telemetry
             .start_span(SpanOptions::new("caller"), |span| async move {
                 let mut options = stream_options(&span);
                 options
                     .extra
                     .insert("reasoning".to_owned(), json!({ "effort": "native-secret" }));
-                Ok::<_, Infallible>(models.complete(&model(), options).await)
+                Ok::<_, Infallible>(
+                    models
+                        .complete(&model(), &Context::default(), Some(options.into()))
+                        .await,
+                )
             })
             .await
             .unwrap();
@@ -1033,7 +826,6 @@ mod ai_telemetry {
         );
     }
 
-    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn supports_a_tracing_only_span_without_metric_capabilities() {
         let adapter = InMemoryTelemetryContext::new();
@@ -1046,7 +838,11 @@ mod ai_telemetry {
                 });
                 Ok::<_, Infallible>(
                     models
-                        .complete_simple(&model(), simple_options(&telemetry))
+                        .complete_simple(
+                            &model(),
+                            &Context::default(),
+                            Some(simple_options(&telemetry).into()),
+                        )
                         .await,
                 )
             })
@@ -1057,13 +853,16 @@ mod ai_telemetry {
         assert_eq!(adapter.get_metrics(), vec![]);
     }
 
-    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn defaults_to_no_op_telemetry() {
         let (models, _) = setup(message(StopReason::Stop));
         assert_eq!(
             models
-                .complete_simple(&model(), SimpleStreamOptions::default())
+                .complete_simple(
+                    &model(),
+                    &Context::default(),
+                    Some(SimpleStreamOptions::default().into())
+                )
                 .await
                 .stop_reason,
             StopReason::Stop
@@ -1154,31 +953,26 @@ mod ai_telemetry {
         );
     }
 
-    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn records_usage_for_a_pending_poll_only_when_final() {
         records_usage_for_a_poll_only_when_final(StopReason::Pending).await;
     }
 
-    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn records_usage_for_a_deferred_poll_only_when_final() {
         records_usage_for_a_poll_only_when_final(StopReason::Deferred).await;
     }
 
-    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn records_usage_for_a_stop_poll_only_when_final() {
         records_usage_for_a_poll_only_when_final(StopReason::Stop).await;
     }
 
-    // stand-in until ai-api-shared: `Models.fetchDeferred` and `createProvider`.
     #[tokio::test]
     async fn records_usage_for_a_error_poll_only_when_final() {
         records_usage_for_a_poll_only_when_final(StopReason::Error).await;
     }
 
-    // stand-in until ai-api-shared: `Models.completeSimple` and `createProvider`.
     #[tokio::test]
     async fn creates_instruments_once_per_metrics_object_across_root_and_child_requests() {
         let telemetry = InMemoryTelemetryContext::new();
@@ -1199,7 +993,11 @@ mod ai_telemetry {
             .start_span(SpanOptions::new("caller"), |span| async move {
                 Ok::<_, Infallible>(
                     models
-                        .complete_simple(&model(), simple_options(&spied(span)))
+                        .complete_simple(
+                            &model(),
+                            &Context::default(),
+                            Some(simple_options(&spied(span)).into()),
+                        )
                         .await,
                 )
             })
@@ -1209,7 +1007,11 @@ mod ai_telemetry {
             .start_span(SpanOptions::new("caller"), |span| async move {
                 Ok::<_, Infallible>(
                     models
-                        .fetch_deferred(&model(), &handle(), deferred_options(&spied(span)))
+                        .fetch_deferred(
+                            &model(),
+                            &handle(),
+                            Some(deferred_options(&spied(span)).into()),
+                        )
                         .await,
                 )
             })
@@ -1219,7 +1021,11 @@ mod ai_telemetry {
             .start_span(SpanOptions::new("caller"), |span| async move {
                 Ok::<_, Infallible>(
                     models
-                        .complete(&model(), stream_options(&spied(span)))
+                        .complete(
+                            &model(),
+                            &Context::default(),
+                            Some(stream_options(&spied(span)).into()),
+                        )
                         .await,
                 )
             })

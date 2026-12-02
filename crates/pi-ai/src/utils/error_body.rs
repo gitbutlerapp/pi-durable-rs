@@ -20,7 +20,7 @@
 //!   object with a `pipe` method), or a class instance. JavaScript's prototype check becomes the variant.
 //! - The `cause` chain is `Error::source()`. A cause's `name` and `code` come from an [`SdkError`] cause; other causes
 //!   have the name `Error` and no code.
-//! - `String.prototype.trim` is [`js_trim`]: JavaScript's whitespace differs from Rust's (it includes U+FEFF and
+//! - `String.prototype.trim` is [`pi_js::trim`]: JavaScript's whitespace differs from Rust's (it includes U+FEFF and
 //!   leaves out U+0085).
 //! - Rust only: [`SdkError::connection_error`] builds the error the `openai` SDK throws when `fetch` fails before a
 //!   response, from reqwest's error, so a Rust provider's connection failure reads as upstream's.
@@ -239,7 +239,7 @@ pub fn with_cause_detail(error: &(dyn Error + 'static)) -> String {
     } else {
         deepest_message
     };
-    let mut detail = js_trim(&detail).to_owned();
+    let mut detail = pi_js::trim(&detail).to_owned();
     if let Some(code) = sdk_cause.and_then(|cause| cause.code.as_ref()) {
         let code = match code {
             DiagnosticErrorCode::String(code) => code.clone(),
@@ -279,7 +279,7 @@ fn extract_status(error: &SdkError) -> Option<f64> {
 /// is truncated to the cap.
 fn extract_body(error: &SdkError) -> Option<String> {
     let body_text = pick_body_text(error)?;
-    let trimmed = js_trim(&body_text);
+    let trimmed = pi_js::trim(&body_text);
     if trimmed.is_empty() {
         return None;
     }
@@ -361,32 +361,6 @@ pub fn truncate_error_text(text: &str, max_chars: usize) -> String {
 /// `JSON.stringify(value)`. A JSON value always serializes, so upstream's fallback to `String(value)` never applies.
 pub fn safe_json_stringify(value: &Value) -> String {
     pi_js::stringify(value)
-}
-
-/// `String.prototype.trim`: strips JavaScript's whitespace and line terminators, which include U+FEFF and leave out
-/// U+0085, unlike `str::trim`.
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(|c| {
-        matches!(
-            c,
-            '\u{9}'
-                | '\u{a}'
-                | '\u{b}'
-                | '\u{c}'
-                | '\u{d}'
-                | ' '
-                | '\u{a0}'
-                | '\u{1680}'
-                | '\u{2000}'
-                ..='\u{200a}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-                    | '\u{202f}'
-                    | '\u{205f}'
-                    | '\u{3000}'
-                    | '\u{feff}'
-        )
-    })
 }
 
 impl SdkError {

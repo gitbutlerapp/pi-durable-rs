@@ -1,9 +1,6 @@
 //! Port of packages/ai/test/context-estimate.test.ts at upstream 0b251093e.
-//!
-//! `buildBaseOptions(model, context).maxTokens` without options is `clampMaxTokensToContext(model, context,
-//! model.maxTokens)`; `buildBaseOptions` itself comes with task ai-api-shared, so the tests call the clamp.
 
-use pi_ai::api::simple_options::clamp_max_tokens_to_context;
+use pi_ai::api::simple_options::build_base_options;
 use pi_ai::types::{
     AssistantContent, AssistantMessage, Context, Message, Model, ModelCost, ModelInputModality,
     StopReason, TextContent, Usage, UsageCost, UserMessage, UserMessageContent,
@@ -60,8 +57,11 @@ fn model() -> Model {
     }
 }
 
+/// `buildBaseOptions(model, context).maxTokens`.
 fn build_base_options_max_tokens(model: &Model, context: &pi_ai::types::TranscriptContext) -> f64 {
-    clamp_max_tokens_to_context(model, context, model.max_tokens)
+    build_base_options(model, context, None, None)
+        .max_tokens
+        .expect("buildBaseOptions sets maxTokens")
 }
 
 mod context_token_estimation {

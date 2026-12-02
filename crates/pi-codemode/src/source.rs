@@ -7,11 +7,8 @@
 //! const text = await tools.read({ path: "package.json" });
 //! text(JSON.parse(text).name);
 //! ```
-//!
-//! Deviations from upstream:
-//! - The detail after "@options must be valid JSON with supported fields ...: " is serde_json's parse error, not
-//!   V8's `JSON.parse` message. The text before it is the same.
 
+use pi_js::is_js_whitespace;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -124,7 +121,7 @@ fn parse_options(directive: &str) -> Result<CodemodeSourceOptions, CodemodeSourc
             "@options must be a JSON object with supported fields {SUPPORTED_FIELDS_TEXT}"
         )));
     }
-    let value: Value = serde_json::from_str(directive).map_err(|error| {
+    let value = pi_js::json_parse(directive).map_err(|error| {
         CodemodeSourceError::new(format!(
             "@options must be valid JSON with supported fields {SUPPORTED_FIELDS_TEXT}: {error}"
         ))
@@ -163,21 +160,6 @@ fn parse_options(directive: &str) -> Result<CodemodeSourceOptions, CodemodeSourc
         }
     }
     Ok(options)
-}
-
-/// JavaScript's whitespace and line terminators, which `String.prototype.trim` strips.
-fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\u{9}' | '\u{a}' | '\u{b}' | '\u{c}' | '\u{d}' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
-    )
 }
 
 /// Split an optional first-line `// @options: {...}` from the script. Fails with
@@ -235,6 +217,30 @@ mod tests {
             error.message(),
             "@options only supports `max_output_tokens` and `timeout_ms`; got `7`"
         );
+    }
+
+    #[test]
+    fn reports_v8s_message_for_invalid_options_json() {
+        // `parseCodemodeSource` at the pin in Node 24.
+        let cases = [
+            (
+                "// @options: {timeout_ms: 1}\ntext(1)",
+                "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+            ),
+            (
+                "// @options: {\"timeout_ms\": 1,}\ntext(1)",
+                "Expected double-quoted property name in JSON at position 17 (line 1 column 18)",
+            ),
+        ];
+        for (input, detail) in cases {
+            assert_eq!(
+                parse_codemode_source(input).unwrap_err().message(),
+                format!(
+                    "@options must be valid JSON with supported fields `max_output_tokens` and `timeout_ms`: {detail}"
+                ),
+                "{input:?}"
+            );
+        }
     }
 
     #[test]

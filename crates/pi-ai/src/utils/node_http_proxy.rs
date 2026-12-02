@@ -117,11 +117,6 @@ fn parse_no_proxy_entry(entry: &str) -> Option<NoProxyEntry> {
     })
 }
 
-/// JavaScript `\s`.
-fn is_js_whitespace(c: char) -> bool {
-    c.is_whitespace() || c == '\u{FEFF}'
-}
-
 fn should_proxy_hostname(hostname: &str, port: f64, env: Option<&ProviderEnv>) -> bool {
     let no_proxy = get_proxy_env("no_proxy", env).to_lowercase();
     if no_proxy.is_empty() {
@@ -135,7 +130,7 @@ fn should_proxy_hostname(hostname: &str, port: f64, env: Option<&ProviderEnv>) -
     let normalized_target_host = strip_brackets(&normalized_target_host);
 
     no_proxy
-        .split(|c: char| c == ',' || is_js_whitespace(c))
+        .split(|c: char| c == ',' || pi_js::is_js_whitespace(c))
         .all(|entry| {
             let Some(parsed) = parse_no_proxy_entry(entry) else {
                 return true;

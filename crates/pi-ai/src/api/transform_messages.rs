@@ -1,24 +1,61 @@
-//! Port of packages/ai/src/api/transform-messages.ts at upstream 0b251093e. Task ai-api-shared: replace this stub.
+//! Port of packages/ai/src/api/transform-messages.ts at upstream 0b251093e.
 //!
-//! Early: `transformMessages` and the helpers it uses are needed by ai-types (lax-message-content.test.ts). Task
-//! ai-api-shared ports the rest of the file (`SplitErrorToolResult`, `splitErrorToolResultImages`).
+//! Deviations: upstream normalizes `null` or missing message content from untyped callers; deserializing a Rust
+//! message reads them as empty content already (types.rs).
 
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::types::{
-    AssistantContent, AssistantMessage, Message, Model, ModelInputModality, StopReason,
-    TextContent, TextOrImageContent, ToolCall, ToolResultMessage, ToolResultRole,
+    AssistantContent, AssistantMessage, ImageContent, Message, Model, ModelInputModality,
+    StopReason, TextContent, TextOrImageContent, ToolCall, ToolResultMessage, ToolResultRole,
     UserMessageContent,
 };
 
-// early: needed by ai-types
 const NON_VISION_USER_IMAGE_PLACEHOLDER: &str = "(image omitted: model does not support images)";
-// early: needed by ai-types
 const NON_VISION_TOOL_IMAGE_PLACEHOLDER: &str =
     "(tool image omitted: model does not support images)";
+const ERROR_TOOL_IMAGE_PLACEHOLDER: &str = "(image attached after the tool results)";
 
-// early: needed by ai-types
+/// An error tool result split into a text-only result and the images to send after the tool results.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SplitErrorToolResult {
+    /// The result content with each run of images replaced by a note.
+    pub content: Vec<TextContent>,
+    /// Text naming the tool call, to send before `images`.
+    pub caption: String,
+    pub images: Vec<ImageContent>,
+}
+
+/// Split the images out of an error tool result, for APIs that reject images in error results
+/// (Anthropic, and Claude on Bedrock). Send the returned content as the tool result and the caption and
+/// images after all tool results of the turn, in the same user message. Returns undefined for results
+/// that need no split (#10794).
+pub fn split_error_tool_result_images(msg: &ToolResultMessage) -> Option<SplitErrorToolResult> {
+    if !msg.is_error {
+        return None;
+    }
+    let images: Vec<ImageContent> = msg
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            TextOrImageContent::Image(image) => Some(image.clone()),
+            TextOrImageContent::Text(_) => None,
+        })
+        .collect();
+    if images.is_empty() {
+        return None;
+    }
+    Some(SplitErrorToolResult {
+        content: replace_images_with_placeholder(&msg.content, ERROR_TOOL_IMAGE_PLACEHOLDER),
+        caption: format!(
+            "Images from the error result of tool call {} ({}):",
+            msg.tool_call_id, msg.tool_name
+        ),
+        images,
+    })
+}
+
 fn replace_images_with_placeholder(
     content: &[TextOrImageContent],
     placeholder: &str,
@@ -44,7 +81,6 @@ fn replace_images_with_placeholder(
     result
 }
 
-// early: needed by ai-types
 fn downgrade_unsupported_images(messages: Vec<Message>, model: &Model) -> Vec<Message> {
     if model.input.contains(&ModelInputModality::Image) {
         return messages;
@@ -78,7 +114,6 @@ fn downgrade_unsupported_images(messages: Vec<Message>, model: &Model) -> Vec<Me
 /// `normalizeToolCallId`: maps a tool call id of another model's message to one `model` accepts.
 pub type NormalizeToolCallId<'a> = &'a dyn Fn(&str, &Model, &AssistantMessage) -> String;
 
-// early: needed by ai-types
 /// Normalize tool call ID for cross-provider compatibility.
 /// OpenAI Responses API generates IDs that are 450+ chars with special characters like `|`.
 /// Anthropic APIs require IDs matching ^[a-zA-Z0-9_-]+$ (max 64 chars).
@@ -89,8 +124,9 @@ pub fn transform_messages(
 ) -> Vec<Message> {
     // Build a map of original tool call IDs to normalized IDs
     let mut tool_call_id_map: HashMap<String, String> = HashMap::new();
-    // Upstream normalizes null/undefined content from untyped callers here. In Rust, deserializing a message reads
-    // null or missing content as empty already (types.rs), so every message has content.
+    // Normalize null/undefined content from untyped callers (custom tools, hand-built
+    // histories, old session files) so downstream code can rely on the type contract.
+    // In Rust, deserializing a message does this already (types.rs).
     let image_aware_messages = downgrade_unsupported_images(messages.to_vec(), model);
 
     // First pass: transform messages (unsupported image downgrade, thinking blocks, tool call ID normalization)
@@ -136,7 +172,7 @@ pub fn transform_messages(
                             {
                                 return Some(block.clone());
                             }
-                            if thinking.thinking.trim().is_empty() {
+                            if pi_js::trim(&thinking.thinking).is_empty() {
                                 return None;
                             }
                             Some(block.clone())
@@ -300,4 +336,47 @@ fn now_ms() -> f64 {
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_millis() as f64)
         .unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn splits_images_out_of_error_tool_results() {
+        let result: ToolResultMessage = serde_json::from_value(json!({
+            "role": "toolResult",
+            "toolCallId": "call_1",
+            "toolName": "screenshot",
+            "content": [
+                { "type": "text", "text": "failed" },
+                { "type": "image", "data": "AAAA", "mimeType": "image/png" },
+                { "type": "image", "data": "BBBB", "mimeType": "image/png" },
+            ],
+            "isError": true,
+            "timestamp": 1,
+        }))
+        .unwrap();
+        let split = split_error_tool_result_images(&result).unwrap();
+        assert_eq!(
+            split.content,
+            [
+                TextContent::new("failed"),
+                TextContent::new(ERROR_TOOL_IMAGE_PLACEHOLDER)
+            ]
+        );
+        assert_eq!(
+            split.caption,
+            "Images from the error result of tool call call_1 (screenshot):"
+        );
+        assert_eq!(split.images.len(), 2);
+
+        let ok = ToolResultMessage {
+            is_error: false,
+            ..result
+        };
+        assert_eq!(split_error_tool_result_images(&ok), None);
+    }
 }
