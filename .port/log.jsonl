@@ -475,3 +475,5 @@
 {"time": "2026-12-02T02:39:35+01:00", "event": "finished", "task": "ca-config", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:39:35+01:00", "event": "claim", "task": "fix-durable-harness-tasks-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T02:39:35+01:00", "event": "started", "task": "fix-durable-harness-tasks-1", "agent": 2468}
+{"time": "2026-12-02T02:43:27+01:00", "event": "done", "task": "fix-durable-harness-tasks-1", "commit": "74577285960f152f0dc36d2a362ecade94907dca", "tests": ["(no upstream test files for this task): 0 of 0 cases ported; the check runs 9 unit tests in harness::task_graph and harness::compaction, 9 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
+{"time": "2026-12-02T02:43:27+01:00", "event": "finished", "task": "fix-durable-harness-tasks-1", "state": "done", "outcome": "DONE"}

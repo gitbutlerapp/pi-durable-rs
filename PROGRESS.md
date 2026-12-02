@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:39:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:43:27+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 69 done, 0 failed, 0 deferred, 4 running, 69 todo, of 142.
+Tasks: 70 done, 0 failed, 0 deferred, 3 running, 69 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 11 of 41 done
+- Phase 4: 12 of 41 done
 - Phase 5: 1 of 13 done
 
 ## Next
 
 Ready: fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider.
-Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-tasks-1 (agent 2468, slot 4).
+Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3).
 
 ## For David
 
@@ -58,7 +58,7 @@ Found during the port:
 
 ## Score
 
-After ca-config at 2026-12-02T02:39:23+01:00:
+After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -67,7 +67,7 @@ After ca-config at 2026-12-02T02:39:23+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 53 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 54 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -92,7 +92,7 @@ After ca-config at 2026-12-02T02:39:23+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 114 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
-| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 279 |
+| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 280 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -290,6 +290,7 @@ After ca-config at 2026-12-02T02:39:23+01:00:
 | fix-ai-types-2 | 2026-12-02T02:19 | 1 | b5e0d1590 |
 | fix-durable-harness-context-1 | 2026-12-02T02:29 | 1 | 0a95dcc8f |
 | fix-durable-harness-docs-1 | 2026-12-02T02:26 | 1 | 731f09ca4 |
+| fix-durable-harness-tasks-1 | 2026-12-02T02:43 | 1 | 745772859 |
 
 ## Failed and deferred
 
@@ -298,8 +299,6 @@ After ca-config at 2026-12-02T02:39:23+01:00:
 
 ## Last events
 
-- 2026-12-02T02:29:16+01:00 finished task=fix-durable-harness-context-1, state=done, outcome=DONE
-- 2026-12-02T02:29:16+01:00 audit-done task=durable-harness-scheduler-1, findings=0, fix=
 - 2026-12-02T02:29:16+01:00 finished task=audit:durable-harness-scheduler-1, state=done, outcome=AUDITED
 - 2026-12-02T02:29:16+01:00 claim task=durable-session-tests-1, slot=2, attempt=1
 - 2026-12-02T02:29:16+01:00 claim task=ca-config, slot=4, attempt=1
@@ -328,3 +327,5 @@ After ca-config at 2026-12-02T02:39:23+01:00:
 - 2026-12-02T02:39:35+01:00 finished task=ca-config, state=done, outcome=DONE
 - 2026-12-02T02:39:35+01:00 claim task=fix-durable-harness-tasks-1, slot=4, attempt=1
 - 2026-12-02T02:39:35+01:00 started task=fix-durable-harness-tasks-1, agent=2468
+- 2026-12-02T02:43:27+01:00 done task=fix-durable-harness-tasks-1, commit=74577285960f152f0dc36d2a362ecade94907dca
+- 2026-12-02T02:43:27+01:00 finished task=fix-durable-harness-tasks-1, state=done, outcome=DONE
