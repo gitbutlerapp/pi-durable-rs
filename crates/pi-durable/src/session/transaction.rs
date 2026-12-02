@@ -43,7 +43,7 @@ use chord::context::{BACKGROUND_CONTEXT, Context};
 use chord::delta::{
     Change, Draft, Op, PendingOps, PendingTake, Prepared, Tracker, TrackerError, track,
 };
-use chord::json::{JsonValue, TypeError};
+use chord::json::{CopyJsonOptions, JsonValue, TypeError, copy_json};
 use chord::watch::PlainError;
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
@@ -942,6 +942,16 @@ impl Transaction {
                 }
                 if value.model.iter().flatten().any(too_deep_message) {
                     return Err(AbortReason::error(pi_js::StackOverflow));
+                }
+                // The copy also throws for a message holding a non-finite number, which serde would write as `null`.
+                if let Some(model) = &value.model {
+                    copy_json(
+                        model,
+                        Some(CopyJsonOptions {
+                            omit_undefined_properties: true,
+                        }),
+                    )
+                    .map_err(AbortReason::error)?;
                 }
                 // Undefined `head` and `byTaskId` are omitted.
                 let record = value.into_record(id, conversation_id, tx.inner.scope.task_id);
