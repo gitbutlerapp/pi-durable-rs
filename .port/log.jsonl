@@ -508,3 +508,4 @@
 {"time": "2026-12-02T02:52:16+01:00", "event": "fix-added", "task": "fix-durable-harness-tool-1", "source": "durable-harness-tool", "findings": 4}
 {"time": "2026-12-02T02:52:16+01:00", "event": "audit-done", "task": "durable-harness-tool", "findings": 4, "fix": "fix-durable-harness-tool-1"}
 {"time": "2026-12-02T02:52:16+01:00", "event": "finished", "task": "audit:durable-harness-tool", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T02:52:24+01:00", "event": "notes-added", "task": "fix-durable-harness-tool-1", "text": "one WHATWG streaming UTF-8 decoder in pi-js"}

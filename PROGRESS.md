@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:52:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:52:24+01:00; do not edit.
 
 ## Status
 
@@ -310,7 +310,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 
 ## Last events
 
-- 2026-12-02T02:43:28+01:00 started task=fix-durable-harness-generation-1, agent=2469
 - 2026-12-02T02:46:28+01:00 done task=durable-session-tests-1, commit=b9c2e4857a645483fc13322883d7e60be822ddef
 - 2026-12-02T02:46:28+01:00 for-david task=durable-session-tests-1, item=session_documents::adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision: the early tracker in crates/chord/src/delta/tracker.rs stores the op ["s",["other","label"],"y"] where upstream stores ["s",["other"],{"label":"y"}]. Remove the ignore when chord-delta-tracker lands.
 - 2026-12-02T02:46:28+01:00 for-david task=durable-session-tests-1, item=session_documents::writes_and_publishes_replayable_nonempty_structural_no_ops: in the early tracker, shift then unshift is a no-op and writes no commit, where upstream writes a nonempty delta. Remove the ignore when chord-delta-tracker lands.
@@ -340,3 +339,4 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 - 2026-12-02T02:52:16+01:00 fix-added task=fix-durable-harness-tool-1, source=durable-harness-tool, findings=4
 - 2026-12-02T02:52:16+01:00 audit-done task=durable-harness-tool, findings=4, fix=fix-durable-harness-tool-1
 - 2026-12-02T02:52:16+01:00 finished task=audit:durable-harness-tool, state=done, outcome=AUDITED
+- 2026-12-02T02:52:24+01:00 notes-added task=fix-durable-harness-tool-1, text=one WHATWG streaming UTF-8 decoder in pi-js
