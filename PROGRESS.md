@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:49:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:49:37+01:00; do not edit.
 
 ## Status
 
@@ -310,7 +310,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 
 ## Last events
 
-- 2026-12-02T02:39:35+01:00 done task=ca-config, commit=785dabb765dff20e931e2e5182a62a1875d09323
 - 2026-12-02T02:39:35+01:00 finished task=ca-config, state=done, outcome=DONE
 - 2026-12-02T02:39:35+01:00 claim task=fix-durable-harness-tasks-1, slot=4, attempt=1
 - 2026-12-02T02:39:35+01:00 started task=fix-durable-harness-tasks-1, agent=2468
@@ -340,3 +339,4 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 - 2026-12-02T02:49:03+01:00 claim task=ai-oauth-providers, slot=3, attempt=1
 - 2026-12-02T02:49:03+01:00 started task=ai-oauth-providers, agent=2474
 - 2026-12-02T02:49:14+01:00 notes-added task=chord-output, text=check the early output items
+- 2026-12-02T02:49:37+01:00 notes-added task=mcp-client, text=discover result as lenient as upstream
