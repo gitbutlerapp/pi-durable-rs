@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:52:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:59:55+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 218 done, 0 failed, 1 deferred, 2 running, 5 todo, of 226.
+Tasks: 218 done, 0 failed, 1 deferred, 2 running, 6 todo, of 227.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
-- Phase 3: 39 of 40 done
+- Phase 3: 39 of 41 done
 - Phase 4: 73 of 79 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
-Ready: none.
+Ready: fix-fix-ai-auth-1-1.
 Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-ai-auth-1 (agent 2788, slot 1).
 
 ## For David
@@ -113,7 +113,7 @@ Decided:
 
 ## Score
 
-After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
+After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -122,7 +122,7 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 202 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 203 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -146,7 +146,7 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 50 |
-| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 267 |
+| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 268 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
 | pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 535 |
@@ -857,7 +857,6 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 
 ## Last events
 
-- 2026-12-02T16:28:49+01:00 claim task=fix-ca-skills-context-1, slot=1, attempt=1
 - 2026-12-02T16:28:49+01:00 started task=fix-ca-skills-context-1, agent=2778
 - 2026-12-02T16:33:21+01:00 done task=mcp-oauth-2, commit=06cc142ba1abf24026ccaea42d3bca428d459a9f
 - 2026-12-02T16:33:21+01:00 finished task=mcp-oauth-2, state=done, outcome=DONE
@@ -887,3 +886,4 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 - 2026-12-02T16:52:22+01:00 finished task=fix-mcp-oauth-2-1, state=done, outcome=DONE
 - 2026-12-02T16:52:22+01:00 claim task=fix-ai-auth-1, slot=1, attempt=1
 - 2026-12-02T16:52:22+01:00 started task=fix-ai-auth-1, agent=2788
+- 2026-12-02T16:59:55+01:00 fix-added task=fix-fix-ai-auth-1-1, source=fix-ai-auth-1, findings=1

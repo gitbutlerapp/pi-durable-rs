@@ -10152,3 +10152,70 @@ agent = 2788
 slot = 1
 reason = ""
 
+[[task]]
+id = "fix-fix-ai-auth-1-1"
+title = "Fix audit findings in fix-ai-auth-1"
+phase = 3
+kind = "fix"
+crate = "pi-ai"
+depends_on = []
+upstream_src = [
+  "packages/ai/src/auth/context.ts",
+  "packages/ai/src/auth/credential-store.ts",
+  "packages/ai/src/auth/helpers.ts",
+  "packages/ai/src/auth/resolve.ts",
+  "packages/ai/src/auth/types.ts",
+  "packages/ai/src/auth/oauth/pkce.ts",
+  "packages/ai/src/auth/oauth/callback-server.ts",
+  "packages/ai/src/auth/oauth/load.ts",
+  "packages/ai/src/auth/oauth/trusted-url.ts",
+  "packages/ai/src/auth/oauth/meta.ts",
+  "packages/ai/src/auth/oauth/device-code.ts",
+]
+upstream_tests = [
+  "packages/ai/test/oauth-auth.test.ts",
+  "packages/ai/test/oauth-callback-server.test.ts",
+  "packages/ai/test/oauth-device-code.test.ts",
+  "packages/ai/test/oauth.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-ai/src/auth/context.rs",
+  "crates/pi-ai/src/auth/credential_store.rs",
+  "crates/pi-ai/src/auth/helpers.rs",
+  "crates/pi-ai/src/auth/resolve.rs",
+  "crates/pi-ai/src/auth/types.rs",
+  "crates/pi-ai/src/auth/oauth/pkce.rs",
+  "crates/pi-ai/src/auth/oauth/callback_server.rs",
+  "crates/pi-ai/src/auth/oauth/load.rs",
+  "crates/pi-ai/src/auth/oauth/trusted_url.rs",
+  "crates/pi-ai/src/auth/oauth/meta.rs",
+  "crates/pi-ai/src/auth/oauth/device_code.rs",
+]
+rust_tests = [
+  "crates/pi-ai/tests/upstream/oauth_auth.rs",
+  "crates/pi-ai/tests/upstream/oauth_callback_server.rs",
+  "crates/pi-ai/tests/upstream/oauth_device_code.rs",
+  "crates/pi-ai/tests/upstream/oauth.rs",
+]
+test_modules = [
+  "oauth_auth",
+  "oauth_callback_server",
+  "oauth_device_code",
+]
+upstream_cases = 0
+src_lines = 1263
+test_lines = 677
+priority = 202
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-ai --test pi_ai_upstream -- oauth_auth:: oauth_callback_server:: oauth_device_code::"
+done = "python3 scripts/check-task.py fix-fix-ai-auth-1-1"
+notes = "Fix the findings of the audit of fix-ai-auth-1 (.port/manual/abort-listener-sweep.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] The sweep that fix-ai-auth-1's notes asked for was not done (19f5554 fixed only crates/pi-ai/src/auth/resolve.rs). Sites that remove an abort listener by hand at the end of a future leak the listener on the caller's signal when the future is dropped early (select!, timeout): one listener and its closure per drop, growing on long-lived signals such as a session's or the Harness's. The builder named crates/pi-durable/src/harness/util.rs:113, crates/pi-mcp/src/client.rs and crates/pi-codemode/src/runtime/execution.rs; check every `add_abort_listener` (and similar) in crates/*/src. For each site that removes its listener at the end of an async fn or future, use `AbortSignal::add_abort_listener_guard` / `pi_js::RemoveListenerOnDrop`, matching upstream's `finally { removeEventListener }`; keep sites where the listener lives as long as its owner (and say why). Add one test per fixed site that drops the future before it completes and checks the caller's signal has 0 listeners. List every site and its decision in NOTES. Do not skip a site for being outside a task's files: this task covers all crates."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
