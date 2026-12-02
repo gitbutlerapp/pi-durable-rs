@@ -65,6 +65,7 @@ fn reference_read(
                 severity: ToolDiagnosticSeverity::Info,
                 code: Some("image".to_owned()),
                 message: format!("Read image file [{mime_type}]."),
+                key_order: Default::default(),
             }]),
             ..ToolExecutionResult::default()
         });
@@ -127,6 +128,7 @@ fn reference_read(
                 format_size(end),
                 end + 1
             ),
+            key_order: Default::default(),
         });
         truncation["outputBytes"] = json!(end);
         truncation["outputLines"] = json!(1);
@@ -148,6 +150,7 @@ fn reference_read(
                 number_to_string(total_file_lines),
                 number_to_string(next_offset)
             ),
+            key_order: Default::default(),
         });
         details = Some(json!({ "truncation": truncation }));
     } else if let Some(user_limited_lines) = user_limited_lines
@@ -163,6 +166,7 @@ fn reference_read(
                 number_to_string(remaining),
                 number_to_string(next_offset)
             ),
+            key_order: Default::default(),
         });
     }
     Ok(ToolExecutionResult {

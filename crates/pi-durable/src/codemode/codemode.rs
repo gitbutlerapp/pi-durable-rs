@@ -50,7 +50,8 @@
 //! - `CodemodeGlobal.execute` is a boxed async closure that gets the call's arguments (`None` for `undefined`).
 //! - The documents are read into the structs below and written through drafts with the same operations upstream's
 //!   Proxy drafts record; the stored results are built as JSON in upstream's key order.
-//! - The seed comes from a v4 UUID's random bits, upstream's `crypto.getRandomValues`.
+//! - The seed is `crypto.getRandomValues` on four bytes (`pi_js::globals`), read as a little-endian `u32` as a
+//!   `Uint32Array` reads them.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -922,7 +923,11 @@ impl CodemodeCall {
             })
             .collect();
         let now = api.now()?;
-        let seed = uuid::Uuid::new_v4().as_u128() as u32;
+        let seed = {
+            let mut bytes = [0u8; 4];
+            pi_js::globals::get_random_values(&mut bytes);
+            u32::from_le_bytes(bytes)
+        };
         let task_id = api.task_id();
         let conversation_id = api.conversation_id();
         let timeout = source_options.timeout_ms.map(|timeout| timeout as f64);
@@ -1418,6 +1423,7 @@ impl CodemodeCall {
                 severity: ToolDiagnosticSeverity::Warn,
                 code: Some("nested_output_truncated".to_owned()),
                 message: message.clone(),
+                key_order: Default::default(),
             })
             .collect();
         let omitted = self.truncated_calls - diagnostics.len();
@@ -1426,6 +1432,7 @@ impl CodemodeCall {
                 severity: ToolDiagnosticSeverity::Warn,
                 code: Some("nested_output_truncated".to_owned()),
                 message: format!("Additional nested calls with truncated output: {omitted}."),
+                key_order: Default::default(),
             });
         }
         let start = self.start();
@@ -2555,6 +2562,7 @@ mod tests {
                     severity: ToolDiagnosticSeverity::Error,
                     code: None,
                     message: "no such file".to_owned(),
+                    key_order: Default::default(),
                 }],
             ),
         );

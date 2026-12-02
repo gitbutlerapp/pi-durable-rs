@@ -1,0 +1,124 @@
+//! The JavaScript globals that read the clock or randomness: `Date.now()`, `performance.now()`, `Math.random()` and
+//! `crypto.getRandomValues()`. Ported code calls these wherever TypeScript calls the globals, so a test runner can fix
+//! all of them at once, as `oracle/run-scenario.mjs` replaces the globals before upstream code loads.
+//!
+//! By default they read the system clock, a monotonic clock from the first call, and the OS's randomness.
+//! [`set_globals`] replaces them for the whole process until it is called again with `None`.
+
+use std::sync::{Arc, LazyLock, RwLock};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+/// Replacements for the globals, as a test runner gives them.
+pub trait Globals: Send + Sync {
+    /// `Date.now()`: epoch milliseconds.
+    fn date_now(&self) -> f64;
+    /// `performance.now()`: milliseconds since an origin, monotonic.
+    fn performance_now(&self) -> f64;
+    /// `Math.random()`: a float in `[0, 1)`.
+    fn math_random(&self) -> f64;
+    /// `crypto.getRandomValues()` on bytes.
+    fn get_random_values(&self, bytes: &mut [u8]);
+}
+
+static GLOBALS: RwLock<Option<Arc<dyn Globals>>> = RwLock::new(None);
+
+/// The origin of the default `performance.now()`.
+static ORIGIN: LazyLock<Instant> = LazyLock::new(Instant::now);
+
+/// Replaces the globals for the whole process, or restores the defaults with `None`. Returns the replaced ones.
+pub fn set_globals(globals: Option<Arc<dyn Globals>>) -> Option<Arc<dyn Globals>> {
+    let mut slot = GLOBALS
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    std::mem::replace(&mut *slot, globals)
+}
+
+/// The replacements [`set_globals`] installed, if any. Code with a clock of its own that tests control, such as tokio's
+/// paused clock, reads it only when the globals are replaced.
+pub fn replaced() -> Option<Arc<dyn Globals>> {
+    current()
+}
+
+fn current() -> Option<Arc<dyn Globals>> {
+    GLOBALS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+/// `Date.now()`.
+pub fn date_now() -> f64 {
+    match current() {
+        Some(globals) => globals.date_now(),
+        None => SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0.0, |elapsed| elapsed.as_millis() as f64),
+    }
+}
+
+/// `performance.now()`.
+pub fn performance_now() -> f64 {
+    match current() {
+        Some(globals) => globals.performance_now(),
+        None => ORIGIN.elapsed().as_secs_f64() * 1000.0,
+    }
+}
+
+/// `Math.random()`.
+pub fn math_random() -> f64 {
+    match current() {
+        Some(globals) => globals.math_random(),
+        None => rand::random::<f64>(),
+    }
+}
+
+/// `crypto.getRandomValues()` on bytes.
+pub fn get_random_values(bytes: &mut [u8]) {
+    match current() {
+        Some(globals) => globals.get_random_values(bytes),
+        None => rand::fill(bytes),
+    }
+}
+
+/// mulberry32, the generator `oracle/run-scenario.mjs` gives `Math.random()`: a 32-bit state, floats in `[0, 1)`.
+#[derive(Debug, Clone)]
+pub struct Mulberry32 {
+    state: u32,
+}
+
+impl Mulberry32 {
+    pub fn new(seed: u32) -> Self {
+        Self { state: seed }
+    }
+
+    /// The next float in `[0, 1)`.
+    pub fn next_f64(&mut self) -> f64 {
+        self.state = self.state.wrapping_add(0x6d2b_79f5);
+        let mut t = self.state;
+        t = (t ^ (t >> 15)).wrapping_mul(t | 1);
+        t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+        f64::from(t ^ (t >> 14)) / 4_294_967_296.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mulberry32_gives_the_runners_sequence() {
+        // mulberry32(1) in JavaScript: 0.6270739405881613, 0.002735721180215478, 0.5274470399599522.
+        let mut random = Mulberry32::new(1);
+        assert_eq!(random.next_f64(), 0.6270739405881613);
+        assert_eq!(random.next_f64(), 0.002735721180215478);
+        assert_eq!(random.next_f64(), 0.5274470399599522);
+    }
+
+    #[test]
+    fn the_defaults_read_the_system() {
+        assert!(date_now() > 1.7e12);
+        let first = performance_now();
+        assert!(performance_now() >= first);
+        assert!((0.0..1.0).contains(&math_random()));
+    }
+}

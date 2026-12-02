@@ -59,7 +59,7 @@ pub fn check(scenario: &Scenario) -> Outcome {
     }
 }
 
-enum Problem {
+pub(crate) enum Problem {
     /// The scenario uses something the check can't replay.
     NotYet(String),
     /// The scenario or its recording is malformed.
@@ -72,6 +72,9 @@ fn failed(what: impl Into<String>) -> Problem {
 
 /// The clock at the request that the response factories read, as the runner's `Date.now()`.
 type Clock = Arc<Mutex<f64>>;
+
+/// What a response factory reads as `Date.now()` when its request is made.
+pub(crate) type Now = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 /// Replays every recorded request and returns the first difference.
 fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
@@ -97,13 +100,17 @@ fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
             continue;
         }
         let clock: Clock = Arc::new(Mutex::new(0.0));
+        let now: Now = {
+            let clock = Arc::clone(&clock);
+            Arc::new(move || *clock.lock())
+        };
         let core = create_faux_core(RegisterFauxProviderOptions {
             api: Some("faux".into()),
             models: models.clone(),
             token_size: Some(token_size.clone()),
             ..RegisterFauxProviderOptions::default()
         });
-        core.set_responses(faux_responses(responses, &clock)?);
+        core.set_responses(faux_responses(responses, &now)?);
         let mut respond_steps = respond_steps(steps).into_iter();
         let mut responded = 0;
         for request in requests {
@@ -117,7 +124,7 @@ fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
                         request["index"]
                     ))
                 })?;
-                core.append_responses(faux_responses(step, &clock)?);
+                core.append_responses(faux_responses(step, &now)?);
                 responded += 1;
             }
             let difference = runtime.block_on(replay(&core, &clock, request))?;
@@ -130,7 +137,7 @@ fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
 }
 
 /// `faux.tokenSize`, default `{min: 3, max: 3}`; the check needs `min` equal to `max` (module docs).
-fn token_size(value: &Value) -> Result<FauxTokenSize, Problem> {
+pub(crate) fn token_size(value: &Value) -> Result<FauxTokenSize, Problem> {
     if value.is_null() {
         return Ok(FauxTokenSize {
             min: Some(3.0),
@@ -147,7 +154,9 @@ fn token_size(value: &Value) -> Result<FauxTokenSize, Problem> {
 }
 
 /// `faux.models` as `createFauxCore` takes them.
-fn model_definitions(value: &Value) -> Result<Option<Vec<FauxModelDefinition>>, Problem> {
+pub(crate) fn model_definitions(
+    value: &Value,
+) -> Result<Option<Vec<FauxModelDefinition>>, Problem> {
     if value.is_null() {
         return Ok(None);
     }
@@ -206,7 +215,7 @@ fn parse<T: serde::de::DeserializeOwned>(model: &Value, key: &str) -> Result<Opt
 }
 
 /// The response lists of an incarnation's `respond` steps, in the order the runner runs them.
-fn respond_steps(steps: &Value) -> Vec<&Value> {
+pub(crate) fn respond_steps(steps: &Value) -> Vec<&Value> {
     steps
         .as_array()
         .into_iter()
@@ -216,18 +225,21 @@ fn respond_steps(steps: &Value) -> Vec<&Value> {
 }
 
 /// A list of scenario responses as faux response steps, absent meaning none.
-fn faux_responses(responses: &Value, clock: &Clock) -> Result<Vec<FauxResponseStep>, Problem> {
+pub(crate) fn faux_responses(
+    responses: &Value,
+    now: &Now,
+) -> Result<Vec<FauxResponseStep>, Problem> {
     responses
         .as_array()
         .into_iter()
         .flatten()
-        .map(|response| faux_response(response, clock))
+        .map(|response| faux_response(response, now))
         .collect()
 }
 
 /// `fauxResponse` in oracle/run-scenario.mjs: a step that builds its message when its request is made, so its
 /// timestamp is the clock then.
-fn faux_response(response: &Value, clock: &Clock) -> Result<FauxResponseStep, Problem> {
+fn faux_response(response: &Value, now: &Now) -> Result<FauxResponseStep, Problem> {
     let (content, options) = match response {
         Value::String(text) => (
             Content::Text(text.clone()),
@@ -266,7 +278,7 @@ fn faux_response(response: &Value, clock: &Clock) -> Result<FauxResponseStep, Pr
         }
         other => return Err(failed(format!("response {other}"))),
     };
-    let clock = Arc::clone(clock);
+    let now = Arc::clone(now);
     Ok(FauxResponseStep::factory(move |_, _, _, _| {
         let content = match &content {
             Content::Text(text) => FauxAssistantContent::Text(text.clone()),
@@ -275,7 +287,7 @@ fn faux_response(response: &Value, clock: &Clock) -> Result<FauxResponseStep, Pr
         Ok(faux_assistant_message(
             content,
             FauxAssistantMessageOptions {
-                timestamp: Some(*clock.lock()),
+                timestamp: Some(now()),
                 ..options.clone()
             },
         ))
@@ -423,7 +435,11 @@ fn first_difference(recorded: &[Value], streamed: &[Value]) -> Option<String> {
 }
 
 /// The first path where the `JSON.stringify` texts of two values differ, with both texts there, cut short.
-fn differing_path(expected: &Value, actual: &Value, path: String) -> (String, String, String) {
+pub(crate) fn differing_path(
+    expected: &Value,
+    actual: &Value,
+    path: String,
+) -> (String, String, String) {
     let short = |value: &Value| {
         let text = pi_js::stringify(value);
         if text.chars().count() > 200 {

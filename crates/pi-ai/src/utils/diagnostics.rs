@@ -5,7 +5,6 @@
 //! rest; `stack` is always absent. The `code` comes from the error types that have one (`ModelsError`, `CodexError`).
 
 use std::error::Error;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -88,10 +87,7 @@ pub fn extract_diagnostic_error(error: &(dyn Error + 'static)) -> DiagnosticErro
 
 /// `Date.now()`.
 fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as f64)
-        .unwrap_or(0.0)
+    pi_js::globals::date_now()
 }
 
 pub fn create_assistant_message_diagnostic(

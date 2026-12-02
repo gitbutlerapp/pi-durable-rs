@@ -11,7 +11,8 @@
 //!   length as upstream's does. A partial keeps the state at its event, where upstream's shows the latest.
 //! - The final message is timed in the event before it is queued; upstream sets `durationMs`
 //!   on the message object the caller passed. Read it from the delivered event or from `result()`.
-//! - The monotonic clock is `tokio::time::Instant`, so tests with a paused clock control it.
+//! - The monotonic clock is `tokio::time::Instant`, so tests with a paused clock control it, unless a runner replaced
+//!   `performance.now()` (`pi_js::globals`).
 //! - `lazyStream` and `LazyStreamObserver` come from packages/ai/src/api/lazy.ts, which sync/paths.toml leaves out as
 //!   a JavaScript lazy-loading shim (`lazyApi`). telemetry.ts and models.ts need them, so they are at the end of this
 //!   file. A source is a [`LazySource`]: a stream of events and, when the source has one, its `result()`.
@@ -23,7 +24,6 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures::future::BoxFuture;
 use futures::stream::{BoxStream, Stream, StreamExt};
@@ -262,10 +262,30 @@ impl<T, R> Stream for EventStreamIterator<T, R> {
 
 /// `Date.now()`.
 fn date_now() -> f64 {
-    let since = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    since.as_millis() as f64
+    pi_js::globals::date_now()
+}
+
+/// A point of the monotonic clock (`performance.now()`): tokio's, or the replaced global's (`pi_js::globals`).
+#[derive(Clone, Copy)]
+enum Monotonic {
+    Tokio(Instant),
+    Global(f64),
+}
+
+impl Monotonic {
+    fn now() -> Self {
+        match pi_js::globals::replaced() {
+            Some(globals) => Self::Global(globals.performance_now()),
+            None => Self::Tokio(Instant::now()),
+        }
+    }
+
+    fn elapsed_ms(&self) -> f64 {
+        match self {
+            Self::Tokio(start) => start.elapsed().as_nanos() as f64 / 1e6,
+            Self::Global(start) => pi_js::globals::performance_now() - start,
+        }
+    }
 }
 
 /// Event stream of one assistant response. It also times the response: the final message (`done` or `error` event, or
@@ -276,7 +296,7 @@ fn date_now() -> f64 {
 pub struct AssistantMessageEventStream {
     stream: EventStream<AssistantMessageEvent, AssistantMessage>,
     started_at: f64,
-    started_at_monotonic: Instant,
+    started_at_monotonic: Monotonic,
 }
 
 impl Default for AssistantMessageEventStream {
@@ -302,7 +322,7 @@ impl AssistantMessageEventStream {
                 },
             ),
             started_at: date_now(),
-            started_at_monotonic: Instant::now(),
+            started_at_monotonic: Monotonic::now(),
         }
     }
 
@@ -347,7 +367,7 @@ impl AssistantMessageEventStream {
         {
             return;
         }
-        let elapsed = self.started_at_monotonic.elapsed().as_nanos() as f64 / 1e6;
+        let elapsed = self.started_at_monotonic.elapsed_ms();
         message.duration_ms = Some(elapsed.round().max(0.0));
     }
 }

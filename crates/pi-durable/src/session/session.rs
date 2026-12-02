@@ -320,9 +320,7 @@ pub fn persist_within(ms: Option<f64>) -> f64 {
 
 /// `Date.now()`.
 fn date_now() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
+    pi_js::globals::date_now()
 }
 
 /// The members upstream's subclasses override: the Harness implements them. Each default does what the base class

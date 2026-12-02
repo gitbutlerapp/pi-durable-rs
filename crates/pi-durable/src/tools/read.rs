@@ -429,6 +429,7 @@ async fn read_image(
         severity: ToolDiagnosticSeverity::Info,
         code: Some("image".to_owned()),
         message,
+        key_order: Default::default(),
     }];
     let block = ImageContent::new(data, image_mime_type);
     let structured_output = serde_json::to_value(&block).expect("an image block is JSON");
@@ -481,6 +482,7 @@ fn image_error(message: String) -> ToolExecutionResult {
             severity: ToolDiagnosticSeverity::Error,
             code: Some("unsupported_image".to_owned()),
             message,
+            key_order: Default::default(),
         }]),
         ..ToolExecutionResult::default()
     }
@@ -622,6 +624,7 @@ async fn read_text(
                 format_size(end),
                 end + 1
             ),
+            key_order: Default::default(),
         });
         details = Some(ReadToolDetails {
             truncation: Some(ReadTruncation {
@@ -648,6 +651,7 @@ async fn read_text(
                 number_to_string(total_file_lines),
                 number_to_string(next_offset)
             ),
+            key_order: Default::default(),
         });
         details = Some(ReadToolDetails {
             truncation: Some(truncation),
@@ -666,6 +670,7 @@ async fn read_text(
                 number_to_string(remaining),
                 number_to_string(next_offset)
             ),
+            key_order: Default::default(),
         });
     }
 

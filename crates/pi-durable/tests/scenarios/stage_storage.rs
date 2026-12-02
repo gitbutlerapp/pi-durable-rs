@@ -148,7 +148,7 @@ async fn replay(path: &Path, calls: &[Call], crash_after: Option<u64>) -> Result
 
 /// `dumpDatabase` of oracle/run-scenario.mjs: every table's columns and rows, JSON columns parsed, blobs as
 /// `{"$blob": base64}`, the schema rows of `sqlite_master` other than SQLite's own, and `user_version`, normalized.
-fn dump_database(path: &Path) -> Result<Value, String> {
+pub(crate) fn dump_database(path: &Path) -> Result<Value, String> {
     use base64::Engine as _;
     let fail = |error: rusqlite::Error| error.to_string();
     let db =
@@ -260,7 +260,7 @@ fn js_number(value: f64) -> Value {
 }
 
 /// The first place where Rust's dump differs from TypeScript's, comparing `JSON.stringify` text.
-fn first_difference(expected: &Value, actual: &Value) -> Option<String> {
+pub(crate) fn first_difference(expected: &Value, actual: &Value) -> Option<String> {
     if pi_js::stringify(expected) == pi_js::stringify(actual) {
         return None;
     }

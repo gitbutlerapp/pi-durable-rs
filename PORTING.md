@@ -145,6 +145,8 @@ Record each in the file's header and keep this list current.
 | `globalThis.fetch`, `vi.stubGlobal("fetch", ...)` | `pi_ai::types::global_fetch`, `stub_global_fetch` | Code that calls the global (OAuth flows) gets a process-wide fetch that tests replace; stubs are serialized |
 | Credentials built as object literals in a flow's key order, auth.json entries the `Credential` union does not name | `CredentialKeyOrder` on pi-ai's `ApiKeyCredential` and `OAuthCredential`, `Credential::Unknown(Value)`, `CredentialType` (pi-ai auth/types.rs) | auth.json is shared with the TypeScript app: a refreshed credential writes the bytes TypeScript writes, and an entry of another type or with a missing field reads and writes back unchanged |
 | Anthropic workload identity federation: the SDK exchanges and caches the OIDC token (`getAnthropicFederation`) | `FEDERATION_NOT_PORTED` (pi-ai api/anthropic_messages.rs) | The config resolves as upstream resolves it, but a request that needs the token exchange fails with this message. David uses Anthropic OAuth subscriptions, not federation |
+| `Date.now()`, `performance.now()`, `Math.random()`, `crypto.getRandomValues()` globals, replaced by the scenario runner | `pi_js::globals` (`date_now`, `performance_now`, `math_random`, `get_random_values`, `set_globals`) | Every caller reads the same process-wide source, so the scenarios' virtual clock and seeded mulberry32 reach the faux provider, the stream timing, UUIDv7 and code mode as they reach upstream's; `set_globals` is for tests only |
+| Tool diagnostics copied with `copyJson` | `KeyOrder` field on `ToolDiagnostic` (pi-durable harness/types.rs) | A diagnostic a tool reports writes its keys in the order the tool gave them |
 
 ## Streaming partials
 

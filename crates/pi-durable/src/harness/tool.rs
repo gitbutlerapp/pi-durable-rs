@@ -13,14 +13,13 @@
 //! - Nested call admissions are spawned on the current runtime, as a promise runs whether or not it is awaited.
 //! - `copyJson` of values that are already serde values is a clone; `undefined` members do not exist.
 //! - The structured output validators are compiled per check instead of cached per schema object.
-//! - `performance.now()` is `std::time::Instant`.
+//! - `performance.now()` is `pi_js::globals::performance_now`.
 //! - A nested call's `ToolTaskInput.call` is a [`NestedCallInput`]: a `ToolCall` whose `arguments` may be any JSON
 //!   value, as upstream stores what `executeTool()` got without checking it is an object. Validation refuses one that
 //!   is not; until then hooks and the rest of the task see the call as a `ToolCall` with arguments `{}` in its place.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
-use std::time::Instant;
 
 use async_trait::async_trait;
 use chord::context::{Context, await_with_context, with_abort_signal, without_abort_signal};
@@ -1164,14 +1163,14 @@ async fn run(
     let executed: Result<ToolReturn, AbortReason> = async {
         let env = runtime.env(context).await?;
         *attempt.env.lock() = env;
-        let started_at = Instant::now();
+        let started_at = pi_js::globals::performance_now();
         let returned = (tool.execute)(
             JsonValue::Object(args.clone()),
             attempt.clone(),
             context.clone(),
         )
         .await;
-        measured = Some((started_at.elapsed().as_secs_f64() * 1000.0).round());
+        measured = Some((pi_js::globals::performance_now() - started_at).round());
         returned
     }
     .await;
@@ -2877,6 +2876,7 @@ fn tool_diagnostic(code: &str, message: &str) -> ToolDiagnostic {
         severity: ToolDiagnosticSeverity::Error,
         code: Some(code.to_owned()),
         message: message.to_owned(),
+        key_order: Default::default(),
     }
 }
 
@@ -2893,6 +2893,7 @@ fn truncated(dropped_lines: usize, dropped_bytes: usize, retain: Option<Retain>)
         message: format!(
             "Output truncated{kept}: {dropped_lines} lines, {dropped_bytes} bytes dropped"
         ),
+        key_order: Default::default(),
     }
 }
 
@@ -4586,6 +4587,7 @@ mod tests {
                 severity: crate::harness::types::ToolDiagnosticSeverity::Info,
                 code: None,
                 message: "late".to_owned(),
+                key_order: Default::default(),
             };
             assert_eq!(
                 api.diagnostic(diagnostic).unwrap_err().to_string(),

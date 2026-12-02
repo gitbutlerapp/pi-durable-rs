@@ -111,8 +111,10 @@ impl PartialEq for KeyOrder {
     }
 }
 
+impl Eq for KeyOrder {}
+
 /// Writes the JSON object a record's derived serializer made with its keys in `order`, else in `default` order.
-fn serialize_in_order<S: serde::Serializer>(
+pub(crate) fn serialize_in_order<S: serde::Serializer>(
     fields: Result<JsonValue, serde_json::Error>,
     order: &KeyOrder,
     default: &[&str],
@@ -125,7 +127,7 @@ fn serialize_in_order<S: serde::Serializer>(
 }
 
 /// Reads a JSON object with a record's derived deserializer, and the order of its keys.
-fn deserialize_in_order<'de, D, T>(
+pub(crate) fn deserialize_in_order<'de, D, T>(
     deserializer: D,
     fields: impl FnOnce(JsonValue) -> Result<T, serde_json::Error>,
 ) -> Result<(T, KeyOrder), D::Error>
@@ -142,22 +144,23 @@ where
 /// `#[serde(remote = "Self")]` and whose `key_order` field holds its [`KeyOrder`].
 macro_rules! keep_key_order {
     ($record:ident $(<$($param:ident),*>)?, $default:expr) => {
-        impl$(<$($param: Serialize),*>)? Serialize for $record$(<$($param),*>)? {
+        impl$(<$($param: serde::Serialize),*>)? serde::Serialize for $record$(<$($param),*>)? {
             fn serialize<Ser: serde::Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
                 let fields = $record::serialize(self, serde_json::value::Serializer);
-                serialize_in_order(fields, &self.key_order, $default, serializer)
+                $crate::types::serialize_in_order(fields, &self.key_order, $default, serializer)
             }
         }
 
-        impl<'de $($(, $param: serde::de::DeserializeOwned)*)?> Deserialize<'de> for $record$(<$($param),*>)? {
-            fn deserialize<De: Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
-                let (mut record, order) = deserialize_in_order(deserializer, $record::deserialize)?;
+        impl<'de $($(, $param: serde::de::DeserializeOwned)*)?> serde::Deserialize<'de> for $record$(<$($param),*>)? {
+            fn deserialize<De: serde::Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
+                let (mut record, order) = $crate::types::deserialize_in_order(deserializer, $record::deserialize)?;
                 record.key_order = order;
                 Ok(record)
             }
         }
     };
 }
+pub(crate) use keep_key_order;
 
 /// Erased nominal number identifying one durable record kind.
 pub trait Id: Copy + Eq + Ord + std::hash::Hash + fmt::Debug + Send + Sync + 'static {

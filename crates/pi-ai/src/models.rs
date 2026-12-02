@@ -29,7 +29,6 @@ use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use futures::FutureExt;
@@ -79,10 +78,7 @@ pub use crate::telemetry::AI_TELEMETRY_SCHEMA;
 pub use crate::utils::model_operations::{get_model_type, is_model_type};
 
 fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as f64)
-        .unwrap_or(0.0)
+    pi_js::globals::date_now()
 }
 
 fn models_error(

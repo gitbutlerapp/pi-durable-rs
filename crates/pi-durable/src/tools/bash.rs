@@ -248,6 +248,7 @@ async fn run_command(
             severity: ToolDiagnosticSeverity::Info,
             code: Some("full_output".to_owned()),
             message: format!("Full output: {spill_path}"),
+            key_order: Default::default(),
         })?;
     }
     let ShellExecResult { exit_code, .. } = match result {
@@ -291,6 +292,7 @@ async fn run_command(
         severity: ToolDiagnosticSeverity::Error,
         code: Some("exit_code".to_owned()),
         message: format!("Command exited with code {exit_code}"),
+        key_order: Default::default(),
     };
     Ok(ToolReturn::Result(ToolExecutionResult {
         structured_output,
@@ -522,6 +524,7 @@ mod tests {
                 severity: ToolDiagnosticSeverity::Error,
                 code: Some("exit_code".to_owned()),
                 message: "Command exited with code 3".to_owned(),
+                key_order: Default::default(),
             }])
         );
         assert_eq!(failed.structured_output.unwrap()["exitCode"], json!(3));

@@ -8,7 +8,6 @@
 //!   `TextOrImageContent` blocks to keep such a block (`TextOrImageContent::Unknown`); the others are text.
 
 use std::collections::{HashMap, HashSet};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::types::{
     AssistantContent, AssistantMessage, ImageContent, Message, Model, ModelInputModality,
@@ -343,10 +342,7 @@ pub fn transform_messages(
 
 /// `Date.now()`.
 fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as f64)
-        .unwrap_or(0.0)
+    pi_js::globals::date_now()
 }
 
 #[cfg(test)]

@@ -7,7 +7,6 @@
 //!   upstream's `error.message`, so an error with an empty message gives `""`, as upstream does.
 
 use std::error::Error;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::types::{
     AnyModel, AssistantImages, BaseModel, ClassifierContext, ClassifierModel, ClassifierResult,
@@ -77,10 +76,7 @@ pub fn assert_classifier_input_supported(
 }
 
 fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as f64)
-        .unwrap_or(0.0)
+    pi_js::globals::date_now()
 }
 
 pub fn image_error_result(

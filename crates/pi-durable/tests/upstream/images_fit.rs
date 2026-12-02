@@ -355,6 +355,7 @@ mod with_the_pi_images_processor {
                                 severity: ToolDiagnosticSeverity::Info,
                                 code: None,
                                 message: "the tool's own".to_owned(),
+                                key_order: Default::default(),
                             }]),
                             ..ToolExecutionResult::default()
                         }))

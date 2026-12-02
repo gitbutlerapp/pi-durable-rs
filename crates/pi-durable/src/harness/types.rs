@@ -442,14 +442,22 @@ pub struct ToolControl {
 /// Remark about a call for the model and the UI, such as truncation or a spill path; never part of the tool's data.
 ///
 /// Fields in the order upstream writes them, `{ severity, code, message }` (tool.ts and codemode.ts), not the order
-/// the type declares them.
+/// the type declares them. A diagnostic read from JSON, such as one a tool reported and one read from storage, keeps
+/// the order it was read with, as upstream copies the tool's object (`copyJson`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct ToolDiagnostic {
     pub severity: ToolDiagnosticSeverity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     pub message: String,
+    #[serde(skip)]
+    pub key_order: crate::types::KeyOrder,
 }
+
+const TOOL_DIAGNOSTIC_KEY_ORDER: &[&str] = &["severity", "code", "message"];
+
+crate::types::keep_key_order!(ToolDiagnostic, TOOL_DIAGNOSTIC_KEY_ORDER);
 
 /// `ToolDiagnostic.severity`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

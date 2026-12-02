@@ -211,6 +211,7 @@ async fn fit_result(
         severity: ToolDiagnosticSeverity::Info,
         code: Some("image".to_owned()),
         message: notes.join(" "),
+        key_order: Default::default(),
     };
     let mut diagnostics = result.diagnostics.clone().unwrap_or_default();
     diagnostics.push(note);

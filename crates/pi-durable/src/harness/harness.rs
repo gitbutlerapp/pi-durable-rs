@@ -1193,10 +1193,7 @@ fn safe_report(on_report: Option<OnReport>, telemetry: Arc<dyn TelemetryContext>
 
 /// `Date.now()`.
 fn date_now() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as f64)
-        .unwrap_or(0.0)
+    pi_js::globals::date_now()
 }
 
 /// The host clock, falling back to `Date.now` when it throws: a broken clock must not stop commits. The first throw

@@ -2,11 +2,11 @@
 //!
 //! Deviations: the module state (`lastOrdinaryTimestamp`, `sequence`) lives in a `UuidV7Generator`, which also takes
 //! its clock (`Date.now`) and randomness (`crypto.getRandomValues`). `uuidv7` uses one process-wide generator with
-//! the system clock and the OS's randomness; tests build their own generator where upstream fakes timers and stubs
+//! `pi_js::globals` as its clock and randomness, which `reset_uuidv7` replaces with a fresh one for a test runner that
+//! starts a run as a new process would; tests build their own generator where upstream fakes timers and stubs
 //! `crypto`. The `RangeError`s are `UuidV7Error`s with the same messages.
 
 use std::sync::LazyLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use parking_lot::Mutex;
 
@@ -38,13 +38,8 @@ pub struct UuidV7Generator {
 impl Default for UuidV7Generator {
     fn default() -> Self {
         Self::with_sources(
-            Box::new(|| {
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|elapsed| elapsed.as_millis() as f64)
-                    .unwrap_or(0.0)
-            }),
-            Box::new(|bytes| rand::fill(bytes)),
+            Box::new(pi_js::globals::date_now),
+            Box::new(pi_js::globals::get_random_values),
         )
     }
 }
@@ -132,4 +127,9 @@ static GENERATOR: LazyLock<Mutex<UuidV7Generator>> =
 /// Generate a time-ordered UUIDv7. A supplied timestamp is preserved for follower ids.
 pub fn uuidv7(timestamp_ms: Option<f64>) -> Result<String, UuidV7Error> {
     GENERATOR.lock().uuidv7(timestamp_ms)
+}
+
+/// Replace the process-wide generator with a fresh one, as a new process starts with: no last timestamp, no sequence.
+pub fn reset_uuidv7() {
+    *GENERATOR.lock() = UuidV7Generator::new();
 }

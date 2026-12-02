@@ -1949,6 +1949,7 @@ dependencies = [
  "pi-oracle",
  "pretty_assertions",
  "proptest",
+ "rand",
  "ryu-js",
  "serde",
  "serde_json",

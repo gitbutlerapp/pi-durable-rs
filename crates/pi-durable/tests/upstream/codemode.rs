@@ -2114,6 +2114,7 @@ mod durable_code_mode_output_and_tool_search {
                     severity: ToolDiagnosticSeverity::Info,
                     code: Some("full_output".to_owned()),
                     message: "Full output: /tmp/big.txt".to_owned(),
+                    key_order: Default::default(),
                 }]),
                 ..text_result("one\ntwo")
             }),

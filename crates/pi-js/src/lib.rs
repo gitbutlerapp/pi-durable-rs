@@ -4,10 +4,12 @@
 //! upstream"). Ported code calls it wherever TypeScript uses `JSON.stringify`, `JSON.parse`, `Number(string)`,
 //! `Number.prototype.toString`, `Number.prototype.toFixed`, `String.prototype.trim`, or `.length`, `.slice` and
 //! `.substring` on strings, `TextDecoder` for UTF-8, and `AbortController` and `AbortSignal` wherever TypeScript uses
-//! those globals. [`SharedText`] is the append-only shared string that pi-ai's streamed partials and chord's JSON
-//! strings hold, where JavaScript keeps immutable strings that concatenation does not copy.
+//! those globals, and `Date.now()`, `performance.now()`, `Math.random()` and `crypto.getRandomValues()` (`globals`), so a
+//! test runner can fix the clock and randomness. [`SharedText`] is the append-only shared string that pi-ai's streamed
+//! partials and chord's JSON strings hold, where JavaScript keeps immutable strings that concatenation does not copy.
 
 pub mod abort;
+pub mod globals;
 mod json;
 mod json_parse;
 mod number;

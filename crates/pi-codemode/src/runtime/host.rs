@@ -340,10 +340,7 @@ pub trait Wasi {
         let _ = precision;
         if clock_id == CLOCK_REALTIME || clock_id == CLOCK_MONOTONIC {
             // `BigInt(Date.now()) * 1000000n`: milliseconds.
-            let millis = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|elapsed| elapsed.as_millis() as u64)
-                .unwrap_or(0);
+            let millis = pi_js::globals::date_now() as u64;
             memory.set_u64(result_ptr, millis * 1_000_000)?;
             return Ok(ERRNO_SUCCESS);
         }
@@ -417,7 +414,7 @@ pub trait Wasi {
         buf_ptr: u32,
         buf_len: u32,
     ) -> wasmtime::Result<i32> {
-        rand::fill(memory.bytes(buf_ptr, buf_len)?);
+        pi_js::globals::get_random_values(memory.bytes(buf_ptr, buf_len)?);
         Ok(ERRNO_SUCCESS)
     }
 }

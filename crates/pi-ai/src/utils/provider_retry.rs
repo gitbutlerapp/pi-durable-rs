@@ -155,7 +155,7 @@ fn get_retry_delay_ms(
     }
 
     let exponential_delay = (0.5 * 2f64.powf(retry_index)).min(8.0) * 1000.0;
-    Ok(exponential_delay * (1.0 - rand::random::<f64>() * 0.25))
+    Ok(exponential_delay * (1.0 - pi_js::globals::math_random() * 0.25))
 }
 
 /// Waits `ms` milliseconds; fails with the abort error when the signal aborts first or already has.
@@ -281,9 +281,7 @@ pub(crate) fn date_parse(value: &str) -> f64 {
 
 /// `Date.now()`.
 fn date_now() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
+    pi_js::globals::date_now()
 }
 
 #[cfg(test)]

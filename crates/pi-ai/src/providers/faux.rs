@@ -391,15 +391,13 @@ fn estimate_tokens(text: &str) -> f64 {
 
 /// `Date.now()`.
 fn date_now() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
+    pi_js::globals::date_now()
 }
 
 /// `Math.random().toString(36).slice(2)`: base 36 digits of a random fraction.
 fn random_base36() -> String {
     const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    let mut fraction = rand::random::<f64>();
+    let mut fraction = pi_js::globals::math_random();
     let mut digits = String::new();
     while digits.len() < 11 && fraction > 0.0 {
         fraction *= 36.0;
@@ -641,7 +639,7 @@ fn split_string_by_token_size(text: &str, min_token_size: f64, max_token_size: f
     let mut start = 0;
     while index < length {
         let token_size = min_token_size
-            + (rand::random::<f64>() * (max_token_size - min_token_size + 1.0)).floor();
+            + (pi_js::globals::math_random() * (max_token_size - min_token_size + 1.0)).floor();
         let char_size = (token_size * 4.0).max(1.0);
         let mut end = ((index + char_size).trunc() as usize).min(units.len());
         if end > 0 && end < units.len() && is_high_surrogate(units[end - 1]) {
