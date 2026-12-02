@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:59:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:59:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 142 done, 0 failed, 0 deferred, 4 running, 29 todo, of 175.
+Tasks: 143 done, 0 failed, 0 deferred, 3 running, 29 todo, of 175.
 - Phase 0: 4 of 4 done
-- Phase 1: 31 of 34 done
+- Phase 1: 32 of 34 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
@@ -17,7 +17,7 @@ Tasks: 142 done, 0 failed, 0 deferred, 4 running, 29 todo, of 175.
 ## Next
 
 Ready: durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
-Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), compat-golden-read (agent 2566, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
+Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), compat-golden-read (agent 2566, slot 1).
 
 ## For David
 
@@ -460,6 +460,7 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 | fix-diff-harness-scenarios-1 | 2026-12-02T06:40 | 1 | 2b92895f5 |
 | fix-chord-delta-core-2 | 2026-12-02T06:37 | 1 | 2fa83521e |
 | fix-mcp-client-1 | 2026-12-02T06:53 | 1 | 4f7c1290e |
+| fix-diff-chord-delta-1 | 2026-12-02T06:59 | 1 | af58faa57 |
 
 ## Failed and deferred
 
@@ -468,8 +469,6 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:45:29+01:00 finished task=diff-chord-delta, state=done, outcome=DONE
-- 2026-12-02T06:45:30+01:00 claim task=schema-coerce-typebox, slot=4, attempt=1
 - 2026-12-02T06:45:30+01:00 audit-claim task=diff-chord-delta, attempt=1
 - 2026-12-02T06:45:30+01:00 started task=schema-coerce-typebox, agent=2561
 - 2026-12-02T06:45:30+01:00 started task=audit:diff-chord-delta, agent=2562
@@ -498,3 +497,5 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 - 2026-12-02T06:58:31+01:00 claim task=compat-golden-read, slot=1, attempt=1
 - 2026-12-02T06:59:36+01:00 started task=compat-golden-read, agent=2566
 - 2026-12-02T06:59:40+01:00 audit-queued task=fix-ca-skills-1, text=supervisor: new pi-yaml crate parsing user files
+- 2026-12-02T06:59:44+01:00 done task=fix-diff-chord-delta-1, commit=af58faa57b80df4bbc559b606ca5f080e1e967f2
+- 2026-12-02T06:59:44+01:00 finished task=fix-diff-chord-delta-1, state=done, outcome=DONE
