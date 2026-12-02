@@ -718,3 +718,7 @@
 {"time": "2026-12-02T04:41:29+01:00", "event": "audit-claim", "task": "durable-images", "attempt": 1}
 {"time": "2026-12-02T04:41:29+01:00", "event": "started", "task": "audit:durable-images", "agent": 2516}
 {"time": "2026-12-02T04:41:36+01:00", "event": "notes-added", "task": "fix-scenarios-provider-1", "text": "record respond step positions"}
+{"time": "2026-12-02T04:43:22+01:00", "event": "done", "task": "fix-ai-anthropic-src-1", "commit": "a14fbcd00e8d328bfd64f21199c9cc3743530dae", "tests": ["(no upstream test file for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The api::anthropic_messages lib tests all pass, including a new test, invalid_base_url_fails_with_the_url_constructor_message.", "scenarios: 80/120 checks (main: 80/120); pi_ai_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T04:43:22+01:00", "event": "for-david", "task": "fix-ai-anthropic-src-1", "item": "none. The supervisor decided the federation finding for David: the gap stays, and PORTING.md now has a row for it."}
+{"time": "2026-12-02T04:43:22+01:00", "event": "finished", "task": "fix-ai-anthropic-src-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T04:43:22+01:00", "event": "claim", "task": "fix-scenarios-provider-1", "slot": 2, "attempt": 1}

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:41:43+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:43:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 103 done, 0 failed, 0 deferred, 4 running, 51 todo, of 158.
+Tasks: 104 done, 0 failed, 0 deferred, 3 running, 51 todo, of 158.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 23 of 32 done
+- Phase 3: 24 of 32 done
 - Phase 4: 26 of 49 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: fix-scenarios-provider-1, fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-ai-anthropic-src-1 (agent 2513, slot 2).
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
 
 ## For David
 
@@ -72,10 +72,11 @@ Found during the port:
 - 2026-12-02 durable-images: The native pi-images library has no memory ceiling of its own. The 512 MiB trap is emulated from the decoded size, so it only covers formats that decode whole (GIF, BMP). The streamed PNG and scaled JPEG paths are never trapped.
 - 2026-12-02 durable-images: A panic inside the pi-images library aborts the process, because its exports are extern "C". Upstream's wasm instance would trap and only that instance would be lost.
 - 2026-12-02 durable-images: Photon's processor is not ported. The "same sizes as Photon's processor" tests compare against the shared policy's fitted_size and the format Photon returned, not against Photon's own output.
+- 2026-12-02 fix-ai-anthropic-src-1: none. The supervisor decided the federation finding for David: the gap stays, and PORTING.md now has a row for it.
 
 ## Score
 
-After durable-images at 2026-12-02T04:39:21+01:00:
+After fix-ai-anthropic-src-1 at 2026-12-02T04:43:13+01:00:
 
 - Upstream cases: 1097 of 3388 passing; 1136 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
@@ -84,7 +85,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 80 | 87 |
+| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 80 | 88 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -106,7 +107,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 170 |
+| pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 171 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
 | pi-durable | 1523 | 323 | 0 | 412 | 0 | 5 | 416 |
@@ -344,6 +345,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | fix-durable-harness-scheduler-2-1 | 2026-12-02T04:02 | 1 | 9a8d482f4 |
 | fix-durable-codemode-src-1 | 2026-12-02T04:18 | 1 | 59c02a182 |
 | fix-scenarios-storage-1 | 2026-12-02T04:17 | 1 | b222da306 |
+| fix-ai-anthropic-src-1 | 2026-12-02T04:43 | 1 | a14fbcd00 |
 
 ## Failed and deferred
 
@@ -352,9 +354,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:35:28+01:00 audit-claim task=scenarios-provider, attempt=1
-- 2026-12-02T04:39:24+01:00 started task=ca-model-runtime-src, agent=2511
-- 2026-12-02T04:39:24+01:00 started task=audit:scenarios-provider, agent=2512
 - 2026-12-02T04:39:30+01:00 notes-added task=diff-harness-scenarios, text=virtual clock and mulberry32
 - 2026-12-02T04:39:38+01:00 done task=ai-codex-src, commit=6cc4a3286a9964f2d2aec0b17928cc67b1acbaa7
 - 2026-12-02T04:39:38+01:00 finished task=ai-codex-src, state=done, outcome=DONE
@@ -382,3 +381,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:41:29+01:00 audit-claim task=durable-images, attempt=1
 - 2026-12-02T04:41:29+01:00 started task=audit:durable-images, agent=2516
 - 2026-12-02T04:41:36+01:00 notes-added task=fix-scenarios-provider-1, text=record respond step positions
+- 2026-12-02T04:43:22+01:00 done task=fix-ai-anthropic-src-1, commit=a14fbcd00e8d328bfd64f21199c9cc3743530dae
+- 2026-12-02T04:43:22+01:00 for-david task=fix-ai-anthropic-src-1, item=none. The supervisor decided the federation finding for David: the gap stays, and PORTING.md now has a row for it.
+- 2026-12-02T04:43:22+01:00 finished task=fix-ai-anthropic-src-1, state=done, outcome=DONE
