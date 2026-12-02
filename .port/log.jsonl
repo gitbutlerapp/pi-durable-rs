@@ -1533,3 +1533,4 @@
 {"time": "2026-12-02T16:25:27+01:00", "event": "finished", "task": "ca-model-runtime-tests-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T16:25:27+01:00", "event": "claim", "task": "fix-durable-harness-tests-tools-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T16:28:23+01:00", "event": "started", "task": "fix-durable-harness-tests-tools-1", "agent": 2777}
+{"time": "2026-12-02T16:28:44+01:00", "event": "fix-added", "task": "fix-ca-skills-context-1", "source": "ca-skills-context", "findings": 3}

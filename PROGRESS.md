@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:28:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:28:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 213 done, 0 failed, 1 deferred, 4 running, 4 todo, of 222.
+Tasks: 213 done, 0 failed, 1 deferred, 4 running, 5 todo, of 223.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
 - Phase 4: 72 of 78 done
-- Phase 5: 17 of 19 done
+- Phase 5: 17 of 20 done
 
 ## Next
 
-Ready: none.
+Ready: fix-ca-skills-context-1.
 Running: ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4).
 
 ## For David
@@ -682,7 +682,6 @@ After ca-skills-context at 2026-12-02T16:28:18+01:00:
 
 ## Last events
 
-- 2026-12-02T16:06:02+01:00 claim task=ca-model-runtime-tests-2, slot=4, attempt=1
 - 2026-12-02T16:08:52+01:00 started task=ca-model-runtime-tests-2, agent=2757
 - 2026-12-02T16:09:01+01:00 done task=durable-harness-tests-tools, commit=545e995e52d72de03963db685535dff1c1bd1ed6
 - 2026-12-02T16:09:01+01:00 finished task=durable-harness-tests-tools, state=done, outcome=DONE
@@ -712,3 +711,4 @@ After ca-skills-context at 2026-12-02T16:28:18+01:00:
 - 2026-12-02T16:25:27+01:00 finished task=ca-model-runtime-tests-2, state=done, outcome=DONE
 - 2026-12-02T16:25:27+01:00 claim task=fix-durable-harness-tests-tools-1, slot=4, attempt=1
 - 2026-12-02T16:28:23+01:00 started task=fix-durable-harness-tests-tools-1, agent=2777
+- 2026-12-02T16:28:44+01:00 fix-added task=fix-ca-skills-context-1, source=ca-skills-context, findings=3

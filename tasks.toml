@@ -9939,3 +9939,58 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-ca-skills-context-1"
+title = "Fix audit findings in ca-skills-context"
+phase = 5
+kind = "fix"
+crate = "pi-coding-agent"
+depends_on = []
+upstream_src = [
+  "packages/coding-agent/src/core/resource-loader.ts",
+  "packages/coding-agent/src/core/settings-manager.ts",
+  "packages/coding-agent/src/core/settings-schema.ts",
+  "packages/coding-agent/src/core/settings-defaults.ts",
+]
+upstream_tests = [
+  "packages/coding-agent/test/resource-loader.test.ts",
+  "packages/coding-agent/test/settings-manager.test.ts",
+]
+upstream_data = []
+partial = [
+  "packages/coding-agent/src/core/resource-loader.ts: loadProjectContextFiles and what it calls only",
+  "packages/coding-agent/src/core/settings-manager.ts: loading and merging settings files, getSkillPaths; no writing, locking or other getters",
+  "packages/coding-agent/src/core/settings-schema.ts: the fields settings-manager's in-scope part reads",
+  "packages/coding-agent/src/core/settings-defaults.ts: the defaults of those fields",
+  "packages/coding-agent/test/resource-loader.test.ts: the loadProjectContextFiles cases only",
+  "packages/coding-agent/test/settings-manager.test.ts: the cases about reading settings and skill paths only",
+]
+rust_src = [
+  "crates/pi-coding-agent/src/core/resource_loader.rs",
+  "crates/pi-coding-agent/src/core/settings_manager.rs",
+  "crates/pi-coding-agent/src/core/settings_schema.rs",
+  "crates/pi-coding-agent/src/core/settings_defaults.rs",
+]
+rust_tests = [
+  "crates/pi-coding-agent/tests/upstream/resource_loader.rs",
+  "crates/pi-coding-agent/tests/upstream/settings_manager.rs",
+]
+test_modules = [
+  "resource_loader",
+  "settings_manager",
+]
+upstream_cases = 0
+src_lines = 3384
+test_lines = 2288
+priority = 198
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- resource_loader:: settings_manager::"
+done = "python3 scripts/check-task.py fix-ca-skills-context-1"
+notes = "Fix the findings of the audit of ca-skills-context (.port/manual/settings-deep.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/src/core/settings_manager.rs (c9fed24): a settings.json nested thousands of levels deep can overflow the native stack in the recursive merge (deepMergeSettings) or in dropping the parsed value, which aborts the process; upstream throws RangeError (\"Maximum call stack size exceeded\") where its recursion runs out and the loader reports it as a load error. Decided rule: no input may abort the process. Read settings into `pi_js::DropDeep` as auth_storage.rs does, run the merge under the shared pi_js depth limit (MAX_DEPTH) and give upstream's RangeError text through the existing load-error path; test 100,000 levels for global and project settings files, and the merge of two deep files.\n- [format-differs] same file: a spread of a value that is not iterable (for example `\"packages\": 5`, or the other settings fields upstream spreads with `[...x]`) gives an empty list in Rust, where JavaScript throws `TypeError: x is not iterable` (check the exact text with the oracle under Node 24: \"number 5 is not iterable (cannot read property Symbol(Symbol.iterator))\" or similar). Match upstream: throw that error where upstream throws, with the same text, and let it reach the caller as upstream's does. List every spread site and check each with the oracle.\n- [other] FileSettingsStorage::with_lock panics if a callback asks it to write. Return an error instead (a panic is for broken invariants; a later caller asking to write is not one), with a message saying writing settings is not ported."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
