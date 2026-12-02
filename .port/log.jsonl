@@ -575,3 +575,4 @@
 {"time": "2026-12-02T03:37:36+01:00", "event": "finished", "task": "mcp-transports", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:37:37+01:00", "event": "claim", "task": "schema-coerce", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T03:40:32+01:00", "event": "started", "task": "schema-coerce", "agent": 2487}
+{"time": "2026-12-02T03:40:38+01:00", "event": "notes-added", "task": "mcp-client", "text": "replace StandInClient with McpClient"}

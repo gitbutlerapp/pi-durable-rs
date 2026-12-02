@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:40:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:40:38+01:00; do not edit.
 
 ## Status
 
@@ -323,7 +323,6 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 
 ## Last events
 
-- 2026-12-02T03:14:32+01:00 finished task=fix-durable-session-tests-1-2, state=done, outcome=DONE
 - 2026-12-02T03:14:33+01:00 claim task=fix-durable-harness-generation-3, slot=2, attempt=1
 - 2026-12-02T03:14:33+01:00 started task=fix-durable-harness-generation-3, agent=2482
 - 2026-12-02T03:17:00+01:00 done task=fix-compat-fixture-dbs-1, commit=7b60960bce37bc4e7c19e219740a040f41ba181a
@@ -353,3 +352,4 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 - 2026-12-02T03:37:36+01:00 finished task=mcp-transports, state=done, outcome=DONE
 - 2026-12-02T03:37:37+01:00 claim task=schema-coerce, slot=3, attempt=1
 - 2026-12-02T03:40:32+01:00 started task=schema-coerce, agent=2487
+- 2026-12-02T03:40:38+01:00 notes-added task=mcp-client, text=replace StandInClient with McpClient
