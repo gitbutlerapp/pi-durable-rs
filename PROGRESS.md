@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 141 done, 0 failed, 0 deferred, 3 running, 31 todo, of 175.
+Tasks: 141 done, 0 failed, 0 deferred, 4 running, 30 todo, of 175.
 - Phase 0: 4 of 4 done
 - Phase 1: 31 of 34 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 141 done, 0 failed, 0 deferred, 3 running, 31 todo, of 175.
 
 ## Next
 
-Ready: telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests.
-Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
+Ready: compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests.
+Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-chord-delta-1 (agent 2563, slot 4).
 
 ## For David
 
@@ -465,8 +465,6 @@ After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
 
 ## Last events
 
-- 2026-12-02T06:37:23+01:00 started task=fix-mcp-client-1, agent=2559
-- 2026-12-02T06:40:16+01:00 done task=fix-diff-harness-scenarios-1, commit=2b92895f5f4358ddfe56285bf4fad87b33f50ed9
 - 2026-12-02T06:40:16+01:00 finished task=fix-diff-harness-scenarios-1, state=done, outcome=DONE
 - 2026-12-02T06:40:16+01:00 claim task=diff-schema, slot=2, attempt=1
 - 2026-12-02T06:40:17+01:00 started task=diff-schema, agent=2560
@@ -495,3 +493,5 @@ After schema-coerce-typebox at 2026-12-02T06:55:32+01:00:
 - 2026-12-02T06:53:39+01:00 started task=schema-coerce-typebox, agent=2564
 - 2026-12-02T06:55:41+01:00 done task=schema-coerce-typebox, commit=9498697e682982d6178ac09d959a0886a986e55e
 - 2026-12-02T06:55:41+01:00 finished task=schema-coerce-typebox, state=done, outcome=DONE
+- 2026-12-02T06:55:41+01:00 claim task=telemetry-memory, slot=3, attempt=1
+- 2026-12-02T06:55:41+01:00 started task=telemetry-memory, agent=2565
