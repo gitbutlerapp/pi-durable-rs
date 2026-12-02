@@ -516,12 +516,12 @@ pub(crate) mod testing {
         async fn details(&self, _value: JsonValue, _context: &Context) -> Result<(), AbortReason> {
             Ok(())
         }
-        async fn commit(
+        fn commit(
             &self,
-            _change: CommitChangeFn<'_, CommitValue>,
+            _change: CommitChangeFn<'static, CommitValue>,
             _context: &Context,
             _options: Option<CommitOptions>,
-        ) -> Result<CommitValue, AbortReason> {
+        ) -> BoxFuture<'static, Result<CommitValue, AbortReason>> {
             unreachable!("the tools never call it")
         }
         async fn memo(

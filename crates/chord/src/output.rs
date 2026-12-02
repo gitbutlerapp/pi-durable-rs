@@ -1,11 +1,252 @@
 //! Port of packages/chord/src/output.ts at upstream 0b251093e. Task chord-output: replace this stub.
 
-// early: needed by durable-types
+// early: needed by durable-harness-tool
+//
+// Bounded output streams and adaptive progress commits: `OutputBuffer` keeps a head or tail window of a stream at a
+// cost proportional to each chunk, and `Progress` paces commits of a changing value by their size.
+//
+// Deviations from upstream:
+// - Rust strings hold no lone surrogates, so byte lengths are the strings' lengths and decoded slices are exact.
+// - The streaming `TextDecoder` of `OutputBuffer` is a small UTF-8 decoder that keeps an incomplete trailing character
+//   and replaces invalid sequences with U+FFFD as `String::from_utf8_lossy` does.
+// - The escape sequence and control character regular expressions of `sanitizeOutput` are hand-written scanners.
+// - `Progress` spawns its write on the current tokio runtime, as a promise's reaction runs on the event loop; its
+//   waiters are oneshot channels.
 
-/// UTF-8 byte length of `content`. Upstream counts a lone surrogate as U+FFFD, three bytes; a Rust string holds
-/// none, so this is the string's length in bytes.
-pub fn utf8_byte_length(content: &str) -> usize {
-    content.len()
+use std::sync::Arc;
+
+use futures::FutureExt;
+use futures::channel::oneshot;
+use futures::future::{BoxFuture, Shared};
+use parking_lot::Mutex;
+use pi_js::AbortReason;
+
+/// `OutputLimits.retain`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Retain {
+    Head,
+    Tail,
+}
+
+/// Retention limits of one output stream.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OutputLimits {
+    pub max_bytes: usize,
+    pub max_lines: usize,
+    pub retain: Retain,
+}
+
+/// Retained output and what the limits dropped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoundedOutput {
+    pub text: String,
+    pub dropped_bytes: usize,
+    pub dropped_lines: usize,
+}
+
+/// An exact slice of the input within the limits, and what it left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputSlice {
+    pub text: String,
+    pub bytes: usize,
+    pub dropped_bytes: usize,
+    pub dropped_lines: usize,
+}
+
+/// Output a producer omitted before a chunk, measured on the decoded text: every U+FFFD counts as three bytes, and no
+/// sanitizing is applied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputSkip {
+    /// UTF-8 byte length of the omitted text.
+    pub bytes: usize,
+    /// Newlines (U+000A) in the omitted text.
+    pub newlines: usize,
+    /// Whether the omitted text ends with a newline.
+    pub ends_with_newline: bool,
+}
+
+const NEWLINE: u8 = 0x0a;
+
+/// `INVALID_OUTPUT`: `[\x00-\x08\x0b-\x1f\ufff9-\ufffb]`.
+fn invalid_output(c: char) -> bool {
+    matches!(c, '\x00'..='\x08' | '\x0b'..='\x1f' | '\u{fff9}'..='\u{fffb}')
+}
+
+/// The length of the escape sequence at the start of `text`, which starts with ESC, or `None`: strings (OSC, DCS, APC,
+/// PM, SOS) up to BEL or ST, CSI, and short `ESC x` forms, tried in that order as the alternation does.
+fn escape_sequence(text: &[u8]) -> Option<usize> {
+    // \x1b[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)
+    if let Some(&kind) = text.get(1)
+        && matches!(kind, b']' | b'P' | b'X' | b'^' | b'_')
+    {
+        let mut index = 2;
+        while index < text.len() && text[index] != 0x07 && text[index] != 0x1b {
+            index += 1;
+        }
+        if text.get(index) == Some(&0x07) {
+            return Some(index + 1);
+        }
+        if text.get(index) == Some(&0x1b) && text.get(index + 1) == Some(&b'\\') {
+            return Some(index + 2);
+        }
+    }
+    // \x1b\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]
+    if text.get(1) == Some(&b'[') {
+        let mut index = 2;
+        while text
+            .get(index)
+            .is_some_and(|byte| (0x30..=0x3f).contains(byte))
+        {
+            index += 1;
+        }
+        while text
+            .get(index)
+            .is_some_and(|byte| (0x20..=0x2f).contains(byte))
+        {
+            index += 1;
+        }
+        if text
+            .get(index)
+            .is_some_and(|byte| (0x40..=0x7e).contains(byte))
+        {
+            return Some(index + 1);
+        }
+    }
+    // \x1b[\x20-\x2f]*[\x30-\x7e]
+    let mut index = 1;
+    while text
+        .get(index)
+        .is_some_and(|byte| (0x20..=0x2f).contains(byte))
+    {
+        index += 1;
+    }
+    if text
+        .get(index)
+        .is_some_and(|byte| (0x30..=0x7e).contains(byte))
+    {
+        return Some(index + 1);
+    }
+    None
+}
+
+/// Remove escape sequences and control characters that break display and transcripts; tabs and newlines stay.
+pub fn sanitize_output(text: &str) -> String {
+    if !text.chars().any(invalid_output) {
+        return text.to_owned();
+    }
+    let bytes = text.as_bytes();
+    let mut stripped = String::with_capacity(text.len());
+    let mut index = 0;
+    let mut kept = 0;
+    while index < bytes.len() {
+        if bytes[index] == 0x1b
+            && let Some(length) = escape_sequence(&bytes[index..])
+        {
+            stripped.push_str(&text[kept..index]);
+            index += length;
+            kept = index;
+            continue;
+        }
+        index += 1;
+    }
+    stripped.push_str(&text[kept..]);
+    stripped.chars().filter(|&c| !invalid_output(c)).collect()
+}
+
+/// Bound `text` to whole lines within the limits: the first lines for `head`, the last lines for `tail`. The result is
+/// an exact slice, trailing newline included. A single line longer than `maxBytes` is cut at the byte limit on a
+/// character boundary.
+pub fn bound_output(text: &str, limits: &OutputLimits) -> OutputSlice {
+    let bytes = text.as_bytes();
+    let (from, to) = match limits.retain {
+        Retain::Head => head_range(bytes, limits),
+        Retain::Tail => tail_range(bytes, limits),
+    };
+    let kept = &bytes[from..to];
+    OutputSlice {
+        text: text[from..to].to_owned(),
+        bytes: kept.len(),
+        dropped_bytes: bytes.len() - kept.len(),
+        dropped_lines: line_count(bytes) - line_count(kept),
+    }
+}
+
+fn index_of(bytes: &[u8], from: usize) -> Option<usize> {
+    bytes
+        .get(from..)?
+        .iter()
+        .position(|&byte| byte == NEWLINE)
+        .map(|index| index + from)
+}
+
+/// `bytes.lastIndexOf(NEWLINE, from)`.
+fn last_index_of(bytes: &[u8], from: usize) -> Option<usize> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let end = from.min(bytes.len() - 1);
+    bytes[..=end].iter().rposition(|&byte| byte == NEWLINE)
+}
+
+fn head_range(bytes: &[u8], limits: &OutputLimits) -> (usize, usize) {
+    if limits.max_lines == 0 || limits.max_bytes == 0 {
+        return (0, 0);
+    }
+    let mut end = bytes.len();
+    let mut lines = 0;
+    let mut next = index_of(bytes, 0);
+    while let Some(index) = next {
+        lines += 1;
+        if lines == limits.max_lines {
+            end = index + 1;
+            break;
+        }
+        next = index_of(bytes, index + 1);
+    }
+    if end > limits.max_bytes {
+        end = match last_index_of(bytes, limits.max_bytes - 1) {
+            None => character_end(bytes, limits.max_bytes),
+            Some(newline) => newline + 1,
+        };
+    }
+    (0, end)
+}
+
+fn tail_range(bytes: &[u8], limits: &OutputLimits) -> (usize, usize) {
+    if limits.max_lines == 0 || limits.max_bytes == 0 {
+        return (bytes.len(), bytes.len());
+    }
+    // A trailing newline ends the last line rather than starting another.
+    let last = bytes.len() as isize - if bytes.last() == Some(&NEWLINE) { 2 } else { 1 };
+    let mut start = 0;
+    let mut lines = 1;
+    let mut next = if last < 0 {
+        None
+    } else {
+        last_index_of(bytes, last as usize)
+    };
+    while let Some(index) = next {
+        if lines == limits.max_lines {
+            start = index + 1;
+            break;
+        }
+        lines += 1;
+        next = if index == 0 {
+            None
+        } else {
+            last_index_of(bytes, index - 1)
+        };
+    }
+    if bytes.len() - start > limits.max_bytes {
+        let from = bytes.len() - limits.max_bytes;
+        let newline = index_of(bytes, from.saturating_sub(1));
+        // The first line starting inside the byte window, or a cut of the last line when it alone is too long.
+        start = match newline {
+            Some(newline) if newline + 1 < bytes.len() => newline + 1,
+            _ => character_start(bytes, from),
+        };
+    }
+    (start, bytes.len())
 }
 
 // early: needed by durable-tools-2
@@ -17,4 +258,589 @@ pub fn character_end(bytes: &[u8], index: usize) -> usize {
         end -= 1;
     }
     end
+}
+
+/// The first character boundary at or after `index`.
+fn character_start(bytes: &[u8], index: usize) -> usize {
+    let mut start = index;
+    while start < bytes.len() && (bytes[start] & 0xc0) == 0x80 {
+        start += 1;
+    }
+    start
+}
+
+fn line_count(bytes: &[u8]) -> usize {
+    if bytes.is_empty() {
+        return 0;
+    }
+    let newlines = bytes.iter().filter(|&&byte| byte == NEWLINE).count();
+    newlines + usize::from(bytes.last() != Some(&NEWLINE))
+}
+
+/// A streaming UTF-8 decoder (`TextDecoder` with `ignoreBOM`): keeps the bytes of an incomplete trailing character for
+/// the next chunk.
+#[derive(Debug, Default)]
+struct StreamDecoder {
+    pending: Vec<u8>,
+}
+
+impl StreamDecoder {
+    /// `decode(chunk, { stream: true })`.
+    fn decode_stream(&mut self, chunk: &[u8]) -> String {
+        self.pending.extend_from_slice(chunk);
+        let keep = incomplete_suffix(&self.pending);
+        let complete = self.pending.len() - keep;
+        let text = String::from_utf8_lossy(&self.pending[..complete]).into_owned();
+        self.pending.drain(..complete);
+        text
+    }
+
+    /// `decode()`: flush an incomplete character as U+FFFD.
+    fn flush(&mut self) -> String {
+        if self.pending.is_empty() {
+            return String::new();
+        }
+        let text = String::from_utf8_lossy(&self.pending).into_owned();
+        self.pending.clear();
+        text
+    }
+}
+
+/// The length of a trailing prefix of a multi-byte character that later bytes may complete.
+fn incomplete_suffix(bytes: &[u8]) -> usize {
+    let tail = bytes.len().saturating_sub(3);
+    for start in (tail..bytes.len()).rev() {
+        let lead = bytes[start];
+        if lead & 0xc0 == 0x80 {
+            continue;
+        }
+        let needed = match lead {
+            0xc2..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf4 => 4,
+            _ => return 0,
+        };
+        let have = bytes.len() - start;
+        if have < needed && std::str::from_utf8(&bytes[start..]).is_err() {
+            // Only a valid prefix waits; an invalid one becomes U+FFFD now.
+            let mut probe = bytes[start..].to_vec();
+            probe.extend(std::iter::repeat_n(0x80, needed - have));
+            let valid_prefix = match std::str::from_utf8(&probe) {
+                Ok(_) => true,
+                Err(error) => error.valid_up_to() > 0 || error.error_len().is_none(),
+            };
+            return if valid_prefix { have } else { 0 };
+        }
+        return 0;
+    }
+    0
+}
+
+#[derive(Debug, Clone)]
+struct Chunk {
+    text: String,
+    bytes: usize,
+    newlines: usize,
+}
+
+/// A chunk of a stream: text, or bytes (`string | Uint8Array`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputChunk<'a> {
+    Text(&'a str),
+    Bytes(&'a [u8]),
+}
+
+/// Bounded running output of one stream, such as a tool call's or a process's. Accepting a chunk costs time
+/// proportional to the chunk: head retention stops storing once the window is full, and tail retention drops stored
+/// text the window no longer needs when it snapshots. Counts of the whole stream are kept so the dropped totals stay
+/// exact.
+#[derive(Debug)]
+pub struct OutputBuffer {
+    limits: OutputLimits,
+    /// Decoder of byte chunks. A string chunk or a skip ends an incomplete character of earlier bytes (it becomes
+    /// U+FFFD); the next byte chunk then starts a new character. Only a byte-order mark at the very start of the
+    /// output is dropped, never a U+FEFF later in it.
+    decoder: StreamDecoder,
+    started: bool,
+    /// Stored chunks: for head the start of the stream, for tail a suffix that still contains the next window.
+    chunks: Vec<Chunk>,
+    stored_bytes: usize,
+    stored_newlines: usize,
+    full: bool,
+    total_bytes: usize,
+    total_newlines: usize,
+    ends_with_newline: bool,
+}
+
+/// Why `OutputBuffer::push` refused a chunk.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("Skipped output requires tail retention")]
+pub struct SkipRequiresTail;
+
+impl OutputBuffer {
+    pub fn new(limits: OutputLimits) -> Self {
+        Self {
+            limits,
+            decoder: StreamDecoder::default(),
+            started: false,
+            chunks: Vec::new(),
+            stored_bytes: 0,
+            stored_newlines: 0,
+            full: false,
+            total_bytes: 0,
+            total_newlines: 0,
+            ends_with_newline: true,
+        }
+    }
+
+    /// Bytes currently held; bounded by the limits plus one chunk.
+    pub fn stored_bytes(&self) -> usize {
+        self.stored_bytes
+    }
+
+    /// Accept a chunk; returns whether anything was accepted. `skipped` is output omitted right before the chunk,
+    /// which must be more than the tail window by at least one byte or line; only tail retention accepts it.
+    pub fn push(
+        &mut self,
+        chunk: OutputChunk<'_>,
+        skipped: Option<OutputSkip>,
+    ) -> Result<bool, SkipRequiresTail> {
+        let is_text = matches!(chunk, OutputChunk::Text(_));
+        // Bytes of an incomplete character from an earlier byte chunk come first.
+        let pending = if is_text || skipped.is_some() {
+            self.decoder.flush()
+        } else {
+            String::new()
+        };
+        let mut text = match chunk {
+            OutputChunk::Text(text) => text.to_owned(),
+            OutputChunk::Bytes(bytes) => self.decoder.decode_stream(bytes),
+        };
+        let first = !self.started && pending.is_empty() && skipped.is_none();
+        if !pending.is_empty() || !text.is_empty() || skipped.is_some() {
+            self.started = true;
+        }
+        if first && !is_text && text.starts_with('\u{feff}') {
+            text.drain(..'\u{feff}'.len_utf8());
+        }
+        let Some(skipped) = skipped else {
+            return Ok(self.accept(pending + &text));
+        };
+        if self.limits.retain != Retain::Tail {
+            return Err(SkipRequiresTail);
+        }
+        self.accept(pending);
+        self.skip(skipped);
+        self.accept(text);
+        Ok(true)
+    }
+
+    /// Count omitted output; nothing stored before it can be in the window once the text after it arrives.
+    fn skip(&mut self, skipped: OutputSkip) {
+        if skipped.bytes == 0 {
+            return;
+        }
+        self.total_bytes += skipped.bytes;
+        self.total_newlines += skipped.newlines;
+        self.ends_with_newline = skipped.ends_with_newline;
+        self.chunks.clear();
+        self.stored_bytes = 0;
+        self.stored_newlines = 0;
+    }
+
+    /// Flush an incomplete trailing character as a replacement character; call when the stream ends.
+    pub fn end(&mut self) {
+        let text = self.decoder.flush();
+        self.accept(text);
+    }
+
+    fn accept(&mut self, text: String) -> bool {
+        if text.is_empty() {
+            return false;
+        }
+        let bytes = text.len();
+        let newlines = count_newlines(&text);
+        self.total_bytes += bytes;
+        self.total_newlines += newlines;
+        self.ends_with_newline = text.ends_with('\n');
+        if self.full {
+            return true;
+        }
+        self.chunks.push(Chunk {
+            text,
+            bytes,
+            newlines,
+        });
+        self.stored_bytes += bytes;
+        self.stored_newlines += newlines;
+        if self.limits.retain == Retain::Head {
+            // Nothing past a full window is ever needed.
+            self.full = self.stored_bytes > self.limits.max_bytes
+                || self.stored_newlines >= self.limits.max_lines;
+            return true;
+        }
+        // Drop leading chunks while the rest still holds more than a window: more than `maxBytes` bytes or `maxLines`
+        // newlines, plus one, so the window's line start can still be found. Each chunk is dropped once.
+        let mut drop = 0;
+        while self.chunks.len() - drop > 1 {
+            let first = &self.chunks[drop];
+            let bytes_after = self.stored_bytes - first.bytes;
+            let newlines_after = self.stored_newlines - first.newlines;
+            if bytes_after <= self.limits.max_bytes + 1
+                && newlines_after <= self.limits.max_lines + 1
+            {
+                break;
+            }
+            drop += 1;
+            self.stored_bytes = bytes_after;
+            self.stored_newlines = newlines_after;
+        }
+        self.chunks.drain(..drop);
+        true
+    }
+
+    /// Retained, sanitized output and what the limits dropped from the whole stream.
+    pub fn snapshot(&mut self) -> BoundedOutput {
+        let stored = if self.chunks.len() == 1 {
+            self.chunks[0].text.clone()
+        } else {
+            self.chunks
+                .iter()
+                .map(|chunk| chunk.text.as_str())
+                .collect::<String>()
+        };
+        let kept = bound_output(&stored, &self.limits);
+        let stored_lines = lines(
+            self.stored_newlines,
+            stored.is_empty() || stored.ends_with('\n'),
+        );
+        let kept_lines = stored_lines - kept.dropped_lines;
+        // Tail windows never reach back before this one, but finding a later window's first line needs what precedes
+        // it: keep the shortest suffix longer than the window by a byte or a line, as `accept` does.
+        if self.limits.retain == Retain::Tail || self.chunks.len() > 1 {
+            let text = if self.limits.retain == Retain::Tail {
+                tail_margin(&stored, &self.limits)
+            } else {
+                stored.clone()
+            };
+            let bytes = if self.limits.retain == Retain::Tail {
+                text.len()
+            } else {
+                self.stored_bytes
+            };
+            let newlines = count_newlines(&text);
+            self.chunks = if text.is_empty() {
+                Vec::new()
+            } else {
+                vec![Chunk {
+                    text,
+                    bytes,
+                    newlines,
+                }]
+            };
+            self.stored_bytes = bytes;
+            self.stored_newlines = self.chunks.first().map_or(0, |chunk| chunk.newlines);
+        }
+        BoundedOutput {
+            text: sanitize_output(&kept.text),
+            dropped_bytes: self.total_bytes - kept.bytes,
+            dropped_lines: lines(self.total_newlines, self.ends_with_newline) - kept_lines,
+        }
+    }
+}
+
+/// The shortest suffix of `text` with more than `maxBytes` bytes or more than `maxLines` newlines, or all of it. The
+/// tail window of any text that ends with this suffix, followed by anything, is the same as of `text` followed by it.
+fn tail_margin(text: &str, limits: &OutputLimits) -> String {
+    let bytes = text.as_bytes();
+    let byte_start = if bytes.len() > limits.max_bytes {
+        character_end(bytes, bytes.len() - limits.max_bytes - 1)
+    } else {
+        0
+    };
+    let mut line_start = 0;
+    let mut newlines = 0;
+    let mut next = last_index_of(bytes, usize::MAX);
+    while let Some(index) = next {
+        newlines += 1;
+        if newlines > limits.max_lines {
+            line_start = index;
+            break;
+        }
+        if index == 0 {
+            break;
+        }
+        next = last_index_of(bytes, index - 1);
+    }
+    let start = byte_start.max(line_start);
+    if start == 0 {
+        text.to_owned()
+    } else {
+        text[start..].to_owned()
+    }
+}
+
+/// Lines of text with `newlines` newlines; a final unterminated line counts.
+fn lines(newlines: usize, terminated: bool) -> usize {
+    newlines + usize::from(!terminated)
+}
+
+/// UTF-8 byte length of `content`. Upstream counts a lone surrogate as U+FFFD, three bytes; a Rust string holds
+/// none, so this is the string's length in bytes.
+pub fn utf8_byte_length(content: &str) -> usize {
+    content.len()
+}
+
+fn count_newlines(text: &str) -> usize {
+    text.bytes().filter(|&byte| byte == NEWLINE).count()
+}
+
+/// Each progress commit also buys a pause proportional to what it wrote.
+pub const PROGRESS_BYTES_PER_SECOND: f64 = 100.0 * 1024.0;
+
+/// The callback of a progress timer.
+pub type TimerCallback = Box<dyn FnOnce() + Send>;
+/// Disarms a progress timer.
+pub type Disarm = Box<dyn FnOnce() + Send>;
+
+/// The clock and timer progress commits pace on.
+#[derive(Clone)]
+pub struct ProgressClock {
+    pub now: Arc<dyn Fn() -> f64 + Send + Sync>,
+    /// Call `callback` once after about `delayMs`; returns a function that disarms it.
+    pub set_timer: Arc<dyn Fn(TimerCallback, f64) -> Disarm + Send + Sync>,
+}
+
+impl ProgressClock {
+    /// `Date.now` and `setTimeout` on the current tokio runtime.
+    pub fn system() -> Self {
+        Self {
+            now: Arc::new(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
+            }),
+            set_timer: Arc::new(|callback, delay_ms| {
+                let handle = tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs_f64(
+                        delay_ms.max(1.0) / 1000.0,
+                    ))
+                    .await;
+                    callback();
+                });
+                Box::new(move || handle.abort())
+            }),
+        }
+    }
+}
+
+/// A waiter of `Progress::mark_and_wait`, settled with the commit that includes its change.
+pub type ProgressWaiter = oneshot::Sender<Result<(), AbortReason>>;
+
+/// What `Progress` writes with: one commit, resolving with the bytes it wrote.
+pub type ProgressWrite =
+    Box<dyn Fn() -> BoxFuture<'static, Result<usize, AbortReason>> + Send + Sync>;
+
+struct ProgressState {
+    waiters: Vec<ProgressWaiter>,
+    timer: Option<Disarm>,
+    in_flight: Option<Shared<BoxFuture<'static, ()>>>,
+    next_at: f64,
+    dirty: bool,
+    stopped: bool,
+}
+
+/// Adaptive progress commits: the first change after an idle period commits at once; each commit then delays the
+/// next by at least `minIntervalMs` and by its written size at 100 KiB/s. At most one commit is in flight; changes
+/// made meanwhile coalesce into the next one. Paces on `clock`, by default `Date.now` and `setTimeout`.
+pub struct Progress {
+    write: ProgressWrite,
+    on_error: Box<dyn Fn(AbortReason) + Send + Sync>,
+    min_interval_ms: f64,
+    clock: ProgressClock,
+    state: Mutex<ProgressState>,
+}
+
+impl Progress {
+    pub fn new(
+        write: ProgressWrite,
+        on_error: Box<dyn Fn(AbortReason) + Send + Sync>,
+        min_interval_ms: f64,
+        clock: Option<ProgressClock>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            write,
+            on_error,
+            min_interval_ms,
+            clock: clock.unwrap_or_else(ProgressClock::system),
+            state: Mutex::new(ProgressState {
+                waiters: Vec::new(),
+                timer: None,
+                in_flight: None,
+                next_at: 0.0,
+                dirty: false,
+                stopped: false,
+            }),
+        })
+    }
+
+    /// Schedule a commit.
+    pub fn mark(self: &Arc<Self>) {
+        self.state.lock().dirty = true;
+        self.schedule();
+    }
+
+    /// Schedule a commit; the future settles with the commit that includes this change.
+    pub fn mark_and_wait(self: &Arc<Self>) -> BoxFuture<'static, Result<(), AbortReason>> {
+        let (sender, receiver) = oneshot::channel();
+        self.state.lock().waiters.push(sender);
+        self.mark();
+        receiver.map(|settled| settled.unwrap_or(Ok(()))).boxed()
+    }
+
+    /// Stop committing and wait for the commit in flight; returns the waiters the final commit must settle.
+    pub async fn stop(self: &Arc<Self>) -> Vec<ProgressWaiter> {
+        let (timer, in_flight) = {
+            let mut state = self.state.lock();
+            state.stopped = true;
+            (state.timer.take(), state.in_flight.clone())
+        };
+        if let Some(disarm) = timer {
+            disarm();
+        }
+        if let Some(in_flight) = in_flight {
+            in_flight.await;
+        }
+        std::mem::take(&mut self.state.lock().waiters)
+    }
+
+    fn schedule(self: &Arc<Self>) {
+        let wait = {
+            let state = self.state.lock();
+            if state.stopped || state.timer.is_some() || state.in_flight.is_some() {
+                return;
+            }
+            state.next_at - (self.clock.now)()
+        };
+        if wait <= 0.0 {
+            self.flush();
+            return;
+        }
+        let progress = Arc::downgrade(self);
+        // A placeholder holds the slot while the host arms the timer, so a reentrant mark arms no second one.
+        self.state.lock().timer = Some(Box::new(|| {}));
+        let disarm = (self.clock.set_timer)(
+            Box::new(move || {
+                if let Some(progress) = progress.upgrade() {
+                    progress.state.lock().timer = None;
+                    // Checks the clock again: a timer that fires early waits for the rest.
+                    progress.schedule();
+                }
+            }),
+            wait,
+        );
+        let mut state = self.state.lock();
+        if state.timer.is_some() {
+            state.timer = Some(disarm);
+        }
+    }
+
+    fn flush(self: &Arc<Self>) {
+        let waiters = {
+            let mut state = self.state.lock();
+            if state.stopped || !state.dirty {
+                return;
+            }
+            state.dirty = false;
+            std::mem::take(&mut state.waiters)
+        };
+        let started = (self.clock.now)();
+        let write = (self.write)();
+        let progress = self.clone();
+        let (done, finished) = oneshot::channel::<()>();
+        let in_flight: Shared<BoxFuture<'static, ()>> = finished.map(|_| ()).boxed().shared();
+        self.state.lock().in_flight = Some(in_flight);
+        tokio::spawn(async move {
+            match write.await {
+                Ok(bytes) => {
+                    let pause = progress
+                        .min_interval_ms
+                        .max(bytes as f64 * 1000.0 / PROGRESS_BYTES_PER_SECOND);
+                    progress.state.lock().next_at = started + pause;
+                    for waiter in waiters {
+                        let _ = waiter.send(Ok(()));
+                    }
+                }
+                Err(error) => {
+                    progress.state.lock().next_at = started + progress.min_interval_ms;
+                    for waiter in waiters {
+                        let _ = waiter.send(Err(error.clone()));
+                    }
+                    (progress.on_error)(error);
+                }
+            }
+            let dirty = {
+                let mut state = progress.state.lock();
+                state.in_flight = None;
+                state.dirty
+            };
+            let _ = done.send(());
+            if dirty {
+                progress.schedule();
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn limits(max_bytes: usize, max_lines: usize, retain: Retain) -> OutputLimits {
+        OutputLimits {
+            max_bytes,
+            max_lines,
+            retain,
+        }
+    }
+
+    #[test]
+    fn bound_output_keeps_whole_lines_at_either_end() {
+        let head = bound_output("a\nb\nc\n", &limits(100, 2, Retain::Head));
+        assert_eq!(
+            (head.text.as_str(), head.dropped_lines, head.dropped_bytes),
+            ("a\nb\n", 1, 2)
+        );
+        let tail = bound_output("a\nb\nc\n", &limits(100, 2, Retain::Tail));
+        assert_eq!(
+            (tail.text.as_str(), tail.dropped_lines, tail.dropped_bytes),
+            ("b\nc\n", 1, 2)
+        );
+        let cut = bound_output("héllo", &limits(2, 10, Retain::Head));
+        assert_eq!(cut.text, "h");
+    }
+
+    #[test]
+    fn sanitize_output_strips_escapes_and_controls() {
+        assert_eq!(sanitize_output("\x1b[31mred\x1b[0m\tok\n\x07"), "red\tok\n");
+        assert_eq!(sanitize_output("\x1b]0;title\x07x"), "x");
+    }
+
+    #[test]
+    fn output_buffer_counts_what_the_tail_window_drops() {
+        let mut buffer = OutputBuffer::new(limits(1000, 2, Retain::Tail));
+        for line in ["1\n", "2\n", "3\n", "4\n"] {
+            buffer.push(OutputChunk::Text(line), None).unwrap();
+        }
+        let snapshot = buffer.snapshot();
+        assert_eq!(snapshot.text, "3\n4\n");
+        assert_eq!((snapshot.dropped_lines, snapshot.dropped_bytes), (2, 4));
+        let mut bytes = OutputBuffer::new(limits(1000, 10, Retain::Head));
+        let euro = "€".as_bytes();
+        bytes.push(OutputChunk::Bytes(&euro[..1]), None).unwrap();
+        bytes.push(OutputChunk::Bytes(&euro[1..]), None).unwrap();
+        assert_eq!(bytes.snapshot().text, "€");
+    }
 }

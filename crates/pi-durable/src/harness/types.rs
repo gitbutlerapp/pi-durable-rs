@@ -553,13 +553,14 @@ pub trait ToolExecutionApi:
     fn diagnostic(&self, diagnostic: ToolDiagnostic);
     /// Replace running details; the last value becomes the result details when the result omits `details`.
     async fn details(&self, value: JsonValue, context: &Context) -> Result<(), AbortReason>;
-    /// A commit of this call's task; `options` may defer storing it (`CommitPersistence`).
-    async fn commit(
+    /// A commit of this call's task; `options` may defer storing it (`CommitPersistence`). The commit takes its place
+    /// on the line at the call, not at the first poll, as `TaskRuntime::commit` does.
+    fn commit(
         &self,
-        change: CommitChangeFn<'_, CommitValue>,
+        change: CommitChangeFn<'static, CommitValue>,
         context: &Context,
         options: Option<CommitOptions>,
-    ) -> Result<CommitValue, AbortReason>;
+    ) -> BoxFuture<'static, Result<CommitValue, AbortReason>>;
     async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason>;
     async fn memo_or(
         &self,
