@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:49:06+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:49:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 88 done, 0 failed, 0 deferred, 4 running, 60 todo, of 152.
+Tasks: 89 done, 0 failed, 0 deferred, 3 running, 60 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
-- Phase 3: 19 of 30 done
+- Phase 3: 20 of 30 done
 - Phase 4: 19 of 46 done
 - Phase 5: 4 of 14 done
 
 ## Next
 
-Ready: fix-durable-harness-scheduler-2-1, compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
-Running: durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2), fix-ca-config-auth-1 (agent 2491, slot 3).
+Ready: fix-durable-harness-scheduler-2-1, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http.
+Running: durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ca-config-auth-1 (agent 2491, slot 3).
 
 ## For David
 
@@ -65,16 +65,16 @@ Found during the port:
 
 ## Score
 
-After schema-coerce at 2026-12-02T03:44:11+01:00:
+After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 
-- Upstream cases: 958 of 3388 passing; 1004 ported, 17 skipped, 46 ignored.
+- Upstream cases: 959 of 3388 passing; 1004 ported, 17 skipped, 45 ignored.
 - Differential tests: 7 of 7 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 958 | 0 to 7 | 0 to 0 | 72 |
+| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 73 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -83,7 +83,7 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 377 | 336 | 2 | 41 | 0/0 |
+| pi-ai | 649 | 377 | 337 | 2 | 40 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 147 | 143 | 0 | 4 | 7/7 |
@@ -160,7 +160,6 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `keeps_kimi_k2_system_text_inline_without_dynamic_tool_messages` | phase 7: openai-completions |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `folds_openai_compatible_updates_into_the_system_prompt_without_native_support` | phase 7: openai-completions |
 | ai-retry-http | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
-| ai-api-shared | crates/pi-ai/tests/upstream/constrained_sampling.rs | ignore `streams_custom_tool_input_in_time_and_memory_linear_in_its_length` | deferred: AssistantMessageEvent partials are copies of the message (event_stream.rs), so every toolcall_delta copies the input streamed so far; linear cost needs partials that share content |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `merges_request_sampling_params_into_the_request_body` | phase 7: openai-completions |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `omits_sampling_params_when_neither_options_nor_model_set_them` | phase 7: openai-completions |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_completions` | phase 7: openai-completions |
@@ -324,6 +323,7 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 | fix-durable-harness-tool-2 | 2026-12-02T03:21 | 1 | 6b8e62100 |
 | fix-compat-fixture-dbs-1 | 2026-12-02T03:17 | 1 | 7b60960bc |
 | fix-durable-harness-generation-3 | 2026-12-02T03:32 | 1 | 13272f0f4 |
+| fix-ai-responses-shared-1 | 2026-12-02T03:49 | 1 | a62d99221 |
 
 ## Failed and deferred
 
@@ -332,8 +332,6 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 
 ## Last events
 
-- 2026-12-02T03:32:14+01:00 claim task=fix-ai-responses-shared-1, slot=2, attempt=1
-- 2026-12-02T03:32:15+01:00 started task=fix-ai-responses-shared-1, agent=2486
 - 2026-12-02T03:32:21+01:00 notes-added task=ai-codex-src, text=Unknown content blocks as upstream
 - 2026-12-02T03:32:21+01:00 notes-added task=ai-anthropic-src, text=Unknown content blocks as upstream
 - 2026-12-02T03:37:36+01:00 done task=mcp-transports, commit=63616b0145ba3fa0d8a5af322cb021fc9d693d7b
@@ -362,3 +360,5 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 - 2026-12-02T03:45:00+01:00 finished task=audit:durable-harness-scheduler-2, state=done, outcome=AUDITED
 - 2026-12-02T03:45:06+01:00 notes-added task=fix-durable-harness-scheduler-2-1, text=check every runtime method's ended guard
 - 2026-12-02T03:49:06+01:00 notes-added task=durable-harness-support, text=check runs the upstream test binary, not --no-run
+- 2026-12-02T03:49:34+01:00 done task=fix-ai-responses-shared-1, commit=a62d992216f160542fd49bb64945a668e7806988
+- 2026-12-02T03:49:34+01:00 finished task=fix-ai-responses-shared-1, state=done, outcome=DONE
