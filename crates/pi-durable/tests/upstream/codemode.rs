@@ -42,9 +42,9 @@ use pi_durable::documents::AnyDocToken;
 use pi_durable::env::node::{NodeExecutionEnv, NodeExecutionEnvOptions};
 use pi_durable::env::{
     BinaryReader, CreateDirOptions, CreateTempFileOptions, DirReader, ExecCommand, ExecutionEnv,
-    ExecutionError, FileContent, FileError, FileInfo, FileListing, FileSystem, FileWatcher,
-    ListFilesOptions, OnFileChange, OpenBinaryReaderOptions, ReadTextLinesOptions, RemoveOptions,
-    Shell, ShellExecOptions, ShellExecResult, TextLineReader, WatchTarget,
+    ExecutionError, FileContent, FileError, FileErrorCode, FileInfo, FileListing, FileSystem,
+    FileWatcher, ListFilesOptions, OnFileChange, OpenBinaryReaderOptions, ReadTextLinesOptions,
+    RemoveOptions, Shell, ShellExecOptions, ShellExecResult, TextLineReader, WatchTarget,
 };
 use pi_durable::harness::define::{define_extension, define_tool};
 use pi_durable::harness::harness::harness_impl;
@@ -664,9 +664,12 @@ async fn open_sqlite_chat(chat: &CodemodeChat, options: OpenChatOptions) -> (Ope
     )
 }
 
-/// A hook of [`HookedEnv`] after `writeFile`: the path written and the call's context.
-pub type AfterWrite = Arc<dyn Fn(String, Context) -> BoxFuture<'static, ()> + Send + Sync>;
-/// A hook of [`HookedEnv`] before `createTempDir`.
+/// A hook of [`HookedEnv`] after a `writeFile` that succeeded: the path written and the call's context. An error
+/// fails the write, as a throw does in upstream's `writeFile` override.
+pub type AfterWrite =
+    Arc<dyn Fn(String, Context) -> BoxFuture<'static, Result<(), FileError>> + Send + Sync>;
+/// A hook of [`HookedEnv`] before `createTempDir`. Upstream's `SlowTempFiles` override cannot throw before it calls
+/// `super.createTempDir`, so the hook cannot fail.
 pub type BeforeTempDir = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
 
 /// A Node environment that runs `after_write` after each `writeFile` and `before_temp_dir` before each
@@ -745,11 +748,11 @@ impl FileSystem for HookedEnv {
         content: FileContent<'_>,
         context: &Context,
     ) -> Result<(), FileError> {
-        let result = self.inner.write_file(path, content, context).await;
+        self.inner.write_file(path, content, context).await?;
         if let Some(after_write) = &self.after_write {
-            after_write(path.to_owned(), context.clone()).await;
+            after_write(path.to_owned(), context.clone()).await?;
         }
-        result
+        Ok(())
     }
     async fn append_file(
         &self,
@@ -2259,8 +2262,13 @@ mod durable_code_mode_output_and_tool_search {
         crash_after_write.after_write = Some(Arc::new(move |path, call_context| {
             let wrote = wrote.clone();
             async move {
-                wrote.resolve(path);
-                let _ = aborted::<()>(call_context.abort_signal().unwrap().clone()).await;
+                wrote.resolve(path.clone());
+                // Upstream's `await aborted(...)` throws the abort reason out of `writeFile`.
+                aborted::<()>(call_context.abort_signal().unwrap().clone())
+                    .await
+                    .map_err(|reason| {
+                        FileError::new(FileErrorCode::Aborted, reason.to_string(), Some(path), None)
+                    })
             }
             .boxed()
         }));
