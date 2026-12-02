@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:45:56+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:46:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 217 done, 0 failed, 1 deferred, 3 running, 4 todo, of 225.
+Tasks: 217 done, 0 failed, 1 deferred, 2 running, 5 todo, of 225.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -17,7 +17,7 @@ Tasks: 217 done, 0 failed, 1 deferred, 3 running, 4 todo, of 225.
 ## Next
 
 Ready: none.
-Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-mcp-oauth-2-1 (agent 2780, slot 2), fix-fix-durable-harness-tests-tools-1-1 (agent 2787, slot 1).
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-mcp-oauth-2-1 (agent 2780, slot 2).
 
 ## For David
 
@@ -856,8 +856,6 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 
 ## Last events
 
-- 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
-- 2026-12-02T16:25:27+01:00 finished task=ca-model-runtime-tests-2, state=done, outcome=DONE
 - 2026-12-02T16:25:27+01:00 claim task=fix-durable-harness-tests-tools-1, slot=4, attempt=1
 - 2026-12-02T16:28:23+01:00 started task=fix-durable-harness-tests-tools-1, agent=2777
 - 2026-12-02T16:28:44+01:00 fix-added task=fix-ca-skills-context-1, source=ca-skills-context, findings=3
@@ -886,3 +884,5 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 - 2026-12-02T16:45:37+01:00 claim task=fix-fix-durable-harness-tests-tools-1-1, slot=1, attempt=1
 - 2026-12-02T16:45:37+01:00 started task=fix-fix-durable-harness-tests-tools-1-1, agent=2787
 - 2026-12-02T16:45:56+01:00 notes-added task=fix-fix-durable-harness-tests-tools-1-1, text=after -ownership-4 (same tool.rs, mechanical edits across ~35 files would conflict); output identity via Arc newtype
+- 2026-12-02T16:46:02+01:00 requeue task=fix-fix-durable-harness-tests-tools-1-1, reason=cancelled outside the supervisor, text=LOST: cancelled outside the supervisor
+- 2026-12-02T16:46:02+01:00 finished task=fix-fix-durable-harness-tests-tools-1-1, state=cancelled, outcome=REQUEUE
