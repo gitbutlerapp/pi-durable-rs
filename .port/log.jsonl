@@ -1043,3 +1043,4 @@
 {"time": "2026-12-02T07:37:20+01:00", "event": "done", "task": "fix-diff-schema-1", "commit": "e9e92caecc2e8982514a9b4528afd68c2ec8ce83", "tests": ["(fix task, no upstream test files): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_schema_diff: 7 of 7 differential"]}
 {"time": "2026-12-02T07:37:20+01:00", "event": "finished", "task": "fix-diff-schema-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:37:20+01:00", "event": "claim", "task": "fix-schema-compiler-2", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T07:37:20+01:00", "event": "started", "task": "fix-schema-compiler-2", "agent": 2581}
