@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:18:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:18:49+01:00; do not edit.
 
 ## Status
 
@@ -627,9 +627,9 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
-| fix-durable-harness-tests-ownership-3 | todo |  |  |
+| fix-durable-harness-tests-ownership-3 | running |  |  |
 | fix-durable-harness-tests-ownership-4 | done | 11 findings, fix task fix-fix-durable-harness-tests-ownership-4-1 | .port/audits/fix-durable-harness-tests-ownership-4.md |
-| fix-durable-harness-tests-scheduler-1 | todo |  |  |
+| fix-durable-harness-tests-scheduler-1 | running |  |  |
 | fix-durable-harness-tests-signals-1 | done | 10 findings, fix task fix-fix-durable-harness-tests-signals-1-1 | .port/audits/fix-durable-harness-tests-signals-1.md |
 | fix-durable-harness-tests-telemetry-1 | done | 2 findings, fix task fix-fix-durable-harness-tests-telemetry-1-1 | .port/audits/fix-durable-harness-tests-telemetry-1.md |
 | fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
@@ -889,10 +889,6 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 
 ## Last events
 
-- 2026-12-02T17:57:01+01:00 done task=fix-durable-harness-tests-telemetry-1, commit=2c365dbf21905b04679956f003bd29572d2a64af
-- 2026-12-02T17:57:01+01:00 finished task=fix-durable-harness-tests-telemetry-1, state=done, outcome=DONE
-- 2026-12-02T17:57:02+01:00 claim task=fix-fix-durable-harness-tests-ownership-4-1, slot=2, attempt=1
-- 2026-12-02T17:57:02+01:00 audit-claim task=fix-durable-harness-tests-telemetry-1, attempt=1
 - 2026-12-02T18:06:19+01:00 started task=fix-fix-durable-harness-tests-ownership-4-1, agent=2804
 - 2026-12-02T18:06:19+01:00 started task=audit:fix-durable-harness-tests-telemetry-1, agent=2805
 - 2026-12-02T18:06:35+01:00 done task=fix-fix-durable-harness-tests-tools-1-1, commit=d56cc8bd0e7903e3dcca547465b20a2194d940c9
@@ -919,3 +915,7 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 - 2026-12-02T18:59:01+01:00 audit-queued task=fix-durable-harness-tests-scheduler-1, text=JsMap/JsSet replace IndexMap in scheduler and session (iteration order must match JS Map/Set exactly, including delete-then-reinsert and iteration while mutating); core_thread::flush and chord track_requests behind test-hooks (no cost without the feature; flush cannot pass early); test sleeps replaced
 - 2026-12-02T19:18:48+01:00 done task=fix-durable-harness-tests-ownership-3, commit=f78b0b2686175364540e4174ff35c946cc33edda
 - 2026-12-02T19:18:48+01:00 finished task=fix-durable-harness-tests-ownership-3, state=done, outcome=DONE
+- 2026-12-02T19:18:48+01:00 audit-claim task=fix-durable-harness-tests-ownership-3, attempt=1
+- 2026-12-02T19:18:48+01:00 audit-claim task=fix-durable-harness-tests-scheduler-1, attempt=1
+- 2026-12-02T19:18:49+01:00 started task=audit:fix-durable-harness-tests-ownership-3, agent=2820
+- 2026-12-02T19:18:49+01:00 started task=audit:fix-durable-harness-tests-scheduler-1, agent=2821
