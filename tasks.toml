@@ -9140,7 +9140,9 @@ title = "Fix audit findings in durable-harness-tests-ownership"
 phase = 4
 kind = "fix"
 crate = "pi-durable"
-depends_on = []
+depends_on = [
+  "fix-durable-harness-tests-ownership-2",
+]
 upstream_src = []
 upstream_tests = [
   "packages/durable/test/harness-ownership.test.ts",
@@ -9161,7 +9163,7 @@ upstream_cases = 0
 src_lines = 0
 test_lines = 2084
 priority = 109
-audit = false
+audit = true
 skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-ownership-3"

@@ -1317,3 +1317,4 @@
 {"time": "2026-12-02T12:38:53+01:00", "event": "claim", "task": "fix-durable-harness-tests-ownership-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T12:38:53+01:00", "event": "started", "task": "fix-durable-harness-tests-ownership-1", "agent": 2671}
 {"time": "2026-12-02T12:39:12+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-ownership-3", "source": "durable-harness-tests-ownership", "findings": 1}
+{"time": "2026-12-02T12:39:15+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-ownership-3", "text": "flake in finalizes_many_held_siblings; after -2 (same file); audited"}
