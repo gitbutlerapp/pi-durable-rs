@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:12:29+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:12:48+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 171 done, 0 failed, 0 deferred, 3 running, 19 todo, of 193.
+Tasks: 172 done, 0 failed, 0 deferred, 2 running, 19 todo, of 193.
 - Phase 0: 4 of 5 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 40 of 57 done
+- Phase 4: 41 of 57 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
-Running: diff-harness-crash (agent 2599, slot 1), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
+Running: fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
 
 ## For David
 
@@ -376,6 +376,7 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-codemode-journal | done | 0 findings | .port/audits/diff-codemode-journal.md |
+| diff-harness-crash | todo |  |  |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
@@ -510,6 +511,7 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 | diff-harness-scenarios | 2026-12-02T06:17 | 1 | ebbfe44f4 |
 | durable-codemode-tests | 2026-12-02T06:01 | 1 | ff5064052 |
 | diff-codemode-journal | 2026-12-02T08:49 | 1 | de14f8431 |
+| diff-harness-crash | 2026-12-02T09:12 | 1 | c7c284997 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -602,8 +604,6 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 
 ## Last events
 
-- 2026-12-02T08:42:38+01:00 fix-added task=fix-durable-harness-scheduler-1-1, source=durable-harness-scheduler-1, findings=1
-- 2026-12-02T08:49:21+01:00 done task=diff-codemode-journal, commit=de14f84311bf524c8304ccfa50f8dfafddafb53f
 - 2026-12-02T08:49:21+01:00 finished task=diff-codemode-journal, state=done, outcome=DONE
 - 2026-12-02T08:49:22+01:00 claim task=fix-durable-harness-scheduler-1-1, slot=4, attempt=1
 - 2026-12-02T08:49:22+01:00 audit-claim task=diff-codemode-journal, attempt=1
@@ -632,3 +632,5 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 - 2026-12-02T09:06:48+01:00 finished task=fix-ai-streaming-json-2, state=done, outcome=DONE
 - 2026-12-02T09:06:49+01:00 claim task=durable-env-node-tests, slot=3, attempt=1
 - 2026-12-02T09:12:29+01:00 notes-added task=durable-env-node-tests, text=supervisor: claim lost (loop killed while waiting for the land lock before start_agent); back to todo
+- 2026-12-02T09:12:48+01:00 done task=diff-harness-crash, commit=c7c284997e1daa320e9c6d0958ee338c596d8cc8
+- 2026-12-02T09:12:48+01:00 finished task=diff-harness-crash, state=done, outcome=DONE

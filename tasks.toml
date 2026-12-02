@@ -4028,10 +4028,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
 done = "python3 scripts/check-task.py diff-harness-crash"
 notes = "For each scenario and each commit N: stop after N, reopen the file with the other implementation, finish, compare with the uninterrupted run."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2599
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
