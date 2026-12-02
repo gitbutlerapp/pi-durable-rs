@@ -7051,3 +7051,44 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-codemode-src-1"
+title = "Fix audit findings in durable-codemode-src"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/codemode/codemode.ts",
+  "packages/durable/src/codemode/describe.ts",
+  "packages/durable/src/codemode/index.ts",
+  "packages/durable/src/codemode/models.ts",
+  "packages/durable/src/codemode/output.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/codemode/codemode.rs",
+  "crates/pi-durable/src/codemode/describe.rs",
+  "crates/pi-durable/src/codemode/mod.rs",
+  "crates/pi-durable/src/codemode/models.rs",
+  "crates/pi-durable/src/codemode/output.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 1745
+test_lines = 0
+priority = 54
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --lib -- codemode::codemode:: codemode::describe:: codemode:: codemode::models:: codemode::output::"
+done = "python3 scripts/check-task.py fix-durable-codemode-src-1"
+notes = "Fix the findings of the audit of durable-codemode-src (.port/manual/durable-codemode-src.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/codemode/: a nested tool call whose arguments are not an object (for example `tools.read(\"a.txt\")`) fails in Rust with the Harness's validation message without creating a nested task, because Rust nested calls take a JsonMap. Upstream creates the nested task, which then fails validation, so the task store (tasks, pi.tool.nested-call documents, tool details) differs from TypeScript's. Make nested calls accept any JSON value as arguments, as upstream does, so a non-object call creates the same nested task and records as upstream, and test the stored records as JSON text against upstream's for a string, a number, an array and null argument."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

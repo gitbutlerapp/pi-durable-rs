@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:07:01+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:07:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 93 done, 0 failed, 0 deferred, 4 running, 55 todo, of 152.
+Tasks: 93 done, 0 failed, 0 deferred, 4 running, 56 todo, of 153.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 20 of 30 done
-- Phase 4: 22 of 46 done
+- Phase 4: 22 of 47 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
+Ready: fix-durable-codemode-src-1, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
 Running: compat-cross-writer (agent 2496, slot 3), scenarios-storage (agent 2497, slot 2), ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1).
 
 ## For David
@@ -341,7 +341,6 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 
 ## Last events
 
-- 2026-12-02T03:49:34+01:00 started task=fix-durable-harness-scheduler-2-1, agent=2492
 - 2026-12-02T03:49:43+01:00 audit-queued task=fix-ai-responses-shared-1, text=supervisor: unsafe SharedText in pi-ai core types
 - 2026-12-02T03:49:54+01:00 audit-claim task=fix-ai-responses-shared-1, attempt=1
 - 2026-12-02T03:49:54+01:00 started task=audit:fix-ai-responses-shared-1, agent=2493
@@ -371,3 +370,4 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 - 2026-12-02T04:05:40+01:00 finished task=durable-codemode-src, state=done, outcome=DONE
 - 2026-12-02T04:05:41+01:00 claim task=ai-anthropic-src, slot=4, attempt=1
 - 2026-12-02T04:07:01+01:00 started task=ai-anthropic-src, agent=2498
+- 2026-12-02T04:07:09+01:00 fix-added task=fix-durable-codemode-src-1, source=durable-codemode-src, findings=1
