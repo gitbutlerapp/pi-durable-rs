@@ -12,6 +12,7 @@ pub mod explain;
 pub mod formats;
 pub mod resolver;
 pub mod shared;
+pub mod typebox_errors;
 pub mod typebox_static;
 pub mod types;
 pub mod validator;

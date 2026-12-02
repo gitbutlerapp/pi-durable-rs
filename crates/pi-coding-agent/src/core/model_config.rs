@@ -4,9 +4,9 @@
 //!
 //! Deviations:
 //! - The TypeBox schemas are their JSON (`Type.Object` is `{ type: "object", properties, required }`, `Type.Record`
-//!   with string keys is `patternProperties` `"^.*$"`), checked with pi-schema instead of `typebox/compile`. The
-//!   static types (`Static<typeof ...>`) are serde structs. Validation accepts and rejects the same documents; the
-//!   messages after each path are pi-schema's (`missing`, `expected ...`), not TypeBox's.
+//!   with string keys is `patternProperties` `"^.*$"`), checked with pi-schema's port of TypeBox's checker and errors
+//!   (`pi_schema::typebox_errors`) instead of `typebox/compile`, so the errors and their messages are TypeBox's. The
+//!   static types (`Static<typeof ...>`) are serde structs.
 //! - `stripJsonComments` comes from packages/coding-agent/src/utils/json.ts, which sync/paths.toml leaves out of the
 //!   port; [`strip_json_comments`] below is that function.
 //! - `deepFreeze(structuredClone(provider))` is an `Arc` of an owned value: nothing can change it.
@@ -20,7 +20,7 @@ use pi_ai::types::{
     JsonObject, ModelCost, ModelCostTier, ModelInputLimits, ModelInputModality, ModelPromptCache,
     SamplingParams, SamplingParamsByThinkingLevel, ThinkingLevelMap,
 };
-use pi_schema::{CompileOptions, ValidationError, Validator, compile};
+use pi_schema::typebox_errors::{self, TypeBoxError};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -218,11 +218,6 @@ pub static MODELS_JSON_SCHEMAS: LazyLock<ModelsJsonSchemas> = LazyLock::new(|| M
     model_override: model_override_schema(),
 });
 
-static VALIDATE_MODELS_CONFIG: LazyLock<Validator> = LazyLock::new(|| {
-    compile(&MODELS_CONFIG_SCHEMA, &CompileOptions::default())
-        .expect("the models.json schema compiles")
-});
-
 /// `ModelCostSchema` with every field optional (`Partial<ModelCost>`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -343,19 +338,50 @@ pub struct ModelsJsonProvider {
     pub model_overrides: Option<IndexMap<String, ModelsJsonModelOverride>>,
 }
 
-fn format_validation_path(error: &ValidationError) -> String {
-    // pi-schema reports a missing property at the property's own path, which is the path upstream builds from
-    // `requiredProperties` for TypeBox's `required` errors.
+fn format_validation_path(error: &TypeBoxError) -> String {
+    if error.keyword == "required"
+        && let Some(Value::Array(required_properties)) = error.params.get("requiredProperties")
+        && let Some(Value::String(required_property)) = required_properties.first()
+        && !required_property.is_empty()
+    {
+        let base_path = error
+            .instance_path
+            .strip_prefix('/')
+            .unwrap_or(&error.instance_path)
+            .replace('/', ".");
+        return if base_path.is_empty() {
+            required_property.clone()
+        } else {
+            format!("{base_path}.{required_property}")
+        };
+    }
     let path = error
-        .path
+        .instance_path
         .strip_prefix('/')
-        .unwrap_or(&error.path)
+        .unwrap_or(&error.instance_path)
         .replace('/', ".");
     if path.is_empty() {
         "root".to_owned()
     } else {
         path
     }
+}
+
+/// `readFile(path, "utf-8")` of node:fs/promises, with Node's error: opening names the path (`ENOENT: no such file or
+/// directory, open '<path>'`), reading does not (`EISDIR: illegal operation on a directory, read`, for a directory,
+/// which opens).
+async fn read_file(path: &str) -> Result<String, ErrnoException> {
+    use tokio::io::AsyncReadExt;
+
+    let mut file = tokio::fs::File::open(path)
+        .await
+        .map_err(|error| ErrnoException::from_io(&error, "open", path))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)
+        .await
+        .map_err(|error| ErrnoException::from_io_syscall(&error, "read"))?;
+    // Node decodes invalid UTF-8 with replacement characters.
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// One immutable load of models.json.
@@ -385,13 +411,12 @@ impl ModelConfig {
                 );
             }
         };
-        let content = match tokio::fs::read_to_string(&path).await {
+        let content = match read_file(&path).await {
             Ok(content) => content,
             Err(error) => {
-                if error.kind() == std::io::ErrorKind::NotFound {
+                if error.code.as_deref() == Some("ENOENT") {
                     return ModelConfig::new(IndexMap::new(), None);
                 }
-                let error = ErrnoException::from_io(&error, "open", &path);
                 return ModelConfig::new(
                     IndexMap::new(),
                     Some(format!(
@@ -413,9 +438,8 @@ impl ModelConfig {
             }
         };
 
-        if !VALIDATE_MODELS_CONFIG.check(&parsed) {
-            let errors = VALIDATE_MODELS_CONFIG
-                .errors(&parsed)
+        if !typebox_errors::check(&MODELS_CONFIG_SCHEMA, &parsed) {
+            let errors = typebox_errors::errors(&MODELS_CONFIG_SCHEMA, &parsed)
                 .iter()
                 .map(|error| format!("  - {}: {}", format_validation_path(error), error.message))
                 .collect::<Vec<_>>()
@@ -533,11 +557,122 @@ mod tests {
         );
 
         let config = ModelConfig::load(Some(dir.path().to_str().unwrap())).await;
-        assert!(
-            config
-                .get_error()
-                .unwrap()
-                .starts_with("Failed to load models.json: EISDIR")
+        assert_eq!(
+            config.get_error().unwrap(),
+            format!(
+                "Failed to load models.json: EISDIR: illegal operation on a directory, read\n\nFile: {}",
+                dir.path().to_str().unwrap()
+            )
         );
+    }
+
+    const MODEL_CONFIG_MODULE: &str = "packages/coding-agent/src/core/model-config.ts";
+
+    /// upstream's `(await ModelConfig.load(path)).getError()`.
+    fn upstream_error(path: &str) -> Option<String> {
+        let config = pi_oracle::Oracle::shared()
+            .call(MODEL_CONFIG_MODULE, "ModelConfig.load", &[json!(path)])
+            .expect("the oracle loads models.json");
+        config
+            .get("error")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    }
+
+    #[test]
+    fn schema_is_upstream_typebox_json() {
+        let upstream = pi_oracle::Oracle::shared()
+            .call(MODEL_CONFIG_MODULE, "ModelsConfigSchema", &[])
+            .unwrap();
+        assert_eq!(*MODELS_CONFIG_SCHEMA, upstream);
+        // The errors follow the order of `properties`, `patternProperties` and `anyOf`, so those must match too.
+        fn property_orders(schema: &Value, path: &str, out: &mut Vec<String>) {
+            match schema {
+                Value::Object(object) => {
+                    for (key, value) in object {
+                        if key == "properties" || key == "patternProperties" {
+                            let keys: Vec<&str> = value
+                                .as_object()
+                                .into_iter()
+                                .flat_map(|map| map.keys().map(String::as_str))
+                                .collect();
+                            out.push(format!("{path}/{key}: {}", keys.join(",")));
+                        }
+                        property_orders(value, &format!("{path}/{key}"), out);
+                    }
+                }
+                Value::Array(items) => {
+                    for (index, item) in items.iter().enumerate() {
+                        property_orders(item, &format!("{path}/{index}"), out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let (mut rust_orders, mut upstream_orders) = (Vec::new(), Vec::new());
+        property_orders(&MODELS_CONFIG_SCHEMA, "", &mut rust_orders);
+        property_orders(&upstream, "", &mut upstream_orders);
+        rust_orders.sort();
+        upstream_orders.sort();
+        assert_eq!(rust_orders, upstream_orders);
+    }
+
+    /// Every message kind the models.json schema can produce, against upstream's text.
+    #[tokio::test]
+    async fn schema_errors_match_upstream() {
+        let documents = [
+            // required at the root, type of the root
+            r#"{}"#,
+            r#"[]"#,
+            r#""text""#,
+            r#"null"#,
+            // type of a record, a record value, every leaf type
+            r#"{ "providers": 1 }"#,
+            r#"{ "providers": { "x": [] } }"#,
+            r#"{ "$schema": 1, "providers": {} }"#,
+            r#"{ "providers": { "x": { "name": 1, "baseUrl": "", "apiKey": "", "api": "", "authHeader": "no", "headers": { "a": 1 } } } }"#,
+            // const
+            r#"{ "providers": { "x": { "oauth": "other" } } }"#,
+            r#"{ "providers": { "x": { "oauth": 5 } } }"#,
+            // models: required, minLength, exclusiveMinimum, enum, items type, maxItems
+            r#"{ "providers": { "x": { "models": [{ "contextWindow": 0, "maxTokens": -1 }, { "id": "" }, 3] } } }"#,
+            r#"{ "providers": { "x": { "models": [{ "id": "m", "input": ["text", "video", 1], "reasoning": "yes" }] } } }"#,
+            r#"{ "providers": { "x": { "models": { "id": "m" } } } }"#,
+            // cost: required list, tiers
+            r#"{ "providers": { "x": { "models": [{ "id": "m", "cost": {} }] } } }"#,
+            r#"{ "providers": { "x": { "models": [{ "id": "m", "cost": { "input": 1, "output": 1, "cacheRead": 1, "cacheWrite": 1, "tiers": [{}] } }] } } }"#,
+            // promptCache exclusiveMinimum, inputLimits minimum and maximum
+            r#"{ "providers": { "x": { "models": [{ "id": "m", "promptCache": { "short": 0, "long": "x" } }] } } }"#,
+            r#"{ "providers": { "x": { "models": [{ "id": "m", "inputLimits": { "maxRequestBytes": 0, "images": { "resize": { "jpegQuality": 101, "maxWidth": 0 }, "maxPerMessage": 0 } } }] } } }"#,
+            // thinkingLevelMap: anyOf
+            r#"{ "providers": { "x": { "models": [{ "id": "m", "thinkingLevelMap": { "off": 1, "high": null, "max": "x" } }] } } }"#,
+            // modelOverrides
+            r#"{ "providers": { "x": { "modelOverrides": { "m": { "name": "", "cost": { "input": "1" }, "contextWindow": 0, "thinkingLevelMap": { "low": false } } } } } }"#,
+            r#"{ "providers": { "x": { "modelOverrides": { "m": 1, "n": { "input": "text" } } } } }"#,
+            // compat
+            r#"{ "providers": { "x": { "compat": 1 } } }"#,
+            r#"{ "providers": { "x": { "compat": { "supportsStore": 1, "maxTokensField": "nope", "thinkingFormat": 3 } } } }"#,
+            r#"{ "providers": { "x": { "models": [{ "id": "m", "compat": { "openRouterRouting": 1, "vercelGatewayRouting": { "only": 1 } } }] } } }"#,
+            // more than eight errors
+            r#"{ "providers": { "a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6, "g": 7, "h": 8, "i": 9, "10": 10, "2": 11 } }"#,
+            // samplingParams and headers
+            r#"{ "providers": { "x": { "models": [{ "id": "m", "samplingParams": [], "samplingParamsByThinkingLevel": { "off": 1 }, "headers": { "h": true } }] } } }"#,
+            // valid
+            r#"{ "providers": { "x": { "baseUrl": "http://localhost", "models": [{ "id": "m" }] } } }"#,
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        for (index, document) in documents.iter().enumerate() {
+            let path = dir.path().join(format!("models-{index}.json"));
+            std::fs::write(&path, document).unwrap();
+            let path = path.to_str().unwrap().to_owned();
+            let rust = ModelConfig::load(Some(&path)).await;
+            let upstream = tokio::task::spawn_blocking({
+                let path = path.clone();
+                move || upstream_error(&path)
+            })
+            .await
+            .unwrap();
+            assert_eq!(rust.get_error(), upstream.as_deref(), "document: {document}");
+        }
     }
 }

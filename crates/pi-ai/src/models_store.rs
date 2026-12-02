@@ -5,35 +5,169 @@
 //!   store that keeps entries elsewhere.
 //! - `structuredClone` is `Clone`: entries are plain data.
 //! - Reading an entry from JSON drops models of types this version does not know (`withKnownModelTypes` of
-//!   models.ts), since `AnyModel` cannot hold them.
+//!   models.ts), since `AnyModel` cannot hold them, and leaves out of `models` a model of a known type that
+//!   `AnyModel` cannot hold, where upstream casts it unchecked. The entry keeps the JSON it was read from
+//!   ([`EntryJson`]) and writes it back, so stored entries keep upstream's key order and their models' fields.
 
 use std::collections::HashMap;
 use std::error::Error;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use pi_js::abort::{AbortReason, AbortSignal};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use crate::types::AnyModel;
+use crate::types::{AnyModel, JsonObject};
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModelsStoreEntry {
     /// Persisted models of every type. Reading drops models of types this version does not know
     /// (`withKnownModelTypes` in models.ts).
-    #[serde(deserialize_with = "crate::models::deserialize_known_models")]
     pub models: Vec<AnyModel>,
     /// Unix timestamp from the remote catalog's Last-Modified header.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_modified: Option<f64>,
     /// Unix timestamp of the last completed remote check.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub checked_at: Option<f64>,
     /// Opaque validator from the remote catalog's ETag header, stored verbatim
     /// (quotes included) and echoed back as If-None-Match.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub etag: Option<String>,
+    /// The JSON object the entry was read from: see [`EntryJson`].
+    pub json: EntryJson,
+}
+
+/// The JSON object a [`ModelsStoreEntry`] was read from. Upstream stores entries as JavaScript objects and writes
+/// them with `JSON.stringify`, so an entry built by spreading another (`{ ...stored, checkedAt }`) keeps that
+/// entry's key order and every field of its models, and a remote catalog's models are saved as the catalog sent
+/// them. An entry read from JSON keeps the order of its keys, the keys it does not model, and its models' JSON
+/// (including models `AnyModel` cannot hold, which `models` leaves out), and writes them back while `models` is
+/// unchanged. An entry built in Rust writes its fields in struct order.
+#[derive(Clone, Debug, Default)]
+pub struct EntryJson(Option<Arc<ReadEntry>>);
+
+#[derive(Debug)]
+struct ReadEntry {
+    keys: Vec<String>,
+    unmodeled: JsonObject,
+    /// The JSON of the models of known types, in order.
+    models: Vec<Value>,
+    /// What `models` held when the entry was read.
+    parsed: Vec<AnyModel>,
+}
+
+/// Entries compare by their modeled fields.
+impl PartialEq for EntryJson {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+const ENTRY_KEYS: [&str; 4] = ["models", "lastModified", "checkedAt", "etag"];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EntryFields<'a> {
+    models: &'a [AnyModel],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_modified: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked_at: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    etag: Option<&'a str>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadFields {
+    models: Vec<Value>,
+    last_modified: Option<f64>,
+    checked_at: Option<f64>,
+    etag: Option<String>,
+}
+
+impl ModelsStoreEntry {
+    /// Reads an entry from its JSON object, as [`Deserialize`] does.
+    pub fn from_json(object: JsonObject) -> Result<Self, serde_json::Error> {
+        let keys: Vec<String> = object.keys().cloned().collect();
+        let mut unmodeled = JsonObject::new();
+        let mut modeled = JsonObject::new();
+        for (key, value) in object {
+            if ENTRY_KEYS.contains(&key.as_str()) {
+                modeled.insert(key, value);
+            } else {
+                unmodeled.insert(key, value);
+            }
+        }
+        let fields: ReadFields = serde_json::from_value(Value::Object(modeled))?;
+        let models: Vec<Value> = fields
+            .models
+            .into_iter()
+            .filter(crate::models::has_known_model_type)
+            .collect();
+        // Upstream casts stored models without a check, so a model `AnyModel` cannot hold stays in the JSON only.
+        let parsed: Vec<AnyModel> = models
+            .iter()
+            .filter_map(|model| serde_json::from_value(model.clone()).ok())
+            .collect();
+        Ok(Self {
+            models: parsed.clone(),
+            last_modified: fields.last_modified,
+            checked_at: fields.checked_at,
+            etag: fields.etag,
+            json: EntryJson(Some(Arc::new(ReadEntry {
+                keys,
+                unmodeled,
+                models,
+                parsed,
+            }))),
+        })
+    }
+
+    /// The JSON object `JSON.stringify` writes for the entry.
+    pub fn to_json(&self) -> JsonObject {
+        let read = self.json.0.as_deref();
+        let models = match read {
+            Some(read) if read.parsed == self.models => Value::Array(read.models.clone()),
+            _ => serde_json::to_value(&self.models).expect("models serialize"),
+        };
+        let fields = EntryFields {
+            models: &[],
+            last_modified: self.last_modified,
+            checked_at: self.checked_at,
+            etag: self.etag.as_deref(),
+        };
+        let Ok(Value::Object(mut fields)) = serde_json::to_value(&fields) else {
+            unreachable!("an entry serializes as an object");
+        };
+        fields.insert("models".to_owned(), models);
+        let Some(read) = read else {
+            return fields;
+        };
+        let mut object = JsonObject::new();
+        for key in &read.keys {
+            if let Some(value) = fields.shift_remove(key) {
+                object.insert(key.clone(), value);
+            } else if let Some(value) = read.unmodeled.get(key) {
+                object.insert(key.clone(), value.clone());
+            }
+        }
+        object.extend(fields);
+        object
+    }
+}
+
+impl Serialize for ModelsStoreEntry {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_json().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ModelsStoreEntry {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let object = JsonObject::deserialize(deserializer)?;
+        Self::from_json(object).map_err(serde::de::Error::custom)
+    }
 }
 
 #[derive(Clone, Debug, Default)]

@@ -4,10 +4,12 @@
 //! - `getPiUserAgent` comes from packages/coding-agent/src/utils/pi-user-agent.ts, which sync/paths.toml leaves out of
 //!   the port; [`get_pi_user_agent`] below is that function.
 //! - A catalog entry is cast to `AnyModel` upstream without a check. Here an entry that is no valid model of its
-//!   type cannot be held and is left out, like entries without an `id` or of an unknown type.
+//!   type cannot be held in memory and is left out of the models the provider lists. `withRemoteCatalog` still saves
+//!   it, as upstream does.
 //! - `Date.parse(lastModified)` reads the HTTP date (RFC 2822) and ISO 8601 forms; anything else is NaN, so 0.
-//! - Entries written here hold the fields of pi-ai's `ModelsStoreEntry` in its struct's order (`models`,
-//!   `lastModified`, `checkedAt`, `etag`), where upstream's spreads write `checkedAt` after `etag`.
+//! - Entries are built as upstream's object literals and spreads build them, as JSON objects
+//!   (`ModelsStoreEntry::from_json`), so models-store.json gets upstream's key order and the catalog's models as the
+//!   catalog sent them.
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -19,11 +21,11 @@ use pi_ai::models::{
     ModelsPersist, ModelsPublication, Provider, RefreshModelsAuth, RefreshModelsContext,
 };
 use pi_ai::models_store::ModelsStoreEntry;
-use pi_ai::types::{AnyModel, BaseModel, Model, ModelType, ProviderError};
+use pi_ai::types::{AnyModel, BaseModel, JsonObject, Model, ModelType, ProviderError};
 use pi_ai::utils::identity::{ClientIdentity, UserAgentMode, format_user_agent};
 use pi_ai::utils::model_operations::{get_model_type, is_model_type};
 use pi_js::abort::AbortSignal;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::config::VERSION;
 use crate::utils::management_http::{FetchRetryOptions, fetch_with_retry};
@@ -91,7 +93,9 @@ fn chat_models(models: Vec<AnyModel>) -> Vec<Model> {
         .collect()
 }
 
-fn parse_catalog(provider_id: &str, value: Value) -> Result<Vec<AnyModel>, ProviderError> {
+/// The catalog's entries as upstream keeps them: `{ ...model, provider }` for each object with an `id` and a supported
+/// type.
+fn parse_catalog(provider_id: &str, value: Value) -> Result<Vec<Value>, ProviderError> {
     let entries: Vec<Value> = match value {
         Value::Array(entries) => entries,
         Value::Object(mut object) => match object.get("models") {
@@ -112,11 +116,19 @@ fn parse_catalog(provider_id: &str, value: Value) -> Result<Vec<AnyModel>, Provi
             _ => None,
         })
         .filter(is_supported_model_type)
-        .filter_map(|mut model| {
+        .map(|mut model| {
             model.insert("provider".to_owned(), Value::String(provider_id.to_owned()));
-            serde_json::from_value::<AnyModel>(Value::Object(model)).ok()
+            Value::Object(model)
         })
         .collect())
+}
+
+/// The catalog models `AnyModel` can hold.
+fn catalog_models(models: Vec<Value>) -> Vec<AnyModel> {
+    models
+        .into_iter()
+        .filter_map(|model| serde_json::from_value::<AnyModel>(model).ok())
+        .collect()
 }
 
 /// `Date.parse` of a `Last-Modified` header.
@@ -128,7 +140,7 @@ fn parse_date(text: &str) -> Option<f64> {
 }
 
 struct Catalog {
-    models: Vec<AnyModel>,
+    models: Vec<Value>,
     last_modified: f64,
     etag: Option<String>,
 }
@@ -261,6 +273,18 @@ fn provider_all_models(provider: &Provider) -> Result<Vec<AnyModel>, ProviderErr
     provider.all_models()
 }
 
+/// `stored ?? { models: [] }` as the object a spread copies.
+fn stored_or_empty(stored: Option<&ModelsStoreEntry>) -> JsonObject {
+    match stored {
+        Some(stored) => stored.to_json(),
+        None => {
+            let mut entry = JsonObject::new();
+            entry.insert("models".to_owned(), Value::Array(Vec::new()));
+            entry
+        }
+    }
+}
+
 /// `context.publish({ update })`: the publication that only replaces the in-memory list.
 fn update_only(state: &Arc<RwLock<Vec<AnyModel>>>, models: Vec<AnyModel>) -> ModelsPublication {
     let state = state.clone();
@@ -365,26 +389,26 @@ pub fn with_remote_catalog(
                 if status == 304
                     && let Some(stored) = &stored
                 {
+                    // { ...stored, checkedAt }
+                    let mut entry = stored.to_json();
+                    entry.insert("checkedAt".to_owned(), json!(checked_at));
                     context
                         .publish(ModelsPublication {
-                            persist: Some(ModelsPersist::Write(ModelsStoreEntry {
-                                checked_at: Some(checked_at),
-                                ..stored.clone()
-                            })),
+                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(entry)?)),
                             update: None,
                         })
                         .await?;
                     return Ok(());
                 }
                 if status == 404 || status == 501 {
+                    // { ...(stored ?? { models: [] }), checkedAt, lastModified: 0, etag: undefined }
+                    let mut entry = stored_or_empty(stored.as_ref());
+                    entry.insert("checkedAt".to_owned(), json!(checked_at));
+                    entry.insert("lastModified".to_owned(), json!(0));
+                    entry.shift_remove("etag");
                     context
                         .publish(ModelsPublication {
-                            persist: Some(ModelsPersist::Write(ModelsStoreEntry {
-                                checked_at: Some(checked_at),
-                                last_modified: Some(0.0),
-                                etag: None,
-                                ..stored.clone().unwrap_or_default()
-                            })),
+                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(entry)?)),
                             update: None,
                         })
                         .await?;
@@ -393,12 +417,12 @@ pub fn with_remote_catalog(
                 if !response.status().is_success() {
                     // Transient failure: the cached body and its validator stay valid, so keep the
                     // etag and let the next refresh revalidate instead of downloading the catalog.
+                    // { ...(stored ?? { models: [] }), checkedAt }
+                    let mut entry = stored_or_empty(stored.as_ref());
+                    entry.insert("checkedAt".to_owned(), json!(checked_at));
                     context
                         .publish(ModelsPublication {
-                            persist: Some(ModelsPersist::Write(ModelsStoreEntry {
-                                checked_at: Some(checked_at),
-                                ..stored.clone().unwrap_or_default()
-                            })),
+                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(entry)?)),
                             update: None,
                         })
                         .await?;
@@ -411,12 +435,15 @@ pub fn with_remote_catalog(
                 if context.signal.aborted() {
                     return Ok(());
                 }
-                let entry = ModelsStoreEntry {
-                    models: catalog.models,
-                    last_modified: Some(catalog.last_modified),
-                    etag: catalog.etag,
-                    checked_at: Some(checked_at),
-                };
+                // { ...catalog, checkedAt }
+                let mut entry = JsonObject::new();
+                entry.insert("models".to_owned(), Value::Array(catalog.models));
+                entry.insert("lastModified".to_owned(), json!(catalog.last_modified));
+                if let Some(etag) = catalog.etag {
+                    entry.insert("etag".to_owned(), Value::String(etag));
+                }
+                entry.insert("checkedAt".to_owned(), json!(checked_at));
+                let entry = ModelsStoreEntry::from_json(entry)?;
                 let published = remote_models(Some(&entry), local_generated_at);
                 context
                     .publish(ModelsPublication {
@@ -561,7 +588,7 @@ pub fn with_personalized_catalog(
                     }
                     let catalog = read_catalog(&provider_id, response).await?;
                     if is_newer(Some(catalog.last_modified), local_generated_at) {
-                        remote = migrate_open_router_chat_image_api(catalog.models);
+                        remote = migrate_open_router_chat_image_api(catalog_models(catalog.models));
                     }
                 }
                 let personalized = personalize(
@@ -623,7 +650,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].provider(), "p");
+        // `{ ...model, provider }`: the provider key keeps its place, other keys stay as sent.
+        let mut expected = model("a", None);
+        expected["provider"] = json!("p");
+        assert_eq!(pi_js::stringify(&list[0]), pi_js::stringify(&expected));
+        assert_eq!(catalog_models(list)[0].provider(), "p");
         let wrapped = parse_catalog("p", json!({ "models": [model("a", None)] })).unwrap();
         assert_eq!(wrapped.len(), 1);
         let keyed = parse_catalog(
@@ -671,6 +702,107 @@ mod tests {
         set_api(&mut current, "openrouter-chat-images");
         let kept = migrate_open_router_chat_image_api(vec![image.clone(), current]);
         assert_eq!(kept[0].api(), "openrouter-images");
+    }
+
+    /// Stubs the global fetch to answer every request with `status`, `headers` and `body`.
+    fn stub_catalog(
+        status: u16,
+        headers: &[(&'static str, &'static str)],
+        body: &str,
+    ) -> pi_ai::types::GlobalFetchStub {
+        let (headers, body) = (headers.to_vec(), body.to_owned());
+        pi_ai::types::stub_global_fetch(Arc::new(move |_request| {
+            let mut response = http::Response::builder().status(status);
+            for (name, value) in &headers {
+                response = response.header(*name, *value);
+            }
+            let response = reqwest::Response::from(response.body(body.clone()).unwrap());
+            futures::future::ready(Ok(response)).boxed()
+        }))
+    }
+
+    const CATALOG_URL: &str = "http://catalog.test";
+
+    /// Runs one network refresh of `withRemoteCatalog` with `stored` and returns the JSON text of the entry it saved.
+    async fn saved_entry(base_url: &str, stored: Option<Value>) -> Value {
+        let saved: Arc<parking_lot::Mutex<Option<ModelsStoreEntry>>> = Arc::default();
+        let provider = with_remote_catalog(
+            Provider {
+                id: "p".into(),
+                ..Provider::default()
+            },
+            Some(base_url),
+            None,
+        );
+        let publish: pi_ai::models::PublishFn = {
+            let saved = saved.clone();
+            Arc::new(move |publication: ModelsPublication| {
+                if let Some(ModelsPersist::Write(entry)) = publication.persist {
+                    *saved.lock() = Some(entry);
+                }
+                if let Some(update) = publication.update {
+                    update();
+                }
+                futures::future::ready(Ok(true)).boxed()
+            })
+        };
+        let context = RefreshModelsContext {
+            credential: None,
+            stored: stored.map(|stored| serde_json::from_value(stored).unwrap()),
+            publish,
+            allow_network: true,
+            force: Some(true),
+            signal: pi_js::abort::AbortController::new().signal().clone(),
+            base_url: None,
+        };
+        let _ = (provider.refresh_models.unwrap())(context).await;
+        let entry = saved.lock().take().expect("the refresh saved an entry");
+        serde_json::to_value(&entry).unwrap()
+    }
+
+    fn keys(entry: &Value) -> Vec<&str> {
+        entry.as_object().unwrap().keys().map(String::as_str).collect()
+    }
+
+    #[tokio::test]
+    async fn saves_the_catalog_as_sent_in_upstream_key_order() {
+        let mut extra = model("a", None);
+        extra["provider"] = json!("elsewhere");
+        extra["notModeled"] = json!({ "x": 1 });
+        let body = json!({ "models": [extra, { "id": "bad", "name": "only an id" }] }).to_string();
+        let _stub = stub_catalog(
+            200,
+            &[("etag", "\"v1\""), ("last-modified", "Wed, 21 Oct 2015 07:28:00 GMT")],
+            &body,
+        );
+        let entry = saved_entry(CATALOG_URL, None).await;
+        assert_eq!(keys(&entry), ["models", "lastModified", "etag", "checkedAt"]);
+        let mut first = model("a", None);
+        first["provider"] = json!("p");
+        first["notModeled"] = json!({ "x": 1 });
+        assert_eq!(
+            pi_js::stringify(&entry["models"]),
+            pi_js::stringify(&json!([first, { "id": "bad", "name": "only an id", "provider": "p" }]))
+        );
+        assert_eq!(entry["lastModified"], json!(1_445_412_480_000.0));
+        assert_eq!(entry["etag"], json!("\"v1\""));
+    }
+
+    #[tokio::test]
+    async fn a_missing_catalog_spreads_the_stored_entry() {
+        let _stub = stub_catalog(404, &[], "{}");
+        let entry = saved_entry(CATALOG_URL, None).await;
+        assert_eq!(keys(&entry), ["models", "checkedAt", "lastModified"]);
+
+        let mut stored_model = model("a", None);
+        stored_model["notModeled"] = json!(true);
+        let stored = json!({
+            "models": [stored_model], "etag": "\"v0\"", "lastModified": 5, "checkedAt": 1, "other": "kept"
+        });
+        let entry = saved_entry(CATALOG_URL, Some(stored)).await;
+        assert_eq!(keys(&entry), ["models", "lastModified", "checkedAt", "other"]);
+        assert_eq!(entry["models"], json!([stored_model]));
+        assert_eq!(pi_js::stringify(&entry["lastModified"]), "0");
     }
 
     #[test]

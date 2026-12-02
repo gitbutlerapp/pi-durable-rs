@@ -1641,22 +1641,30 @@ pub fn compose_model_provider(
                         Some(Credential::OAuth(credential)) => Some(credential.clone()),
                         _ => None,
                     };
-                    if let Some(refreshed) = &refreshed {
-                        // Validate before publishing the new synchronous list.
-                        composition.layered_models(Some(refreshed))?;
-                    }
                     let state = composition.clone();
+                    // What the update threw: upstream's update throws, which rejects the publication. An update
+                    // runs only for a current refresh, so a superseded or aborted one ends quietly.
+                    let thrown: Arc<parking_lot::Mutex<Option<ProviderComposeError>>> = Arc::default();
+                    let update_thrown = thrown.clone();
                     context
                         .publish(ModelsPublication {
                             persist: None,
                             update: Some(Box::new(move || {
                                 if let Some(refreshed) = refreshed {
+                                    // Validate before publishing the new synchronous list.
+                                    if let Err(error) = state.layered_models(Some(&refreshed)) {
+                                        *update_thrown.lock() = Some(error);
+                                        return;
+                                    }
                                     *state.refreshed_extension_models.write() = Some(refreshed);
                                 }
                                 *state.extension_oauth_credential.write() = oauth_credential;
                             })),
                         })
                         .await?;
+                    if let Some(error) = thrown.lock().take() {
+                        return Err(Box::new(error) as ProviderError);
+                    }
                     Ok(())
                 }
                 .boxed()
@@ -1928,6 +1936,88 @@ mod tests {
 
     fn config(json: Value) -> ModelsJsonProvider {
         serde_json::from_value(json).unwrap()
+    }
+
+    /// Refreshes a provider whose extension refreshes to a model without an api, with a publish that runs updates
+    /// only when `current`.
+    async fn refresh_invalid_extension_models(current: bool) -> Result<(), ProviderError> {
+        let extension = ProviderConfigInput {
+            refresh_models: Some(Arc::new(|_context| {
+                let model = json!({
+                    "id": "m", "name": "M", "reasoning": false, "input": ["text"],
+                    "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+                    "contextWindow": 1, "maxTokens": 1
+                });
+                async move { Ok(vec![serde_json::from_value(model).unwrap()]) }.boxed()
+            })),
+            ..ProviderConfigInput::default()
+        };
+        // No base models, so nothing gives the refreshed model an api.
+        let base = Provider {
+            get_models: Arc::new(|| Ok(Vec::new())),
+            ..base_provider()
+        };
+        let provider = compose_model_provider(
+            "p",
+            Some(Arc::new(base)),
+            &ModelConfig::default(),
+            Some(Arc::new(extension)),
+        )
+        .unwrap();
+        let publish: pi_ai::models::PublishFn = Arc::new(move |publication: ModelsPublication| {
+            if current && let Some(update) = publication.update {
+                update();
+            }
+            async move { Ok(current) }.boxed()
+        });
+        let context = RefreshModelsContext {
+            credential: None,
+            stored: None,
+            publish,
+            allow_network: true,
+            force: None,
+            signal: pi_js::abort::AbortController::new().signal().clone(),
+            base_url: None,
+        };
+        (provider.refresh_models.unwrap())(context).await
+    }
+
+    #[test]
+    fn composed_models_throw_what_composition_throws() {
+        let base = Arc::new(base_provider());
+        let provider = compose_model_provider("p", Some(base), &ModelConfig::default(), None).unwrap();
+        assert_eq!((provider.get_models)().unwrap().len(), 2);
+        // A base catalog that throws later makes getModels() and getAllModels() throw, as upstream's do.
+        let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let failing = Arc::new(Provider {
+            get_models: {
+                let broken = broken.clone();
+                Arc::new(move || {
+                    if broken.load(std::sync::atomic::Ordering::SeqCst) {
+                        Err("catalog broke".into())
+                    } else {
+                        Ok(Vec::new())
+                    }
+                })
+            },
+            ..base_provider()
+        });
+        let provider =
+            compose_model_provider("p", Some(failing), &ModelConfig::default(), None).unwrap();
+        broken.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!((provider.get_models)().unwrap_err().to_string(), "catalog broke");
+        assert_eq!(provider.all_models().unwrap_err().to_string(), "catalog broke");
+    }
+
+    #[tokio::test]
+    async fn invalid_refreshed_models_reject_only_a_current_refresh() {
+        let error = refresh_invalid_extension_models(true).await.unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Provider p, model m: no \"api\" specified. Set it at model level or provider level."
+        );
+        // A superseded or aborted refresh publishes nothing, so its update never validates.
+        refresh_invalid_extension_models(false).await.unwrap();
     }
 
     #[test]

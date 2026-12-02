@@ -213,7 +213,7 @@ pub type ModelsClassifierOptions = ModelsOptions<ClassifierOptions>;
 const KNOWN_MODEL_TYPES: [&str; 3] = ["chat", "image", "classifier"];
 
 /// Models from stores and remote sources may have types that only newer versions know.
-fn has_known_model_type(model: &Value) -> bool {
+pub(crate) fn has_known_model_type(model: &Value) -> bool {
     // `getModelType`: a model without `type` (or with `type: null`) is a chat model.
     match model.get("type") {
         None | Some(Value::Null) => true,
