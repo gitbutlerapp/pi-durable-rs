@@ -1002,3 +1002,5 @@
 {"time": "2026-12-02T07:18:59+01:00", "event": "finished", "task": "durable-session-tests-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:18:59+01:00", "event": "claim", "task": "fix-diff-schema-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T07:18:59+01:00", "event": "audit-claim", "task": "durable-session-tests-2", "attempt": 1}
+{"time": "2026-12-02T07:19:00+01:00", "event": "started", "task": "fix-diff-schema-1", "agent": 2572}
+{"time": "2026-12-02T07:19:00+01:00", "event": "started", "task": "audit:durable-session-tests-2", "agent": 2573}

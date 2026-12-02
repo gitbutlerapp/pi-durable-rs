@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:18:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:19:00+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 146 done, 0 failed, 0 deferred, 3 running, 30 todo, of 179.
+Tasks: 146 done, 0 failed, 0 deferred, 4 running, 29 todo, of 179.
 - Phase 0: 4 of 4 done
 - Phase 1: 34 of 37 done
 - Phase 2: 27 of 30 done
@@ -16,8 +16,8 @@ Tasks: 146 done, 0 failed, 0 deferred, 3 running, 30 todo, of 179.
 
 ## Next
 
-Ready: fix-diff-schema-1, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
-Running: compat-golden-read (agent 2566, slot 1), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-telemetry-memory-1 (agent 2570, slot 2).
+Ready: durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
+Running: compat-golden-read (agent 2566, slot 1), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-telemetry-memory-1 (agent 2570, slot 2), fix-diff-schema-1 (agent 2572, slot 4).
 
 ## For David
 
@@ -298,7 +298,7 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
-| durable-session-tests-2 | todo |  |  |
+| durable-session-tests-2 | running |  |  |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -477,10 +477,6 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 
 ## Last events
 
-- 2026-12-02T06:59:44+01:00 finished task=fix-diff-chord-delta-1, state=done, outcome=DONE
-- 2026-12-02T06:59:44+01:00 claim task=durable-session-tests-2, slot=4, attempt=1
-- 2026-12-02T06:59:44+01:00 audit-claim task=fix-ca-skills-1, attempt=1
-- 2026-12-02T06:59:44+01:00 started task=durable-session-tests-2, agent=2567
 - 2026-12-02T06:59:44+01:00 started task=audit:fix-ca-skills-1, agent=2568
 - 2026-12-02T07:04:46+01:00 for-david task=fix-ca-skills-1, item=audit finding [other] crates/pi-yaml/src/lib.rs:45: upstream on Node 24.22.3 with the default stack parses nesting up to about 1,680 levels for block maps, 1,780 for flow maps and 1,890 for flow and block sequences, then reports "Maximum call stack size exceeded" where the stack ran out (for example line 1, column 1813 for a 1,900-deep flow sequence). Rust fails at depth 1,001, so depths from 1,001 up to those limits parse upstream and fail in Rust, and past both limits the error position differs. Node's limit also depends on how deep the caller already is, so matching it exactly needs a decision.
 - 2026-12-02T07:04:46+01:00 for-david task=fix-ca-skills-1, item=audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision.
@@ -507,3 +503,7 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 - 2026-12-02T07:18:53+01:00 notes-added task=fix-diff-schema-1, text=check every object walk for JS key order; fix-schema-compiler-2 waits for it
 - 2026-12-02T07:18:59+01:00 done task=durable-session-tests-2, commit=a374f98cc0da133195bd87acad76c660ca76586b
 - 2026-12-02T07:18:59+01:00 finished task=durable-session-tests-2, state=done, outcome=DONE
+- 2026-12-02T07:18:59+01:00 claim task=fix-diff-schema-1, slot=4, attempt=1
+- 2026-12-02T07:18:59+01:00 audit-claim task=durable-session-tests-2, attempt=1
+- 2026-12-02T07:19:00+01:00 started task=fix-diff-schema-1, agent=2572
+- 2026-12-02T07:19:00+01:00 started task=audit:durable-session-tests-2, agent=2573
