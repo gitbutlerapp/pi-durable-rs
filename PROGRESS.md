@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:27:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:28:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 148 done, 0 failed, 0 deferred, 4 running, 29 todo, of 181.
+Tasks: 148 done, 0 failed, 0 deferred, 4 running, 30 todo, of 182.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
-- Phase 2: 28 of 31 done
+- Phase 2: 28 of 32 done
 - Phase 3: 30 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 14 of 18 done
@@ -280,7 +280,7 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
-| compat-golden-read | running |  |  |
+| compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
@@ -482,10 +482,6 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 
 ## Last events
 
-- 2026-12-02T07:14:44+01:00 started task=fix-telemetry-memory-1, agent=2570
-- 2026-12-02T07:14:44+01:00 started task=audit:diff-schema, agent=2571
-- 2026-12-02T07:14:52+01:00 fix-added task=fix-schema-compiler-2, source=schema-compiler, findings=1
-- 2026-12-02T07:18:44+01:00 fix-added task=fix-diff-schema-1, source=diff-schema, findings=2
 - 2026-12-02T07:18:44+01:00 audit-done task=diff-schema, findings=2, fix=fix-diff-schema-1
 - 2026-12-02T07:18:44+01:00 finished task=audit:diff-schema, state=done, outcome=AUDITED
 - 2026-12-02T07:18:53+01:00 notes-added task=fix-diff-schema-1, text=check every object walk for JS key order; fix-schema-compiler-2 waits for it
@@ -512,3 +508,7 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 - 2026-12-02T07:27:06+01:00 started task=audit:compat-golden-read, agent=2576
 - 2026-12-02T07:27:14+01:00 fix-added task=fix-ai-types-3, source=ai-types, findings=1
 - 2026-12-02T07:27:21+01:00 for-david task=compat-golden-read, item=Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust.
+- 2026-12-02T07:28:46+01:00 fix-added task=fix-compat-golden-read-1, source=compat-golden-read, findings=1
+- 2026-12-02T07:28:46+01:00 audit-done task=compat-golden-read, findings=1, fix=fix-compat-golden-read-1
+- 2026-12-02T07:28:46+01:00 finished task=audit:compat-golden-read, state=done, outcome=AUDITED
+- 2026-12-02T07:28:51+01:00 notes-added task=fix-compat-golden-read-1, text=type-check replayed values; waits for fix-ai-types-3

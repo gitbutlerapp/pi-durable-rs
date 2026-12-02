@@ -1021,3 +1021,7 @@
 {"time": "2026-12-02T07:27:06+01:00", "event": "started", "task": "audit:compat-golden-read", "agent": 2576}
 {"time": "2026-12-02T07:27:14+01:00", "event": "fix-added", "task": "fix-ai-types-3", "source": "ai-types", "findings": 1}
 {"time": "2026-12-02T07:27:21+01:00", "event": "for-david", "task": "compat-golden-read", "item": "Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust."}
+{"time": "2026-12-02T07:28:46+01:00", "event": "fix-added", "task": "fix-compat-golden-read-1", "source": "compat-golden-read", "findings": 1}
+{"time": "2026-12-02T07:28:46+01:00", "event": "audit-done", "task": "compat-golden-read", "findings": 1, "fix": "fix-compat-golden-read-1"}
+{"time": "2026-12-02T07:28:46+01:00", "event": "finished", "task": "audit:compat-golden-read", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T07:28:51+01:00", "event": "notes-added", "task": "fix-compat-golden-read-1", "text": "type-check replayed values; waits for fix-ai-types-3"}
