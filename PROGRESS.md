@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:31:41+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:32:19+01:00; do not edit.
 
 ## Status
 
@@ -156,7 +156,7 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
-| durable-search | running |  |  |
+| durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-transaction | running |  |  |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
@@ -230,8 +230,6 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 
 ## Last events
 
-- 2026-12-02T01:19:21+01:00 started task=fix-durable-harness-skeleton-1, agent=2434
-- 2026-12-02T01:19:36+01:00 notes-added task=codemode-execution, text=test the early execution code, exit codes, deep JSON
 - 2026-12-02T01:24:51+01:00 done task=fix-durable-harness-skeleton-1, commit=01e9649116f6044d154d029e873e15a10361d372
 - 2026-12-02T01:24:51+01:00 finished task=fix-durable-harness-skeleton-1, state=done, outcome=DONE
 - 2026-12-02T01:24:51+01:00 claim task=codemode-execution, slot=4, attempt=1
@@ -260,3 +258,5 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 - 2026-12-02T01:31:31+01:00 audit-claim task=durable-search, attempt=1
 - 2026-12-02T01:31:31+01:00 started task=durable-sqlite-storage, agent=2440
 - 2026-12-02T01:31:31+01:00 started task=audit:durable-search, agent=2441
+- 2026-12-02T01:32:19+01:00 audit-done task=durable-search, findings=0, fix=
+- 2026-12-02T01:32:19+01:00 finished task=audit:durable-search, state=done, outcome=AUDITED

@@ -330,3 +330,5 @@
 {"time": "2026-12-02T01:31:31+01:00", "event": "audit-claim", "task": "durable-search", "attempt": 1}
 {"time": "2026-12-02T01:31:31+01:00", "event": "started", "task": "durable-sqlite-storage", "agent": 2440}
 {"time": "2026-12-02T01:31:31+01:00", "event": "started", "task": "audit:durable-search", "agent": 2441}
+{"time": "2026-12-02T01:32:19+01:00", "event": "audit-done", "task": "durable-search", "findings": 0, "fix": ""}
+{"time": "2026-12-02T01:32:19+01:00", "event": "finished", "task": "audit:durable-search", "state": "done", "outcome": "AUDITED"}
