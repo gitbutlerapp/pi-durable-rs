@@ -637,17 +637,17 @@ fn temp_path() -> (tempfile::TempDir, std::path::PathBuf) {
 }
 
 /// What a [`Hooked`] storage does before a commit: `None` to go on, or a future to wait for first.
-type BeforeCommit =
+pub(crate) type BeforeCommit =
     Arc<dyn Fn(&[Vec<StorageWrite>]) -> Option<BoxFuture<'static, ()>> + Send + Sync>;
 
 /// Whether a [`Hooked`] storage refuses a batch.
-type Refuses = Arc<dyn Fn(&[StorageWrite]) -> bool + Send + Sync>;
+pub(crate) type Refuses = Arc<dyn Fn(&[StorageWrite]) -> bool + Send + Sync>;
 
 /// A Storage that delegates every method, holding or refusing commits as its hooks say.
-struct Hooked {
-    inner: Arc<dyn Storage>,
-    before: Option<BeforeCommit>,
-    refuses: Option<(Refuses, AbortReason)>,
+pub(crate) struct Hooked {
+    pub(crate) inner: Arc<dyn Storage>,
+    pub(crate) before: Option<BeforeCommit>,
+    pub(crate) refuses: Option<(Refuses, AbortReason)>,
 }
 
 /// Whether a write marks task `id`.

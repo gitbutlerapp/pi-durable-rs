@@ -15,7 +15,7 @@
 //!   `CreatableTask` naming `pi.generation` at the next version.
 //! - `expect(seen[0]!.signal).toBeInstanceOf(AbortSignal)` checks that the request has a signal.
 
-mod generation {
+pub(crate) mod generation {
     use std::collections::HashMap;
     use std::sync::{Arc, LazyLock};
 
@@ -345,7 +345,7 @@ mod generation {
         values.lock().iter().any(check)
     }
 
-    type StreamSimple = Arc<
+    pub(crate) type StreamSimple = Arc<
         dyn Fn(&Model, &AiContext, Option<ModelsSimpleStreamOptions>) -> AssistantMessageEventStream
             + Send
             + Sync,
@@ -540,7 +540,7 @@ mod generation {
     }
 
     /// `setup` with `models` in place of its own.
-    fn with_models(base: &ChatSetup, models: Arc<dyn MutableModels>) -> ChatSetup {
+    pub(crate) fn with_models(base: &ChatSetup, models: Arc<dyn MutableModels>) -> ChatSetup {
         ChatSetup {
             faux: base.faux.clone(),
             models,
@@ -554,7 +554,7 @@ mod generation {
     }
 
     /// `models` with `streamSimple` replaced.
-    fn with_stream(
+    pub(crate) fn with_stream(
         models: &Arc<dyn MutableModels>,
         stream_simple: StreamSimple,
     ) -> Arc<dyn MutableModels> {
@@ -582,7 +582,7 @@ mod generation {
 
     /// A stream that commits one partial and then ends with a final message that is not strict JSON, so the
     /// classification commit throws and the scheduler faults the task.
-    fn invalid_final_stream() -> StreamSimple {
+    pub(crate) fn invalid_final_stream() -> StreamSimple {
         Arc::new(|_, _, _| {
             let mut final_message = answer("final");
             final_message.usage.cost.total = f64::NAN;
