@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:52:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:54:35+01:00; do not edit.
 
 ## Status
 
@@ -213,7 +213,7 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-scheduler-2 | done | 4 findings, fix task fix-durable-harness-scheduler-2-1 | .port/audits/durable-harness-scheduler-2.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
-| durable-harness-support | running |  |  |
+| durable-harness-support | done | 0 findings | .port/audits/durable-harness-support.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -335,8 +335,6 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 
 ## Last events
 
-- 2026-12-02T03:40:45+01:00 claim task=durable-codemode-src, slot=4, attempt=1
-- 2026-12-02T03:40:45+01:00 audit-claim task=durable-harness-scheduler-2, attempt=1
 - 2026-12-02T03:40:45+01:00 started task=durable-harness-support, agent=2488
 - 2026-12-02T03:40:45+01:00 started task=durable-codemode-src, agent=2489
 - 2026-12-02T03:40:45+01:00 started task=audit:durable-harness-scheduler-2, agent=2490
@@ -365,3 +363,5 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 - 2026-12-02T03:52:34+01:00 audit-claim task=durable-harness-support, attempt=1
 - 2026-12-02T03:52:34+01:00 started task=durable-harness-tests-lifecycle, agent=2494
 - 2026-12-02T03:52:34+01:00 started task=audit:durable-harness-support, agent=2495
+- 2026-12-02T03:54:35+01:00 audit-done task=durable-harness-support, findings=0, fix=
+- 2026-12-02T03:54:35+01:00 finished task=audit:durable-harness-support, state=done, outcome=AUDITED

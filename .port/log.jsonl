@@ -612,3 +612,5 @@
 {"time": "2026-12-02T03:52:34+01:00", "event": "audit-claim", "task": "durable-harness-support", "attempt": 1}
 {"time": "2026-12-02T03:52:34+01:00", "event": "started", "task": "durable-harness-tests-lifecycle", "agent": 2494}
 {"time": "2026-12-02T03:52:34+01:00", "event": "started", "task": "audit:durable-harness-support", "agent": 2495}
+{"time": "2026-12-02T03:54:35+01:00", "event": "audit-done", "task": "durable-harness-support", "findings": 0, "fix": ""}
+{"time": "2026-12-02T03:54:35+01:00", "event": "finished", "task": "audit:durable-harness-support", "state": "done", "outcome": "AUDITED"}
