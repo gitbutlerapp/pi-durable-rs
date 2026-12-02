@@ -582,7 +582,7 @@ async fn prepare(task: Running, runtime: Runtime, context: Context) -> Result<()
                 Some(ReportFrom::Host {
                     callback: HostCallback::Env,
                 }),
-            );
+            )?;
         }
     }
     let read: Arc<dyn DocumentReader> = Arc::new(RuntimeHookApi(runtime.clone()));
@@ -603,12 +603,12 @@ async fn prepare(task: Running, runtime: Runtime, context: Context) -> Result<()
                 Some(ReportFrom::Extension {
                     extension: optional_extension(extension.as_deref()),
                 }),
-            );
+            )
         })
     };
     let desired = render_sections(&agent.sections, input, &shown, report, &context).await?;
     let tools: Vec<_> = agent.tools.iter().map(|tool| tool.tool()).collect();
-    let entries = plan_system_entries(&view, &desired, &tools, runtime.now());
+    let entries = plan_system_entries(&view, &desired, &tools, runtime.now()?);
     let threshold = if compacted.is_none() {
         threshold_compaction(
             &view,
@@ -829,11 +829,11 @@ async fn retry(task: Running, runtime: Runtime, context: Context) -> Result<(), 
     if cut_off(&task, &runtime) {
         return end_cut_off(&runtime, &task, &context).await;
     }
-    if until > runtime.now() {
+    if until > runtime.now()? {
         return runtime.sleep_until(until, checkpoint, &context).await;
     }
     let conversation_id = runtime.conversation_id();
-    let now = runtime.now();
+    let now = runtime.now()?;
     runtime
         .commit(
             change(move |tx, _| {
@@ -898,7 +898,7 @@ async fn poll(task: Running, runtime: Runtime, context: Context) -> Result<(), A
     if task.restarts.is_some() {
         return interrupted(&runtime, &checkpoint, &context).await;
     }
-    if poll_at > runtime.now() {
+    if poll_at > runtime.now()? {
         return runtime.sleep_until(poll_at, checkpoint, &context).await;
     }
     let models = runtime.models();
@@ -1124,7 +1124,7 @@ async fn after_tools(task: Running, runtime: Runtime, context: Context) -> Resul
             Some(ReportFrom::Extension {
                 extension: optional_extension(extension.as_deref()),
             }),
-        );
+        )?;
     }
     end_tool_round(&runtime, assistant, tools, terminate, &context).await
 }
@@ -1178,7 +1178,7 @@ async fn yield_(task: Running, runtime: Runtime, context: Context) -> Result<(),
 async fn abort(task: Running, runtime: Runtime, context: Context) -> Result<(), AbortReason> {
     let checkpoint = checkpoint_of(&task)?;
     if let Some(polled) = deferred_of(&checkpoint) {
-        cancel_deferred(&runtime, &polled.0, &polled.1, &context).await;
+        cancel_deferred(&runtime, &polled.0, &polled.1, &context).await?;
     }
     let conversation_id = runtime.conversation_id();
     // Runs after the round's tool tasks are terminal; calls never started get `aborted` results (spec §8.5),
@@ -1190,7 +1190,7 @@ async fn abort(task: Running, runtime: Runtime, context: Context) -> Result<(), 
         _ => Vec::new(),
     };
     let task_id = runtime.task_id();
-    let now = runtime.now();
+    let now = runtime.now()?;
     runtime
         .commit(
             change(move |tx, _| {
@@ -1428,7 +1428,7 @@ async fn interrupted(
     let policy = runtime.settings().retry;
     let retry = policy.enabled && attempt <= policy.max_retries;
     let until = if retry {
-        runtime.now() + retry_delay_ms(&retry_policy(&policy), attempt)
+        runtime.now()? + retry_delay_ms(&retry_policy(&policy), attempt)
     } else {
         0.0
     };
@@ -1445,7 +1445,7 @@ async fn interrupted(
     };
     // A run that ends does not leave the provider's job running.
     if !retry && let Some(polled) = &polled {
-        cancel_deferred(runtime, &polled.model, &polled.handle, context).await;
+        cancel_deferred(runtime, &polled.model, &polled.handle, context).await?;
     }
     let runtime_ = runtime.clone();
     runtime
@@ -1509,7 +1509,7 @@ async fn end_cut_off(
     );
     let salvage = salvageable(task.restarts, runtime.settings().restart_limit);
     if salvage && let Some((model, handle)) = deferred_of(&checkpoint) {
-        cancel_deferred(runtime, &model, &handle, context).await;
+        cancel_deferred(runtime, &model, &handle, context).await?;
     }
     let runtime_ = runtime.clone();
     runtime
@@ -1557,10 +1557,10 @@ async fn cancel_deferred(
     model: &ModelRef,
     handle: &DeferredHandle,
     context: &Context,
-) {
+) -> Result<(), AbortReason> {
     let models = runtime.models();
     let Some(model) = models.get_model(&model.provider, &model.model_id) else {
-        return;
+        return Ok(());
     };
     let options: ModelsDeferredCancelOptions = ModelsDeferredCancelOptions {
         base: request_options(runtime, context),
@@ -1572,8 +1572,9 @@ async fn cancel_deferred(
             Some(ReportFrom::Host {
                 callback: HostCallback::Models,
             }),
-        );
+        )?;
     }
+    Ok(())
 }
 
 /// `{ signal: runtime.signal, telemetry: context.telemetry }`.
@@ -1694,7 +1695,7 @@ async fn end_failed_run(
     let Some(mut boundary) = failure.boundary else {
         return Ok(());
     };
-    let result = apply_boundary(tx, &mut boundary, BoundaryAt::Final, runtime.now()).await?;
+    let result = apply_boundary(tx, &mut boundary, BoundaryAt::Final, runtime.now()?).await?;
     if !result.users.is_empty() {
         start_run(
             tx,
@@ -1816,7 +1817,7 @@ async fn stream_response(
             interval,
         )
     };
-    let flush = |partial: AssistantMessage| -> BoxFuture<'static, ()> {
+    let flush = |partial: AssistantMessage| -> BoxFuture<'static, Result<(), AbortReason>> {
         // Copy now: the provider keeps changing its partial. The changes since the last commit belong to it.
         let mut message = partial;
         let taken = changes.lock().take(&mut message);
@@ -1851,9 +1852,11 @@ async fn stream_response(
                 changes.lock().restore(taken);
                 // Rejections after an abort mark or close are expected; the committed state stays consistent.
                 if !runtime.signal().aborted() {
-                    runtime.report(failure, None);
+                    // Fails once the invocation ended.
+                    runtime.report(failure, None)?;
                 }
             }
+            Ok(())
         }
         .boxed()
     };
@@ -1874,12 +1877,14 @@ async fn stream_response(
     let mut iterator = events.iter();
     let mut pending: Option<AssistantMessage> = None;
     let mut timer: Option<crate::types::Disarm> = None;
-    let mut in_flight: Option<BoxFuture<'static, ()>> = None;
+    let mut in_flight: Option<BoxFuture<'static, Result<(), AbortReason>>> = None;
     loop {
         tokio::select! {
             biased;
-            () = async { in_flight.as_mut().expect("a commit in flight").await }, if in_flight.is_some() => {
+            flushed = async { in_flight.as_mut().expect("a commit in flight").await }, if in_flight.is_some() => {
                 in_flight = None;
+                // Upstream leaves this rejection unhandled: a report after the invocation ended reaches no one.
+                drop(flushed);
                 if pending.is_some() {
                     timer = Some(arm());
                 }
@@ -1911,7 +1916,7 @@ async fn stream_response(
         disarm();
     }
     if let Some(commit) = in_flight.take() {
-        commit.await;
+        commit.await?;
     }
     Ok(message)
 }
@@ -1941,7 +1946,7 @@ async fn classify(
     if message.stop_reason == StopReason::Deferred
         && let Some(handle) = message.deferred.clone()
     {
-        let poll_at = (runtime.now() + handle.poll_after_ms.unwrap_or(DEFAULT_POLL_AFTER_MS)).max(
+        let poll_at = (runtime.now()? + handle.poll_after_ms.unwrap_or(DEFAULT_POLL_AFTER_MS)).max(
             request
                 .poll_at
                 .map_or(f64::NEG_INFINITY, |poll_at| poll_at + 1.0),
@@ -2080,7 +2085,7 @@ async fn classify(
         && policy.enabled
         && attempt <= policy.max_retries;
     let until = if retry {
-        runtime.now() + retry_delay_ms(&retry_policy(&policy), attempt)
+        runtime.now()? + retry_delay_ms(&retry_policy(&policy), attempt)
     } else {
         0.0
     };
@@ -2285,12 +2290,12 @@ async fn conclude_answer(
     {
         return Ok(held);
     }
-    let placed = apply_boundary(tx, &mut boundary, BoundaryAt::Final, runtime.now()).await?;
+    let placed = apply_boundary(tx, &mut boundary, BoundaryAt::Final, runtime.now()?).await?;
     if let Some(continues) = continues {
         let user: Message = from_json(json!({
             "role": "user",
             "content": continues,
-            "timestamp": runtime.now(),
+            "timestamp": runtime.now()?,
         }))?;
         append_typed(
             tx,
@@ -2579,7 +2584,7 @@ async fn end_answered_run(
                     let mut boundary = prepare_boundary(tx, conversation_id, modes).await?;
                     let live = live_doc(tx, conversation_id).await?;
                     let placed =
-                        apply_boundary(tx, &mut boundary, BoundaryAt::Final, runtime_.now())
+                        apply_boundary(tx, &mut boundary, BoundaryAt::Final, runtime_.now()?)
                             .await?;
                     end_run(tx, &live, runtime_.task_id(), RunEnd::Done { answer })?;
                     if !placed.users.is_empty() {
@@ -2924,7 +2929,7 @@ async fn end_tool_round(
                         add_tools(tx, conversation_id, &added).await?;
                     }
                     let live = live_doc(tx, conversation_id).await?;
-                    let now = runtime.now();
+                    let now = runtime.now()?;
                     // The run's last entry so far: the newest result, or the assistant when no result has an entry.
                     let mut last = results.iter().copied().fold(assistant, EntryId::max);
                     if let Some(handoff) = handoff {

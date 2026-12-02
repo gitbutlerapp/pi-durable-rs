@@ -781,8 +781,8 @@ pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sy
         context: &Context,
         at: Option<EntryId>,
     ) -> Result<ContextView, AbortReason>;
-    /// The Harness clock.
-    fn now(&self) -> f64;
+    /// The Harness clock. Fails once the invocation ended.
+    fn now(&self) -> Result<f64, AbortReason>;
     /// Call `callback` once after about `delay_ms` on the Harness's timer (`HarnessOptions.setTimer`), for pacing
     /// work inside a phase, such as throttled progress commits. Not durable: the invocation's end disarms it, and after
     /// its end nothing is armed. Returns a function that disarms it. Wait for time between phases with
@@ -790,8 +790,8 @@ pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sy
     fn set_timer(&self, callback: TimerCallback, delay_ms: f64) -> Disarm;
     /// Forward a non-fatal failure to `HarnessOptions.onReport`, with this task in its info: a `task_error` about the
     /// task's own code, or, with `from`, an `extension_error` about extension code it called, such as a section, or a
-    /// `host_error` about a host callback, such as the environment builder.
-    fn report(&self, error: AbortReason, from: Option<ReportFrom>);
+    /// `host_error` about a host callback, such as the environment builder. Fails once the invocation ended.
+    fn report(&self, error: AbortReason, from: Option<ReportFrom>) -> Result<(), AbortReason>;
     /// Commit a sleep: the task holds no invocation until the Harness clock reaches `until`, then resumes at
     /// `checkpoint`. Resolves once the sleep is stored, not when the time comes; the phase returns right after.
     /// Returning `Sleeping { until, checkpoint }` from `commit()` is the same sleep, for one that must commit together

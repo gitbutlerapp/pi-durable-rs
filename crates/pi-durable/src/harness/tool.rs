@@ -465,7 +465,7 @@ async fn parked_phase(
                 call.call.id
             )),
             None,
-        );
+        )?;
         let ending = Ending::Failed {
             message: message.clone(),
             reason: None,
@@ -675,7 +675,7 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
                     call.call.id
                 )),
                 None,
-            );
+            )?;
         }
     }
     // The scheduler faults the task without a result when its last abort attempt is cut off. That attempt skips the
@@ -1525,7 +1525,7 @@ impl ToolExecutionApi for Api {
         self.env.lock().clone()
     }
 
-    fn now(&self) -> f64 {
+    fn now(&self) -> Result<f64, AbortReason> {
         self.runtime.now()
     }
 
@@ -1565,20 +1565,20 @@ impl ToolExecutionApi for Api {
         })
     }
 
-    fn retained_output(&self) -> RetainedOutput {
+    fn retained_output(&self) -> Result<RetainedOutput, AbortReason> {
+        self.assert_live()?;
         let retained = self.reported.lock().output.snapshot();
-        RetainedOutput {
+        Ok(RetainedOutput {
             text: retained.text,
             truncated: retained.dropped_bytes > 0,
-        }
+        })
     }
 
-    fn diagnostic(&self, diagnostic: ToolDiagnostic) {
-        if self.assert_live().is_err() {
-            return;
-        }
+    fn diagnostic(&self, diagnostic: ToolDiagnostic) -> Result<(), AbortReason> {
+        self.assert_live()?;
         self.reported.lock().diagnostics.push(diagnostic);
         self.progress.mark();
+        Ok(())
     }
 
     async fn details(&self, value: JsonValue, context: &Context) -> Result<(), AbortReason> {
@@ -2014,7 +2014,7 @@ async fn cancel(
         {
             return Err(error);
         }
-        report_tool_error(runtime, tool, error, context).await;
+        report_tool_error(runtime, tool, error, context).await?;
     }
     for waiter in attempt.end().await {
         let _ = waiter.send(Ok(()));
@@ -2022,12 +2022,21 @@ async fn cancel(
     Ok(())
 }
 
-/// The Harness clock and timers for progress pacing.
+/// The Harness clock and timers for progress pacing. After the invocation ends nothing more commits, and the clock
+/// answers with the last time it read.
 fn progress_clock(runtime: &Runtime) -> ProgressClock {
     let now = runtime.clone();
+    let last = Mutex::new(0.0);
     let timers = runtime.clone();
     ProgressClock {
-        now: Arc::new(move || now.now()),
+        now: Arc::new(move || {
+            let mut last = last.lock();
+            // An error means the invocation ended.
+            if let Ok(now) = now.now() {
+                *last = now;
+            }
+            *last
+        }),
         set_timer: Arc::new(move |callback, delay_ms| timers.set_timer(callback, delay_ms)),
     }
 }
@@ -2169,7 +2178,9 @@ fn publish_progress(
         Box::new(move |error| {
             // Rejections after an abort mark or close are expected; the committed state stays consistent.
             if !report_runtime.signal().aborted() {
-                report_runtime.report(error, None);
+                // Fails once the invocation ended. Upstream's throw here rejects the write's promise, which `stop()`
+                // awaits; chord's `Progress::stop` takes no error, so it is dropped.
+                let _ = report_runtime.report(error, None);
             }
         }),
         runtime.settings().progress.output_interval_ms,
@@ -2246,7 +2257,7 @@ async fn final_result(
             harness.push(tool_diagnostic("invalid_structured_output", &broken));
         } else {
             // The model never sees structured output, so its call stands; the host learns of the broken tool.
-            report_tool_error(runtime, tool, plain_error(broken), context).await;
+            report_tool_error(runtime, tool, plain_error(broken), context).await?;
         }
     }
     // Programs get the tool's own value: without a schema, its output. The model reads only `output`, so model-issued
@@ -2328,7 +2339,7 @@ async fn report_tool_error(
     tool: &ToolRegistration,
     error: AbortReason,
     context: &Context,
-) {
+) -> Result<(), AbortReason> {
     let extension = runtime
         .agent(context)
         .await
@@ -2339,7 +2350,7 @@ async fn report_tool_error(
         Some(ReportFrom::Extension {
             extension: optional_extension(extension.as_deref()),
         }),
-    );
+    )
 }
 
 /// A result the Harness wrote itself, without executing the tool, after the `afterTool` chain, normalized like an
@@ -2489,7 +2500,7 @@ async fn settle(
                     // before lifecycle times keeps the last attempt's execution time.
                     let duration_ms = match current.started_at {
                         None => measured,
-                        Some(started_at) => Some(now() - started_at),
+                        Some(started_at) => Some(now()? - started_at),
                     };
                     let live = live_doc(tx, conversation_id).await?;
                     let found = find_slot(&live, task_id)?;
@@ -2530,7 +2541,7 @@ async fn settle(
                         }
                         ToolTaskInput::Model { .. } => {
                             let timing = ToolResultMeta {
-                                timestamp: now(),
+                                timestamp: now()?,
                                 duration_ms,
                             };
                             let entry = append_tool_result(
@@ -3816,16 +3827,17 @@ mod tests {
             unreachable!("not used by these tests")
         }
 
-        fn now(&self) -> f64 {
-            1767225601000.0
+        fn now(&self) -> Result<f64, AbortReason> {
+            Ok(1767225601000.0)
         }
 
         fn set_timer(&self, _callback: TimerCallback, _delay_ms: f64) -> Disarm {
             Box::new(|| {})
         }
 
-        fn report(&self, error: AbortReason, _from: Option<ReportFrom>) {
+        fn report(&self, error: AbortReason, _from: Option<ReportFrom>) -> Result<(), AbortReason> {
             self.reports.lock().push(error_message(&error));
+            Ok(())
         }
 
         async fn sleep_until(
@@ -4157,7 +4169,7 @@ mod tests {
             "Skipped output requires tail retention"
         );
         api.output(OutputChunk::Text("c\n"), None).unwrap();
-        assert_eq!(api.retained_output().text, "c\n");
+        assert_eq!(api.retained_output().unwrap().text, "c\n");
         api.end().await;
         let settled = api.output(OutputChunk::Text("d\n"), None).unwrap_err();
         assert_eq!(error_message(&settled), "Tool call call-1 has settled");
@@ -4515,6 +4527,52 @@ mod tests {
                     r#"{"model":[{"role":"toolResult","toolCallId":"call-w","toolName":"waiter","content":[{"type":"text","text":"<harness>\n[error] Tool waiter returned an invalid park: task 999 is not owned by the call\n</harness>"}],"isError":true,"durationMs":0,"timestamp":104}],"data":{"diagnostics":[{"severity":"error","code":"invalid_park","message":"Tool waiter returned an invalid park: task 999 is not owned by the call"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"after"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":26,"cacheWrite":35,"totalTokens":63,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":15,"conversationId":1,"byTaskId":14}"#,
                 ]
+            );
+            assert!(opened.reports.lock().is_empty());
+            opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn the_api_of_a_settled_call_refuses_the_clock_its_output_and_diagnostics() {
+            type KeptApi = std::sync::Arc<dyn crate::harness::types::ToolExecutionApi>;
+            let kept: std::sync::Arc<Mutex<Option<KeptApi>>> = Default::default();
+            let keep = kept.clone();
+            let keeper = tool(
+                "keeper",
+                std::sync::Arc::new(move |_args, api, _context| {
+                    let keep = keep.clone();
+                    async move {
+                        // Live, each one answers.
+                        api.now()?;
+                        api.retained_output()?;
+                        *keep.lock() = Some(api);
+                        Ok(result("kept"))
+                    }
+                    .boxed()
+                }),
+            );
+            let (opened, _root) = run(
+                vec![keeper],
+                vec![call("keeper", "call-k"), answer("after", StopReason::Stop)],
+            )
+            .await;
+            let api = kept.lock().take().unwrap();
+            assert_eq!(
+                api.now().unwrap_err().to_string(),
+                format!("Task {} invocation has ended", api.task_id())
+            );
+            assert_eq!(
+                api.retained_output().unwrap_err().to_string(),
+                "Tool call call-k has settled"
+            );
+            let diagnostic = crate::harness::types::ToolDiagnostic {
+                severity: crate::harness::types::ToolDiagnosticSeverity::Info,
+                code: None,
+                message: "late".to_owned(),
+            };
+            assert_eq!(
+                api.diagnostic(diagnostic).unwrap_err().to_string(),
+                "Tool call call-k has settled"
             );
             assert!(opened.reports.lock().is_empty());
             opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();

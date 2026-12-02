@@ -235,7 +235,7 @@ async fn run_command(
             severity: ToolDiagnosticSeverity::Info,
             code: Some("full_output".to_owned()),
             message: format!("Full output: {spill_path}"),
-        });
+        })?;
     }
     let ShellExecResult { exit_code, .. } = match result {
         Ok(value) => value,
@@ -259,7 +259,7 @@ async fn run_command(
             return Err(AbortReason::error(error));
         }
     };
-    let retained = api.retained_output();
+    let retained = api.retained_output()?;
     let structured_output = ShellStructuredOutput {
         output: retained.text,
         truncated: retained.truncated,

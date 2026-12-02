@@ -16,8 +16,9 @@ use crate::entries::SYSTEM_ENTRY;
 use crate::harness::types::{AsToolRegistration, ContextView, PromptInput, PromptSection};
 use crate::types::{ContextEdit, ContextEditAction, EntryDraft, NoData, TypedEntryDraft};
 
-/// Gets a section's render failure with the section.
-pub type ReportSection<T> = Arc<dyn Fn(AbortReason, &PromptSection<T>) + Send + Sync>;
+/// Gets a section's render failure with the section. Its own failure ends the rendering.
+pub type ReportSection<T> =
+    Arc<dyn Fn(AbortReason, &PromptSection<T>) -> Result<(), AbortReason> + Send + Sync>;
 
 /// Sections in effect after replaying system messages in order: set in place, `null` deletes, re-adding appends.
 pub fn replay_sections(messages: &[Message]) -> IndexMap<String, String> {
@@ -64,7 +65,7 @@ pub async fn render_sections<T: AsToolRegistration>(
                 {
                     return Err(error);
                 }
-                report(error, section);
+                report(error, section)?;
                 if let Some(kept) = shown.get(&section.key) {
                     desired.insert(section.key.clone(), kept.clone());
                 }
@@ -549,6 +550,7 @@ mod tests {
                 reported
                     .lock()
                     .push((section.key.clone(), error.to_string()));
+                Ok(())
             })
         };
         let rendered = render_sections(

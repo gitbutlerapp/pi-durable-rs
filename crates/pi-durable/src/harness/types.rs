@@ -625,8 +625,9 @@ pub trait ToolExecutionApi:
     fn models(&self) -> Arc<dyn Models>;
     /// Built by `HarnessOptions.env` for this call; `None` without an environment.
     fn env(&self) -> Option<Arc<dyn ExecutionEnv>>;
-    /// The Harness clock (`HarnessOptions.now`), for times a rerun after a restart compares against.
-    fn now(&self) -> f64;
+    /// The Harness clock (`HarnessOptions.now`), for times a rerun after a restart compares against. Fails once the
+    /// invocation ended.
+    fn now(&self) -> Result<f64, AbortReason>;
     /// Append running output; it becomes the result's `output` when the result omits it. `skipped` counts output
     /// omitted before the chunk, as reported by an environment given `outputWindow` (`ShellOutputInfo.skipped`).
     /// Fails after the run ended, and for `skipped` when the tool keeps the head of its output.
@@ -640,10 +641,10 @@ pub trait ToolExecutionApi:
     /// transforms text must also replace this with `None`, so skipped text cannot bypass its transform.
     fn output_window(&self) -> Option<ShellOutputWindow>;
     /// The output retained so far, as the model will see it when the result omits `output`, and whether earlier
-    /// output was dropped; for a tool that also returns that text in its `structuredOutput`.
-    fn retained_output(&self) -> RetainedOutput;
-    /// Record a model-visible remark about this call.
-    fn diagnostic(&self, diagnostic: ToolDiagnostic);
+    /// output was dropped; for a tool that also returns that text in its `structuredOutput`. Fails after the run ended.
+    fn retained_output(&self) -> Result<RetainedOutput, AbortReason>;
+    /// Record a model-visible remark about this call. Fails after the run ended.
+    fn diagnostic(&self, diagnostic: ToolDiagnostic) -> Result<(), AbortReason>;
     /// Replace running details; the last value becomes the result details when the result omits `details`.
     async fn details(&self, value: JsonValue, context: &Context) -> Result<(), AbortReason>;
     /// A commit of this call's task; `options` may defer storing it (`CommitPersistence`). The commit takes its place
@@ -1932,8 +1933,8 @@ pub trait HookApi: DocumentReader + Send + Sync {
         key: &str,
         context: &Context,
     ) -> Result<Option<SignalState>, AbortReason>;
-    /// The Harness clock.
-    fn now(&self) -> f64;
+    /// The Harness clock. Fails once the invocation ended.
+    fn now(&self) -> Result<f64, AbortReason>;
     /// Committed entry visible from the task's conversation, as `TaskRuntime.entry()`.
     async fn entry(
         &self,

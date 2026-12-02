@@ -490,8 +490,8 @@ pub(crate) mod testing {
         fn env(&self) -> Option<Arc<dyn ExecutionEnv>> {
             self.env.clone()
         }
-        fn now(&self) -> f64 {
-            0.0
+        fn now(&self) -> Result<f64, AbortReason> {
+            Ok(0.0)
         }
         fn output(
             &self,
@@ -509,14 +509,15 @@ pub(crate) mod testing {
         fn output_window(&self) -> Option<ShellOutputWindow> {
             None
         }
-        fn retained_output(&self) -> RetainedOutput {
-            RetainedOutput {
+        fn retained_output(&self) -> Result<RetainedOutput, AbortReason> {
+            Ok(RetainedOutput {
                 text: self.output.lock().clone(),
                 truncated: false,
-            }
+            })
         }
-        fn diagnostic(&self, diagnostic: ToolDiagnostic) {
+        fn diagnostic(&self, diagnostic: ToolDiagnostic) -> Result<(), AbortReason> {
             self.diagnostics.lock().push(diagnostic);
+            Ok(())
         }
         async fn details(&self, _value: JsonValue, _context: &Context) -> Result<(), AbortReason> {
             Ok(())

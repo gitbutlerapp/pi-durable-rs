@@ -90,8 +90,8 @@ pub struct Submissions {
     now: Arc<dyn Fn() -> f64 + Send + Sync>,
     /// Read at each admission, on the Session line.
     queue_modes: Arc<dyn Fn() -> QueueModes + Send + Sync>,
-    /// Enable task scheduling; submitting or waiting asks for progress.
-    resume: Arc<dyn Fn() + Send + Sync>,
+    /// Enable task scheduling; submitting or waiting asks for progress. A read-only Harness refuses it.
+    resume: Arc<dyn Fn() -> Result<(), AbortReason> + Send + Sync>,
     waiters: Arc<Waiters<SubmissionId, SettledSubmissionRecord>>,
     closed: Arc<AtomicBool>,
 }
@@ -102,7 +102,7 @@ impl Submissions {
         session: Arc<SessionImpl>,
         now: Arc<dyn Fn() -> f64 + Send + Sync>,
         queue_modes: Arc<dyn Fn() -> QueueModes + Send + Sync>,
-        resume: Arc<dyn Fn() + Send + Sync>,
+        resume: Arc<dyn Fn() -> Result<(), AbortReason> + Send + Sync>,
         telemetry: Option<Arc<dyn TelemetryContext>>,
     ) -> Arc<Self> {
         let submissions = Arc::new(Self {
@@ -215,7 +215,7 @@ impl Submissions {
         F: FnOnce(Arc<dyn TelemetrySpan>) -> Fut + Send,
         Fut: Future<Output = Result<Admission, AbortReason>> + Send,
     {
-        (self.resume)();
+        (self.resume)()?;
         // Inputs and continues start runs: root traces linked to their callers.
         let starts_run = !matches!(draft.draft, SubmissionDraftKind::Write { .. });
         let parent: Arc<dyn TelemetryContext> = if starts_run {
@@ -312,7 +312,7 @@ impl Submissions {
         id: SubmissionId,
         context: &Context,
     ) -> Result<SettledSubmissionRecord, AbortReason> {
-        (self.resume)();
+        (self.resume)()?;
         // Check and register on the line so no settling publication falls between them.
         let session = self.session.clone();
         let waiters = self.waiters.clone();

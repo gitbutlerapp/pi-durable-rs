@@ -5443,8 +5443,9 @@ impl InvocationRuntime {
         Ok(view)
     }
 
-    pub fn now(&self) -> f64 {
-        (self.scheduler.now)()
+    pub fn now(&self) -> Result<f64, AbortReason> {
+        self.ended()?;
+        Ok((self.scheduler.now)())
     }
 
     pub fn set_timer(&self, callback: TimerCallback, delay_ms: f64) -> Disarm {
@@ -5486,7 +5487,8 @@ impl InvocationRuntime {
         })
     }
 
-    pub fn report(&self, failure: AbortReason, from: Option<ReportFrom>) {
+    pub fn report(&self, failure: AbortReason, from: Option<ReportFrom>) -> Result<(), AbortReason> {
+        self.ended()?;
         // The task's own failure names the task's extension; any other names whose code failed, if anyone's.
         let task = self.invocation.report_task();
         let info = match from {
@@ -5505,6 +5507,7 @@ impl InvocationRuntime {
             },
         };
         (self.scheduler.report)(failure, info, Some(self.invocation.context()));
+        Ok(())
     }
 }
 
@@ -5779,7 +5782,7 @@ where
         self.erased.context(conversation_id, context, at).await
     }
 
-    fn now(&self) -> f64 {
+    fn now(&self) -> Result<f64, AbortReason> {
         self.erased.now()
     }
 
@@ -5787,7 +5790,7 @@ where
         self.erased.set_timer(callback, delay_ms)
     }
 
-    fn report(&self, error: AbortReason, from: Option<ReportFrom>) {
+    fn report(&self, error: AbortReason, from: Option<ReportFrom>) -> Result<(), AbortReason> {
         self.erased.report(error, from)
     }
 
@@ -5876,7 +5879,7 @@ impl<I, S, R, H> HookApi for RuntimeHookApi<I, S, R, H> {
         self.0.read_signal(token, key, context).await
     }
 
-    fn now(&self) -> f64 {
+    fn now(&self) -> Result<f64, AbortReason> {
         self.0.now()
     }
 

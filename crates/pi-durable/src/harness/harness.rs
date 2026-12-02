@@ -501,11 +501,10 @@ impl HarnessImpl {
                         follow_up_mode: settings.follow_up_mode,
                     }
                 }),
-                Arc::new(move || {
-                    if let Some(tasks) = resume_tasks.upgrade() {
-                        // A read-only Harness refuses the submission's commit itself.
-                        let _ = tasks.resume();
-                    }
+                Arc::new(move || match resume_tasks.upgrade() {
+                    Some(tasks) => tasks.resume(),
+                    // The Harness is gone, and its Session with it.
+                    None => Ok(()),
                 }),
                 options.telemetry.clone(),
             );
@@ -1522,6 +1521,23 @@ pub(crate) mod tests {
             ),
         );
         phases.insert(
+            "keep".to_owned(),
+            Arc::new(
+                |task,
+                 runtime: Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+                 context| {
+                    async move {
+                        let tag = task.input["tag"].as_str().unwrap().to_owned();
+                        // Live, the clock answers.
+                        runtime.now()?;
+                        KEPT.lock().insert(tag, runtime.clone());
+                        complete(&runtime, json!("kept"), &context).await
+                    }
+                    .boxed()
+                },
+            ),
+        );
+        phases.insert(
             "crash".to_owned(),
             Arc::new(
                 |_task,
@@ -1597,6 +1613,12 @@ pub(crate) mod tests {
     /// A runtime's close signal and provider session set.
     type Probe = (AbortSignal, Arc<parking_lot::Mutex<HashSet<String>>>);
 
+    /// The runtime each `keep` phase ran with, by its input's `tag`.
+    static KEPT: LazyLock<parking_lot::Mutex<HashMap<String, Arc<JsonRuntime>>>> =
+        LazyLock::new(Default::default);
+
+    type JsonRuntime = dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>;
+
     async fn complete(
         runtime: &Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
         result: JsonValue,
@@ -1632,7 +1654,15 @@ pub(crate) mod tests {
 
     /// A Harness over memory with the faux provider, the `app.steps` task, and `tools` in extension `app`.
     pub(crate) async fn open_harness_with(tools: Vec<ToolRegistration>) -> Opened {
-        let storage = Arc::new(MemoryStorage::new());
+        open_harness_on(Arc::new(MemoryStorage::new()), tools, None).await
+    }
+
+    /// A Harness over `storage` with the faux provider, the `app.steps` task, and `tools` in extension `app`.
+    async fn open_harness_on(
+        storage: Arc<MemoryStorage>,
+        tools: Vec<ToolRegistration>,
+        read_only: Option<bool>,
+    ) -> Opened {
         let registry = create_registry::<ToolRegistration>();
         let mut extension = Extension::new("app");
         extension.tasks = Some(vec![AnyTask::new(STEPS.clone())]);
@@ -1663,7 +1693,7 @@ pub(crate) mod tests {
                 set_timer: None,
                 on_wake: None,
                 on_report: Some(Arc::new(move |report| kept.lock().push(report))),
-                read_only: None,
+                read_only,
             },
             &BACKGROUND_CONTEXT,
         )
@@ -2159,22 +2189,100 @@ pub(crate) mod tests {
                 .map(|report| report.error.to_string())
                 .collect::<Vec<_>>()
         );
-        let generations = harness
-            .inspect(&BACKGROUND_CONTEXT)
-            .await
-            .unwrap()
-            .tasks
-            .iter()
-            .filter(|task| task.record.kind == "pi.generation")
-            .count();
-        assert_eq!(generations, 0);
         let session_id = provider_session_id(harness.as_ref(), root.id()).await;
         let entries = entries_text(root.as_ref()).await;
+        // Every stored task, finished ones included: one counter numbers tasks, entries and conversations, and the
+        // compaction's entry took the newest.
+        let newest: JsonValue = serde_json::from_str(entries.last().unwrap()).unwrap();
+        let mut kinds = Vec::new();
+        for task in 1..=newest["id"].as_u64().unwrap() {
+            if let Some(record) = harness
+                .get_task(TaskId(task), &BACKGROUND_CONTEXT)
+                .await
+                .unwrap()
+            {
+                kinds.push(record.kind);
+            }
+        }
+        assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
         assert_eq!(
             entries.last().unwrap(),
             r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":96}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
         );
         let cleaned = cleaned_up(async { harness.close(&BACKGROUND_CONTEXT).await.unwrap() }).await;
         assert!(cleaned.contains(&session_id), "{cleaned:?}");
+    }
+
+    #[tokio::test]
+    async fn the_clock_and_reports_of_an_ended_invocation_fail() {
+        let Opened {
+            harness, reports, ..
+        } = open_harness().await;
+        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let id = create_steps(
+            root.as_ref(),
+            json!({ "phase": "keep", "tag": "ended" }),
+        )
+        .await;
+        harness.wait_for_task(id, &BACKGROUND_CONTEXT).await.unwrap();
+        let runtime = KEPT.lock().remove("ended").unwrap();
+        let ended = format!("Task {id} invocation has ended");
+        assert_eq!(runtime.now().unwrap_err().to_string(), ended);
+        assert_eq!(
+            runtime
+                .report(plain_error("late"), None)
+                .unwrap_err()
+                .to_string(),
+            ended
+        );
+        // Hooks get the runtime's clock.
+        let hooks = crate::harness::scheduler::hook_api(&runtime);
+        assert_eq!(hooks.now().unwrap_err().to_string(), ended);
+        assert!(reports.lock().is_empty());
+        harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_read_only_harness_refuses_submits_and_waits_before_any_work() {
+        let storage = Arc::new(MemoryStorage::new());
+        let writer = open_harness_on(storage.clone(), Vec::new(), None).await;
+        let root = writer.harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let write = || SubmissionDraft {
+            request_id: None,
+            notify: None,
+            draft: SubmissionDraftKind::Write {
+                entry: entry("app.note", json!("written")),
+            },
+        };
+        let submission = root.submit(write(), &BACKGROUND_CONTEXT).await.unwrap();
+        submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
+        // A viewer of the same storage, with the writer still open: Memory storage does not survive a close.
+        let viewer = open_harness_on(storage, Vec::new(), Some(true)).await;
+        let refused = "Read-only Harness: running tasks refused";
+        let conversation = viewer
+            .harness
+            .conversation(root.id(), &BACKGROUND_CONTEXT)
+            .await
+            .unwrap()
+            .unwrap();
+        let submitted = conversation
+            .submit(write(), &BACKGROUND_CONTEXT)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(submitted.to_string(), refused);
+        let handle = viewer
+            .harness
+            .submission(submission.id(), &BACKGROUND_CONTEXT)
+            .await
+            .unwrap()
+            .unwrap();
+        // Settled, yet the wait is refused before it reads.
+        assert_eq!(
+            handle.wait(&BACKGROUND_CONTEXT).await.unwrap_err().to_string(),
+            refused
+        );
+        viewer.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        writer.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
     }
 }

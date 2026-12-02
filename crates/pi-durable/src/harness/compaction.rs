@@ -312,7 +312,7 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
         .iter()
         .position(|entry| entry.id == first_kept)
         .unwrap_or_else(|| view.entries.len().saturating_sub(1));
-    let now = runtime.now();
+    let now = runtime.now()?;
     let messages = vec![
         Message::System(SystemMessage {
             content: SystemMessageContent::Text(SUMMARIZATION_SYSTEM_PROMPT.to_owned()),
@@ -365,7 +365,7 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
             base_delay_ms: policy.base_delay_ms,
             max_agent_delay_ms: policy.max_agent_delay_ms,
         };
-        runtime.now() + retry_delay_ms(&policy, attempt)
+        runtime.now()? + retry_delay_ms(&policy, attempt)
     } else {
         0.0
     };
@@ -429,7 +429,7 @@ async fn retry(task: Running, runtime: Runtime, context: Context) -> Result<(), 
     if cut_off(&task, &runtime) {
         return fail_cut_off(&runtime, task.restarts, &context).await;
     }
-    if until > runtime.now() {
+    if until > runtime.now()? {
         let checkpoint = CompactionCheckpoint::Retry { request, until };
         return runtime.sleep_until(until, checkpoint, &context).await;
     }
@@ -940,7 +940,7 @@ async fn place_summary(
     remove_compaction_status(live, runtime.task_id())?;
     live.delete("compactionFailure")
         .map_err(AbortReason::error)?;
-    let entry = summary_entry(first_kept, summary, current.input.reason, runtime.now());
+    let entry = summary_entry(first_kept, summary, current.input.reason, runtime.now()?);
     let conversation_id = runtime.conversation_id();
     let result = match current.owner {
         None => {
@@ -958,7 +958,7 @@ async fn place_summary(
                 tx,
                 conversation_id,
                 &draft,
-                runtime.now(),
+                runtime.now()?,
                 queue_modes,
                 None,
             )
