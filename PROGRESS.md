@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T22:15:23+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T22:17:25+01:00; do not edit.
 
 ## Status
 
@@ -99,6 +99,7 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 - 2026-12-02 fix-fix-durable-harness-tests-signals-1-1: audit finding [other] crates/pi-durable/src/harness/tool.rs:4834: for the nested-call tool-result stamp (189 where the oracle gives 170), the causes above account for +20 against an actual +19. The +1 in `root()` and the +5 before `pi.system` are exact. After `pi.system` there are 13 observe reads plus 1 context read against an actual +13, so Rust makes one fewer read somewhere in that window. I could not find it without a Rust clock trace of this test, since no cargo runs were allowed. The test fixtures match upstream's here: same `app.steps` phases, same tools, same counter clock. None of the gaps comes from a fixture difference.
+- 2026-12-02 guard: Info: free disk fell from 456 GB at about 15:45 to 233 GB at 22:15, now about 60 GB an hour, from causes outside the port (the port's slots stay at about 82 GB; /private/tmp, which holds the app factory's reviewer and investigator build dirs, grew from 66 GB to 87 GB). At this rate the disk is full in about 4 hours, and port builds fail once it is. The supervisor does not delete anything outside the port.
 
 Decided:
 
@@ -903,7 +904,6 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 
 ## Last events
 
-- 2026-12-02T19:52:14+01:00 notes-added task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, text=David's decision: drop the current-thread hold; run_on_core for tests needing upstream's order; audited
 - 2026-12-02T20:12:17+01:00 done task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, commit=b059011c7c7d63a379534ebc640ed5dc542f7934
 - 2026-12-02T20:12:17+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, state=done, outcome=DONE
 - 2026-12-02T20:23:14+01:00 done task=fix-fix-durable-harness-tests-telemetry-1-1, commit=91f7ef4828f3cd2ea4891d61fcce36fb411633a5
@@ -933,3 +933,4 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 - 2026-12-02T21:53:51+01:00 claim task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, slot=2, attempt=1
 - 2026-12-02T21:53:52+01:00 started task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, agent=2862
 - 2026-12-02T21:54:16+01:00 notes-added task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, text=no work on the opener's runtime; lazy settings; run_on_core sweep; deterministic codemode test; audited
+- 2026-12-02T22:17:25+01:00 for-david task=guard, item=Info: free disk fell from 456 GB at about 15:45 to 233 GB at 22:15, now about 60 GB an hour, from causes outside the port (the port's slots stay at about 82 GB; /private/tmp, which holds the app factory's reviewer and investigator build dirs, grew from 66 GB to 87 GB). At this rate the disk is full in about 4 hours, and port builds fail once it is. The supervisor does not delete anything outside the port.
