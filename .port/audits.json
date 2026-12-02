@@ -427,11 +427,11 @@
   "result": "0 findings"
  },
  "durable-harness-tests-inbox": {
-  "status": "running",
+  "status": "done",
   "commit": "3bd2a45ac3ce7f7e33ca2f221d25a0b0041cf788",
-  "agent": 2657,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  },
  "durable-harness-tests-hooks": {
   "status": "done",

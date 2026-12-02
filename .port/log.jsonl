@@ -1269,3 +1269,6 @@
 {"time": "2026-12-02T12:09:59+01:00", "event": "claim", "task": "fix-setup-js-compat-4", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T12:09:59+01:00", "event": "started", "task": "fix-setup-js-compat-4", "agent": 2660}
 {"time": "2026-12-02T12:10:20+01:00", "event": "notes-added", "task": "fix-diff-harness-crash-1", "text": "previous attempt finished the work; only land it"}
+{"time": "2026-12-02T12:11:16+01:00", "event": "audit-done", "task": "durable-harness-tests-inbox", "findings": 0, "fix": ""}
+{"time": "2026-12-02T12:11:16+01:00", "event": "finished", "task": "audit:durable-harness-tests-inbox", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T12:11:19+01:00", "event": "notes-added", "task": "fix-setup-js-compat-5", "text": "audited (broad DropDeep refactor across crates)"}

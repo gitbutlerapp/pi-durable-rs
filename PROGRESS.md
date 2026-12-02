@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:10:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:11:19+01:00; do not edit.
 
 ## Status
 
@@ -396,7 +396,7 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 | durable-harness-tests-context | running |  |  |
 | durable-harness-tests-generation | done | 0 findings | .port/audits/durable-harness-tests-generation.md |
 | durable-harness-tests-hooks | done | 1 findings, fix task fix-durable-harness-tests-hooks-1 | .port/audits/durable-harness-tests-hooks.md |
-| durable-harness-tests-inbox | running |  |  |
+| durable-harness-tests-inbox | done | 0 findings | .port/audits/durable-harness-tests-inbox.md |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
@@ -624,9 +624,6 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 
 ## Last events
 
-- 2026-12-02T11:25:15+01:00 done task=durable-harness-tests-inbox, commit=3bd2a45ac3ce7f7e33ca2f221d25a0b0041cf788
-- 2026-12-02T11:25:15+01:00 finished task=durable-harness-tests-inbox, state=done, outcome=DONE
-- 2026-12-02T11:25:15+01:00 claim task=fix-setup-js-compat-4, slot=3, attempt=1
 - 2026-12-02T11:29:21+01:00 started task=fix-setup-js-compat-4, agent=2650
 - 2026-12-02T11:29:31+01:00 done task=durable-harness-tests-hooks, commit=4f60ef3550221f676e2f002b66062d1ea32ac597
 - 2026-12-02T11:29:31+01:00 finished task=durable-harness-tests-hooks, state=done, outcome=DONE
@@ -666,3 +663,6 @@ The disk was full, which broke one test run. Each slot's target directory holds 
 - 2026-12-02T12:09:59+01:00 claim task=fix-setup-js-compat-4, slot=1, attempt=1
 - 2026-12-02T12:09:59+01:00 started task=fix-setup-js-compat-4, agent=2660
 - 2026-12-02T12:10:20+01:00 notes-added task=fix-diff-harness-crash-1, text=previous attempt finished the work; only land it
+- 2026-12-02T12:11:16+01:00 audit-done task=durable-harness-tests-inbox, findings=0, fix=
+- 2026-12-02T12:11:16+01:00 finished task=audit:durable-harness-tests-inbox, state=done, outcome=AUDITED
+- 2026-12-02T12:11:19+01:00 notes-added task=fix-setup-js-compat-5, text=audited (broad DropDeep refactor across crates)
