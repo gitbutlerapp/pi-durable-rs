@@ -401,7 +401,7 @@
  "durable-harness-tests-compaction": {
   "status": "running",
   "commit": "0cb09f1b1503e94a10cdd0256388c3987235a05d",
-  "agent": 0,
+  "agent": 2620,
   "attempts": 1,
   "result": ""
  }
