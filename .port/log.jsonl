@@ -928,3 +928,4 @@
 {"time": "2026-12-02T06:32:37+01:00", "event": "fix-added", "task": "fix-mcp-client-1", "source": "mcp-client", "findings": 9}
 {"time": "2026-12-02T06:32:37+01:00", "event": "audit-done", "task": "mcp-client", "findings": 10, "fix": "fix-mcp-client-1"}
 {"time": "2026-12-02T06:32:37+01:00", "event": "finished", "task": "audit:mcp-client", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T06:32:46+01:00", "event": "notes-added", "task": "fix-mcp-client-1", "text": "raw-object results, plain-fn methods, single-hold locks, export McpHttpErrorKind"}

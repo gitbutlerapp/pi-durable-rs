@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:32:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:32:46+01:00; do not edit.
 
 ## Status
 
@@ -423,7 +423,6 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 
 ## Last events
 
-- 2026-12-02T06:21:59+01:00 done task=mcp-oauth-1, commit=ad858b59d6aeef081c468231c84d363317348110
 - 2026-12-02T06:21:59+01:00 finished task=mcp-oauth-1, state=done, outcome=DONE
 - 2026-12-02T06:21:59+01:00 claim task=fix-ca-skills-1, slot=1, attempt=1
 - 2026-12-02T06:21:59+01:00 started task=fix-ca-skills-1, agent=2553
@@ -453,3 +452,4 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 - 2026-12-02T06:32:37+01:00 fix-added task=fix-mcp-client-1, source=mcp-client, findings=9
 - 2026-12-02T06:32:37+01:00 audit-done task=mcp-client, findings=10, fix=fix-mcp-client-1
 - 2026-12-02T06:32:37+01:00 finished task=audit:mcp-client, state=done, outcome=AUDITED
+- 2026-12-02T06:32:46+01:00 notes-added task=fix-mcp-client-1, text=raw-object results, plain-fn methods, single-hold locks, export McpHttpErrorKind
