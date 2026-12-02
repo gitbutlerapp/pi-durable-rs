@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:37:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:37:17+01:00; do not edit.
 
 ## Status
 
@@ -880,8 +880,6 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 
 ## Last events
 
-- 2026-12-02T17:00:10+01:00 notes-added task=fix-fix-ai-auth-1-1, text=dependency on -ownership-4 removed: that branch does not touch util.rs, pi-mcp or pi-codemode
-- 2026-12-02T17:00:11+01:00 done task=fix-ai-auth-1, commit=19f5554286906b621885e52fa7a0b0c7ce5b9f37
 - 2026-12-02T17:00:11+01:00 finished task=fix-ai-auth-1, state=done, outcome=DONE
 - 2026-12-02T17:00:11+01:00 claim task=fix-fix-ai-auth-1-1, slot=1, attempt=1
 - 2026-12-02T17:00:11+01:00 started task=fix-fix-ai-auth-1-1, agent=2790
@@ -910,3 +908,5 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 - 2026-12-02T17:37:05+01:00 fix-added task=fix-fix-durable-harness-tests-ownership-4-1, source=fix-durable-harness-tests-ownership-4, findings=10
 - 2026-12-02T17:37:05+01:00 audit-done task=fix-durable-harness-tests-ownership-4, findings=11, fix=fix-fix-durable-harness-tests-ownership-4-1
 - 2026-12-02T17:37:05+01:00 finished task=audit:fix-durable-harness-tests-ownership-4, state=done, outcome=AUDITED
+- 2026-12-02T17:37:17+01:00 notes-added task=fix-fix-durable-harness-tests-ownership-4-1, text=decided: full continuation guarantee for multi-threaded callers (David's rule) or proven impossible plus an on-core API; no stalls or blocked threads; all feasible guarantee tests; thread-leak test; audited
+- 2026-12-02T17:37:17+01:00 decision task=fix-fix-durable-harness-tests-ownership-4-1, text=Multi-threaded callers get upstream's full continuation order (a caller's synchronous stretch completes before the core's next step), or an on-core API where Rust cannot detect the stretch

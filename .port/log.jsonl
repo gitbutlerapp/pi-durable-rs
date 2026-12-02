@@ -1598,3 +1598,5 @@
 {"time": "2026-12-02T17:37:05+01:00", "event": "fix-added", "task": "fix-fix-durable-harness-tests-ownership-4-1", "source": "fix-durable-harness-tests-ownership-4", "findings": 10}
 {"time": "2026-12-02T17:37:05+01:00", "event": "audit-done", "task": "fix-durable-harness-tests-ownership-4", "findings": 11, "fix": "fix-fix-durable-harness-tests-ownership-4-1"}
 {"time": "2026-12-02T17:37:05+01:00", "event": "finished", "task": "audit:fix-durable-harness-tests-ownership-4", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T17:37:17+01:00", "event": "notes-added", "task": "fix-fix-durable-harness-tests-ownership-4-1", "text": "decided: full continuation guarantee for multi-threaded callers (David's rule) or proven impossible plus an on-core API; no stalls or blocked threads; all feasible guarantee tests; thread-leak test; audited"}
+{"time": "2026-12-02T17:37:17+01:00", "event": "decision", "task": "fix-fix-durable-harness-tests-ownership-4-1", "text": "Multi-threaded callers get upstream's full continuation order (a caller's synchronous stretch completes before the core's next step), or an on-core API where Rust cannot detect the stretch"}
