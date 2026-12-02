@@ -20,6 +20,9 @@
 //! - `ownedSlice` exists to stop V8 sliced strings from keeping their source alive; every Rust slice owns its text.
 //! - Errors are [`DeltaError`]: upstream's `TypeError`, [`UnsafePathError`] and [`PathError`], with the same messages.
 //! - `UnsafePathError.segment` and `PathError.path` are the offending JSON, since a Rust segment cannot be negative.
+//! - A path segment or path id is a `usize`, so one of 2^64 or more (`1e21`) is refused as unsafe or as a bad id, where
+//!   JavaScript takes it as an object key or a map key. Counts (a splice's index and remove count, a trim's count)
+//!   take any non-negative integer and saturate at `usize::MAX`, which `splice` and `slice` clamp as JavaScript does.
 
 pub mod apply_immutable_trusted;
 pub mod diff;
@@ -468,13 +471,24 @@ fn array_index(key: &str) -> Option<usize> {
     pi_js::array_index(key).and_then(|index| usize::try_from(index).ok())
 }
 
-/// A JSON number that is a non-negative integer (`Number.isInteger(n) && n >= 0`).
+/// A JSON number that is a non-negative integer (`Number.isInteger(n) && n >= 0`) below 2^64, where a `usize` holds
+/// it exactly. A path segment or path id of 2^64 or more is refused (see the header).
 fn non_negative_integer(value: &Json) -> Option<usize> {
-    const SAFE: f64 = 9_007_199_254_740_991.0;
+    const LIMIT: f64 = 18_446_744_073_709_551_616.0;
     match value {
-        Json::Number(number) if number.fract() == 0.0 && *number >= 0.0 && *number <= SAFE => {
+        Json::Number(number) if number.fract() == 0.0 && *number >= 0.0 && *number < LIMIT => {
             Some(*number as usize)
         }
+        _ => None,
+    }
+}
+
+/// A count (a splice's index and remove count, a trim's count) that is a non-negative integer
+/// (`Number.isInteger(n) && n >= 0`). One past `usize::MAX` saturates: `splice` and `slice` clamp it to the length
+/// anyway, as JavaScript does.
+fn non_negative_count(value: &Json) -> Option<usize> {
+    match value {
+        Json::Number(number) if number.fract() == 0.0 && *number >= 0.0 => Some(*number as usize),
         _ => None,
     }
 }
@@ -494,10 +508,15 @@ pub enum Seg {
 }
 
 impl Seg {
-    /// The property name JavaScript uses for this step.
+    /// The property name JavaScript uses for this step: `String(index)`, which past 2^53 is the shortest decimal
+    /// that reads back as the same number (`2 ** 60` is `"1152921504606847000"`).
     pub fn key(&self) -> std::borrow::Cow<'_, str> {
+        const SAFE: usize = 9_007_199_254_740_991;
         match self {
             Self::Key(key) => std::borrow::Cow::Borrowed(key),
+            Self::Index(index) if *index > SAFE => {
+                std::borrow::Cow::Owned(pi_js::number_to_string(*index as f64))
+            }
             Self::Index(index) => std::borrow::Cow::Owned(index.to_string()),
         }
     }
@@ -882,7 +901,9 @@ fn index_of(haystack: &[u16], needle: &[u16], from: usize) -> Option<usize> {
 /// `text.slice(start, end)` in UTF-16 code units, as a string of its own. Upstream copies the slice so that V8 does
 /// not keep the whole source string alive through it; every Rust slice owns its text already.
 pub fn owned_slice(text: &str, start: usize, end: Option<usize>) -> String {
-    pi_js::utf16_slice(text, start as isize, end.map(|end| end as isize))
+    // Past isize::MAX an offset is past the end of any string; the cast would make it negative.
+    let offset = |offset: usize| offset.min(isize::MAX as usize) as isize;
+    pi_js::utf16_slice(text, offset(start), end.map(offset))
 }
 
 // ─── Immutable revision tracking ─────────────────────────────────────────────
@@ -1040,7 +1061,7 @@ pub fn assert_valid_op(op: &Json) -> Result<Op, DeltaError> {
         }
         Some("t") => {
             let count = match tuple.len() {
-                3 => non_negative_integer(&tuple[2]),
+                3 => non_negative_count(&tuple[2]),
                 _ => None,
             };
             let Some(count) = count else {
@@ -1052,9 +1073,9 @@ pub fn assert_valid_op(op: &Json) -> Result<Op, DeltaError> {
             arity(5, "p arity")?;
             let path = assert_path_arg(&tuple[1], false)?;
             let index =
-                non_negative_integer(&tuple[2]).ok_or_else(|| DeltaError::type_error("p index"))?;
-            let remove = non_negative_integer(&tuple[3])
-                .ok_or_else(|| DeltaError::type_error("p remove"))?;
+                non_negative_count(&tuple[2]).ok_or_else(|| DeltaError::type_error("p index"))?;
+            let remove =
+                non_negative_count(&tuple[3]).ok_or_else(|| DeltaError::type_error("p remove"))?;
             let Json::Array(items) = &tuple[4] else {
                 return Err(DeltaError::type_error("p items"));
             };
@@ -1187,12 +1208,12 @@ pub fn assert_valid_wire_op(op: &Json) -> Result<WireOp, DeltaError> {
         Some("t") => match length {
             3 => {
                 let reference = ok_ref(&tuple[1])?;
-                let count = non_negative_integer(&tuple[2])
+                let count = non_negative_count(&tuple[2])
                     .ok_or_else(|| DeltaError::type_error("t count"))?;
                 Ok(WireOp::Trim(Some(reference), count))
             }
             2 => {
-                let count = non_negative_integer(&tuple[1])
+                let count = non_negative_count(&tuple[1])
                     .ok_or_else(|| DeltaError::type_error("t count"))?;
                 Ok(WireOp::Trim(None, count))
             }
@@ -1210,9 +1231,9 @@ pub fn assert_valid_wire_op(op: &Json) -> Result<WireOp, DeltaError> {
                 None
             };
             let index =
-                non_negative_integer(index).ok_or_else(|| DeltaError::type_error("p index"))?;
+                non_negative_count(index).ok_or_else(|| DeltaError::type_error("p index"))?;
             let remove =
-                non_negative_integer(remove).ok_or_else(|| DeltaError::type_error("p remove"))?;
+                non_negative_count(remove).ok_or_else(|| DeltaError::type_error("p remove"))?;
             let Json::Array(items) = items else {
                 return Err(DeltaError::type_error("p items"));
             };
@@ -1401,10 +1422,10 @@ fn apply_op(root: &mut Json, op: &Op) -> Result<(), DeltaError> {
                 Op::Set(_, value) => {
                     Arc::make_mut(parent).insert(key.into_owned(), value.clone());
                 }
+                // Copied even when the key is missing, as upstream's `applyImmutable` copies every container on the
+                // parent path before it deletes: the result never shares the parent with the target.
                 Op::Delete(_) => {
-                    if parent.contains_key(key.as_ref()) {
-                        Arc::make_mut(parent).shift_remove(key.as_ref());
-                    }
+                    Arc::make_mut(parent).shift_remove(key.as_ref());
                 }
                 Op::Append(_, text) => {
                     let Some(Json::String(mut current)) = read(parent) else {
