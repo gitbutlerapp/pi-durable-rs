@@ -814,3 +814,4 @@
 {"time": "2026-12-02T05:21:34+01:00", "event": "done", "task": "fix-durable-api-1", "commit": "6a2458c35079bda6359e6e35d9dbdc0f10d7bbf2", "tests": ["packages/durable/test/spec-usage.test.ts: 1 of 1 cases ported, 1 passing, 0 skipped, 0 ignored", "packages/durable/test/conversation-transcript.test.ts: 16 of 16 cases ported, 16 passing, 0 skipped, 0 ignored", "packages/durable/test/session-document-retention.test.ts: 21 of 21 cases ported, 21 passing, 0 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); pi-durable: 76 of 76 differential (pi_durable_compat), pi_durable_diff 0 of 0"]}
 {"time": "2026-12-02T05:21:34+01:00", "event": "finished", "task": "fix-durable-api-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:21:34+01:00", "event": "claim", "task": "fix-ca-model-runtime-src-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T05:22:49+01:00", "event": "started", "task": "fix-ca-model-runtime-src-1", "agent": 2534}

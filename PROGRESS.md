@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:21:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:22:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 118 done, 0 failed, 0 deferred, 3 running, 44 todo, of 165.
+Tasks: 118 done, 0 failed, 0 deferred, 4 running, 43 todo, of 165.
 - Phase 0: 4 of 4 done
 - Phase 1: 22 of 30 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 118 done, 0 failed, 0 deferred, 3 running, 44 todo, of 165.
 
 ## Next
 
-Ready: fix-ca-model-runtime-src-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
-Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), ai-anthropic-tests-1 (agent 2533, slot 4).
+Ready: ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
+Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1).
 
 ## For David
 
@@ -81,16 +81,16 @@ Found during the port:
 
 ## Score
 
-After fix-durable-api-1 at 2026-12-02T05:21:11+01:00:
+After schema-conformance at 2026-12-02T05:22:45+01:00:
 
-- Upstream cases: 1214 of 3388 passing; 1253 ported, 18 skipped, 39 ignored.
+- Upstream cases: 1215 of 3388 passing; 1254 ported, 18 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1214 | 0 to 76 | 0 to 82 | 102 |
+| 2026-12-02 | 178 to 1215 | 0 to 76 | 0 to 82 | 103 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -104,7 +104,7 @@ After fix-durable-api-1 at 2026-12-02T05:21:11+01:00:
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 317 | 312 | 0 | 5 | 76/76 |
 | pi-mcp | 177 | 88 | 88 | 0 | 0 | 0/0 |
-| pi-schema | 329 | 99 | 99 | 8 | 0 | 0/0 |
+| pi-schema | 329 | 100 | 100 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
 ## Tests per crate
@@ -117,7 +117,7 @@ After fix-durable-api-1 at 2026-12-02T05:21:11+01:00:
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
 | pi-durable | 1523 | 361 | 0 | 450 | 0 | 5 | 450 |
 | pi-mcp | 177 | 109 | 0 | 108 | 0 | 0 | 21 |
-| pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
+| pi-schema | 329 | 102 | 8 | 245 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -378,8 +378,6 @@ After fix-durable-api-1 at 2026-12-02T05:21:11+01:00:
 
 ## Last events
 
-- 2026-12-02T05:08:40+01:00 audit-claim task=ca-model-runtime-src, attempt=1
-- 2026-12-02T05:08:40+01:00 started task=fix-durable-api-1, agent=2526
 - 2026-12-02T05:08:40+01:00 started task=chord-delta-diff, agent=2527
 - 2026-12-02T05:08:40+01:00 started task=chord-delta-pending, agent=2528
 - 2026-12-02T05:08:40+01:00 started task=audit:ca-model-runtime-src, agent=2529
@@ -408,3 +406,5 @@ After fix-durable-api-1 at 2026-12-02T05:21:11+01:00:
 - 2026-12-02T05:21:15+01:00 started task=ai-anthropic-tests-1, agent=2533
 - 2026-12-02T05:21:34+01:00 done task=fix-durable-api-1, commit=6a2458c35079bda6359e6e35d9dbdc0f10d7bbf2
 - 2026-12-02T05:21:34+01:00 finished task=fix-durable-api-1, state=done, outcome=DONE
+- 2026-12-02T05:21:34+01:00 claim task=fix-ca-model-runtime-src-1, slot=1, attempt=1
+- 2026-12-02T05:22:49+01:00 started task=fix-ca-model-runtime-src-1, agent=2534
