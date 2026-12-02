@@ -429,3 +429,5 @@
 {"time": "2026-12-02T02:19:09+01:00", "event": "started", "task": "fix-durable-harness-docs-1", "agent": 2459}
 {"time": "2026-12-02T02:24:24+01:00", "event": "done", "task": "durable-harness-scheduler-1", "commit": "426c2d0b4855231fd561af3dfff772ddd3ee1569", "tests": ["(no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; 14 unit tests in harness::scheduler::tests, all passing", "scenarios: 0/120 checks (main: 0/120); pi-durable: 0 of 0 differential"]}
 {"time": "2026-12-02T02:24:24+01:00", "event": "finished", "task": "durable-harness-scheduler-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T02:24:25+01:00", "event": "claim", "task": "fix-durable-harness-context-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T02:24:25+01:00", "event": "audit-claim", "task": "durable-harness-scheduler-1", "attempt": 1}
