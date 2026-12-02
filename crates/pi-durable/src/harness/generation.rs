@@ -1812,11 +1812,15 @@ pub async fn convert_partial(
 ) -> Result<(), AbortReason> {
     let partial =
         get(live, "generation")?.and_then(|generation| generation.get("message").cloned());
-    let Some(partial) = partial else {
+    let Some(mut partial) = partial else {
         return Ok(());
     };
-    let mut message: AssistantMessage = from_json(partial)?;
-    message.stop_reason = StopReason::Aborted;
+    // `{ ...copyJson(partial), stopReason: "aborted" }`: the stored object's keys in their order, with `stopReason` in
+    // its place. The message keeps that order and the keys it does not model (`AssistantMessage::json`).
+    if let Some(object) = partial.as_object_mut() {
+        object.insert("stopReason".to_owned(), json!("aborted"));
+    }
+    let message: AssistantMessage = from_json(partial)?;
     append_assistant(tx, conversation_id, &message).await?;
     Ok(())
 }
@@ -3435,6 +3439,51 @@ mod tests {
                 let before = tx.latest_entry_id(ROOT_CONVERSATION_ID).await?;
                 convert_partial(tx, &live, ROOT_CONVERSATION_ID).await?;
                 assert_eq!(tx.latest_entry_id(ROOT_CONVERSATION_ID).await?, before);
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+    }
+
+    /// `convert_partial()` appends `{ ...copyJson(partial), stopReason: "aborted" }`: the stored partial's keys in their
+    /// order, such as `responseId` that a TypeScript provider sets after `timestamp`, and the keys `AssistantMessage`
+    /// does not model, with `stopReason` in its place.
+    #[tokio::test]
+    async fn convert_partial_keeps_the_stored_key_order_and_unmodeled_keys() {
+        let session = session_with_root().await;
+        let mut stored = partial();
+        stored["responseId"] = json!("msg_1");
+        stored["providerTrace"] = json!({ "b": 1, "a": [2] });
+        let written = stored.clone();
+        commit(&session, move |tx| {
+            async move {
+                let live = live_draft(tx).await?;
+                set(
+                    &live,
+                    "generation",
+                    json!({ "attempt": 1, "message": written }),
+                )?;
+                convert_partial(tx, &live, ROOT_CONVERSATION_ID).await?;
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        commit(&session, move |tx| {
+            async move {
+                let entry = tx.latest_entry_id(ROOT_CONVERSATION_ID).await?.unwrap();
+                let record = tx.entry(entry).await?.unwrap();
+                let mut message = stored;
+                message["stopReason"] = json!("aborted");
+                assert_eq!(
+                    pi_js::to_string(&record).unwrap(),
+                    pi_js::stringify(&json!({
+                        "model": [message], "kind": "pi.assistant", "id": entry.0, "conversationId": 1,
+                    }))
+                );
                 Ok(())
             }
             .boxed()

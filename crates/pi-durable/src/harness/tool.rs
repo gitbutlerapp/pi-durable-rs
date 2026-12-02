@@ -2933,6 +2933,7 @@ pub async fn append_tool_result(
         is_error: result.is_error.unwrap_or(false),
         duration_ms,
         timestamp,
+        json: Default::default(),
     };
     if let Some(usage) = &result.usage {
         record_usage(tx, conversation_id, UsageBucket::Tools, &call.name, usage).await?;

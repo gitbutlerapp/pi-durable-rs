@@ -265,6 +265,7 @@ fn system_entry(
             .filter(|tools| !tools.tools_added.is_empty())
             .map(|tools| tools.tools_added.clone()),
         timestamp,
+        json: Default::default(),
     };
     TypedEntryDraft {
         model: Some(vec![Message::System(message)]),
@@ -319,6 +320,7 @@ mod tests {
             tools_added: Some(added.to_vec()),
             tools_removed: None,
             timestamp: 1.0,
+            json: Default::default(),
         })
     }
 

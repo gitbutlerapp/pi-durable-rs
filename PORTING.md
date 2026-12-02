@@ -138,5 +138,6 @@ Record each in the file's header and keep this list current.
 | `node:sqlite` | rusqlite (bundled) | |
 | Model catalog generator | JSON data in `crates/pi-ai/data/` | The generator stays upstream; Rust reads its output |
 | Records whose key order depends on the spreads that built them | `KeyOrder` field on `EntryRecord`, `EntryDraft`, `SubmissionRecord`, `TaskRecord` (pi-durable types.rs) | A struct has one field order; the code that builds a record sets the order upstream's spreads give, and a record read from storage keeps its own |
+| Message objects copied as JSON (`copyJson`, spreads) | `MessageJson` field on pi-ai's message structs (pi-ai types.rs) | A message read from JSON writes its keys in the order it read them and keeps the keys its struct does not model |
 | `TelemetryContext.startSpan<T>`, `WeakMap` context identities | `start_span_dyn` with a boxed callback plus `TelemetryContextExt::start_span`; adapters downcast contexts | Generic trait methods are not object safe; the callback returns `Result<T, E>` with `E: AsSpanError` |
 | `globalThis.fetch`, `vi.stubGlobal("fetch", ...)` | `pi_ai::types::global_fetch`, `stub_global_fetch` | Code that calls the global (OAuth flows) gets a process-wide fetch that tests replace; stubs are serialized |

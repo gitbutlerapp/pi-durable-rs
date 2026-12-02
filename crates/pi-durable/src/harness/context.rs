@@ -597,6 +597,7 @@ fn missing_result(call: &ToolCall, timestamp: f64) -> Message {
         is_error: true,
         duration_ms: None,
         timestamp,
+        json: Default::default(),
     })
 }
 

@@ -35,6 +35,7 @@ pub fn create_initial_system_message(
             None
         },
         tools_removed: None,
+        json: Default::default(),
         timestamp: 0.0,
     })
 }
@@ -157,6 +158,7 @@ pub fn get_current_system_message<M: TranscriptMessage>(messages: &[M]) -> Optio
         }),
         tools_added: (!tools.is_empty()).then_some(tools),
         tools_removed: None,
+        json: Default::default(),
         timestamp: timestamp.unwrap_or(0.0),
     })
 }

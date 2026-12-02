@@ -279,6 +279,7 @@ pub async fn append_input(
         role: UserRole::User,
         content: content.clone(),
         timestamp: now,
+        json: Default::default(),
     });
     let draft = match entry {
         // `{ ...{ model }, kind: UserEntry.kind }`.
@@ -624,6 +625,60 @@ pub(crate) mod tests {
         .await
         .unwrap();
         assert_eq!(result.users, vec![follow_up, steer_2]);
+    }
+
+    /// A write's entry is appended as `appendEntry()` copies it: its messages keep their key order and the keys
+    /// pi-ai's message types do not model.
+    #[tokio::test]
+    async fn a_placed_write_keeps_its_messages_key_order_and_unmodeled_keys() {
+        let model = serde_json::json!([
+            { "timestamp": 1, "role": "user", "content": "hi", "source": { "b": 1, "a": 2 } },
+            {
+                "role": "toolResult", "toolCallId": "c1", "toolName": "read", "isError": false,
+                "content": [], "timestamp": 2, "origin": "app",
+            },
+        ]);
+        let expected = model.clone();
+        let session = session_with_root().await;
+        let note = commit(&session, move |tx| {
+            async move {
+                let note = queued(tx, SubmissionType::Write).await?;
+                let entry: EntryDraft = serde_json::from_value(
+                    serde_json::json!({ "kind": "app.note", "model": model }),
+                )
+                .unwrap();
+                enqueue(tx, vec![write(note, entry)]).await?;
+                Ok(note)
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        commit(&session, move |tx| {
+            async move {
+                let mut boundary =
+                    prepare_boundary(tx, ROOT_CONVERSATION_ID, ONE_AT_A_TIME).await?;
+                apply_boundary(tx, &mut boundary, BoundaryAt::Final, 5.0).await?;
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        commit(&session, move |tx| {
+            async move {
+                let placed = submission(tx, note).await;
+                let entry = tx.entry(placed.entry.unwrap()).await?.unwrap();
+                assert_eq!(
+                    pi_js::to_string(&entry.model).unwrap(),
+                    pi_js::stringify(&expected)
+                );
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
