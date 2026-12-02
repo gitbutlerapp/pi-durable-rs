@@ -1712,3 +1712,4 @@
 {"time": "2026-12-02T23:07:33+01:00", "event": "started", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "agent": 2879}
 {"time": "2026-12-02T23:28:05+01:00", "event": "done", "task": "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "commit": "f7b72a49a260e3153f7ed16a0e57c225b83aaf95", "tests": ["packages/durable/test/harness-ownership.test.ts: 37 of 37 cases ported, 37 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-submit-in-commit.test.ts: 24 of 24 cases ported, 24 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential, pi_durable_compat: 76 of 76 differential"]}
 {"time": "2026-12-02T23:28:05+01:00", "event": "finished", "task": "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T23:28:06+01:00", "event": "audit-claim", "task": "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "attempt": 1}
