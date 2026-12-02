@@ -1871,43 +1871,10 @@ mod reports_of_work_crashes_ended_11139 {
 mod the_restart_limit_on_the_normal_path_11139 {
     use super::*;
 
-    /// Whether the settings source was called by the Session's read of one field (`SessionImpl::retention`,
-    /// `SessionImpl::persist_within_ms`), not by a resolution of the settings. Told by the caller's frame, which test
-    /// builds keep. A frame's name has one of two forms: the debug info's short name (`retention`), or, where the
-    /// debug info cannot be read, such as a test binary whose object files a later build replaced, the symbol's path
-    /// (`<pi_durable::session::session::SessionImpl>::retention`, or `...SessionImpl::retention::h0123456789abcdef`
-    /// with legacy mangling). Both count, so the result does not depend on the debug info being there.
-    fn from_session_field_read() -> bool {
-        let stack = std::backtrace::Backtrace::force_capture().to_string();
-        stack.lines().any(|line| {
-            line.trim().split_once(": ").is_some_and(|(_, name)| {
-                let name = without_symbol_hash(name);
-                ["retention", "persist_within_ms"].iter().any(|field| {
-                    name == *field
-                        || name.ends_with(&format!("SessionImpl::{field}"))
-                        || name.ends_with(&format!("SessionImpl>::{field}"))
-                })
-            })
-        })
-    }
-
-    /// `name` without the `::h` and 16 hex digits that legacy symbol mangling appends.
-    fn without_symbol_hash(name: &str) -> &str {
-        match name.rsplit_once("::h") {
-            Some((path, hash))
-                if hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit()) =>
-            {
-                path
-            }
-            _ => name,
-        }
-    }
-
     #[tokio::test]
     async fn resolves_the_settings_no_more_often_than_before_only_a_task_that_was_cut_off_reads_the_limit()
      {
         let setup = chat_setup(Default::default());
-        let resolutions = Arc::new(AtomicUsize::new(0));
         let mut t = tool("t", Some("t"));
         t.replay = Some(ToolReplay::Safe);
         add_tool(&setup.registry, define_tool(t), None);
@@ -1923,10 +1890,9 @@ mod the_restart_limit_on_the_normal_path_11139 {
             }));
         }
         setup.faux.set_responses(responses);
-        // Every resolution of the host settings calls the source once. The Session also calls it on its commits, to read
-        // `documentRetentionMs` and `progress` only; upstream's count of `extensions` reads leaves those out, and so
-        // does this count (`from_session_field_read`).
-        let counted = resolutions.clone();
+        // Upstream counts reads of `extensions`, one per `resolveSettings(hostSettings())`; the Session's reads of
+        // `documentRetentionMs` and `progress` read no `extensions`. The Harness counts the same resolutions
+        // (`HarnessImpl::settings_resolutions`).
         let harness = <dyn Harness>::open(
             Arc::new(MemoryStorage::new()),
             HarnessOptions {
@@ -1934,10 +1900,7 @@ mod the_restart_limit_on_the_normal_path_11139 {
                 models: HarnessModels::Models(setup.models.clone()),
                 identity: None,
                 registry: setup.registry.clone(),
-                settings: Some(HarnessSettingsSource::Current(Arc::new(move || {
-                    if !from_session_field_read() {
-                        counted.fetch_add(1, Ordering::SeqCst);
-                    }
+                settings: Some(HarnessSettingsSource::Current(Arc::new(|| {
                     Some(HarnessSettings::default())
                 }))),
                 env: None,
@@ -1979,7 +1942,12 @@ mod the_restart_limit_on_the_normal_path_11139 {
                     .wait(&context())
                     .await
                     .unwrap();
-                resolutions.store(0, Ordering::SeqCst);
+                let resolutions = || {
+                    harness_impl(harness.as_ref())
+                        .expect("a Harness")
+                        .settings_resolutions()
+                };
+                let before = resolutions();
                 for round in 0..rounds {
                     root.submit(input(&format!("round {round}")), &context())
                         .await
@@ -1990,7 +1958,7 @@ mod the_restart_limit_on_the_normal_path_11139 {
                 }
                 // One generation round with one tool call, no more often than before the restart limit applied to every kind
                 // (#11327: 49; group commit coalesces some reconcile passes).
-                let per_round = resolutions.load(Ordering::SeqCst) as f64 / rounds as f64;
+                let per_round = (resolutions() - before) as f64 / rounds as f64;
                 // Upstream's bound, and the count it has at the pin, 35 per round on every run: Rust resolves the
                 // settings exactly where upstream does.
                 assert!(per_round <= 49.0, "{per_round} resolutions per round");

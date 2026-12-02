@@ -373,6 +373,9 @@ pub struct HarnessImpl {
     task_graph: TaskGraphView,
     views: Arc<ConversationViews>,
     now: Arc<dyn Fn() -> f64 + Send + Sync>,
+    /// Internal, for tests: resolutions of the host settings so far ([`HarnessImpl::settings_resolutions`]).
+    #[cfg(feature = "test-hooks")]
+    settings_resolutions: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl HarnessImpl {
@@ -418,8 +421,15 @@ impl HarnessImpl {
         // Every component reads and writes through the Session's failure guard.
         let storage = session.storage();
         let settings_source = host_settings.clone();
-        let settings = Arc::new(move || resolve_settings(settings_source().as_ref()))
-            as Arc<dyn Fn() -> crate::harness::types::Settings + Send + Sync>;
+        #[cfg(feature = "test-hooks")]
+        let settings_resolutions = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        #[cfg(feature = "test-hooks")]
+        let counted = settings_resolutions.clone();
+        let settings = Arc::new(move || {
+            #[cfg(feature = "test-hooks")]
+            counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            resolve_settings(settings_source().as_ref())
+        }) as Arc<dyn Fn() -> crate::harness::types::Settings + Send + Sync>;
         let harness = Arc::new_cyclic(|weak: &Weak<HarnessImpl>| {
             let report_timer = report.clone();
             let scheduler_report = report.clone();
@@ -554,6 +564,8 @@ impl HarnessImpl {
                 task_graph,
                 views: ConversationViews::new(session.clone()),
                 now: now.clone(),
+                #[cfg(feature = "test-hooks")]
+                settings_resolutions: settings_resolutions.clone(),
             }
         });
         let hooks: Weak<dyn SessionHooks> = Arc::downgrade(&harness) as Weak<dyn SessionHooks>;
@@ -585,9 +597,13 @@ impl HarnessImpl {
         let state = self.agent_state(id, context);
         let report = self.report.clone();
         let host_settings = self.host_settings.clone();
+        #[cfg(feature = "test-hooks")]
+        let counted = self.settings_resolutions.clone();
         let context = context.clone();
         async move {
             let state = state.await?;
+            #[cfg(feature = "test-hooks")]
+            counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(resolve_agent(
                 state.as_ref(),
                 registry.as_ref(),
@@ -677,6 +693,15 @@ impl HarnessImpl {
     #[cfg(feature = "test-hooks")]
     pub fn walked_entries(&self) -> usize {
         self.tasks.walked_entries()
+    }
+
+    /// Internal, for tests: how often the Harness resolved the host settings so far, at the two places upstream calls
+    /// `resolveSettings(hostSettings())` (`src/harness/harness.ts:240`, `src/harness/harness.ts:291`). The Session's
+    /// reads of `documentRetentionMs` and `progress` call the host settings source without resolving and do not count.
+    #[cfg(feature = "test-hooks")]
+    pub fn settings_resolutions(&self) -> usize {
+        self.settings_resolutions
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Internal, for tests: steps of the scheduler's index upkeep so far ([`TaskScheduler::index_work`]).

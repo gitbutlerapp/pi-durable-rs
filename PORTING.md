@@ -280,9 +280,14 @@ Not tested:
 
 David's rule, 2026-12-02: Rust copies upstream's microtask counts only where an upstream test, an ordering test or a
 differential scenario observes them, and names that test above. The offsets below are known differences that no test
-observes. They are not fixed and have no oracle test. With upstream's counts in place of Rust's, every pi-durable
-test passed as before (lib 440, ordering 50, compat 76, diff 46, scenarios 220, upstream 1781 with the settings
-count of 35 per round), so none of them decides an outcome a test checks.
+observes. They are not fixed and have no oracle test. With upstream's counts for all three rows in place of Rust's
+at once (a handoff of 3 microtasks after a `#maintain()` job and 4 after an `#enqueue()` job, `LineTail` settling
+when upstream's `#tail` does, and `wait()` resuming 2 after a pending waiter and 3 after the line read for a settled
+record, 1 more through a bound handle), every pi-durable suite passed as before: lib 441, ordering 53, compat 76, diff 46,
+scenarios 220 (with `harness-mt`) and upstream 1781, with the settings count of 35 per round (lib, ordering, scenarios
+and upstream in three runs). So none of them decides an outcome a test checks. The suites do see `wait()`'s count:
+with no yields in `wait()` at all, `harness_restart_failure::the_restart_limit_on_the_normal_path_11139::resolves_the_settings_no_more_often_than_before_only_a_task_that_was_cut_off_reads_the_limit`
+fails.
 
 | Upstream | Rust | Where |
 | --- | --- | --- |
