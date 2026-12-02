@@ -11,8 +11,8 @@
 //! - A recursive reference goes through a `Weak` slot (`checks::indirect`). When the compile made one, the root check
 //!   also holds every cached check, so a slot's target lives as long as the root and no cycle of `Arc`s forms.
 //! - `$dynamicRef` targets are compiled once the root check is built, for every `$dynamicAnchor` of the name, until
-//!   compiling them loads no document with more anchors. Upstream compiles each on first use while a value is
-//!   checked. The checks are the same; a schema whose anchors fail to compile fails at compile() instead of at
+//!   compiling them loads no document with more anchors; a lookup the explainer or the coercer adds later is filled
+//!   when its outermost compile returns. Upstream compiles each on first use while a value is checked. The checks are the same; a schema whose anchors fail to compile fails at compile() instead of at
 //!   check time.
 //! - `RESTART` is `CompileError::Restart`.
 
@@ -108,6 +108,8 @@ pub struct Compiler<'a> {
     indirected: bool,
     pending: Vec<PendingLookup<DynCheck>>,
     pending_annotating: Vec<PendingLookup<DynAnnotating>>,
+    /// Whether fill_lookups is running, so the checks it compiles don't start it again.
+    filling: bool,
     root_check: Option<Check>,
 }
 
@@ -128,6 +130,7 @@ impl<'a> Compiler<'a> {
             indirected: false,
             pending: Vec::new(),
             pending_annotating: Vec::new(),
+            filling: false,
             root_check: None,
         }
     }
@@ -159,6 +162,25 @@ impl<'a> Compiler<'a> {
     // references a registered document adds that document's `$dynamicAnchor`s, so it compiles until neither grows;
     // upstream reads the anchors when a value is checked and sees every document loaded by then.
     fn fill_lookups(&mut self) -> Result<(), CompileError> {
+        self.filling = true;
+        let filled = self.fill_lookups_now();
+        self.filling = false;
+        filled
+    }
+
+    // After root(), the explainer and the coercer compile subschemas the root check did not reach, and a
+    // `$dynamicRef` among them adds a lookup. It is filled once the outermost compile returns: before that a target
+    // may still be building, and a lookup would hold its indirection weakly, which is dropped when the build ends.
+    fn fill_late_lookups(&mut self) -> Result<(), CompileError> {
+        let pending = !self.pending.is_empty() || !self.pending_annotating.is_empty();
+        let outermost = self.building.is_empty() && self.building_annotating.is_empty();
+        if pending && outermost && !self.filling && self.root_check.is_some() {
+            self.fill_lookups()?;
+        }
+        Ok(())
+    }
+
+    fn fill_lookups_now(&mut self) -> Result<(), CompileError> {
         // The lookups hold their checks weakly, so the root must keep the cached checks.
         self.indirected |= !self.pending.is_empty() || !self.pending_annotating.is_empty();
         let mut lookups: Vec<(PendingLookup<DynCheck>, Found<DynCheck>)> = Vec::new();
@@ -235,6 +257,7 @@ impl<'a> Compiler<'a> {
         let check = check?;
         let _ = slot.set(Arc::downgrade(&check));
         self.cache.insert(key, check.clone());
+        self.fill_late_lookups()?;
         Ok(check)
     }
 
@@ -665,6 +688,7 @@ impl<'a> Compiler<'a> {
         let check = check?;
         let _ = slot.set(Arc::downgrade(&check));
         self.annotating_cache.insert(key, check.clone());
+        self.fill_late_lookups()?;
         Ok(check)
     }
 
@@ -678,7 +702,9 @@ impl<'a> Compiler<'a> {
     ) -> Result<AnnotatingCheck, CompileError> {
         let Value::Object(o) = node else { return self.annotating(node, base) };
         let view = View { o, skip_annotating: false, skip };
-        self.build_annotating(view, None, base)
+        let check = self.build_annotating(view, None, base)?;
+        self.fill_late_lookups()?;
+        Ok(check)
     }
 
     fn build_annotating(
