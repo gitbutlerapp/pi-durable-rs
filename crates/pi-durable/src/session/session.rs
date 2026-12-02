@@ -15,7 +15,8 @@
 //!   runs after the publication that queued it, before the continuations of the waits that publication resolves.
 //! - Errors (`unknown`) are [`AbortReason`]s. A host observer's throw is its `Err`; a close listener's throw, a
 //!   telemetry adapter's and a Storage scope's are panics, which the Session catches as upstream catches the throw.
-//! - The clock (`now`) and the retention callbacks cannot throw, so they are used as they are.
+//! - A throw of the clock (`now`) or of the retention callbacks is a panic, which the Session catches as upstream
+//!   catches the throw.
 //! - The overloads of `snapshot`, `watchDoc`, `observeDoc` and `snapshotAsOf` take the owner and key as [`DocArgs`].
 //!   `snapshotAsOf`'s `at` is an [`EntryId`]; it is checked to be a safe integer.
 //! - `observeCommits`, `subscribeClose` and `followCommits` throw on a failed or closed Session. Through the
@@ -612,16 +613,18 @@ impl SessionImpl {
             .expect("a Session method runs while the Session is alive")
     }
 
+    /// Cache bookkeeping must never change the outcome of the operation it follows: a clock or a retention setting
+    /// that panics counts as now, and as the default.
     fn clock(&self) -> f64 {
-        (self.clock)()
+        catch_unwind(AssertUnwindSafe(|| (self.clock)())).unwrap_or_else(|_| date_now())
     }
 
     fn retention(&self) -> f64 {
-        document_retention((self.document_retention_ms)())
+        document_retention(catch_unwind(AssertUnwindSafe(|| (self.document_retention_ms)())).unwrap_or(None))
     }
 
     fn persist_within_ms(&self) -> f64 {
-        persist_within((self.persist_within_ms)())
+        persist_within(catch_unwind(AssertUnwindSafe(|| (self.persist_within_ms)())).unwrap_or(None))
     }
 
     /// Settles once the Session has closed, Storage included.

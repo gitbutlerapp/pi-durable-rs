@@ -21,6 +21,7 @@
 //! - `TaskCreationOptions` holds the `TaskOptions` it extends in `options`. `createTask` runs the definition's
 //!   `initial` before its first await, since the task is borrowed, but reports its error where upstream calls it.
 //! - `adopt` and `adoptHeld` return the tracker's refusal as an error instead of throwing it.
+//! - A checkpoint predicate's throw is a panic, which settlement catches and returns as the commit's error.
 //! - The overloads of `entry` and `appendEntry` that take an entry token are `entry_of` and `append_typed_entry`.
 //! - `settleSubmission` and `placeSubmission` return the error for a settled transaction; through [`Tx`], whose
 //!   methods return nothing, they panic with it, which a callback's `&dyn Tx` cannot reach.
@@ -2019,13 +2020,25 @@ impl Transaction {
                 })
                 .collect()
         };
+        // A predicate that panics throws, as upstream's may: the commit fails with its message.
         let checkpoints: Vec<(usize, JsonObject, bool)> = candidates
             .into_iter()
             .map(|(index, value, definition, ops, info)| {
-                let base = definition.checkpoint_when(&value, &ops, info);
-                (index, value, base)
+                let base = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    definition.checkpoint_when(&value, &ops, info)
+                }))
+                .map_err(|panic| {
+                    error(
+                        panic
+                            .downcast_ref::<&str>()
+                            .map(|message| (*message).to_owned())
+                            .or_else(|| panic.downcast_ref::<String>().cloned())
+                            .unwrap_or_else(|| "panic".to_owned()),
+                    )
+                })?;
+                Ok((index, value, base))
             })
-            .collect();
+            .collect::<Result<_, AbortReason>>()?;
 
         let mut state = self.inner.state.lock();
         let State {
