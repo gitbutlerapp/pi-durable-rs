@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 112 done, 0 failed, 0 deferred, 2 running, 49 todo, of 163.
+Tasks: 113 done, 0 failed, 0 deferred, 1 running, 49 todo, of 163.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
-- Phase 4: 30 of 52 done
+- Phase 4: 31 of 52 done
 - Phase 5: 6 of 14 done
 
 ## Next
 
 Ready: fix-durable-api-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios.
-Running: mcp-streamable-http (agent 2522, slot 2), fix-durable-api-2 (agent 2525, slot 4).
+Running: mcp-streamable-http (agent 2522, slot 2).
 
 ## For David
 
@@ -362,6 +362,7 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 | fix-ai-codex-src-1 | 2026-12-02T04:58 | 1 | b4b578ca8 |
 | fix-durable-images-2 | 2026-12-02T04:50 | 1 | 1492530cb |
 | fix-ai-oauth-providers-1 | 2026-12-02T05:08 | 1 | 43028f1dd |
+| fix-durable-api-2 | 2026-12-02T05:08 | 1 | 676793fe1 |
 
 ## Failed and deferred
 
@@ -370,8 +371,6 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 
 ## Last events
 
-- 2026-12-02T04:50:46+01:00 started task=fix-durable-images-1, agent=2521
-- 2026-12-02T04:58:16+01:00 done task=fix-ai-codex-src-1, commit=b4b578ca8748b3406c410211df3a2698e4fc5c3b
 - 2026-12-02T04:58:16+01:00 finished task=fix-ai-codex-src-1, state=done, outcome=DONE
 - 2026-12-02T04:58:16+01:00 claim task=mcp-streamable-http, slot=2, attempt=1
 - 2026-12-02T04:58:16+01:00 started task=mcp-streamable-http, agent=2522
@@ -400,3 +399,5 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 - 2026-12-02T05:08:39+01:00 finished task=fix-durable-images-1, state=done, outcome=DONE
 - 2026-12-02T05:08:40+01:00 done task=fix-ai-oauth-providers-1, commit=43028f1ddb71f4f5b9cf003fa8972475e12ec1f4
 - 2026-12-02T05:08:40+01:00 finished task=fix-ai-oauth-providers-1, state=done, outcome=DONE
+- 2026-12-02T05:08:40+01:00 done task=fix-durable-api-2, commit=676793fe1e53813ea2723c62afa388723d366ea3
+- 2026-12-02T05:08:40+01:00 finished task=fix-durable-api-2, state=done, outcome=DONE
