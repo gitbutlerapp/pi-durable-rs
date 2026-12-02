@@ -404,5 +404,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-durable-harness-tests-compaction-1"
+ },
+ "durable-harness-tests-context": {
+  "status": "running",
+  "commit": "33bb8a7ba9224541f2b72f56413ef58f8caeb255",
+  "agent": 0,
+  "attempts": 1,
+  "result": ""
  }
 }
