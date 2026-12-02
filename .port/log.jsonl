@@ -861,3 +861,4 @@
 {"time": "2026-12-02T05:43:58+01:00", "event": "started", "task": "durable-codemode-tests", "agent": 2543}
 {"time": "2026-12-02T05:44:22+01:00", "event": "audit-queued", "task": "fix-chord-delta-core-1", "text": "supervisor: SharedText unsafe code reworked (mutex, tail sharing)"}
 {"time": "2026-12-02T05:44:25+01:00", "event": "audit-claim", "task": "fix-chord-delta-core-1", "attempt": 1}
+{"time": "2026-12-02T05:44:26+01:00", "event": "started", "task": "audit:fix-chord-delta-core-1", "agent": 2544}

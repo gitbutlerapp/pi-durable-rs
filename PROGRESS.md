@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:44:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:44:26+01:00; do not edit.
 
 ## Status
 
@@ -239,7 +239,7 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
-| fix-chord-delta-core-1 | todo |  |  |
+| fix-chord-delta-core-1 | running |  |  |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -387,8 +387,6 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 
 ## Last events
 
-- 2026-12-02T05:32:45+01:00 finished task=ai-anthropic-tests-1, state=done, outcome=DONE
-- 2026-12-02T05:32:45+01:00 claim task=fix-chord-delta-core-1, slot=4, attempt=1
 - 2026-12-02T05:32:46+01:00 started task=fix-chord-delta-core-1, agent=2538
 - 2026-12-02T05:32:52+01:00 fix-added task=fix-ai-anthropic-tests-1-1, source=ai-anthropic-tests-1, findings=1
 - 2026-12-02T05:33:47+01:00 fix-added task=fix-chord-delta-tracker-1, source=chord-delta-tracker, findings=1
@@ -417,3 +415,5 @@ After fix-chord-delta-core-1 at 2026-12-02T05:43:46+01:00:
 - 2026-12-02T05:43:58+01:00 started task=fix-durable-api-4, agent=2542
 - 2026-12-02T05:43:58+01:00 started task=durable-codemode-tests, agent=2543
 - 2026-12-02T05:44:22+01:00 audit-queued task=fix-chord-delta-core-1, text=supervisor: SharedText unsafe code reworked (mutex, tail sharing)
+- 2026-12-02T05:44:25+01:00 audit-claim task=fix-chord-delta-core-1, attempt=1
+- 2026-12-02T05:44:26+01:00 started task=audit:fix-chord-delta-core-1, agent=2544
