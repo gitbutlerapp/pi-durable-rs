@@ -753,3 +753,4 @@
 {"time": "2026-12-02T04:58:16+01:00", "event": "finished", "task": "fix-ai-codex-src-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:58:16+01:00", "event": "claim", "task": "mcp-streamable-http", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T04:58:16+01:00", "event": "started", "task": "mcp-streamable-http", "agent": 2522}
+{"time": "2026-12-02T04:58:22+01:00", "event": "fix-added", "task": "fix-ai-oauth-providers-1", "source": "ai-oauth-providers", "findings": 1}

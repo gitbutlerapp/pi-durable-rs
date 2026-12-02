@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:58:16+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:58:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 108 done, 0 failed, 0 deferred, 4 running, 48 todo, of 160.
+Tasks: 108 done, 0 failed, 0 deferred, 4 running, 49 todo, of 161.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 26 of 33 done
+- Phase 3: 26 of 34 done
 - Phase 4: 28 of 50 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests, ca-skills.
+Ready: fix-ai-oauth-providers-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
 Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3).
 
 ## For David
@@ -360,7 +360,6 @@ After fix-ai-codex-src-1 at 2026-12-02T04:57:57+01:00:
 
 ## Last events
 
-- 2026-12-02T04:45:45+01:00 fix-added task=fix-ai-codex-src-1, source=ai-codex-src, findings=6
 - 2026-12-02T04:45:45+01:00 audit-done task=ai-codex-src, findings=6, fix=fix-ai-codex-src-1
 - 2026-12-02T04:45:45+01:00 finished task=audit:ai-codex-src, state=done, outcome=AUDITED
 - 2026-12-02T04:45:55+01:00 notes-added task=fix-ai-codex-src-1, text=check-then-act across pi-ai; shared terminated error
@@ -390,3 +389,4 @@ After fix-ai-codex-src-1 at 2026-12-02T04:57:57+01:00:
 - 2026-12-02T04:58:16+01:00 finished task=fix-ai-codex-src-1, state=done, outcome=DONE
 - 2026-12-02T04:58:16+01:00 claim task=mcp-streamable-http, slot=2, attempt=1
 - 2026-12-02T04:58:16+01:00 started task=mcp-streamable-http, agent=2522
+- 2026-12-02T04:58:22+01:00 fix-added task=fix-ai-oauth-providers-1, source=ai-oauth-providers, findings=1
