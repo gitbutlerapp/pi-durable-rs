@@ -103,5 +103,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "0 findings"
+ },
+ "durable-session-transaction": {
+  "status": "todo",
+  "commit": "4347f45a8c3c207a349c0477c36878c82df109d2",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

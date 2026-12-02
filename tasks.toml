@@ -1453,10 +1453,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- session::transaction::"
 done = "python3 scripts/check-task.py durable-session-transaction"
 notes = "\nFrom fix-durable-types-1 (9bf24ab): stored JSON must have upstream's key order byte for byte. EntryRecord, EntryDraft, SubmissionRecord and TaskRecord carry a key_order (types.rs, KeyOrder); build records only with the helpers that set upstream's order: EntryDraft::into_record for #appendEntry, TypedEntryDraft::with_kind for { ...draft, kind }, SubmissionCreate::with_id for { ...create, id }. Where upstream deletes a key and adds it again (progressed, withAbortMark on restarts), JavaScript moves the key to the end; do the same through key_order. Check what you write against the recorded commits in fixtures/scenarios/expected/*/commits.jsonl as JSON text, not as parsed values.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2430
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
