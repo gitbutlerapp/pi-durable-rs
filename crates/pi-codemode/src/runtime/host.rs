@@ -18,9 +18,9 @@
 //! - `QuickJSOptions::terminate` is new: a `runtime::worker::Interrupt` whose `set` stops wasm at the next epoch tick,
 //!   which is what `worker.terminate()` does to a Node worker that spins in wasm.
 //!
-//! Not ported: workerLauncher, CodemodeSandbox: they implement `VmLauncher` and extend `CodemodeSandboxBase` of
-//! runtime/execution.ts, whose task (codemode-execution) comes after this one; it adds them here on top of
-//! `runtime::worker` and the glue below.
+//! `worker_launcher` and `CodemodeSandbox`, the code of host.ts itself, are at the end of the file (early: needed by
+//! codemode-vm, whose tests run through `CodemodeSandbox`). A worker is a thread from `runtime::worker`; the worker's
+//! `exit` event is the thread's end, `error` its panic, and `workerUrl` has no counterpart.
 //! Not ported from the glue: snapshots, extensions, the module loader (the module hooks keep the glue's behaviour
 //! without one), bytecode, promises, symbols, BigInt, array buffers, property enumeration and `dump`, none of which
 //! codemode uses.
@@ -36,8 +36,16 @@ use wasmtime::{
     UpdateDeadline, WasmParams, WasmResults,
 };
 
-use crate::runtime::worker::Interrupt;
-use crate::wasm::CodemodeWasmModule;
+use std::sync::Arc;
+
+use crate::runtime::execution::{
+    CodemodeSandboxBase, CodemodeSandboxError, VmChannel, VmEvents, VmLauncher,
+};
+use crate::runtime::protocol::{HostToWorkerMessage, VmStartData, WorkerToHostMessage};
+use crate::runtime::vm::{StartVmOptions, VmPost, VmSession, start_vm};
+use crate::runtime::worker::{Interrupt, WorkerContext, WorkerExit};
+use crate::types::{CodemodeError, CodemodeErrorKind, CodemodeSandboxOptions};
+use crate::wasm::{CodemodeWasmModule, load_quickjs_wasm};
 
 // ---- Public types ----
 
@@ -1716,6 +1724,157 @@ impl JSValueHandle {
             vm.run(&ex.qjs_free_value, self.ptr as i32)?;
         }
         Ok(())
+    }
+}
+
+// ---- host.ts: workerLauncher and CodemodeSandbox ----
+// early: needed by codemode-vm
+
+/// The host's side of one worker: messages go to its thread, and `stop` terminates it.
+struct WorkerChannel {
+    worker: std::sync::Mutex<crate::runtime::worker::Worker<HostToWorkerMessage>>,
+}
+
+impl VmChannel for WorkerChannel {
+    fn post(&self, message: HostToWorkerMessage) {
+        self.worker
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .post_message(message);
+    }
+
+    fn stop(&self) -> futures::future::BoxFuture<'static, Result<(), String>> {
+        // A non-interruptible built-in can delay the thread's end until it returns. Do not hold up the result while
+        // that worker exits.
+        self.worker
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .terminate();
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// Each execution gets its own worker thread and QuickJS VM. A fresh worker per run keeps termination simple: a
+/// runaway script, including one that only spins the microtask queue, is killed with `terminate()` and cannot poison
+/// a later run. Before terminating, the host sets a shared interrupt flag that the VM polls, and wasm that does not
+/// poll it stops at the next epoch tick. Stopping requests termination without waiting for exit: some built-ins do not
+/// poll the flag, so a worker can outlive the script's result.
+fn worker_launcher(options: CodemodeSandboxOptions) -> VmLauncher {
+    Arc::new(move |data: VmStartData, events: VmEvents| {
+        let options = options.clone();
+        Box::pin(async move {
+            let module = match options.wasm.clone() {
+                Some(module) => module,
+                None => tokio::task::spawn_blocking(|| load_quickjs_wasm(None))
+                    .await
+                    .map_err(|error| error.to_string())
+                    .and_then(|loaded| loaded.map_err(|error| error.to_string()))
+                    .map_err(|error| format!("Failed to load QuickJS: {error}"))?,
+            };
+            let release = match &options.acquire_worker {
+                Some(acquire_worker) => Some(acquire_worker()?),
+                None => None,
+            };
+            let post_events = events.clone();
+            let spawned = crate::runtime::worker::spawn(
+                "codemode-worker",
+                move |context: WorkerContext<HostToWorkerMessage>| {
+                    let terminate = context.interrupt.clone();
+                    let post: VmPost = {
+                        let message = Arc::clone(&post_events.message);
+                        Rc::new(move |value| message(value))
+                    };
+                    let crash = Rc::clone(&post);
+                    crate::runtime::worker::main(
+                        context,
+                        |should_interrupt| {
+                            start_vm(StartVmOptions {
+                                data,
+                                wasm: module,
+                                max_stack_size: None,
+                                interrupt_budget: None,
+                                post,
+                                should_interrupt,
+                                terminate: Some(terminate),
+                            })
+                            .map_err(|error| error.to_string())
+                        },
+                        |session: &mut VmSession, message| session.deliver(message),
+                        move |message| crash(WorkerToHostMessage::Crash { message }),
+                    );
+                },
+            );
+            let worker = match spawned {
+                Ok(worker) => worker,
+                Err(error) => {
+                    if let Some(release) = release {
+                        release();
+                    }
+                    return Err(format!("Failed to start worker: {error}"));
+                }
+            };
+            let exited = worker.exited();
+            let started_exited = worker.exited();
+            tokio::spawn(async move {
+                let exit = exited.await;
+                let code = match exit {
+                    WorkerExit::Returned => 0,
+                    WorkerExit::Panicked(message) => {
+                        (events.failure)(CodemodeError {
+                            kind: CodemodeErrorKind::Sandbox,
+                            name: Some("Error".to_owned()),
+                            message,
+                            stack: None,
+                        });
+                        1
+                    }
+                };
+                (events.failure)(CodemodeError {
+                    kind: CodemodeErrorKind::Sandbox,
+                    name: None,
+                    message: format!("Worker exited with code {code} before the script settled"),
+                    stack: None,
+                });
+                if let Some(release) = release {
+                    release();
+                }
+            });
+            let channel = Arc::new(WorkerChannel {
+                worker: std::sync::Mutex::new(worker),
+            });
+            if let Some(on_worker_started) = &options.on_worker_started
+                && let Err(error) = on_worker_started(Box::pin(async move {
+                    started_exited.await;
+                }))
+            {
+                let _ = channel.stop().await;
+                return Err(error);
+            }
+            Ok(channel as Arc<dyn VmChannel>)
+        })
+    })
+}
+
+/// Runs JavaScript in a QuickJS VM (a separate wasm instance) inside a worker thread. The worker keeps script
+/// execution off the host's threads: QuickJS runs synchronously, so a spinning script would block them.
+pub struct CodemodeSandbox {
+    base: CodemodeSandboxBase,
+}
+
+impl CodemodeSandbox {
+    pub fn new(options: CodemodeSandboxOptions) -> Result<CodemodeSandbox, CodemodeSandboxError> {
+        let base = options.base.clone();
+        Ok(CodemodeSandbox {
+            base: CodemodeSandboxBase::new(base, worker_launcher(options))?,
+        })
+    }
+}
+
+impl std::ops::Deref for CodemodeSandbox {
+    type Target = CodemodeSandboxBase;
+
+    fn deref(&self) -> &CodemodeSandboxBase {
+        &self.base
     }
 }
 

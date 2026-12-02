@@ -3,9 +3,6 @@
 //! Not ported: `InlineCodemodeSandbox`, `InlineCodemodeSandboxOptions`, `DEFAULT_INTERRUPT_BUDGET`
 //! (runtime/inline.ts) and `RemoteCodemodeSandbox`, `serveCodemodeRemote` and the `CodemodeRemote*` types
 //! (runtime/remote.ts): out of scope (PLAN.md, "Modules of pi-codemode").
-//! Not yet re-exported: `CodemodeSandboxBase` (runtime/execution.rs, task codemode-execution), `CodemodeSandbox`
-//! (task codemode-execution), and `MAX_OUTPUT_CHARS`, `MAX_OUTPUT_ITEMS`, `MAX_STORE_TOTAL_CHARS`,
-//! `MAX_STORE_VALUE_CHARS` (runtime/prelude_source.rs, task codemode-vm). Those tasks add them here.
 
 pub mod declarations;
 pub mod identifier;
@@ -21,6 +18,11 @@ pub use declarations::{
     render_tool_sample, render_tool_signature, resolve_schema_ref, schema_to_type,
 };
 pub use identifier::to_codemode_identifier;
+pub use runtime::execution::{CodemodeSandboxBase, CodemodeSandboxError};
+pub use runtime::host::CodemodeSandbox;
+pub use runtime::prelude_source::{
+    MAX_OUTPUT_CHARS, MAX_OUTPUT_ITEMS, MAX_STORE_TOTAL_CHARS, MAX_STORE_VALUE_CHARS,
+};
 pub use source::{
     CODEMODE_OPTIONS_PREFIX, CODEMODE_SOURCE_GRAMMAR, CodemodeSourceError, CodemodeSourceOptions,
     ParsedCodemodeSource, parse_codemode_source,
