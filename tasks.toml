@@ -3885,7 +3885,7 @@ done = "python3 scripts/check-task.py durable-api"
 notes = "lib.rs gets the pub use list matching src/index.ts's exports, below the module declarations the scaffold wrote."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2514
 slot = 1
 reason = ""
 

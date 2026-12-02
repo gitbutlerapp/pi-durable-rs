@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 103 done, 0 failed, 0 deferred, 3 running, 50 todo, of 156.
+Tasks: 103 done, 0 failed, 0 deferred, 4 running, 49 todo, of 156.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 103 done, 0 failed, 0 deferred, 3 running, 50 todo, of 156.
 
 ## Next
 
-Ready: durable-api, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
-Running: ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-ai-anthropic-src-1 (agent 2513, slot 2).
+Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-ai-anthropic-src-1 (agent 2513, slot 2).
 
 ## For David
 
@@ -199,7 +199,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | task | status | result | report |
 | --- | --- | --- | --- |
 | ai-anthropic-src | done | 4 findings, fix task fix-ai-anthropic-src-1 | .port/audits/ai-anthropic-src.md |
-| ai-codex-src | todo |  |  |
+| ai-codex-src | running |  |  |
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
@@ -352,10 +352,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=Workload identity federation (ANTHROPIC_FEDERATION_RULE_ID and the related variables) is resolved as upstream does, but the SDK's token exchange is not ported. Such a request fails with FEDERATION_NOT_PORTED.
-- 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=`options.client` (a prebuilt SDK client such as AnthropicVertex) does not exist, because the port has no SDK.
-- 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=My file holds minimal copies of github-copilot-headers.ts (hasCopilotVisionInput, buildCopilotDynamicHeaders) and utils/openrouter-cost.ts (isOpenRouterModel, applyOpenRouterReportedCost), with comments naming the source. Both upstream files are phase 7 and have no task yet. Their tasks should replace these copies.
-- 2026-12-02T04:30:01+01:00 finished task=ai-anthropic-src, state=done, outcome=DONE
 - 2026-12-02T04:30:01+01:00 claim task=scenarios-provider, slot=4, attempt=1
 - 2026-12-02T04:30:02+01:00 started task=scenarios-provider, agent=2509
 - 2026-12-02T04:30:19+01:00 audit-queued task=ai-anthropic-src, text=supervisor: the app's main provider
@@ -382,3 +378,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:39:55+01:00 for-david task=durable-images, item=A panic inside the pi-images library aborts the process, because its exports are extern "C". Upstream's wasm instance would trap and only that instance would be lost.
 - 2026-12-02T04:39:55+01:00 for-david task=durable-images, item=Photon's processor is not ported. The "same sizes as Photon's processor" tests compare against the shared policy's fitted_size and the format Photon returned, not against Photon's own output.
 - 2026-12-02T04:39:55+01:00 finished task=durable-images, state=done, outcome=DONE
+- 2026-12-02T04:39:55+01:00 claim task=durable-api, slot=1, attempt=1
+- 2026-12-02T04:39:55+01:00 audit-claim task=ai-codex-src, attempt=1
+- 2026-12-02T04:39:55+01:00 started task=durable-api, agent=2514
+- 2026-12-02T04:39:55+01:00 started task=audit:ai-codex-src, agent=2515
