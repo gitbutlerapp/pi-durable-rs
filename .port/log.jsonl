@@ -492,3 +492,5 @@
 {"time": "2026-12-02T02:48:53+01:00", "event": "for-david", "task": "durable-harness-tool", "item": "The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!(\"durable-harness-scheduler-2\"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands."}
 {"time": "2026-12-02T02:48:53+01:00", "event": "for-david", "task": "durable-harness-tool", "item": "There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists."}
 {"time": "2026-12-02T02:48:53+01:00", "event": "finished", "task": "durable-harness-tool", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T02:48:53+01:00", "event": "claim", "task": "durable-harness-scheduler-2", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T02:48:53+01:00", "event": "audit-claim", "task": "durable-harness-tool", "attempt": 1}

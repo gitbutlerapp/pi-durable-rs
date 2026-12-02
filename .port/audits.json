@@ -175,10 +175,10 @@
   "result": ""
  },
  "durable-harness-tool": {
-  "status": "todo",
+  "status": "running",
   "commit": "c6209df7c2ca8fba4147d969f82594a097642c06",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
