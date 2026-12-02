@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:50:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:58:16+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 107 done, 0 failed, 0 deferred, 4 running, 49 todo, of 160.
+Tasks: 108 done, 0 failed, 0 deferred, 3 running, 49 todo, of 160.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 25 of 33 done
+- Phase 3: 26 of 33 done
 - Phase 4: 28 of 50 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-images-1 (agent 2521, slot 3), fix-ai-codex-src-1 (agent 2520, slot 2).
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-images-1 (agent 2521, slot 3).
 
 ## For David
 
@@ -76,7 +76,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-images-2 at 2026-12-02T04:50:36+01:00:
+After fix-ai-codex-src-1 at 2026-12-02T04:57:57+01:00:
 
 - Upstream cases: 1097 of 3388 passing; 1136 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
@@ -85,7 +85,7 @@ After fix-durable-images-2 at 2026-12-02T04:50:36+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 82 | 91 |
+| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 82 | 92 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -107,7 +107,7 @@ After fix-durable-images-2 at 2026-12-02T04:50:36+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 171 |
+| pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 179 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
 | pi-durable | 1523 | 323 | 0 | 412 | 0 | 5 | 447 |
@@ -350,6 +350,7 @@ After fix-durable-images-2 at 2026-12-02T04:50:36+01:00:
 | fix-durable-harness-tests-lifecycle-1 | 2026-12-02T04:46 | 1 | c962e9552 |
 | fix-ai-anthropic-src-1 | 2026-12-02T04:43 | 1 | a14fbcd00 |
 | fix-scenarios-provider-1 | 2026-12-02T04:48 | 1 | bead1c563 |
+| fix-ai-codex-src-1 | 2026-12-02T04:58 | 1 | b4b578ca8 |
 | fix-durable-images-2 | 2026-12-02T04:50 | 1 | 1492530cb |
 
 ## Failed and deferred
@@ -359,8 +360,6 @@ After fix-durable-images-2 at 2026-12-02T04:50:36+01:00:
 
 ## Last events
 
-- 2026-12-02T04:43:22+01:00 for-david task=fix-ai-anthropic-src-1, item=none. The supervisor decided the federation finding for David: the gap stays, and PORTING.md now has a row for it.
-- 2026-12-02T04:43:22+01:00 finished task=fix-ai-anthropic-src-1, state=done, outcome=DONE
 - 2026-12-02T04:43:22+01:00 claim task=fix-scenarios-provider-1, slot=2, attempt=1
 - 2026-12-02T04:45:38+01:00 started task=fix-scenarios-provider-1, agent=2517
 - 2026-12-02T04:45:45+01:00 fix-added task=fix-ai-codex-src-1, source=ai-codex-src, findings=6
@@ -389,3 +388,5 @@ After fix-durable-images-2 at 2026-12-02T04:50:36+01:00:
 - 2026-12-02T04:50:45+01:00 finished task=fix-durable-images-2, state=done, outcome=DONE
 - 2026-12-02T04:50:45+01:00 claim task=fix-durable-images-1, slot=3, attempt=1
 - 2026-12-02T04:50:46+01:00 started task=fix-durable-images-1, agent=2521
+- 2026-12-02T04:58:16+01:00 done task=fix-ai-codex-src-1, commit=b4b578ca8748b3406c410211df3a2698e4fc5c3b
+- 2026-12-02T04:58:16+01:00 finished task=fix-ai-codex-src-1, state=done, outcome=DONE
