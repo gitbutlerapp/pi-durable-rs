@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 102 done, 0 failed, 0 deferred, 3 running, 51 todo, of 156.
+Tasks: 102 done, 0 failed, 0 deferred, 4 running, 50 todo, of 156.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 102 done, 0 failed, 0 deferred, 3 running, 51 todo, of 156.
 
 ## Next
 
-Ready: fix-ai-anthropic-src-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
-Running: durable-images (agent 2503, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
+Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
+Running: durable-images (agent 2503, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-ai-anthropic-src-1 (agent 2513, slot 2).
 
 ## For David
 
@@ -346,8 +346,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:24:15+01:00 finished task=durable-tool-search, state=done, outcome=DONE
-- 2026-12-02T04:24:15+01:00 claim task=fix-durable-harness-tests-lifecycle-1, slot=3, attempt=1
 - 2026-12-02T04:24:15+01:00 audit-claim task=durable-tool-search, attempt=1
 - 2026-12-02T04:24:15+01:00 started task=fix-durable-harness-tests-lifecycle-1, agent=2507
 - 2026-12-02T04:24:15+01:00 started task=audit:durable-tool-search, agent=2508
@@ -376,3 +374,5 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:39:38+01:00 fix-added task=fix-ai-anthropic-src-1, source=ai-anthropic-src, findings=3
 - 2026-12-02T04:39:38+01:00 audit-done task=ai-anthropic-src, findings=4, fix=fix-ai-anthropic-src-1
 - 2026-12-02T04:39:38+01:00 finished task=audit:ai-anthropic-src, state=done, outcome=AUDITED
+- 2026-12-02T04:39:38+01:00 claim task=fix-ai-anthropic-src-1, slot=2, attempt=1
+- 2026-12-02T04:39:38+01:00 started task=fix-ai-anthropic-src-1, agent=2513
