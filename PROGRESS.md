@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 195 done, 0 failed, 1 deferred, 3 running, 13 todo, of 212.
+Tasks: 196 done, 0 failed, 1 deferred, 2 running, 13 todo, of 212.
 - Phase 0: 10 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 58 of 69 done
+- Phase 4: 59 of 69 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-durable-harness-tests-ownership-4, fix-fix-fix-setup-js-compat-5-1-1, fix-fix-diff-harness-crash-1-2, fix-durable-harness-tests-context-1, fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-harness-tests-ownership-2 (agent 2694, slot 3), fix-durable-env-node-tests-1 (agent 2691, slot 1).
+Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-env-node-tests-1 (agent 2691, slot 1).
 
 ## For David
 
@@ -640,6 +640,7 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 | fix-durable-harness-tests-hooks-1 | 2026-12-02T12:23 | 1 | 46c683081 |
 | fix-setup-js-compat-6 | 2026-12-02T12:53 | 1 | dc9d4ff7b |
 | fix-durable-harness-tests-ownership-1 | 2026-12-02T13:27 | 1 | 442b064f2 |
+| fix-durable-harness-tests-ownership-2 | 2026-12-02T13:58 | 1 | a43762500 |
 | fix-fix-setup-js-compat-5-1 | 2026-12-02T13:09 | 1 | 9985dfe7c |
 | fix-fix-diff-harness-crash-1-1 | 2026-12-02T13:24 | 1 | 31330ee60 |
 | fix-durable-harness-tests-recovery-1 | 2026-12-02T13:27 | 1 | e10ed369a |
@@ -652,8 +653,6 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 
 ## Last events
 
-- 2026-12-02T13:29:01+01:00 fix-added task=fix-codemode-vm-1, source=codemode-vm, findings=1
-- 2026-12-02T13:30:05+01:00 audit-done task=durable-harness-tests-runs, findings=0, fix=
 - 2026-12-02T13:30:05+01:00 finished task=audit:durable-harness-tests-runs, state=done, outcome=AUDITED
 - 2026-12-02T13:30:05+01:00 audit-claim task=fix-durable-harness-tests-ownership-1, attempt=1
 - 2026-12-02T13:33:06+01:00 started task=audit:fix-durable-harness-tests-ownership-1, agent=2701
@@ -682,3 +681,5 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 - 2026-12-02T13:49:37+01:00 decision task=fix-durable-harness-tests-ownership-4, text=The Harness core runs on a dedicated current-thread runtime per Harness whatever runtime the caller uses (PLAN 'Harness concurrency'); tests must also pass on a multi-thread runtime
 - 2026-12-02T13:58:37+01:00 done task=durable-harness-tests-signals, commit=ff0ea24d6ef23f12d873f3a2aff5799c2f4a94a4
 - 2026-12-02T13:58:37+01:00 finished task=durable-harness-tests-signals, state=done, outcome=DONE
+- 2026-12-02T13:58:37+01:00 done task=fix-durable-harness-tests-ownership-2, commit=a437625007cf79e87907ece2400c7a68867aaa79
+- 2026-12-02T13:58:37+01:00 finished task=fix-durable-harness-tests-ownership-2, state=done, outcome=DONE
