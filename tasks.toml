@@ -5185,10 +5185,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- skills:: frontmatter::"
 done = "python3 scripts/check-task.py ca-skills"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2546
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

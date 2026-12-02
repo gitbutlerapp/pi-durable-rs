@@ -881,3 +881,5 @@
 {"time": "2026-12-02T06:01:48+01:00", "event": "finished", "task": "fix-durable-api-4", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:01:48+01:00", "event": "claim", "task": "mcp-oauth-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T06:01:49+01:00", "event": "started", "task": "mcp-oauth-1", "agent": 2548}
+{"time": "2026-12-02T06:13:25+01:00", "event": "done", "task": "ca-skills", "commit": "e1c34a951b37751a8b0561426f656f6b6ccd19d4", "tests": ["packages/coding-agent/test/skills.test.ts: 28 of 28 cases ported, 28 passing, 0 skipped, 0 ignored", "packages/coding-agent/test/frontmatter.test.ts: 8 of 8 cases ported, 8 passing, 0 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); pi-coding-agent: no differential tests (workspace differential 76 of 76)"]}
+{"time": "2026-12-02T06:13:25+01:00", "event": "finished", "task": "ca-skills", "state": "done", "outcome": "DONE"}
