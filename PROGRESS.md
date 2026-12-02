@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:04:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:06:21+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 58 done, 0 failed, 0 deferred, 4 running, 75 todo, of 137.
+Tasks: 59 done, 0 failed, 0 deferred, 3 running, 75 todo, of 137.
 - Phase 0: 4 of 4 done
-- Phase 1: 17 of 29 done
+- Phase 1: 18 of 29 done
 - Phase 2: 17 of 26 done
 - Phase 3: 16 of 28 done
 - Phase 4: 4 of 37 done
@@ -17,7 +17,7 @@ Tasks: 58 done, 0 failed, 0 deferred, 4 running, 75 todo, of 137.
 ## Next
 
 Ready: durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs.
-Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-sqlite-storage-1 (agent 2452, slot 2).
+Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), fix-durable-sqlite-storage-1 (agent 2452, slot 2).
 
 ## For David
 
@@ -54,7 +54,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
+After fix-codemode-execution-1 at 2026-12-02T02:06:04+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -63,7 +63,7 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 42 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 43 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -85,7 +85,7 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 110 |
-| pi-codemode | 109 | 116 | 7 | 116 | 0 | 0 | 38 |
+| pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 196 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -264,6 +264,7 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 | fix-ai-retry-http-1 | 2026-12-02T00:54 | 1 | c28ec3c7a |
 | fix-durable-harness-skeleton-1 | 2026-12-02T01:24 | 1 | 01e964911 |
 | fix-durable-tools-1-1 | 2026-12-02T01:33 | 1 | 3b827952c |
+| fix-codemode-execution-1 | 2026-12-02T02:06 | 1 | a3dacedd8 |
 | fix-durable-session-core-1 | 2026-12-02T01:55 | 1 | 92c935226 |
 | fix-durable-session-core-2 | 2026-12-02T02:00 | 1 | 794022bee |
 | fix-durable-session-core-3 | 2026-12-02T02:04 | 1 | 82c685447 |
@@ -275,8 +276,6 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 
 ## Last events
 
-- 2026-12-02T01:54:55+01:00 claim task=fix-durable-session-core-2, slot=1, attempt=1
-- 2026-12-02T01:54:55+01:00 started task=fix-durable-session-core-2, agent=2447
 - 2026-12-02T01:55:05+01:00 notes-added task=ai-responses-shared, text=un-ignore ai-api-shared tests waiting on this task
 - 2026-12-02T01:55:05+01:00 notes-added task=ai-codex-src, text=un-ignore ai-api-shared tests waiting on this task
 - 2026-12-02T01:55:05+01:00 notes-added task=ai-anthropic-src, text=un-ignore ai-api-shared tests waiting on this task
@@ -305,3 +304,5 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 - 2026-12-02T02:04:09+01:00 started task=fix-durable-sqlite-storage-1, agent=2452
 - 2026-12-02T02:04:15+01:00 notes-added task=durable-harness-scheduler-1, text=commit takes its line place at the call
 - 2026-12-02T02:04:15+01:00 notes-added task=durable-harness-tool, text=commit takes its line place at the call
+- 2026-12-02T02:06:21+01:00 done task=fix-codemode-execution-1, commit=a3dacedd8079649f61a392a0a0c2bbac98db8240
+- 2026-12-02T02:06:21+01:00 finished task=fix-codemode-execution-1, state=done, outcome=DONE

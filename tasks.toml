@@ -3285,10 +3285,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::generation::"
 done = "python3 scripts/check-task.py durable-harness-generation"
 notes = "\nFrom fix-durable-types-1 (9bf24ab): stored JSON must have upstream's key order byte for byte. EntryRecord, EntryDraft, SubmissionRecord and TaskRecord carry a key_order (types.rs, KeyOrder); build records only with the helpers that set upstream's order: EntryDraft::into_record for #appendEntry, TypedEntryDraft::with_kind for { ...draft, kind }, SubmissionCreate::with_id for { ...create, id }. Where upstream deletes a key and adds it again (progressed, withAbortMark on restarts), JavaScript moves the key to the end; do the same through key_order. Check what you write against the recorded commits in fixtures/scenarios/expected/*/commits.jsonl as JSON text, not as parsed values.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
@@ -6280,10 +6280,10 @@ skip_limit = 10
 check = "cargo test -p pi-codemode --test pi_codemode_upstream -- sandbox:: worker_lifetime::"
 done = "python3 scripts/check-task.py fix-codemode-execution-1"
 notes = "Fix the findings of the audit of codemode-execution (.port/manual/codemode-execution.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-codemode (bridge values): a script can build a value nested 10,000+ levels deep in a few lines (`let x = []; for (let i = 0; i < 1e5; i++) x = [x]`) and pass it to a tool, `deliver` or its result. Bridge JSON now decodes without a depth limit, but cloning, dropping and `pi_js::stringify` of such a serde_json::Value recurse once per level, so on a normal 2 MiB tokio thread the host overflows its stack and the whole process aborts. Upstream never crashes the host: V8's JSON.stringify throws a RangeError that the sandbox reports as an error. Make every host path that handles script-made values safe at any depth: either reject values deeper than a fixed limit at decode time with the same error upstream gives for the equivalent stringify failure (record it with the oracle), or make drop, clone and stringify iterative. Add a test that runs a script building a 100,000-level value on a default-sized tokio worker thread and checks the outcome matches upstream's."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2446
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
