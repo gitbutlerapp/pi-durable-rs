@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:03:56+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:04:31+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 110 done, 0 failed, 0 deferred, 3 running, 50 todo, of 163.
+Tasks: 110 done, 0 failed, 0 deferred, 4 running, 49 todo, of 163.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 110 done, 0 failed, 0 deferred, 3 running, 50 todo, of 163.
 
 ## Next
 
-Ready: fix-durable-api-2, fix-durable-api-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
-Running: mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3), fix-ai-oauth-providers-1 (agent 2523, slot 1).
+Ready: fix-durable-api-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios.
+Running: mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3), fix-ai-oauth-providers-1 (agent 2523, slot 1), fix-durable-api-2 (agent 2525, slot 4).
 
 ## For David
 
@@ -80,7 +80,7 @@ Found during the port:
 
 ## Score
 
-After ca-model-runtime-src at 2026-12-02T05:03:31+01:00:
+After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 
 - Upstream cases: 1135 of 3388 passing; 1174 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
@@ -89,7 +89,7 @@ After ca-model-runtime-src at 2026-12-02T05:03:31+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1135 | 0 to 76 | 0 to 82 | 94 |
+| 2026-12-02 | 178 to 1135 | 0 to 76 | 0 to 82 | 95 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -111,7 +111,7 @@ After ca-model-runtime-src at 2026-12-02T05:03:31+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 179 |
+| pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 180 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
 | pi-durable | 1523 | 361 | 0 | 450 | 0 | 5 | 447 |
@@ -367,8 +367,6 @@ After ca-model-runtime-src at 2026-12-02T05:03:31+01:00:
 
 ## Last events
 
-- 2026-12-02T04:48:51+01:00 started task=fix-ai-codex-src-1, agent=2520
-- 2026-12-02T04:50:09+01:00 audit-done task=fix-durable-harness-tests-lifecycle-1, findings=0, fix=
 - 2026-12-02T04:50:09+01:00 finished task=audit:fix-durable-harness-tests-lifecycle-1, state=done, outcome=AUDITED
 - 2026-12-02T04:50:14+01:00 notes-added task=durable-harness-tests-runs, text=missing call-time tests
 - 2026-12-02T04:50:45+01:00 done task=fix-durable-images-2, commit=1492530cba561764d7ba89367ae6c4c36f294ff3
@@ -397,3 +395,5 @@ After ca-model-runtime-src at 2026-12-02T05:03:31+01:00:
 - 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=utils/json.ts stripJsonComments is a local copy in model_config.rs. utils/pi-user-agent.ts getPiUserAgent is a local copy in remote_catalog_provider.rs.
 - 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
 - 2026-12-02T05:03:56+01:00 finished task=ca-model-runtime-src, state=done, outcome=DONE
+- 2026-12-02T05:03:56+01:00 claim task=fix-durable-api-2, slot=4, attempt=1
+- 2026-12-02T05:04:31+01:00 started task=fix-durable-api-2, agent=2525
