@@ -346,3 +346,5 @@
 {"time": "2026-12-02T01:50:02+01:00", "event": "fix-added", "task": "fix-durable-session-core-1", "source": "durable-session-core", "findings": 2}
 {"time": "2026-12-02T01:50:02+01:00", "event": "done", "task": "durable-session-core", "commit": "d9ace963c7698f00ca0d17fe04c471f73a9c27c4", "tests": ["packages/durable/src/session/session.ts: 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored (no upstream tests; 21 unit tests in session::session::tests pass)", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T01:50:02+01:00", "event": "finished", "task": "durable-session-core", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T01:50:02+01:00", "event": "claim", "task": "fix-durable-session-core-1", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T01:50:03+01:00", "event": "audit-claim", "task": "durable-session-core", "attempt": 1}

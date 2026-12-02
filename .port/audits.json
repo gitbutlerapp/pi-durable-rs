@@ -119,10 +119,10 @@
   "result": "0 findings"
  },
  "durable-session-core": {
-  "status": "todo",
+  "status": "running",
   "commit": "d9ace963c7698f00ca0d17fe04c471f73a9c27c4",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
