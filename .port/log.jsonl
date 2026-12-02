@@ -322,3 +322,5 @@
 {"time": "2026-12-02T01:29:50+01:00", "event": "finished", "task": "durable-session-transaction", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T01:29:51+01:00", "event": "claim", "task": "durable-session-core", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T01:29:51+01:00", "event": "audit-claim", "task": "durable-session-transaction", "attempt": 1}
+{"time": "2026-12-02T01:29:51+01:00", "event": "started", "task": "durable-session-core", "agent": 2438}
+{"time": "2026-12-02T01:29:51+01:00", "event": "started", "task": "audit:durable-session-transaction", "agent": 2439}

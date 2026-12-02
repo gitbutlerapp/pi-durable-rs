@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 48 done, 0 failed, 0 deferred, 3 running, 81 todo, of 132.
+Tasks: 48 done, 0 failed, 0 deferred, 4 running, 80 todo, of 132.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
 - Phase 2: 11 of 22 done
@@ -16,8 +16,8 @@ Tasks: 48 done, 0 failed, 0 deferred, 3 running, 81 todo, of 132.
 
 ## Next
 
-Ready: durable-session-core, durable-sqlite-storage, ai-api-shared, durable-tools-2, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: codemode-execution (agent 2435, slot 4), durable-search (agent 2436, slot 2), fix-durable-tools-1-1 (agent 2437, slot 1).
+Ready: durable-sqlite-storage, ai-api-shared, durable-tools-2, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
+Running: codemode-execution (agent 2435, slot 4), durable-session-core (agent 2438, slot 3), durable-search (agent 2436, slot 2), fix-durable-tools-1-1 (agent 2437, slot 1).
 
 ## For David
 
@@ -157,7 +157,7 @@ After durable-session-transaction at 2026-12-02T01:29:36+01:00:
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-session-transaction | todo |  |  |
+| durable-session-transaction | running |  |  |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
@@ -228,10 +228,6 @@ After durable-session-transaction at 2026-12-02T01:29:36+01:00:
 
 ## Last events
 
-- 2026-12-02T01:15:33+01:00 started task=audit:durable-sqlite-schema, agent=2433
-- 2026-12-02T01:17:12+01:00 audit-done task=durable-sqlite-schema, findings=0, fix=
-- 2026-12-02T01:17:12+01:00 finished task=audit:durable-sqlite-schema, state=done, outcome=AUDITED
-- 2026-12-02T01:18:56+01:00 fix-added task=fix-durable-harness-skeleton-1, source=durable-harness-skeleton, findings=4
 - 2026-12-02T01:18:56+01:00 audit-done task=durable-harness-skeleton, findings=4, fix=fix-durable-harness-skeleton-1
 - 2026-12-02T01:18:56+01:00 finished task=audit:durable-harness-skeleton, state=done, outcome=AUDITED
 - 2026-12-02T01:18:58+01:00 notes-added task=fix-durable-harness-skeleton-1, text=atomic abort listener in pi_js
@@ -258,3 +254,7 @@ After durable-session-transaction at 2026-12-02T01:29:36+01:00:
 - 2026-12-02T01:29:18+01:00 notes-added task=durable-env-node-tests, text=stub_platform, a temp-file hook instead of TMPDIR
 - 2026-12-02T01:29:50+01:00 done task=durable-session-transaction, commit=4347f45a8c3c207a349c0477c36878c82df109d2
 - 2026-12-02T01:29:50+01:00 finished task=durable-session-transaction, state=done, outcome=DONE
+- 2026-12-02T01:29:51+01:00 claim task=durable-session-core, slot=3, attempt=1
+- 2026-12-02T01:29:51+01:00 audit-claim task=durable-session-transaction, attempt=1
+- 2026-12-02T01:29:51+01:00 started task=durable-session-core, agent=2438
+- 2026-12-02T01:29:51+01:00 started task=audit:durable-session-transaction, agent=2439
