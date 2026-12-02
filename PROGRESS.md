@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:32:46+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:32:50+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 201 done, 0 failed, 1 deferred, 4 running, 9 todo, of 215.
 
 ## Next
 
-Ready: fix-durable-harness-tests-scheduler-1, fix-fix-ca-skills-1-2, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Ready: fix-fix-ca-skills-1-2, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
 Running: durable-harness-tests-structured (agent 2725, slot 1), durable-harness-tests-tasks (agent 2727, slot 2), fix-codemode-vm-1 (agent 2723, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
@@ -661,7 +661,6 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 
 ## Last events
 
-- 2026-12-02T13:58:52+01:00 started task=fix-fix-diff-harness-crash-1-2, agent=2717
 - 2026-12-02T13:59:04+01:00 fix-added task=fix-durable-harness-tests-signals-1, source=durable-harness-tests-signals, findings=1
 - 2026-12-02T13:59:08+01:00 notes-added task=fix-durable-harness-tests-signals-1, text=call-time sweep of Tx and public async APIs; after the core-thread change (same files); audited
 - 2026-12-02T14:00:17+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=widened by David (chat 655638): JS event-loop ordering, guarantee list with multi-thread tests, multi-thread differential scenarios, permanent matrix, sqlite-storage-2 recheck; time box 420 minutes
@@ -691,3 +690,4 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 - 2026-12-02T14:32:20+01:00 started task=audit:durable-harness-tests-scheduler, agent=2728
 - 2026-12-02T14:32:45+01:00 fix-added task=fix-fix-ca-skills-1-2, source=fix-ca-skills-1, findings=1
 - 2026-12-02T14:32:46+01:00 fix-added task=fix-durable-harness-tests-scheduler-1, source=durable-harness-tests-scheduler, findings=2
+- 2026-12-02T14:32:50+01:00 notes-added task=fix-durable-harness-tests-scheduler-1, text=after the core-thread change

@@ -9607,7 +9607,9 @@ title = "Fix audit findings in durable-harness-tests-scheduler"
 phase = 4
 kind = "fix"
 crate = "pi-durable"
-depends_on = []
+depends_on = [
+  "fix-durable-harness-tests-ownership-4",
+]
 upstream_src = []
 upstream_tests = [
   "packages/durable/test/harness-group-commit.test.ts",
