@@ -532,11 +532,11 @@
   "result": "2 findings, fix task fix-durable-harness-tests-structured-1"
  },
  "durable-harness-tests-tasks": {
-  "status": "running",
+  "status": "done",
   "commit": "a58f0ba4d6180cb512fc9cf286e4a19e0817ddea",
-  "agent": 2744,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-durable-harness-tests-tasks-1"
  },
  "fix-fix-ca-skills-1-2": {
   "status": "running",

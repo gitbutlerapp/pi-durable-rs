@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:49:04+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:50:43+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 207 done, 0 failed, 1 deferred, 4 running, 7 todo, of 219.
+Tasks: 207 done, 0 failed, 1 deferred, 4 running, 8 todo, of 220.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 67 of 75 done
+- Phase 4: 67 of 76 done
 - Phase 5: 16 of 19 done
 
 ## Next
 
-Ready: fix-durable-codemode-tests-1, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Ready: fix-durable-harness-tests-tasks-1, fix-durable-codemode-tests-1, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
 Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-structured-1 (agent 2742, slot 4).
 
 ## For David
@@ -412,7 +412,7 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 | durable-harness-tests-scheduler | done | 2 findings, fix task fix-durable-harness-tests-scheduler-2 | .port/audits/durable-harness-tests-scheduler.md |
 | durable-harness-tests-signals | done | 0 findings | .port/audits/durable-harness-tests-signals.md |
 | durable-harness-tests-structured | done | 2 findings, fix task fix-durable-harness-tests-structured-1 | .port/audits/durable-harness-tests-structured.md |
-| durable-harness-tests-tasks | running |  |  |
+| durable-harness-tests-tasks | done | 1 findings, fix task fix-durable-harness-tests-tasks-1 | .port/audits/durable-harness-tests-tasks.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -671,10 +671,6 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 
 ## Last events
 
-- 2026-12-02T14:57:48+01:00 done task=durable-harness-tests-structured, commit=e4a1cf165e7ace5aa3ec5813ef514e7ce6865992
-- 2026-12-02T14:57:48+01:00 finished task=durable-harness-tests-structured, state=done, outcome=DONE
-- 2026-12-02T14:57:48+01:00 claim task=fix-fix-ca-skills-1-2, slot=1, attempt=1
-- 2026-12-02T14:57:49+01:00 audit-claim task=durable-harness-tests-structured, attempt=1
 - 2026-12-02T15:00:39+01:00 notes-added task=fix-fix-ca-skills-1-2, text=supervisor: loop killed at 14:57 before start; lost claims (this task and the structured audit) back to todo
 - 2026-12-02T15:16:01+01:00 claim task=fix-fix-ca-skills-1-2, slot=1, attempt=1
 - 2026-12-02T15:16:01+01:00 audit-claim task=durable-harness-tests-structured, attempt=1
@@ -701,3 +697,7 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 - 2026-12-02T15:48:55+01:00 audit-queued task=fix-fix-ca-skills-1-2, text=pi-yaml parser and stringify changes (Scalar.source Option, resolvePairs comments, YAMLSet.toString); check against yaml 2.9.0
 - 2026-12-02T15:49:04+01:00 audit-claim task=fix-fix-ca-skills-1-2, attempt=1
 - 2026-12-02T15:49:04+01:00 started task=audit:fix-fix-ca-skills-1-2, agent=2747
+- 2026-12-02T15:50:30+01:00 fix-added task=fix-durable-harness-tests-tasks-1, source=durable-harness-tests-tasks, findings=1
+- 2026-12-02T15:50:30+01:00 audit-done task=durable-harness-tests-tasks, findings=1, fix=fix-durable-harness-tests-tasks-1
+- 2026-12-02T15:50:30+01:00 finished task=audit:durable-harness-tests-tasks, state=done, outcome=AUDITED
+- 2026-12-02T15:50:43+01:00 notes-added task=fix-durable-harness-tests-tasks-1, text=sweep ungated doc(hidden) test hooks across crates

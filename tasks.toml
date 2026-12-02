@@ -9814,3 +9814,41 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-tests-tasks-1"
+title = "Fix audit findings in durable-harness-tests-tasks"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-tasks.test.ts",
+  "packages/durable/test/harness-task-graph.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_tasks.rs",
+  "crates/pi-durable/tests/upstream/harness_task_graph.rs",
+]
+test_modules = [
+  "harness_tasks",
+  "harness_task_graph",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2219
+priority = 195
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tasks:: harness_task_graph::"
+done = "python3 scripts/check-task.py fix-durable-harness-tests-tasks-1"
+notes = "Fix the findings of the audit of durable-harness-tests-tasks (.port/audits/durable-harness-tests-tasks.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/session/session.rs:816: upstream tests replace `touch` on the instance in the test only, and earlier port decisions put test-only hooks behind the `test-hooks` cargo feature (as `spy_adopt`, `spy_adopt_held` and `spy_published` are); Rust adds `touch_hook: Mutex<Option<TouchHook>>` (line 556), the `pub type TouchHook` (559) and `#[doc(hidden)] pub fn set_touch_hook` (844) with no `#[cfg(feature = \"test-hooks\")]`, so every release build's `touch()` locks a mutex and clones an `Option<Arc>` on each call (lines 816-819); gate the field, type, setter and the call in `touch()` behind `test-hooks` so builds without the feature pay nothing.\nSupervisor: sweep the class. About 22 `#[doc(hidden)]` items in crates/*/src have no cfg gate: chord delta/diff.rs; pi-coding-agent core/auth_storage.rs (2), core/resolve_config_value.rs, utils/paths.rs; pi-durable env/node.rs (7), harness/view.rs, images/pi_images/node.rs, session/cached_storage.rs, session/session.rs (2), session/transaction.rs (3); pi-mcp transports/lines.rs, transports/streamable_http.rs. For each, decide: test-only (used only from tests/ or #[cfg(test)]) goes behind the crate's `test-hooks` feature (add the feature to a crate that lacks it, and enable it from the crate's own dev-dependency on itself as pi-durable does); used by another crate's non-test code stays, and the doc(hidden) gets a comment saying who uses it. Anything on a hot path that costs a lock, clone or check per call without the feature must cost nothing. List every item and its decision in NOTES. The workspace build without dev features (`cargo build --workspace --release` or `cargo check --workspace --lib`) must pass.\n"
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

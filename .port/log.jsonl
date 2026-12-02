@@ -1487,3 +1487,7 @@
 {"time": "2026-12-02T15:48:55+01:00", "event": "audit-queued", "task": "fix-fix-ca-skills-1-2", "text": "pi-yaml parser and stringify changes (Scalar.source Option, resolvePairs comments, YAMLSet.toString); check against yaml 2.9.0"}
 {"time": "2026-12-02T15:49:04+01:00", "event": "audit-claim", "task": "fix-fix-ca-skills-1-2", "attempt": 1}
 {"time": "2026-12-02T15:49:04+01:00", "event": "started", "task": "audit:fix-fix-ca-skills-1-2", "agent": 2747}
+{"time": "2026-12-02T15:50:30+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-tasks-1", "source": "durable-harness-tests-tasks", "findings": 1}
+{"time": "2026-12-02T15:50:30+01:00", "event": "audit-done", "task": "durable-harness-tests-tasks", "findings": 1, "fix": "fix-durable-harness-tests-tasks-1"}
+{"time": "2026-12-02T15:50:30+01:00", "event": "finished", "task": "audit:durable-harness-tests-tasks", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T15:50:43+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-tasks-1", "text": "sweep ungated doc(hidden) test hooks across crates"}
