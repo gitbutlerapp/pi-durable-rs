@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 217 done, 0 failed, 1 deferred, 2 running, 5 todo, of 225.
+Tasks: 217 done, 0 failed, 1 deferred, 3 running, 4 todo, of 225.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 217 done, 0 failed, 1 deferred, 2 running, 5 todo, of 225.
 
 ## Next
 
-Ready: fix-fix-durable-harness-tests-tools-1-1.
-Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-mcp-oauth-2-1 (agent 2780, slot 2).
+Ready: none.
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-mcp-oauth-2-1 (agent 2780, slot 2), fix-fix-durable-harness-tests-tools-1-1 (agent 2787, slot 1).
 
 ## For David
 
@@ -856,8 +856,6 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 
 ## Last events
 
-- 2026-12-02T16:18:44+01:00 decision task=fix-durable-harness-tests-telemetry-1, text=Commit listeners may be async as upstream's are: a rejection is reported later with the publication's context and detaches the observer then
-- 2026-12-02T16:25:27+01:00 done task=ca-model-runtime-tests-2, commit=349f40c05e028cbf3154d730c5e5eec6dd95ec5a
 - 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 - 2026-12-02T16:25:27+01:00 finished task=ca-model-runtime-tests-2, state=done, outcome=DONE
@@ -886,3 +884,5 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 - 2026-12-02T16:45:37+01:00 fix-added task=fix-fix-durable-harness-tests-tools-1-1, source=fix-durable-harness-tests-tools-1, findings=3
 - 2026-12-02T16:45:37+01:00 audit-done task=fix-durable-harness-tests-tools-1, findings=3, fix=fix-fix-durable-harness-tests-tools-1-1
 - 2026-12-02T16:45:37+01:00 finished task=audit:fix-durable-harness-tests-tools-1, state=done, outcome=AUDITED
+- 2026-12-02T16:45:37+01:00 claim task=fix-fix-durable-harness-tests-tools-1-1, slot=1, attempt=1
+- 2026-12-02T16:45:37+01:00 started task=fix-fix-durable-harness-tests-tools-1-1, agent=2787
