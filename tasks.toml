@@ -4928,7 +4928,7 @@ done = "python3 scripts/check-task.py ca-config-auth"
 notes = "Tests use temporary directories only; never read the real ~/.pi or the agent app's accounts."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2484
 slot = 4
 reason = ""
 

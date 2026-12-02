@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 82 done, 0 failed, 0 deferred, 3 running, 64 todo, of 149.
+Tasks: 82 done, 0 failed, 0 deferred, 4 running, 63 todo, of 149.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 82 done, 0 failed, 0 deferred, 3 running, 64 todo, of 149.
 
 ## Next
 
-Ready: ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider, chord-delta-diff.
-Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-3 (agent 2482, slot 2).
+Ready: mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), fix-durable-harness-generation-3 (agent 2482, slot 2).
 
 ## For David
 
@@ -325,8 +325,6 @@ After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 
 ## Last events
 
-- 2026-12-02T03:07:47+01:00 finished task=compat-fixture-dbs, state=done, outcome=DONE
-- 2026-12-02T03:07:47+01:00 claim task=fix-durable-session-tests-1-2, slot=2, attempt=1
 - 2026-12-02T03:07:47+01:00 audit-claim task=compat-fixture-dbs, attempt=1
 - 2026-12-02T03:09:27+01:00 started task=fix-durable-session-tests-1-2, agent=2478
 - 2026-12-02T03:09:27+01:00 started task=audit:compat-fixture-dbs, agent=2479
@@ -355,3 +353,5 @@ After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 - 2026-12-02T03:17:09+01:00 notes-added task=compat-golden-read, text=compare delta replay at earlier points
 - 2026-12-02T03:21:42+01:00 done task=fix-durable-harness-tool-2, commit=6b8e6210067380c67b04ccb9f5b4ec8322fe0360
 - 2026-12-02T03:21:42+01:00 finished task=fix-durable-harness-tool-2, state=done, outcome=DONE
+- 2026-12-02T03:21:43+01:00 claim task=ca-config-auth, slot=4, attempt=1
+- 2026-12-02T03:21:43+01:00 started task=ca-config-auth, agent=2484
