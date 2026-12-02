@@ -422,3 +422,4 @@
 {"time": "2026-12-02T02:18:41+01:00", "event": "audit-done", "task": "durable-harness-docs", "findings": 3, "fix": "fix-durable-harness-docs-1"}
 {"time": "2026-12-02T02:18:41+01:00", "event": "finished", "task": "audit:durable-harness-docs", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T02:18:48+01:00", "event": "notes-added", "task": "fix-durable-harness-docs-1", "text": "usage key order belongs in pi-ai Usage"}
+{"time": "2026-12-02T02:18:57+01:00", "event": "notes-added", "task": "fix-durable-harness-context-1", "text": "SystemMessage order comes from fix-ai-types-2"}

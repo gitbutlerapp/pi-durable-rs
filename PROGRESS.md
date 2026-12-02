@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:18:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:18:58+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 62 done, 0 failed, 0 deferred, 4 running, 74 todo, of 140.
 
 ## Next
 
-Ready: fix-durable-harness-docs-1, fix-durable-harness-context-1, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers.
+Ready: fix-durable-harness-docs-1, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared.
 Running: durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3), fix-ai-types-2 (agent 2457, slot 1).
 
 ## For David
@@ -284,7 +284,6 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 
 ## Last events
 
-- 2026-12-02T02:06:21+01:00 finished task=fix-codemode-execution-1, state=done, outcome=DONE
 - 2026-12-02T02:06:21+01:00 claim task=durable-harness-generation, slot=4, attempt=1
 - 2026-12-02T02:07:22+01:00 started task=durable-harness-generation, agent=2453
 - 2026-12-02T02:07:22+01:00 stall key=flat:f410839e74a6ee6565a8cdb03c2abfc236ef8115, text=the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1)
@@ -314,3 +313,4 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 - 2026-12-02T02:18:41+01:00 audit-done task=durable-harness-docs, findings=3, fix=fix-durable-harness-docs-1
 - 2026-12-02T02:18:41+01:00 finished task=audit:durable-harness-docs, state=done, outcome=AUDITED
 - 2026-12-02T02:18:48+01:00 notes-added task=fix-durable-harness-docs-1, text=usage key order belongs in pi-ai Usage
+- 2026-12-02T02:18:57+01:00 notes-added task=fix-durable-harness-context-1, text=SystemMessage order comes from fix-ai-types-2
