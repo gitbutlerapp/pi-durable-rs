@@ -175,10 +175,10 @@
   "result": "3 findings, fix task fix-durable-session-tests-1-1"
  },
  "durable-harness-tool": {
-  "status": "running",
+  "status": "done",
   "commit": "c6209df7c2ca8fba4147d969f82594a097642c06",
-  "agent": 2473,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "4 findings, fix task fix-durable-harness-tool-1"
  }
 }

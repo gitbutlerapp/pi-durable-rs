@@ -505,3 +505,6 @@
 {"time": "2026-12-02T02:51:19+01:00", "event": "fix-added", "task": "fix-durable-session-tests-1-1", "source": "durable-session-tests-1", "findings": 3}
 {"time": "2026-12-02T02:51:19+01:00", "event": "audit-done", "task": "durable-session-tests-1", "findings": 3, "fix": "fix-durable-session-tests-1-1"}
 {"time": "2026-12-02T02:51:19+01:00", "event": "finished", "task": "audit:durable-session-tests-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T02:52:16+01:00", "event": "fix-added", "task": "fix-durable-harness-tool-1", "source": "durable-harness-tool", "findings": 4}
+{"time": "2026-12-02T02:52:16+01:00", "event": "audit-done", "task": "durable-harness-tool", "findings": 4, "fix": "fix-durable-harness-tool-1"}
+{"time": "2026-12-02T02:52:16+01:00", "event": "finished", "task": "audit:durable-harness-tool", "state": "done", "outcome": "AUDITED"}
