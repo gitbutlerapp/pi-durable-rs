@@ -18,8 +18,6 @@
 //!   [`SignalToken`] of `JsonValue`, records of `JsonValue`, the raw entry with [`Entry::is`], and a [`CreatableTask`].
 //! - `Storage.mintId<I>()` returns the number; the caller brands it with `id_from_number`.
 //! - `Storage.entry(conversationId, id)` is `Storage::entry_in`, the overload of `entry` that checks visibility.
-//! - `TaskRuntime` declares only what types this crate has today. `registry`, `agent()`, `settings`, `models` and
-//!   `conversation()` use harness types that durable-harness-skeleton declares; it adds them.
 //! - `Draft<T>` is Chord's untyped [`Draft`].
 //! - Upstream stores records in the key order its spreads build, which differs between records of one type. Entry,
 //!   entry draft, submission and task records keep theirs in a [`KeyOrder`] field: the order they were read with, or
@@ -37,13 +35,16 @@ use chord::json::JsonValue;
 use chord::watch::{WatchCall, WatchEnd, WatchHandle};
 use futures::future::BoxFuture;
 use indexmap::IndexMap;
+use pi_ai::models::Models;
 use pi_ai::types::Message;
 use pi_js::{AbortReason, AbortSignal};
 use pi_telemetry::TelemetryCarrier;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::env::ExecutionEnv;
-use crate::harness::types::{ContextView, SettledTask};
+use crate::harness::types::{
+    Agent, ContextView, ConversationHandle, RegistrySnapshot, Settings, SettledTask,
+};
 use crate::signals::{SignalKey, SignalResult, SignalState, SignalToken};
 
 /// JSON object used as the root of every durable document: a [`Json::Object`].
@@ -682,6 +683,14 @@ pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sy
     /// Aborted when the run is signalled by `abortTask()`, the Harness closes, or the invocation ends. Work still
     /// using it after the invocation ended, such as a detached wait, is cancelled; it could not write anything anyway.
     fn signal(&self) -> AbortSignal;
+    /// Registry snapshot of the current phase; refreshed at every phase boundary.
+    fn registry(&self) -> Arc<dyn RegistrySnapshot>;
+    /// The task's conversation's agent, resolved at most once per phase, at first use, and fixed for the phase.
+    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason>;
+    /// `HarnessOptions.settings`, resolved at each access.
+    fn settings(&self) -> Settings;
+    /// `HarnessOptions.models`, resolved at each access.
+    fn models(&self) -> Arc<dyn Models>;
     /// Calls `HarnessOptions.env` for the task's conversation; rejects with its error.
     async fn env(&self, context: &Context) -> Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>;
     /// Handlers of this task's name from the extensions its conversation selects, in extension order.
@@ -741,6 +750,13 @@ pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sy
         ids: &[TaskId],
         context: &Context,
     ) -> Result<Vec<TaskOutcome>, AbortReason>;
+    /// Invocation-bound handle of an existing conversation, for example one this task owns; `None` when absent. Its
+    /// operations and the submissions it returns reject after the invocation ends; admitted work stays durable.
+    async fn conversation(
+        &self,
+        id: ConversationId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason>;
     /// Committed entry visible from the task's conversation.
     async fn entry(
         &self,

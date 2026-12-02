@@ -1,20 +1,338 @@
-//! Port of packages/durable/src/harness/types.ts at upstream 0b251093e. Task durable-harness-skeleton: replace this stub.
+//! Port of packages/durable/src/harness/types.ts at upstream 0b251093e.
+//!
+//! Deviations from upstream:
+//! - Interfaces with behavior (`Submission`, `ConversationHandle`, `ToolExecutionApi`, `NestedToolCall`,
+//!   `RegistrySnapshot`, `RegistryReader`, `Registry`, `Conversation`, `Harness`, `HookApi`) are traits used as
+//!   `Arc<dyn ...>`. Plain data with callbacks (`ToolRegistration`, `PromptSection`, `Extension`, `Wrap`, the hook
+//!   maps) are structs whose callbacks are `Arc<dyn Fn>` returning boxed futures; a synchronous callback returns a
+//!   ready future.
+//! - `ToolRegistration`'s `TParameters`, `TDetails` and `C` only type values that are JSON at run time, so the Rust
+//!   types are not generic over them: arguments, details and checkpoints are `JsonValue`, and `defineTool()` is the
+//!   identity on `ToolRegistration`. `ToolArgs<T>` and `IsAny<T>` are type-level only and not ported. A tool type of
+//!   a registry (`Tool extends ToolRegistration`) is any type implementing [`AsToolRegistration`].
+//! - `AnyTask` is the erased task: a [`Task`] behind [`AnyTaskDefinition`]. `HooksOf<K>` is the `H` of a `Task`.
+//! - Hook interfaces (`GenerationHooks`, `ToolHooks`, `CompactionHooks`) are structs with one optional handler per
+//!   hook, which is also `Partial<...>` of them. Inline object types of their parameters and results are named
+//!   structs (`BeforeRequest`, `ProviderRequest`, `BeforeToolDecision`, ...).
+//! - Methods generic over the commit's result (`commit<T>`) return a [`CommitValue`] (`Box<dyn Any + Send>`) so the
+//!   traits stay object safe; [`downcast_commit`] takes the value back. Overloads (`memo`, `executeTool` with
+//!   `wait: false`, `entry(token, id)`) are separate methods or the erased form, as in `TaskRuntime`.
+//! - `Omit<EntryQuery, "conversationId">` is an [`EntryQuery`] whose `conversation_id` is ignored.
+//! - Unions that host code builds (`SubmissionDraft`, `AgentChange` fields, `HarnessOptions.models`) are enums.
+//!   `field?: T | null` in a change is `Option<Option<T>>`: `None` changes nothing, `Some(None)` clears.
 
-// early: needed by durable-types. The records types.rs, entries.rs and signals.rs use; durable-harness-skeleton
-// ports the rest of the file around them, in upstream's order.
+use std::any::Any;
+use std::sync::Arc;
 
+use async_trait::async_trait;
+use chord::context::Context;
+use chord::json::JsonValue;
+use chord::watch::WatchHandle;
+use futures::future::BoxFuture;
+use indexmap::IndexMap;
+use pi_ai::models::Models;
+use pi_ai::types::{
+    AssistantMessage, CacheRetention, DeferredOption, Message, Model, ModelThinkingLevel,
+    TextOrImageContent, ThinkingBudgets, Tool, ToolCall, ToolConstrainedSampling, Transport, Usage,
+    UserMessageContent,
+};
+use pi_ai::utils::identity::ClientIdentity;
+use pi_js::AbortReason;
+use pi_telemetry::TelemetryContext;
 use serde::{Deserialize, Serialize};
 
-use chord::json::JsonValue;
-use pi_ai::types::Message;
+use crate::env::{ExecutionEnv, ShellOutputSkip, ShellOutputWindow};
+use crate::harness::scheduler::BlockedReason;
+use crate::harness::task_graph::{TaskGraph, TaskGraphWatch};
+use crate::harness::usage::UsageState;
+use crate::harness::view::{ConversationView, ConversationWindow};
+use crate::signals::{SignalKey, SignalResult, SignalState, SignalToken};
+use crate::types::{
+    CommitChangeFn, CommitOptions, ConversationId, ConversationOwnership, ConversationRecord,
+    CreatableTask, Cursor, Detach, DocumentObserver, DocumentReader, EntryDraft, EntryId,
+    EntryQuery, EntryRecord, JoinPolicy, Observation, Observer, Page, Report, Session, SetTimer,
+    SubmissionId, SubmissionNotify, SubmissionRecord, Task, TaskId, TaskOptions, TaskRecord, Tx,
+    WakeReason,
+};
 
-use crate::types::{EntryRecord, SubmissionRecord, TaskRecord};
+/// JSON object of tool arguments and other plain records: JavaScript's `JsonObject` outside documents.
+pub type JsonMap = serde_json::Map<String, JsonValue>;
+
+/// What a commit callback of an object-safe API returns: any value, taken back with [`downcast_commit`].
+pub type CommitValue = Box<dyn Any + Send>;
+
+/// The value a [`CommitValue`] holds; `None` when it holds another type.
+pub fn downcast_commit<T: 'static>(value: CommitValue) -> Option<T> {
+    value.downcast::<T>().ok().map(|value| *value)
+}
+
+/// Provider and model ID resolved through pi-ai `Models`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelRef {
+    pub provider: String,
+    pub model_id: String,
+}
+
+pub type UserInput = UserMessageContent;
+
+/// The entry an input is placed as, instead of `pi.user`: an application kind, and data the transcript shows, such as
+/// its author. Its model message is still the input's user message.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InputEntry {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<JsonValue>,
+}
+
+/// Host submission: user input that may start a run, a passive entry write, or a continue: a run without a new user
+/// message, for an idle conversation whose context the model still owes an answer (it ends in a user message or tool
+/// results, for example after a run that ended without an answer).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmissionDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    /// When the submission settles, deliver `SubmissionSettled` (the settled record) to `notify.taskId` under
+    /// `notify.key`, in the settling commit; a delivery the task refuses (`closed`, `not_found`) fails nothing. A
+    /// submission that settles before the task sleeps on the key wakes the sleep at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<SubmissionNotify>,
+    #[serde(flatten)]
+    pub draft: SubmissionDraftKind,
+}
+
+/// The members of `SubmissionDraft`, by `type`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SubmissionDraftKind {
+    Input(InputSubmissionDraft),
+    Write {
+        entry: EntryDraft,
+    },
+    /// Start a run on the context as it is, without a user message. Only when idle: a busy conversation rejects it
+    /// with `ConversationBusy`, and it never queues. Items kept in `pi.inbox` are placed first and join the run. A
+    /// context with nothing to answer (empty, or ending in an answer, also a text answer cut off at its output limit)
+    /// ends the run without a request, `unanswered` with `nothing_to_answer`. A cut-off answer with tool calls is
+    /// continued: its calls never ran, and the context ends in their error results (`missing_result`).
+    Continue,
+}
+
+/// The `input` member of `SubmissionDraft`, without the fields every member has.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputSubmissionDraft {
+    pub content: UserInput,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when_busy: Option<WhenBusy>,
+    /// `reject`: an idle conversation (no run) rejects the input with `ConversationIdle` and writes nothing, so the
+    /// input never starts a run of its own. With `whenBusy: "steer"` it steers the current run or is refused; a run
+    /// that answered and waits for its `afterRun` tasks is still busy, and such an input queues and starts the next
+    /// run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when_idle: Option<WhenIdle>,
+    /// What `Conversation.abort()` and abort cascades do with the input while it is queued: `withdraw` (default)
+    /// settles it `unanswered` with reason `aborted`; `keep` leaves it queued, as a failed run leaves its queue under
+    /// `afterFailedRun: "keep"`, so the next input places it and that run answers it. For input its sender cannot
+    /// take back, such as another agent's message. `Submission.abort()` withdraws it either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_abort: Option<OnAbort>,
+    /// Place the input as this entry; default `pi.user` without data. The kind must not start with `pi.`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<InputEntry>,
+}
+
+/// `SubmissionDraft.whenBusy` of an input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WhenBusy {
+    Steer,
+    FollowUp,
+    Reject,
+}
+
+/// `SubmissionDraft.whenIdle` of an input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WhenIdle {
+    Reject,
+}
+
+/// `SubmissionDraft.onAbort` of an input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OnAbort {
+    Withdraw,
+    Keep,
+}
 
 /// A submission record whose `status` is `done` or `unanswered`.
 pub type SettledSubmissionRecord = SubmissionRecord;
 
+/// What `Submission.abort()` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubmissionAbortResult {
+    Aborted,
+    AlreadyPlaced,
+    Settled,
+}
+
+/// Awaitable host object for one durably admitted submission.
+#[async_trait]
+pub trait Submission: Send + Sync {
+    fn id(&self) -> SubmissionId;
+    async fn status(&self, context: &Context) -> Result<SubmissionRecord, AbortReason>;
+    async fn wait(&self, context: &Context) -> Result<SettledSubmissionRecord, AbortReason>;
+    async fn abort(&self, context: &Context) -> Result<SubmissionAbortResult, AbortReason>;
+}
+
 /// A task record whose state is `terminal`.
 pub type SettledTask<R = JsonValue> = TaskRecord<JsonValue, JsonValue, R>;
+
+/// What the registry and the scheduler read of an erased task definition (`AnyTask.definition`).
+pub trait AnyTaskDefinition: CreatableTask + Any {
+    /// The phases of the definition, by name, in definition order.
+    fn phases(&self) -> Vec<String>;
+    /// Whether the definition has `migrate`.
+    fn has_migrate(&self) -> bool;
+    /// The definition's hooks (its `H`), if any.
+    fn hooks(&self) -> Option<&(dyn Any + Send + Sync)>;
+    /// The typed task, for downcasting to `Task<I, S, R, H>`.
+    fn as_any(&self) -> &dyn Any;
+}
+
+impl<I, S, R, H> AnyTaskDefinition for Task<I, S, R, H>
+where
+    I: serde::de::DeserializeOwned + Send + Sync + 'static,
+    S: Serialize + Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    H: Send + Sync + 'static,
+{
+    fn phases(&self) -> Vec<String> {
+        self.definition.phases.keys().cloned().collect()
+    }
+
+    fn has_migrate(&self) -> bool {
+        self.definition.migrate.is_some()
+    }
+
+    fn hooks(&self) -> Option<&(dyn Any + Send + Sync)> {
+        self.definition
+            .hooks
+            .as_ref()
+            .map(|hooks| hooks as &(dyn Any + Send + Sync))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// Erased executable task definition stored in the registry.
+#[derive(Clone)]
+pub struct AnyTask {
+    pub definition: Arc<dyn AnyTaskDefinition>,
+}
+
+impl AnyTask {
+    /// The erased form of `task`.
+    pub fn new<I, S, R, H>(task: Task<I, S, R, H>) -> Self
+    where
+        I: serde::de::DeserializeOwned + Send + Sync + 'static,
+        S: Serialize + Send + Sync + 'static,
+        R: Send + Sync + 'static,
+        H: Send + Sync + 'static,
+    {
+        Self {
+            definition: Arc::new(task),
+        }
+    }
+
+    /// The registered task kind.
+    pub fn name(&self) -> &str {
+        self.definition.name()
+    }
+
+    /// Whether both are the same definition object.
+    pub fn same(&self, other: &AnyTask) -> bool {
+        Arc::ptr_eq(&self.definition, &other.definition)
+    }
+}
+
+impl<I, S, R, H> From<Task<I, S, R, H>> for AnyTask
+where
+    I: serde::de::DeserializeOwned + Send + Sync + 'static,
+    S: Serialize + Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    H: Send + Sync + 'static,
+{
+    fn from(task: Task<I, S, R, H>) -> Self {
+        Self::new(task)
+    }
+}
+
+impl std::fmt::Debug for AnyTask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnyTask")
+            .field("name", &self.definition.name())
+            .field("version", &self.definition.version())
+            .finish()
+    }
+}
+
+/// Options of `Conversation.abort()`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ConversationAbortOptions {
+    /// Cross background boundaries: mark every live task reached ignoring the background flag when the abort is
+    /// admitted, withdraw the queued inputs of every conversation reached, and wait until those tasks are terminal and
+    /// the conversation is ordinarily idle. Background work created afterwards is neither marked nor awaited.
+    pub background: Option<bool>,
+}
+
+/// Invocation-bound conversation operations for tasks and tools. Rejects after the invocation ends. `submit` and
+/// `admit` take any submission, as `Conversation.submit()` and `Conversation.admit()`: a subagent's conversation is an
+/// ordinary one, so a tool may also continue it, and a task may admit a submission in the same commit as its own
+/// writes (`runtime.commit()`); entries the admission appends there carry the task's `byTaskId`. `admit` also rejects
+/// once the invocation is aborted.
+#[async_trait]
+pub trait ConversationHandle: Send + Sync {
+    fn id(&self) -> ConversationId;
+    async fn submit(
+        &self,
+        submission: SubmissionDraft,
+        context: &Context,
+    ) -> Result<Arc<dyn Submission>, AbortReason>;
+    async fn admit(
+        &self,
+        tx: &dyn Tx,
+        submission: SubmissionDraft,
+    ) -> Result<SubmissionId, AbortReason>;
+    /// `Conversation.abort()`: withdraw queued inputs, abort the ordinary ownership scope, and wait until it is idle.
+    async fn abort(
+        &self,
+        context: &Context,
+        options: Option<ConversationAbortOptions>,
+    ) -> Result<(), AbortReason>;
+    /// Resolve when the conversation's ordinary ownership scope has no live non-background task.
+    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason>;
+}
+
+/// Post-tools controls requested by a tool result.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolControl {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add_tools: Option<Vec<String>>,
+    /// End the run without another model request when every result of the round sets it to `true`; `false` is a
+    /// no-op.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminate: Option<bool>,
+    /// Start a new context with this text as its user message, as `reset(handoff)` writes, and continue the run
+    /// there. The last handoff in call order wins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<String>,
+}
 
 /// Remark about a call for the model and the UI, such as truncation or a spill path; never part of the tool's data.
 ///
@@ -37,6 +355,965 @@ pub enum ToolDiagnosticSeverity {
     Error,
 }
 
+/// What a tool returns, on three channels: `output` for the model, `structuredOutput` for programs that call the tool
+/// (`executeTool()` callers, code mode scripts), and `details` for UIs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolExecutionResult {
+    /// For the model. Omitted: the retained `output()` text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Vec<TextOrImageContent>>,
+    /// For programs. Required unless `isError` when the tool declares `structuredOutputSchema`, and validated against
+    /// it; not allowed without one, where programs get the output itself (`NestedToolExecutionResult.structuredOutput`).
+    #[serde(
+        default,
+        deserialize_with = "crate::types::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub structured_output: Option<JsonValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_error: Option<bool>,
+    /// Omitted: the last `details()` value becomes the details.
+    #[serde(
+        default,
+        deserialize_with = "crate::types::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub details: Option<JsonValue>,
+    /// Added after those recorded through `api.diagnostic()`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostics: Option<Vec<ToolDiagnostic>>,
+    /// Spend of the execution itself, such as a model call; stored on the result and in `pi.usage.tools`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<ToolControl>,
+}
+
+/// Result of a nested call, as `executeTool()` returns it. Programs read `structuredOutput`; the output for the model
+/// is not kept, and `control` does not apply.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NestedToolExecutionResult {
+    /// The nested call's tool task.
+    pub task_id: TaskId,
+    /// The tool's value for programs. A tool with `structuredOutputSchema`: its validated `structuredOutput`, also on
+    /// an error result that has one; absent otherwise, and an error's text is then in an error diagnostic. A tool
+    /// without: its bounded output, success or error, as a string for one text item, an `ImageContent` for one image,
+    /// `""` for none, and the content list otherwise. Absent on an error result the Harness wrote itself (unavailable,
+    /// invalid, blocked, interrupted, aborted); `diagnostics` say what went wrong.
+    #[serde(
+        default,
+        deserialize_with = "crate::types::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub structured_output: Option<JsonValue>,
+    pub is_error: bool,
+    #[serde(
+        default,
+        deserialize_with = "crate::types::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub details: Option<JsonValue>,
+    pub diagnostics: Vec<ToolDiagnostic>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    /// Execution time of the attempt that produced the result; absent when it never executed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<f64>,
+}
+
+/// What `execute()` returns instead of a result to park the call (spec suspendable §4): kind `sleep` until `until`,
+/// for `signals`, or both; or kind `wait` for tasks the call's task owns (`on`). The call holds no invocation
+/// meanwhile, then runs `execute()` again with the same arguments, `api.wake` saying why, and `api.checkpoint` set to
+/// `checkpoint`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ToolPark {
+    Sleep {
+        #[serde(
+            default,
+            deserialize_with = "crate::types::present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        checkpoint: Option<JsonValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        signals: Option<Vec<SignalKey>>,
+    },
+    Wait {
+        #[serde(
+            default,
+            deserialize_with = "crate::types::present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        checkpoint: Option<JsonValue>,
+        on: Vec<TaskId>,
+        policy: JoinPolicy,
+    },
+}
+
+/// What `execute()` returns: a result, or a park (`ToolExecutionResult | ToolPark`).
+#[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "values are passed by value as upstream passes objects"
+)]
+pub enum ToolReturn {
+    Result(ToolExecutionResult),
+    Park(ToolPark),
+}
+
+/// Whether the tools of one round run at once or one after another in call order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolExecutionMode {
+    Parallel,
+    Sequential,
+}
+
+/// How many queued items of one mode a boundary places: the first, or all of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum QueueMode {
+    #[serde(rename = "all")]
+    All,
+    #[serde(rename = "one-at-a-time")]
+    OneAtATime,
+}
+
+/// A chunk of running output for `ToolExecutionApi::output`: text, or bytes (`Uint8Array`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputChunk<'a> {
+    Text(&'a str),
+    Bytes(&'a [u8]),
+}
+
+/// What `ToolExecutionApi::retained_output` returns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetainedOutput {
+    pub text: String,
+    pub truncated: bool,
+}
+
+/// The options of `ToolExecutionApi::create_task`: `TaskOptions` without `conversationId`, with a `key`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolTaskOptions {
+    /// `conversation_id` is ignored.
+    pub task: TaskOptions,
+    pub key: Option<String>,
+}
+
+/// The options of `ToolExecutionApi::execute_tool` and `execute_tool_started` (`wait` is which method).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExecuteToolOptions {
+    pub key: Option<String>,
+    pub progress: Option<bool>,
+}
+
+/// Operations available to one tool invocation. A wrapper can wrap it in its own implementation. Every operation
+/// rejects after the invocation ends.
+#[async_trait]
+pub trait ToolExecutionApi: DocumentObserver + DocumentReader + Send + Sync {
+    fn task_id(&self) -> TaskId;
+    fn conversation_id(&self) -> ConversationId;
+    fn call_id(&self) -> &str;
+    /// Why this run started after a park; `None` on a fresh call, and in `cancel`.
+    fn wake(&self) -> Option<WakeReason>;
+    /// What the call last parked with; `None` on a fresh call or after a park without one.
+    fn checkpoint(&self) -> Option<JsonValue>;
+    /// The tool task's phase snapshot.
+    fn registry(&self) -> Arc<dyn RegistrySnapshot>;
+    /// The calling conversation's agent, as the tool task's phase resolved it.
+    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason>;
+    /// The current `HarnessOptions.models`, read at each access: the catalog, credentials, and request transforms.
+    fn models(&self) -> Arc<dyn Models>;
+    /// Built by `HarnessOptions.env` for this call; `None` without an environment.
+    fn env(&self) -> Option<Arc<dyn ExecutionEnv>>;
+    /// The Harness clock (`HarnessOptions.now`), for times a rerun after a restart compares against.
+    fn now(&self) -> f64;
+    /// Append running output; it becomes the result's `output` when the result omits it. `skipped` counts output
+    /// omitted before the chunk, as reported by an environment given `outputWindow` (`ShellOutputInfo.skipped`).
+    fn output(&self, chunk: OutputChunk<'_>, skipped: Option<ShellOutputSkip>);
+    /// The tail this call's output keeps and the pace of its progress commits, for `ShellExecOptions.window`; `None`
+    /// when the tool keeps the head of its output, which cannot accept skips. A wrapper that replaces `output` and
+    /// transforms text must also replace this with `None`, so skipped text cannot bypass its transform.
+    fn output_window(&self) -> Option<ShellOutputWindow>;
+    /// The output retained so far, as the model will see it when the result omits `output`, and whether earlier
+    /// output was dropped; for a tool that also returns that text in its `structuredOutput`.
+    fn retained_output(&self) -> RetainedOutput;
+    /// Record a model-visible remark about this call.
+    fn diagnostic(&self, diagnostic: ToolDiagnostic);
+    /// Replace running details; the last value becomes the result details when the result omits `details`.
+    async fn details(&self, value: JsonValue, context: &Context) -> Result<(), AbortReason>;
+    /// A commit of this call's task; `options` may defer storing it (`CommitPersistence`).
+    async fn commit(
+        &self,
+        change: CommitChangeFn<'_, CommitValue>,
+        context: &Context,
+        options: Option<CommitOptions>,
+    ) -> Result<CommitValue, AbortReason>;
+    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason>;
+    async fn memo_or(
+        &self,
+        name: &str,
+        candidate: JsonValue,
+        context: &Context,
+    ) -> Result<JsonValue, AbortReason>;
+    /// A signal key's committed state in this call's task, as `TaskRuntime.readSignal()`.
+    async fn read_signal(
+        &self,
+        token: &SignalToken,
+        key: &str,
+        context: &Context,
+    ) -> Result<Option<SignalState>, AbortReason>;
+    /// Create a task in one commit. A child task of a tool that is not replay-safe defaults to `abandonOnRestart`: the
+    /// tool never resumes after a restart, so nothing awaits the child then. With a `key`, validated like a nested
+    /// call's, the task is recorded under it in the same commit, and a later call with the key, in this run, a rerun,
+    /// or a run after a wake, returns that task; another task kind, other input, or a key a nested call uses throws.
+    /// After a wake (`wake` set) a key is required.
+    async fn create_task(
+        &self,
+        task: &dyn CreatableTask,
+        input: JsonValue,
+        options: ToolTaskOptions,
+        context: &Context,
+    ) -> Result<TaskId, AbortReason>;
+    async fn get_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<Option<TaskRecord>, AbortReason>;
+    async fn wait_for_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<SettledTask, AbortReason>;
+    /// Invocation-bound handle of an existing conversation, such as one this tool created in `commit()`.
+    async fn conversation(
+        &self,
+        id: ConversationId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason>;
+    /// Run tool `name` as a nested call of this one and wait for its result. The nested call is its own `pi.tool`
+    /// task, owned by this call: it resolves the tool among the conversation's tools, validates, runs the `ToolTask`
+    /// hooks (which see `call.parent`), applies output limits and the tool's replay policy, and reports progress in
+    /// `pi.live.nestedTools`. Its result returns here instead of entering the transcript. A call that is blocked,
+    /// invalid, throws, is interrupted, or is aborted returns an `isError` result.
+    ///
+    /// The nested call's key names it within this call; its call ID is `<callId>/<key>`. By default the key is the
+    /// call's position among this invocation's nested calls, `1`, `2`, ... An explicit `key` must be non-empty,
+    /// without `/`, not `__proto__`, and not a positive integer, so it never collides with a default one. After a wake
+    /// (`wake` set) the same position may mean another call, so a key is required. A rerun of a replay-safe tool that
+    /// makes a call with a used key, by calling in the same order or by passing the same `key`, gets that nested call
+    /// back, finished or still running, instead of starting another. A nested call a crash interrupted before its
+    /// result committed follows its own replay policy, so this is not exactly-once execution. Reusing a key with
+    /// another tool or other arguments throws. A tool that is not replay-safe never reruns: after a restart, its
+    /// unfinished nested calls are abandoned (`TaskOptions.abandonOnRestart`) before they run again.
+    ///
+    /// `progress: false` commits no running output, details, or diagnostics to the nested call's slot, only its
+    /// status; the result still carries its details and diagnostics, and a schema-less tool's output as
+    /// `structuredOutput`. An interrupted or aborted call's result is built from its slot, so it then has none of
+    /// them. Either way, programs never get the partial output of an interrupted or aborted call.
+    ///
+    /// Nested calls run as soon as they are made, whatever their `executionMode`; the caller decides what runs at once
+    /// by what it awaits. Cancelling `context` stops only the wait; the nested call runs on. When this call settles,
+    /// nested calls it left running are aborted first. A nested result's `usage` is already counted under its tool; a
+    /// result that passes it on counts it again. Rejects, instead of returning a result, once `execute()` has
+    /// returned, when this call is aborted, or when the Harness closes.
+    ///
+    /// Awaiting a nested call holds this call's invocation for as long as it takes, also while it is parked; a tool
+    /// that starts calls with `execute_tool_started` and parks on their tasks (`ToolPark::Wait`) lets the Session go
+    /// idle instead.
+    async fn execute_tool(
+        &self,
+        name: &str,
+        args: JsonMap,
+        context: &Context,
+        options: Option<ExecuteToolOptions>,
+    ) -> Result<NestedToolExecutionResult, AbortReason>;
+    /// As `execute_tool` (`wait: false`), but returns once the nested call is started or found, with a handle to its
+    /// result.
+    async fn execute_tool_started(
+        &self,
+        name: &str,
+        args: JsonMap,
+        context: &Context,
+        options: Option<ExecuteToolOptions>,
+    ) -> Result<Arc<dyn NestedToolCall>, AbortReason>;
+}
+
+/// A nested call started without waiting for it (`executeTool()` with `wait: false`).
+#[async_trait]
+pub trait NestedToolCall: Send + Sync {
+    /// The nested call's tool task, for a park's `wait.on`.
+    fn task_id(&self) -> TaskId;
+    /// The stored result once the nested call is terminal; otherwise waits for it.
+    async fn result(&self, context: &Context) -> Result<NestedToolExecutionResult, AbortReason>;
+}
+
+/// `ToolRegistration.replay`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolReplay {
+    Safe,
+    Unsafe,
+}
+
+/// One member of `ToolRegistration.callers`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolCaller {
+    Model,
+    Tools,
+}
+
+/// `ToolRegistration.outputLimits.retain`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OutputRetain {
+    Head,
+    Tail,
+}
+
+/// `ToolRegistration.outputLimits`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolOutputLimits {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_lines: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retain: Option<OutputRetain>,
+}
+
+/// `ToolRegistration.prepareArguments`.
+pub type PrepareArguments = Arc<dyn Fn(&JsonValue) -> Result<JsonValue, AbortReason> + Send + Sync>;
+
+/// `ToolRegistration.execute`.
+pub type ToolExecute = Arc<
+    dyn Fn(
+            JsonValue,
+            Arc<dyn ToolExecutionApi>,
+            Context,
+        ) -> BoxFuture<'static, Result<ToolReturn, AbortReason>>
+        + Send
+        + Sync,
+>;
+
+/// `ToolRegistration.cancel`.
+pub type ToolCancel = Arc<
+    dyn Fn(
+            JsonValue,
+            Arc<dyn ToolExecutionApi>,
+            Context,
+        ) -> BoxFuture<'static, Result<(), AbortReason>>
+        + Send
+        + Sync,
+>;
+
+/// Executable tool registered in a registry. Only pi-ai `Tool` fields (`name`, `description`, `parameters`,
+/// `constrainedSampling`) enter the transcript. `args` are typed by `parameters` (any JSON Schema object), which the
+/// Harness validates them against before `execute()`.
+#[derive(Clone)]
+pub struct ToolRegistration {
+    pub name: String,
+    pub description: String,
+    pub parameters: JsonValue,
+    pub constrained_sampling: Option<ToolConstrainedSampling>,
+    /// Whether an interrupted execution may rerun on recovery. Default `unsafe`.
+    pub replay: Option<ToolReplay>,
+    /// Default: the settings' `toolExecution`. One sequential call makes its whole round sequential.
+    pub execution_mode: Option<ToolExecutionMode>,
+    /// Repair arguments models commonly get wrong before validation, such as a JSON string where an array belongs.
+    /// Must be pure and must not mutate `args`: it runs again when a call is retried before its intent is recorded.
+    /// Its result is still validated against `parameters`.
+    pub prepare_arguments: Option<PrepareArguments>,
+    /// Schema of `structuredOutput`, which programs that call the tool receive. Omitted: they receive the result's
+    /// bounded output, success or error, as `NestedToolExecutionResult.structuredOutput` describes.
+    pub structured_output_schema: Option<JsonValue>,
+    /// Who may call the tool: the model, other tools through `executeTool()`, or both (default). A code mode tool is
+    /// `["model"]`, so scripts cannot start scripts; tools behind code mode, such as MCP tools, can be `["tools"]`, so
+    /// the model is never offered them.
+    pub callers: Option<Vec<ToolCaller>>,
+    /// Not offered to the model until loaded: the model gets the tool only when `modelTools` names it, in its array or
+    /// its `add`, which `control.addTools` (from a tool such as `tool_search`) writes. Other tools can call it any
+    /// time. Upstream's `deferred?: true`: `false` is absent.
+    pub deferred: bool,
+    pub output_limits: Option<ToolOutputLimits>,
+    /// A result, or a park (`ToolPark`): the call runs `execute()` again once woken.
+    pub execute: ToolExecute,
+    /// Clean up the external work of a call that parked, when it is aborted while no code of the tool runs (spec
+    /// suspendable §4.2): `api.checkpoint` is the last park's, `api.wake` `None`, and it starts no nested calls or
+    /// tasks. May run more than once, so idempotent. A throw is reported and the call still ends.
+    pub cancel: Option<ToolCancel>,
+}
+
+impl ToolRegistration {
+    /// The pi-ai `Tool` fields, as they enter the transcript.
+    pub fn tool(&self) -> Tool {
+        Tool {
+            name: self.name.clone(),
+            description: self.description.clone(),
+            parameters: self.parameters.clone(),
+            constrained_sampling: self.constrained_sampling.clone(),
+        }
+    }
+}
+
+impl std::fmt::Debug for ToolRegistration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolRegistration")
+            .field("name", &self.name)
+            .field("description", &self.description)
+            .field("parameters", &self.parameters)
+            .field("replay", &self.replay)
+            .field("execution_mode", &self.execution_mode)
+            .field("callers", &self.callers)
+            .field("deferred", &self.deferred)
+            .field("output_limits", &self.output_limits)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A tool type a registry holds (`Tool extends ToolRegistration`): `ToolRegistration` itself, or a host type that
+/// carries one.
+pub trait AsToolRegistration: Clone + Send + Sync + 'static {
+    fn registration(&self) -> &ToolRegistration;
+}
+
+impl AsToolRegistration for ToolRegistration {
+    fn registration(&self) -> &ToolRegistration {
+        self
+    }
+}
+
+/// Input to system prompt section rendering for one request preparation.
+#[derive(Clone)]
+pub struct PromptInput<T: AsToolRegistration = ToolRegistration> {
+    pub conversation_id: ConversationId,
+    /// The request's resolution; `agent.tools` are the tools offered in this request.
+    pub agent: Agent<T>,
+    /// Built by `HarnessOptions.env` for this preparation; `None` without an environment.
+    pub env: Option<Arc<dyn ExecutionEnv>>,
+    /// Sections already in effect after replaying the active transcript.
+    pub shown: IndexMap<String, String>,
+    /// Committed document reads.
+    pub read: Arc<dyn DocumentReader>,
+}
+
+/// `PromptSection.render`: the section's text, or `None` for no section in this request.
+pub type RenderSection<T> = Arc<
+    dyn Fn(PromptInput<T>, Context) -> BoxFuture<'static, Result<Option<String>, AbortReason>>
+        + Send
+        + Sync,
+>;
+
+/// One system prompt section; the agent's sections render in order before each request.
+pub struct PromptSection<T: AsToolRegistration = ToolRegistration> {
+    pub key: String,
+    pub render: RenderSection<T>,
+    /// Default true: wrap the text as `<key>\n...\n</key>`.
+    pub tag: Option<bool>,
+}
+
+impl<T: AsToolRegistration> Clone for PromptSection<T> {
+    fn clone(&self) -> Self {
+        Self {
+            key: self.key.clone(),
+            render: self.render.clone(),
+            tag: self.tag,
+        }
+    }
+}
+
+impl<T: AsToolRegistration> std::fmt::Debug for PromptSection<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PromptSection")
+            .field("key", &self.key)
+            .field("tag", &self.tag)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Built by `hook()`; matches tasks by name. `handlers` holds the task's hook map (its `H`).
+#[derive(Clone)]
+pub struct HookRegistration {
+    pub task: String,
+    pub handlers: Arc<dyn Any + Send + Sync>,
+}
+
+impl std::fmt::Debug for HookRegistration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HookRegistration")
+            .field("task", &self.task)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `Wrap.wrap` of a tool.
+pub type WrapTool<T> = Arc<dyn Fn(T) -> T + Send + Sync>;
+/// `Wrap.wrap` of a section.
+pub type WrapSection<T> = Arc<dyn Fn(PromptSection<T>) -> PromptSection<T> + Send + Sync>;
+
+/// Built by `wrapTool()` and `wrapSection()`; targets a tool name or a section key. Wrappers are pure.
+pub enum Wrap<T: AsToolRegistration = ToolRegistration> {
+    Tool {
+        tool: String,
+        wrap: WrapTool<T>,
+    },
+    Section {
+        section: String,
+        wrap: WrapSection<T>,
+    },
+}
+
+impl<T: AsToolRegistration> Clone for Wrap<T> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Tool { tool, wrap } => Self::Tool {
+                tool: tool.clone(),
+                wrap: wrap.clone(),
+            },
+            Self::Section { section, wrap } => Self::Section {
+                section: section.clone(),
+                wrap: wrap.clone(),
+            },
+        }
+    }
+}
+
+/// A named group of tools for code mode: the extension that brings the tools declares it. `description` is one line,
+/// shown in the `codemode` prompt section; `instructions` is the longer how-to, returned only by
+/// `describeNamespace()`; `searchTools()` searches both.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolNamespace {
+    pub name: String,
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
+}
+
+/// Named bundle of code; installed in a registry and selected by conversations by name.
+pub struct Extension<T: AsToolRegistration = ToolRegistration> {
+    pub name: String,
+    /// The code-mode namespace of this extension's tools (a tool named by several extensions belongs to the first).
+    /// The `codemode` section lists it while the extension is selected, also before it has any tools.
+    pub namespace: Option<ToolNamespace>,
+    pub tools: Option<Vec<T>>,
+    pub sections: Option<Vec<PromptSection<T>>>,
+    pub hooks: Option<Vec<HookRegistration>>,
+    /// Apply where this extension is selected, in order.
+    pub wraps: Option<Vec<Wrap<T>>>,
+    /// Resolved by name for every task, whichever conversations select this extension.
+    pub tasks: Option<Vec<AnyTask>>,
+}
+
+impl<T: AsToolRegistration> Extension<T> {
+    /// An extension with only a name.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            namespace: None,
+            tools: None,
+            sections: None,
+            hooks: None,
+            wraps: None,
+            tasks: None,
+        }
+    }
+}
+
+impl<T: AsToolRegistration> Clone for Extension<T> {
+    fn clone(&self) -> Self {
+        Self {
+            name: self.name.clone(),
+            namespace: self.namespace.clone(),
+            tools: self.tools.clone(),
+            sections: self.sections.clone(),
+            hooks: self.hooks.clone(),
+            wraps: self.wraps.clone(),
+            tasks: self.tasks.clone(),
+        }
+    }
+}
+
+impl<T: AsToolRegistration> std::fmt::Debug for Extension<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Extension")
+            .field("name", &self.name)
+            .field("namespace", &self.namespace)
+            .finish_non_exhaustive()
+    }
+}
+
+/// An installed tool with its extension, as `RegistrySnapshot.tools()` lists it.
+pub struct ExtensionTool<T: AsToolRegistration = ToolRegistration> {
+    pub extension: Arc<Extension<T>>,
+    pub tool: T,
+}
+
+impl<T: AsToolRegistration> Clone for ExtensionTool<T> {
+    fn clone(&self) -> Self {
+        Self {
+            extension: self.extension.clone(),
+            tool: self.tool.clone(),
+        }
+    }
+}
+
+/// An installed section with its extension, as `RegistrySnapshot.sections()` lists it.
+pub struct ExtensionSection<T: AsToolRegistration = ToolRegistration> {
+    pub extension: Arc<Extension<T>>,
+    pub section: PromptSection<T>,
+}
+
+impl<T: AsToolRegistration> Clone for ExtensionSection<T> {
+    fn clone(&self) -> Self {
+        Self {
+            extension: self.extension.clone(),
+            section: self.section.clone(),
+        }
+    }
+}
+
+/// Immutable view of one published registry state.
+pub trait RegistrySnapshot<T: AsToolRegistration = ToolRegistration>: Send + Sync {
+    fn installed(&self) -> Vec<Arc<Extension<T>>>;
+    fn extension(&self, name: &str) -> Option<Arc<Extension<T>>>;
+    /// Every installed tool with its extension, in install order. Names may repeat across extensions.
+    fn tools(&self) -> Vec<ExtensionTool<T>>;
+    fn sections(&self) -> Vec<ExtensionSection<T>>;
+    /// Built-in and installed task definitions.
+    fn tasks(&self) -> Vec<AnyTask>;
+    fn task(&self, name: &str) -> Option<AnyTask>;
+}
+
+/// A registry listener: called synchronously after every publication.
+pub type RegistryListener = Arc<dyn Fn() + Send + Sync>;
+
+/// Read side of a registry consumed by a Harness.
+pub trait RegistryReader<T: AsToolRegistration = ToolRegistration>: Send + Sync {
+    /// Immutable view of the whole current registry.
+    fn snapshot(&self) -> Arc<dyn RegistrySnapshot<T>>;
+    /// Called synchronously after every publication; wakes the scheduler to reconsider blocked tasks. Returns the
+    /// unsubscribe function.
+    fn subscribe(&self, listener: RegistryListener) -> Detach;
+}
+
+/// Application-owned registry of extensions.
+pub trait Registry<T: AsToolRegistration = ToolRegistration>: RegistryReader<T> {
+    /// Install `extension`, or replace the installed extension with its name in place. Publishes at once.
+    fn install(&self, extension: Arc<Extension<T>>) -> Result<(), AbortReason>;
+    /// Remove the installed extension with `extension.name`, whichever object it is. A later install appends.
+    fn uninstall(&self, extension: &Extension<T>);
+}
+
+/// `AgentState.extensions`: an array selects exactly these extensions, in order. An object edits the host default
+/// selection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ExtensionSelection {
+    Exactly(Vec<String>),
+    Edit {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        add: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remove: Option<Vec<String>>,
+    },
+}
+
+/// `AgentState.tools`: filters the selected extensions' tools. An array enables exactly these, in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ToolSelection {
+    Exactly(Vec<String>),
+    Remove { remove: Vec<String> },
+}
+
+/// `AgentState.modelTools`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ModelToolSelection {
+    Exactly(Vec<String>),
+    Edit {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remove: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        add: Option<Vec<String>>,
+    },
+}
+
+/// Stored choices of one conversation; names, not objects. Unset fields follow the host.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking_level: Option<ModelThinkingLevel>,
+    /// An array selects exactly these extensions, in order. An object edits the host default selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<ExtensionSelection>,
+    /// Filters the selected extensions' tools: the enabled tools. An array enables exactly these, in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<ToolSelection>,
+    /// Filters the enabled tools the model may call (`callers` includes `model`): the tools offered to it. Never
+    /// widens: other tools can still call the ones it leaves out.
+    /// - Unset: every such tool except deferred ones.
+    /// - An array: exactly these, in order, deferred ones too.
+    /// - An object: every such tool except deferred ones and those in `remove`, in registry order, followed by the
+    ///   deferred tools in `add` that are not in `remove`, in `add` order. Names of tools that are not deferred or not
+    ///   registered have no effect in `add`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_tools: Option<ModelToolSelection>,
+    /// Rendered after every extension section, as the section `instructions`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
+    /// Directory within the environment's file system, passed to `HarnessOptions.env`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// Tool rounds one run takes at most (`pi.live.run.turns`): the round that reaches it runs its tools, then the run
+    /// ends `unanswered` with `turn_limit`. An integer, `1` or more; unset, no limit. Task-owned children and forks
+    /// inherit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_turns: Option<f64>,
+    /// This conversation's compaction settings over the harness's, field by field: its `modelOverrides` entry, then
+    /// the harness's, then its own fields, then the harness-wide policy. Its `enabled: false` also beats the harness's
+    /// model override. Task-owned children and forks inherit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<CompactionSettings>,
+}
+
+/// `AgentChange.extensions`.
+#[derive(Debug, Clone)]
+pub enum ExtensionsChange {
+    Exactly(Vec<Arc<Extension>>),
+    Edit {
+        add: Option<Vec<Arc<Extension>>>,
+        remove: Option<Vec<Arc<Extension>>>,
+    },
+}
+
+/// `AgentChange.tools`.
+#[derive(Debug, Clone)]
+pub enum ToolsChange {
+    Exactly(Vec<ToolRegistration>),
+    Remove(Vec<ToolRegistration>),
+}
+
+/// `AgentChange.modelTools`.
+#[derive(Debug, Clone)]
+pub enum ModelToolsChange {
+    Exactly(Vec<ToolRegistration>),
+    Edit {
+        remove: Option<Vec<ToolRegistration>>,
+        add: Option<Vec<ToolRegistration>>,
+    },
+}
+
+/// A change to `pi.agent`: a given field replaces the stored one, `Some(None)` (`null`) clears it, `None`
+/// (`undefined`) changes nothing.
+#[derive(Debug, Clone, Default)]
+pub struct AgentChange {
+    pub model: Option<Option<ModelRef>>,
+    pub thinking_level: Option<Option<ModelThinkingLevel>>,
+    pub extensions: Option<Option<ExtensionsChange>>,
+    pub tools: Option<Option<ToolsChange>>,
+    /// Replaces the stored filter as a whole; tools loaded with `control.addTools` are in its `add`.
+    pub model_tools: Option<Option<ModelToolsChange>>,
+    pub instructions: Option<Option<String>>,
+    pub cwd: Option<Option<String>>,
+    /// `configure()` throws a `RangeError` unless it is an integer `1` or more (or `null`).
+    pub max_turns: Option<Option<f64>>,
+    /// Replaces the stored settings as a whole; `configure()` throws a `RangeError` unless every token count is an
+    /// integer `0` or more.
+    pub compaction: Option<Option<CompactionSettings>>,
+}
+
+/// A conversation's agent resolved against a registry snapshot and the settings.
+pub struct Agent<T: AsToolRegistration = ToolRegistration> {
+    pub model: Option<ModelRef>,
+    pub thinking_level: ModelThinkingLevel,
+    pub extensions: Vec<Arc<Extension<T>>>,
+    /// The tools a request offers, in order: enabled, callable by the model, and selected by `modelTools`.
+    pub tools: Vec<T>,
+    /// The tools nested calls (`executeTool()`) resolve among, in order: enabled and callable by tools.
+    pub callable: Vec<T>,
+    /// Enabled deferred tools the model may call and is not offered yet, in registry order: what `tool_search` loads.
+    pub deferred: Vec<T>,
+    /// Extension sections, then `instructions` when set.
+    pub sections: Vec<PromptSection<T>>,
+    pub instructions: Option<String>,
+    pub cwd: Option<String>,
+    /// Tool rounds one run takes at most (`pi.live.run.turns`): the round that reaches it runs its tools, then the run
+    /// ends `unanswered` with `turn_limit`. An integer, `1` or more; unset, no limit. Task-owned children and forks
+    /// inherit it.
+    pub max_turns: Option<f64>,
+    /// This conversation's compaction settings over the harness's (`AgentState.compaction`).
+    pub compaction: Option<CompactionSettings>,
+}
+
+impl<T: AsToolRegistration> Clone for Agent<T> {
+    fn clone(&self) -> Self {
+        Self {
+            model: self.model.clone(),
+            thinking_level: self.thinking_level,
+            extensions: self.extensions.clone(),
+            tools: self.tools.clone(),
+            callable: self.callable.clone(),
+            deferred: self.deferred.clone(),
+            sections: self.sections.clone(),
+            instructions: self.instructions.clone(),
+            cwd: self.cwd.clone(),
+            max_turns: self.max_turns,
+            compaction: self.compaction.clone(),
+        }
+    }
+}
+
+/// Runs inside the creating commit, after the creation hook and the `agent` change. The conversation creation is
+/// already a table write, so table reads here throw `ReadAfterWrite`; document access remains available.
+pub type ConversationInit = Arc<
+    dyn for<'t> Fn(&'t dyn Tx, ConversationId) -> BoxFuture<'t, Result<(), AbortReason>>
+        + Send
+        + Sync,
+>;
+
+#[derive(Clone)]
+pub struct ConversationCreateOptions {
+    pub ownership: ConversationOwnership,
+    /// Applied in the creating commit after the creation hook's copy, before `init`.
+    pub agent: Option<AgentChange>,
+    pub init: Option<ConversationInit>,
+}
+
+/// Curated pi-ai request options; absent fields use pi-ai defaults.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationStreamOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport: Option<Transport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<f64>,
+    /// WebSocket connection/open handshake timeout; stream idleness uses `timeoutMs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub websocket_connect_timeout_ms: Option<f64>,
+    /// Custom token budgets for thinking levels on token-based providers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking_budgets: Option<ThinkingBudgets>,
+    /// Provider/SDK retries inside one request attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_retries: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_retry_delay_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<JsonMap>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_retention: Option<CacheRetention>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deferred: Option<DeferredOption>,
+}
+
+/// Durable generation attempt retries; the JSON shape of pi-ai `RetryPolicy`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationRetryPolicy {
+    pub enabled: bool,
+    pub max_retries: f64,
+    pub base_delay_ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_agent_delay_ms: Option<f64>,
+}
+
+/// `Partial<ConversationRetryPolicy>`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartialRetryPolicy {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_retries: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_delay_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_agent_delay_ms: Option<f64>,
+}
+
+/// Automatic compaction thresholds (spec §8.7); manual compaction ignores `enabled`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionPolicy {
+    /// Threshold and overflow compaction.
+    pub enabled: bool,
+    /// Room kept free for the answer: generation blocks to compact above `contextWindow - reserveTokens`.
+    pub reserve_tokens: f64,
+    /// Approximate size of the recent context a summary keeps verbatim.
+    pub keep_recent_tokens: f64,
+    /// Background compaction starts `backgroundTokens` below the blocking threshold; `0` disables it.
+    pub background_tokens: f64,
+}
+
+/// `Partial<CompactionPolicy>`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartialCompactionPolicy {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserve_tokens: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_recent_tokens: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_tokens: Option<f64>,
+}
+
+/// Compaction settings of the harness (`HarnessSettings.compaction`) or of one conversation
+/// (`AgentState.compaction`). `modelOverrides` is keyed by exact `"provider/modelId"`; each field it sets replaces the
+/// general one for that model, so small- and large-window models can share a harness.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserve_tokens: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_recent_tokens: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_tokens: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_overrides: Option<IndexMap<String, PartialCompactionPolicy>>,
+}
+
+/// How often running progress is committed, and how long it may wait in memory before it is stored. Progress commits
+/// are deferred (`CommitPersistence`): watches see each at once, and Storage gets them together, at the run's next
+/// phase boundary or after `persistWithinMs`. A host can commit less often, so live answers and tool output appear in
+/// larger steps.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProgressPolicy {
+    /// Minimum pause between commits of the answer being generated.
+    pub partial_interval_ms: f64,
+    /// Minimum pause between commits of running tool output; large commits also pause in proportion to their size.
+    pub output_interval_ms: f64,
+    /// How long these commits, and other deferred commits without their own `withinMs`, may stay in memory before
+    /// they are stored (`CommitPersistence`); a crash loses at most about this much of an answer or of tool output.
+    /// Default 1,000; `f64::INFINITY` stores them only at the next commit that reads or writes their document and at
+    /// close.
+    pub persist_within_ms: f64,
+}
+
+/// `Partial<ProgressPolicy>`.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PartialProgressPolicy {
+    pub partial_interval_ms: Option<f64>,
+    pub output_interval_ms: Option<f64>,
+    pub persist_within_ms: Option<f64>,
+}
+
 /// Why a compaction runs: `compact()`, a threshold in generation preparation, or a context overflow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,6 +1321,247 @@ pub enum CompactionReason {
     Manual,
     Threshold,
     Overflow,
+}
+
+/// `entryId` of a blocking compaction's summary, or the `submissionId` of a conversation-owned compaction's summary
+/// write; both absent when nothing was compacted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<EntryId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submission_id: Option<SubmissionId>,
+}
+
+/// Harness-wide run policy. Read at every resolution and never copied. Synchronous: some readers run on the Session
+/// line.
+#[derive(Debug, Clone, Default)]
+pub struct HarnessSettings {
+    /// Default extension selection; absent: every installed extension, in install order.
+    pub extensions: Option<Vec<Arc<Extension>>>,
+    pub stream: Option<ConversationStreamOptions>,
+    pub retry: Option<PartialRetryPolicy>,
+    pub compaction: Option<CompactionSettings>,
+    pub progress: Option<PartialProgressPolicy>,
+    pub tool_execution: Option<ToolExecutionMode>,
+    pub steering_mode: Option<QueueMode>,
+    pub follow_up_mode: Option<QueueMode>,
+    /// How long an inactive conversation keeps its last context read in memory, so its next run reads only newer
+    /// entries. Inactive: idle, or with all its live work parked (sleeping, waiting, or holding an outcome). Active
+    /// conversations always keep it; `0` drops it once the conversation is inactive.
+    pub context_retention_ms: Option<f64>,
+    /// How long a loaded document that no watch observes stays in memory after its last read or write; the next
+    /// access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right after
+    /// use; `f64::INFINITY` keeps them. Anything else that is not a number of milliseconds means the default.
+    pub document_retention_ms: Option<f64>,
+    /// What a run that fails (`model_error`, `no_model`, `interrupted`, `restart_limit`, `nothing_to_answer`,
+    /// `turn_limit`) does with the inputs queued behind it: `keep` leaves them queued until the next input or queued
+    /// write, `continue` starts the next run with them, as an answer would, and `withdraw` settles them `unanswered`
+    /// with reason `run_failed`. Default `keep`.
+    pub after_failed_run: Option<AfterFailedRun>,
+    /// How many times in a row a task may be cut off by a crash, eviction, or reset (a close does not count) without
+    /// changing its state before it ends instead of running again: a tool call with an error result, a compaction
+    /// failed into `pi.live.compactionFailure`, a run with `pi.live.runFailure` reason `restart_limit`, any other task
+    /// `faulted` with detail `{ reason: "restart_limit" }`. A generation's request or poll the host died during is a
+    /// failed attempt under `retry` first; the limit bounds it only when charging that attempt keeps being cut off.
+    /// Default 5; `f64::INFINITY` never ends a task for it.
+    pub restart_limit: Option<f64>,
+}
+
+/// What a failed run does with the inputs queued behind it (`HarnessSettings.afterFailedRun`): a run that ends with
+/// `model_error`, `no_model`, `interrupted`, `restart_limit`, `nothing_to_answer`, or `turn_limit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AfterFailedRun {
+    Keep,
+    Continue,
+    Withdraw,
+}
+
+/// `Settings.compaction`: the harness-wide policy over the defaults, with the per-model overrides that apply where the
+/// model is known.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsCompaction {
+    pub enabled: bool,
+    pub reserve_tokens: f64,
+    pub keep_recent_tokens: f64,
+    pub background_tokens: f64,
+    pub model_overrides: Option<IndexMap<String, PartialCompactionPolicy>>,
+}
+
+/// Resolved settings: every field over its built-in default, object fields merged.
+#[derive(Debug, Clone)]
+pub struct Settings {
+    /// Absent: every installed extension, in install order.
+    pub extensions: Option<Vec<Arc<Extension>>>,
+    pub stream: ConversationStreamOptions,
+    pub retry: ConversationRetryPolicy,
+    /// Harness-wide policy over the defaults; per-model overrides apply where the model is known.
+    pub compaction: SettingsCompaction,
+    pub progress: ProgressPolicy,
+    pub tool_execution: ToolExecutionMode,
+    pub steering_mode: QueueMode,
+    pub follow_up_mode: QueueMode,
+    pub context_retention_ms: f64,
+    pub document_retention_ms: f64,
+    pub after_failed_run: AfterFailedRun,
+    pub restart_limit: f64,
+}
+
+/// What `HarnessOptions.env` builds an environment for.
+#[derive(Clone)]
+pub struct EnvTarget {
+    pub conversation_id: ConversationId,
+    /// The conversation's agent `cwd`.
+    pub cwd: Option<String>,
+    pub read: Arc<dyn DocumentReader>,
+}
+
+/// `HarnessOptions.models`: a `Models`, or a function returning the current one, called at each use.
+#[derive(Clone)]
+pub enum HarnessModels {
+    Models(Arc<dyn Models>),
+    Current(Arc<dyn Fn() -> Arc<dyn Models> + Send + Sync>),
+}
+
+/// `HarnessOptions.settings`: run settings, or a function returning the current ones.
+#[derive(Clone)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "values are passed by value as upstream passes objects"
+)]
+pub enum HarnessSettingsSource {
+    Settings(HarnessSettings),
+    Current(Arc<dyn Fn() -> Option<HarnessSettings> + Send + Sync>),
+}
+
+/// `HarnessOptions.env`.
+pub type EnvBuilder = Arc<
+    dyn Fn(
+            EnvTarget,
+            Context,
+        ) -> BoxFuture<'static, Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>>
+        + Send
+        + Sync,
+>;
+
+/// `HarnessOptions.onWake`.
+pub type OnWake = Arc<dyn Fn(Wake) -> Result<(), AbortReason> + Send + Sync>;
+
+/// `HarnessOptions.conversationCreated`.
+pub type ConversationCreated = Arc<
+    dyn for<'t> Fn(&'t dyn Tx, ConversationRecord) -> BoxFuture<'t, Result<(), AbortReason>>
+        + Send
+        + Sync,
+>;
+
+pub struct HarnessOptions<T: AsToolRegistration = ToolRegistration> {
+    /// Host-owned adapter for content-free admission/phase telemetry; propagation and metrics are optional.
+    pub telemetry: Option<Arc<dyn TelemetryContext>>,
+    /// pi-ai model access used by generation, compaction, hooks and tools: a `Models`, or a function returning the
+    /// current one, called at each use, so a host can replace its model configuration without reopening the Harness.
+    pub models: HarnessModels,
+    /// How model requests identify the app to providers, merged field by field over `DEFAULT_HARNESS_IDENTITY`
+    /// (`{ attribution: PI_ATTRIBUTION }`, provider attribution to pi). It applies to every request through the
+    /// Harness's models, including hooks and tools, and overrides the identity the `Models` was created with; a
+    /// request's own `identity` overrides it. Pass `{ attribution: null }` to send no attribution headers.
+    pub identity: Option<ClientIdentity>,
+    pub registry: Arc<dyn RegistryReader<T>>,
+    /// Run settings, or a function returning the current ones; read at each use either way.
+    pub settings: Option<HarnessSettingsSource>,
+    /// Builds a conversation's environment at each use. Never called on the Session line; may be async.
+    pub env: Option<EnvBuilder>,
+    /// Runs in every commit that creates or forks a conversation, raw `tx.createConversation()` included, after the
+    /// built-in `pi.*` documents and before the conveniences apply `agent` and run `init`. A fork already has its
+    /// copies. Table reads throw `ReadAfterWrite`, as in `init`; a throw fails the creating commit.
+    pub conversation_created: Option<ConversationCreated>,
+    /// The Harness clock, epoch milliseconds; default `Date.now`. Sleeping tasks store deadlines on it, so every
+    /// process that opens the same storage must use the same clock.
+    pub now: Option<Arc<dyn Fn() -> f64 + Send + Sync>>,
+    /// Arms the timers of the Session, the scheduler, and its tasks: pacing progress commits, freeing idle memory
+    /// (`background`), and, without `onWake`, resuming sleeping tasks; and the timers of `TaskRuntime.setTimer()`. The
+    /// Node.js environment, file watcher, and image worker keep their own timers. Default `setTimeout`, with
+    /// background timers unreferenced, or declined in Cloudflare Workers and where they cannot be unreferenced. Tests
+    /// can pass fake timers; a host can keep timers off a process that should hibernate.
+    pub set_timer: Option<SetTimer>,
+    /// Wakes the process for sleeping tasks instead of a `setTimer` timer. Without it, while scheduling runs, a timer
+    /// that keeps the process alive resumes sleeping tasks when they are due. With it, the Harness arms no timer for
+    /// them: it calls `onWake` after open and whenever `Harness.wake()` changes, and the host arms its own wakeup,
+    /// such as a Durable Object alarm, and calls `resume()` when it fires. Called in a microtask the Session line never
+    /// waits for, after the commit that changed the value was adopted, so a host arms a recovery wakeup before calls
+    /// that can start work. It may call `wake()` and `resume()`, and must not block. A throw is reported, and the value
+    /// is offered again at the next change.
+    pub on_wake: Option<OnWake>,
+    /// Receives failures that do not fail the calling operation, such as a throwing hook or listener, a task that
+    /// faulted, and the error that fails the Session, once: one `Report`, the `error` and what happened (`kind` and
+    /// the fields of its `ReportInfo`). A host can tell a failed Session (`storage_failed`, often a platform reset)
+    /// from a faulted task (`task_faulted`). Its own throw or rejection is dropped.
+    pub on_report: Option<Arc<dyn Fn(Report) + Send + Sync>>,
+    /// Open for reading only, as a viewer of a session that another process drives, for example a synced copy on a
+    /// device that only shows it. Open recovers nothing: a `running` task stays as committed. Every commit with writes
+    /// rejects with `ReadOnlySession` before it reaches Storage, and so does `resume()` and every call that enables
+    /// scheduling; the Harness stays usable for reads and watches. `wake()` is always inactive, and `onWake` is never
+    /// called. Reopen without it to write.
+    pub read_only: Option<bool>,
+}
+
+/// When a Session next needs a running process (`Harness.wake()`). `active`: some task can run now or is running, or
+/// a reconcile pass such as open's recovery has not landed yet, so a process that dies must be woken again soon, for
+/// example by a recovery alarm. `at`: the earliest sleep not yet due, when there is one. Neither: nothing needs a
+/// process until new work is submitted. Tasks blocked on a missing or unmigratable definition, `completing` tasks, and
+/// waits on live tasks do not count; the work they wait for does.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Wake {
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+}
+
+/// `TaskInspection.state`: what the scheduler would do with the task.
+#[derive(Debug, Clone)]
+pub enum TaskInspectionState {
+    /// An invocation is active.
+    Running,
+    /// The next scheduling pass reserves it; `migrates` when its definition is newer and has `migrate`.
+    Pending { migrates: bool },
+    /// Waits for these live tasks: the live part of its `on`, or, when abort-marked, its live ordinary owned work,
+    /// which must end before its abort handler starts.
+    Waiting { on: Vec<TaskId> },
+    /// Sleeps until the Harness clock reaches `until`, if set, or a signal it sleeps on arrives.
+    Sleeping { until: Option<f64> },
+    /// Outcome held until its ordinary owned work drains.
+    Completing,
+    /// Cannot run here: no registered definition can take it (aborting it settles it as `orphaned`).
+    Blocked {
+        reason: BlockedReason,
+        error: Option<AbortReason>,
+    },
+}
+
+/// Live task and what the scheduler would do with it under the current registry.
+#[derive(Debug, Clone)]
+pub struct TaskInspection {
+    pub record: TaskRecord,
+    pub state: TaskInspectionState,
+}
+
+/// `HarnessInspection.scheduling`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scheduling {
+    Paused,
+    Running,
+    Closing,
+}
+
+/// Point-in-time view of live work: unfinished tasks and submissions, read on the Session line.
+#[derive(Debug, Clone)]
+pub struct HarnessInspection {
+    pub scheduling: Scheduling,
+    pub tasks: Vec<TaskInspection>,
+    /// Queued and placed submissions, in ID order.
+    pub submissions: Vec<SubmissionRecord>,
 }
 
 /// Raw active transcript and derived model context.
@@ -57,4 +1575,600 @@ pub struct ContextView {
     pub contributions: Vec<Vec<Message>>,
     /// Model context for the next provider request.
     pub messages: Vec<Message>,
+}
+
+/// Stateless handle for one conversation, bound to the Harness that returned it. Compare handles by `id`.
+#[async_trait]
+pub trait Conversation: Send + Sync {
+    fn id(&self) -> ConversationId;
+
+    /// Resolved with the current registry snapshot and settings.
+    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason>;
+    /// `configure()` in its own commit.
+    async fn configure(&self, change: AgentChange, context: &Context) -> Result<(), AbortReason>;
+
+    /// Durably admit user input, a passive entry write, or a continue. A busy conversation, or one with queued items,
+    /// queues input and writes that affect model context in `pi.inbox`; `whenBusy: "reject"` rejects input with
+    /// `ConversationBusy` instead and writes nothing. An idle conversation rejects `whenIdle: "reject"` input with
+    /// `ConversationIdle` and writes nothing. A write of only `kind` and `data` (no `model`, `head`, or `edits`) is
+    /// appended at once, even mid-run, as it changes nothing the model sees. A continue starts a run on the context as
+    /// it is, after placing queued items; a busy conversation rejects it with `ConversationBusy`, as it never queues.
+    async fn submit(
+        &self,
+        submission: SubmissionDraft,
+        context: &Context,
+    ) -> Result<Arc<dyn Submission>, AbortReason>;
+    /// Admit a submission inside the caller's commit `tx` (`Harness.commit()`, `Conversation.commit()`, a task's
+    /// `runtime.commit()`), with the same rules, and return its ID: the admission is stored with that commit, or not
+    /// at all when the callback throws later or the commit fails. Call it before the commit's first table write
+    /// (`appendEntry()`, `createTask()`, `createSubmission()`, another admission): otherwise it throws
+    /// `ReadAfterWrite`, on every path. Documents may be read and written before and after it. A rejection
+    /// (`ConversationBusy`, `ConversationIdle`) throws before any write, so the callback may catch it. Do not call
+    /// `Submission` or other Harness reads inside the callback: they wait for the commit holding the line. Its
+    /// `pi.durable.submit` span covers the admission only, so its `result` is provisional. Throws for a transaction of
+    /// another Session.
+    async fn admit(
+        &self,
+        tx: &dyn Tx,
+        submission: SubmissionDraft,
+    ) -> Result<SubmissionId, AbortReason>;
+    /// Admit a write of a `pi.reset` entry that starts a new context, carrying `handoff` as a user message when given.
+    /// Resolves after admission; while busy, it is placed at the next boundary.
+    async fn reset(&self, handoff: Option<String>, context: &Context) -> Result<(), AbortReason>;
+    /// Admit a manual compaction task and return its ID. It summarizes while the conversation keeps working and places
+    /// its summary through a write submission: at once when idle, otherwise at the next boundary (spec §8.7).
+    async fn compact(
+        &self,
+        instructions: Option<String>,
+        context: &Context,
+    ) -> Result<TaskId, AbortReason>;
+
+    /// Session commit whose `tx.createTask()` defaults to this conversation; `options` as for `Session.commit()`.
+    async fn commit(
+        &self,
+        change: CommitChangeFn<'_, CommitValue>,
+        context: &Context,
+        options: Option<CommitOptions>,
+    ) -> Result<CommitValue, AbortReason>;
+    /// Committed raw active transcript and model context. With `at`, the context as of that visible entry: the same
+    /// view `fork(at)` would start with, without creating a conversation.
+    async fn context(
+        &self,
+        context: &Context,
+        at: Option<EntryId>,
+    ) -> Result<ContextView, AbortReason>;
+    /// Fork-aware history of this conversation, newest first unless `query.order` is `ascending`.
+    /// `query.conversation_id` is ignored.
+    async fn entries(
+        &self,
+        query: EntryQuery,
+        limit: usize,
+        cursor: Option<Cursor>,
+        context: &Context,
+    ) -> Result<Page<EntryRecord, Cursor>, AbortReason>;
+    async fn fork(
+        &self,
+        at: EntryId,
+        options: ConversationCreateOptions,
+        context: &Context,
+    ) -> Result<Arc<dyn Conversation>, AbortReason>;
+    /// Withdraw queued inputs (queued writes stay), mark every live non-background task of the ordinary ownership
+    /// scope, signal them, and resolve once the scope is idle. Background subtrees survive unless `background` is set.
+    async fn abort(
+        &self,
+        context: &Context,
+        options: Option<ConversationAbortOptions>,
+    ) -> Result<(), AbortReason>;
+    /// Resolve when the ordinary ownership scope has no live non-background task: this conversation and the
+    /// conversations owned, transitively, by its non-background tasks.
+    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason>;
+    /// The structural view (spec §9.3) as a serialized watch; commits made while its listener runs arrive folded. Its
+    /// `entries` are a window over the transcript, as `window` says: the newest 50 by default, then appends, dropping
+    /// the oldest past 100. Built on the same mount as `Harness.observeConversation()`.
+    async fn watch(
+        &self,
+        context: &Context,
+        window: Option<ConversationWindow>,
+    ) -> Result<ConversationWatch, AbortReason>;
+}
+
+pub type ConversationWatch = Arc<dyn WatchHandle<ConversationView>>;
+
+/// The options of `Harness.root()`.
+#[derive(Clone, Default)]
+pub struct RootOptions {
+    pub agent: Option<AgentChange>,
+    pub init: Option<ConversationInit>,
+}
+
+/// What `Harness.abortSubmission()` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AbortSubmissionResult {
+    Aborted,
+    AlreadyPlaced,
+    Settled,
+    NotFound,
+}
+
+/// What `Harness.abortTask()` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AbortTaskResult {
+    Marked,
+    Terminal,
+}
+
+/// Durable agent harness over one Session.
+#[async_trait]
+pub trait Harness: Session {
+    /// Enable task scheduling. Idempotent; throws after close, and `ReadOnlySession` on a read-only Harness. Calls
+    /// that ask for progress enable it too: `Conversation.submit()`, `Conversation.compact()`, `Conversation.abort()`,
+    /// `Submission.wait()`, `waitForTask()`, `Harness.waitForIdle()`, and `Conversation.waitForIdle()`. Read-only
+    /// viewers never do.
+    fn resume(&self) -> Result<(), AbortReason>;
+    /// When this Session next needs a running process, from the scheduler's memory: `active` while some task can run
+    /// now or is running, `at` for the earliest sleep. Answers also while scheduling is paused. A host that wakes the
+    /// process itself, such as a Durable Object alarm, arms from it and calls `resume()` when woken; see
+    /// `HarnessOptions.onWake`.
+    fn wake(&self) -> Wake;
+
+    /// Return the reserved root conversation, creating it with `agent` and `init` in one commit when absent.
+    async fn root(
+        &self,
+        context: &Context,
+        options: Option<RootOptions>,
+    ) -> Result<Arc<dyn Conversation>, AbortReason>;
+    async fn conversation(
+        &self,
+        id: ConversationId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn Conversation>>, AbortReason>;
+    async fn create_conversation(
+        &self,
+        options: ConversationCreateOptions,
+        context: &Context,
+    ) -> Result<Arc<dyn Conversation>, AbortReason>;
+
+    async fn get_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<Option<TaskRecord>, AbortReason>;
+    /// Live tasks and unsettled submissions. Writes nothing and runs no task code.
+    async fn inspect(&self, context: &Context) -> Result<HarnessInspection, AbortReason>;
+    /// Reacquire a submission, for example after reopen.
+    async fn submission(
+        &self,
+        id: SubmissionId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn Submission>>, AbortReason>;
+    /// `not_found` for an unknown submission or one of another conversation than `conversation_id`.
+    async fn abort_submission(
+        &self,
+        id: SubmissionId,
+        context: &Context,
+        conversation_id: Option<ConversationId>,
+    ) -> Result<AbortSubmissionResult, AbortReason>;
+    /// Commit the abort mark, signal and join an active run invocation, and schedule the abort invocation. A task
+    /// whose definition cannot take it settles as `orphaned` instead.
+    async fn abort_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<AbortTaskResult, AbortReason>;
+    /// `tx.signal()` in a commit of its own: deliver `value` to task `task_id` under `key`. Enables scheduling, so a
+    /// host arms its recovery wakeup first, as before `submit()`. Checks nothing about the caller.
+    async fn signal(
+        &self,
+        task_id: TaskId,
+        token: &SignalToken,
+        key: &str,
+        value: JsonValue,
+        context: &Context,
+    ) -> Result<SignalResult, AbortReason>;
+    /// Resolve with the terminal receipt; cancelling `context` cancels only this wait.
+    async fn wait_for_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<SettledTask, AbortReason>;
+    /// Resolve when the ordinary ownership scope of every ownerless conversation has no live non-background task.
+    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason>;
+    /// Session total: every conversation's `pi.usage` summed.
+    async fn usage(&self, context: &Context) -> Result<UsageState, AbortReason>;
+    /// Every live task with its owner edge, status, and owned conversations (spec §9.4), as a serialized watch;
+    /// commits made while its listener runs arrive folded.
+    async fn watch_task_graph(&self, context: &Context) -> Result<TaskGraphWatch, AbortReason>;
+    /// Attach a synchronous `Observer` to a conversation's structural view (spec §9.3), atomically on the Session
+    /// line, for adapters: `advance` gets each next revision with its operations as memory adopts the commit, inside
+    /// Storage's `adopt` for a stored one and before it is stored for a deferred one, so it only records it. `window`
+    /// as for `Conversation.watch()`; each observer has its own. `context` governs only the attachment.
+    async fn observe_conversation(
+        &self,
+        id: ConversationId,
+        observer: Arc<dyn Observer<ConversationView>>,
+        context: &Context,
+        window: Option<ConversationWindow>,
+    ) -> Result<Observation<ConversationView>, AbortReason>;
+    /// Attach a synchronous `Observer` to the task graph (spec §9.4), as `observeConversation()` does to a view. A
+    /// `blocked` reason that changes without a commit (a registry change, a failed migration) advances it on the
+    /// Session line outside any commit and `adopt`, with the background context.
+    async fn observe_task_graph(
+        &self,
+        observer: Arc<dyn Observer<TaskGraph>>,
+        context: &Context,
+    ) -> Result<Observation<TaskGraph>, AbortReason>;
+}
+
+/// What a hook may use: committed reads and the asking task's memos, which hooks and the task share. Hooks run off the
+/// Session line, so reads see what is committed when they run; a hook rerun after a crash may see more.
+#[async_trait]
+pub trait HookApi: DocumentReader + Send + Sync {
+    fn task_id(&self) -> TaskId;
+    fn conversation_id(&self) -> ConversationId;
+    /// The current `HarnessOptions.models`, read at each access.
+    fn models(&self) -> Arc<dyn Models>;
+    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason>;
+    async fn memo_or(
+        &self,
+        name: &str,
+        candidate: JsonValue,
+        context: &Context,
+    ) -> Result<JsonValue, AbortReason>;
+    /// A signal key's committed state in the asking task, as `TaskRuntime.readSignal()`.
+    async fn read_signal(
+        &self,
+        token: &SignalToken,
+        key: &str,
+        context: &Context,
+    ) -> Result<Option<SignalState>, AbortReason>;
+    /// The Harness clock.
+    fn now(&self) -> f64;
+    /// Committed entry visible from the task's conversation, as `TaskRuntime.entry()`.
+    async fn entry(
+        &self,
+        id: EntryId,
+        context: &Context,
+    ) -> Result<Option<EntryRecord>, AbortReason>;
+    /// Committed raw history of the task's conversation, as `TaskRuntime.entries()`. `query.conversation_id` is
+    /// ignored.
+    async fn entries(
+        &self,
+        query: EntryQuery,
+        limit: usize,
+        cursor: Option<Cursor>,
+        context: &Context,
+    ) -> Result<Page<EntryRecord, Cursor>, AbortReason>;
+}
+
+/// What a hook returns: `T`, or `None` for no decision, sync or async.
+pub type HookResult<T> = BoxFuture<'static, Result<Option<T>, AbortReason>>;
+
+/// The request of a `beforeRequest` hook, and what it returns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BeforeRequest {
+    pub messages: Vec<Message>,
+}
+
+/// The request of a `beforeProviderRequest` hook.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderRequest {
+    pub model: Model,
+    pub payload: JsonValue,
+}
+
+/// What a `beforeProviderRequest` hook returns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderPayload {
+    pub payload: JsonValue,
+}
+
+/// What an `onYield` hook returns.
+#[derive(Debug, Clone)]
+pub enum YieldHookResult {
+    Continue { continue_: UserInput },
+    Tasks { tasks: Vec<HookTask> },
+}
+
+/// What an `afterTools` or `afterRun` hook returns.
+#[derive(Debug, Clone)]
+pub struct HookTasks {
+    pub tasks: Vec<HookTask>,
+}
+
+/// `GenerationHooks.beforeRequest`.
+pub type BeforeRequestHook = Arc<
+    dyn Fn(BeforeRequest, Arc<dyn HookApi>, Context) -> HookResult<BeforeRequest> + Send + Sync,
+>;
+/// `GenerationHooks.beforeProviderRequest`.
+pub type BeforeProviderRequestHook = Arc<
+    dyn Fn(ProviderRequest, Arc<dyn HookApi>, Context) -> HookResult<ProviderPayload> + Send + Sync,
+>;
+/// `GenerationHooks.afterResponse`.
+pub type AfterResponseHook = Arc<
+    dyn Fn(
+            AssistantMessage,
+            Arc<dyn HookApi>,
+            Context,
+        ) -> BoxFuture<'static, Result<(), AbortReason>>
+        + Send
+        + Sync,
+>;
+/// `GenerationHooks.onYield`.
+pub type OnYieldHook = Arc<
+    dyn Fn(AssistantMessage, Arc<dyn HookApi>, Context) -> HookResult<YieldHookResult>
+        + Send
+        + Sync,
+>;
+/// `GenerationHooks.afterTools`.
+pub type AfterToolsHook = Arc<
+    dyn Fn(EntryId, Vec<EntryId>, Arc<dyn HookApi>, Context) -> HookResult<HookTasks> + Send + Sync,
+>;
+/// `GenerationHooks.afterRun`.
+pub type AfterRunHook =
+    Arc<dyn Fn(RunSummary, Arc<dyn HookApi>, Context) -> HookResult<HookTasks> + Send + Sync>;
+
+/// Hooks of the built-in generation task; each is optional (`Partial<GenerationHooks>`).
+#[derive(Clone, Default)]
+pub struct GenerationHooks {
+    /// Before every request attempt, including recovery; the result is used for that request only.
+    pub before_request: Option<BeforeRequestHook>,
+    /// After pi-ai builds the provider request body, before it is sent; the result replaces the body for that request
+    /// only. Runs again whenever pi-ai rebuilds the body, such as a retry within one attempt. The body is in the
+    /// provider API's own format (`request.model.api`), so a hook checks the API before changing it.
+    pub before_provider_request: Option<BeforeProviderRequestHook>,
+    /// Every terminal provider message, before classification.
+    pub after_response: Option<AfterResponseHook>,
+    /// A final answer; the first result wins. Kind `continue` appends a user message and continues the run. `tasks`
+    /// decide whether the answer stands (spec suspendable §6): the answer is appended, the run's inputs stay open
+    /// (`LiveRun.yield`), the tasks run as the generation's children, and the first in creation order that completes
+    /// with a `YieldDecision` holding `continue` provides the continuation; without one the run ends with the answer.
+    pub on_yield: Option<OnYieldHook>,
+    /// After every tool of the round is terminal; `results` are the round's result entries in call order. Requested
+    /// tasks of every hook, concatenated in extension order, run as the generation's children before the round ends;
+    /// one that completes with `{ terminate: true }` (`AfterToolsDecision`) ends the run as a round whose calls all
+    /// asked to terminate. A task answers the run otherwise by submitting a steer in its terminal commit.
+    pub after_tools: Option<AfterToolsHook>,
+    /// After a run answered, its answer committed and its inputs settled `done`: a final answer, or a `terminate`
+    /// round; not when an `onYield` continuation is taken, and never after a failure or an abort. The requested tasks
+    /// of every hook are created together as children of the generation, which keeps the run, and the conversation
+    /// busy, until they are terminal; then queued items are placed and the run ends (spec §8.3). A crash before they
+    /// are created asks again; once created, never again for this run.
+    pub after_run: Option<AfterRunHook>,
+}
+
+/// `RunSummary.reason`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RunSummaryReason {
+    Answer,
+    Terminate,
+}
+
+/// How a run ended, for `afterRun` hooks. Read the run's history with
+/// `api.entries({ minEntryId: first, maxEntryId: last })`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunSummary {
+    /// A final answer, or a tool round whose every call asked to `terminate`.
+    pub reason: RunSummaryReason,
+    /// The run's first entry (`LiveRun.first`): the first one the boundary that started it placed, for a continue the
+    /// failed run's it continues, otherwise its first tool-calling answer; the answer itself for a run that has none
+    /// of these.
+    pub first: EntryId,
+    /// The answer, or the terminating round's tool-calling answer, whose results follow it.
+    pub answer: EntryId,
+    /// The run's last entry: the answer; for a `terminate` round its newest result, or the reset of its handoff.
+    pub last: EntryId,
+}
+
+/// A task a hook (`afterTools`, `onYield`, `afterRun`) asks for, built by `hookTask()`.
+#[derive(Debug, Clone)]
+pub struct HookTask {
+    pub task: AnyTask,
+    pub input: JsonValue,
+}
+
+/// What an `onYield` task completes with to continue the run instead of letting its answer stand.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct YieldDecision {
+    #[serde(rename = "continue", default, skip_serializing_if = "Option::is_none")]
+    pub continue_: Option<UserInput>,
+}
+
+/// What an `afterTools` task completes with to end the run after this round.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AfterToolsDecision {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminate: Option<bool>,
+}
+
+/// `ToolHookCall.parent`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCallParent {
+    pub task_id: TaskId,
+    pub call_id: String,
+}
+
+/// A call as tool hooks see it; `parent` is set for a nested call, one a running tool made through `executeTool()`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolHookCall {
+    #[serde(flatten)]
+    pub call: ToolCall,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<ToolCallParent>,
+}
+
+/// What a `beforeTool` hook sleeps for: a deadline, signals, or both.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GateSleep {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signals: Option<Vec<SignalKey>>,
+}
+
+/// What a `beforeTool` hook returns.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BeforeToolDecision {
+    pub arguments: Option<JsonMap>,
+    pub block: Option<String>,
+    pub sleep: Option<GateSleep>,
+}
+
+/// `ToolHooks.beforeTool`.
+pub type BeforeToolHook = Arc<
+    dyn Fn(ToolHookCall, Arc<dyn HookApi>, Context) -> HookResult<BeforeToolDecision> + Send + Sync,
+>;
+/// `ToolHooks.afterTool`.
+pub type AfterToolHook = Arc<
+    dyn Fn(
+            ToolHookCall,
+            ToolExecutionResult,
+            Arc<dyn HookApi>,
+            Context,
+        ) -> HookResult<ToolExecutionResult>
+        + Send
+        + Sync,
+>;
+
+/// Hooks of the built-in tool task, for model-issued and nested calls; each is optional.
+#[derive(Clone, Default)]
+pub struct ToolHooks {
+    /// Before intent; `arguments` replace the call's arguments, and the first `block` or `sleep` stops the chain. A
+    /// throw blocks. A `sleep` parks the call before it runs (spec suspendable §5): every wake, and every registry
+    /// change, runs the whole `call` phase again, so a gate reads the key it waited on with `api.readSignal()` and
+    /// passes, blocks, or sleeps on a new key. A sleep that breaks a rule ends the call `invalid_park`.
+    pub before_tool: Option<BeforeToolHook>,
+    /// Before the result is committed; replaces the result. Runs on every result the tool task writes: an executed
+    /// call's, and the error results the Harness writes itself, told apart by their diagnostic code: a tool that does
+    /// not resolve (`tool_unavailable`), invalid arguments (`invalid_arguments`, with `call.arguments` as the model
+    /// sent them), a block (`blocked`), and, rebuilt from the call's partial output, an interruption (`interrupted`),
+    /// the restart limit (`restart_limit`), and an abort (`aborted`, `abandoned`). Once the task was cut off more than
+    /// `settings.restartLimit` times the hooks no longer run, since they may be what cuts it off, nor in the last
+    /// attempt the scheduler gives an abort handler (restarts at the limit minus one). A result's `structuredOutput`
+    /// is dropped when the Harness wrote it (a nested call a hook turns into a success gets the bounded output as a
+    /// schema-less tool's does), and its `control` applies only to a call that completes (not to an interrupted,
+    /// cut-off, or aborted one). An abort's hooks run inside the abort handler, which cannot be aborted: a slow hook
+    /// delays `Conversation.abort()`.
+    pub after_tool: Option<AfterToolHook>,
+}
+
+/// The compaction a `beforeCompact` hook sees.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BeforeCompact {
+    pub reason: CompactionReason,
+    pub entries: Vec<EntryRecord>,
+    pub messages: Vec<Message>,
+    pub first_kept: EntryId,
+    pub instructions: Option<String>,
+}
+
+/// What a `beforeCompact` hook decides.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CompactDecision {
+    Decline,
+    Summary { summary: String },
+}
+
+/// `CompactionHooks.beforeCompact`.
+pub type BeforeCompactHook = Arc<
+    dyn Fn(BeforeCompact, Arc<dyn HookApi>, Context) -> HookResult<CompactDecision> + Send + Sync,
+>;
+
+/// Hooks of the built-in compaction task.
+#[derive(Clone, Default)]
+pub struct CompactionHooks {
+    /// After range selection, before summarizing; the first decision wins. `entries` are the active entries the
+    /// summary replaces, the head marker first, and `messages` their model context, the summarizer's source;
+    /// `firstKept` is the first entry kept verbatim.
+    pub before_compact: Option<BeforeCompactHook>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    #[test]
+    fn submission_drafts_use_upstream_shapes() {
+        let draft = SubmissionDraft {
+            request_id: Some("r1".into()),
+            notify: None,
+            draft: SubmissionDraftKind::Input(InputSubmissionDraft {
+                content: UserMessageContent::Text("hi".into()),
+                when_busy: Some(WhenBusy::FollowUp),
+                when_idle: None,
+                on_abort: Some(OnAbort::Keep),
+                entry: None,
+            }),
+        };
+        let value = serde_json::to_value(&draft).unwrap();
+        assert_eq!(
+            value,
+            json!({ "requestId": "r1", "type": "input", "content": "hi", "whenBusy": "followUp", "onAbort": "keep" })
+        );
+        assert_eq!(
+            serde_json::from_value::<SubmissionDraft>(value).unwrap(),
+            draft
+        );
+        let resume: SubmissionDraft =
+            serde_json::from_value(json!({ "type": "continue" })).unwrap();
+        assert_eq!(resume.draft, SubmissionDraftKind::Continue);
+    }
+
+    #[test]
+    fn agent_state_selections_round_trip() {
+        let value = json!({
+            "model": { "provider": "faux", "modelId": "m" },
+            "extensions": { "add": ["a"] },
+            "tools": { "remove": ["t"] },
+            "modelTools": ["x", "y"],
+            "maxTurns": 3,
+            "compaction": { "enabled": false, "modelOverrides": { "faux/m": { "reserveTokens": 10 } } }
+        });
+        let state: AgentState = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(
+            state.extensions,
+            Some(ExtensionSelection::Edit {
+                add: Some(vec!["a".into()]),
+                remove: None
+            })
+        );
+        assert_eq!(
+            state.model_tools,
+            Some(ModelToolSelection::Exactly(vec!["x".into(), "y".into()]))
+        );
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&state).unwrap()),
+            pi_js::stringify(&value)
+        );
+    }
+
+    #[test]
+    fn parks_and_queue_modes_use_upstream_tags() {
+        let park = ToolPark::Wait {
+            checkpoint: None,
+            on: vec![],
+            policy: JoinPolicy::AllSettled,
+        };
+        assert_eq!(
+            serde_json::to_value(&park).unwrap(),
+            json!({ "kind": "wait", "on": [], "policy": "allSettled" })
+        );
+        assert_eq!(
+            serde_json::to_value(QueueMode::OneAtATime).unwrap(),
+            json!("one-at-a-time")
+        );
+        assert_eq!(
+            serde_json::to_value(YieldDecision {
+                continue_: Some(UserMessageContent::Text("go".into()))
+            })
+            .unwrap(),
+            json!({ "continue": "go" })
+        );
+    }
 }
