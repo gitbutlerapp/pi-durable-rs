@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:59:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:59:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 157 done, 0 failed, 0 deferred, 3 running, 24 todo, of 184.
+Tasks: 157 done, 0 failed, 0 deferred, 4 running, 23 todo, of 184.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
 - Phase 2: 33 of 34 done
@@ -16,8 +16,8 @@ Tasks: 157 done, 0 failed, 0 deferred, 3 running, 24 todo, of 184.
 
 ## Next
 
-Ready: ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context.
-Running: ai-codex-tests-2 (agent 2584, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1).
+Ready: ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
+Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1).
 
 ## For David
 
@@ -520,8 +520,6 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 
 ## Last events
 
-- 2026-12-02T07:38:07+01:00 finished task=audit:durable-session-tests-3, state=done, outcome=AUDITED
-- 2026-12-02T07:38:14+01:00 notes-added task=fix-durable-session-tests-3-1, text=strong Session while watch attached and hold timer pending; sweep other Weak back-refs
 - 2026-12-02T07:39:57+01:00 done task=fix-ai-types-3, commit=d118f5a5018be4677a064bcc123ae1a00c436270
 - 2026-12-02T07:39:57+01:00 finished task=fix-ai-types-3, state=done, outcome=DONE
 - 2026-12-02T07:39:57+01:00 claim task=fix-durable-session-tests-3-1, slot=3, attempt=1
@@ -550,3 +548,5 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 - 2026-12-02T07:58:02+01:00 started task=audit:fix-durable-session-tests-3-1, agent=2587
 - 2026-12-02T07:59:51+01:00 done task=fix-durable-session-tests-4-1, commit=726d9c9ee0a1224028a16393855001858daff1ad
 - 2026-12-02T07:59:51+01:00 finished task=fix-durable-session-tests-4-1, state=done, outcome=DONE
+- 2026-12-02T07:59:52+01:00 claim task=ai-models-tests, slot=3, attempt=1
+- 2026-12-02T07:59:52+01:00 started task=ai-models-tests, agent=2588

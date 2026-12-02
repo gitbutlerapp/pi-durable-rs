@@ -3069,7 +3069,7 @@ done = "python3 scripts/check-task.py ai-models-tests"
 notes = "Cases that need a phase-7 provider are #[ignore = \"phase 7: <provider>\"]."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2588
 slot = 3
 reason = ""
 
