@@ -551,5 +551,12 @@
   "agent": 2760,
   "attempts": 1,
   "result": ""
+ },
+ "durable-harness-tests-telemetry": {
+  "status": "todo",
+  "commit": "8c94c5b3776c81c12f75a9629534bf7614f156ab",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
