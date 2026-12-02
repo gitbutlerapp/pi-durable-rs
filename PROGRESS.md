@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:05:08+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:07:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 76 done, 0 failed, 0 deferred, 4 running, 66 todo, of 146.
+Tasks: 77 done, 0 failed, 0 deferred, 3 running, 66 todo, of 146.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
-- Phase 2: 20 of 28 done
+- Phase 2: 21 of 28 done
 - Phase 3: 18 of 29 done
 - Phase 4: 14 of 43 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: fix-durable-session-tests-1-2, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider.
-Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3), fix-durable-harness-generation-2 (agent 2477, slot 4).
+Ready: fix-durable-session-tests-1-2, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src.
+Running: durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3), fix-durable-harness-generation-2 (agent 2477, slot 4).
 
 ## For David
 
@@ -63,16 +63,16 @@ Found during the port:
 
 ## Score
 
-After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
+After compat-fixture-dbs at 2026-12-02T03:07:32+01:00:
 
 - Upstream cases: 838 of 3388 passing; 890 ported, 13 skipped, 52 ignored.
-- Differential tests: 0 of 0 passing.
+- Differential tests: 7 of 7 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 838 | 0 to 0 | 0 to 0 | 60 |
+| 2026-12-02 | 178 to 838 | 0 to 7 | 0 to 0 | 61 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -84,7 +84,7 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 | pi-ai | 649 | 377 | 330 | 2 | 47 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 147 | 143 | 0 | 4 | 0/0 |
+| pi-durable | 1523 | 147 | 143 | 0 | 4 | 7/7 |
 | pi-mcp | 177 | 36 | 36 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -97,7 +97,7 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 | pi-ai | 649 | 441 | 2 | 656 | 0 | 62 | 117 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 299 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 306 |
 | pi-mcp | 177 | 56 | 0 | 56 | 0 | 0 | 14 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -204,6 +204,7 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
+| compat-fixture-dbs | todo |  |  |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
@@ -260,6 +261,7 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 | durable-sqlite-schema | 2026-12-02T01:15 | 1 | 4528e95cb |
 | durable-search | 2026-12-02T01:31 | 1 | 68c762069 |
 | durable-sqlite-storage | 2026-12-02T01:58 | 1 | c696c2644 |
+| compat-fixture-dbs | 2026-12-02T03:07 | 1 | c8e6608b2 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
@@ -316,8 +318,6 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 
 ## Last events
 
-- 2026-12-02T02:48:53+01:00 started task=durable-harness-scheduler-2, agent=2472
-- 2026-12-02T02:48:53+01:00 started task=audit:durable-harness-tool, agent=2473
 - 2026-12-02T02:49:03+01:00 done task=mcp-protocol, commit=f30a65501381d8ab45c1991de2e8593c40084793
 - 2026-12-02T02:49:03+01:00 finished task=mcp-protocol, state=done, outcome=DONE
 - 2026-12-02T02:49:03+01:00 claim task=ai-oauth-providers, slot=3, attempt=1
@@ -346,3 +346,5 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 - 2026-12-02T03:04:54+01:00 claim task=fix-durable-harness-generation-2, slot=4, attempt=1
 - 2026-12-02T03:04:54+01:00 started task=fix-durable-harness-generation-2, agent=2477
 - 2026-12-02T03:04:59+01:00 fix-added task=fix-durable-session-tests-1-2, source=durable-session-tests-1, findings=1
+- 2026-12-02T03:07:47+01:00 done task=compat-fixture-dbs, commit=c8e6608b2a2a9a55ab351c5d9ec02291bdc9b004
+- 2026-12-02T03:07:47+01:00 finished task=compat-fixture-dbs, state=done, outcome=DONE

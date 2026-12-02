@@ -1806,10 +1806,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_compat -- fixture_dbs::"
 done = "python3 scripts/check-task.py compat-fixture-dbs"
 notes = "Extend scripts/oracle-build.sh to build tags v1.3.0 (schema v1) and v1.6.1 (schema v2) into .cache/upstream/<tag>/ the same way (git archive of the tag; never check out in the mirror). oracle/make-fixture-db.mjs writes a database with every built-in record kind using the faux provider. Write fixtures/db/v1.sqlite, v2.sqlite, v3.sqlite (small, committed). Test: copy each, let TypeScript at the pin migrate one copy and Rust the other; `sqlite3 .dump` outputs equal; then Rust reads every record."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2470
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -6831,9 +6831,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- session_cached_storage:: session_documents:: session_definitions:: session_tables::"
 done = "python3 scripts/check-task.py fix-durable-session-tests-1-2"
 notes = "Fix the findings of the audit of durable-session-tests-1 (.port/manual/durable-session-tests-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [other] crates/pi-durable/tests/upstream/setup_document_retention.rs: its local `number()` copies the private `js_to_number` in crates/pi-schema/src/coerce.rs (JavaScript's StringToNumber). Move one implementation into pi-js as a public function (with a unit test per StringToNumber rule: blank text, whitespace, signs, Infinity, 0x/0o/0b radix, exponents, invalid text), use it in pi-schema's coerce.rs and in setup_document_retention.rs, and delete both copies. grep the workspace for other StringToNumber or Number(string) copies and use the shared one there too."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
