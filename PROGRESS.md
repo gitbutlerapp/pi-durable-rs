@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:49:30+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:49:37+01:00; do not edit.
 
 ## Status
 
@@ -650,8 +650,6 @@ After fix-durable-harness-tests-ownership-2 at 2026-12-02T13:48:51+01:00:
 
 ## Last events
 
-- 2026-12-02T13:27:38+01:00 started task=durable-harness-tests-signals, agent=2695
-- 2026-12-02T13:28:34+01:00 notes-added task=durable-harness-tests-context, text=supervisor: audit claim lost at 10:23 (loop.js JSON parse break); back to todo
 - 2026-12-02T13:28:37+01:00 audit-claim task=durable-harness-tests-context, attempt=1
 - 2026-12-02T13:28:37+01:00 started task=audit:durable-harness-tests-context, agent=2696
 - 2026-12-02T13:29:01+01:00 fix-added task=fix-codemode-vm-1, source=codemode-vm, findings=1
@@ -680,3 +678,5 @@ After fix-durable-harness-tests-ownership-2 at 2026-12-02T13:48:51+01:00:
 - 2026-12-02T13:38:20+01:00 finished task=audit:fix-fix-setup-js-compat-5-1, state=done, outcome=AUDITED
 - 2026-12-02T13:38:34+01:00 notes-added task=fix-fix-fix-setup-js-compat-5-1-1, text=sweep str::trim vs JS trim across crates
 - 2026-12-02T13:49:30+01:00 fix-added task=fix-durable-harness-tests-ownership-4, source=durable-harness-tests-ownership, findings=1
+- 2026-12-02T13:49:37+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=Harness core not on its own thread as PLAN/PORTING require; audited, priority up
+- 2026-12-02T13:49:37+01:00 decision task=fix-durable-harness-tests-ownership-4, text=The Harness core runs on a dedicated current-thread runtime per Harness whatever runtime the caller uses (PLAN 'Harness concurrency'); tests must also pass on a multi-thread runtime

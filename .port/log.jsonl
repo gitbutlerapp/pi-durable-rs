@@ -1396,3 +1396,5 @@
 {"time": "2026-12-02T13:38:20+01:00", "event": "finished", "task": "audit:fix-fix-setup-js-compat-5-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T13:38:34+01:00", "event": "notes-added", "task": "fix-fix-fix-setup-js-compat-5-1-1", "text": "sweep str::trim vs JS trim across crates"}
 {"time": "2026-12-02T13:49:30+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-ownership-4", "source": "durable-harness-tests-ownership", "findings": 1}
+{"time": "2026-12-02T13:49:37+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-ownership-4", "text": "Harness core not on its own thread as PLAN/PORTING require; audited, priority up"}
+{"time": "2026-12-02T13:49:37+01:00", "event": "decision", "task": "fix-durable-harness-tests-ownership-4", "text": "The Harness core runs on a dedicated current-thread runtime per Harness whatever runtime the caller uses (PLAN 'Harness concurrency'); tests must also pass on a multi-thread runtime"}

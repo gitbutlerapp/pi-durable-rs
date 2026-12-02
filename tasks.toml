@@ -9141,7 +9141,7 @@ phase = 4
 kind = "fix"
 crate = "pi-durable"
 depends_on = [
-  "fix-durable-harness-tests-ownership-2",
+  "fix-durable-harness-tests-ownership-4",
 ]
 upstream_src = []
 upstream_tests = [
@@ -9167,7 +9167,7 @@ audit = true
 skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-ownership-3"
-notes = "Fix the findings of the audit of durable-harness-tests-ownership (.port/manual/durable-harness-tests-ownership-flake.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_ownership.rs:1360 (ownership::finalizes_many_held_siblings_that_end_together_in_one_pass): under load (land.sh's full workspace test run for fix-diff-harness-crash-1) it panicked with \"Task 1007 is already terminal\" (reported at harness_ownership.rs:595); it passed 5 times alone and 3 times in full runs of the binary. Task 1007 is one of the leaves (ids after top and the 1000 siblings), which no handler opens, so nothing in the test should have ended it before the commit that sets every leaf terminal. Upstream's test has the same shape (waitUntil top is \"completing\", then one commit sets the leaves terminal) and is not flaky under Node. Find out which: (a) a Harness bug, such as a leaf's handler or the finalization pass ending a live leaf, or the scheduler running a held task's ending twice, or the test's raw setTask racing a commit the Harness itself makes for that leaf, or (b) a test-only race from the Rust Harness core running on its own runtime. Reproduce under load (run the test in a loop in parallel with a CPU hog or with the whole pi_durable_upstream binary, `--test-threads` high), find the commit that ends 1007 first, and fix the root cause in the Harness if it is (a). If it is (b), make the test wait for the same condition upstream's ordering guarantees, without a sleep or wall-clock limit, and explain in the file header why Node needs no wait. Run it 50 times under load to show it no longer fails."
+notes = "Fix the findings of the audit of durable-harness-tests-ownership (.port/manual/durable-harness-tests-ownership-flake.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_ownership.rs:1360 (ownership::finalizes_many_held_siblings_that_end_together_in_one_pass): under load (land.sh's full workspace test run for fix-diff-harness-crash-1) it panicked with \"Task 1007 is already terminal\" (reported at harness_ownership.rs:595); it passed 5 times alone and 3 times in full runs of the binary. Task 1007 is one of the leaves (ids after top and the 1000 siblings), which no handler opens, so nothing in the test should have ended it before the commit that sets every leaf terminal. Upstream's test has the same shape (waitUntil top is \"completing\", then one commit sets the leaves terminal) and is not flaky under Node. Find out which: (a) a Harness bug, such as a leaf's handler or the finalization pass ending a live leaf, or the scheduler running a held task's ending twice, or the test's raw setTask racing a commit the Harness itself makes for that leaf, or (b) a test-only race from the Rust Harness core running on its own runtime. Reproduce under load (run the test in a loop in parallel with a CPU hog or with the whole pi_durable_upstream binary, `--test-threads` high), find the commit that ends 1007 first, and fix the root cause in the Harness if it is (a). If it is (b), make the test wait for the same condition upstream's ordering guarantees, without a sleep or wall-clock limit, and explain in the file header why Node needs no wait. Run it 50 times under load to show it no longer fails.\nSupervisor: fix-durable-harness-tests-ownership-2 (a437625) found the cause of this flake: the test ran on a multi-thread runtime and writer.rs's unregister-then-publish is observable from another thread. It switched the test to current_thread. fix-durable-harness-tests-ownership-4 (which lands first) runs the Harness core on its own current-thread runtime and switches the test back to multi_thread. Your job after it: confirm the test passes 50 times under load on multi_thread, look for any remaining cause, and otherwise report that -4 fixed it.\n"
 status = "todo"
 attempts = 0
 agent = 0
@@ -9494,8 +9494,8 @@ test_modules = [
 upstream_cases = 0
 src_lines = 0
 test_lines = 2084
-priority = 118
-audit = false
+priority = 138
+audit = true
 skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-ownership-4"
