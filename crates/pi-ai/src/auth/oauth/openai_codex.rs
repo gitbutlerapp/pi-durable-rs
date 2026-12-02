@@ -341,14 +341,6 @@ async fn refresh_access_token(
     read_token_response(response, TokenOperation::Refresh)
 }
 
-/// `Number(value)` for the trimmed string `interval`.
-fn js_number(value: &str) -> f64 {
-    if value.is_empty() {
-        return 0.0;
-    }
-    value.parse::<f64>().unwrap_or(f64::NAN)
-}
-
 async fn start_openai_codex_device_auth(signal: &AbortSignal) -> Result<DeviceAuthInfo, AuthError> {
     let response = fetch_with_login_cancellation(
         json_request(DEVICE_USER_CODE_URL, &json!({ "client_id": CLIENT_ID }))?,
@@ -376,7 +368,7 @@ async fn start_openai_codex_device_auth(signal: &AbortSignal) -> Result<DeviceAu
 
     let json = response_json(&response)?;
     let interval_seconds = match json.get("interval") {
-        Some(Value::String(interval)) => Some(js_number(interval.trim())),
+        Some(Value::String(interval)) => Some(pi_js::string_to_number(pi_js::trim(interval))),
         Some(interval) => interval.as_f64(),
         None => None,
     };
@@ -730,8 +722,6 @@ mod tests {
             Some("acct")
         );
         assert_eq!(get_account_id("not-a-jwt"), None);
-        assert_eq!(js_number(""), 0.0);
-        assert_eq!(js_number("5"), 5.0);
         assert_eq!(create_state().len(), 32);
     }
 }

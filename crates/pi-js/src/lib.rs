@@ -1,7 +1,7 @@
 //! JSON text, numbers and string lengths exactly as JavaScript computes them.
 //!
 //! No upstream counterpart: this crate is a deviation from the upstream mirror (PORTING.md, "Deviations from
-//! upstream"). Ported code calls it wherever TypeScript uses `JSON.stringify`, `JSON.parse`,
+//! upstream"). Ported code calls it wherever TypeScript uses `JSON.stringify`, `JSON.parse`, `Number(string)`,
 //! `Number.prototype.toString`, `Number.prototype.toFixed`, `String.prototype.trim`, or `.length`, `.slice` and
 //! `.substring` on strings, `TextDecoder` for UTF-8, and `AbortController` and `AbortSignal` wherever TypeScript uses
 //! those globals.
@@ -17,7 +17,7 @@ mod utf16;
 pub use abort::{AbortController, AbortReason, AbortSignal, DomException};
 pub use json::{stringify, stringify_pretty, stringify_with_gap, to_string, to_string_pretty};
 pub use json_parse::{JsonSyntaxError, json_parse};
-pub use number::{number_to_fixed, number_to_string};
+pub use number::{number_to_fixed, number_to_string, string_to_number};
 pub use string::{is_js_whitespace, trim};
 pub use text_decoder::{TextDecoder, TextDecoderOptions};
 pub use utf16::{

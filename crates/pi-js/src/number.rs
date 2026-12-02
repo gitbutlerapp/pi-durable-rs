@@ -16,9 +16,156 @@ pub fn number_to_fixed(n: f64, digits: u8) -> String {
     ryu_js::Buffer::new().format_to_fixed(n, digits).to_owned()
 }
 
+/// `Number(text)` for a string (StringToNumber): the text trimmed as `String.prototype.trim` does, blank text is 0,
+/// `0x`, `0o` and `0b` prefixes (either case, no sign) read the digits in that radix, `Infinity` takes an optional
+/// sign, and otherwise a signed decimal literal with an optional fraction and exponent. Anything else is NaN.
+pub fn string_to_number(text: &str) -> f64 {
+    let text = crate::trim(text);
+    if text.is_empty() {
+        return 0.0;
+    }
+    for (prefix, radix) in [
+        ("0x", 16),
+        ("0X", 16),
+        ("0o", 8),
+        ("0O", 8),
+        ("0b", 2),
+        ("0B", 2),
+    ] {
+        if let Some(digits) = text.strip_prefix(prefix) {
+            if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+                return f64::NAN;
+            }
+            return digits.chars().fold(0.0, |n, c| {
+                n * f64::from(radix) + f64::from(c.to_digit(radix).unwrap_or(0))
+            });
+        }
+    }
+    let (sign, unsigned) = match text.as_bytes()[0] {
+        b'+' => (1.0, &text[1..]),
+        b'-' => (-1.0, &text[1..]),
+        _ => (1.0, text),
+    };
+    if unsigned == "Infinity" {
+        return sign * f64::INFINITY;
+    }
+    if !is_decimal_literal(unsigned) {
+        return f64::NAN;
+    }
+    unsigned.parse::<f64>().map_or(f64::NAN, |n| sign * n)
+}
+
+/// StrUnsignedDecimalLiteral: digits with an optional fraction, or a fraction alone, then an optional exponent.
+fn is_decimal_literal(text: &str) -> bool {
+    let (mantissa, exponent) = match text.find(['e', 'E']) {
+        Some(i) => (&text[..i], Some(&text[i + 1..])),
+        None => (text, None),
+    };
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let (int, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    if !digits(int) || !digits(fraction) || (int.is_empty() && fraction.is_empty()) {
+        return false;
+    }
+    match exponent {
+        None => true,
+        Some(exponent) => {
+            let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+            !exponent.is_empty() && digits(exponent)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Expected outputs from Node 24: `Number(text)`.
+    #[test]
+    fn string_to_number_reads_blank_text_as_zero() {
+        assert_eq!(string_to_number(""), 0.0);
+        assert_eq!(string_to_number("   "), 0.0);
+        assert_eq!(string_to_number("\t\n\u{feff}\u{3000}"), 0.0);
+    }
+
+    #[test]
+    fn string_to_number_trims_javascript_whitespace() {
+        assert_eq!(string_to_number(" 12 "), 12.0);
+        assert_eq!(string_to_number("\n\t12\u{a0}\u{2028}"), 12.0);
+        assert!(string_to_number("\u{85}12").is_nan());
+        assert!(string_to_number("1 2").is_nan());
+    }
+
+    #[test]
+    fn string_to_number_reads_signs() {
+        assert_eq!(string_to_number("+5"), 5.0);
+        assert_eq!(string_to_number("-5"), -5.0);
+        let negative_zero = string_to_number("-0");
+        assert!(negative_zero == 0.0 && negative_zero.is_sign_negative());
+        assert!(string_to_number("--5").is_nan());
+        assert!(string_to_number("+-5").is_nan());
+        assert!(string_to_number("+").is_nan());
+        assert!(string_to_number("-").is_nan());
+    }
+
+    #[test]
+    fn string_to_number_reads_infinity() {
+        assert_eq!(string_to_number("Infinity"), f64::INFINITY);
+        assert_eq!(string_to_number("+Infinity"), f64::INFINITY);
+        assert_eq!(string_to_number("-Infinity"), f64::NEG_INFINITY);
+        assert_eq!(string_to_number("1e400"), f64::INFINITY);
+        assert!(string_to_number("infinity").is_nan());
+        assert!(string_to_number("inf").is_nan());
+        assert!(string_to_number("NaN").is_nan());
+    }
+
+    #[test]
+    fn string_to_number_reads_radix_prefixes() {
+        assert_eq!(string_to_number("0x1A"), 26.0);
+        assert_eq!(string_to_number("0X1a"), 26.0);
+        assert_eq!(string_to_number("0o17"), 15.0);
+        assert_eq!(string_to_number("0O17"), 15.0);
+        assert_eq!(string_to_number("0b101"), 5.0);
+        assert_eq!(string_to_number("0B101"), 5.0);
+        assert_eq!(string_to_number(" 0x10 "), 16.0);
+        assert!(string_to_number("0x").is_nan());
+        assert!(string_to_number("0xG").is_nan());
+        assert!(string_to_number("0o8").is_nan());
+        assert!(string_to_number("0b2").is_nan());
+        assert!(string_to_number("-0x10").is_nan());
+        assert!(string_to_number("+0x10").is_nan());
+        assert!(string_to_number("0x1.5").is_nan());
+    }
+
+    #[test]
+    fn string_to_number_reads_decimals_and_exponents() {
+        assert_eq!(string_to_number("1.5"), 1.5);
+        assert_eq!(string_to_number(".5"), 0.5);
+        assert_eq!(string_to_number("5."), 5.0);
+        assert_eq!(string_to_number("007"), 7.0);
+        assert_eq!(string_to_number("1e3"), 1000.0);
+        assert_eq!(string_to_number("1E3"), 1000.0);
+        assert_eq!(string_to_number("1e+3"), 1000.0);
+        assert_eq!(string_to_number("1e-3"), 0.001);
+        assert_eq!(string_to_number(".5e1"), 5.0);
+        assert_eq!(string_to_number("-2.5e-1"), -0.25);
+        assert!(string_to_number("1e").is_nan());
+        assert!(string_to_number("1e+").is_nan());
+        assert!(string_to_number("e3").is_nan());
+        assert!(string_to_number(".e3").is_nan());
+        assert!(string_to_number(".").is_nan());
+        assert!(string_to_number("1e3.5").is_nan());
+    }
+
+    #[test]
+    fn string_to_number_rejects_invalid_text() {
+        assert!(string_to_number("abc").is_nan());
+        assert!(string_to_number("12px").is_nan());
+        assert!(string_to_number("1_000").is_nan());
+        assert!(string_to_number("1,000").is_nan());
+        assert!(string_to_number("1.2.3").is_nan());
+        assert!(string_to_number("12n").is_nan());
+        assert!(string_to_number("\u{661}").is_nan());
+    }
 
     // Expected outputs from Node 24: `String(n)`.
     #[test]

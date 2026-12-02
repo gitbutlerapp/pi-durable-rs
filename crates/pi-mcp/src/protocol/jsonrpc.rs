@@ -85,8 +85,7 @@ pub(crate) fn number_value(number: f64) -> Value {
 pub fn normalize_own_request_id(id: JsonRpcId) -> JsonRpcId {
     match id {
         JsonRpcId::String(text) if is_decimal_integer(&text) => {
-            // `Number(id)`: the nearest double, like JavaScript's.
-            JsonRpcId::Number(text.parse::<f64>().unwrap_or(f64::INFINITY))
+            JsonRpcId::Number(pi_js::string_to_number(&text))
         }
         JsonRpcId::String(_) | JsonRpcId::Number(_) => id,
     }

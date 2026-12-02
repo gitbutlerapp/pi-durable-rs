@@ -550,7 +550,7 @@ fn try_number(value: &Value) -> Option<f64> {
         Value::Number(n) => Some(as_f64(n)),
         Value::Null => Some(0.0),
         Value::String(s) => {
-            let coerced = js_to_number(s);
+            let coerced = pi_js::string_to_number(s);
             if coerced.is_finite() {
                 return Some(coerced);
             }
@@ -659,7 +659,7 @@ fn coerce_primitive(value: &Value, t: &str) -> Value {
             match value {
                 Value::Null => return number(0.0),
                 Value::String(s) if !pi_js::trim(s).is_empty() => {
-                    let parsed = js_to_number(s);
+                    let parsed = pi_js::string_to_number(s);
                     let ok = if t == "number" { parsed.is_finite() } else { parsed.is_finite() && parsed.fract() == 0.0 };
                     if ok {
                         return number(parsed);
@@ -711,71 +711,12 @@ fn number(n: f64) -> Value {
     serde_json::Number::from_f64(n).map_or(Value::Null, Value::Number)
 }
 
-/// JavaScript's whitespace and line terminators, which `String.prototype.trim` and `Number(string)` strip.
-/// JavaScript's `Number(string)` (StringToNumber): NaN when the trimmed text is no numeric literal.
-fn js_to_number(s: &str) -> f64 {
-    let s = pi_js::trim(s);
-    if s.is_empty() {
-        return 0.0;
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0o", 8), ("0O", 8), ("0b", 2), ("0B", 2)] {
-        if let Some(digits) = s.strip_prefix(prefix) {
-            if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
-                return f64::NAN;
-            }
-            return digits.chars().fold(0.0, |n, c| n * f64::from(radix) + f64::from(c.to_digit(radix).unwrap_or(0)));
-        }
-    }
-    let (sign, unsigned) = match s.as_bytes()[0] {
-        b'+' => (1.0, &s[1..]),
-        b'-' => (-1.0, &s[1..]),
-        _ => (1.0, s),
-    };
-    if unsigned == "Infinity" {
-        return sign * f64::INFINITY;
-    }
-    if !is_decimal_literal(unsigned) {
-        return f64::NAN;
-    }
-    unsigned.parse::<f64>().map_or(f64::NAN, |n| sign * n)
-}
-
-/// StrUnsignedDecimalLiteral: digits with an optional fraction, or a fraction alone, then an optional exponent.
-fn is_decimal_literal(s: &str) -> bool {
-    let (mantissa, exponent) = match s.find(['e', 'E']) {
-        Some(i) => (&s[..i], Some(&s[i + 1..])),
-        None => (s, None),
-    };
-    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
-    let (int, fraction) = match mantissa.split_once('.') {
-        Some((int, fraction)) => (int, fraction),
-        None => (mantissa, ""),
-    };
-    if !digits(int) || !digits(fraction) || (int.is_empty() && fraction.is_empty()) {
-        return false;
-    }
-    match exponent {
-        None => true,
-        Some(exponent) => {
-            let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
-            !exponent.is_empty() && digits(exponent)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn converts_strings_as_javascript_does() {
-        assert_eq!(js_to_number(" 12 "), 12.0);
-        assert_eq!(js_to_number("0x1A"), 26.0);
-        assert_eq!(js_to_number(".5e1"), 5.0);
-        assert!(js_to_number("1_000").is_nan());
-        assert!(js_to_number("inf").is_nan());
-        assert_eq!(js_to_number("-Infinity"), f64::NEG_INFINITY);
-        assert_eq!(js_to_number(""), 0.0);
+    fn reads_big_int_strings_as_javascript_does() {
         assert_eq!(big_int_of_string("12n"), Some(12.0));
         assert_eq!(big_int_of_string("012"), None);
     }
