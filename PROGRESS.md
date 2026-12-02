@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:28:06+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:30:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 163 done, 0 failed, 0 deferred, 4 running, 22 todo, of 189.
+Tasks: 164 done, 0 failed, 0 deferred, 3 running, 22 todo, of 189.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 38 done
 - Phase 2: 34 of 35 done
-- Phase 3: 36 of 38 done
+- Phase 3: 37 of 38 done
 - Phase 4: 37 of 56 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
-Running: diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-telemetry-memory-2 (agent 2593, slot 4), fix-ai-provider-tests-1 (agent 2594, slot 3).
+Running: fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-telemetry-memory-2 (agent 2593, slot 4), fix-ai-provider-tests-1 (agent 2594, slot 3).
 
 ## For David
 
@@ -98,19 +98,20 @@ Found during the port:
 - 2026-12-02 ai-models-tests: model_cost_tiers.rs has a local port of `openRouterCost` (providers/openrouter-api.ts, phase 7), a cut-down `buildOpenRouterCatalog` (catalog/sources/openrouter.ts) and `getAiGatewayCost` (catalog/sources/vercel-ai-gateway.ts). The catalog generator is out of scope, so these live in the test file. They should be replaced by the real ports when those exist.
 - 2026-12-02 ai-models-tests: identity.rs: the 4 "client identity in requests" cases need api/openai-completions.ts and are `#[ignore = "phase 7: openai-completions"]`. Stub stream functions that panic stand in for the completions API.
 - 2026-12-02 ai-provider-tests: none. Every ignored test is "phase 7: <provider>": openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, mistral-conversations, pi-messages, bedrock-converse-stream and the openrouter image APIs.
+- 2026-12-02 diff-ai-streams: Streams recorded from real Anthropic and Codex traffic need credentials, so none are here yet. Every fixture is synthetic.
 
 ## Score
 
-After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
+After diff-ai-streams at 2026-12-02T08:30:07+01:00:
 
 - Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
-- Differential tests: 100 of 100 passing.
+- Differential tests: 155 of 155 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 100 | 0 to 123 | 147 |
+| 2026-12-02 | 178 to 2074 | 0 to 155 | 0 to 123 | 148 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -120,7 +121,7 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
-| pi-ai | 649 | 647 | 578 | 2 | 69 | 0/0 |
+| pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 534 | 530 | 0 | 4 | 76/76 |
@@ -134,7 +135,7 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 49 |
-| pi-ai | 649 | 786 | 2 | 968 | 0 | 94 | 187 |
+| pi-ai | 649 | 786 | 2 | 968 | 0 | 94 | 242 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
 | pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 457 |
@@ -345,6 +346,7 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
+| diff-ai-streams | todo |  |  |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
@@ -460,6 +462,7 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 | ai-codex-tests-2 | 2026-12-02T08:10 | 1 | 07e31c251 |
 | ai-models-tests | 2026-12-02T08:16 | 1 | 89126afee |
 | ai-provider-tests | 2026-12-02T08:23 | 1 | 2ae36e2bf |
+| diff-ai-streams | 2026-12-02T08:30 | 1 | 815bdc2cb |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -564,9 +567,6 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 
 ## Last events
 
-- 2026-12-02T08:06:05+01:00 finished task=fix-compat-golden-read-1, state=done, outcome=DONE
-- 2026-12-02T08:06:05+01:00 claim task=fix-fix-durable-session-tests-3-1-1, slot=1, attempt=1
-- 2026-12-02T08:07:40+01:00 started task=fix-fix-durable-session-tests-3-1-1, agent=2589
 - 2026-12-02T08:07:56+01:00 done task=fix-schema-compiler-2, commit=ff1f81765e3cd0ac3f86c3b2c81d1e295eb0d073
 - 2026-12-02T08:07:56+01:00 finished task=fix-schema-compiler-2, state=done, outcome=DONE
 - 2026-12-02T08:07:56+01:00 claim task=ai-provider-tests, slot=4, attempt=1
@@ -594,3 +594,6 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 - 2026-12-02T08:25:25+01:00 finished task=fix-ai-codex-tests-2-1, state=done, outcome=DONE
 - 2026-12-02T08:25:26+01:00 claim task=fix-ai-provider-tests-1, slot=3, attempt=1
 - 2026-12-02T08:28:06+01:00 started task=fix-ai-provider-tests-1, agent=2594
+- 2026-12-02T08:30:20+01:00 done task=diff-ai-streams, commit=815bdc2cbc8ae334279d9377252fa96058b66e8d
+- 2026-12-02T08:30:20+01:00 for-david task=diff-ai-streams, item=Streams recorded from real Anthropic and Codex traffic need credentials, so none are here yet. Every fixture is synthetic.
+- 2026-12-02T08:30:20+01:00 finished task=diff-ai-streams, state=done, outcome=DONE
