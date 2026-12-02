@@ -1621,3 +1621,4 @@
 {"time": "2026-12-02T18:08:49+01:00", "event": "fix-added", "task": "fix-fix-durable-harness-tests-telemetry-1-1", "source": "fix-durable-harness-tests-telemetry-1", "findings": 2}
 {"time": "2026-12-02T18:08:49+01:00", "event": "audit-done", "task": "fix-durable-harness-tests-telemetry-1", "findings": 2, "fix": "fix-fix-durable-harness-tests-telemetry-1-1"}
 {"time": "2026-12-02T18:08:49+01:00", "event": "finished", "task": "audit:fix-durable-harness-tests-telemetry-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T18:09:02+01:00", "event": "notes-added", "task": "fix-fix-durable-harness-tests-telemetry-1-1", "text": "after -ownership-4-1; async Observer<T> for doc/view/graph; no strong Session ref in observer work, with a GC test; audited"}

@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:08:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:09:02+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 223 done, 0 failed, 1 deferred, 4 running, 2 todo, of 230.
 
 ## Next
 
-Ready: fix-fix-durable-harness-tests-telemetry-1-1, fix-fix-fix-durable-harness-tests-tools-1-1-1.
+Ready: fix-fix-fix-durable-harness-tests-tools-1-1-1.
 Running: fix-durable-harness-tests-ownership-3 (agent 2806, slot 1), fix-durable-harness-tests-signals-1 (agent 2795, slot 4), fix-durable-harness-tests-scheduler-1 (agent 2794, slot 3), fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2).
 
 ## For David
@@ -883,7 +883,6 @@ After fix-fix-durable-harness-tests-tools-1-1 at 2026-12-02T18:06:17+01:00:
 
 ## Last events
 
-- 2026-12-02T17:32:05+01:00 started task=audit:fix-durable-harness-tests-ownership-4, agent=2796
 - 2026-12-02T17:32:23+01:00 for-david task=fix-durable-harness-tests-ownership-4, item=A caller on a multi-threaded tokio runtime runs in parallel with the Harness core once it has taken a result, so for such a caller the continuation guarantees only promise that it resumed before the core's next step (PORTING.md "Runtime"). Callers on a current-thread runtime, or code run on the core, get upstream's full order. Info only.
 - 2026-12-02T17:32:23+01:00 decision task=fix-durable-sqlite-storage-2, text=stays deferred and is not merged: fix-durable-harness-tests-ownership-4 reached upstream's order with targeted microtasks; one yield per upstream await plus a synchronous SQLite driver cost 7x per commit
 - 2026-12-02T17:37:05+01:00 for-david task=fix-durable-harness-tests-ownership-4, item=audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked for multi-thread callers, and upstream's continuation runs before the next publication; Rust's continuation tests run "host" callers on single-threaded per-thread runtimes, and PORTING.md:64-65 limits the guarantee for multi-threaded callers to having polled the result, so David must decide whether that weaker guarantee stands or whether the core should hold until the caller's task yields on multi-threaded runtimes too.
@@ -913,3 +912,4 @@ After fix-fix-durable-harness-tests-tools-1-1 at 2026-12-02T18:06:17+01:00:
 - 2026-12-02T18:08:49+01:00 fix-added task=fix-fix-durable-harness-tests-telemetry-1-1, source=fix-durable-harness-tests-telemetry-1, findings=2
 - 2026-12-02T18:08:49+01:00 audit-done task=fix-durable-harness-tests-telemetry-1, findings=2, fix=fix-fix-durable-harness-tests-telemetry-1-1
 - 2026-12-02T18:08:49+01:00 finished task=audit:fix-durable-harness-tests-telemetry-1, state=done, outcome=AUDITED
+- 2026-12-02T18:09:02+01:00 notes-added task=fix-fix-durable-harness-tests-telemetry-1-1, text=after -ownership-4-1; async Observer<T> for doc/view/graph; no strong Session ref in observer work, with a GC test; audited
