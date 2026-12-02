@@ -511,11 +511,11 @@
   "result": "0 findings"
  },
  "fix-durable-harness-tests-context-1": {
-  "status": "running",
+  "status": "done",
   "commit": "569ae97ea2b4136e496cba2e83a1c62ea07cd929",
-  "agent": 2726,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-fix-durable-harness-tests-context-1-1"
  },
  "durable-harness-tests-scheduler": {
   "status": "running",

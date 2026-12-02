@@ -1444,3 +1444,6 @@
 {"time": "2026-12-02T14:32:50+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-scheduler-1", "text": "after the core-thread change"}
 {"time": "2026-12-02T14:32:59+01:00", "event": "done", "task": "fix-codemode-vm-1", "commit": "d711dabe0655f413bf30cab232c339703e3eb286", "tests": ["packages/codemode/test/deterministic.test.ts: 16 of 16 cases ported, 16 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi-codemode: no differential tests of its own (workspace differential 201 of 201)"]}
 {"time": "2026-12-02T14:32:59+01:00", "event": "finished", "task": "fix-codemode-vm-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T14:33:00+01:00", "event": "fix-added", "task": "fix-fix-durable-harness-tests-context-1-1", "source": "fix-durable-harness-tests-context-1", "findings": 1}
+{"time": "2026-12-02T14:33:00+01:00", "event": "audit-done", "task": "fix-durable-harness-tests-context-1", "findings": 1, "fix": "fix-fix-durable-harness-tests-context-1-1"}
+{"time": "2026-12-02T14:33:00+01:00", "event": "finished", "task": "audit:fix-durable-harness-tests-context-1", "state": "done", "outcome": "AUDITED"}

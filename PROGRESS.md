@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:32:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:33:00+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 202 done, 0 failed, 1 deferred, 3 running, 9 todo, of 215.
+Tasks: 202 done, 0 failed, 1 deferred, 3 running, 10 todo, of 216.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 63 of 71 done
+- Phase 4: 63 of 72 done
 - Phase 5: 15 of 19 done
 
 ## Next
 
-Ready: fix-fix-ca-skills-1-2, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Ready: fix-fix-durable-harness-tests-context-1-1, fix-fix-ca-skills-1-2, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
 Running: durable-harness-tests-structured (agent 2725, slot 1), durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
@@ -430,7 +430,7 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
-| fix-durable-harness-tests-context-1 | running |  |  |
+| fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
@@ -662,9 +662,6 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 
 ## Last events
 
-- 2026-12-02T14:00:17+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=widened by David (chat 655638): JS event-loop ordering, guarantee list with multi-thread tests, multi-thread differential scenarios, permanent matrix, sqlite-storage-2 recheck; time box 420 minutes
-- 2026-12-02T14:00:17+01:00 decision task=fix-durable-harness-tests-ownership-4, text=David: the Rust Harness must follow upstream's ordering under multi-threaded callers; every multi-thread failure is a bug of this class, not a flake
-- 2026-12-02T14:01:03+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=point 1 replaced with David's correction (chat 655638); agent 2714 was told directly
 - 2026-12-02T14:01:15+01:00 audit-done task=durable-harness-tests-signals, findings=0, fix=
 - 2026-12-02T14:01:15+01:00 finished task=audit:durable-harness-tests-signals, state=done, outcome=AUDITED
 - 2026-12-02T14:08:33+01:00 done task=fix-fix-diff-harness-crash-1-2, commit=df4db67394eac48f41d2d8a9da62dbc46f911a37
@@ -692,3 +689,6 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 - 2026-12-02T14:32:50+01:00 notes-added task=fix-durable-harness-tests-scheduler-1, text=after the core-thread change
 - 2026-12-02T14:32:59+01:00 done task=fix-codemode-vm-1, commit=d711dabe0655f413bf30cab232c339703e3eb286
 - 2026-12-02T14:32:59+01:00 finished task=fix-codemode-vm-1, state=done, outcome=DONE
+- 2026-12-02T14:33:00+01:00 fix-added task=fix-fix-durable-harness-tests-context-1-1, source=fix-durable-harness-tests-context-1, findings=1
+- 2026-12-02T14:33:00+01:00 audit-done task=fix-durable-harness-tests-context-1, findings=1, fix=fix-fix-durable-harness-tests-context-1-1
+- 2026-12-02T14:33:00+01:00 finished task=audit:fix-durable-harness-tests-context-1, state=done, outcome=AUDITED
