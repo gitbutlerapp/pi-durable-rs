@@ -198,7 +198,7 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
 | durable-harness-generation | todo |  |  |
-| durable-harness-scheduler-1 | running |  |  |
+| durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
@@ -294,8 +294,6 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 
 ## Last events
 
-- 2026-12-02T02:18:41+01:00 audit-done task=durable-harness-context, findings=3, fix=fix-durable-harness-context-1
-- 2026-12-02T02:18:41+01:00 finished task=audit:durable-harness-context, state=done, outcome=AUDITED
 - 2026-12-02T02:18:41+01:00 fix-added task=fix-durable-harness-docs-1, source=durable-harness-docs, findings=3
 - 2026-12-02T02:18:41+01:00 audit-done task=durable-harness-docs, findings=3, fix=fix-durable-harness-docs-1
 - 2026-12-02T02:18:41+01:00 finished task=audit:durable-harness-docs, state=done, outcome=AUDITED
@@ -324,3 +322,5 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 - 2026-12-02T02:29:16+01:00 finished task=durable-harness-generation, state=done, outcome=DONE
 - 2026-12-02T02:29:16+01:00 done task=fix-durable-harness-context-1, commit=0a95dcc8fda2c53f7d85b5a1d7ae4157387f52d7
 - 2026-12-02T02:29:16+01:00 finished task=fix-durable-harness-context-1, state=done, outcome=DONE
+- 2026-12-02T02:29:16+01:00 audit-done task=durable-harness-scheduler-1, findings=0, fix=
+- 2026-12-02T02:29:16+01:00 finished task=audit:durable-harness-scheduler-1, state=done, outcome=AUDITED

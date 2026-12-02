@@ -147,11 +147,11 @@
   "result": "3 findings, fix task fix-durable-harness-docs-1"
  },
  "durable-harness-scheduler-1": {
-  "status": "running",
+  "status": "done",
   "commit": "426c2d0b4855231fd561af3dfff772ddd3ee1569",
-  "agent": 2461,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  },
  "durable-harness-generation": {
   "status": "todo",

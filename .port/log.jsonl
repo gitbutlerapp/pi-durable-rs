@@ -446,3 +446,5 @@
 {"time": "2026-12-02T02:29:16+01:00", "event": "finished", "task": "durable-harness-generation", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:29:16+01:00", "event": "done", "task": "fix-durable-harness-context-1", "commit": "0a95dcc8fda2c53f7d85b5a1d7ae4157387f52d7", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The task's own lib tests (harness::context, view, transcript, prompt, partial_changes, parks) all pass.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
 {"time": "2026-12-02T02:29:16+01:00", "event": "finished", "task": "fix-durable-harness-context-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T02:29:16+01:00", "event": "audit-done", "task": "durable-harness-scheduler-1", "findings": 0, "fix": ""}
+{"time": "2026-12-02T02:29:16+01:00", "event": "finished", "task": "audit:durable-harness-scheduler-1", "state": "done", "outcome": "AUDITED"}
