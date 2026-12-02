@@ -476,11 +476,11 @@
   "result": "1 findings, fix task fix-durable-harness-tests-recovery-1"
  },
  "fix-fix-setup-js-compat-5-1": {
-  "status": "running",
+  "status": "done",
   "commit": "9985dfe7cd170bb7bad72df8ba26fef45358a60e",
-  "agent": 2704,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1"
  },
  "durable-harness-tests-runs": {
   "status": "done",
