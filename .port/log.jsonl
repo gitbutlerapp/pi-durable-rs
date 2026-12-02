@@ -348,3 +348,5 @@
 {"time": "2026-12-02T01:50:02+01:00", "event": "finished", "task": "durable-session-core", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T01:50:02+01:00", "event": "claim", "task": "fix-durable-session-core-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T01:50:03+01:00", "event": "audit-claim", "task": "durable-session-core", "attempt": 1}
+{"time": "2026-12-02T01:50:03+01:00", "event": "started", "task": "fix-durable-session-core-1", "agent": 2444}
+{"time": "2026-12-02T01:50:03+01:00", "event": "started", "task": "audit:durable-session-core", "agent": 2445}
