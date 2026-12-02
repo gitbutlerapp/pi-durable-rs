@@ -624,3 +624,8 @@
 {"time": "2026-12-02T04:02:58+01:00", "event": "claim", "task": "scenarios-storage", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T04:02:58+01:00", "event": "started", "task": "scenarios-storage", "agent": 2497}
 {"time": "2026-12-02T04:03:04+01:00", "event": "notes-added", "task": "chord-output", "text": "Progress::stop returns the write error"}
+{"time": "2026-12-02T04:05:40+01:00", "event": "done", "task": "durable-codemode-src", "commit": "02677420e3ee47723d3d80aa6e3f2b77782ccd53", "tests": ["packages/durable/src/codemode (no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_durable_compat: 7 of 7 differential"]}
+{"time": "2026-12-02T04:05:40+01:00", "event": "for-david", "task": "durable-codemode-src", "item": "Nested tool calls with arguments that are not an object (`tools.read(\"a.txt\")`) get the Harness's validation message from codemode without creating a nested task. Rust nested calls take a `JsonMap`. Upstream creates a nested task that then fails validation. The task store differs, but the script gets the same message."}
+{"time": "2026-12-02T04:05:40+01:00", "event": "for-david", "task": "durable-codemode-src", "item": "`declaredNamespaces` sorts with an approximation of `localeCompare` (ICU root order for ASCII: punctuation, then digits, then letters case-insensitively with lower case first, other characters by code point). icu_collator is not cached offline, so it was not added."}
+{"time": "2026-12-02T04:05:40+01:00", "event": "finished", "task": "durable-codemode-src", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T04:05:41+01:00", "event": "claim", "task": "ai-anthropic-src", "slot": 4, "attempt": 1}

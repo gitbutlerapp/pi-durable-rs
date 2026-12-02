@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:03:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:05:40+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 92 done, 0 failed, 0 deferred, 4 running, 56 todo, of 152.
+Tasks: 93 done, 0 failed, 0 deferred, 3 running, 56 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 20 of 30 done
-- Phase 4: 21 of 46 done
+- Phase 4: 22 of 46 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: compat-cross-writer (agent 2496, slot 3), scenarios-storage (agent 2497, slot 2), durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4).
+Running: compat-cross-writer (agent 2496, slot 3), scenarios-storage (agent 2497, slot 2), durable-harness-tests-lifecycle (agent 2494, slot 1).
 
 ## For David
 
@@ -63,10 +63,12 @@ Found during the port:
 - 2026-12-02 ai-responses-shared: constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length is ignored as deferred. Every AssistantMessageEvent carries a copy of the message as `partial` (event_stream.rs, "events are values"), so each toolcall_delta copies the input streamed so far. The cost is quadratic: measured ratio 30 to 46 against the bound of 25. Making it linear needs partials that share content, for example Arc-backed message content or argument strings. That is a types.rs and event_stream.rs design decision for David, and it affects every provider.
 - 2026-12-02 durable-harness-scheduler-2: none. No todo!() is left in harness/.
 - 2026-12-02 fix-ca-config-auth-1: An auth.json entry of type `oauth` with a missing or mistyped field (for example no `expires`) is read, listed and modified unchanged, as upstream does. Callers that switch on `type` (pi-ai resolve and models) treat it as a credential of another type and resolve no auth. Upstream instead goes on with `undefined` fields: no refresh, and `toAuth` with `access`. Matching that needs `OAuthCredential` fields that can be absent across every OAuth flow. The same applies to an `api_key` entry whose `env` is malformed: its key resolves as upstream's does, but resolve passes it on as no stored credential.
+- 2026-12-02 durable-codemode-src: Nested tool calls with arguments that are not an object (`tools.read("a.txt")`) get the Harness's validation message from codemode without creating a nested task. Rust nested calls take a `JsonMap`. Upstream creates a nested task that then fails validation. The task store differs, but the script gets the same message.
+- 2026-12-02 durable-codemode-src: `declaredNamespaces` sorts with an approximation of `localeCompare` (ICU root order for ASCII: punctuation, then digits, then letters case-insensitively with lower case first, other characters by code point). icu_collator is not cached offline, so it was not added.
 
 ## Score
 
-After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
+After durable-codemode-src at 2026-12-02T04:05:26+01:00:
 
 - Upstream cases: 959 of 3388 passing; 1004 ported, 17 skipped, 45 ignored.
 - Differential tests: 7 of 7 passing.
@@ -75,7 +77,7 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 76 |
+| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 77 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -100,7 +102,7 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 | pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 146 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 330 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 343 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -291,6 +293,7 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 | durable-harness-support | 2026-12-02T03:52 | 1 | 811bd0396 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
+| durable-codemode-src | 2026-12-02T04:05 | 1 | 02677420e |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -338,10 +341,6 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 
 ## Last events
 
-- 2026-12-02T03:45:00+01:00 finished task=audit:durable-harness-scheduler-2, state=done, outcome=AUDITED
-- 2026-12-02T03:45:06+01:00 notes-added task=fix-durable-harness-scheduler-2-1, text=check every runtime method's ended guard
-- 2026-12-02T03:49:06+01:00 notes-added task=durable-harness-support, text=check runs the upstream test binary, not --no-run
-- 2026-12-02T03:49:34+01:00 done task=fix-ai-responses-shared-1, commit=a62d992216f160542fd49bb64945a668e7806988
 - 2026-12-02T03:49:34+01:00 finished task=fix-ai-responses-shared-1, state=done, outcome=DONE
 - 2026-12-02T03:49:34+01:00 claim task=fix-durable-harness-scheduler-2-1, slot=2, attempt=1
 - 2026-12-02T03:49:34+01:00 started task=fix-durable-harness-scheduler-2-1, agent=2492
@@ -368,3 +367,7 @@ After fix-durable-harness-scheduler-2-1 at 2026-12-02T04:02:39+01:00:
 - 2026-12-02T04:02:58+01:00 claim task=scenarios-storage, slot=2, attempt=1
 - 2026-12-02T04:02:58+01:00 started task=scenarios-storage, agent=2497
 - 2026-12-02T04:03:04+01:00 notes-added task=chord-output, text=Progress::stop returns the write error
+- 2026-12-02T04:05:40+01:00 done task=durable-codemode-src, commit=02677420e3ee47723d3d80aa6e3f2b77782ccd53
+- 2026-12-02T04:05:40+01:00 for-david task=durable-codemode-src, item=Nested tool calls with arguments that are not an object (`tools.read("a.txt")`) get the Harness's validation message from codemode without creating a nested task. Rust nested calls take a `JsonMap`. Upstream creates a nested task that then fails validation. The task store differs, but the script gets the same message.
+- 2026-12-02T04:05:40+01:00 for-david task=durable-codemode-src, item=`declaredNamespaces` sorts with an approximation of `localeCompare` (ICU root order for ASCII: punctuation, then digits, then letters case-insensitively with lower case first, other characters by code point). icu_collator is not cached offline, so it was not added.
+- 2026-12-02T04:05:40+01:00 finished task=durable-codemode-src, state=done, outcome=DONE
