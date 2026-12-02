@@ -658,10 +658,10 @@
   "result": "1 findings, fix task fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1"
  },
  "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1": {
-  "status": "todo",
+  "status": "running",
   "commit": "957d0e00d3bf273198c65974afd982b65baaf359",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
