@@ -523,3 +523,4 @@
 {"time": "2026-12-02T03:04:54+01:00", "event": "finished", "task": "fix-durable-session-tests-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:04:54+01:00", "event": "claim", "task": "fix-durable-harness-generation-2", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T03:04:54+01:00", "event": "started", "task": "fix-durable-harness-generation-2", "agent": 2477}
+{"time": "2026-12-02T03:04:59+01:00", "event": "fix-added", "task": "fix-durable-session-tests-1-2", "source": "durable-session-tests-1", "findings": 1}

@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:04:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:04:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 76 done, 0 failed, 0 deferred, 4 running, 65 todo, of 145.
+Tasks: 76 done, 0 failed, 0 deferred, 4 running, 66 todo, of 146.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
-- Phase 2: 20 of 27 done
+- Phase 2: 20 of 28 done
 - Phase 3: 18 of 29 done
 - Phase 4: 14 of 43 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider, chord-delta-diff.
+Ready: fix-durable-session-tests-1-2, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider.
 Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3), fix-durable-harness-generation-2 (agent 2477, slot 4).
 
 ## For David
@@ -316,7 +316,6 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 
 ## Last events
 
-- 2026-12-02T02:48:53+01:00 audit-claim task=durable-harness-tool, attempt=1
 - 2026-12-02T02:48:53+01:00 started task=durable-harness-scheduler-2, agent=2472
 - 2026-12-02T02:48:53+01:00 started task=audit:durable-harness-tool, agent=2473
 - 2026-12-02T02:49:03+01:00 done task=mcp-protocol, commit=f30a65501381d8ab45c1991de2e8593c40084793
@@ -346,3 +345,4 @@ After fix-durable-session-tests-1-1 at 2026-12-02T03:04:40+01:00:
 - 2026-12-02T03:04:54+01:00 finished task=fix-durable-session-tests-1-1, state=done, outcome=DONE
 - 2026-12-02T03:04:54+01:00 claim task=fix-durable-harness-generation-2, slot=4, attempt=1
 - 2026-12-02T03:04:54+01:00 started task=fix-durable-harness-generation-2, agent=2477
+- 2026-12-02T03:04:59+01:00 fix-added task=fix-durable-session-tests-1-2, source=durable-session-tests-1, findings=1
