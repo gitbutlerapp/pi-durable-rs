@@ -551,7 +551,13 @@ pub struct SessionImpl {
     failed: Shared<BoxFuture<'static, AbortReason>>,
     closed: Shared<BoxFuture<'static, SessionEnd>>,
     state: Mutex<State>,
+    /// Test hook: sees every key `touch()` gets before it looks for a writer. Upstream tests replace `touch` on the
+    /// instance instead.
+    touch_hook: Mutex<Option<TouchHook>>,
 }
+
+/// What `SessionImpl::set_touch_hook()` installs.
+pub type TouchHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl SessionImpl {
     pub fn new(storage: Arc<dyn Storage>, options: SessionOptions) -> Arc<Self> {
@@ -637,6 +643,7 @@ impl SessionImpl {
                 hooks: OnceLock::new(),
                 failed,
                 closed,
+                touch_hook: Mutex::new(None),
                 state: Mutex::new(State {
                     task_documents: HashMap::new(),
                     documents: HashMap::new(),
@@ -806,6 +813,10 @@ impl SessionImpl {
     /// wait for. A job's every read touches its key first, so it never observes state an earlier job admitted and
     /// the writer has not published.
     pub fn touch(&self, key: &str) -> Option<TouchGate> {
+        let hook = self.touch_hook.lock().clone();
+        if let Some(hook) = hook {
+            hook(key);
+        }
         let gate = if key == ALL_KEYS {
             self.writer.drained()
         } else {
@@ -825,6 +836,13 @@ impl SessionImpl {
             }
             .boxed(),
         )
+    }
+
+    /// For tests: call `hook` with every key `touch()` gets, before it looks for a writer, as upstream tests do by
+    /// replacing `touch` on the instance; `None` removes it.
+    #[doc(hidden)]
+    pub fn set_touch_hook(&self, hook: Option<TouchHook>) {
+        *self.touch_hook.lock() = hook;
     }
 
     /// Internal: fail the Session with `error`, the first wins, and report it once. Admission ends, and close
