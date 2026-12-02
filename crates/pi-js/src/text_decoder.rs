@@ -1,18 +1,22 @@
-//! `TextDecoder` for UTF-8, as the WHATWG Encoding Standard defines it (https://encoding.spec.whatwg.org/).
+//! `TextDecoder` for UTF-8, as Node computes it (Node 24, `lib/internal/encoding.js` and
+//! `lib/internal/encoding/util.js`). Upstream runs on Node, so this follows Node where it differs from the WHATWG
+//! Encoding Standard (https://encoding.spec.whatwg.org/).
 //!
-//! Each invalid or truncated sequence becomes one U+FFFD by the standard's error rules (one per "maximal subpart"),
-//! and `decode(bytes, true)` holds back the bytes of a character that later bytes may still complete: a valid lead
-//! byte and the valid continuation bytes after it. Only the UTF-8 decoder exists, and only in replacement mode; the
-//! ported code creates no other.
+//! Node decodes each call's complete bytes at once and holds back, between streaming calls, the bytes at the end that
+//! later bytes may still complete into one character (`unfinishedBytesUtf8`). Each invalid or truncated sequence
+//! becomes one U+FFFD, one per "maximal subpart", as the standard says. Only the UTF-8 decoder exists, and only in
+//! replacement mode; the ported code creates no other.
 //!
-//! Node's `TextDecoder` with BOM handling (`ignoreBOM: false`, the default) differs from the standard when the
-//! first decoded text of a stream comes from bytes held back by an earlier call: it drops a U+FEFF that starts in
-//! the same call (bytes `E2 82` then `AC EF BB BF` give "€" in Node, "€\u{feff}" by the standard). This decoder
-//! follows the standard. Upstream code that relies on exact results creates its decoders with `ignoreBOM: true`
-//! (packages/durable/src/env/decode.ts says why).
+//! Node differs from the standard with BOM handling (`ignoreBOM: false`, the default) when the first decoded text of
+//! a stream comes from held back bytes. The call that completes them decodes them apart from the rest of its bytes,
+//! and drops a byte-order mark at the start of each part: bytes `E2 82` then `AC EF BB BF` give "€" in Node,
+//! "€\u{feff}" by the standard. Upstream code that relies on exact results creates its decoders with
+//! `ignoreBOM: true` (packages/durable/src/env/decode.ts says why).
 
-/// U+FFFD, what the decoder emits for each invalid or truncated sequence.
-const REPLACEMENT: char = '\u{fffd}';
+use std::borrow::Cow;
+
+/// The bytes of a byte-order mark, U+FEFF in UTF-8.
+const BOM: [u8; 3] = [0xef, 0xbb, 0xbf];
 
 /// The options of `new TextDecoder("utf-8", options)`; `fatal` is always false.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -25,12 +29,12 @@ pub struct TextDecoderOptions {
 /// `decode(&[], false)`.
 #[derive(Debug, Clone, Default)]
 pub struct TextDecoder {
+    /// `kIgnoreBOM`.
     ignore_bom: bool,
-    /// The standard's "BOM seen" flag: the stream's first code point was decoded.
+    /// `kBOMSeen`: a streaming call of this stream decoded bytes, so later calls keep a leading U+FEFF.
     bom_seen: bool,
-    /// The standard's "do not flush" flag: the last call streamed, so this one continues its stream.
-    do_not_flush: bool,
-    utf8: Utf8Decoder,
+    /// `kChunk`: the bytes at the end of the last streaming call that later bytes may complete into one character.
+    chunk: Option<Vec<u8>>,
 }
 
 impl TextDecoder {
@@ -44,131 +48,142 @@ impl TextDecoder {
 
     /// Text for `bytes`. With `stream`, an incomplete character at the end is held back for the next call; without
     /// it, the input ends here: a held back sequence becomes U+FFFD, and the next call starts a new stream.
-    pub fn decode(&mut self, bytes: &[u8], stream: bool) -> String {
-        if !self.do_not_flush {
-            self.utf8 = Utf8Decoder::default();
-            self.bom_seen = false;
-        }
-        self.do_not_flush = stream;
-        let mut text = String::with_capacity(bytes.len());
-        self.utf8.decode(bytes, &mut text);
+    pub fn decode(&mut self, input: &[u8], stream: bool) -> String {
+        let ignore_bom = self.ignore_bom || self.bom_seen;
         if !stream {
-            self.utf8.end(&mut text);
-        }
-        if !self.ignore_bom && !self.bom_seen && !text.is_empty() {
-            self.bom_seen = true;
-            if text.starts_with('\u{feff}') {
-                text.drain(..'\u{feff}'.len_utf8());
+            self.bom_seen = false;
+            if self.chunk.is_none() {
+                return decode_utf8(input, ignore_bom);
             }
         }
-        text
-    }
-}
 
-/// The standard's UTF-8 decoder state.
-#[derive(Debug, Clone)]
-struct Utf8Decoder {
-    code_point: u32,
-    bytes_seen: u8,
-    bytes_needed: u8,
-    lower_boundary: u8,
-    upper_boundary: u8,
-}
-
-impl Default for Utf8Decoder {
-    fn default() -> Self {
-        Self {
-            code_point: 0,
-            bytes_seen: 0,
-            bytes_needed: 0,
-            lower_boundary: 0x80,
-            upper_boundary: 0xbf,
+        let mut u = Cow::Borrowed(input);
+        if u.is_empty() && stream {
+            return String::new(); // no state change
         }
-    }
-}
+        let mut prefix = None;
+        if let Some(chunk) = self.chunk.take() {
+            let merged = merge_prefix_utf8(&u, &chunk);
+            if u.len() < 3 {
+                u = Cow::Owned(merged); // Might be unfinished, but fully consumed old u
+            } else {
+                // Stops at complete chunk
+                let add = merged.len() - chunk.len();
+                if add > 0 {
+                    u = Cow::Borrowed(&input[add..]);
+                }
+                prefix = Some(merged);
+            }
+        }
 
-impl Utf8Decoder {
-    fn decode(&mut self, bytes: &[u8], text: &mut String) {
-        let mut index = 0;
-        while index < bytes.len() {
-            if self.bytes_needed == 0 {
-                // Between characters, copy the longest valid prefix at once.
-                let rest = &bytes[index..];
-                let valid_up_to = match std::str::from_utf8(rest) {
-                    Ok(_) => rest.len(),
-                    Err(error) => error.valid_up_to(),
+        if stream {
+            let trail = unfinished_bytes_utf8(&u);
+            if trail > 0 {
+                let end = u.len() - trail;
+                self.chunk = Some(u[end..].to_vec());
+                if prefix.is_none() && trail == u.len() {
+                    return String::new(); // No further state change
+                }
+                u = match u {
+                    Cow::Borrowed(bytes) => Cow::Borrowed(&bytes[..end]),
+                    Cow::Owned(mut bytes) => {
+                        bytes.truncate(end);
+                        Cow::Owned(bytes)
+                    }
                 };
-                // The prefix up to `valid_up_to` is valid UTF-8 by definition.
-                text.push_str(std::str::from_utf8(&rest[..valid_up_to]).unwrap_or_default());
-                index += valid_up_to;
-                if index == bytes.len() {
-                    break;
-                }
             }
-            if self.step(bytes[index], text) {
-                index += 1;
-            }
+        }
+
+        // Node passes `ignoreBom || prefix` for the second part, but its binding reads only `true` as true, so a held
+        // back prefix doesn't stop the second part from dropping a leading mark.
+        let mut res = prefix
+            .map(|prefix| decode_utf8(&prefix, ignore_bom))
+            .unwrap_or_default();
+        res += &decode_utf8(&u, ignore_bom);
+        // We don't get here if we had no complete data to process, and we don't want BOM processing after that if
+        // streaming
+        if stream {
+            self.bom_seen = true;
+        }
+        res
+    }
+}
+
+/// `decodeUTF8(bytes, ignoreBom, false)` of Node's encoding binding: drops leading byte-order mark bytes unless
+/// `ignore_bom`, then decodes the rest at once, one U+FFFD per maximal subpart, as `String::from_utf8_lossy` does.
+fn decode_utf8(bytes: &[u8], ignore_bom: bool) -> String {
+    let bytes = match bytes.strip_prefix(&BOM) {
+        Some(rest) if !ignore_bom => rest,
+        _ => bytes,
+    };
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// `unfinishedBytesUtf8(data, data.length)`: how many of the last bytes of `data` (0 to 3) don't form a code point
+/// yet but can be part of a single code point with more data.
+fn unfinished_bytes_utf8(data: &[u8]) -> usize {
+    let len = data.len();
+    let mut pos = 0;
+    while pos < 2 && pos < len && (data[len - pos - 1] & 0xc0) == 0x80 {
+        pos += 1; // Go back 0-2 trailing bytes
+    }
+    if pos == len {
+        return 0; // no space for lead
+    }
+    let lead = data[len - pos - 1];
+    if !(0xc2..=0xf4).contains(&lead) {
+        return 0; // not a lead
+    }
+    if pos == 0 {
+        return 1; // Nothing to recheck, we have only lead, return it. 2-byte must return here
+    }
+    if lead < 0xe0 || (lead < 0xf0 && pos >= 2) {
+        return 0; // 2-byte, or 3-byte or less and we already have 2 trailing
+    }
+    let lower = match lead {
+        0xf0 => 0x90,
+        0xe0 => 0xa0,
+        _ => 0x80,
+    };
+    let upper = match lead {
+        0xf4 => 0x8f,
+        0xed => 0x9f,
+        _ => 0xbf,
+    };
+    let next = data[len - pos];
+    if (lower..=upper).contains(&next) {
+        pos + 1
+    } else {
+        0
+    }
+}
+
+/// `mergePrefixUtf8(data, chunk)`: `chunk` followed by bytes of `data`. When `data` has 3 bytes or more, only as many
+/// as end the held back character or show it invalid, so the result has no unfinished bytes; otherwise all of `data`.
+fn merge_prefix_utf8(data: &[u8], chunk: &[u8]) -> Vec<u8> {
+    if data.is_empty() {
+        return chunk.to_vec();
+    }
+    if data.len() < 3 {
+        // No reason to bruteforce offsets, also it's possible this doesn't yet end the sequence
+        return [chunk, data].concat();
+    }
+
+    // Slice off a small portion of data into prefix chunk so we can decode them separately
+    let temp = [chunk, &data[..3]].concat(); // We have 1-3 bytes and need 1-3 more bytes
+
+    // Stop at the first offset where unfinished bytes reaches 0 or fits into data
+    for i in 1..=3 {
+        let unfinished = unfinished_bytes_utf8(&temp[..chunk.len() + i]); // 0-3
+        if unfinished <= i {
+            // Always reachable at 3, but we still need 'unfinished' value for it
+            let add = i - unfinished; // 0-3
+            return temp[..chunk.len() + add].to_vec();
         }
     }
 
-    /// The end of the queue: a sequence still waiting for bytes is an error.
-    fn end(&mut self, text: &mut String) {
-        if self.bytes_needed != 0 {
-            *self = Self::default();
-            text.push(REPLACEMENT);
-        }
-    }
-
-    /// The UTF-8 decoder's handler for one byte. Returns false when the byte must be processed again because it
-    /// ended an invalid sequence without belonging to it.
-    fn step(&mut self, byte: u8, text: &mut String) -> bool {
-        if self.bytes_needed == 0 {
-            match byte {
-                0x00..=0x7f => text.push(char::from(byte)),
-                0xc2..=0xdf => {
-                    self.bytes_needed = 1;
-                    self.code_point = u32::from(byte & 0x1f);
-                }
-                0xe0..=0xef => {
-                    if byte == 0xe0 {
-                        self.lower_boundary = 0xa0;
-                    }
-                    if byte == 0xed {
-                        self.upper_boundary = 0x9f;
-                    }
-                    self.bytes_needed = 2;
-                    self.code_point = u32::from(byte & 0x0f);
-                }
-                0xf0..=0xf4 => {
-                    if byte == 0xf0 {
-                        self.lower_boundary = 0x90;
-                    }
-                    if byte == 0xf4 {
-                        self.upper_boundary = 0x8f;
-                    }
-                    self.bytes_needed = 3;
-                    self.code_point = u32::from(byte & 0x07);
-                }
-                _ => text.push(REPLACEMENT),
-            }
-            return true;
-        }
-        if byte < self.lower_boundary || byte > self.upper_boundary {
-            *self = Self::default();
-            text.push(REPLACEMENT);
-            return false;
-        }
-        self.lower_boundary = 0x80;
-        self.upper_boundary = 0xbf;
-        self.code_point = (self.code_point << 6) | u32::from(byte & 0x3f);
-        self.bytes_seen += 1;
-        if self.bytes_seen == self.bytes_needed {
-            // The boundaries above admit only scalar values: no surrogates, nothing past U+10FFFF.
-            text.push(char::from_u32(self.code_point).unwrap_or(REPLACEMENT));
-            *self = Self::default();
-        }
-        true
-    }
+    // Unreachable: unfinished_bytes_utf8 returns at most 3.
+    temp
 }
 
 #[cfg(test)]
@@ -266,11 +281,18 @@ mod tests {
     }
 
     #[test]
-    fn keeps_a_byte_order_mark_after_the_first_character_as_the_standard_does() {
-        // Node drops this U+FEFF; the standard keeps it, as the first code point of the stream is the euro sign.
+    fn drops_a_byte_order_mark_after_held_back_bytes_as_node_does() {
+        // The standard keeps this U+FEFF, as the first code point of the stream is the euro sign.
         assert_eq!(
             run(
                 TextDecoderOptions::default(),
+                &[&[0xe2, 0x82], &[0xac, 0xef, 0xbb, 0xbf]]
+            ),
+            ["", "\u{20ac}", ""]
+        );
+        assert_eq!(
+            run(
+                TextDecoderOptions { ignore_bom: true },
                 &[&[0xe2, 0x82], &[0xac, 0xef, 0xbb, 0xbf]]
             ),
             ["", "\u{20ac}\u{feff}", ""]

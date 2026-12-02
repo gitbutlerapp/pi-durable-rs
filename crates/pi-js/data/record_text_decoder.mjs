@@ -1,9 +1,8 @@
 // Records Node's streaming UTF-8 TextDecoder for crates/pi-js/src/text_decoder.rs's test. Every input is decoded
-// split into two chunks at each byte position, and one byte per chunk, with and without ignoreBOM.
+// split into two chunks at each byte position, and one byte per chunk, with and without ignoreBOM. Inputs with a
+// byte-order mark after bytes that a streaming call holds back are also split into three chunks at every pair of
+// positions: there Node drops a U+FEFF that the WHATWG standard keeps (src/text_decoder.rs says when).
 // Run from the repository root: node crates/pi-js/data/record_text_decoder.mjs > crates/pi-js/data/text_decoder.json
-//
-// Runs without ignoreBOM leave out inputs with a byte-order mark after their first byte: there Node's decoder drops a
-// U+FEFF the standard keeps (src/text_decoder.rs says when), and the Rust decoder follows the standard.
 
 const sequences = [
 	// Valid characters of each length, at the edges of each range.
@@ -59,13 +58,25 @@ for (const sequence of sequences) {
 }
 inputs.push(sequences.flat());
 
+// A byte-order mark after a character or an invalid sequence that a streaming call can hold back, and after a mark.
+const bom = [0xef, 0xbb, 0xbf];
+const bomInputs = [];
+for (const before of [
+	[0xc3, 0xa9],
+	[0xe2, 0x82, 0xac],
+	[0xf0, 0x9f, 0x98, 0x80],
+	[0xc2],
+	[0xe2, 0x82],
+	[0xf0, 0x9f, 0x98],
+	[0xe2, 0x41],
+	[0xef, 0xbb, 0xbf],
+	[0x61, 0xe2, 0x82, 0xac],
+]) {
+	bomInputs.push([...before, ...bom], [...before, ...bom, 0x62], [...before, ...bom, ...bom], [...before, 0x61, ...bom]);
+}
+inputs.push(...bomInputs);
+
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
-const hasLaterBom = (bytes) => {
-	for (let at = 1; at + 2 < bytes.length; at++) {
-		if (bytes[at] === 0xef && bytes[at + 1] === 0xbb && bytes[at + 2] === 0xbf) return true;
-	}
-	return false;
-};
 
 function record(ignoreBOM, chunks) {
 	const decoder = new TextDecoder("utf-8", { ignoreBOM });
@@ -77,11 +88,17 @@ function record(ignoreBOM, chunks) {
 const runs = [];
 for (const ignoreBOM of [true, false]) {
 	for (const input of inputs) {
-		if (!ignoreBOM && hasLaterBom(input)) continue;
 		for (let split = 0; split <= input.length; split++) {
 			runs.push(record(ignoreBOM, [input.slice(0, split), input.slice(split)]));
 		}
 		runs.push(record(ignoreBOM, input.map((byte) => [byte])));
+	}
+	for (const input of bomInputs) {
+		for (let first = 0; first <= input.length; first++) {
+			for (let second = first; second <= input.length; second++) {
+				runs.push(record(ignoreBOM, [input.slice(0, first), input.slice(first, second), input.slice(second)]));
+			}
+		}
 	}
 }
 process.stdout.write(`[\n${runs.map((run) => JSON.stringify(run)).join(",\n")}\n]\n`);
