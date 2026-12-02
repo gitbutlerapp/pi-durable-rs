@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:19:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:19:36+01:00; do not edit.
 
 ## Status
 
@@ -223,7 +223,6 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 
 ## Last events
 
-- 2026-12-02T01:05:37+01:00 notes-added task=ai-api-shared, text=move V8 JSON.parse messages to pi-js for codemode
 - 2026-12-02T01:06:04+01:00 done task=ai-faux, commit=23177919cf281b50134ddf6b5b3844be794dbdc0
 - 2026-12-02T01:06:04+01:00 finished task=ai-faux, state=done, outcome=DONE
 - 2026-12-02T01:06:04+01:00 claim task=durable-env-node, slot=1, attempt=1
@@ -253,3 +252,4 @@ After codemode-vm at 2026-12-02T01:19:08+01:00:
 - 2026-12-02T01:19:21+01:00 finished task=codemode-vm, state=done, outcome=DONE
 - 2026-12-02T01:19:21+01:00 claim task=fix-durable-harness-skeleton-1, slot=4, attempt=1
 - 2026-12-02T01:19:21+01:00 started task=fix-durable-harness-skeleton-1, agent=2434
+- 2026-12-02T01:19:36+01:00 notes-added task=codemode-execution, text=test the early execution code, exit codes, deep JSON
