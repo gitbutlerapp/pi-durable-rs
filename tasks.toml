@@ -7668,3 +7668,60 @@ agent = 2535
 slot = 3
 reason = ""
 
+[[task]]
+id = "fix-chord-delta-core-1"
+title = "Fix audit findings in chord-delta-core"
+phase = 1
+kind = "fix"
+crate = "chord"
+depends_on = []
+upstream_src = [
+  "packages/chord/src/delta/index.ts",
+  "packages/chord/src/delta/draft.ts",
+  "packages/chord/src/delta/apply-immutable-trusted.ts",
+  "packages/chord/src/delta/revision-validator.ts",
+]
+upstream_tests = [
+  "packages/chord/test/delta.test.ts",
+  "packages/chord/test/delta-apply-immutable.test.ts",
+  "packages/chord/test/delta-clone.test.ts",
+  "packages/chord/test/delta-append-text.test.ts",
+  "packages/chord/test/delta-op-text-retention.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/chord/src/delta/mod.rs",
+  "crates/chord/src/delta/draft.rs",
+  "crates/chord/src/delta/apply_immutable_trusted.rs",
+  "crates/chord/src/delta/revision_validator.rs",
+]
+rust_tests = [
+  "crates/chord/tests/upstream/delta.rs",
+  "crates/chord/tests/upstream/delta_apply_immutable.rs",
+  "crates/chord/tests/upstream/delta_clone.rs",
+  "crates/chord/tests/upstream/delta_append_text.rs",
+  "crates/chord/tests/upstream/delta_op_text_retention.rs",
+]
+test_modules = [
+  "delta",
+  "delta_apply_immutable",
+  "delta_clone",
+  "delta_append_text",
+  "delta_op_text_retention",
+]
+upstream_cases = 0
+src_lines = 976
+test_lines = 1166
+priority = 68
+audit = false
+skip_limit = 10
+check = "cargo test -p chord --test chord_upstream -- delta:: delta_apply_immutable:: delta_clone:: delta_append_text:: delta_op_text_retention::"
+done = "python3 scripts/check-task.py fix-chord-delta-core-1"
+notes = "Fix the findings of the audit of chord-delta-core (.port/manual/chord-delta-core.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/chord/src/delta/ (Json strings and the tracker's append_text): Json strings are Arc<str>, so every appendText copies the whole string, O(length) per change, and streaming text into a document (the live generation documents do this on every delta) costs time and memory quadratic in its length; delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly is ignored as deferred. This was left for David as a value representation decision; the supervisor decides it: use the same design pi-ai already uses for streaming partials (pi-ai types.rs SharedText, an append-only shared buffer where appending on the newest clone extends in place and a value handed out never changes; see PORTING.md \"Streaming partials\"). Move SharedText to pi-js so pi-ai and chord share one implementation (pi-ai re-exports or uses it from pi-js), make Chord's Json string variant use it (or a Json string type built on it) so the tracker's append_text and the pending queue's append merge extend in place, keep serialized JSON, equality and hashing unchanged, remove the ignore and make the 500 KB test pass within upstream's bound. Also remove the leftover `appended` hook in crates/chord/src/delta/diff.rs and the \"early tracker\" lines in its header (chord-delta-tracker no longer calls diff_value). Update PORTING.md."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
