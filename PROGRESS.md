@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:45:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:45:45+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 104 done, 0 failed, 0 deferred, 4 running, 50 todo, of 158.
+Tasks: 104 done, 0 failed, 0 deferred, 4 running, 51 todo, of 159.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 24 of 32 done
+- Phase 3: 24 of 33 done
 - Phase 4: 26 of 49 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
+Ready: fix-ai-codex-src-1, fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1.
 Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-scenarios-provider-1 (agent 2517, slot 2).
 
 ## For David
@@ -200,7 +200,7 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 | task | status | result | report |
 | --- | --- | --- | --- |
 | ai-anthropic-src | done | 4 findings, fix task fix-ai-anthropic-src-1 | .port/audits/ai-anthropic-src.md |
-| ai-codex-src | running |  |  |
+| ai-codex-src | done | 6 findings, fix task fix-ai-codex-src-1 | .port/audits/ai-codex-src.md |
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
@@ -354,9 +354,6 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 
 ## Last events
 
-- 2026-12-02T04:39:38+01:00 finished task=ai-codex-src, state=done, outcome=DONE
-- 2026-12-02T04:39:38+01:00 for-david task=ai-anthropic-src, item=audit finding [other] crates/pi-ai/src/api/anthropic_messages.rs:3358: Upstream resolves workload identity federation, and the SDK exchanges and caches the OIDC token. Rust resolves the same config but fails every such request with FEDERATION_NOT_PORTED. The file header records this, but the PORTING.md deviations table does not. David needs to decide whether to port the token exchange or keep the gap.
-- 2026-12-02T04:39:38+01:00 fix-added task=fix-ai-anthropic-src-1, source=ai-anthropic-src, findings=3
 - 2026-12-02T04:39:38+01:00 audit-done task=ai-anthropic-src, findings=4, fix=fix-ai-anthropic-src-1
 - 2026-12-02T04:39:38+01:00 finished task=audit:ai-anthropic-src, state=done, outcome=AUDITED
 - 2026-12-02T04:39:38+01:00 claim task=fix-ai-anthropic-src-1, slot=2, attempt=1
@@ -384,3 +381,6 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 - 2026-12-02T04:43:22+01:00 finished task=fix-ai-anthropic-src-1, state=done, outcome=DONE
 - 2026-12-02T04:43:22+01:00 claim task=fix-scenarios-provider-1, slot=2, attempt=1
 - 2026-12-02T04:45:38+01:00 started task=fix-scenarios-provider-1, agent=2517
+- 2026-12-02T04:45:45+01:00 fix-added task=fix-ai-codex-src-1, source=ai-codex-src, findings=6
+- 2026-12-02T04:45:45+01:00 audit-done task=ai-codex-src, findings=6, fix=fix-ai-codex-src-1
+- 2026-12-02T04:45:45+01:00 finished task=audit:ai-codex-src, state=done, outcome=AUDITED

@@ -723,3 +723,6 @@
 {"time": "2026-12-02T04:43:22+01:00", "event": "finished", "task": "fix-ai-anthropic-src-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:43:22+01:00", "event": "claim", "task": "fix-scenarios-provider-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T04:45:38+01:00", "event": "started", "task": "fix-scenarios-provider-1", "agent": 2517}
+{"time": "2026-12-02T04:45:45+01:00", "event": "fix-added", "task": "fix-ai-codex-src-1", "source": "ai-codex-src", "findings": 6}
+{"time": "2026-12-02T04:45:45+01:00", "event": "audit-done", "task": "ai-codex-src", "findings": 6, "fix": "fix-ai-codex-src-1"}
+{"time": "2026-12-02T04:45:45+01:00", "event": "finished", "task": "audit:ai-codex-src", "state": "done", "outcome": "AUDITED"}
