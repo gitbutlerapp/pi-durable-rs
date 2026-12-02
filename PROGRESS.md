@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:03:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:10:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 232 done, 0 failed, 1 deferred, 1 running, 0 todo, of 234.
+Tasks: 232 done, 0 failed, 1 deferred, 1 running, 1 todo, of 235.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 85 of 86 done
+- Phase 4: 85 of 87 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
-Ready: none.
+Ready: fix-fix-fix-durable-harness-tests-signals-1-1-1.
 Running: fix-fix-fix-durable-harness-tests-ownership-4-1-1 (agent 2836, slot 4).
 
 ## For David
@@ -98,6 +98,7 @@ Found during the port:
 - 2026-12-02 durable-harness-tests-context: audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:989: upstream asserts expect(frames[2].value.entries[0]).toBe(frames[1].value.entries[3]), that a splice moves entries and never copies them; Rust compares the two entries by value, for the same type reason as line 459, so the same decision applies.
 - 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
+- 2026-12-02 fix-fix-durable-harness-tests-signals-1-1: audit finding [other] crates/pi-durable/src/harness/tool.rs:4834: for the nested-call tool-result stamp (189 where the oracle gives 170), the causes above account for +20 against an actual +19. The +1 in `root()` and the +5 before `pi.system` are exact. After `pi.system` there are 13 observe reads plus 1 context read against an actual +13, so Rust makes one fewer read somewhere in that window. I could not find it without a Rust clock trace of this test, since no cargo runs were allowed. The test fixtures match upstream's here: same `app.steps` phases, same tools, same counter clock. None of the gaps comes from a fixture difference.
 
 Decided:
 
@@ -640,7 +641,7 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
 | fix-fix-durable-harness-tests-ownership-4-1 | done | 5 findings, fix task fix-fix-fix-durable-harness-tests-ownership-4-1-1 | .port/audits/fix-fix-durable-harness-tests-ownership-4-1.md |
-| fix-fix-durable-harness-tests-signals-1-1 | running |  |  |
+| fix-fix-durable-harness-tests-signals-1-1 | done | 6 findings, fix task fix-fix-fix-durable-harness-tests-signals-1-1-1 | .port/audits/fix-fix-durable-harness-tests-signals-1-1.md |
 | fix-fix-durable-harness-tests-telemetry-1-1 | done | 0 findings | .port/audits/fix-fix-durable-harness-tests-telemetry-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
@@ -900,10 +901,6 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 
 ## Last events
 
-- 2026-12-02T19:46:33+01:00 started task=fix-fix-durable-harness-tests-signals-1-1, agent=2832
-- 2026-12-02T19:46:33+01:00 started task=fix-fix-durable-harness-tests-telemetry-1-1, agent=2833
-- 2026-12-02T19:46:33+01:00 started task=audit:fix-fix-durable-harness-tests-ownership-4-1, agent=2834
-- 2026-12-02T19:47:07+01:00 for-david task=fix-fix-durable-harness-tests-ownership-4-1, item=Info: a caller on a current-thread runtime holds the Harness core after its block_on returns, until that runtime runs again or is dropped (other threads' calls wait meanwhile), and deadlocks if it blocks its thread on another thread's call into the same core. run_on_core avoids both. Documented in PORTING.md "Runtime"; the audit looks for a release that does not depend on the caller's progress.
 - 2026-12-02T19:47:22+01:00 done task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, commit=dda5af88d44624a2e45fd8ca503b2a4f770887cc
 - 2026-12-02T19:47:22+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, state=done, outcome=DONE
 - 2026-12-02T19:47:59+01:00 fix-added task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, source=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, findings=1
@@ -930,3 +927,7 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 - 2026-12-02T21:03:00+01:00 finished task=fix-fix-durable-harness-tests-signals-1-1, state=done, outcome=DONE
 - 2026-12-02T21:03:01+01:00 audit-claim task=fix-fix-durable-harness-tests-signals-1-1, attempt=1
 - 2026-12-02T21:03:01+01:00 started task=audit:fix-fix-durable-harness-tests-signals-1-1, agent=2850
+- 2026-12-02T21:10:52+01:00 for-david task=fix-fix-durable-harness-tests-signals-1-1, item=audit finding [other] crates/pi-durable/src/harness/tool.rs:4834: for the nested-call tool-result stamp (189 where the oracle gives 170), the causes above account for +20 against an actual +19. The +1 in `root()` and the +5 before `pi.system` are exact. After `pi.system` there are 13 observe reads plus 1 context read against an actual +13, so Rust makes one fewer read somewhere in that window. I could not find it without a Rust clock trace of this test, since no cargo runs were allowed. The test fixtures match upstream's here: same `app.steps` phases, same tools, same counter clock. None of the gaps comes from a fixture difference.
+- 2026-12-02T21:10:52+01:00 fix-added task=fix-fix-fix-durable-harness-tests-signals-1-1-1, source=fix-fix-durable-harness-tests-signals-1-1, findings=5
+- 2026-12-02T21:10:52+01:00 audit-done task=fix-fix-durable-harness-tests-signals-1-1, findings=6, fix=fix-fix-fix-durable-harness-tests-signals-1-1-1
+- 2026-12-02T21:10:52+01:00 finished task=audit:fix-fix-durable-harness-tests-signals-1-1, state=done, outcome=AUDITED
