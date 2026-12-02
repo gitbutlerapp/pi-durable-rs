@@ -4615,7 +4615,7 @@ done = "python3 scripts/check-task.py durable-harness-tests-structured"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2725
 slot = 1
 reason = ""
 
