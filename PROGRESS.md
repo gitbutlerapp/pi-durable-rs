@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:27:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:27:46+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 46 done, 0 failed, 0 deferred, 3 running, 82 todo, of 131.
+Tasks: 46 done, 0 failed, 0 deferred, 4 running, 81 todo, of 131.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
 - Phase 2: 10 of 22 done
@@ -16,8 +16,8 @@ Tasks: 46 done, 0 failed, 0 deferred, 3 running, 82 todo, of 131.
 
 ## Next
 
-Ready: durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
-Running: codemode-execution (agent 2435, slot 4), durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1).
+Ready: durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff.
+Running: codemode-execution (agent 2435, slot 4), durable-session-transaction (agent 2430, slot 3), durable-search (agent 2436, slot 2), durable-env-node (agent 2429, slot 1).
 
 ## For David
 
@@ -225,8 +225,6 @@ After durable-tools-1 at 2026-12-02T01:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T01:14:53+01:00 finished task=durable-harness-skeleton, state=done, outcome=DONE
-- 2026-12-02T01:14:53+01:00 claim task=durable-session-transaction, slot=3, attempt=1
 - 2026-12-02T01:14:53+01:00 audit-claim task=durable-harness-skeleton, attempt=1
 - 2026-12-02T01:14:53+01:00 started task=durable-session-transaction, agent=2430
 - 2026-12-02T01:14:53+01:00 started task=audit:durable-harness-skeleton, agent=2431
@@ -255,3 +253,5 @@ After durable-tools-1 at 2026-12-02T01:27:26+01:00:
 - 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tool, text=keep the skeleton fixes
 - 2026-12-02T01:27:45+01:00 done task=durable-tools-1, commit=5558f3b19f060e6a429e2da8695a419672f601f9
 - 2026-12-02T01:27:45+01:00 finished task=durable-tools-1, state=done, outcome=DONE
+- 2026-12-02T01:27:46+01:00 claim task=durable-search, slot=2, attempt=1
+- 2026-12-02T01:27:46+01:00 started task=durable-search, agent=2436
