@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:22:18+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:22:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 133 done, 0 failed, 0 deferred, 4 running, 34 todo, of 171.
+Tasks: 133 done, 0 failed, 0 deferred, 4 running, 35 todo, of 172.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
-- Phase 4: 36 of 54 done
+- Phase 4: 36 of 55 done
 - Phase 5: 11 of 16 done
 
 ## Next
 
-Ready: diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4.
+Ready: fix-diff-harness-scenarios-1, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
 Running: chord-delta-tracker-tests (agent 2549, slot 2), chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4), fix-ca-skills-1 (agent 2553, slot 1).
 
 ## For David
@@ -79,6 +79,7 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-src: session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
 - 2026-12-02 ca-model-runtime-src: audit finding [other] crates/pi-coding-agent/src/core/provider_composer.rs:1670: upstream's composed `getModels`/`getAllModels` throw when a later base catalog makes composition fail. pi-ai's `Models.getModels` catches that, but `getAvailable` and `getAllAvailable` call `provider.getModels()` without a catch, so they reject. Rust's `unwrap_or_default()` returns no models, so `getAvailable` resolves with an empty list. Matching upstream needs a fallible `Provider::get_models` in pi-ai, so David has to decide.
 - 2026-12-02 ai-anthropic-tests-1: anthropic-tool-name-normalization: all 4 cases run against the live API with an Anthropic OAuth token. They are ignored as "credentials: ANTHROPIC_OAUTH_TOKEN" and read that env var, not ~/.pi/agent/auth.json as upstream's resolveApiKey does.
+- 2026-12-02 diff-harness-scenarios: audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays.
 
 ## Score
 
@@ -229,7 +230,7 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
-| diff-harness-scenarios | running |  |  |
+| diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -410,10 +411,6 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:01:39+01:00 claim task=ca-skills, slot=2, attempt=1
-- 2026-12-02T06:01:39+01:00 claim task=mcp-client, slot=4, attempt=1
-- 2026-12-02T06:01:39+01:00 started task=ca-skills, agent=2546
-- 2026-12-02T06:01:39+01:00 started task=mcp-client, agent=2547
 - 2026-12-02T06:01:48+01:00 done task=fix-durable-api-4, commit=5f0b1161dc6aadb1e58b307228b6c4e39bac3e24
 - 2026-12-02T06:01:48+01:00 finished task=fix-durable-api-4, state=done, outcome=DONE
 - 2026-12-02T06:01:48+01:00 claim task=mcp-oauth-1, slot=1, attempt=1
@@ -440,3 +437,7 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 - 2026-12-02T06:21:59+01:00 claim task=fix-ca-skills-1, slot=1, attempt=1
 - 2026-12-02T06:21:59+01:00 started task=fix-ca-skills-1, agent=2553
 - 2026-12-02T06:22:10+01:00 notes-added task=mcp-oauth-2, text=early ports from mcp-oauth-1; key order, optional save, redirect_uris, onRedirect; audit
+- 2026-12-02T06:22:44+01:00 for-david task=diff-harness-scenarios, item=audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays.
+- 2026-12-02T06:22:44+01:00 fix-added task=fix-diff-harness-scenarios-1, source=diff-harness-scenarios, findings=3
+- 2026-12-02T06:22:44+01:00 audit-done task=diff-harness-scenarios, findings=4, fix=fix-diff-harness-scenarios-1
+- 2026-12-02T06:22:44+01:00 finished task=audit:diff-harness-scenarios, state=done, outcome=AUDITED

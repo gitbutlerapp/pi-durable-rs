@@ -903,3 +903,7 @@
 {"time": "2026-12-02T06:21:59+01:00", "event": "claim", "task": "fix-ca-skills-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T06:21:59+01:00", "event": "started", "task": "fix-ca-skills-1", "agent": 2553}
 {"time": "2026-12-02T06:22:10+01:00", "event": "notes-added", "task": "mcp-oauth-2", "text": "early ports from mcp-oauth-1; key order, optional save, redirect_uris, onRedirect; audit"}
+{"time": "2026-12-02T06:22:44+01:00", "event": "for-david", "task": "diff-harness-scenarios", "item": "audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays."}
+{"time": "2026-12-02T06:22:44+01:00", "event": "fix-added", "task": "fix-diff-harness-scenarios-1", "source": "diff-harness-scenarios", "findings": 3}
+{"time": "2026-12-02T06:22:44+01:00", "event": "audit-done", "task": "diff-harness-scenarios", "findings": 4, "fix": "fix-diff-harness-scenarios-1"}
+{"time": "2026-12-02T06:22:44+01:00", "event": "finished", "task": "audit:diff-harness-scenarios", "state": "done", "outcome": "AUDITED"}
