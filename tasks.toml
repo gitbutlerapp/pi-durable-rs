@@ -864,10 +864,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- delta_diff::"
 done = "python3 scripts/check-task.py chord-delta-diff"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]
@@ -905,10 +905,10 @@ skip_limit = 50
 check = "cargo test -p chord --test chord_upstream -- delta_pending::"
 done = "python3 scripts/check-task.py chord-delta-pending"
 notes = "Cases that force V8 GC (setFlagsFromString, runInNewContext) test JS memory retention: port them as Arc strong-count checks where meaningful, otherwise skip with the reason."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
@@ -7480,10 +7480,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- spec_usage:: conversation_transcript:: session_document_retention::"
 done = "python3 scripts/check-task.py fix-durable-api-1"
 notes = "Fix the findings of the audit of durable-api (.port/manual/durable-api.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [other] crates/pi-durable/src/session/session.rs (clock, retention, persist_within_ms), crates/pi-durable/src/session/transaction.rs (checkpoint_when), and the same pattern in crates/pi-ai/src/models.rs (get_models, all_models), crates/pi-durable/src/env/node_watch.rs (on_change) and crates/pi-durable/src/env/node.rs (on_output): where upstream wraps a host or app callback in try/catch, Rust catches a panic with catch_unwind. A panic is a bug, not Rust's way to report an error: it still runs the panic hook (stderr noise in the app's server), does nothing under panic=abort, and needs AssertUnwindSafe over state that may be left half-changed. Supervisor's decision: a callback that upstream expects may throw returns a Result in Rust (for example `Fn() -> Result<f64, CallbackError>` with the error's message kept), and the code handles Err exactly as upstream's catch handles a throw (fallback value, or the commit's error with the same message). Remove catch_unwind from these places. Keep catch_unwind only where a panic must not take down a shared thread or process (pi-codemode's worker thread, the test runner), each with a comment saying why. Update the tests that throw from these callbacks to return Err, keeping upstream's assertions. List every callback changed in NOTES and grep the workspace for other catch_unwind uses of the same kind.\nIt waits for ca-model-runtime-src, which is changing pi-ai's models.rs.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
