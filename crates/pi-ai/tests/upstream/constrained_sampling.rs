@@ -2,19 +2,22 @@
 //!
 //! Deviations:
 //! - TypeBox schemas are the JSON `Type.*` builds at the pin (recorded with the oracle's `typebox`).
-//! - `convertResponsesTools`, `convertResponsesMessages` and `processResponsesStream` come from
-//!   api/openai-responses-shared.ts (task ai-responses-shared, which depends on this task). Until it lands they are
-//!   the stand-ins below, which panic, and the cases that call them are ignored. Their options are JSON objects with
-//!   upstream's field names; the task that ports them replaces the stand-ins with the real functions.
+//! - `convertResponsesTools`, `convertResponsesMessages` and `processResponsesStream` take their options as JSON
+//!   objects with upstream's field names, through the wrappers below; `processResponsesStream` reads the events from a
+//!   stream of the canned JSON events.
 //! - `allocatedBytes` (memory-helpers.ts) has no Rust counterpart; the linear-cost case compares elapsed time, with
 //!   upstream's bound.
 
-use std::sync::Arc;
+use std::collections::HashSet;
 
-use parking_lot::Mutex;
+use indexmap::IndexMap;
 use pi_ai::api::constrained_sampling::{
     GrammarToolInputJsonBuffer, append_grammar_tool_input_json_delta,
     close_grammar_tool_input_json, make_strict_json_schema, resolve_json_schema_strict_sampling,
+};
+use pi_ai::api::openai_responses_shared::{
+    self as responses, ConvertResponsesMessagesOptions, ConvertResponsesToolsOptions,
+    OpenAIResponsesError, OpenAIResponsesStreamOptions,
 };
 use pi_ai::types::{
     AssistantContent, AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream,
@@ -24,33 +27,74 @@ use pi_ai::utils::json_parse::json_parse;
 use pi_ai::utils::transcript::normalize_context;
 use serde_json::{Value, json};
 
-const STAND_IN: &str =
-    "needs api/openai-responses-shared.ts (task ai-responses-shared, which depends on this task)";
-
-/// Stand-in for `convertResponsesTools(tools, options)`.
-fn convert_responses_tools(_tools: &[Tool], _options: Option<Value>) -> Result<Vec<Value>, String> {
-    panic!("convertResponsesTools {STAND_IN}")
+/// `convertResponsesTools(tools, options)`; `options` is a JSON object with upstream's field names.
+fn convert_responses_tools(
+    tools: &[Tool],
+    options: Option<Value>,
+) -> Result<Vec<Value>, OpenAIResponsesError> {
+    let options = options.map(|options| ConvertResponsesToolsOptions {
+        strict: options.get("strict").map(|strict| strict.as_bool()),
+        supports_strict_mode: options.get("supportsStrictMode").and_then(Value::as_bool),
+        supports_openai_grammar_tools: options
+            .get("supportsOpenAIGrammarTools")
+            .and_then(Value::as_bool),
+        tool_search_result: options.get("toolSearchResult").and_then(Value::as_bool),
+    });
+    responses::convert_responses_tools(tools, options.as_ref())
 }
 
-/// Stand-in for `convertResponsesMessages(model, context, allowedToolCallProviders, options)`.
+/// `{ grammarToolInputProperties }` of a JSON options object.
+fn grammar_tool_input_properties(options: &Value) -> Option<IndexMap<String, String>> {
+    options
+        .get("grammarToolInputProperties")
+        .and_then(Value::as_object)
+        .map(|properties| {
+            properties
+                .iter()
+                .map(|(name, property)| (name.clone(), property.as_str().unwrap().to_owned()))
+                .collect()
+        })
+}
+
+/// `convertResponsesMessages(model, context, allowedToolCallProviders, options)`.
 fn convert_responses_messages(
-    _model: &Model,
-    _context: &TranscriptContext,
-    _allowed_tool_call_providers: &[&str],
-    _options: Value,
-) -> Result<Vec<Value>, String> {
-    panic!("convertResponsesMessages {STAND_IN}")
+    model: &Model,
+    context: &TranscriptContext,
+    allowed_tool_call_providers: &[&str],
+    options: Value,
+) -> Result<Vec<Value>, OpenAIResponsesError> {
+    let allowed: HashSet<String> = allowed_tool_call_providers
+        .iter()
+        .map(|provider| (*provider).to_owned())
+        .collect();
+    let options = ConvertResponsesMessagesOptions {
+        grammar_tool_input_properties: grammar_tool_input_properties(&options),
+        ..ConvertResponsesMessagesOptions::default()
+    };
+    responses::convert_responses_messages(model, context, &allowed, Some(&options))
 }
 
-/// Stand-in for `processResponsesStream(events, output, stream, model, options)`.
+/// `processResponsesStream(events, output, stream, model, options)`.
 async fn process_responses_stream(
-    _events: Vec<Value>,
-    _output: &Arc<Mutex<AssistantMessage>>,
-    _stream: &AssistantMessageEventStream,
-    _model: &Model,
-    _options: Value,
+    events: Vec<Value>,
+    output: &mut AssistantMessage,
+    stream: &AssistantMessageEventStream,
+    model: &Model,
+    options: Value,
 ) -> Result<(), String> {
-    panic!("processResponsesStream {STAND_IN}")
+    let options = OpenAIResponsesStreamOptions {
+        grammar_tool_input_properties: grammar_tool_input_properties(&options),
+        ..OpenAIResponsesStreamOptions::default()
+    };
+    responses::process_responses_stream(
+        futures::stream::iter(events.into_iter().map(Ok)),
+        output,
+        stream,
+        model,
+        Some(&options),
+    )
+    .await
+    .map_err(|error| error.to_string())
 }
 
 fn make_model() -> Model {
@@ -185,7 +229,6 @@ mod constrained_tool_sampling {
     use super::*;
 
     #[test]
-    #[ignore = "phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task)"]
     fn converts_supported_constraints_and_falls_back_when_unsupported() {
         assert_match_object(
             &convert_responses_tools(
@@ -292,7 +335,6 @@ mod constrained_tool_sampling {
 
     // #12049: OpenAI and Anthropic strict mode accept an enum without a type
     #[test]
-    #[ignore = "phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task)"]
     fn keeps_strict_mode_for_enum_only_schemas() {
         // Type.Object({ level: Type.Enum({ Low: "low", High: "high" }) })
         let parameters = json!({
@@ -314,7 +356,6 @@ mod constrained_tool_sampling {
     }
 
     #[test]
-    #[ignore = "phase 7: needs convertResponsesTools (task ai-responses-shared, which depends on this task)"]
     fn falls_back_or_rejects_schemas_that_cannot_be_safely_converted() {
         let cases: Vec<(Value, &str)> = vec![
             (
@@ -443,7 +484,6 @@ mod constrained_tool_sampling {
     }
 
     #[test]
-    #[ignore = "phase 7: needs convertResponsesMessages (task ai-responses-shared, which depends on this task)"]
     fn replays_grammar_calls_as_custom_responses_items() {
         let replay = |arguments: Value| {
             replay_context(json!({
@@ -495,7 +535,6 @@ mod constrained_tool_sampling {
 
     // earendil-works/radius#115: a gateway forwards another model's history as a foreign provider.
     #[test]
-    #[ignore = "phase 7: needs convertResponsesMessages (task ai-responses-shared, which depends on this task)"]
     fn drops_foreign_item_ids_when_replaying_grammar_calls_as_custom_responses_items() {
         let context = replay_context(json!({
             "role": "assistant",
@@ -559,7 +598,7 @@ mod constrained_tool_sampling {
 
     // #9265
     #[tokio::test]
-    #[ignore = "phase 7: needs processResponsesStream (task ai-responses-shared, which depends on this task)"]
+    #[ignore = "deferred: AssistantMessageEvent partials are copies of the message (event_stream.rs), so every toolcall_delta copies the input streamed so far; linear cost needs partials that share content"]
     async fn streams_custom_tool_input_in_time_and_memory_linear_in_its_length() {
         async fn run(size: usize) -> f64 {
             let deltas: Vec<String> = (0..size / 32)
@@ -597,16 +636,22 @@ mod constrained_tool_sampling {
                     "response": { "status": "completed", "usage": { "input_tokens": 1, "output_tokens": 1, "total_tokens": 2 } },
                 }),
             ]);
-            let output = Arc::new(Mutex::new(make_output()));
+            let mut output = make_output();
             let stream = AssistantMessageEventStream::new();
             let started = std::time::Instant::now();
             let consumed = {
                 let stream = stream.clone();
                 tokio::spawn(async move { capture_tool_call_events(&stream).await.1 })
             };
-            process_responses_stream(events, &output, &stream, &make_model(), grammar_options())
-                .await
-                .unwrap();
+            process_responses_stream(
+                events,
+                &mut output,
+                &stream,
+                &make_model(),
+                grammar_options(),
+            )
+            .await
+            .unwrap();
             stream.end(None);
             let json_deltas = consumed.await.unwrap();
             let elapsed = started.elapsed().as_secs_f64();
@@ -622,9 +667,8 @@ mod constrained_tool_sampling {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs processResponsesStream (task ai-responses-shared, which depends on this task)"]
     async fn starts_custom_responses_tool_calls_with_their_initial_input() {
-        let output = Arc::new(Mutex::new(make_output()));
+        let mut output = make_output();
         let stream = AssistantMessageEventStream::new();
         let captured = {
             let stream = stream.clone();
@@ -659,13 +703,18 @@ mod constrained_tool_sampling {
             }),
         ];
 
-        process_responses_stream(events, &output, &stream, &make_model(), grammar_options())
-            .await
-            .unwrap();
+        process_responses_stream(
+            events,
+            &mut output,
+            &stream,
+            &make_model(),
+            grammar_options(),
+        )
+        .await
+        .unwrap();
         stream.end(None);
         let (starts, deltas) = captured.await.unwrap();
 
-        let output = output.lock().clone();
         assert_eq!(serde_json::to_value(output.stop_reason).unwrap(), "toolUse");
         assert_eq!(starts, vec![json!({ "payload": "a" })]);
         assert_eq!(
