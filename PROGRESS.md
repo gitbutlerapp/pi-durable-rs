@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:23:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:28:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 119 done, 0 failed, 0 deferred, 4 running, 43 todo, of 166.
+Tasks: 120 done, 0 failed, 0 deferred, 3 running, 43 todo, of 166.
 - Phase 0: 4 of 4 done
-- Phase 1: 23 of 30 done
+- Phase 1: 24 of 30 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
 - Phase 4: 32 of 53 done
@@ -16,8 +16,8 @@ Tasks: 119 done, 0 failed, 0 deferred, 4 running, 43 todo, of 166.
 
 ## Next
 
-Ready: ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
-Running: chord-delta-tracker (agent 2530, slot 2), ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3).
+Ready: ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests.
+Running: ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3).
 
 ## For David
 
@@ -81,16 +81,16 @@ Found during the port:
 
 ## Score
 
-After schema-conformance at 2026-12-02T05:22:45+01:00:
+After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 
-- Upstream cases: 1215 of 3388 passing; 1254 ported, 18 skipped, 39 ignored.
+- Upstream cases: 1217 of 3388 passing; 1254 ported, 18 skipped, 37 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1215 | 0 to 76 | 0 to 82 | 103 |
+| 2026-12-02 | 178 to 1217 | 0 to 76 | 0 to 82 | 104 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -102,7 +102,7 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 | pi-ai | 649 | 377 | 344 | 2 | 33 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 317 | 312 | 0 | 5 | 76/76 |
+| pi-durable | 1523 | 317 | 314 | 0 | 3 | 76/76 |
 | pi-mcp | 177 | 88 | 88 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 100 | 100 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -111,11 +111,11 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 206 | 1 | 205 | 0 | 1 | 13 |
+| chord | 299 | 206 | 1 | 205 | 0 | 1 | 34 |
 | pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 181 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
-| pi-durable | 1523 | 361 | 0 | 450 | 0 | 5 | 450 |
+| pi-durable | 1523 | 361 | 0 | 452 | 0 | 3 | 450 |
 | pi-mcp | 177 | 109 | 0 | 108 | 0 | 0 | 21 |
 | pi-schema | 329 | 102 | 8 | 245 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -141,8 +141,6 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to undefined like TypeBox's TryUndefined: js-only: no serde_json::Value is undefined, so an undefined schema has no value to convert to |
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | stop at a schema that cycles through shared JS objects instead of $ref: js-only: a serde_json::Value schema cannot contain itself, so only a $ref can make it recursive (the next case covers that) |
 | chord-delta-pending | crates/chord/tests/upstream/delta_pending.rs | skip | computes one path key per leaf op once folding, none for one batch or structural ops: js-only: it counts JSON.stringify calls; Rust keys the leaf index by the path itself and computes no key text |
-| durable-session-tests-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision` | deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other |
-| durable-session-tests-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
 | durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
@@ -196,10 +194,6 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 | fix-ai-retry-http-1 | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
 | fix-durable-sqlite-storage-1 | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | fix-ai-types-2 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
-| fix-durable-session-tests-1-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision` | deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other |
-| fix-durable-session-tests-1-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
-| fix-durable-session-tests-1-2 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision` | deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other |
-| fix-durable-session-tests-1-2 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
 | fix-durable-harness-tests-lifecycle-1 | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 
 ## Audits
@@ -271,6 +265,7 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 | schema-coerce | 2026-12-02T03:44 | 1 | f07d54b1a |
 | chord-delta-diff | 2026-12-02T05:14 | 1 | 3294ca88b |
 | chord-delta-pending | 2026-12-02T05:16 | 1 | 63fd0c205 |
+| chord-delta-tracker | 2026-12-02T05:28 | 1 | 2e50ebf5c |
 | schema-conformance | 2026-12-02T05:23 | 1 | 740f085f2 |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
@@ -379,8 +374,6 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 
 ## Last events
 
-- 2026-12-02T05:12:06+01:00 finished task=mcp-streamable-http, state=done, outcome=DONE
-- 2026-12-02T05:12:06+01:00 claim task=chord-delta-tracker, slot=2, attempt=1
 - 2026-12-02T05:12:06+01:00 started task=chord-delta-tracker, agent=2530
 - 2026-12-02T05:13:07+01:00 for-david task=ca-model-runtime-src, item=audit finding [other] crates/pi-coding-agent/src/core/provider_composer.rs:1670: upstream's composed `getModels`/`getAllModels` throw when a later base catalog makes composition fail. pi-ai's `Models.getModels` catches that, but `getAvailable` and `getAllAvailable` call `provider.getModels()` without a catch, so they reject. Rust's `unwrap_or_default()` returns no models, so `getAvailable` resolves with an empty list. Matching upstream needs a fallible `Provider::get_models` in pi-ai, so David has to decide.
 - 2026-12-02T05:13:07+01:00 fix-added task=fix-ca-model-runtime-src-1, source=ca-model-runtime-src, findings=5
@@ -409,3 +402,5 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 - 2026-12-02T05:23:06+01:00 finished task=schema-conformance, state=done, outcome=DONE
 - 2026-12-02T05:23:07+01:00 claim task=fix-durable-api-3, slot=3, attempt=1
 - 2026-12-02T05:23:07+01:00 started task=fix-durable-api-3, agent=2535
+- 2026-12-02T05:28:47+01:00 done task=chord-delta-tracker, commit=2e50ebf5cd7b2481629585e042ff97e4cff68ba8
+- 2026-12-02T05:28:47+01:00 finished task=chord-delta-tracker, state=done, outcome=DONE
