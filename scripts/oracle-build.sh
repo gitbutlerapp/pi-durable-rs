@@ -4,9 +4,15 @@
 # the public model catalogs with pi-ai's hydrate-model-data (no credentials), and builds telemetry, schema, chord,
 # codemode, mcp, ai (build:offline) and durable in that order, as upstream's root `build:offline` script does.
 #
-# Idempotent and shared by every slot: a finished build leaves .built and is skipped next time. A lock directory keeps
-# two slots from building at once; a build that stopped half way (no .built) is removed and redone.
-# Usage: scripts/oracle-build.sh [--force]
+# With refs, such as `scripts/oracle-build.sh v1.3.0 v1.6.1`, it builds those upstream tags or commits the same way
+# into .cache/upstream/<ref>/ instead of the pin. scripts/make-fixture-dbs.sh uses the release builds to write the
+# fixture databases of older schema versions. Each ref builds the packages its own root `build:offline` script lists,
+# in that order, up to durable and without tui: at the pin that is the list above, and v1.3.0 has no schema package
+# and builds chord first.
+#
+# Idempotent and shared by every slot: a finished build leaves .built and is skipped next time. A lock directory per
+# ref keeps two slots from building it at once; a build that stopped half way (no .built) is removed and redone.
+# Usage: scripts/oracle-build.sh [--force] [ref...]
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -14,56 +20,82 @@ main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 mirror="${PI_MIRROR:-$HOME/code/pi}"
 pin="$(sed -n 's/^pin = "\(.*\)"$/\1/p' "$root/tasks.toml" | head -1)"
 [[ -n "$pin" ]] || { echo "oracle-build: no pin in $root/tasks.toml"; exit 2; }
-cache="$main/.cache/upstream/$pin"
-lock="$main/.cache/upstream/$pin.lock"
 
 [[ -n "${PI_PORT_DEV_ENV:-}" ]] || . "$root/scripts/dev-env.sh"
 
+force=0
 if [[ "${1:-}" == "--force" ]]; then
-  rm -f "$cache/.built"
+  force=1
+  shift
 fi
-if [[ -f "$cache/.built" ]]; then
-  echo "oracle-build: $cache is built"
-  exit 0
-fi
+refs=("$@")
+[[ ${#refs[@]} -gt 0 ]] || refs=("$pin")
 
-mkdir -p "$main/.cache/upstream"
-# mkdir is atomic; the lock holds the builder's pid so a lock left by a dead process is taken over.
-until mkdir "$lock" 2>/dev/null; do
-  holder="$(cat "$lock/pid" 2>/dev/null || true)"
-  if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; then
-    echo "oracle-build: removing the lock of stopped build $holder"
-    rm -rf "$lock"
-    continue
+# Builds one ref into .cache/upstream/<ref>/. It runs in a subshell, so its lock trap and its cd stay its own.
+build() (
+  ref="$1"
+  cache="$main/.cache/upstream/$ref"
+  lock="$main/.cache/upstream/$ref.lock"
+
+  if [[ "$force" == 1 ]]; then
+    rm -f "$cache/.built"
   fi
-  echo "oracle-build: waiting for build ${holder:-?} to finish"
-  sleep 10
+  if [[ -f "$cache/.built" ]]; then
+    echo "oracle-build: $cache is built"
+    exit 0
+  fi
+
+  mkdir -p "$main/.cache/upstream"
+  # mkdir is atomic; the lock holds the builder's pid so a lock left by a dead process is taken over.
+  until mkdir "$lock" 2>/dev/null; do
+    holder="$(cat "$lock/pid" 2>/dev/null || true)"
+    if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; then
+      echo "oracle-build: removing the lock of stopped build $holder"
+      rm -rf "$lock"
+      continue
+    fi
+    echo "oracle-build: waiting for build ${holder:-?} of $ref to finish"
+    sleep 10
+  done
+  echo "$BASHPID" > "$lock/pid"
+  trap 'rm -rf "$lock"' EXIT
+
+  # Another slot may have finished while this one waited.
+  if [[ -f "$cache/.built" ]]; then
+    echo "oracle-build: $cache is built"
+    exit 0
+  fi
+
+  rm -rf "$cache"
+  mkdir -p "$cache"
+  echo "oracle-build: exporting $ref from $mirror"
+  git -C "$mirror" archive "$ref" | tar -x -C "$cache"
+
+  cd "$cache"
+  # The packages of the root build:offline script ("cd packages/X && ...", "cd ../Y && ..."), in its order, up to
+  # durable, without tui.
+  packages="$(node -e '
+    const script = require("./package.json").scripts["build:offline"];
+    const names = [...script.matchAll(/cd (?:packages\/|\.\.\/)([a-z-]+)/g)].map((match) => match[1]);
+    const upTo = names.slice(0, names.indexOf("durable") + 1).filter((name) => name !== "tui");
+    if (!upTo.includes("durable")) throw new Error("build:offline does not build durable");
+    console.log(upTo.join(" "));
+  ')"
+  echo "oracle-build: npm ci"
+  npm ci --ignore-scripts --no-audit --no-fund
+  echo "oracle-build: hydrating model data"
+  npm --prefix packages/ai run hydrate-model-data
+  for pkg in $packages; do
+    script=build
+    [[ "$pkg" == ai ]] && script=build:offline
+    echo "oracle-build: building packages/$pkg ($script)"
+    npm --prefix "packages/$pkg" run "$script"
+  done
+
+  echo "$ref" > "$cache/.built"
+  echo "oracle-build: built $cache"
+)
+
+for ref in "${refs[@]}"; do
+  build "$ref"
 done
-echo $$ > "$lock/pid"
-trap 'rm -rf "$lock"' EXIT
-
-# Another slot may have finished while this one waited.
-if [[ -f "$cache/.built" ]]; then
-  echo "oracle-build: $cache is built"
-  exit 0
-fi
-
-rm -rf "$cache"
-mkdir -p "$cache"
-echo "oracle-build: exporting $pin from $mirror"
-git -C "$mirror" archive "$pin" | tar -x -C "$cache"
-
-cd "$cache"
-echo "oracle-build: npm ci"
-npm ci --ignore-scripts --no-audit --no-fund
-echo "oracle-build: hydrating model data"
-npm --prefix packages/ai run hydrate-model-data
-for pkg in telemetry schema chord codemode mcp ai durable; do
-  script=build
-  [[ "$pkg" == ai ]] && script=build:offline
-  echo "oracle-build: building packages/$pkg ($script)"
-  npm --prefix "packages/$pkg" run "$script"
-done
-
-echo "$pin" > "$cache/.built"
-echo "oracle-build: built $cache"
