@@ -210,10 +210,10 @@
   "result": "0 findings"
  },
  "scenarios-storage": {
-  "status": "running",
+  "status": "done",
   "commit": "c504eb8e5b5fb60980166703004b2c3ed1f25c1d",
-  "agent": 2500,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "2 findings, fix task fix-scenarios-storage-1"
  }
 }

@@ -637,3 +637,7 @@
 {"time": "2026-12-02T04:07:18+01:00", "event": "audit-claim", "task": "scenarios-storage", "attempt": 1}
 {"time": "2026-12-02T04:07:18+01:00", "event": "started", "task": "fix-durable-codemode-src-1", "agent": 2499}
 {"time": "2026-12-02T04:07:18+01:00", "event": "started", "task": "audit:scenarios-storage", "agent": 2500}
+{"time": "2026-12-02T04:09:17+01:00", "event": "fix-added", "task": "fix-scenarios-storage-1", "source": "scenarios-storage", "findings": 2}
+{"time": "2026-12-02T04:09:17+01:00", "event": "audit-done", "task": "scenarios-storage", "findings": 2, "fix": "fix-scenarios-storage-1"}
+{"time": "2026-12-02T04:09:17+01:00", "event": "finished", "task": "audit:scenarios-storage", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T04:09:25+01:00", "event": "notes-added", "task": "fix-scenarios-storage-1", "text": "canonical array index, shared"}
