@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:37:29+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:37:39+01:00; do not edit.
 
 ## Status
 
@@ -98,8 +98,6 @@ Found during the port:
 - 2026-12-02 durable-harness-tests-context: audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:989: upstream asserts expect(frames[2].value.entries[0]).toBe(frames[1].value.entries[3]), that a splice moves entries and never copies them; Rust compares the two entries by value, for the same type reason as line 459, so the same decision applies.
 - 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
-- 2026-12-02 fix-durable-harness-tests-ownership-4: A caller on a multi-threaded tokio runtime runs in parallel with the Harness core once it has taken a result, so for such a caller the continuation guarantees only promise that it resumed before the core's next step (PORTING.md "Runtime"). Callers on a current-thread runtime, or code run on the core, get upstream's full order. Info only.
-- 2026-12-02 fix-durable-harness-tests-ownership-4: audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked for multi-thread callers, and upstream's continuation runs before the next publication; Rust's continuation tests run "host" callers on single-threaded per-thread runtimes, and PORTING.md:64-65 limits the guarantee for multi-threaded callers to having polled the result, so David must decide whether that weaker guarantee stands or whether the core should hold until the caller's task yields on multi-threaded runtimes too.
 
 Decided:
 
@@ -112,6 +110,8 @@ Decided:
 - 2026-12-02 durable-sqlite-storage: sqlite-storage "scans of another limit compile nothing once their statements are prepared" is ignored. SQLite 3.54 compiles a statement again on every run when it has an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`), because the STAT4 and heuristic planner marks those parameters for reprepare. Upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4]. Writing the equalities as `= +?` makes the count 0 (I measured this), but the SQL would then differ from upstream, so David needs to decide. David: leave as is.
 - 2026-12-02 fix-ca-skills-1: audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision. David: leave as is.
 - 2026-12-02 fix-fix-ca-skills-1-1: Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the supervisor decided. It is the same open question as the existing lone-surrogate item: matching it needs a string type that can hold lone surrogates. It is now a row in PORTING.md's deviation table. David: leave as is.
+- 2026-12-02 fix-durable-harness-tests-ownership-4: A caller on a multi-threaded tokio runtime runs in parallel with the Harness core once it has taken a result, so for such a caller the continuation guarantees only promise that it resumed before the core's next step (PORTING.md "Runtime"). Callers on a current-thread runtime, or code run on the core, get upstream's full order. Info only. Supervisor, by David's rule (any order TypeScript can't produce is a bug): multi-threaded callers must get upstream's full continuation order, or an on-core API where Rust cannot detect the synchronous stretch; fix-fix-durable-harness-tests-ownership-4-1 does it.
+- 2026-12-02 fix-durable-harness-tests-ownership-4: audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked for multi-thread callers, and upstream's continuation runs before the next publication; Rust's continuation tests run "host" callers on single-threaded per-thread runtimes, and PORTING.md:64-65 limits the guarantee for multi-threaded callers to having polled the result, so David must decide whether that weaker guarantee stands or whether the core should hold until the caller's task yields on multi-threaded runtimes too. Supervisor, by David's rule (any order TypeScript can't produce is a bug): multi-threaded callers must get upstream's full continuation order, or an on-core API where Rust cannot detect the synchronous stretch; fix-fix-durable-harness-tests-ownership-4-1 does it.
 
 ## Score
 
@@ -880,8 +880,6 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 
 ## Last events
 
-- 2026-12-02T17:00:11+01:00 claim task=fix-fix-ai-auth-1-1, slot=1, attempt=1
-- 2026-12-02T17:00:11+01:00 started task=fix-fix-ai-auth-1-1, agent=2790
 - 2026-12-02T17:20:12+01:00 audit-queued task=fix-fix-ai-auth-1-1, text=drop guards across Harness Waiters, codemode, pi-codemode execution, CombinedAbortSignal: check upstream behaviour unchanged when futures run to completion, and the Rust-only drop paths (withdrawn waits, aborted execution) cannot fire for a future that is still awaited
 - 2026-12-02T17:20:13+01:00 done task=fix-fix-ai-auth-1-1, commit=06cfd2b83939ff3fe47a2e268aafd41db6a82684
 - 2026-12-02T17:20:13+01:00 finished task=fix-fix-ai-auth-1-1, state=done, outcome=DONE
@@ -910,3 +908,5 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 - 2026-12-02T17:37:17+01:00 notes-added task=fix-fix-durable-harness-tests-ownership-4-1, text=decided: full continuation guarantee for multi-threaded callers (David's rule) or proven impossible plus an on-core API; no stalls or blocked threads; all feasible guarantee tests; thread-leak test; audited
 - 2026-12-02T17:37:17+01:00 decision task=fix-fix-durable-harness-tests-ownership-4-1, text=Multi-threaded callers get upstream's full continuation order (a caller's synchronous stretch completes before the core's next step), or an on-core API where Rust cannot detect the stretch
 - 2026-12-02T17:37:29+01:00 decision task=fix-durable-harness-tests-ownership-4, text=For David note on multi-threaded callers withdrawn: the weaker guarantee is a bug under David's rule; fix-fix-durable-harness-tests-ownership-4-1 makes it full or adds an on-core API
+- 2026-12-02T17:37:39+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:32:23+01:00, ref_item=A caller on a multi-threaded tokio runtime runs in parallel with the Harness cor, decision=Supervisor, by David's rule (any order TypeScript can't produce is a bug): multi-threaded callers must get upstream's full continuation order, or an on-core API where Rust cannot detect the synchronous stretch; fix-fix-durable-harness-tests-ownership-4-1 does it.
+- 2026-12-02T17:37:39+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:37:05+01:00, ref_item=audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked , decision=Supervisor, by David's rule (any order TypeScript can't produce is a bug): multi-threaded callers must get upstream's full continuation order, or an on-core API where Rust cannot detect the synchronous stretch; fix-fix-durable-harness-tests-ownership-4-1 does it.
