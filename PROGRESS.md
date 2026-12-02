@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:14:56+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:15:03+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 172 done, 0 failed, 0 deferred, 4 running, 18 todo, of 194.
 
 ## Next
 
-Ready: fix-diff-harness-crash-1, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery.
+Ready: durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs.
 Running: durable-env-node-tests (agent 2605, slot 1), durable-harness-tests-compaction (agent 2606, slot 3), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
 
 ## For David
@@ -604,7 +604,6 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 
 ## Last events
 
-- 2026-12-02T08:51:27+01:00 audit-claim task=diff-codemode-journal, attempt=2
 - 2026-12-02T08:51:27+01:00 started task=audit:diff-codemode-journal, agent=2602
 - 2026-12-02T08:53:42+01:00 audit-done task=diff-codemode-journal, findings=0, fix=
 - 2026-12-02T08:53:42+01:00 finished task=audit:diff-codemode-journal, state=done, outcome=AUDITED
@@ -634,3 +633,4 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 - 2026-12-02T09:14:56+01:00 fix-added task=fix-diff-harness-crash-1, source=diff-harness-crash, findings=2
 - 2026-12-02T09:14:56+01:00 audit-done task=diff-harness-crash, findings=2, fix=fix-diff-harness-crash-1
 - 2026-12-02T09:14:56+01:00 finished task=audit:diff-harness-crash, state=done, outcome=AUDITED
+- 2026-12-02T09:15:03+01:00 notes-added task=fix-diff-harness-crash-1, text=waits for fix-durable-sqlite-storage-2; recheck the other both-fail points

@@ -1178,3 +1178,4 @@
 {"time": "2026-12-02T09:14:56+01:00", "event": "fix-added", "task": "fix-diff-harness-crash-1", "source": "diff-harness-crash", "findings": 2}
 {"time": "2026-12-02T09:14:56+01:00", "event": "audit-done", "task": "diff-harness-crash", "findings": 2, "fix": "fix-diff-harness-crash-1"}
 {"time": "2026-12-02T09:14:56+01:00", "event": "finished", "task": "audit:diff-harness-crash", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T09:15:03+01:00", "event": "notes-added", "task": "fix-diff-harness-crash-1", "text": "waits for fix-durable-sqlite-storage-2; recheck the other both-fail points"}
