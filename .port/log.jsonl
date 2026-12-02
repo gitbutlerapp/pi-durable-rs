@@ -551,3 +551,4 @@
 {"time": "2026-12-02T03:17:00+01:00", "event": "done", "task": "fix-compat-fixture-dbs-1", "commit": "7b60960bce37bc4e7c19e219740a040f41ba181a", "tests": ["crates/pi-durable/tests/compat/fixture_dbs.rs (tool task, no upstream cases): 7 of 7 tests passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_durable_compat: 7 of 7 differential"]}
 {"time": "2026-12-02T03:17:00+01:00", "event": "finished", "task": "fix-compat-fixture-dbs-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:17:00+01:00", "event": "claim", "task": "fix-durable-harness-tool-2", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T03:17:00+01:00", "event": "started", "task": "fix-durable-harness-tool-2", "agent": 2483}
