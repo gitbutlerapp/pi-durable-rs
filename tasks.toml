@@ -9988,9 +9988,9 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- resource_loader:: settings_manager::"
 done = "python3 scripts/check-task.py fix-ca-skills-context-1"
 notes = "Fix the findings of the audit of ca-skills-context (.port/manual/settings-deep.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/src/core/settings_manager.rs (c9fed24): a settings.json nested thousands of levels deep can overflow the native stack in the recursive merge (deepMergeSettings) or in dropping the parsed value, which aborts the process; upstream throws RangeError (\"Maximum call stack size exceeded\") where its recursion runs out and the loader reports it as a load error. Decided rule: no input may abort the process. Read settings into `pi_js::DropDeep` as auth_storage.rs does, run the merge under the shared pi_js depth limit (MAX_DEPTH) and give upstream's RangeError text through the existing load-error path; test 100,000 levels for global and project settings files, and the merge of two deep files.\n- [format-differs] same file: a spread of a value that is not iterable (for example `\"packages\": 5`, or the other settings fields upstream spreads with `[...x]`) gives an empty list in Rust, where JavaScript throws `TypeError: x is not iterable` (check the exact text with the oracle under Node 24: \"number 5 is not iterable (cannot read property Symbol(Symbol.iterator))\" or similar). Match upstream: throw that error where upstream throws, with the same text, and let it reach the caller as upstream's does. List every spread site and check each with the oracle.\n- [other] FileSettingsStorage::with_lock panics if a callback asks it to write. Return an error instead (a panic is for broken invariants; a later caller asking to write is not one), with a message saying writing settings is not ported."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
