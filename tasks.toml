@@ -1631,7 +1631,7 @@ done = "python3 scripts/check-task.py durable-session-tests-1"
 notes = "setup-document-retention.ts becomes a helper reading PI_DURABLE_DOCUMENT_RETENTION_MS, called from session-support."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2463
 slot = 2
 reason = ""
 
@@ -4788,7 +4788,7 @@ done = "python3 scripts/check-task.py ca-config"
 notes = ""
 status = "running"
 attempts = 1
-agent = 0
+agent = 2464
 slot = 4
 reason = ""
 

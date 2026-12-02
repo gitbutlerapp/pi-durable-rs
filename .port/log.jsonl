@@ -451,3 +451,6 @@
 {"time": "2026-12-02T02:29:16+01:00", "event": "claim", "task": "durable-session-tests-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T02:29:16+01:00", "event": "claim", "task": "ca-config", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T02:29:16+01:00", "event": "audit-claim", "task": "durable-harness-generation", "attempt": 1}
+{"time": "2026-12-02T02:29:17+01:00", "event": "started", "task": "durable-session-tests-1", "agent": 2463}
+{"time": "2026-12-02T02:29:17+01:00", "event": "started", "task": "ca-config", "agent": 2464}
+{"time": "2026-12-02T02:29:17+01:00", "event": "started", "task": "audit:durable-harness-generation", "agent": 2465}
