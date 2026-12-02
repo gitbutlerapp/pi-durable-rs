@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:46:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:48:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 105 done, 0 failed, 0 deferred, 4 running, 51 todo, of 160.
+Tasks: 106 done, 0 failed, 0 deferred, 3 running, 51 todo, of 160.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 24 of 33 done
+- Phase 3: 25 of 33 done
 - Phase 4: 27 of 50 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: fix-ai-codex-src-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-scenarios-provider-1 (agent 2517, slot 2), fix-durable-images-2 (agent 2518, slot 3).
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-images-2 (agent 2518, slot 3).
 
 ## For David
 
@@ -76,16 +76,16 @@ Found during the port:
 
 ## Score
 
-After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
+After fix-scenarios-provider-1 at 2026-12-02T04:48:42+01:00:
 
 - Upstream cases: 1097 of 3388 passing; 1136 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
-- Scenarios: 0 of 40 match TypeScript end to end; checks 80 of 120, provider 40/40, storage 40/40, harness 0/40.
+- Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 80 | 89 |
+| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 82 | 90 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -349,6 +349,7 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 | fix-scenarios-storage-1 | 2026-12-02T04:17 | 1 | b222da306 |
 | fix-durable-harness-tests-lifecycle-1 | 2026-12-02T04:46 | 1 | c962e9552 |
 | fix-ai-anthropic-src-1 | 2026-12-02T04:43 | 1 | a14fbcd00 |
+| fix-scenarios-provider-1 | 2026-12-02T04:48 | 1 | bead1c563 |
 
 ## Failed and deferred
 
@@ -357,8 +358,6 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 
 ## Last events
 
-- 2026-12-02T04:39:55+01:00 started task=durable-api, agent=2514
-- 2026-12-02T04:39:55+01:00 started task=audit:ai-codex-src, agent=2515
 - 2026-12-02T04:40:51+01:00 fix-added task=fix-durable-images-1, source=durable-images, findings=1
 - 2026-12-02T04:40:55+01:00 notes-added task=fix-durable-images-1, text=pi-images as wasm under wasmtime
 - 2026-12-02T04:41:29+01:00 fix-added task=fix-scenarios-provider-1, source=scenarios-provider, findings=1
@@ -387,3 +386,5 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 - 2026-12-02T04:46:40+01:00 audit-queued task=fix-durable-harness-tests-lifecycle-1, text=supervisor: ~50 harness methods reshaped to act at the call
 - 2026-12-02T04:46:48+01:00 audit-claim task=fix-durable-harness-tests-lifecycle-1, attempt=1
 - 2026-12-02T04:46:48+01:00 started task=audit:fix-durable-harness-tests-lifecycle-1, agent=2519
+- 2026-12-02T04:48:51+01:00 done task=fix-scenarios-provider-1, commit=bead1c563fb26034f30140b3b71358470461ad4f
+- 2026-12-02T04:48:51+01:00 finished task=fix-scenarios-provider-1, state=done, outcome=DONE
