@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T20:23:14+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T20:23:17+01:00; do not edit.
 
 ## Status
 
@@ -640,7 +640,7 @@ After fix-fix-durable-harness-tests-telemetry-1-1 at 2026-12-02T20:22:54+01:00:
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
 | fix-fix-durable-harness-tests-ownership-4-1 | done | 5 findings, fix task fix-fix-fix-durable-harness-tests-ownership-4-1-1 | .port/audits/fix-fix-durable-harness-tests-ownership-4-1.md |
-| fix-fix-durable-harness-tests-telemetry-1-1 | todo |  |  |
+| fix-fix-durable-harness-tests-telemetry-1-1 | running |  |  |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -898,8 +898,6 @@ After fix-fix-durable-harness-tests-telemetry-1-1 at 2026-12-02T20:22:54+01:00:
 
 ## Last events
 
-- 2026-12-02T19:21:55+01:00 audit-done task=fix-durable-harness-tests-scheduler-1, findings=0, fix=
-- 2026-12-02T19:21:55+01:00 finished task=audit:fix-durable-harness-tests-scheduler-1, state=done, outcome=AUDITED
 - 2026-12-02T19:41:57+01:00 done task=fix-fix-durable-harness-tests-ownership-4-1, commit=8119d27a2c5b823ba25c598d7520e0cbf1481171
 - 2026-12-02T19:41:57+01:00 for-david task=fix-fix-durable-harness-tests-ownership-4-1, item=A caller on a single-threaded runtime still holds the core while its `block_on` has returned, until that runtime runs again or is dropped. It also waits forever if it blocks its thread (a `join`, a blocking receive) on another thread's call into the same core while it holds the core. This is documented in PORTING.md "Runtime" as a limit, not fixed.
 - 2026-12-02T19:41:57+01:00 finished task=fix-fix-durable-harness-tests-ownership-4-1, state=done, outcome=DONE
@@ -928,3 +926,5 @@ After fix-fix-durable-harness-tests-telemetry-1-1 at 2026-12-02T20:22:54+01:00:
 - 2026-12-02T20:12:17+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, state=done, outcome=DONE
 - 2026-12-02T20:23:14+01:00 done task=fix-fix-durable-harness-tests-telemetry-1-1, commit=91f7ef4828f3cd2ea4891d61fcce36fb411633a5
 - 2026-12-02T20:23:14+01:00 finished task=fix-fix-durable-harness-tests-telemetry-1-1, state=done, outcome=DONE
+- 2026-12-02T20:23:16+01:00 audit-claim task=fix-fix-durable-harness-tests-telemetry-1-1, attempt=1
+- 2026-12-02T20:23:16+01:00 started task=audit:fix-fix-durable-harness-tests-telemetry-1-1, agent=2840
