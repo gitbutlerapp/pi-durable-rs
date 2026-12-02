@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:35:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:35:27+01:00; do not edit.
 
 ## Status
 
@@ -662,7 +662,6 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 
 ## Last events
 
-- 2026-12-02T14:08:34+01:00 started task=fix-durable-harness-tests-context-1, agent=2721
 - 2026-12-02T14:18:36+01:00 done task=fix-fix-fix-setup-js-compat-5-1-1, commit=ec025a6afdab4d6b0ad38bc0d49568a1e9c1ceab
 - 2026-12-02T14:18:36+01:00 finished task=fix-fix-fix-setup-js-compat-5-1-1, state=done, outcome=DONE
 - 2026-12-02T14:18:36+01:00 claim task=fix-codemode-vm-1, slot=4, attempt=1
@@ -692,3 +691,4 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 - 2026-12-02T14:35:21+01:00 fix-added task=fix-durable-harness-tests-scheduler-2, source=durable-harness-tests-scheduler, findings=2
 - 2026-12-02T14:35:21+01:00 audit-done task=durable-harness-tests-scheduler, findings=2, fix=fix-durable-harness-tests-scheduler-2
 - 2026-12-02T14:35:21+01:00 finished task=audit:durable-harness-tests-scheduler, state=done, outcome=AUDITED
+- 2026-12-02T14:35:27+01:00 notes-added task=fix-durable-harness-tests-scheduler-2, text=sweep opened()-based helpers that swallow aborts

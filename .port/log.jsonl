@@ -1452,3 +1452,4 @@
 {"time": "2026-12-02T14:35:21+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-scheduler-2", "source": "durable-harness-tests-scheduler", "findings": 2}
 {"time": "2026-12-02T14:35:21+01:00", "event": "audit-done", "task": "durable-harness-tests-scheduler", "findings": 2, "fix": "fix-durable-harness-tests-scheduler-2"}
 {"time": "2026-12-02T14:35:21+01:00", "event": "finished", "task": "audit:durable-harness-tests-scheduler", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T14:35:27+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-scheduler-2", "text": "sweep opened()-based helpers that swallow aborts"}
