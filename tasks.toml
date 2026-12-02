@@ -1101,10 +1101,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_diff"
 done = "python3 scripts/check-task.py diff-chord-delta"
 notes = "crates/chord/tests/diff/main.rs (test target chord_diff): proptest JSON values and op lists, applied by both; compare results, folded PendingOps, diff outputs, and JSON text (stringify) of each. PROPTEST_CASES 2000 in the gate, 100000 in scripts/deep-diff.sh."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2557
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

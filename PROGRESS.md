@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:45:21+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:45:29+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 138 done, 0 failed, 0 deferred, 4 running, 32 todo, of 174.
+Tasks: 139 done, 0 failed, 0 deferred, 3 running, 32 todo, of 174.
 - Phase 0: 4 of 4 done
-- Phase 1: 29 of 33 done
+- Phase 1: 30 of 33 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
@@ -17,7 +17,7 @@ Tasks: 138 done, 0 failed, 0 deferred, 4 running, 32 todo, of 174.
 ## Next
 
 Ready: schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2.
-Running: diff-chord-delta (agent 2557, slot 4), diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
+Running: diff-schema (agent 2560, slot 2), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
 
 ## For David
 
@@ -81,6 +81,7 @@ Found during the port:
 - 2026-12-02 ai-anthropic-tests-1: anthropic-tool-name-normalization: all 4 cases run against the live API with an Anthropic OAuth token. They are ignored as "credentials: ANTHROPIC_OAUTH_TOKEN" and read that env var, not ~/.pi/agent/auth.json as upstream's resolveApiKey does.
 - 2026-12-02 diff-harness-scenarios: audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays.
 - 2026-12-02 mcp-client: audit finding [other] crates/pi-mcp/src/lib.rs:62-64: index.ts exports McpAuthRequiredError and McpSessionExpiredError; lib.rs re-exports only McpHttpError and leaves out McpHttpErrorKind, the Rust form of those two classes, even though its header says the pub use lines re-export what index.ts exports. Needs a decision on how to export them.
+- 2026-12-02 diff-chord-delta: A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs.
 
 ## Score
 
@@ -235,6 +236,7 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
+| diff-chord-delta | todo |  |  |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
@@ -299,6 +301,7 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 | schema-conformance | 2026-12-02T05:23 | 1 | 740f085f2 |
 | chord-delta-tracker-tests | 2026-12-02T06:25 | 1 | 0cde2476e |
 | chord-output | 2026-12-02T06:27 | 1 | 7a7f50bd3 |
+| diff-chord-delta | 2026-12-02T06:45 | 1 | 2190cfb35 |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -422,9 +425,6 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 
 ## Last events
 
-- 2026-12-02T06:22:51+01:00 notes-added task=fix-diff-harness-scenarios-1, text=Harness takes the async resume turn for every tool; compare requests and commits
-- 2026-12-02T06:25:34+01:00 done task=chord-delta-tracker-tests, commit=0cde2476edc39a9b07564ab5bb15a35360d0d8f7
-- 2026-12-02T06:25:34+01:00 finished task=chord-delta-tracker-tests, state=done, outcome=DONE
 - 2026-12-02T06:25:35+01:00 claim task=fix-diff-harness-scenarios-1, slot=2, attempt=1
 - 2026-12-02T06:26:20+01:00 started task=fix-diff-harness-scenarios-1, agent=2555
 - 2026-12-02T06:26:40+01:00 fix-added task=fix-chord-delta-core-2, source=chord-delta-core, findings=1
@@ -452,3 +452,6 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 - 2026-12-02T06:40:16+01:00 finished task=fix-diff-harness-scenarios-1, state=done, outcome=DONE
 - 2026-12-02T06:40:16+01:00 claim task=diff-schema, slot=2, attempt=1
 - 2026-12-02T06:40:17+01:00 started task=diff-schema, agent=2560
+- 2026-12-02T06:45:29+01:00 done task=diff-chord-delta, commit=2190cfb359fe94c89d9264cf26c1dbc5cf8826ee
+- 2026-12-02T06:45:29+01:00 for-david task=diff-chord-delta, item=A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs.
+- 2026-12-02T06:45:29+01:00 finished task=diff-chord-delta, state=done, outcome=DONE
