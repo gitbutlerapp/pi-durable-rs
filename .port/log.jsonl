@@ -816,3 +816,5 @@
 {"time": "2026-12-02T05:21:34+01:00", "event": "claim", "task": "fix-ca-model-runtime-src-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T05:22:49+01:00", "event": "started", "task": "fix-ca-model-runtime-src-1", "agent": 2534}
 {"time": "2026-12-02T05:22:58+01:00", "event": "fix-added", "task": "fix-durable-api-3", "source": "durable-api", "findings": 1}
+{"time": "2026-12-02T05:23:06+01:00", "event": "done", "task": "schema-conformance", "commit": "740f085f260f444009c3897bf12a4216269e6a5c", "tests": ["packages/schema/test/conformance.test.ts: 1 of 1 cases ported, 1 passing, 0 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); pi_schema_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T05:23:06+01:00", "event": "finished", "task": "schema-conformance", "state": "done", "outcome": "DONE"}

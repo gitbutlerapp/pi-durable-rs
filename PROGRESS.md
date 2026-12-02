@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:22:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:23:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 118 done, 0 failed, 0 deferred, 4 running, 44 todo, of 166.
+Tasks: 119 done, 0 failed, 0 deferred, 3 running, 44 todo, of 166.
 - Phase 0: 4 of 4 done
-- Phase 1: 22 of 30 done
+- Phase 1: 23 of 30 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
 - Phase 4: 32 of 53 done
@@ -17,7 +17,7 @@ Tasks: 118 done, 0 failed, 0 deferred, 4 running, 44 todo, of 166.
 ## Next
 
 Ready: fix-durable-api-3, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
-Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1).
+Running: chord-delta-tracker (agent 2530, slot 2), ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1).
 
 ## For David
 
@@ -271,6 +271,7 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 | schema-coerce | 2026-12-02T03:44 | 1 | f07d54b1a |
 | chord-delta-diff | 2026-12-02T05:14 | 1 | 3294ca88b |
 | chord-delta-pending | 2026-12-02T05:16 | 1 | 63fd0c205 |
+| schema-conformance | 2026-12-02T05:23 | 1 | 740f085f2 |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -378,8 +379,6 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 
 ## Last events
 
-- 2026-12-02T05:08:40+01:00 started task=chord-delta-pending, agent=2528
-- 2026-12-02T05:08:40+01:00 started task=audit:ca-model-runtime-src, agent=2529
 - 2026-12-02T05:12:06+01:00 notes-added task=mcp-client, text=replace stand_in; auth_provider; proxy path
 - 2026-12-02T05:12:06+01:00 done task=mcp-streamable-http, commit=bfa7d35c34b96a6f601a36756f005865a113e9e4
 - 2026-12-02T05:12:06+01:00 finished task=mcp-streamable-http, state=done, outcome=DONE
@@ -408,3 +407,5 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 - 2026-12-02T05:21:34+01:00 claim task=fix-ca-model-runtime-src-1, slot=1, attempt=1
 - 2026-12-02T05:22:49+01:00 started task=fix-ca-model-runtime-src-1, agent=2534
 - 2026-12-02T05:22:58+01:00 fix-added task=fix-durable-api-3, source=durable-api, findings=1
+- 2026-12-02T05:23:06+01:00 done task=schema-conformance, commit=740f085f260f444009c3897bf12a4216269e6a5c
+- 2026-12-02T05:23:06+01:00 finished task=schema-conformance, state=done, outcome=DONE
