@@ -1076,3 +1076,4 @@
 {"time": "2026-12-02T07:58:02+01:00", "event": "started", "task": "audit:fix-durable-session-tests-3-1", "agent": 2587}
 {"time": "2026-12-02T07:59:51+01:00", "event": "done", "task": "fix-durable-session-tests-4-1", "commit": "726d9c9ee0a1224028a16393855001858daff1ad", "tests": ["packages/durable/test/session-observers.test.ts: 22 of 22 cases ported, 22 passing, 0 skipped, 0 ignored", "packages/durable/test/session-adoption.test.ts: 13 of 13 cases ported, 12 passing, 0 skipped, 1 ignored", "packages/durable/test/session-checkpoints-migrations.test.ts: 20 of 20 cases ported, 20 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_durable_compat: 76 of 76 differential, pi_durable_diff: 0 of 0"]}
 {"time": "2026-12-02T07:59:51+01:00", "event": "finished", "task": "fix-durable-session-tests-4-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T07:59:52+01:00", "event": "claim", "task": "ai-models-tests", "slot": 3, "attempt": 1}
