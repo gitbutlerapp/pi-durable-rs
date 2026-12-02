@@ -201,5 +201,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "0 findings"
+ },
+ "durable-harness-support": {
+  "status": "todo",
+  "commit": "811bd0396a2cfd1e8d5d1cb25698608ec08d6393",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

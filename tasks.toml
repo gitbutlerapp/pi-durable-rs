@@ -3523,10 +3523,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream"
 done = "python3 scripts/check-task.py durable-harness-support"
 notes = "Helpers only; done when they compile and the next tasks can use them."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2488
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
