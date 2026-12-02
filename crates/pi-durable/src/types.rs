@@ -2342,17 +2342,19 @@ pub trait Session: DocumentObserver + DocumentReader + Send + Sync {
     /// callback may run while an earlier commit is being stored: at its first read or write of what an unpublished
     /// commit wrote, it waits until that commit is stored and published; code before that runs early, so act on what
     /// it computes only once the commit resolves. Resolves once the commit is stored and published, after every
-    /// earlier commit's outcome.
-    async fn commit<T: Send + 'static>(
+    /// earlier commit's outcome. The commit takes its place on the line at the call, not at the first poll, and runs
+    /// whether or not the returned future is polled; dropping it does not withdraw the commit.
+    fn commit<T: Send + 'static>(
         &self,
-        change: CommitChangeFn<'_, T>,
+        change: CommitChangeFn<'static, T>,
         context: &Context,
         options: Option<CommitOptions>,
-    ) -> Result<T, AbortReason>
+    ) -> BoxFuture<'static, Result<T, AbortReason>>
     where
         Self: Sized;
-    /// Seal admission, settle admitted commits, then close storage.
-    async fn close(&self, context: &Context) -> Result<(), AbortReason>;
+    /// Seal admission, settle admitted commits, then close storage. Admission is sealed at the call, and the close
+    /// runs whether or not the returned future is polled.
+    fn close(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Settles once the Session has closed, Storage included: after `close()`, or after the first failed Storage
     /// call, which closes the Session itself. A failed Session is reopened from Storage; nothing else is left to clean
     /// up.

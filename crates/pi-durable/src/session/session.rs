@@ -8,9 +8,9 @@
 //!   methods of [`SessionHooks`], which the Harness sets with [`SessionImpl::set_hooks`]; without hooks they do what
 //!   upstream's base class does. `writeAtClose` and `storage` are public.
 //! - The line (`#tail`) and the outcome fences (`#fence`) are chains of shared futures. `#enqueue` and `#maintain`
-//!   register a job in line order when they are called, as upstream does; the job then runs as the future they return
-//!   is polled, since a Rust future runs only when polled. A dropped job future lets the line and the fences go on.
-//!   Jobs nobody awaits (close after a failure, sweeps, the hold timer) are spawned on the current tokio runtime.
+//!   register a job in line order when they are called, as upstream does, and spawn it as a task on the current tokio
+//!   runtime, so it runs as a promise chain does, whether or not anyone polls the handle they return. Dropping the
+//!   handle does not cancel the job. Their callbacks are therefore `'static`.
 //! - `queueMicrotask` and `SETTLED.then` (the host dispatch of a commit) spawn a task on the current tokio runtime: it
 //!   runs after the publication that queued it, before the continuations of the waits that publication resolves.
 //! - Errors (`unknown`) are [`AbortReason`]s. A host observer's throw is its `Err`; a close listener's throw, a
@@ -204,6 +204,26 @@ fn signal() -> (oneshot::Sender<()>, Signal) {
 
 fn settled() -> Signal {
     futures::future::ready(()).boxed().shared()
+}
+
+/// Run a line job as its own task on the current tokio runtime, and return a handle that resolves with its result. A
+/// JavaScript promise chain runs whether or not anyone awaits it; so does the job, in line order, whatever its caller
+/// polls. Dropping the handle does not cancel the job. A panic in the job resumes in whoever awaits the handle.
+fn spawn_job<R: Send + 'static>(
+    job: impl Future<Output = R> + Send + 'static,
+) -> BoxFuture<'static, R> {
+    let handle = tokio::spawn(job);
+    async move {
+        match handle.await {
+            Ok(result) => result,
+            Err(error) => match error.try_into_panic() {
+                Ok(panic) => std::panic::resume_unwind(panic),
+                // Cancelled only as the runtime shuts down, when nothing polls this any more.
+                Err(_) => futures::future::pending().await,
+            },
+        }
+    }
+    .boxed()
 }
 
 /// The default source of a report: a listener, which never fails what ran it.
@@ -767,13 +787,13 @@ impl SessionImpl {
     /// Internal commit exposing the concrete transaction and its internal operations, such as the reserved-ID root
     /// bootstrap and task replacement. `scope` sets the default `tx.createTask()` conversation and the task
     /// attributed to appended entries. Registered on the line when called.
-    pub fn commit_with<'a, T: Send + 'a>(
+    pub fn commit_with<T: Send + 'static>(
         &self,
-        change: CommitWithFn<'a, T>,
+        change: CommitWithFn<'static, T>,
         context: &Context,
         scope: Option<TransactionScope>,
         options: Option<CommitOptions>,
-    ) -> BoxFuture<'a, Result<T, AbortReason>> {
+    ) -> BoxFuture<'static, Result<T, AbortReason>> {
         let within_ms = match self
             .assert_usable()
             .and_then(|()| self.deferral(options.and_then(|options| options.persistence)))
@@ -797,11 +817,11 @@ impl SessionImpl {
     /// it writes nothing and waited at no gate, it is equivalent to having run before every unpublished commit, so its
     /// outcome is delivered at once, ahead of theirs. One that writes is never exempt: its outcome waits for its own
     /// publication and every earlier outcome, so no invocation starts on a reservation that is not durable.
-    pub fn commit_internal<'a, T: Send + 'a>(
+    pub fn commit_internal<T: Send + 'static>(
         &self,
-        change: CommitWithFn<'a, T>,
+        change: CommitWithFn<'static, T>,
         context: &Context,
-    ) -> BoxFuture<'a, Result<T, AbortReason>> {
+    ) -> BoxFuture<'static, Result<T, AbortReason>> {
         if let Err(error) = self.assert_usable() {
             return futures::future::ready(Err(error)).boxed();
         }
@@ -859,10 +879,10 @@ impl SessionImpl {
     /// Internal: run a read-only job on the mutation line so multi-read derivations observe one committed state. It
     /// reads through `storage`, whose reads wait for the publication of what the line admitted before; its outcome
     /// comes after theirs.
-    pub fn read_on_line<'a, T: Send + 'a>(
+    pub fn read_on_line<T: Send + 'static>(
         &self,
-        job: impl FnOnce(Arc<dyn Storage>) -> BoxFuture<'a, Result<T, AbortReason>> + Send + 'a,
-    ) -> BoxFuture<'a, Result<T, AbortReason>> {
+        job: impl FnOnce(Arc<dyn Storage>) -> BoxFuture<'static, Result<T, AbortReason>> + Send + 'static,
+    ) -> BoxFuture<'static, Result<T, AbortReason>> {
         if let Err(error) = self.assert_usable() {
             return futures::future::ready(Err(error)).boxed();
         }
@@ -1516,7 +1536,8 @@ impl SessionImpl {
                 }
                 .boxed()
             });
-            tokio::spawn(work);
+            // Runs on the line whether or not anyone waits for it.
+            drop(work);
         };
         if delay <= 0.0 {
             tokio::spawn(async move { run() });
@@ -1604,9 +1625,9 @@ impl SessionImpl {
         })
     }
 
-    async fn run_commit<'a, T: Send + 'a>(
+    async fn run_commit<T: Send + 'static>(
         self: Arc<Self>,
-        change: CommitWithFn<'a, T>,
+        change: CommitWithFn<'static, T>,
         context: Context,
         scope: Option<TransactionScope>,
         within_ms: Option<f64>,
@@ -2046,7 +2067,8 @@ impl SessionImpl {
                 }
                 .boxed()
             });
-            tokio::spawn(work);
+            // Runs on the line whether or not anyone waits for it.
+            drop(work);
         };
         let disarm = self
             .timers
@@ -2580,11 +2602,11 @@ impl SessionImpl {
     /// commit and waited at no gate is delivered as soon as it has its outcome: it is equivalent to having run before
     /// every unpublished commit. A job whose outcome comes after the one a failure is gets `SessionFailed` instead. At
     /// most `MAX_OUTSTANDING` jobs wait for their delivery; beyond it the line waits. The job takes its place in line
-    /// order now; it runs as the returned future is polled.
-    fn enqueue<'a, T, W>(&self, work: W, exempt: bool) -> BoxFuture<'a, Result<T, AbortReason>>
+    /// order now and runs as its own task (`spawn_job()`), whether or not anyone polls the returned future.
+    fn enqueue<T, W>(&self, work: W, exempt: bool) -> BoxFuture<'static, Result<T, AbortReason>>
     where
-        T: Send + 'a,
-        W: FnOnce(usize) -> BoxFuture<'a, Result<Ran<T>, AbortReason>> + Send + 'a,
+        T: Send + 'static,
+        W: FnOnce(usize) -> BoxFuture<'static, Result<Ran<T>, AbortReason>> + Send + 'static,
     {
         let (job, previous, line_done, fence, outcome_done) = {
             let mut state = self.state.lock();
@@ -2605,7 +2627,7 @@ impl SessionImpl {
             (job, previous, line_done, fence, outcome_done)
         };
         let session = self.arc();
-        async move {
+        spawn_job(async move {
             let mut guard = JobGuard {
                 session: session.clone(),
                 job: job.clone(),
@@ -2649,8 +2671,7 @@ impl SessionImpl {
                 return Err(session_failed(failure));
             }
             outcome
-        }
-        .boxed()
+        })
     }
 
     /// Wait while `MAX_OUTSTANDING` jobs have no outcome delivered, then count this one.
@@ -2687,11 +2708,12 @@ impl SessionImpl {
     }
 
     /// Run a job of the Session's own upkeep on the line: no outcome to deliver, so no fence and no `SessionFailed`.
-    /// The job takes its place in line order now; it runs as the returned future is polled.
-    fn maintain<'a, R: Send + 'a>(
+    /// The job takes its place in line order now and runs as its own task (`spawn_job()`), whether or not anyone
+    /// polls the returned future.
+    fn maintain<R: Send + 'static>(
         &self,
-        work: impl FnOnce(usize) -> BoxFuture<'a, R> + Send + 'a,
-    ) -> BoxFuture<'a, R> {
+        work: impl FnOnce(usize) -> BoxFuture<'static, R> + Send + 'static,
+    ) -> BoxFuture<'static, R> {
         let (job, previous, line_done) = {
             let mut state = self.state.lock();
             let job = Job::new(state.next_index);
@@ -2701,13 +2723,12 @@ impl SessionImpl {
             (job, previous, line_done)
         };
         let session = self.arc();
-        async move {
+        spawn_job(async move {
             previous.await;
             let result = session.on_line(&job, work).await;
             drop(line_done);
             result
-        }
-        .boxed()
+        })
     }
 
     /// Hold the line for `job` until its line part, through admission, is done. Gates are its touches' own.
@@ -2817,8 +2838,8 @@ impl Drop for CurrentGuard<'_> {
     }
 }
 
-/// A job whose future is dropped before its outcome is delivered: its count of outstanding jobs is given back and
-/// what waited for its end runs.
+/// A job whose task ends before its outcome is delivered (a panic, or a runtime shutting down): its count of
+/// outstanding jobs is given back and what waited for its end runs.
 struct JobGuard {
     session: Arc<SessionImpl>,
     job: Arc<Job>,
@@ -3057,19 +3078,20 @@ impl DocumentObserver for SessionImpl {
 
 #[async_trait]
 impl Session for SessionImpl {
-    async fn commit<T: Send + 'static>(
+    fn commit<T: Send + 'static>(
         &self,
-        change: CommitChangeFn<'_, T>,
+        change: CommitChangeFn<'static, T>,
         context: &Context,
         options: Option<CommitOptions>,
-    ) -> Result<T, AbortReason> {
-        let change: CommitWithFn<'_, T> = Box::new(move |tx: &Transaction| change(tx));
-        self.commit_with(change, context, None, options).await
+    ) -> BoxFuture<'static, Result<T, AbortReason>> {
+        let change: CommitWithFn<'static, T> = Box::new(move |tx: &Transaction| change(tx));
+        self.commit_with(change, context, None, options)
     }
 
-    async fn close(&self, context: &Context) -> Result<(), AbortReason> {
+    fn close(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>> {
         let closing = self.begin_close(context);
-        await_with_context(closing, context).await
+        let context = context.clone();
+        async move { await_with_context(closing, &context).await }.boxed()
     }
 
     fn closed(&self) -> BoxFuture<'static, SessionEnd> {
@@ -3998,6 +4020,95 @@ mod tests {
                 reads: 0
             }
         );
+    }
+
+    #[tokio::test]
+    async fn a_later_commit_resolves_while_an_earlier_one_is_never_polled() {
+        let (memory, session) = session_with_root().await;
+        let first = append(&session, "first");
+        let second = append(&session, "second");
+        // The first commit runs on the line although nobody polls it, so the second does not wait for it forever.
+        let second = tokio::time::timeout(Duration::from_secs(5), second)
+            .await
+            .expect("the later commit resolves")
+            .unwrap();
+        assert_eq!(root_entry_kinds(&memory).await, vec!["first", "second"]);
+        let first = first.await.unwrap();
+        assert!(first.id < second.id);
+    }
+
+    #[tokio::test]
+    async fn a_dropped_commit_still_runs_in_line_order() {
+        let (memory, session) = session_with_root().await;
+        drop(append(&session, "dropped"));
+        let read = session.read_on_line(|storage| {
+            async move {
+                let mut query = EntryQuery::new(ROOT_CONVERSATION_ID);
+                query.order = Some(crate::types::ScanOrder::Ascending);
+                let page = storage.scan_entries(&query, 100, None, &context()).await?;
+                Ok(page.items.len())
+            }
+            .boxed()
+        });
+        drop(read);
+        drop(session.unload_documents());
+        tokio::time::timeout(Duration::from_secs(5), append(&session, "awaited"))
+            .await
+            .expect("the later commit resolves")
+            .unwrap();
+        assert_eq!(
+            root_entry_kinds(&memory).await,
+            vec!["dropped", "awaited"]
+        );
+        settle().await;
+        assert_eq!(session.document_cache_sizes().cached, 0);
+        assert_eq!(
+            session.line_sizes(),
+            LineSizes {
+                outstanding: 0,
+                unpublished: 0,
+                reads: 0
+            }
+        );
+    }
+
+    /// Append an entry of `kind` to the root conversation through the `Session` trait.
+    fn append_through_trait(
+        session: &SessionImpl,
+        kind: &'static str,
+    ) -> BoxFuture<'static, Result<EntryRecord, AbortReason>> {
+        Session::commit(
+            session,
+            Box::new(move |tx: &dyn Tx| {
+                async move {
+                    tx.append_entry(ROOT_CONVERSATION_ID, EntryDraft::new(kind))
+                        .await
+                }
+                .boxed()
+            }),
+            &context(),
+            None,
+        )
+    }
+
+    #[tokio::test]
+    async fn trait_commits_run_in_call_order_whatever_the_poll_order() {
+        let (memory, session) = session_with_root().await;
+        let first = append_through_trait(&session, "first");
+        let second = append_through_trait(&session, "second");
+        let second = second.await.unwrap();
+        let first = first.await.unwrap();
+        assert!(first.id < second.id);
+        assert_eq!(root_entry_kinds(&memory).await, vec!["first", "second"]);
+    }
+
+    #[tokio::test]
+    async fn trait_close_seals_admission_at_the_call() {
+        let (_memory, session) = session_with_root().await;
+        drop(Session::close(&*session, &context()));
+        let refused = append(&session, "late").await.unwrap_err();
+        assert_eq!(error_message(&refused), "Session is closed");
+        assert!(matches!(session.closed_future().await, SessionEnd::Closed));
     }
 
     #[tokio::test]
