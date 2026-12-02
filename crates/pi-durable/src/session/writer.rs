@@ -20,6 +20,10 @@
 //!   storage call, so `Part` keeps `index`, `keys` and `context` but not `writes`.
 //! - `WriterHost.publishing` takes the publication as a boxed closure, as `Storage::publishing` does, and returns a
 //!   future when the publication did not run at once.
+//! - A part whose own observer threw resolves after `WriterHost.fail()`, where upstream resolves it before the
+//!   microtask that fails the Session. Upstream's caller sees the resolution several promise links later, after the
+//!   failure; a tokio task woken by the resolution may run before the writer's yield returns, so the writer resolves
+//!   it once the Session has failed, and the caller finds it failed, as upstream's does.
 //! - `WriterHost.fail(error, at, own)`: upstream passes `own[0]` as `at` for a rejected call, which is `undefined`
 //!   when no part kept the storage error (one failed externally first); Rust passes the first part's index then.
 
@@ -378,6 +382,8 @@ impl Inner {
         let mut failing: Vec<(Arc<Admitted>, FailedOutcome, bool)> = Vec::new();
         let mut stored_index = 0;
         let mut published = 0;
+        // The part whose own observer threw: it resolves once the Session has failed.
+        let mut resolve_after_fail: Option<Arc<Admitted>> = None;
         for part in parts {
             let index = if part.stored {
                 stored_index += 1;
@@ -502,6 +508,7 @@ impl Inner {
             }
             match self.host.failure() {
                 Some(failed) if failure.is_none() => part.reject(session_failed(failed)),
+                _ if failure.is_some() => resolve_after_fail = Some(part.clone()),
                 _ => part.resolve(),
             }
             self.open(part);
@@ -523,6 +530,9 @@ impl Inner {
             } else if let Some(stop) = &stop {
                 self.host.fail(stop.error.clone(), stop.at, &own);
             }
+        }
+        if let Some(part) = resolve_after_fail {
+            part.resolve();
         }
         for (part, outcome, stored) in failing {
             let error = match outcome {

@@ -25,8 +25,8 @@
 //! - The overloads of `entry` and `appendEntry` that take an entry token are `entry_of` and `append_typed_entry`.
 //! - `settleSubmission` and `placeSubmission` return the error for a settled transaction; through [`Tx`], whose
 //!   methods return nothing, they panic with it, which a callback's `&dyn Tx` cannot reach.
-//! - Rust only, for tests: [`spy_adopt`] and [`spy_adopt_held`] stand in for upstream's
-//!   `vi.spyOn(Transaction.prototype, "adopt" | "adoptHeld")`, as Rust has no prototype to patch. They exist only with
+//! - Rust only, for tests: [`spy_adopt`], [`spy_adopt_held`] and [`spy_discard`] stand in for upstream's
+//!   `vi.spyOn(Transaction.prototype, "adopt" | "adoptHeld" | "discard")`, as Rust has no prototype to patch. They exist only with
 //!   the `test-hooks` feature, which pi-durable's own tests turn on; the app's build has no hook and no check.
 
 #[cfg(feature = "test-hooks")]
@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use async_trait::async_trait;
 use chord::context::{BACKGROUND_CONTEXT, Context};
 use chord::delta::{
-    Change, Draft, Json, Op, PendingOps, PendingTake, Prepared, Tracker, TrackerError, track,
+    Change, Draft, Op, PendingOps, PendingTake, Prepared, Tracker, TrackerError, track,
 };
 use chord::json::{JsonValue, TypeError};
 use chord::watch::PlainError;
@@ -52,7 +52,8 @@ use serde::Serialize;
 
 use crate::documents::{
     AnyDocDefinition, AnyDocToken, DocumentError, ResolvedAddress, address_id, check_record_scope,
-    check_record_version, document_create, materialize_document_value, resolve_address,
+    check_record_version, check_strict_json, document_create, materialize_document_value,
+    resolve_address,
 };
 use crate::errors::ReadAfterWrite;
 use crate::ids::{Identity, check_identity, id_from_number};
@@ -82,6 +83,7 @@ pub type SpyHook = Box<dyn FnMut() -> Result<(), AbortReason>>;
 thread_local! {
     static ADOPT_SPY: RefCell<Option<SpyHook>> = const { RefCell::new(None) };
     static ADOPT_HELD_SPY: RefCell<Option<SpyHook>> = const { RefCell::new(None) };
+    static DISCARD_SPY: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
 }
 
 #[cfg(feature = "test-hooks")]
@@ -99,6 +101,14 @@ pub fn spy_adopt(hook: Option<SpyHook>) {
 #[doc(hidden)]
 pub fn spy_adopt_held(hook: Option<SpyHook>) {
     ADOPT_HELD_SPY.with(|spy| *spy.borrow_mut() = hook);
+}
+
+#[cfg(feature = "test-hooks")]
+/// Rust only, for tests (`vi.spyOn(Transaction.prototype, "discard")`): as [`spy_adopt`], for
+/// [`Transaction::discard`], which cannot fail, so the hook returns nothing.
+#[doc(hidden)]
+pub fn spy_discard(hook: Option<Box<dyn FnMut()>>) {
+    DISCARD_SPY.with(|spy| *spy.borrow_mut() = hook);
 }
 
 #[cfg(feature = "test-hooks")]
@@ -447,6 +457,8 @@ impl PlanRecord {
 struct PlanChange {
     tracker: Arc<Tracker>,
     prepared: Prepared,
+    /// `prepared`'s operations, shared: the checkpoint predicate gets the very ops the publication carries.
+    ops: Arc<[Op]>,
     version: u32,
     /// The cached incarnation this change updates; absent when it creates one.
     loaded: Option<Arc<LoadedDocument>>,
@@ -1562,6 +1574,12 @@ impl Transaction {
 
     /// Abort every prepared change after Storage failure or when no write is required.
     pub fn discard(&self) {
+        #[cfg(feature = "test-hooks")]
+        DISCARD_SPY.with(|spy| {
+            if let Some(hook) = spy.borrow_mut().as_mut() {
+                hook();
+            }
+        });
         self.inner.state.lock().abort_changes();
     }
 
@@ -1609,7 +1627,7 @@ impl Transaction {
             }
             held.push(HeldChange {
                 loaded: loaded.clone(),
-                ops: Arc::from(change.prepared.ops()),
+                ops: change.ops.clone(),
                 base: matches!(content, DocumentContent::Base { .. }),
             });
         }
@@ -1644,7 +1662,7 @@ impl Transaction {
                 conversation_id: plan.conversation_id,
                 version: change.version,
                 value: prepared.value().clone(),
-                ops: Arc::from(prepared.ops()),
+                ops: change.ops.clone(),
             });
         }
         Ok(publications)
@@ -1676,10 +1694,7 @@ impl Transaction {
             };
             let hold_ref = hold.as_ref();
             let (ops, value) = match &plan.change {
-                Some(change) => (
-                    Arc::from(change.prepared.ops()),
-                    change.prepared.value().clone(),
-                ),
+                Some(change) => (change.ops.clone(), change.prepared.value().clone()),
                 None => (empty_operations(), hold_ref.loaded.tracker.value()),
             };
             let stored = store_held(hold_ref, &ops, value, hold_ref.loaded.value_version);
@@ -2061,7 +2076,7 @@ impl Transaction {
                         deltas_since_base: loaded.deltas_since_base(),
                     };
                     let value = change.prepared.value().clone();
-                    let ops: Vec<Op> = change.prepared.ops().to_vec();
+                    let ops = change.ops.clone();
                     Some((index, value, definition, ops, info))
                 })
                 .collect()
@@ -2607,6 +2622,7 @@ fn plan_document(document: &mut DocumentEntry) -> Option<DocumentPlan> {
                 content: Some(StorageWrite::DocumentCreate { record, content }),
                 change: Some(PlanChange {
                     tracker,
+                    ops: Arc::from(prepared.ops()),
                     prepared,
                     version,
                     loaded: None,
@@ -2672,6 +2688,7 @@ fn plan_document(document: &mut DocumentEntry) -> Option<DocumentPlan> {
                 content,
                 change: Some(PlanChange {
                     tracker: loaded.tracker.clone(),
+                    ops: Arc::from(prepared.ops()),
                     prepared,
                     version,
                     loaded: Some(loaded),
@@ -2706,7 +2723,7 @@ fn describe(plan: &DocumentPlan, record: DocumentRecord) -> Option<DocumentCommi
     }
     let ops = match change.loaded {
         None => empty_operations(),
-        Some(_) => Arc::from(change.prepared.ops()),
+        Some(_) => change.ops.clone(),
     };
     Some(DocumentCommitChange::Change {
         record,
@@ -2798,19 +2815,9 @@ fn type_error(message: impl Into<String>) -> AbortReason {
 }
 
 /// `copyJson(value)` of a document's initial value: a [`Json`] is immutable, so nothing is copied, but it must be
-/// strict JSON, which a [`Json`] breaks only with a non-finite number.
+/// strict JSON (`check_strict_json`).
 fn strict_json(value: JsonObject) -> Result<JsonObject, AbortReason> {
-    fn check(value: &Json) -> Result<(), AbortReason> {
-        match value {
-            Json::Number(number) if !number.is_finite() => Err(type_error(
-                "Value contains a non-finite number and is not strict JSON",
-            )),
-            Json::Array(items) => items.iter().try_for_each(check),
-            Json::Object(members) => members.values().try_for_each(check),
-            _ => Ok(()),
-        }
-    }
-    check(&value)?;
+    check_strict_json(&value).map_err(AbortReason::error)?;
     Ok(value)
 }
 

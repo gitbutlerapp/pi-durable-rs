@@ -8,7 +8,9 @@
 //!   `nextArgument` counts the arguments the address used. A missing key of a family fails with the `TypeError` that
 //!   JavaScript's `undefined.toWellFormed()` throws. Rust strings are always well formed, so `toWellFormed` keeps the
 //!   key as it is.
-//! - `materializeDocumentValue` does not copy what `migrate` returns: a [`Json`] value is immutable.
+//! - `materializeDocumentValue` does not copy what `migrate` returns: a [`Json`] value is immutable. It checks that the
+//!   value is strict JSON, as `copyJson` does ([`check_strict_json`]), which a [`Json`] breaks only with a non-finite
+//!   number.
 //! - Errors are [`DocumentError`]: upstream's `TypeError`, its plain `Error` for versions, and what `migrate` threw.
 
 use std::marker::PhantomData;
@@ -360,7 +362,22 @@ pub fn materialize_document_value(
         .migrate
         .as_ref()
         .expect("check_record_version requires migrate for an older version");
-    migrate(value, version).map_err(DocumentError::Migrate)
+    let migrated = migrate(value, version).map_err(DocumentError::Migrate)?;
+    check_strict_json(&migrated)?;
+    Ok(migrated)
+}
+
+/// `copyJson(value)`'s check of a [`Json`]: nothing needs copying, as it is immutable, but it must be strict JSON, which
+/// a [`Json`] breaks only with a non-finite number.
+pub fn check_strict_json(value: &Json) -> Result<(), TypeError> {
+    match value {
+        Json::Number(number) if !number.is_finite() => Err(TypeError {
+            message: "Value contains a non-finite number and is not strict JSON".to_owned(),
+        }),
+        Json::Array(items) => items.iter().try_for_each(check_strict_json),
+        Json::Object(members) => members.values().try_for_each(check_strict_json),
+        _ => Ok(()),
+    }
 }
 
 /// An empty document value, `{}`.
