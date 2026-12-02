@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:14:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:14:33+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 80 done, 0 failed, 0 deferred, 3 running, 66 todo, of 149.
+Tasks: 80 done, 0 failed, 0 deferred, 4 running, 65 todo, of 149.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 22 of 29 done
@@ -16,8 +16,8 @@ Tasks: 80 done, 0 failed, 0 deferred, 3 running, 66 todo, of 149.
 
 ## Next
 
-Ready: fix-durable-harness-generation-3, fix-durable-harness-tool-2, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src.
-Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-compat-fixture-dbs-1 (agent 2481, slot 4).
+Ready: fix-durable-harness-tool-2, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider.
+Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-compat-fixture-dbs-1 (agent 2481, slot 4), fix-durable-harness-generation-3 (agent 2482, slot 2).
 
 ## For David
 
@@ -323,8 +323,6 @@ After fix-durable-session-tests-1-2 at 2026-12-02T03:14:04+01:00:
 
 ## Last events
 
-- 2026-12-02T03:01:23+01:00 claim task=fix-durable-session-tests-1-1, slot=4, attempt=1
-- 2026-12-02T03:01:24+01:00 started task=fix-durable-session-tests-1-1, agent=2476
 - 2026-12-02T03:01:29+01:00 fix-added task=fix-durable-harness-generation-2, source=durable-harness-generation, findings=1
 - 2026-12-02T03:04:54+01:00 done task=fix-durable-session-tests-1-1, commit=296bd4e637fd543c65b88df8c34bad06d62b321e
 - 2026-12-02T03:04:54+01:00 finished task=fix-durable-session-tests-1-1, state=done, outcome=DONE
@@ -353,3 +351,5 @@ After fix-durable-session-tests-1-2 at 2026-12-02T03:14:04+01:00:
 - 2026-12-02T03:14:22+01:00 notes-added task=compat-golden-read, text=typed round trip of every record
 - 2026-12-02T03:14:32+01:00 done task=fix-durable-session-tests-1-2, commit=03f903dafbe82575e64da4d31b380e907f25abbc
 - 2026-12-02T03:14:32+01:00 finished task=fix-durable-session-tests-1-2, state=done, outcome=DONE
+- 2026-12-02T03:14:33+01:00 claim task=fix-durable-harness-generation-3, slot=2, attempt=1
+- 2026-12-02T03:14:33+01:00 started task=fix-durable-harness-generation-3, agent=2482
