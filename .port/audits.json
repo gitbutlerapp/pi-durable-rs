@@ -131,5 +131,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-durable-sqlite-storage-1"
+ },
+ "durable-harness-context": {
+  "status": "running",
+  "commit": "1156670339ccf861b143667d4e72772f4c65f871",
+  "agent": 0,
+  "attempts": 1,
+  "result": ""
  }
 }

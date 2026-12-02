@@ -400,3 +400,8 @@
 {"time": "2026-12-02T02:07:34+01:00", "event": "finished", "task": "fix-durable-sqlite-storage-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:07:34+01:00", "event": "claim", "task": "durable-harness-scheduler-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T02:07:34+01:00", "event": "started", "task": "durable-harness-scheduler-1", "agent": 2454}
+{"time": "2026-12-02T02:14:46+01:00", "event": "done", "task": "durable-harness-context", "commit": "1156670339ccf861b143667d4e72772f4c65f871", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. There are 22 unit tests in the six files (4 context, 4 view, 4 transcript, 5 prompt, 3 partial_changes, 2 parks), and all pass.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
+{"time": "2026-12-02T02:14:46+01:00", "event": "for-david", "task": "durable-harness-context", "item": "`SystemMessage` key order: pi-ai's struct writes `toolsAdded` before `toolsRemoved`, but upstream `planSystemEntries` writes `toolsRemoved` first. A stored `pi.system` entry that carries both keys therefore has a different key order from TypeScript's. The fix is a field reorder in pi-ai `types.rs`, which belongs to a pi-ai task, so I did not change it. It can be fixed without David if the owner agrees."}
+{"time": "2026-12-02T02:14:46+01:00", "event": "finished", "task": "durable-harness-context", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T02:14:46+01:00", "event": "claim", "task": "durable-harness-tasks", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T02:14:46+01:00", "event": "audit-claim", "task": "durable-harness-context", "attempt": 1}
