@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:04:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:05:01+01:00; do not edit.
 
 ## Status
 
@@ -471,7 +471,6 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:52:43+01:00 deferred task=schema-coerce-typebox, reason=All work is committed on task/schema-coerce-typebox in slot-4, 3 wip commits on main 91268e5. Every non-skipped case passes. clippy is clean on pi-schema, and the whole pi-schema test suite passes. The only check-task failure is the skip limit: 33 js-only skips against 22 allowed at 10%. I didn't run land.sh, because it runs check-task and would fail. Once the limit is raised, a retry only needs to run `scripts/land.sh schema-coerce-typebox` from the slot. The `Type` helper in the test file returns the JSON that TypeBox 1.3.27 at the pin gives. I got it by running JSON.stringify on each builder with node against .cache/upstream/<pin>/node_modules/typebox, read only. Tuples have draft-7 `items` arrays, records use patternProperties, and optional properties are left out of `required`. The 3.14 literals needed `#![allow(clippy::approx_constant)]` at the top of the test file. The -0 change is visible to other crates that use pi-schema coercion, such as pi-ai tool arguments, but only for th
 - 2026-12-02T06:52:43+01:00 for-david task=schema-coerce-typebox, item=Raise skip_limit for schema-coerce-typebox in tasks.toml from 10 to 15. 15% of 221 cases allows exactly 33 skips, 16 leaves some margin. With that change check-task passes and the branch can land unchanged. The 33 js-only skips are every case whose value or schema is a bigint or undefined. There are 25 bigint cases: Type.Literal(Nn) twice 7, BigInt(...) values under Boolean, Null, Number and String, and Type.Array(Type.BigInt()). There are 8 undefined cases: Any 2, Unknown 2, Array 9, Boolean 23 (second), Null 17, Number 19, String 14, and Object 7 with { x: undefined }. pi-schema's Rust coercer takes serde_json::Value, which has no bigint or undefined (coerce.rs, "Deviations"), so none of these can run. The two Symbol cases are upstream's own it.skip and are ported as upstream-skips ignores, which don't count against the limit.
 - 2026-12-02T06:52:43+01:00 finished task=schema-coerce-typebox, state=done, outcome=DEFERRED
 - 2026-12-02T06:52:43+01:00 claim task=fix-diff-chord-delta-1, slot=4, attempt=1
@@ -501,3 +500,4 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 - 2026-12-02T07:04:47+01:00 fix-added task=fix-fix-ca-skills-1-1, source=fix-ca-skills-1, findings=4
 - 2026-12-02T07:04:47+01:00 audit-done task=fix-ca-skills-1, findings=6, fix=fix-fix-ca-skills-1-1
 - 2026-12-02T07:04:47+01:00 finished task=audit:fix-ca-skills-1, state=done, outcome=AUDITED
+- 2026-12-02T07:05:01+01:00 notes-added task=fix-fix-ca-skills-1-1, text=shared alias values, merge depth, Symbol(<<), fuzz TZ/cycles, measured depth limits, keep U+FFFD

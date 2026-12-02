@@ -980,3 +980,4 @@
 {"time": "2026-12-02T07:04:47+01:00", "event": "fix-added", "task": "fix-fix-ca-skills-1-1", "source": "fix-ca-skills-1", "findings": 4}
 {"time": "2026-12-02T07:04:47+01:00", "event": "audit-done", "task": "fix-ca-skills-1", "findings": 6, "fix": "fix-fix-ca-skills-1-1"}
 {"time": "2026-12-02T07:04:47+01:00", "event": "finished", "task": "audit:fix-ca-skills-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T07:05:01+01:00", "event": "notes-added", "task": "fix-fix-ca-skills-1-1", "text": "shared alias values, merge depth, Symbol(<<), fuzz TZ/cycles, measured depth limits, keep U+FFFD"}
