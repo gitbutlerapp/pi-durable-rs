@@ -57,6 +57,7 @@ mod immutable_revision_diff {
         Json, Op, apply_immutable, assert_valid_op, assert_valid_wire_op, decoder, diff_revisions,
         encoder,
     };
+    use chord::delta::diff::item_reads;
     use serde_json::json;
 
     use super::{as_json, expect_diff, ids, items, obj, rows_of, stringified_length, values};
@@ -529,17 +530,20 @@ mod immutable_revision_diff {
         );
     }
 
-    // Upstream counts the reads of the arrays' items with a Proxy and expects at most 2n + 9 of them; a Rust slice has
-    // no read hook, so this port checks the observable part, the two splices of the shift.
     #[test]
     fn reads_a_shifted_window_s_items_about_twice_not_eight_times_erndl_1176_step_4_issue_test_9() {
+        // Before the shift's own path: a permutation's map, the positional pass, the identity anchors and their matches
+        // read 8n + 10 items of a window of n; now finding the shift and confirming it read 2n + 9. Upstream counts the
+        // reads through a Proxy on both arrays; the diff reads every array item through one counted accessor.
         for length in [50, 500] {
             let rows: Vec<Json> = (0..length).map(|id| j(json!({ "id": id }))).collect();
-            let operations = diff_revisions(
-                &rows_of(rows.clone()),
-                &rows_of([vec![j(json!({ "id": -1 }))], rows[..length - 1].to_vec()].concat()),
-            );
+            let before = rows_of(rows.clone());
+            let after = rows_of([vec![j(json!({ "id": -1 }))], rows[..length - 1].to_vec()].concat());
+            let reads_before = item_reads();
+            let operations = diff_revisions(&before, &after);
+            let reads = item_reads() - reads_before;
             assert_eq!(operations.len(), 2);
+            assert!(reads <= 2 * length + 9, "{reads} reads of a window of {length}");
         }
     }
 

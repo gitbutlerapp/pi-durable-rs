@@ -6,7 +6,10 @@
 //! values keys on [`Identity`], which compares the same way.
 //! Deviation: `diff_value` takes an `appended` hook, the early tracker's way to emit an `appendText()` record without
 //! comparing the strings; `diff_revisions` passes none.
+//! Deviation: every read of an item of an array the diff walks goes through [`item`] or [`items`], which count it
+//! (see [`item_reads`]). Upstream's tests count these reads with a Proxy on the arrays; a Rust slice has no read hook.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -14,6 +17,48 @@ use super::{Json, JsonObject, Op, Seg, overlap, owned_slice};
 
 const DEFAULT_OVERLAP_SCAN: usize = 65_536;
 const MAX_DELTA_OPERATIONS: usize = 4_096;
+
+thread_local! {
+    static ITEM_READS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// How many items of arrays the diffs on this thread have read so far. A test takes the difference around one diff, as
+/// upstream's tests count `items[index]` reads through a Proxy. Deep comparisons of two items (`equal_json`,
+/// `semantically_aligned`) read no array the diff walks and count nothing.
+#[doc(hidden)]
+pub fn item_reads() -> usize {
+    ITEM_READS.with(Cell::get)
+}
+
+fn count_read() {
+    ITEM_READS.with(|reads| reads.set(reads.get() + 1));
+}
+
+/// `values[index]`, counted.
+fn item(values: &[Json], index: usize) -> &Json {
+    count_read();
+    &values[index]
+}
+
+/// The items of `values` from `start` to `end` with their indices, each read counted as it is reached.
+fn items(
+    values: &[Json],
+    start: usize,
+    end: usize,
+) -> impl DoubleEndedIterator<Item = (usize, &Json)> {
+    values[start..end]
+        .iter()
+        .enumerate()
+        .map(move |(offset, value)| {
+            count_read();
+            (start + offset, value)
+        })
+}
+
+/// `values.slice(start, end)`, its reads counted.
+fn slice(values: &[Json], start: usize, end: usize) -> Vec<Json> {
+    items(values, start, end).map(|(_, value)| value.clone()).collect()
+}
 
 /// The ops of one diff, and whether it overflowed `MAX_DELTA_OPERATIONS` (upstream's `overflowedBatches`).
 #[derive(Default)]
@@ -77,7 +122,7 @@ fn permutation(before: &[Json], after: &[Json]) -> Option<Vec<usize>> {
         return None;
     }
     let mut positions: HashMap<Identity<'_>, (Vec<usize>, usize)> = HashMap::new();
-    for (index, value) in before.iter().enumerate() {
+    for (index, value) in items(before, 0, before.len()) {
         positions
             .entry(identity(value))
             .or_insert_with(|| (Vec::new(), 0))
@@ -85,7 +130,7 @@ fn permutation(before: &[Json], after: &[Json]) -> Option<Vec<usize>> {
             .push(index);
     }
     let mut result = Vec::with_capacity(after.len());
-    for value in after {
+    for (_, value) in items(after, 0, after.len()) {
         let (indices, used) = positions.get_mut(&identity(value))?;
         if *used == indices.len() {
             return None;
@@ -157,7 +202,7 @@ fn lcs_matches(
     for left in (0..before.len()).rev() {
         for right in (0..after.len()).rev() {
             let at = left * width + right;
-            lengths[at] = if equal(&before[left], &after[right]) {
+            lengths[at] = if equal(item(before, left), item(after, right)) {
                 lengths[(left + 1) * width + right + 1] + 1
             } else {
                 lengths[(left + 1) * width + right].max(lengths[left * width + right + 1])
@@ -168,7 +213,7 @@ fn lcs_matches(
     let mut left = 0;
     let mut right = 0;
     while left < before.len() && right < after.len() {
-        if equal(&before[left], &after[right])
+        if equal(item(before, left), item(after, right))
             && lengths[left * width + right] == lengths[(left + 1) * width + right + 1] + 1
         {
             matches.push((left, right));
@@ -220,8 +265,8 @@ fn identity_subsequence(
     let mut matches = Vec::new();
     if after_count < before_count {
         let mut before_index = before_start;
-        for (after_index, value) in after.iter().enumerate().take(after_end).skip(after_start) {
-            while before_index < before_end && !before[before_index].same(value) {
+        for (after_index, value) in items(after, after_start, after_end) {
+            while before_index < before_end && !item(before, before_index).same(value) {
                 before_index += 1;
             }
             if before_index == before_end {
@@ -234,13 +279,8 @@ fn identity_subsequence(
     }
     if before_count < after_count {
         let mut after_index = after_start;
-        for (before_index, value) in before
-            .iter()
-            .enumerate()
-            .take(before_end)
-            .skip(before_start)
-        {
-            while after_index < after_end && !value.same(&after[after_index]) {
+        for (before_index, value) in items(before, before_start, before_end) {
+            while after_index < after_end && !value.same(item(after, after_index)) {
                 after_index += 1;
             }
             if after_index == after_end {
@@ -262,7 +302,7 @@ fn greedy_identity_anchors(
 ) -> Vec<ArrayMatch> {
     let mut matches = Vec::new();
     let mut next = 0;
-    for (after_index, value) in after.iter().enumerate().take(after_end).skip(after_start) {
+    for (after_index, value) in items(after, after_start, after_end) {
         let Some(candidates) = positions.get(&identity(value)) else {
             continue;
         };
@@ -285,16 +325,11 @@ fn identity_anchors(
     after_end: usize,
 ) -> Vec<ArrayMatch> {
     let mut positions: HashMap<Identity<'_>, Vec<usize>> = HashMap::new();
-    for (index, value) in before
-        .iter()
-        .enumerate()
-        .take(before_end)
-        .skip(before_start)
-    {
+    for (index, value) in items(before, before_start, before_end) {
         positions.entry(identity(value)).or_default().push(index);
     }
     let mut candidate_count = 0;
-    for value in &after[after_start..after_end] {
+    for (_, value) in items(after, after_start, after_end) {
         candidate_count += positions.get(&identity(value)).map_or(0, Vec::len);
         if candidate_count > MAX_IDENTITY_CANDIDATES {
             return greedy_identity_anchors(&positions, after, after_start, after_end);
@@ -307,7 +342,7 @@ fn identity_anchors(
     let mut candidates: Vec<MatchCandidate> = Vec::new();
     let mut tails: Vec<usize> = Vec::new();
     let mut tail_values: Vec<usize> = Vec::new();
-    for (after_index, value) in after.iter().enumerate().take(after_end).skip(after_start) {
+    for (after_index, value) in items(after, after_start, after_end) {
         let Some(before_positions) = positions.get(&identity(value)) else {
             continue;
         };
@@ -373,10 +408,10 @@ fn process_array_matches(
             output_at,
         );
         output_at += after_match - after_at;
-        if !same_value(&before[before_match], &after[after_match]) {
+        if !same_value(item(before, before_match), item(after, after_match)) {
             diff_value(
-                &before[before_match],
-                &after[after_match],
+                item(before, before_match),
+                item(after, after_match),
                 &child_path(path, Seg::Index(output_at)),
                 operations,
                 appended,
@@ -412,7 +447,7 @@ fn diff_array_region(
     }
     while before_start < before_end
         && after_start < after_end
-        && same_value(&before[before_start], &after[after_start])
+        && same_value(item(before, before_start), item(after, after_start))
     {
         before_start += 1;
         after_start += 1;
@@ -420,7 +455,7 @@ fn diff_array_region(
     }
     while before_start < before_end
         && after_start < after_end
-        && same_value(&before[before_end - 1], &after[after_end - 1])
+        && same_value(item(before, before_end - 1), item(after, after_end - 1))
     {
         before_end -= 1;
         after_end -= 1;
@@ -437,7 +472,7 @@ fn diff_array_region(
                 path.to_vec(),
                 output_start,
                 before_count,
-                after[after_start..after_end].to_vec(),
+                slice(after, after_start, after_end),
             ),
         );
         return;
@@ -462,7 +497,10 @@ fn diff_array_region(
     if before_count == after_count {
         let positional: Vec<ArrayMatch> = (0..before_count)
             .filter(|offset| {
-                same_value(&before[before_start + offset], &after[after_start + offset])
+                same_value(
+                    item(before, before_start + offset),
+                    item(after, after_start + offset),
+                )
             })
             .map(|offset| (before_start + offset, after_start + offset))
             .collect();
@@ -517,8 +555,8 @@ fn diff_array_region(
 
     if before_count == 1 && after_count == 1 {
         diff_value(
-            &before[before_start],
-            &after[after_start],
+            item(before, before_start),
+            item(after, after_start),
             &child_path(path, Seg::Index(output_start)),
             operations,
             appended,
@@ -531,7 +569,7 @@ fn diff_array_region(
             path.to_vec(),
             output_start,
             before_count,
-            after[after_start..after_end].to_vec(),
+            slice(after, after_start, after_end),
         ),
     );
 }
@@ -543,13 +581,13 @@ fn diff_array(
     operations: &mut Operations,
     appended: Appended<'_>,
 ) {
-    if before == after {
+    if equal_items(before, after) {
         return;
     }
     if before.len() == after.len()
         && before.len() > 1
-        && !same_value(&before[0], &after[0])
-        && !same_value(&before[before.len() - 1], &after[after.len() - 1])
+        && !same_value(item(before, 0), item(after, 0))
+        && !same_value(item(before, before.len() - 1), item(after, after.len() - 1))
     {
         // A window that moved by k items (a live query's newest rows, one added on top): about k identity comparisons
         // to find it and the rest to confirm it, not the matching of every item with every other.
@@ -575,12 +613,17 @@ fn diff_array(
     );
 }
 
-/// The index of the first item of `items` from `from` that is `value` (`===`), as `indexOf` finds it.
-fn index_of(items: &[Json], value: &Json, from: usize) -> Option<usize> {
-    items
-        .iter()
-        .enumerate()
-        .skip(from)
+/// `equalJson` of two arrays: the same length and equal items, read in order until one differs.
+fn equal_items(before: &[Json], after: &[Json]) -> bool {
+    before.len() == after.len()
+        && items(before, 0, before.len())
+            .zip(items(after, 0, after.len()))
+            .all(|((_, left), (_, right))| equal_json(left, right))
+}
+
+/// The index of the first item of `values` from `from` that is `value` (`===`), as `indexOf` finds it.
+fn index_of(values: &[Json], value: &Json, from: usize) -> Option<usize> {
+    items(values, from.min(values.len()), values.len())
         .find(|(_, item)| item.same(value))
         .map(|(index, _)| index)
 }
@@ -592,15 +635,16 @@ fn index_of(items: &[Json], value: &Json, from: usize) -> Option<usize> {
 /// region diff, which keeps what it can.
 fn shifted(before: &[Json], after: &[Json], path: &[Seg], operations: &mut Operations) -> bool {
     let length = before.len();
-    if let Some(down) = index_of(after, &before[0], 1)
-        && !before[length - down..]
-            .iter()
-            .any(|item| item.same(&after[0]))
+    if let Some(down) = index_of(after, item(before, 0), 1)
+        && !items(before, length - down, length).any({
+            let first = item(after, 0);
+            move |(_, value)| value.same(first)
+        })
         && same_run(before, 0, after, down, length - down)
     {
         emit_operation(
             operations,
-            Op::Splice(path.to_vec(), 0, 0, after[..down].to_vec()),
+            Op::Splice(path.to_vec(), 0, 0, slice(after, 0, down)),
         );
         emit_operation(
             operations,
@@ -608,16 +652,17 @@ fn shifted(before: &[Json], after: &[Json], path: &[Seg], operations: &mut Opera
         );
         return true;
     }
-    if let Some(up) = index_of(before, &after[0], 1)
-        && !before[..up]
-            .iter()
-            .any(|item| item.same(&after[length - 1]))
+    if let Some(up) = index_of(before, item(after, 0), 1)
+        && !items(before, 0, up).rev().any({
+            let last = item(after, length - 1);
+            move |(_, value)| value.same(last)
+        })
         && same_run(before, up, after, 0, length - up)
     {
         emit_operation(operations, Op::Splice(path.to_vec(), 0, up, Vec::new()));
         emit_operation(
             operations,
-            Op::Splice(path.to_vec(), length - up, 0, after[length - up..].to_vec()),
+            Op::Splice(path.to_vec(), length - up, 0, slice(after, length - up, length)),
         );
         return true;
     }
@@ -626,10 +671,9 @@ fn shifted(before: &[Json], after: &[Json], path: &[Seg], operations: &mut Opera
 
 /// Whether `count` items of `before` from `from` are the items of `after` from `to`, the same objects.
 fn same_run(before: &[Json], from: usize, after: &[Json], to: usize, count: usize) -> bool {
-    before[from..from + count]
-        .iter()
-        .zip(&after[to..to + count])
-        .all(|(left, right)| left.same(right))
+    items(before, from, from + count)
+        .zip(items(after, to, to + count))
+        .all(|((_, left), (_, right))| left.same(right))
 }
 
 fn diff_object(
