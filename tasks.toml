@@ -7201,9 +7201,9 @@ skip_limit = 10
 check = "cargo test -p pi-ai --lib -- api::anthropic_messages::"
 done = "python3 scripts/check-task.py fix-ai-anthropic-src-1"
 notes = "Fix the findings of the audit of ai-anthropic-src (.port/audits/ai-anthropic-src.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai/src/api/anthropic_messages.rs:603: In upstream, prepareThreadRequest reads and deletes the session's thread entry in one synchronous step, so a concurrent request cannot continue the same reply. In Rust, the read (line 603) and the shift_remove (line 613) take the THREAD_STATE lock separately, with the prefix hash computed between them. Two concurrent streams on one session can both send thread continue from the same previous_message_id. The second is then rejected, adds an anthropic_thread_fallback diagnostic and sends an extra request. The fix is to check and remove the entry under one lock.\n- [bug] crates/pi-ai/src/api/anthropic_messages.rs:4165: stream_simple_thinking_and_threads_match_upstream and rejected_thread_is_resent_as_a_new_thread_as_upstream_does (line 4203) rely on the process-wide THREAD_STATE keeping its entry between scenarios. The test in crates/pi-ai/src/session_resources.rs:94 runs in parallel in the same --lib binary and calls cleanup_session_resources(None), which clears all thread state through the cleanup this file registers. If it runs between scenarios, Rust sends thread create where upstream's oracle sends continue, so these tests can fail at random.\n- [error-text] crates/pi-ai/src/api/anthropic_messages.rs:3467: In upstream, the SDK's new URL(...) throws a TypeError whose message is exactly \"Invalid URL\" (checked with the dev shell's Node), and that becomes the stream's errorMessage. Rust writes \"Invalid URL: {parse_error}\", for example \"Invalid URL: relative URL without a base\"."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
