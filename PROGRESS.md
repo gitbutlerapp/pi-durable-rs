@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:15:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:16:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 212 done, 0 failed, 1 deferred, 4 running, 3 todo, of 220.
+Tasks: 212 done, 0 failed, 1 deferred, 4 running, 4 todo, of 221.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 72 of 76 done
+- Phase 4: 72 of 77 done
 - Phase 5: 16 of 19 done
 
 ## Next
 
-Ready: none.
+Ready: fix-durable-harness-tests-tools-1.
 Running: ca-model-runtime-tests-2 (agent 2757, slot 4), ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
@@ -415,7 +415,7 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 | durable-harness-tests-structured | done | 2 findings, fix task fix-durable-harness-tests-structured-1 | .port/audits/durable-harness-tests-structured.md |
 | durable-harness-tests-tasks | done | 1 findings, fix task fix-durable-harness-tests-tasks-1 | .port/audits/durable-harness-tests-tasks.md |
 | durable-harness-tests-telemetry | running |  |  |
-| durable-harness-tests-tools | running |  |  |
+| durable-harness-tests-tools | done | 2 findings, fix task fix-durable-harness-tests-tools-1 | .port/audits/durable-harness-tests-tools.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -679,9 +679,6 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 
 ## Last events
 
-- 2026-12-02T15:50:30+01:00 fix-added task=fix-durable-harness-tests-tasks-1, source=durable-harness-tests-tasks, findings=1
-- 2026-12-02T15:50:30+01:00 audit-done task=durable-harness-tests-tasks, findings=1, fix=fix-durable-harness-tests-tasks-1
-- 2026-12-02T15:50:30+01:00 finished task=audit:durable-harness-tests-tasks, state=done, outcome=AUDITED
 - 2026-12-02T15:50:43+01:00 notes-added task=fix-durable-harness-tests-tasks-1, text=sweep ungated doc(hidden) test hooks across crates
 - 2026-12-02T15:53:32+01:00 done task=fix-durable-harness-tests-structured-1, commit=ef80a6e3611fd7188c82376c8d02e98f2ca7f57d
 - 2026-12-02T15:53:32+01:00 finished task=fix-durable-harness-tests-structured-1, state=done, outcome=DONE
@@ -709,3 +706,6 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 - 2026-12-02T16:14:38+01:00 audit-claim task=durable-harness-tests-telemetry, attempt=1
 - 2026-12-02T16:14:38+01:00 started task=mcp-oauth-2, agent=2761
 - 2026-12-02T16:14:38+01:00 started task=audit:durable-harness-tests-telemetry, agent=2762
+- 2026-12-02T16:16:49+01:00 fix-added task=fix-durable-harness-tests-tools-1, source=durable-harness-tests-tools, findings=2
+- 2026-12-02T16:16:49+01:00 audit-done task=durable-harness-tests-tools, findings=2, fix=fix-durable-harness-tests-tools-1
+- 2026-12-02T16:16:49+01:00 finished task=audit:durable-harness-tests-tools, state=done, outcome=AUDITED
