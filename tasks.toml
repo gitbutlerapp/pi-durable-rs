@@ -8715,3 +8715,38 @@ agent = 2597
 slot = 3
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-scheduler-1-1"
+title = "Fix audit findings in durable-harness-scheduler-1"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/harness/scheduler.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = [
+  "packages/durable/src/harness/scheduler.ts: lines 1 to 1700 (to the nearest top-level declaration); durable-harness-scheduler-2 does the rest",
+]
+rust_src = [
+  "crates/pi-durable/src/harness/scheduler.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 3402
+test_lines = 0
+priority = 92
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --lib -- harness::scheduler::"
+done = "python3 scripts/check-task.py fix-durable-harness-scheduler-1-1"
+notes = "Fix the findings of the audit of durable-harness-scheduler-1 (.port/manual/durable-harness-scheduler-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/harness/scheduler.rs (wake timer arm and keep_timer, reported by fix-fix-durable-session-tests-3-1-1 9351077): a wake timer that fires before its ArmedTimer is stored leaves a stale entry for its `at`; a later arm for the same `at` is then skipped as already armed, so the due task is never woken until the next reconcile (a restart). It needs a 0 ms (or already-due) timer to fire between the arm and the store, which a multi-thread runtime or a timer for a past time can do. Upstream arms and records its timer in one synchronous step. Fix it the way the same commit fixed the hold timer (ArmedDisarm): record the armed timer before it can fire, or have the firing timer mark its entry so the store sees it already fired and drops it, all under one lock hold; check the expiry timer and every other keep_timer/set_timer user for the same window. Add a multi-thread test that arms already-due timers repeatedly and checks every task wakes, and show it fails without the fix."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

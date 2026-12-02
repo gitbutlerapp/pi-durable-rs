@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:42:30+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:42:38+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 167 done, 0 failed, 0 deferred, 4 running, 19 todo, of 190.
+Tasks: 167 done, 0 failed, 0 deferred, 4 running, 20 todo, of 191.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 35 done
 - Phase 3: 38 of 39 done
-- Phase 4: 37 of 56 done
+- Phase 4: 37 of 57 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
+Ready: fix-durable-harness-scheduler-1-1, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
 Running: diff-codemode-journal (agent 2598, slot 4), diff-harness-crash (agent 2599, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3).
 
 ## For David
@@ -595,7 +595,6 @@ After fix-fix-durable-session-tests-3-1-1 at 2026-12-02T08:42:15+01:00:
 
 ## Last events
 
-- 2026-12-02T08:23:53+01:00 finished task=ai-provider-tests, state=done, outcome=DONE
 - 2026-12-02T08:23:53+01:00 claim task=fix-telemetry-memory-2, slot=4, attempt=1
 - 2026-12-02T08:25:13+01:00 started task=fix-telemetry-memory-2, agent=2593
 - 2026-12-02T08:25:18+01:00 fix-added task=fix-ai-provider-tests-1, source=ai-provider-tests, findings=1
@@ -625,3 +624,4 @@ After fix-fix-durable-session-tests-3-1-1 at 2026-12-02T08:42:15+01:00:
 - 2026-12-02T08:42:30+01:00 finished task=fix-fix-durable-session-tests-3-1-1, state=done, outcome=DONE
 - 2026-12-02T08:42:30+01:00 claim task=diff-harness-crash, slot=1, attempt=1
 - 2026-12-02T08:42:30+01:00 started task=diff-harness-crash, agent=2599
+- 2026-12-02T08:42:38+01:00 fix-added task=fix-durable-harness-scheduler-1-1, source=durable-harness-scheduler-1, findings=1
