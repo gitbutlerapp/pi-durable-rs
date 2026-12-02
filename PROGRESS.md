@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:13:39+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:14:56+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 172 done, 0 failed, 0 deferred, 4 running, 17 todo, of 193.
+Tasks: 172 done, 0 failed, 0 deferred, 4 running, 18 todo, of 194.
 - Phase 0: 4 of 5 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 41 of 57 done
+- Phase 4: 41 of 58 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs.
+Ready: fix-diff-harness-crash-1, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery.
 Running: durable-env-node-tests (agent 2605, slot 1), durable-harness-tests-compaction (agent 2606, slot 3), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
 
 ## For David
@@ -376,7 +376,7 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-codemode-journal | done | 0 findings | .port/audits/diff-codemode-journal.md |
-| diff-harness-crash | running |  |  |
+| diff-harness-crash | done | 2 findings, fix task fix-diff-harness-crash-1 | .port/audits/diff-harness-crash.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
@@ -604,9 +604,6 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 
 ## Last events
 
-- 2026-12-02T08:49:44+01:00 notes-added task=fix-durable-sqlite-storage-2, text=synchronous SQLite on the calling thread; audited
-- 2026-12-02T08:51:26+01:00 audit-retry task=diff-codemode-journal
-- 2026-12-02T08:51:26+01:00 finished task=audit:diff-codemode-journal, state=done, outcome=RETRY
 - 2026-12-02T08:51:27+01:00 audit-claim task=diff-codemode-journal, attempt=2
 - 2026-12-02T08:51:27+01:00 started task=audit:diff-codemode-journal, agent=2602
 - 2026-12-02T08:53:42+01:00 audit-done task=diff-codemode-journal, findings=0, fix=
@@ -634,3 +631,6 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 - 2026-12-02T09:12:48+01:00 started task=durable-env-node-tests, agent=2605
 - 2026-12-02T09:12:48+01:00 started task=durable-harness-tests-compaction, agent=2606
 - 2026-12-02T09:12:48+01:00 started task=audit:diff-harness-crash, agent=2607
+- 2026-12-02T09:14:56+01:00 fix-added task=fix-diff-harness-crash-1, source=diff-harness-crash, findings=2
+- 2026-12-02T09:14:56+01:00 audit-done task=diff-harness-crash, findings=2, fix=fix-diff-harness-crash-1
+- 2026-12-02T09:14:56+01:00 finished task=audit:diff-harness-crash, state=done, outcome=AUDITED

@@ -8826,3 +8826,32 @@ agent = 2604
 slot = 4
 reason = ""
 
+[[task]]
+id = "fix-diff-harness-crash-1"
+title = "Fix audit findings in diff-harness-crash"
+phase = 4
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 95
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
+done = "python3 scripts/check-task.py fix-diff-harness-crash-1"
+notes = "Fix the findings of the audit of diff-harness-crash (.port/audits/diff-harness-crash.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/diff/crash.rs:200: When the faux queue is empty, a request fails and stores an assistant message with stopReason \"error\" and errorMessage \"No more faux responses queued\", without using up a response. respond-after-empty's recorded run has 4 assistant messages from 3 queued responses. `stored_answers` counts every stored assistant message, and `resume_spec` (line 239) drops that many responses from the resume's queue, so \"Hi there.\" is dropped although it was never served. As a result, at crash points 4, 8 and 12 TypeScript's resume and Rust's both fail on an empty queue, and those points only compare error text. The module doc (lines 29 to 31) counts these as expected resume failures, but they come from the wrong count. The fix is to count only assistant messages that a queued response produced, for example by leaving out stopReason \"error\" messages whose errorMessage is \"No more faux responses queued\".\n- [bug] crates/pi-durable/tests/diff/crash.rs:248: oracle/run-scenario.mjs resolves a relative `database` against the scenario file's directory (`resolve(dirname(scenarioArg), scenario.database)`). `resume_spec` writes `database` exactly as `at(n, ...)` builds it, and with a relative `PI_CRASH_OUT` (line 335) that path is relative. TypeScript then looks for `<out>/<label>/<n>/<out>/<label>/<n>/ts-writer/durable.sqlite`, which does not exist. Both TypeScript resumes fail, while Rust's resume opens the copy the test made itself, so every point reports a difference. The fix is to write `database` as an absolute path, for example by canonicalizing `dir`."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
