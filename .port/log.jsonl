@@ -1525,3 +1525,5 @@
 {"time": "2026-12-02T16:18:33+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-telemetry-1", "source": "durable-harness-tests-telemetry", "findings": 2}
 {"time": "2026-12-02T16:18:33+01:00", "event": "audit-done", "task": "durable-harness-tests-telemetry", "findings": 2, "fix": "fix-durable-harness-tests-telemetry-1"}
 {"time": "2026-12-02T16:18:33+01:00", "event": "finished", "task": "audit:durable-harness-tests-telemetry", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T16:18:44+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-telemetry-1", "text": "decided: async CommitObserver form like guardObserver; shared propagation object in the in-memory recorder; after -ownership-4; audited"}
+{"time": "2026-12-02T16:18:44+01:00", "event": "decision", "task": "fix-durable-harness-tests-telemetry-1", "text": "Commit listeners may be async as upstream's are: a rejection is reported later with the publication's context and detaches the observer then"}

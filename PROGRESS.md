@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:18:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:18:44+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 212 done, 0 failed, 1 deferred, 4 running, 5 todo, of 222.
 
 ## Next
 
-Ready: fix-durable-harness-tests-telemetry-1, fix-durable-harness-tests-tools-1.
+Ready: fix-durable-harness-tests-tools-1.
 Running: ca-model-runtime-tests-2 (agent 2757, slot 4), ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
@@ -679,8 +679,6 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 
 ## Last events
 
-- 2026-12-02T15:53:32+01:00 claim task=fix-durable-harness-tests-tasks-1, slot=4, attempt=1
-- 2026-12-02T15:53:32+01:00 started task=fix-durable-harness-tests-tasks-1, agent=2751
 - 2026-12-02T15:59:38+01:00 done task=fix-durable-harness-tests-tasks-1, commit=f14d6f3e3d9fe0e190c0f8d4ac3d41d1b0690475
 - 2026-12-02T15:59:38+01:00 finished task=fix-durable-harness-tests-tasks-1, state=done, outcome=DONE
 - 2026-12-02T15:59:38+01:00 claim task=fix-durable-codemode-tests-1, slot=4, attempt=1
@@ -709,3 +707,5 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 - 2026-12-02T16:18:33+01:00 fix-added task=fix-durable-harness-tests-telemetry-1, source=durable-harness-tests-telemetry, findings=2
 - 2026-12-02T16:18:33+01:00 audit-done task=durable-harness-tests-telemetry, findings=2, fix=fix-durable-harness-tests-telemetry-1
 - 2026-12-02T16:18:33+01:00 finished task=audit:durable-harness-tests-telemetry, state=done, outcome=AUDITED
+- 2026-12-02T16:18:44+01:00 notes-added task=fix-durable-harness-tests-telemetry-1, text=decided: async CommitObserver form like guardObserver; shared propagation object in the in-memory recorder; after -ownership-4; audited
+- 2026-12-02T16:18:44+01:00 decision task=fix-durable-harness-tests-telemetry-1, text=Commit listeners may be async as upstream's are: a rejection is reported later with the publication's context and detaches the observer then
