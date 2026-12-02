@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:48:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:48:55+01:00; do not edit.
 
 ## Status
 
@@ -437,6 +437,7 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
+| fix-fix-ca-skills-1-2 | todo |  |  |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
@@ -670,7 +671,6 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 
 ## Last events
 
-- 2026-12-02T14:42:40+01:00 finished task=fix-fix-durable-harness-tests-context-1-1, state=done, outcome=DONE
 - 2026-12-02T14:42:40+01:00 claim task=fix-durable-harness-tests-scheduler-2, slot=4, attempt=1
 - 2026-12-02T14:42:40+01:00 started task=fix-durable-harness-tests-scheduler-2, agent=2733
 - 2026-12-02T14:57:48+01:00 done task=durable-harness-tests-structured, commit=e4a1cf165e7ace5aa3ec5813ef514e7ce6865992
@@ -700,3 +700,4 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 - 2026-12-02T15:47:23+01:00 claim task=durable-harness-tests-tools, slot=1, attempt=1
 - 2026-12-02T15:47:23+01:00 started task=durable-harness-tests-tools, agent=2745
 - 2026-12-02T15:48:01+01:00 fix-added task=fix-durable-codemode-tests-1, source=durable-codemode-tests, findings=1
+- 2026-12-02T15:48:55+01:00 audit-queued task=fix-fix-ca-skills-1-2, text=pi-yaml parser and stringify changes (Scalar.source Option, resolvePairs comments, YAMLSet.toString); check against yaml 2.9.0
