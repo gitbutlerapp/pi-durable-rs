@@ -317,7 +317,7 @@
  "mcp-client": {
   "status": "running",
   "commit": "34fc3e6c69c23edcc07e8fd412c9157b80972672",
-  "agent": 0,
+  "agent": 2558,
   "attempts": 1,
   "result": ""
  }

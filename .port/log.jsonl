@@ -923,3 +923,4 @@
 {"time": "2026-12-02T06:27:59+01:00", "event": "started", "task": "diff-chord-delta", "agent": 2557}
 {"time": "2026-12-02T06:28:21+01:00", "event": "audit-queued", "task": "mcp-client", "text": "supervisor: MCP client the app calls; lenient result reading"}
 {"time": "2026-12-02T06:28:24+01:00", "event": "audit-claim", "task": "mcp-client", "attempt": 1}
+{"time": "2026-12-02T06:28:24+01:00", "event": "started", "task": "audit:mcp-client", "agent": 2558}
