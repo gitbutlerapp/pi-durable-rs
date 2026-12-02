@@ -3,8 +3,8 @@
 //! Deviations from upstream:
 //! - The runtime is `Arc<dyn TaskRuntime<...>>`, and hooks get it through [`HookRuntime`], which forwards the reads
 //!   of `HookApi`; upstream passes the runtime object itself.
-//! - The api of one run is the [`Api`] struct. `output`, `retainedOutput` and `diagnostic` return nothing in the Rust
-//!   trait, so after the run ended they do nothing where upstream throws. `cancel` gets an api whose `executeTool` and
+//! - The api of one run is the [`Api`] struct. `retainedOutput` and `diagnostic` return nothing in the Rust trait, so
+//!   after the run ended they do nothing where upstream throws; `output` returns the error upstream throws. `cancel` gets an api whose `executeTool` and
 //!   `createTask` refuse, where upstream spreads the api with throwing replacements.
 //! - `createTask` takes the task as `&dyn CreatableTask`, which a commit callback cannot keep: its first checkpoint
 //!   is computed before the commit, and the commit creates the task from that.
@@ -37,7 +37,7 @@ use pi_ai::types::{
     AssistantContent, Message, TextContent, TextOrImageContent, ToolCall, ToolResultMessage,
     ToolResultRole,
 };
-use pi_ai::utils::validation::validate_tool_arguments;
+use pi_ai::utils::validation::{validate_tool_argument_value, validate_tool_arguments};
 use pi_js::AbortReason;
 use pi_schema::formats::FORMATS;
 use pi_schema::types::{CompileOptions, UnresolvedRefs};
@@ -304,7 +304,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
         );
         return reject(&runtime, &task.input, &call, None, error, &context).await;
     };
-    let prepared = prepare(&tool, &call.call.arguments);
+    let prepared = prepare(&tool, &call.call);
     let checked = match prepared {
         Checked::Invalid { .. } => prepared,
         Checked::Valid { args } => validate(&tool, &call.call, args),
@@ -1060,18 +1060,28 @@ enum Checked {
 }
 
 /// The call's arguments as repaired by the tool; a throwing repair makes them invalid.
-fn prepare(tool: &ToolRegistration, args: &JsonMap) -> Checked {
+fn prepare(tool: &ToolRegistration, call: &ToolCall) -> Checked {
     let Some(repair) = &tool.prepare_arguments else {
-        return Checked::Valid { args: args.clone() };
+        return Checked::Valid {
+            args: call.arguments.clone(),
+        };
     };
-    match repair(&JsonValue::Object(args.clone())) {
+    match repair(&JsonValue::Object(call.arguments.clone())) {
         Ok(JsonValue::Object(args)) => Checked::Valid { args },
-        // Upstream passes any value on to validation, which an object schema then refuses.
-        Ok(other) => Checked::Invalid {
-            error: format!(
-                "Tool {} repaired its arguments to a non-object: {other}",
-                tool.name
-            ),
+        // Upstream passes any value on to validation. Arguments past this point are objects, so a value that is not
+        // one is validated here, where an object schema refuses it with upstream's message.
+        Ok(other) => match validate_tool_argument_value(&tool.tool(), call, &other) {
+            Ok(JsonValue::Object(args)) => Checked::Valid { args },
+            Ok(other) => Checked::Invalid {
+                error: format!(
+                    "Tool {} repaired its arguments to a non-object: {}",
+                    tool.name,
+                    pi_js::stringify(&other)
+                ),
+            },
+            Err(error) => Checked::Invalid {
+                error: error.to_string(),
+            },
         },
         Err(error) => Checked::Invalid {
             error: error_message(&error),
@@ -1519,10 +1529,12 @@ impl ToolExecutionApi for Api {
         self.runtime.now()
     }
 
-    fn output(&self, chunk: OutputChunk<'_>, skipped: Option<ShellOutputSkip>) {
-        if self.assert_live().is_err() {
-            return;
-        }
+    fn output(
+        &self,
+        chunk: OutputChunk<'_>,
+        skipped: Option<ShellOutputSkip>,
+    ) -> Result<(), AbortReason> {
+        self.assert_live()?;
         let chunk = match chunk {
             OutputChunk::Text(text) => chord::output::OutputChunk::Text(text),
             OutputChunk::Bytes(bytes) => chord::output::OutputChunk::Bytes(bytes),
@@ -1532,10 +1544,16 @@ impl ToolExecutionApi for Api {
             newlines: skipped.newlines as usize,
             ends_with_newline: skipped.ends_with_newline,
         });
-        let accepted = self.reported.lock().output.push(chunk, skipped);
-        if accepted == Ok(true) {
+        let accepted = self
+            .reported
+            .lock()
+            .output
+            .push(chunk, skipped)
+            .map_err(|error| plain_error(error.to_string()))?;
+        if accepted {
             self.progress.mark();
         }
+        Ok(())
     }
 
     fn output_window(&self) -> Option<ShellOutputWindow> {
@@ -4162,5 +4180,64 @@ mod tests {
         assert_eq!(*order.lock(), vec!["first", "second"]);
         api.end().await;
         assert!(api.assert_live().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_repair_to_a_non_object_fails_validation_with_upstreams_message() {
+        let (session, task) = model_call(json!({ "path": "a.txt" })).await;
+        let mut tool = registration("read", echo());
+        tool.prepare_arguments = Some(Arc::new(|_| Ok(json!(["a.txt"]))));
+        let runtime = FakeRuntime::new(session.clone(), task.clone(), vec![tool], Vec::new());
+        run_call_phase(&runtime, task).await;
+        let stored = entry_text(&session, settled_entry(&runtime)).await;
+        let message = "Validation failed for tool \"read\":\n  - root: expected object, got array\n\nReceived arguments:\n[\n  \"a.txt\"\n]";
+        assert!(
+            stored.contains(&pi_js::stringify(&json!({
+                "severity": "error",
+                "code": "invalid_arguments",
+                "message": message,
+            }))),
+            "{stored}"
+        );
+    }
+
+    #[tokio::test]
+    async fn output_throws_where_upstream_throws() {
+        let (session, task) = model_call(json!({ "path": "a.txt" })).await;
+        let tool = registration("read", echo());
+        let runtime = FakeRuntime::new(session, task.clone(), vec![tool.clone()], Vec::new());
+        let erased: Runtime = runtime.clone();
+        let call = read_call(&erased, &task.input, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        let api = start_attempt(
+            &erased,
+            &task.input,
+            &call,
+            &tool,
+            Resumed::default(),
+            false,
+            &BACKGROUND_CONTEXT,
+        )
+        .await
+        .unwrap();
+        let skipped = ShellOutputSkip {
+            bytes: 2,
+            newlines: 1,
+            ends_with_newline: true,
+        };
+        // The tool keeps the head of its output, which cannot count a skip.
+        let refused = api
+            .output(OutputChunk::Text("b\n"), Some(skipped))
+            .unwrap_err();
+        assert_eq!(
+            error_message(&refused),
+            "Skipped output requires tail retention"
+        );
+        api.output(OutputChunk::Text("c\n"), None).unwrap();
+        assert_eq!(api.retained_output().text, "c\n");
+        api.end().await;
+        let settled = api.output(OutputChunk::Text("d\n"), None).unwrap_err();
+        assert_eq!(error_message(&settled), "Tool call call-1 has settled");
     }
 }

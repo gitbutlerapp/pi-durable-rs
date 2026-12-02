@@ -7,8 +7,7 @@
 //
 // Deviations from upstream:
 // - Rust strings hold no lone surrogates, so byte lengths are the strings' lengths and decoded slices are exact.
-// - The streaming `TextDecoder` of `OutputBuffer` is a small UTF-8 decoder that keeps an incomplete trailing character
-//   and replaces invalid sequences with U+FFFD as `String::from_utf8_lossy` does.
+// - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, the WHATWG UTF-8 decoder.
 // - The escape sequence and control character regular expressions of `sanitizeOutput` are hand-written scanners.
 // - `Progress` spawns its write on the current tokio runtime, as a promise's reaction runs on the event loop; its
 //   waiters are oneshot channels.
@@ -18,8 +17,8 @@ use std::sync::Arc;
 use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{BoxFuture, Shared};
-use parking_lot::Mutex;
-use pi_js::AbortReason;
+use parking_lot::{Mutex, MutexGuard};
+use pi_js::{AbortReason, TextDecoder, TextDecoderOptions};
 
 /// `OutputLimits.retain`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -277,65 +276,6 @@ fn line_count(bytes: &[u8]) -> usize {
     newlines + usize::from(bytes.last() != Some(&NEWLINE))
 }
 
-/// A streaming UTF-8 decoder (`TextDecoder` with `ignoreBOM`): keeps the bytes of an incomplete trailing character for
-/// the next chunk.
-#[derive(Debug, Default)]
-struct StreamDecoder {
-    pending: Vec<u8>,
-}
-
-impl StreamDecoder {
-    /// `decode(chunk, { stream: true })`.
-    fn decode_stream(&mut self, chunk: &[u8]) -> String {
-        self.pending.extend_from_slice(chunk);
-        let keep = incomplete_suffix(&self.pending);
-        let complete = self.pending.len() - keep;
-        let text = String::from_utf8_lossy(&self.pending[..complete]).into_owned();
-        self.pending.drain(..complete);
-        text
-    }
-
-    /// `decode()`: flush an incomplete character as U+FFFD.
-    fn flush(&mut self) -> String {
-        if self.pending.is_empty() {
-            return String::new();
-        }
-        let text = String::from_utf8_lossy(&self.pending).into_owned();
-        self.pending.clear();
-        text
-    }
-}
-
-/// The length of a trailing prefix of a multi-byte character that later bytes may complete.
-fn incomplete_suffix(bytes: &[u8]) -> usize {
-    let tail = bytes.len().saturating_sub(3);
-    for start in (tail..bytes.len()).rev() {
-        let lead = bytes[start];
-        if lead & 0xc0 == 0x80 {
-            continue;
-        }
-        let needed = match lead {
-            0xc2..=0xdf => 2,
-            0xe0..=0xef => 3,
-            0xf0..=0xf4 => 4,
-            _ => return 0,
-        };
-        let have = bytes.len() - start;
-        if have < needed && std::str::from_utf8(&bytes[start..]).is_err() {
-            // Only a valid prefix waits; an invalid one becomes U+FFFD now.
-            let mut probe = bytes[start..].to_vec();
-            probe.extend(std::iter::repeat_n(0x80, needed - have));
-            let valid_prefix = match std::str::from_utf8(&probe) {
-                Ok(_) => true,
-                Err(error) => error.valid_up_to() > 0 || error.error_len().is_none(),
-            };
-            return if valid_prefix { have } else { 0 };
-        }
-        return 0;
-    }
-    0
-}
-
 #[derive(Debug, Clone)]
 struct Chunk {
     text: String,
@@ -360,7 +300,7 @@ pub struct OutputBuffer {
     /// Decoder of byte chunks. A string chunk or a skip ends an incomplete character of earlier bytes (it becomes
     /// U+FFFD); the next byte chunk then starts a new character. Only a byte-order mark at the very start of the
     /// output is dropped, never a U+FEFF later in it.
-    decoder: StreamDecoder,
+    decoder: TextDecoder,
     started: bool,
     /// Stored chunks: for head the start of the stream, for tail a suffix that still contains the next window.
     chunks: Vec<Chunk>,
@@ -381,7 +321,7 @@ impl OutputBuffer {
     pub fn new(limits: OutputLimits) -> Self {
         Self {
             limits,
-            decoder: StreamDecoder::default(),
+            decoder: TextDecoder::new(TextDecoderOptions { ignore_bom: true }),
             started: false,
             chunks: Vec::new(),
             stored_bytes: 0,
@@ -408,13 +348,13 @@ impl OutputBuffer {
         let is_text = matches!(chunk, OutputChunk::Text(_));
         // Bytes of an incomplete character from an earlier byte chunk come first.
         let pending = if is_text || skipped.is_some() {
-            self.decoder.flush()
+            self.decoder.decode(&[], false)
         } else {
             String::new()
         };
         let mut text = match chunk {
             OutputChunk::Text(text) => text.to_owned(),
-            OutputChunk::Bytes(bytes) => self.decoder.decode_stream(bytes),
+            OutputChunk::Bytes(bytes) => self.decoder.decode(bytes, true),
         };
         let first = !self.started && pending.is_empty() && skipped.is_none();
         if !pending.is_empty() || !text.is_empty() || skipped.is_some() {
@@ -450,7 +390,7 @@ impl OutputBuffer {
 
     /// Flush an incomplete trailing character as a replacement character; call when the stream ends.
     pub fn end(&mut self) {
-        let text = self.decoder.flush();
+        let text = self.decoder.decode(&[], false);
         self.accept(text);
     }
 
@@ -643,11 +583,19 @@ pub type ProgressWrite =
 
 struct ProgressState {
     waiters: Vec<ProgressWaiter>,
-    timer: Option<Disarm>,
+    timer: Option<ArmedTimer>,
+    /// The id of the last timer armed.
+    timer_id: u64,
     in_flight: Option<Shared<BoxFuture<'static, ()>>>,
     next_at: f64,
     dirty: bool,
     stopped: bool,
+}
+
+/// A timer of `Progress`: its id, and the function that disarms it once the host returned one.
+struct ArmedTimer {
+    id: u64,
+    disarm: Option<Disarm>,
 }
 
 /// Adaptive progress commits: the first change after an idle period commits at once; each commit then delays the
@@ -676,6 +624,7 @@ impl Progress {
             state: Mutex::new(ProgressState {
                 waiters: Vec::new(),
                 timer: None,
+                timer_id: 0,
                 in_flight: None,
                 next_at: 0.0,
                 dirty: false,
@@ -705,7 +654,7 @@ impl Progress {
             state.stopped = true;
             (state.timer.take(), state.in_flight.clone())
         };
-        if let Some(disarm) = timer {
+        if let Some(disarm) = timer.and_then(|timer| timer.disarm) {
             disarm();
         }
         if let Some(in_flight) = in_flight {
@@ -714,52 +663,66 @@ impl Progress {
         std::mem::take(&mut self.state.lock().waiters)
     }
 
+    // Upstream runs on one thread. Here a timer and the tool may mark at once, so the checks and the claim of the timer
+    // or of the write happen under one lock: at most one timer is armed and one write in flight.
     fn schedule(self: &Arc<Self>) {
-        let wait = {
-            let state = self.state.lock();
-            if state.stopped || state.timer.is_some() || state.in_flight.is_some() {
-                return;
-            }
-            state.next_at - (self.clock.now)()
-        };
-        if wait <= 0.0 {
-            self.flush();
+        let mut state = self.state.lock();
+        if state.stopped || state.timer.is_some() || state.in_flight.is_some() {
             return;
         }
+        let wait = state.next_at - (self.clock.now)();
+        if wait <= 0.0 {
+            self.flush(state);
+            return;
+        }
+        state.timer_id += 1;
+        let id = state.timer_id;
+        // The timer holds the slot while the host arms it, so a reentrant mark arms no second one.
+        state.timer = Some(ArmedTimer { id, disarm: None });
+        drop(state);
         let progress = Arc::downgrade(self);
-        // A placeholder holds the slot while the host arms the timer, so a reentrant mark arms no second one.
-        self.state.lock().timer = Some(Box::new(|| {}));
         let disarm = (self.clock.set_timer)(
             Box::new(move || {
-                if let Some(progress) = progress.upgrade() {
-                    progress.state.lock().timer = None;
-                    // Checks the clock again: a timer that fires early waits for the rest.
-                    progress.schedule();
+                let Some(progress) = progress.upgrade() else {
+                    return;
+                };
+                {
+                    let mut state = progress.state.lock();
+                    if state.timer.as_ref().is_none_or(|timer| timer.id != id) {
+                        // `stop` disarmed this timer while it fired.
+                        return;
+                    }
+                    state.timer = None;
                 }
+                // Checks the clock again: a timer that fires early waits for the rest.
+                progress.schedule();
             }),
             wait,
         );
         let mut state = self.state.lock();
-        if state.timer.is_some() {
-            state.timer = Some(disarm);
+        match &mut state.timer {
+            Some(timer) if timer.id == id => timer.disarm = Some(disarm),
+            // It fired already, or `stop` took it before it could be disarmed.
+            _ => {
+                drop(state);
+                disarm();
+            }
         }
     }
 
-    fn flush(self: &Arc<Self>) {
-        let waiters = {
-            let mut state = self.state.lock();
-            if state.stopped || !state.dirty {
-                return;
-            }
-            state.dirty = false;
-            std::mem::take(&mut state.waiters)
-        };
+    fn flush(self: &Arc<Self>, mut state: MutexGuard<'_, ProgressState>) {
+        if state.stopped || !state.dirty {
+            return;
+        }
+        state.dirty = false;
+        let waiters = std::mem::take(&mut state.waiters);
+        let (done, finished) = oneshot::channel::<()>();
+        let in_flight: Shared<BoxFuture<'static, ()>> = finished.map(|_| ()).boxed().shared();
+        state.in_flight = Some(in_flight);
+        drop(state);
         let started = (self.clock.now)();
         let write = (self.write)();
         let progress = self.clone();
-        let (done, finished) = oneshot::channel::<()>();
-        let in_flight: Shared<BoxFuture<'static, ()>> = finished.map(|_| ()).boxed().shared();
-        self.state.lock().in_flight = Some(in_flight);
         tokio::spawn(async move {
             match write.await {
                 Ok(bytes) => {
@@ -842,5 +805,63 @@ mod tests {
         bytes.push(OutputChunk::Bytes(&euro[..1]), None).unwrap();
         bytes.push(OutputChunk::Bytes(&euro[1..]), None).unwrap();
         assert_eq!(bytes.snapshot().text, "€");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn progress_keeps_one_write_in_flight_when_threads_mark_at_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let running = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let writes = Arc::new(AtomicUsize::new(0));
+        let write: ProgressWrite = {
+            let (running, most, writes) = (running.clone(), most.clone(), writes.clone());
+            Box::new(move || {
+                let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(now, Ordering::SeqCst);
+                writes.fetch_add(1, Ordering::SeqCst);
+                let running = running.clone();
+                async move {
+                    tokio::task::yield_now().await;
+                    running.fetch_sub(1, Ordering::SeqCst);
+                    Ok(0)
+                }
+                .boxed()
+            })
+        };
+        let progress = Progress::new(write, Box::new(|_| {}), 0.0, None);
+        let runtime = tokio::runtime::Handle::current();
+        let markers: Vec<_> = (0..8)
+            .map(|_| {
+                let progress = progress.clone();
+                let runtime = runtime.clone();
+                std::thread::spawn(move || {
+                    // Writes start with `tokio::spawn`, so the marking threads need the runtime.
+                    let _runtime = runtime.enter();
+                    for _ in 0..500 {
+                        progress.mark();
+                    }
+                })
+            })
+            .collect();
+        for marker in markers {
+            marker.join().unwrap();
+        }
+        let waiter = progress.mark_and_wait();
+        waiter.await.unwrap();
+        progress.stop().await;
+        assert!(writes.load(Ordering::SeqCst) >= 1);
+        assert_eq!(most.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn output_buffer_joins_a_lone_lead_byte_with_the_next_chunk() {
+        // E0 and F0 admit a narrower range of second bytes than other leads; alone, they are still a valid prefix.
+        for character in ["\u{905}", "\u{1f600}"] {
+            let mut buffer = OutputBuffer::new(limits(1000, 10, Retain::Head));
+            let bytes = character.as_bytes();
+            buffer.push(OutputChunk::Bytes(&bytes[..1]), None).unwrap();
+            buffer.push(OutputChunk::Bytes(&bytes[1..]), None).unwrap();
+            assert_eq!(buffer.snapshot().text, character);
+        }
     }
 }

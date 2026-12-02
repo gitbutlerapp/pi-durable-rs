@@ -6,6 +6,9 @@
 //!   `VALIDATOR_CACHE_LIMIT` validators, dropping all of them when it is full.
 //! - The thrown `Error`s are [`ToolValidationError`], with the same messages. A schema pi-schema cannot compile
 //!   fails with its compile error, as upstream's `compile()` throws.
+//! - `ToolCall.arguments` holds only objects, while upstream validates whatever a caller put there (a tool's
+//!   `prepareArguments` repair may return any value). [`validate_tool_argument_value`] validates such a value in
+//!   place of the call's arguments.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -94,6 +97,19 @@ pub fn validate_tool_arguments(
     tool: &Tool,
     tool_call: &ToolCall,
 ) -> Result<JsonValue, ToolValidationError> {
+    validate_tool_argument_value(
+        tool,
+        tool_call,
+        &JsonValue::Object(tool_call.arguments.clone()),
+    )
+}
+
+/// [`validate_tool_arguments`] of the call with `arguments` in place of its own, which may be any JSON value.
+pub fn validate_tool_argument_value(
+    tool: &Tool,
+    tool_call: &ToolCall,
+    arguments: &JsonValue,
+) -> Result<JsonValue, ToolValidationError> {
     if let Some(error) = &tool_call.arguments_error {
         return Err(ToolValidationError::InvalidArguments {
             name: tool_call.name.clone(),
@@ -101,8 +117,7 @@ pub fn validate_tool_arguments(
         });
     }
     // parse() returns a new value, so tools that modify their arguments never modify the tool call in the transcript.
-    let arguments = JsonValue::Object(tool_call.arguments.clone());
-    let errors = match get_validator(&tool.parameters)?.parse(&arguments) {
+    let errors = match get_validator(&tool.parameters)?.parse(arguments) {
         ParseResult::Ok { value } => return Ok(value),
         ParseResult::Err { errors } => errors,
     };
@@ -122,7 +137,7 @@ pub fn validate_tool_arguments(
     let error_message = format!(
         "Validation failed for tool \"{}\":\n{errors}\n\nReceived arguments:\n{}",
         tool_call.name,
-        pi_js::stringify_pretty(&arguments, 2)
+        pi_js::stringify_pretty(arguments, 2)
     );
 
     Err(ToolValidationError::ValidationFailed(error_message))

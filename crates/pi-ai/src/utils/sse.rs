@@ -1,12 +1,9 @@
 //! Port of packages/ai/src/utils/sse.ts at upstream 0b251093e.
 //!
-//! Deviation: `TextDecoder` with `{ stream: true }` is [`SseDecoder`]'s own UTF-8 decoding. It keeps an incomplete
-//! sequence at the end of a chunk for the next one and replaces invalid bytes with U+FFFD, one per maximal invalid
-//! subpart, as the WHATWG decoder does. With the default `ignoreBOM: false`, the decoder drops a U+FEFF that is the
-//! first character of the stream, and the stream starts again after `end`, as a `decode()` without `stream` resets
-//! the decoder. Lines are scanned in bytes: CR, LF and `:` are ASCII, so byte offsets find the
-//! same lines as upstream's UTF-16 offsets.
+//! Deviation: `TextDecoder` is `pi_js::TextDecoder`, the WHATWG UTF-8 decoder. Lines are scanned in bytes: CR, LF
+//! and `:` are ASCII, so byte offsets find the same lines as upstream's UTF-16 offsets.
 
+use pi_js::TextDecoder;
 use serde::{Deserialize, Serialize};
 
 /// One server-sent event: its `event` field, its `data` lines joined by "\n", and its raw lines for diagnostics.
@@ -22,12 +19,7 @@ pub struct ServerSentEvent {
 /// many chunks costs time linear in its size.
 #[derive(Clone, Debug, Default)]
 pub struct SseDecoder {
-    /// Bytes of an incomplete UTF-8 sequence at the end of the last chunk.
-    pending_bytes: Vec<u8>,
-    /// The decoder's "do not flush" flag: the last decode streamed, so the next one continues the same stream.
-    do_not_flush: bool,
-    /// The decoder's "BOM seen" flag: the first character of the stream was decoded, so a later U+FEFF is text.
-    bom_seen: bool,
+    decoder: TextDecoder,
     /// The incomplete last line.
     pending_line: String,
     /// The last text ended with CR, so a leading LF of the next text completes that CRLF.
@@ -44,13 +36,13 @@ impl SseDecoder {
 
     /// Takes the next bytes and returns the events they complete.
     pub fn push(&mut self, bytes: &[u8]) -> Vec<ServerSentEvent> {
-        let text = self.decode_utf8(bytes, true);
+        let text = self.decoder.decode(bytes, true);
         self.decode_text(&text)
     }
 
     /// Ends the stream and returns the remaining events, including a last one the stream ended without a blank line.
     pub fn end(&mut self) -> Vec<ServerSentEvent> {
-        let text = self.decode_utf8(&[], false);
+        let text = self.decoder.decode(&[], false);
         let mut events = self.decode_text(&text);
         if !self.pending_line.is_empty() {
             let line = std::mem::take(&mut self.pending_line);
@@ -63,54 +55,6 @@ impl SseDecoder {
             events.push(last);
         }
         events
-    }
-
-    /// `TextDecoder.decode(bytes, { stream })`: the text of the complete sequences, keeping an incomplete one at the
-    /// end for the next call while streaming.
-    fn decode_utf8(&mut self, bytes: &[u8], stream: bool) -> String {
-        if !self.do_not_flush {
-            self.pending_bytes.clear();
-            self.bom_seen = false;
-        }
-        self.do_not_flush = stream;
-        let mut input = std::mem::take(&mut self.pending_bytes);
-        input.extend_from_slice(bytes);
-        let mut text = String::with_capacity(input.len());
-        let mut rest = input.as_slice();
-        loop {
-            match std::str::from_utf8(rest) {
-                Ok(valid) => {
-                    text.push_str(valid);
-                    break;
-                }
-                Err(error) => {
-                    let (valid, after) = rest.split_at(error.valid_up_to());
-                    // The prefix was just checked to be valid UTF-8.
-                    text.push_str(std::str::from_utf8(valid).unwrap_or_default());
-                    match error.error_len() {
-                        Some(len) => {
-                            text.push(char::REPLACEMENT_CHARACTER);
-                            rest = &after[len..];
-                        }
-                        None if stream => {
-                            self.pending_bytes = after.to_vec();
-                            break;
-                        }
-                        None => {
-                            text.push(char::REPLACEMENT_CHARACTER);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        if !self.bom_seen && !text.is_empty() {
-            self.bom_seen = true;
-            if text.starts_with('\u{feff}') {
-                text.drain(..'\u{feff}'.len_utf8());
-            }
-        }
-        text
     }
 
     fn decode_text(&mut self, text: &str) -> Vec<ServerSentEvent> {

@@ -493,13 +493,18 @@ pub(crate) mod testing {
         fn now(&self) -> f64 {
             0.0
         }
-        fn output(&self, chunk: OutputChunk<'_>, _skipped: Option<ShellOutputSkip>) {
+        fn output(
+            &self,
+            chunk: OutputChunk<'_>,
+            _skipped: Option<ShellOutputSkip>,
+        ) -> Result<(), AbortReason> {
             match chunk {
                 OutputChunk::Text(text) => self.output.lock().push_str(text),
                 OutputChunk::Bytes(bytes) => {
                     self.output.lock().push_str(&String::from_utf8_lossy(bytes))
                 }
             }
+            Ok(())
         }
         fn output_window(&self) -> Option<ShellOutputWindow> {
             None

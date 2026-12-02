@@ -1307,7 +1307,8 @@ impl FileSystem for NodeExecutionEnv {
                 Some(&resolved),
             ));
         }
-        Ok(TextDecoder::new().decode(&bytes, false))
+        // `readFile(path, "utf8")` keeps a leading byte-order mark as U+FEFF.
+        Ok(TextDecoder::new(pi_js::TextDecoderOptions { ignore_bom: true }).decode(&bytes, false))
     }
 
     async fn open_text_line_reader(

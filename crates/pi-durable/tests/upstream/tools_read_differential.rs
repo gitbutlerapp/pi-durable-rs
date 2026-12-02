@@ -27,10 +27,7 @@ use crate::tools::fake_api;
 
 /// `new TextDecoder().decode(bytes)`: the WHATWG decoder, dropping a leading byte-order mark.
 fn decode(bytes: &[u8]) -> String {
-    let text = TextDecoder::new().decode(bytes, false);
-    text.strip_prefix('\u{feff}')
-        .map(str::to_owned)
-        .unwrap_or(text)
+    TextDecoder::default().decode(bytes, false)
 }
 
 /// `Array.prototype.slice`'s relative index: NaN is 0, fractions truncate, negatives count from the end.

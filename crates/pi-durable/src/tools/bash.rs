@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::env::{
     ExecCommand, ExecutionErrorCode, ShellExecOptions, ShellExecResult, ShellSpillOptions,
 };
+use crate::errors::error_message;
 use crate::harness::define::define_tool;
 use crate::harness::types::{
     OutputChunk, OutputRetain, ToolDiagnostic, ToolDiagnosticSeverity, ToolExecutionApi,
@@ -200,7 +201,11 @@ async fn run_command(
             inherit_env: Some(execution.inherit_env),
             timeout,
             on_output: Some(Arc::new(move |text, _context, info| {
-                output_api.output(OutputChunk::Text(text), info.skipped)
+                // Upstream's `api.output()` throws out of `onOutput`; a Rust `onOutput` panics instead, and the
+                // environment fails `exec` with the message (`callback_error`).
+                if let Err(error) = output_api.output(OutputChunk::Text(text), info.skipped) {
+                    panic!("{}", error_message(&error));
+                }
             })),
             spill: Some(ShellSpillOptions {
                 after_bytes: DEFAULT_MAX_BYTES as f64,

@@ -177,12 +177,17 @@ impl ToolExecutionApi for FakeApi {
     fn now(&self) -> f64 {
         0.0
     }
-    fn output(&self, chunk: OutputChunk<'_>, skipped: Option<ShellOutputSkip>) {
+    fn output(
+        &self,
+        chunk: OutputChunk<'_>,
+        skipped: Option<ShellOutputSkip>,
+    ) -> Result<(), AbortReason> {
         let text = match chunk {
             OutputChunk::Text(text) => text.to_owned(),
             OutputChunk::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
         };
         self.calls.lock().push((text, skipped));
+        Ok(())
     }
     fn output_window(&self) -> Option<ShellOutputWindow> {
         self.output_window

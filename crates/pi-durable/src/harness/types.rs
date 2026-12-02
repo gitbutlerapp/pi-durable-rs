@@ -541,7 +541,12 @@ pub trait ToolExecutionApi:
     fn now(&self) -> f64;
     /// Append running output; it becomes the result's `output` when the result omits it. `skipped` counts output
     /// omitted before the chunk, as reported by an environment given `outputWindow` (`ShellOutputInfo.skipped`).
-    fn output(&self, chunk: OutputChunk<'_>, skipped: Option<ShellOutputSkip>);
+    /// Fails after the run ended, and for `skipped` when the tool keeps the head of its output.
+    fn output(
+        &self,
+        chunk: OutputChunk<'_>,
+        skipped: Option<ShellOutputSkip>,
+    ) -> Result<(), AbortReason>;
     /// The tail this call's output keeps and the pace of its progress commits, for `ShellExecOptions.window`; `None`
     /// when the tool keeps the head of its output, which cannot accept skips. A wrapper that replaces `output` and
     /// transforms text must also replace this with `None`, so skipped text cannot bypass its transform.
