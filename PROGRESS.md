@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:30:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:35:28+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 100 done, 0 failed, 0 deferred, 4 running, 51 todo, of 155.
+Tasks: 101 done, 0 failed, 0 deferred, 3 running, 51 todo, of 155.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 21 of 30 done
+- Phase 3: 22 of 30 done
 - Phase 4: 25 of 48 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, durable-codemode-tests.
-Running: ai-codex-src (agent 2506, slot 2), scenarios-provider (agent 2509, slot 4), durable-images (agent 2503, slot 1), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
+Running: ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
 
 ## For David
 
@@ -71,16 +71,16 @@ Found during the port:
 
 ## Score
 
-After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
+After scenarios-provider at 2026-12-02T04:35:16+01:00:
 
 - Upstream cases: 1026 of 3388 passing; 1065 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
-- Scenarios: 0 of 40 match TypeScript end to end; checks 40 of 120, provider 0/40, storage 40/40, harness 0/40.
+- Scenarios: 0 of 40 match TypeScript end to end; checks 80 of 120, provider 40/40, storage 40/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1026 | 0 to 76 | 0 to 40 | 84 |
+| 2026-12-02 | 178 to 1026 | 0 to 76 | 0 to 80 | 85 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -231,6 +231,7 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
+| scenarios-provider | todo |  |  |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -287,6 +288,7 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 | ai-oauth-providers | 2026-12-02T02:57 | 1 | de821616a |
 | ai-responses-shared | 2026-12-02T03:25 | 1 | ea8703d4f |
 | ai-anthropic-src | 2026-12-02T04:30 | 1 | 170495dc7 |
+| scenarios-provider | 2026-12-02T04:35 | 1 | f7f4a31be |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -350,8 +352,6 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 
 ## Last events
 
-- 2026-12-02T04:17:22+01:00 done task=fix-scenarios-storage-1, commit=b222da30664c849e82f166e344cd4222de50ee5c
-- 2026-12-02T04:17:22+01:00 finished task=fix-scenarios-storage-1, state=done, outcome=DONE
 - 2026-12-02T04:17:22+01:00 claim task=durable-tool-search, slot=3, attempt=1
 - 2026-12-02T04:18:38+01:00 started task=durable-tool-search, agent=2505
 - 2026-12-02T04:18:50+01:00 done task=fix-durable-codemode-src-1, commit=59c02a1826b7752fdd34e94e09f06461378d8c7f
@@ -380,3 +380,5 @@ After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 - 2026-12-02T04:30:19+01:00 audit-queued task=ai-anthropic-src, text=supervisor: the app's main provider
 - 2026-12-02T04:30:22+01:00 audit-claim task=ai-anthropic-src, attempt=1
 - 2026-12-02T04:30:22+01:00 started task=audit:ai-anthropic-src, agent=2510
+- 2026-12-02T04:35:28+01:00 done task=scenarios-provider, commit=f7f4a31bef91cc4c6754b0657f1909b53a4e9e5c
+- 2026-12-02T04:35:28+01:00 finished task=scenarios-provider, state=done, outcome=DONE

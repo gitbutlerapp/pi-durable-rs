@@ -243,5 +243,12 @@
   "agent": 2510,
   "attempts": 1,
   "result": ""
+ },
+ "scenarios-provider": {
+  "status": "running",
+  "commit": "f7f4a31bef91cc4c6754b0657f1909b53a4e9e5c",
+  "agent": 0,
+  "attempts": 1,
+  "result": ""
  }
 }

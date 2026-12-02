@@ -685,3 +685,7 @@
 {"time": "2026-12-02T04:30:19+01:00", "event": "audit-queued", "task": "ai-anthropic-src", "text": "supervisor: the app's main provider"}
 {"time": "2026-12-02T04:30:22+01:00", "event": "audit-claim", "task": "ai-anthropic-src", "attempt": 1}
 {"time": "2026-12-02T04:30:22+01:00", "event": "started", "task": "audit:ai-anthropic-src", "agent": 2510}
+{"time": "2026-12-02T04:35:28+01:00", "event": "done", "task": "scenarios-provider", "commit": "f7f4a31bef91cc4c6754b0657f1909b53a4e9e5c", "tests": ["(no upstream test files; tool task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 80/120 checks (main: 40/120); provider 40/40, storage 40/40, harness 0/40; pi_durable_compat: 76 of 76 differential"]}
+{"time": "2026-12-02T04:35:28+01:00", "event": "finished", "task": "scenarios-provider", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T04:35:28+01:00", "event": "claim", "task": "ca-model-runtime-src", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T04:35:28+01:00", "event": "audit-claim", "task": "scenarios-provider", "attempt": 1}
