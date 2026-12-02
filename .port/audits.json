@@ -392,10 +392,10 @@
   "result": "0 findings"
  },
  "diff-harness-crash": {
-  "status": "todo",
+  "status": "running",
   "commit": "c7c284997e1daa320e9c6d0958ee338c596d8cc8",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

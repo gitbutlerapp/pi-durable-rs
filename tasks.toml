@@ -4082,10 +4082,10 @@ skip_limit = 50
 check = "cargo test -p pi-durable --test pi_durable_upstream -- env_node:: env_node_conformance:: env_node_list_race:: env_node_spill:: env_truncate::"
 done = "python3 scripts/check-task.py durable-env-node-tests"
 notes = "env-truncate.test.ts cases that use fixtures/delete-buffer.ts or utf8-byte-length-without-buffer.ts test JS Buffer availability: skip them with that reason.\nFrom durable-env-node (d134572): use stub_platform(Some(\"win32\")) in place of upstream's Object.defineProperty(process, \"platform\", ...) in the shell-selection and kill tests. For upstream's FailingSpillExecutionEnv (a subclass that overrides createTempFile), add a test hook to env/node.rs that makes temp file creation fail for one NodeExecutionEnv; do not change TMPDIR, because the process environment is shared by tests running in parallel.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
@@ -4119,10 +4119,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_compaction::"
 done = "python3 scripts/check-task.py durable-harness-tests-compaction"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]

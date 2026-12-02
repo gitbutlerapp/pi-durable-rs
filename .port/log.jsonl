@@ -1169,3 +1169,6 @@
 {"time": "2026-12-02T09:12:29+01:00", "event": "notes-added", "task": "durable-env-node-tests", "text": "supervisor: claim lost (loop killed while waiting for the land lock before start_agent); back to todo"}
 {"time": "2026-12-02T09:12:48+01:00", "event": "done", "task": "diff-harness-crash", "commit": "c7c284997e1daa320e9c6d0958ee338c596d8cc8", "tests": ["no upstream test file (tool task): 0 of 0 cases ported, 0 passing, 0 skipped, 5 ignored (crash:: tests waiting for fix-durable-sqlite-storage-2)", "scenarios: 131/132 checks (main: 131/132); pi_durable_diff: 41 of 46 differential (crash:: is 37 tests: 36 scenario tests plus every_scenario_has_a_test, all passing, and 5 ignored)"]}
 {"time": "2026-12-02T09:12:48+01:00", "event": "finished", "task": "diff-harness-crash", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T09:12:48+01:00", "event": "claim", "task": "durable-env-node-tests", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T09:12:48+01:00", "event": "claim", "task": "durable-harness-tests-compaction", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T09:12:48+01:00", "event": "audit-claim", "task": "diff-harness-crash", "attempt": 1}
