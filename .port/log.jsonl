@@ -1587,3 +1587,8 @@
 {"time": "2026-12-02T17:32:05+01:00", "event": "claim", "task": "fix-durable-harness-tests-scheduler-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T17:32:05+01:00", "event": "claim", "task": "fix-durable-harness-tests-signals-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T17:32:05+01:00", "event": "audit-claim", "task": "fix-durable-harness-tests-ownership-4", "attempt": 1}
+{"time": "2026-12-02T17:32:05+01:00", "event": "started", "task": "fix-fix-durable-harness-tests-tools-1-1", "agent": 2792}
+{"time": "2026-12-02T17:32:05+01:00", "event": "started", "task": "fix-durable-harness-tests-telemetry-1", "agent": 2793}
+{"time": "2026-12-02T17:32:05+01:00", "event": "started", "task": "fix-durable-harness-tests-scheduler-1", "agent": 2794}
+{"time": "2026-12-02T17:32:05+01:00", "event": "started", "task": "fix-durable-harness-tests-signals-1", "agent": 2795}
+{"time": "2026-12-02T17:32:05+01:00", "event": "started", "task": "audit:fix-durable-harness-tests-ownership-4", "agent": 2796}
