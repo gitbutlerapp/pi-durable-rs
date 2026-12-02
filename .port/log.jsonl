@@ -706,3 +706,5 @@
 {"time": "2026-12-02T04:39:55+01:00", "event": "for-david", "task": "durable-images", "item": "A panic inside the pi-images library aborts the process, because its exports are extern \"C\". Upstream's wasm instance would trap and only that instance would be lost."}
 {"time": "2026-12-02T04:39:55+01:00", "event": "for-david", "task": "durable-images", "item": "Photon's processor is not ported. The \"same sizes as Photon's processor\" tests compare against the shared policy's fitted_size and the format Photon returned, not against Photon's own output."}
 {"time": "2026-12-02T04:39:55+01:00", "event": "finished", "task": "durable-images", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T04:39:55+01:00", "event": "claim", "task": "durable-api", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T04:39:55+01:00", "event": "audit-claim", "task": "ai-codex-src", "attempt": 1}

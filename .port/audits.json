@@ -252,10 +252,10 @@
   "result": ""
  },
  "ai-codex-src": {
-  "status": "todo",
+  "status": "running",
   "commit": "6cc4a3286a9964f2d2aec0b17928cc67b1acbaa7",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  },
  "durable-images": {

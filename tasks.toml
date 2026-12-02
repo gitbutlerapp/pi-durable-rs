@@ -3883,10 +3883,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- spec_usage:: conversation_transcript:: session_document_retention::"
 done = "python3 scripts/check-task.py durable-api"
 notes = "lib.rs gets the pub use list matching src/index.ts's exports, below the module declarations the scaffold wrote."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
