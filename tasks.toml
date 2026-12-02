@@ -4312,10 +4312,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_inbox:: harness_input_entries:: harness_failed_run_inbox:: harness_submissions::"
 done = "python3 scripts/check-task.py durable-harness-tests-inbox"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2636
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -8942,10 +8942,10 @@ skip_limit = 10
 check = "cargo test -p pi-js"
 done = "python3 scripts/check-task.py fix-setup-js-compat-4"
 notes = "Fix the findings of the audit of setup-js-compat (.port/manual/setup-js-compat-select.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] every `tokio::select!` (and `futures::select!`, `select_biased!`, `race`-style helpers that drop the losing future) in crates/*/src (36 sites in pi-ai auth/oauth, models, utils abort/sleep/retry/provider_retry, api anthropic_messages/openai_codex_responses/json_request; pi-coding-agent model_runtime, auth_storage, utils abort/management_http; pi-durable codemode, env/node, harness/generation; pi-js abort; pi-mcp oauth, client, transports stdio/streamable_http): durable-harness-tests-context (33bb8a7) found that generation.rs's select called an event iterator's inherent `next()`, which took an event off the queue when select built the future, so the event was lost whenever another branch won (lost tool-call deltas). Upstream's `for await` / `Promise.race` never loses a value this way: a promise that loses a race keeps its result. Check every select site for the same class: a branch future that is not cancel-safe (takes an item, reads bytes into a local buffer, holds a partial frame, acquires then awaits, sends half a message) and is dropped when another branch wins, including futures re-created each loop iteration. Fix each unsafe one (pin the future outside the loop and poll it again, or use a cancel-safe API such as StreamExt::next on a stream, mpsc recv, or a buffered reader whose state lives outside the future), with a test per fixed site that makes the other branch win at the moment an item is ready and checks nothing is lost. List every site checked and why it is safe in NOTES."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]

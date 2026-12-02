@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T11:25:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T11:25:15+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 180 done, 0 failed, 1 deferred, 4 running, 13 todo, of 198.
+Tasks: 181 done, 0 failed, 1 deferred, 3 running, 13 todo, of 198.
 - Phase 0: 6 of 8 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 47 of 59 done
+- Phase 4: 48 of 59 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-setup-js-compat-4, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks.
-Running: durable-harness-tests-hooks (agent 2635, slot 2), durable-harness-tests-inbox (agent 2636, slot 3), fix-diff-harness-crash-1 (agent 2634, slot 1), fix-setup-js-compat-5 (agent 2648, slot 4).
+Running: durable-harness-tests-hooks (agent 2635, slot 2), fix-diff-harness-crash-1 (agent 2634, slot 1), fix-setup-js-compat-5 (agent 2648, slot 4).
 
 ## For David
 
@@ -395,6 +395,7 @@ After durable-harness-tests-inbox at 2026-12-02T11:25:03+01:00:
 | durable-harness-tests-compaction | done | 2 findings, fix task fix-durable-harness-tests-compaction-1 | .port/audits/durable-harness-tests-compaction.md |
 | durable-harness-tests-context | running |  |  |
 | durable-harness-tests-generation | done | 0 findings | .port/audits/durable-harness-tests-generation.md |
+| durable-harness-tests-inbox | todo |  |  |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tests-nested | running |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
@@ -523,6 +524,7 @@ After durable-harness-tests-inbox at 2026-12-02T11:25:03+01:00:
 | durable-harness-tests-compaction | 2026-12-02T09:51 | 1 | 0cb09f1b1 |
 | durable-harness-tests-context | 2026-12-02T10:23 | 1 | 33bb8a7ba |
 | durable-harness-tests-generation | 2026-12-02T10:34 | 1 | d461c3d0a |
+| durable-harness-tests-inbox | 2026-12-02T11:25 | 1 | 3bd2a45ac |
 | durable-harness-tests-nested | 2026-12-02T11:17 | 1 | 25be26903 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
@@ -620,8 +622,6 @@ After durable-harness-tests-inbox at 2026-12-02T11:25:03+01:00:
 
 ## Last events
 
-- 2026-12-02T10:23:32+01:00 finished task=durable-harness-tests-context, state=done, outcome=DONE
-- 2026-12-02T10:23:32+01:00 claim task=durable-harness-tests-hooks, slot=4, attempt=1
 - 2026-12-02T10:23:33+01:00 audit-claim task=durable-harness-tests-context, attempt=1
 - 2026-12-02T10:34:55+01:00 notes-added task=fix-diff-harness-crash-1, text=supervisor: claim lost (the land-lock wait note broke loop.js's JSON parse before start_agent); back to todo
 - 2026-12-02T10:34:55+01:00 notes-added task=durable-harness-tests-hooks, text=supervisor: claim lost (the land-lock wait note broke loop.js's JSON parse before start_agent); back to todo
@@ -650,3 +650,5 @@ After durable-harness-tests-inbox at 2026-12-02T11:25:03+01:00:
 - 2026-12-02T11:17:49+01:00 audit-claim task=durable-harness-tests-nested, attempt=1
 - 2026-12-02T11:25:05+01:00 started task=fix-setup-js-compat-5, agent=2648
 - 2026-12-02T11:25:05+01:00 started task=audit:durable-harness-tests-nested, agent=2649
+- 2026-12-02T11:25:15+01:00 done task=durable-harness-tests-inbox, commit=3bd2a45ac3ce7f7e33ca2f221d25a0b0041cf788
+- 2026-12-02T11:25:15+01:00 finished task=durable-harness-tests-inbox, state=done, outcome=DONE
