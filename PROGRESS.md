@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:37:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:37:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 151 done, 0 failed, 0 deferred, 4 running, 27 todo, of 182.
+Tasks: 152 done, 0 failed, 0 deferred, 3 running, 27 todo, of 182.
 - Phase 0: 4 of 4 done
-- Phase 1: 35 of 37 done
+- Phase 1: 36 of 37 done
 - Phase 2: 30 of 32 done
 - Phase 3: 30 of 36 done
 - Phase 4: 37 of 55 done
@@ -16,8 +16,8 @@ Tasks: 151 done, 0 failed, 0 deferred, 4 running, 27 todo, of 182.
 
 ## Next
 
-Ready: ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction.
-Running: durable-session-tests-4 (agent 2578, slot 2), ai-anthropic-tests-2 (agent 2580, slot 1), fix-diff-schema-1 (agent 2572, slot 4), fix-ai-types-3 (agent 2577, slot 3).
+Ready: fix-schema-compiler-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests.
+Running: durable-session-tests-4 (agent 2578, slot 2), ai-anthropic-tests-2 (agent 2580, slot 1), fix-ai-types-3 (agent 2577, slot 3).
 
 ## For David
 
@@ -478,6 +478,7 @@ After fix-diff-schema-1 at 2026-12-02T07:37:07+01:00:
 | fix-diff-chord-delta-1 | 2026-12-02T06:59 | 1 | af58faa57 |
 | fix-fix-ca-skills-1-1 | 2026-12-02T07:30 | 1 | 768412753 |
 | fix-telemetry-memory-1 | 2026-12-02T07:21 | 1 | cda1fe90f |
+| fix-diff-schema-1 | 2026-12-02T07:37 | 1 | e9e92caec |
 | fix-durable-session-tests-2-1 | 2026-12-02T07:35 | 1 | e4740394d |
 
 ## Failed and deferred
@@ -487,8 +488,6 @@ After fix-diff-schema-1 at 2026-12-02T07:37:07+01:00:
 
 ## Last events
 
-- 2026-12-02T07:21:53+01:00 audit-done task=durable-session-tests-2, findings=3, fix=fix-durable-session-tests-2-1
-- 2026-12-02T07:21:53+01:00 finished task=audit:durable-session-tests-2, state=done, outcome=AUDITED
 - 2026-12-02T07:22:06+01:00 notes-added task=fix-durable-session-tests-2-1, text=test-hooks cargo feature for spy hooks and chord item_reads
 - 2026-12-02T07:27:05+01:00 done task=compat-golden-read, commit=3d5b6f93d3ee79fbe9aa2d0f78cab374ec65e638
 - 2026-12-02T07:27:05+01:00 finished task=compat-golden-read, state=done, outcome=DONE
@@ -517,3 +516,5 @@ After fix-diff-schema-1 at 2026-12-02T07:37:07+01:00:
 - 2026-12-02T07:35:12+01:00 finished task=fix-durable-session-tests-2-1, state=done, outcome=DONE
 - 2026-12-02T07:35:12+01:00 claim task=ai-anthropic-tests-2, slot=1, attempt=1
 - 2026-12-02T07:37:12+01:00 started task=ai-anthropic-tests-2, agent=2580
+- 2026-12-02T07:37:20+01:00 done task=fix-diff-schema-1, commit=e9e92caecc2e8982514a9b4528afd68c2ec8ce83
+- 2026-12-02T07:37:20+01:00 finished task=fix-diff-schema-1, state=done, outcome=DONE
