@@ -133,7 +133,7 @@ Record each in the file's header and keep this list current.
 | Chord delta `JsonValue` | `chord::delta::Json`, containers and strings behind `Arc` | Revisions share what they did not change; JS identity is `Json::same` (pointer equality) |
 | `quickjs-wasi` JS glue, Node workers | wasmtime host in `pi-codemode/src/runtime/host.rs`, threads | Same `quickjs.wasm`, same VM fingerprint |
 | `diff` package | Its `diffLines` ported in pi-durable `tools/edit_diff.rs` | Line alignment and patch text identical to diff 8.0.4's |
-| photon, image worker threads | `pi-images` crate, `spawn_blocking` | Same code as upstream's pi-images |
+| photon, image worker threads | `pi-images.wasm` under wasmtime (pi-durable `images/pi_images/processor.rs`), `spawn_blocking` | The same file upstream loads (`crates/pi-durable/wasm/SOURCE.md`): same bytes out, same 512 MiB ceiling, a trap loses only its instance |
 | Vendor SDKs (Anthropic, OpenAI) | Direct HTTP and SSE | pi-ai uses the SDKs only to build requests |
 | `node:sqlite` | rusqlite (bundled) | |
 | Model catalog generator | JSON data in `crates/pi-ai/data/` | The generator stays upstream; Rust reads its output |

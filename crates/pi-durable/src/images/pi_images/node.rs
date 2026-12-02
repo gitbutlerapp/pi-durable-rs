@@ -1,16 +1,19 @@
 //! Port of packages/durable/src/images/pi-images/node.ts at upstream 0b251093e.
 //!
 //! Deviations from upstream: the worker thread (`images/thread.ts`, not ported) is tokio's `spawn_blocking`, and the
-//! instance it holds until it exits is a processor whose idle time is the thread's. `installedPiImages` (not ported)
-//! is [`NativeImageModule`]. A blocking thread always starts, so there is no fallback to the calling thread.
+//! instance it holds until it exits is a processor whose idle time is the thread's. `installedPiImages`
+//! (`pi-images/installed.ts`, not ported: it resolves the installed package's file) is [`installed_images`], the
+//! embedded `pi-images.wasm` compiled on the first image and kept for the next. A blocking thread always starts, so
+//! there is no fallback to the calling thread.
 
 // `@earendil-works/pi-durable/images/pi-images/node`: `createPiImages()` for a host, on the calling thread or in a
 // worker thread.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::images::pi_images::processor::{
-    DEFAULT_IDLE_MS, ImageModuleSource, ImageThread, InstanceLifetime, NativeImageModule, PiImages,
+    DEFAULT_IDLE_MS, ImageModule, ImageModuleSource, ImageThread, InstanceLifetime, PI_IMAGES_WASM,
+    PiImages, WasmImageModule, compile_images,
 };
 use crate::tools::image_processor::ImageProcessor;
 
@@ -41,10 +44,25 @@ impl Default for NodePiImagesOptions {
 
 /// `create_pi_images()` for a host, by default in a worker thread.
 pub async fn create_node_pi_images(options: NodePiImagesOptions) -> Arc<dyn ImageProcessor> {
-    create_node_pi_images_with(
-        ImageModuleSource::Module(Arc::new(NativeImageModule)),
-        options,
-    )
+    // Nothing of the library loads before the first image: the future compiles it when that image awaits it.
+    let module = ImageModuleSource::promise(async {
+        let module = tokio::task::spawn_blocking(installed_images)
+            .await
+            .expect("compiling pi-images.wasm does not panic");
+        Arc::new(module) as Arc<dyn ImageModule>
+    });
+    create_node_pi_images_with(module, options)
+}
+
+/// The embedded `pi-images.wasm` compiled, once per process (`installedPiImages`, `pi-images/installed.ts`, which
+/// keeps the compiled module for the next bursts). Blocking: the first call compiles, about a second of CPU.
+pub fn installed_images() -> WasmImageModule {
+    static INSTALLED: OnceLock<WasmImageModule> = OnceLock::new();
+    INSTALLED
+        .get_or_init(|| {
+            compile_images(PI_IMAGES_WASM).expect("the embedded pi-images.wasm compiles")
+        })
+        .clone()
 }
 
 /// [`create_node_pi_images`] with `module` for the library's, where upstream's tests replace

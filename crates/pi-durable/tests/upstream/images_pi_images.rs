@@ -1,8 +1,8 @@
 //! Port of packages/durable/test/images-pi-images.test.ts at upstream 0b251093e.
 //!
 //! Deviations from upstream:
-//! - Upstream counts instances by replacing `WebAssembly.instantiate`; here a [`Counting`] module wraps the native one
-//!   and keeps each job weakly, and fails, slows or breaks the opens a test asks it to. "Collected" is a dropped job:
+//! - Upstream counts instances by replacing `WebAssembly.instantiate`; here a [`Counting`] module wraps the compiled
+//!   `pi-images.wasm` (`installed_images`) and keeps each job weakly, and fails, slows or breaks the opens a test asks it to. "Collected" is a dropped job:
 //!   Rust frees it when the processor lets go, without a collection.
 //! - The Node entry's tests pass the [`Counting`] module to `create_node_pi_images_with`, which is
 //!   `create_node_pi_images` with the module given.
@@ -20,10 +20,11 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use pi_durable::images::encode::{ImageEncoder, ImageSize, fitted_size};
-use pi_durable::images::pi_images::node::{NodePiImagesOptions, create_node_pi_images_with};
+use pi_durable::images::pi_images::node::{
+    NodePiImagesOptions, create_node_pi_images_with, installed_images,
+};
 use pi_durable::images::pi_images::processor::{
-    FittedImage, ImageJob, ImageModule, ImageModuleSource, ImageThread, InstanceLifetime,
-    NativeImageModule, PiImages,
+    FittedImage, ImageJob, ImageModule, ImageModuleSource, ImageThread, InstanceLifetime, PiImages,
 };
 use pi_durable::images::pi_images::{PiImagesOptions, create_pi_images};
 use pi_durable::tools::image_processor::{
@@ -46,7 +47,7 @@ struct Behaviour {
     first_fit_bug: Option<AbortReason>,
 }
 
-/// The native module, counting the jobs it opens and keeping each weakly.
+/// The compiled `pi-images.wasm`, counting the jobs it opens and keeping each weakly.
 #[derive(Default)]
 struct Counting {
     made: Mutex<Vec<Weak<()>>>,
@@ -96,7 +97,7 @@ impl ImageModule for Counting {
                 return Err(behaviour.failing_opens.remove(0));
             }
         }
-        let job = NativeImageModule.open().await?;
+        let job = installed_images().open().await?;
         let token = Arc::new(());
         self.made.lock().push(Arc::downgrade(&token));
         let fit_bug = if first {
@@ -114,7 +115,7 @@ impl ImageModule for Counting {
     }
 }
 
-/// A native job that lives as long as `_token`.
+/// A job on its own instance that lives as long as `_token`.
 struct CountedJob {
     job: Box<dyn ImageJob>,
     _token: Arc<()>,
@@ -155,12 +156,14 @@ impl ImageJob for CountedJob {
         }
         self.job.fit(bytes, max_width, max_height, orientation)
     }
-    fn release(&mut self) {
-        self.job.release();
-    }
     fn close(&mut self) {
         self.job.close();
     }
+}
+
+/// `pi-images.wasm` compiled, as a module `create_pi_images` takes.
+fn wasm() -> ImageModuleSource {
+    ImageModuleSource::Module(Arc::new(installed_images()))
 }
 
 /// A plain error, as JavaScript's `Error` with a message.
@@ -294,10 +297,7 @@ mod one_instance_per_burst {
             .build()
             .unwrap();
         let mime_type = runtime.block_on(async {
-            let images = create_pi_images(
-                ImageModuleSource::Module(Arc::new(NativeImageModule)),
-                idle(3_600_000.0),
-            );
+            let images = create_pi_images(wasm(), idle(3_600_000.0));
             let limits = ImageLimits {
                 max_width: 10.0,
                 max_height: 10.0,
@@ -423,7 +423,7 @@ mod ondropped {
      {
         let (dropped, on_dropped) = counter();
         let images = create_pi_images(
-            ImageModuleSource::Module(Arc::new(NativeImageModule)),
+            wasm(),
             PiImagesOptions {
                 idle_ms: Some(50.0),
                 on_dropped: Some(on_dropped),
@@ -444,7 +444,7 @@ mod ondropped {
     async fn is_called_for_the_instance_an_image_failed_on_not_for_an_open_that_failed() {
         let (dropped, on_dropped) = counter();
         let trapping = create_pi_images(
-            ImageModuleSource::Module(Arc::new(NativeImageModule)),
+            wasm(),
             PiImagesOptions {
                 idle_ms: Some(60_000.0),
                 on_dropped: Some(on_dropped),
@@ -619,10 +619,7 @@ mod createpiimages {
     async fn takes_a_compiled_module_or_a_promise_of_one() {
         let tiny = tiny_gif();
         let from_module = prepare(
-            &*create_pi_images(
-                ImageModuleSource::Module(Arc::new(NativeImageModule)),
-                PiImagesOptions::default(),
-            ),
+            &*create_pi_images(wasm(), PiImagesOptions::default()),
             tiny.clone(),
             "image/gif",
             DEFAULT_IMAGE_LIMITS,
@@ -631,7 +628,7 @@ mod createpiimages {
         let from_promise = prepare(
             &*create_pi_images(
                 ImageModuleSource::promise(async {
-                    Arc::new(NativeImageModule) as Arc<dyn ImageModule>
+                    Arc::new(installed_images()) as Arc<dyn ImageModule>
                 }),
                 PiImagesOptions::default(),
             ),
@@ -655,10 +652,7 @@ mod createpiimages {
     #[tokio::test]
     async fn reads_the_format_from_the_bytes_and_says_the_declared_one_changed() {
         let prepared = prepare(
-            &*create_pi_images(
-                ImageModuleSource::Module(Arc::new(NativeImageModule)),
-                PiImagesOptions::default(),
-            ),
+            &*create_pi_images(wasm(), PiImagesOptions::default()),
             png(),
             "image/webp",
             LIMITS,
@@ -681,10 +675,7 @@ mod the_same_sizes_as_photon_s_processor {
         mime_type: &str,
     ) {
         let ours = prepare(
-            &*create_pi_images(
-                ImageModuleSource::Module(Arc::new(NativeImageModule)),
-                PiImagesOptions::default(),
-            ),
+            &*create_pi_images(wasm(), PiImagesOptions::default()),
             bytes,
             r#type,
             DEFAULT_IMAGE_LIMITS,

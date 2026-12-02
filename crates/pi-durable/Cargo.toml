@@ -16,7 +16,6 @@ pi-ai = { workspace = true }
 pi-codemode = { workspace = true }
 pi-schema = { workspace = true }
 pi-telemetry = { workspace = true }
-pi-images = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -36,6 +35,7 @@ icu_segmenter = { workspace = true }
 parking_lot = { workspace = true }
 indexmap = { workspace = true }
 tracing = { workspace = true }
+wasmtime = { workspace = true }
 
 [dev-dependencies]
 image = { workspace = true }

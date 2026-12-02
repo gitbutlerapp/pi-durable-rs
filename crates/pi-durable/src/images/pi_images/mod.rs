@@ -1,8 +1,8 @@
 //! Port of packages/durable/src/images/pi-images/index.ts at upstream 0b251093e.
 //!
 //! Deviations from upstream: `module` is an [`ImageModuleSource`] (an [`ImageModule`] or a future of one), usually
-//! [`NativeImageModule`], the `pi-images` crate linked into the binary (`processor.rs`). `on_dropped` is a shared
-//! callback.
+//! a [`WasmImageModule`], `pi-images.wasm` compiled for wasmtime (`processor.rs`; `node::installed_images` is the
+//! embedded file). `on_dropped` is a shared callback.
 
 // `@earendil-works/pi-durable/images/pi-images`: an `ImageProcessor` on `@earendil-works/pi-images`, a small
 // image library that streams PNG rows and decodes JPEG at a reduced size into an area filter, so a 12-megapixel photo
@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use crate::tools::image_processor::ImageProcessor;
 use processor::{DEFAULT_IDLE_MS, ImageThread, InstanceLifetime, PiImages};
-pub use processor::{ImageModule, ImageModuleSource, NativeImageModule};
+pub use processor::{ImageModule, ImageModuleSource, WasmImageModule, compile_images};
 
 /// How `create_pi_images` keeps its instance.
 #[derive(Clone, Default)]
@@ -31,7 +31,8 @@ pub struct PiImagesOptions {
 }
 
 /// An `ImageProcessor` on pi-images, for `create_coding_tools(images)` and `images::fit`. `module` is
-/// [`NativeImageModule`], or a future of a module.
+/// `pi-images.wasm` compiled ([`compile_images`], or `node::installed_images` for the embedded file), or a future of
+/// it.
 ///
 /// It prepares as Photon's processor does (`encode.rs` holds the policy both follow): an image already upright, in a
 /// format providers take inline that its bytes are, and within the limits is returned as it is once it decodes;
@@ -41,7 +42,8 @@ pub struct PiImagesOptions {
 /// pixel covers.
 ///
 /// The work runs on the calling thread: about 0.2 s for a 12-megapixel JPEG, 0.3 s for a 6-megapixel PNG. A trap (the
-/// library's 512 MiB memory ceiling) answers `None`, any other error is `Err`, and either loses only that instance.
+/// library's 512 MiB memory ceiling, a panic) answers `None`, any other error is `Err`, and either loses only that
+/// instance.
 pub fn create_pi_images(
     module: impl Into<ImageModuleSource>,
     options: PiImagesOptions,
