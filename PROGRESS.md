@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:13:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:13:16+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 114 done, 0 failed, 0 deferred, 4 running, 46 todo, of 164.
 
 ## Next
 
-Ready: fix-ca-model-runtime-src-1, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills.
+Ready: schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client.
 Running: chord-delta-diff (agent 2527, slot 3), chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
@@ -373,7 +373,6 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 
 ## Last events
 
-- 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=compat getApiProvider is a local registry in provider_composer.rs (register_api_provider, get_api_provider). The extension OAuth types from compat/extension-oauth-types.ts are also defined there.
 - 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=utils/json.ts stripJsonComments is a local copy in model_config.rs. utils/pi-user-agent.ts getPiUserAgent is a local copy in remote_catalog_provider.rs.
 - 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
 - 2026-12-02T05:03:56+01:00 finished task=ca-model-runtime-src, state=done, outcome=DONE
@@ -403,3 +402,4 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 - 2026-12-02T05:13:07+01:00 fix-added task=fix-ca-model-runtime-src-1, source=ca-model-runtime-src, findings=5
 - 2026-12-02T05:13:07+01:00 audit-done task=ca-model-runtime-src, findings=6, fix=fix-ca-model-runtime-src-1
 - 2026-12-02T05:13:07+01:00 finished task=audit:ca-model-runtime-src, state=done, outcome=AUDITED
+- 2026-12-02T05:13:16+01:00 notes-added task=fix-ca-model-runtime-src-1, text=fallible get_models; TypeBox error form; waits for fix-durable-api-1

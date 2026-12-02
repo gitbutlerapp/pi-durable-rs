@@ -797,3 +797,4 @@
 {"time": "2026-12-02T05:13:07+01:00", "event": "fix-added", "task": "fix-ca-model-runtime-src-1", "source": "ca-model-runtime-src", "findings": 5}
 {"time": "2026-12-02T05:13:07+01:00", "event": "audit-done", "task": "ca-model-runtime-src", "findings": 6, "fix": "fix-ca-model-runtime-src-1"}
 {"time": "2026-12-02T05:13:07+01:00", "event": "finished", "task": "audit:ca-model-runtime-src", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T05:13:16+01:00", "event": "notes-added", "task": "fix-ca-model-runtime-src-1", "text": "fallible get_models; TypeBox error form; waits for fix-durable-api-1"}
