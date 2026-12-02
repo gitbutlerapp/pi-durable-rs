@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:14:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:14:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 145 done, 0 failed, 0 deferred, 4 running, 28 todo, of 177.
+Tasks: 145 done, 0 failed, 0 deferred, 4 running, 29 todo, of 178.
 - Phase 0: 4 of 4 done
-- Phase 1: 34 of 35 done
+- Phase 1: 34 of 36 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
@@ -16,7 +16,7 @@ Tasks: 145 done, 0 failed, 0 deferred, 4 running, 28 todo, of 177.
 
 ## Next
 
-Ready: durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
+Ready: fix-schema-compiler-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
 Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-telemetry-memory-1 (agent 2570, slot 2).
 
 ## For David
@@ -475,7 +475,6 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 
 ## Last events
 
-- 2026-12-02T06:55:41+01:00 started task=telemetry-memory, agent=2565
 - 2026-12-02T06:58:30+01:00 done task=fix-ca-skills-1, commit=f14e47a2437872b7c22115b0ad7b3e23c913f186
 - 2026-12-02T06:58:30+01:00 finished task=fix-ca-skills-1, state=done, outcome=DONE
 - 2026-12-02T06:58:31+01:00 claim task=compat-golden-read, slot=1, attempt=1
@@ -505,3 +504,4 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 - 2026-12-02T07:14:44+01:00 audit-claim task=diff-schema, attempt=1
 - 2026-12-02T07:14:44+01:00 started task=fix-telemetry-memory-1, agent=2570
 - 2026-12-02T07:14:44+01:00 started task=audit:diff-schema, agent=2571
+- 2026-12-02T07:14:52+01:00 fix-added task=fix-schema-compiler-2, source=schema-compiler, findings=1

@@ -993,3 +993,4 @@
 {"time": "2026-12-02T07:14:44+01:00", "event": "audit-claim", "task": "diff-schema", "attempt": 1}
 {"time": "2026-12-02T07:14:44+01:00", "event": "started", "task": "fix-telemetry-memory-1", "agent": 2570}
 {"time": "2026-12-02T07:14:44+01:00", "event": "started", "task": "audit:diff-schema", "agent": 2571}
+{"time": "2026-12-02T07:14:52+01:00", "event": "fix-added", "task": "fix-schema-compiler-2", "source": "schema-compiler", "findings": 1}

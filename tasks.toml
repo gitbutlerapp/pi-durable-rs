@@ -8157,3 +8157,48 @@ agent = 2570
 slot = 2
 reason = ""
 
+[[task]]
+id = "fix-schema-compiler-2"
+title = "Fix audit findings in schema-compiler"
+phase = 1
+kind = "fix"
+crate = "pi-schema"
+depends_on = []
+upstream_src = [
+  "packages/schema/src/checks.ts",
+  "packages/schema/src/compiler.ts",
+  "packages/schema/src/resolver.ts",
+  "packages/schema/src/validator.ts",
+]
+upstream_tests = [
+  "packages/schema/test/validator.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-schema/src/checks.rs",
+  "crates/pi-schema/src/compiler.rs",
+  "crates/pi-schema/src/resolver.rs",
+  "crates/pi-schema/src/validator.rs",
+]
+rust_tests = [
+  "crates/pi-schema/tests/upstream/validator.rs",
+]
+test_modules = [
+  "validator",
+]
+upstream_cases = 0
+src_lines = 1531
+test_lines = 531
+priority = 79
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-schema --test pi_schema_upstream -- validator::"
+done = "python3 scripts/check-task.py fix-schema-compiler-2"
+notes = "Fix the findings of the audit of schema-compiler (.port/manual/schema-compiler.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-schema/src/checks.rs and compiler.rs (and every recursive walk: check, errors/explain, coerce, parse, typebox_errors): a `$ref` cycle that consumes nothing, such as `{\"$ref\": \"#\"}` or `{\"$defs\": {\"a\": {\"$ref\": \"#/$defs/a\"}}, \"$ref\": \"#/$defs/a\"}`, recurses without limit and overflows the native stack, which aborts the whole process. Tool schemas come from MCP servers and extensions, so one bad schema crashes the app's server. Upstream throws RangeError \"Maximum call stack size exceeded\" from check() and its callers catch it (pi-ai's tool argument validation, coerce's try/catch). Supervisor's decision: add a recursion depth limit (or stacker growth plus a depth limit, as pi-yaml does) to every recursive walk, and when it trips, fail the public call the way upstream's throw fails it: the public check/errors/coerce/parse entry points return a Result (or the existing error type) carrying \"Maximum call stack size exceeded\", and every caller in pi-ai, pi-durable, pi-mcp and pi-coding-agent handles it where upstream's catch does. Keep the hot path free of extra allocation (a counter on the existing context). Add the cycle schemas above, deep non-cyclic values (100,000 levels of nested arrays against a recursive schema) and the same through pi-ai tool validation as tests, and add consuming-nothing cycles to the diff-schema generator (crates/pi-schema/tests/diff) so they are compared with upstream."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
