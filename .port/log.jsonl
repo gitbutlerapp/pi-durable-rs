@@ -415,3 +415,10 @@
 {"time": "2026-12-02T02:15:53+01:00", "event": "audit-claim", "task": "durable-harness-docs", "attempt": 1}
 {"time": "2026-12-02T02:15:54+01:00", "event": "started", "task": "fix-ai-types-2", "agent": 2457}
 {"time": "2026-12-02T02:15:54+01:00", "event": "started", "task": "audit:durable-harness-docs", "agent": 2458}
+{"time": "2026-12-02T02:18:41+01:00", "event": "fix-added", "task": "fix-durable-harness-context-1", "source": "durable-harness-context", "findings": 3}
+{"time": "2026-12-02T02:18:41+01:00", "event": "audit-done", "task": "durable-harness-context", "findings": 3, "fix": "fix-durable-harness-context-1"}
+{"time": "2026-12-02T02:18:41+01:00", "event": "finished", "task": "audit:durable-harness-context", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T02:18:41+01:00", "event": "fix-added", "task": "fix-durable-harness-docs-1", "source": "durable-harness-docs", "findings": 3}
+{"time": "2026-12-02T02:18:41+01:00", "event": "audit-done", "task": "durable-harness-docs", "findings": 3, "fix": "fix-durable-harness-docs-1"}
+{"time": "2026-12-02T02:18:41+01:00", "event": "finished", "task": "audit:durable-harness-docs", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T02:18:48+01:00", "event": "notes-added", "task": "fix-durable-harness-docs-1", "text": "usage key order belongs in pi-ai Usage"}

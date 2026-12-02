@@ -133,17 +133,17 @@
   "result": "2 findings, fix task fix-durable-sqlite-storage-1"
  },
  "durable-harness-context": {
-  "status": "running",
+  "status": "done",
   "commit": "1156670339ccf861b143667d4e72772f4c65f871",
-  "agent": 2456,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "3 findings, fix task fix-durable-harness-context-1"
  },
  "durable-harness-docs": {
-  "status": "running",
+  "status": "done",
   "commit": "818d9245ace5c5e6fbcb69e212da685c09eabc83",
-  "agent": 2458,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "3 findings, fix task fix-durable-harness-docs-1"
  }
 }
