@@ -336,10 +336,10 @@
   "result": "6 findings, fix task fix-fix-ca-skills-1-1"
  },
  "diff-schema": {
-  "status": "todo",
+  "status": "running",
   "commit": "3262af2b30f04448f94d3efa3208afa5af9c734f",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
