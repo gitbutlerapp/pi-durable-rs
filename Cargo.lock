@@ -1939,6 +1939,7 @@ dependencies = [
  "pretty_assertions",
  "proptest",
  "rand",
+ "regex",
  "ryu-js",
  "serde",
  "serde_json",

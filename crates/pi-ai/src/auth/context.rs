@@ -12,6 +12,11 @@ fn get_process_env(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
+/// `value.trim().length > 0 ? value : undefined`, with JavaScript's `trim`.
+fn non_blank(value: String) -> Option<String> {
+    (!pi_js::trim(&value).is_empty()).then_some(value)
+}
+
 fn homedir() -> String {
     std::env::var("HOME").unwrap_or_default()
 }
@@ -21,7 +26,7 @@ struct DefaultProviderAuthContext;
 #[async_trait::async_trait]
 impl AuthContext for DefaultProviderAuthContext {
     async fn env(&self, name: &str) -> Option<String> {
-        get_process_env(name).filter(|value| !value.trim().is_empty())
+        get_process_env(name).and_then(non_blank)
     }
 
     async fn file_exists(&self, path: &str) -> bool {
@@ -56,5 +61,13 @@ mod tests {
                 .await
         );
         assert!(!ctx.file_exists("~/pi-ai-auth-context-test-missing").await);
+    }
+
+    #[test]
+    fn blank_values_are_blank_as_javascript_trims_them() {
+        // `String.prototype.trim` strips U+FEFF and keeps U+0085, unlike `str::trim`.
+        assert_eq!(non_blank(" \u{feff} ".to_owned()), None);
+        assert_eq!(non_blank("\u{85}".to_owned()).as_deref(), Some("\u{85}"));
+        assert_eq!(non_blank(" key ".to_owned()).as_deref(), Some(" key "));
     }
 }

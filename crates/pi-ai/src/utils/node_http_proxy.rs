@@ -49,10 +49,10 @@ fn strip_brackets(host: &str) -> &str {
     }
 }
 
-/// `Number.parseInt(value, 10)`: the leading decimal digits after white space and a sign, `None` (NaN) when there
-/// are none.
+/// `Number.parseInt(value, 10)`: the leading decimal digits after JavaScript's white space and a sign, `None` (NaN)
+/// when there are none.
 fn parse_int(value: &str) -> Option<f64> {
-    let value = value.trim_start();
+    let value = pi_js::trim_start(value);
     let (sign, digits) = match value.strip_prefix('-') {
         Some(rest) => (-1.0, rest),
         None => (1.0, value.strip_prefix('+').unwrap_or(value)),
@@ -73,7 +73,7 @@ struct NoProxyEntry {
 }
 
 fn parse_no_proxy_entry(entry: &str) -> Option<NoProxyEntry> {
-    let trimmed = entry.trim().to_lowercase();
+    let trimmed = pi_js::trim(entry).to_lowercase();
     if trimmed.is_empty() {
         return None;
     }
@@ -245,5 +245,24 @@ mod tests {
         let entry = parse_no_proxy_entry("example.com:x").unwrap();
         assert_eq!((entry.host.as_str(), entry.port), ("example.com:x", 0.0));
         assert!(parse_no_proxy_entry("  ").is_none());
+    }
+
+    #[test]
+    fn trims_entries_and_ports_as_javascript_does() {
+        // `trim` and `Number.parseInt` skip U+FEFF and keep U+0085, unlike `str::trim`.
+        assert!(parse_no_proxy_entry(" \u{feff} ").is_none());
+        let entry = parse_no_proxy_entry("\u{85}").unwrap();
+        assert_eq!((entry.host.as_str(), entry.port), ("\u{85}", 0.0));
+        let entry = parse_no_proxy_entry("example.com:\u{feff}8080").unwrap();
+        assert_eq!((entry.host.as_str(), entry.port), ("example.com", 8080.0));
+        let entry = parse_no_proxy_entry("example.com:\u{85}8080").unwrap();
+        assert_eq!(
+            (entry.host.as_str(), entry.port),
+            ("example.com:\u{85}8080", 0.0)
+        );
+        let entry = parse_no_proxy_entry("[::1]:\u{feff}443").unwrap();
+        assert_eq!((entry.host.as_str(), entry.port), ("::1", 443.0));
+        let entry = parse_no_proxy_entry("[::1]:\u{85}443").unwrap();
+        assert_eq!((entry.host.as_str(), entry.port), ("::1", 0.0));
     }
 }

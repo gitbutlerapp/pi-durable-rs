@@ -125,7 +125,7 @@ pub struct ParsedToolCallArguments {
 /// case `arguments` is `{}` and `argumentsError` describes the problem, including the text the
 /// model sent, so tool validation can report it back to the model.
 pub fn parse_tool_call_arguments(json: Option<&str>) -> ParsedToolCallArguments {
-    let Some(json) = json.filter(|json| !json.trim().is_empty()) else {
+    let Some(json) = json.filter(|json| !pi_js::trim(json).is_empty()) else {
         return ParsedToolCallArguments::default();
     };
     let parsed = parse_json_with_repair(json)
@@ -149,7 +149,7 @@ pub fn parse_tool_call_arguments(json: Option<&str>) -> ParsedToolCallArguments 
 /// Attempts to parse potentially incomplete JSON during streaming.
 /// Always returns a valid value, even if the JSON is incomplete: an empty object if parsing fails.
 pub fn parse_streaming_json(partial_json: Option<&str>) -> Value {
-    let Some(partial_json) = partial_json.filter(|json| !json.trim().is_empty()) else {
+    let Some(partial_json) = partial_json.filter(|json| !pi_js::trim(json).is_empty()) else {
         return Value::Object(Map::new());
     };
 
@@ -179,10 +179,11 @@ struct PartialParseError;
 
 /// `parse` of the `partial-json` package with `Allow.ALL`: parses JSON that may be cut off anywhere.
 fn partial_parse(json_string: &str) -> Result<Value, PartialParseError> {
-    if json_string.trim().is_empty() {
+    let json_string = pi_js::trim(json_string);
+    if json_string.is_empty() {
         return Err(PartialParseError);
     }
-    let chars: Vec<char> = json_string.trim().chars().collect();
+    let chars: Vec<char> = json_string.chars().collect();
     PartialParser {
         chars: &chars,
         index: 0,
@@ -456,6 +457,53 @@ mod tests {
                 },
                 "{input:?}"
             );
+        }
+    }
+
+    #[test]
+    fn blank_and_trimmed_text_follows_javascript_trim() {
+        // `parseToolCallArguments` and `parseStreamingJson` at the pin in Node 24. `String.prototype.trim` strips
+        // U+FEFF and keeps U+0085, unlike `str::trim`.
+        for blank in ["\u{feff}", " \u{feff} "] {
+            assert_eq!(
+                parse_tool_call_arguments(Some(blank)),
+                ParsedToolCallArguments::default(),
+                "{blank:?}"
+            );
+            assert_eq!(parse_streaming_json(Some(blank)), json!({}), "{blank:?}");
+        }
+        let cases = [
+            (
+                "\u{85}",
+                "Unexpected token '\u{85}', \"\u{85}\" is not valid JSON",
+                json!({}),
+            ),
+            (
+                "\u{feff}{\"a\":1",
+                "Unexpected token '\u{feff}', \"\u{feff}{\"a\":1\" is not valid JSON",
+                json!({ "a": 1 }),
+            ),
+            (
+                "\u{feff}[1, 2\u{feff}",
+                "Unexpected token '\u{feff}', \"\u{feff}[1, 2\u{feff}\" is not valid JSON",
+                json!([1, 2]),
+            ),
+            (
+                "\u{85}{\"a\":1",
+                "Unexpected token '\u{85}', \"\u{85}{\"a\":1\" is not valid JSON",
+                json!({}),
+            ),
+        ];
+        for (input, message, streamed) in cases {
+            assert_eq!(
+                parse_tool_call_arguments(Some(input)),
+                ParsedToolCallArguments {
+                    arguments: Map::new(),
+                    arguments_error: Some(format!("{message}\n\nReceived arguments:\n{input}")),
+                },
+                "{input:?}"
+            );
+            assert_eq!(parse_streaming_json(Some(input)), streamed, "{input:?}");
         }
     }
 }

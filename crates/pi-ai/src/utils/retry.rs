@@ -28,9 +28,9 @@ use pi_js::abort::AbortSignal;
 use crate::types::{AssistantMessage, ProviderError, StopReason};
 
 /// JavaScript `\s`.
-const S: &str = r"[\s\u{FEFF}]";
+const S: &str = pi_js::REGEX_WHITESPACE;
 /// JavaScript `\S`.
-const NOT_S: &str = r"[^\s\u{FEFF}]";
+const NOT_S: &str = pi_js::REGEX_NOT_WHITESPACE;
 /// JavaScript `.` without the `s` flag.
 const DOT: &str = r"[^\n\r\u{2028}\u{2029}]";
 
@@ -457,6 +457,16 @@ mod tests {
         assert!(limited(r#"{"code":"1308"}"#));
         assert!(limited(r#"{"code": 1308"#));
         assert!(!limited(r#"{"code":13080}"#));
+    }
+
+    #[test]
+    fn white_space_is_javascripts() {
+        // JavaScript's `\s` takes U+FEFF and not U+0085, unlike the `regex` crate's; expected values from Node 24.
+        let retryable = |message: &str| RETRYABLE_PROVIDER_ERROR_PATTERN.is_match(message);
+        assert!(retryable("\"type\"\u{feff}:\"api_error\""));
+        assert!(!retryable("\"type\"\u{85}:\"api_error\""));
+        assert!(retryable("request to a\u{85}b failed, reason:"));
+        assert!(!retryable("request to a\u{feff}b failed, reason:"));
     }
 
     /// Upstream's `await produce()` throws out of the loop: a rejected attempt is not retried, even after a retry was

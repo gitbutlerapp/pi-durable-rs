@@ -16,7 +16,7 @@ use crate::types::{AssistantMessage, StopReason};
 /// JavaScript `\d`.
 const D: &str = "[0-9]";
 /// JavaScript `\s`.
-const S: &str = r"[\s\u{FEFF}]";
+const S: &str = pi_js::REGEX_WHITESPACE;
 /// JavaScript `\w`.
 const W: &str = "[A-Za-z0-9_]";
 /// JavaScript `.` without the `s` flag.
@@ -244,4 +244,19 @@ pub fn is_recoverable_length(message: &AssistantMessage, desired_max_output: f64
 /// Get the overflow patterns for testing purposes.
 pub fn get_overflow_patterns() -> Vec<Regex> {
     OVERFLOW_PATTERNS.clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn white_space_is_javascripts() {
+        // JavaScript's `\s` takes U+FEFF and not U+0085, unlike the `regex` crate's; expected values from Node 24.
+        let overflow = |message: &str| OVERFLOW_PATTERNS.iter().any(|p| p.is_match(message));
+        assert!(overflow("413\u{feff}x"));
+        assert!(!overflow("413\u{85}x"));
+        assert!(CEREBRAS_BODYLESS_OVERFLOW_PATTERN.is_match("400\u{feff}(no body)"));
+        assert!(!CEREBRAS_BODYLESS_OVERFLOW_PATTERN.is_match("400\u{85}(no body)"));
+    }
 }

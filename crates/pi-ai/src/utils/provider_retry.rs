@@ -299,14 +299,14 @@ where
     }
 }
 
-/// `Number.parseFloat`: the longest prefix of `value` (after leading white space) that is a decimal literal or
-/// `Infinity`, NaN when there is none.
+/// `Number.parseFloat`: the longest prefix of `value` (after JavaScript's leading white space) that is a decimal
+/// literal or `Infinity`, NaN when there is none.
 fn parse_float(value: &str) -> f64 {
     static DECIMAL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^[+-]?(?:Infinity|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)")
             .expect("decimal pattern compiles")
     });
-    let trimmed = value.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{FEFF}');
+    let trimmed = pi_js::trim_start(value);
     let Some(literal) = DECIMAL.find(trimmed) else {
         return f64::NAN;
     };
@@ -319,9 +319,9 @@ fn parse_float(value: &str) -> f64 {
 }
 
 /// `Date.parse` for an HTTP date (`Wed, 21 Oct 2015 07:28:00 GMT`) or an ISO 8601 date; NaN for anything else.
+/// V8 skips JavaScript's white space around an HTTP date and takes none around an ISO 8601 date.
 pub(crate) fn date_parse(value: &str) -> f64 {
-    let value = value.trim();
-    chrono::DateTime::parse_from_rfc2822(value)
+    chrono::DateTime::parse_from_rfc2822(pi_js::trim(value))
         .or_else(|_| chrono::DateTime::parse_from_rfc3339(value))
         .map_or(f64::NAN, |date| date.timestamp_millis() as f64)
 }
@@ -346,5 +346,22 @@ mod tests {
             date_parse("Wed, 21 Oct 2015 07:28:00 GMT"),
             1_445_412_480_000.0
         );
+    }
+
+    #[test]
+    fn skips_white_space_as_javascript_does() {
+        // `Number.parseFloat` skips U+FEFF and not U+0085, unlike `char::is_whitespace`.
+        assert_eq!(parse_float("\u{feff} 2.5"), 2.5);
+        assert!(parse_float("\u{85}2.5").is_nan());
+        // V8's `Date.parse`, as Node 24 gives it.
+        let http = "Wed, 21 Oct 2015 07:28:00 GMT";
+        assert_eq!(
+            date_parse(&format!("\u{feff} {http}\u{feff}\u{3000}")),
+            1_445_412_480_000.0
+        );
+        assert!(date_parse(&format!("{http}\u{85}")).is_nan());
+        assert_eq!(date_parse("2015-10-21T07:28:00Z"), 1_445_412_480_000.0);
+        assert!(date_parse(" 2015-10-21T07:28:00Z").is_nan());
+        assert!(date_parse("2015-10-21T07:28:00Z\u{feff}").is_nan());
     }
 }

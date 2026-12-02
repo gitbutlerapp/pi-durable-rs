@@ -63,21 +63,6 @@ pub fn restore_line_endings(text: &str, ending: LineEnding) -> String {
     }
 }
 
-/// JavaScript's whitespace and line terminators, which `String.prototype.trimEnd` strips.
-fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\u{9}' | '\u{a}' | '\u{b}' | '\u{c}' | '\u{d}' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
-    )
-}
-
 /// Normalize text for fuzzy matching. Applies progressive transformations:
 /// - Strip trailing whitespace from each line
 /// - Normalize smart quotes to ASCII equivalents
@@ -88,7 +73,7 @@ pub fn normalize_for_fuzzy_match(text: &str) -> String {
     nfkc
         // Strip trailing whitespace per line
         .split('\n')
-        .map(|line| line.trim_end_matches(is_js_whitespace))
+        .map(pi_js::trim_end)
         .collect::<Vec<_>>()
         .join("\n")
         .chars()

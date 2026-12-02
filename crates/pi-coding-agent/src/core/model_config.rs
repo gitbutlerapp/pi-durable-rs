@@ -41,7 +41,11 @@ pub fn strip_json_comments(input: &str) -> String {
         Regex::new(r#""(?:\\[^\n\r\u{2028}\u{2029}]|[^"\\])*"|//[^\n]*"#).expect("valid regex")
     });
     static TRAILING_COMMAS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#""(?:\\[^\n\r\u{2028}\u{2029}]|[^"\\])*"|,(\s*[}\]])"#).expect("valid regex")
+        Regex::new(&format!(
+            r#""(?:\\[^\n\r\u{{2028}}\u{{2029}}]|[^"\\])*"|,({}*[}}\]])"#,
+            pi_js::REGEX_WHITESPACE
+        ))
+        .expect("valid regex")
     });
     let without_comments = COMMENTS.replace_all(input, |captures: &regex::Captures<'_>| {
         let m = &captures[0];
@@ -502,6 +506,16 @@ mod tests {
         let stripped = strip_json_comments(input);
         let value = pi_js::json_parse(&stripped).unwrap();
         assert_eq!(value, json!({ "a": "x // y", "b": [1, 2], "c": ",}" }));
+    }
+
+    #[test]
+    fn trailing_comma_white_space_is_javascripts() {
+        // JavaScript's `\s` takes U+FEFF and not U+0085, unlike the `regex` crate's; expected values from Node 24.
+        assert_eq!(
+            strip_json_comments("{\"a\":1,\u{feff}}"),
+            "{\"a\":1\u{feff}}"
+        );
+        assert_eq!(strip_json_comments("[1,\u{85}]"), "[1,\u{85}]");
     }
 
     #[tokio::test]

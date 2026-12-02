@@ -475,6 +475,12 @@ async fn run_command(command: &str, args: &[&str], timeout_ms: u64) -> (String, 
     }
 }
 
+/// The first line of a lookup's output, as `stdout.trim().split(/\r?\n/)[0]` gives it.
+fn first_line(stdout: &str) -> &str {
+    let first = pi_js::trim(stdout).split('\n').next().unwrap_or("");
+    first.strip_suffix('\r').unwrap_or(first)
+}
+
 async fn find_executable_on_path(executable: &str) -> Option<String> {
     let (stdout, status) = run_command(
         if platform() == "win32" {
@@ -489,7 +495,7 @@ async fn find_executable_on_path(executable: &str) -> Option<String> {
     if status != Some(0) || stdout.is_empty() {
         return None;
     }
-    let first_match = stdout.trim().split('\n').next()?.trim_end_matches('\r');
+    let first_match = first_line(&stdout);
     if !first_match.is_empty() && path_exists(first_match).await {
         Some(first_match.to_owned())
     } else {
@@ -511,7 +517,7 @@ async fn find_git_bash_of_git_on_path() -> Option<String> {
     if status != Some(0) {
         return None;
     }
-    let git_shell = win32::normalize(stdout.trim());
+    let git_shell = win32::normalize(pi_js::trim(&stdout));
     let suffix = git_for_windows_shell_suffix();
     if !git_shell.to_lowercase().ends_with(&format!("\\{suffix}")) {
         return None;
@@ -2583,6 +2589,19 @@ mod tests {
         assert!(!is_windows_bash_path(
             "C:\\Program Files\\WindowsApps\\bash.exe"
         ));
+    }
+
+    #[test]
+    fn first_line_matches_trim_and_split() {
+        assert_eq!(
+            first_line("  C:\\a\\bash.exe\r\nC:\\b\\bash.exe\r\n"),
+            "C:\\a\\bash.exe"
+        );
+        assert_eq!(first_line("/usr/bin/bash\n"), "/usr/bin/bash");
+        // `String.prototype.trim` strips U+FEFF and keeps U+0085, and `/\r?\n/` takes one `\r`.
+        assert_eq!(first_line("\u{feff}/bin/sh\u{feff}"), "/bin/sh");
+        assert_eq!(first_line("\u{85}/bin/sh\u{85}\n/x"), "\u{85}/bin/sh\u{85}");
+        assert_eq!(first_line("/bin/sh\r\r\n/x"), "/bin/sh\r");
     }
 
     #[test]

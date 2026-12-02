@@ -76,7 +76,7 @@ fn search_param(pairs: url::form_urlencoded::Parse<'_>, name: &str) -> Option<St
 }
 
 fn parse_authorization_input(input: &str) -> AuthorizationInput {
-    let value = input.trim();
+    let value = pi_js::trim(input);
     if value.is_empty() {
         return AuthorizationInput::default();
     }
@@ -467,6 +467,12 @@ mod tests {
         let bare = parse_authorization_input("c");
         assert_eq!((bare.code.as_deref(), bare.state), (Some("c"), None));
         assert!(parse_authorization_input("  ").code.is_none());
+        // `String.prototype.trim` strips U+FEFF and keeps U+0085, unlike `str::trim`.
+        assert!(parse_authorization_input(" \u{feff} ").code.is_none());
+        let bom = parse_authorization_input("\u{feff}c\u{feff}");
+        assert_eq!((bom.code.as_deref(), bom.state), (Some("c"), None));
+        let nel = parse_authorization_input("\u{85}c");
+        assert_eq!((nel.code.as_deref(), nel.state), (Some("\u{85}c"), None));
         assert_eq!(CLIENT_ID.as_str(), "9d1c250a-e61b-44d9-88ed-5944d1962f5e");
     }
 }

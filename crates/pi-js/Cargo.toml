@@ -26,6 +26,7 @@ stacker = { workspace = true }
 pi-js = { path = ".", features = ["test-hooks"] }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
+regex = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true }
 pi-oracle = { workspace = true }

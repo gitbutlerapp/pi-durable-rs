@@ -55,25 +55,6 @@ fn is_identifier(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
 }
 
-/// JavaScript's whitespace and line terminators, which `String.prototype.trim` strips.
-fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\u{9}' | '\u{a}' | '\u{b}' | '\u{c}' | '\u{d}' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
-    )
-}
-
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_whitespace)
-}
-
 /// The fields of a `CodemodeTool` that declarations render, upstream's `Pick<CodemodeTool, ...>`.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct CodemodeToolDeclaration<'a> {
@@ -195,7 +176,7 @@ pub fn render_tool_sample(
     );
     format!(
         "{}\n\ncodemode tool declaration:\n```ts\n{declaration}\n```",
-        tool.description.map_or("", js_trim)
+        tool.description.map_or("", pi_js::trim)
     )
 }
 
@@ -229,7 +210,7 @@ fn render_global(head: &str, global: &CodemodeTool, indent: &str) -> String {
 }
 
 fn doc_comment(description: Option<&str>, indent: &str) -> String {
-    let text = description.map_or("", js_trim);
+    let text = description.map_or("", pi_js::trim);
     if text.is_empty() {
         return String::new();
     }
@@ -503,7 +484,7 @@ fn array_type(schema: &Map<String, Value>, context: &mut SchemaContext<'_>) -> S
 
 fn description_of(property: &Value) -> &str {
     match property.get("description") {
-        Some(Value::String(description)) if property.is_object() => js_trim(description),
+        Some(Value::String(description)) if property.is_object() => pi_js::trim(description),
         _ => "",
     }
 }
@@ -708,7 +689,7 @@ fn object_type(schema: &Map<String, Value>, context: &mut SchemaContext<'_>) -> 
             let property = &properties[name.as_str()];
             let mut lines: Vec<String> = description_of(property)
                 .split(is_line_terminator)
-                .map(js_trim)
+                .map(pi_js::trim)
                 .filter(|line| !line.is_empty())
                 .map(str::to_owned)
                 .collect();

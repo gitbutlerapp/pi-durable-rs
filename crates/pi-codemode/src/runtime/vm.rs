@@ -218,7 +218,7 @@ fn describe_exception(error: &JSException) -> String {
     let stack = error
         .stack
         .as_deref()
-        .map(str::trim_end)
+        .map(pi_js::trim_end)
         .filter(|stack| !stack.is_empty());
     let stack = match stack {
         Some(stack) => format!("{head}\n{stack}"),
@@ -665,6 +665,33 @@ mod tests {
                 },
                 { "type": "idle", "seq": 0, "issued": 0 }
             ])
+        );
+    }
+
+    #[test]
+    fn exception_stacks_trim_as_javascript_does() {
+        // `String.prototype.trimEnd` strips U+FEFF and keeps U+0085, unlike `str::trim_end`.
+        let described = crate::runtime::worker::run_on_execution_thread(|| {
+            let options = QuickJSOptions::new(crate::wasm::load_quickjs_wasm(None).unwrap());
+            let mut qjs = QuickJS::create(options).unwrap();
+            let mut vm = qjs.vm();
+            ["at x\\uFEFF ", "\\uFEFF", "at x\\u0085"].map(|stack| {
+                let code = format!("throw {{ name: 'E', message: 'm', stack: '{stack}' }}");
+                let Err(QuickJSError::Exception(error)) = vm.eval_code(&code, "x.js", 0) else {
+                    panic!("expected an exception");
+                };
+                let described = describe_exception(&error);
+                error.dispose(&mut vm).unwrap();
+                described
+            })
+        });
+        assert_eq!(
+            described,
+            [
+                r#"{"name":"E","message":"m","stack":"E: m\nat x"}"#,
+                r#"{"name":"E","message":"m","stack":"E: m"}"#,
+                "{\"name\":\"E\",\"message\":\"m\",\"stack\":\"E: m\\nat x\u{85}\"}",
+            ]
         );
     }
 

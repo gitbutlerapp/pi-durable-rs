@@ -2147,21 +2147,22 @@ mod tests {
     fn terminate_stops_wasm_that_never_polls() {
         let interrupt = Interrupt::new();
         let stopper = interrupt.clone();
-        let thread = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-            stopper.set();
-        });
         run_on_execution_thread(move || {
             let mut qjs = create(|options| options.terminate = Some(interrupt));
             let mut vm = qjs.vm();
+            // The stop is set once the VM exists: set during a slow `create`, it would fail the create instead.
+            let thread = std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                stopper.set();
+            });
             // No interrupt handler: QuickJS's own polling never stops it.
             let error = vm.eval_code("while (true) {}", "spin.js", 0).unwrap_err();
             assert!(error.is_trap(), "{error}");
             assert_eq!(error.to_string(), "Error: Execution terminated");
             // The VM refuses every later call.
             assert!(vm.eval_code("1", "x.js", 0).unwrap_err().is_trap());
+            thread.join().unwrap();
         });
-        thread.join().unwrap();
     }
 
     #[test]

@@ -65,7 +65,7 @@ fn with_cause_detail(
 ) -> String {
     let Some(cause) = cause else { return message };
     let detail = format_thrown_value(cause);
-    let detail = detail.trim();
+    let detail = pi_js::trim(&detail);
     if detail.is_empty() || message.contains(detail) {
         return message;
     }
@@ -95,5 +95,17 @@ mod tests {
             ModelsError::new(ModelsErrorCode::Auth, "no key", None).message,
             "no key"
         );
+    }
+
+    #[test]
+    fn trims_the_cause_as_javascript_does() {
+        // `String.prototype.trim` strips U+FEFF and keeps U+0085, unlike `str::trim`.
+        let error = |detail: &str| {
+            let cause: ModelsErrorCause = Arc::new(std::io::Error::other(detail.to_owned()));
+            ModelsError::new(ModelsErrorCode::Provider, "Request failed", Some(cause)).message
+        };
+        assert_eq!(error("\u{feff}closed\u{feff}"), "Request failed: closed");
+        assert_eq!(error(" \u{feff} "), "Request failed");
+        assert_eq!(error("\u{85}"), "Request failed: \u{85}");
     }
 }

@@ -264,7 +264,7 @@ fn stem(term: &str) -> String {
 /// Lowercase with characters invalid in script identifiers as `_`, so `dev-radius` matches `dev_radius`.
 fn normalize_name(name: &str) -> String {
     let mut normalized = String::new();
-    for character in js_trim(name).to_lowercase().chars() {
+    for character in pi_js::trim(name).to_lowercase().chars() {
         if matches!(character, 'a'..='z' | '0'..='9' | '_' | '$') {
             normalized.push(character);
         } else {
@@ -275,14 +275,6 @@ fn normalize_name(name: &str) -> String {
         }
     }
     normalized
-}
-
-/// `String.prototype.trim`: JavaScript's white space and line terminators are Unicode's White_Space without U+0085,
-/// plus U+FEFF.
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(|character: char| {
-        (character.is_whitespace() && character != '\u{85}') || character == '\u{feff}'
-    })
 }
 
 /// Whether the whole query is the tool's name: its full name or a suffix after a `__` separator, so `thread_read` and

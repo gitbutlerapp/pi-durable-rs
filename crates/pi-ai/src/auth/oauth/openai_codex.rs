@@ -125,7 +125,7 @@ fn search_param(pairs: url::form_urlencoded::Parse<'_>, name: &str) -> Option<St
 }
 
 fn parse_authorization_input(input: &str) -> AuthorizationInput {
-    let value = input.trim();
+    let value = pi_js::trim(input);
     if value.is_empty() {
         return AuthorizationInput::default();
     }
@@ -731,6 +731,23 @@ mod tests {
         );
         assert_eq!(get_account_id("not-a-jwt"), None);
         assert_eq!(create_state().len(), 32);
+    }
+
+    #[test]
+    fn authorization_input_trims_as_javascript_does() {
+        // `String.prototype.trim` strips U+FEFF and keeps U+0085, unlike `str::trim`.
+        let blank = parse_authorization_input(" \u{feff} ");
+        assert_eq!((blank.code, blank.state), (None, None));
+        let bom = parse_authorization_input("\u{feff}c#s\u{feff}");
+        assert_eq!(
+            (bom.code.as_deref(), bom.state.as_deref()),
+            (Some("c"), Some("s"))
+        );
+        let nel = parse_authorization_input("\u{85}c\u{85}");
+        assert_eq!(
+            (nel.code.as_deref(), nel.state),
+            (Some("\u{85}c\u{85}"), None)
+        );
     }
 
     /// The error a token refresh fails with when `fetch` resolves to `response`.

@@ -123,9 +123,9 @@ fn form(pairs: &[(&str, &str)]) -> String {
 fn error_detail(json: Option<&Value>) -> String {
     for key in ["error_description", "detail", "message", "error"] {
         if let Some(Value::String(value)) = json.and_then(|json| json.get(key))
-            && !value.trim().is_empty()
+            && !pi_js::trim(value).is_empty()
         {
-            return format!(": {}", value.trim());
+            return format!(": {}", pi_js::trim(value));
         }
     }
     String::new()
@@ -381,6 +381,13 @@ mod tests {
         assert_eq!(error_detail(Some(&json)), ": why");
         assert_eq!(error_detail(Some(&json!(["error"]))), "");
         assert_eq!(error_detail(None), "");
+        // `String.prototype.trim` strips U+FEFF and keeps U+0085, unlike `str::trim`.
+        let json = json!({ "error": "\u{85}", "message": " \u{feff} ", "detail": "x" });
+        assert_eq!(error_detail(Some(&json)), ": x");
+        assert_eq!(
+            error_detail(Some(&json!({ "error": "\u{85}" }))),
+            ": \u{85}"
+        );
         assert_eq!(positive_number(Some(&json!(5))), Some(5.0));
         assert_eq!(positive_number(Some(&json!(0))), None);
         assert_eq!(positive_number(Some(&json!("5"))), None);
