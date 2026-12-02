@@ -318,6 +318,19 @@ impl AbortSignal {
         }
     }
 
+    /// [`AbortSignal::add_abort_listener_or_run`] with a guard that removes the listener when dropped, `None` when the
+    /// listener ran at once because the signal is aborted already.
+    pub fn add_abort_listener_or_run_guard(
+        &self,
+        listener: impl FnOnce() + Send + 'static,
+    ) -> Option<RemoveListenerOnDrop> {
+        self.add_abort_listener_or_run(listener)
+            .map(|id| RemoveListenerOnDrop {
+                signal: self.clone(),
+                id,
+            })
+    }
+
     /// `signal.removeEventListener("abort", listener)`.
     pub fn remove_abort_listener(&self, id: AbortListenerId) {
         self.inner
@@ -697,6 +710,25 @@ mod tests {
         let timed_out = tokio::time::timeout(std::time::Duration::from_millis(10), work).await;
         assert!(timed_out.is_err());
         assert_eq!(controller.signal().listener_count(), 0);
+    }
+
+    #[test]
+    fn remove_listener_on_drop_or_run_runs_at_once_on_an_aborted_signal() {
+        let controller = AbortController::new();
+        let guard = controller.signal().add_abort_listener_or_run_guard(|| {});
+        assert_eq!(controller.signal().listener_count(), 1);
+        drop(guard);
+        assert_eq!(controller.signal().listener_count(), 0);
+        controller.abort(None);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        let guard = controller
+            .signal()
+            .add_abort_listener_or_run_guard(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            });
+        assert!(guard.is_none());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     #[test]

@@ -992,8 +992,7 @@ impl McpClient {
         let controller = AbortController::new();
         let outer = options.signal.clone().map(|signal| {
             let close = controller.clone();
-            let listener = signal.add_abort_listener(move || close.abort(None));
-            (signal, listener)
+            signal.add_abort_listener_guard(move || close.abort(None))
         });
         let id = Arc::new(Mutex::new(None::<i64>));
         let ended_by_server = Arc::new(AtomicBool::new(false));
@@ -1045,9 +1044,9 @@ impl McpClient {
                 if let Some(id) = *id.lock() {
                     inner.fields.lock().subscriptions.remove(&id);
                 }
-                if let Some((signal, listener)) = outer {
-                    signal.remove_abort_listener(listener);
-                }
+                // Upstream's `finally { removeEventListener(...) }`. The guard also removes it when the runtime
+                // cancels this task as it shuts down.
+                drop(outer);
                 outcome
             })
         }

@@ -1,18 +1,29 @@
 //! Port of packages/ai/src/utils/abort-signals.ts at upstream 0b251093e.
+//!
+//! Deviation from upstream: dropping a [`CombinedAbortSignal`] also removes its listeners from the sources, as
+//! `cleanup()` does. Upstream's callers call `cleanup()` in a `finally`; a Rust future that holds the value and is
+//! dropped before it completes (`select!`, a timeout) runs no `finally`, and would leave one listener per drop on a
+//! long-lived source.
 
-use pi_js::abort::{AbortController, AbortListenerId, AbortSignal};
+use std::sync::Mutex;
+
+use pi_js::abort::{AbortController, AbortSignal, RemoveListenerOnDrop};
 
 pub struct CombinedAbortSignal {
     pub signal: Option<AbortSignal>,
-    cleanup: Vec<(AbortSignal, AbortListenerId)>,
+    cleanup: Mutex<Vec<RemoveListenerOnDrop>>,
 }
 
 impl CombinedAbortSignal {
-    /// Removes the listeners the combined signal added to its sources.
+    /// Removes the listeners the combined signal added to its sources. Dropping the value does the same.
     pub fn cleanup(&self) {
-        for (signal, listener) in &self.cleanup {
-            signal.remove_abort_listener(*listener);
-        }
+        let listeners = std::mem::take(
+            &mut *self
+                .cleanup
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        );
+        drop(listeners);
     }
 }
 
@@ -21,13 +32,13 @@ pub fn combine_abort_signals(signals: &[Option<&AbortSignal>]) -> CombinedAbortS
     if active_signals.is_empty() {
         return CombinedAbortSignal {
             signal: None,
-            cleanup: Vec::new(),
+            cleanup: Mutex::default(),
         };
     }
     if active_signals.len() == 1 {
         return CombinedAbortSignal {
             signal: Some(active_signals[0].clone()),
-            cleanup: Vec::new(),
+            cleanup: Mutex::default(),
         };
     }
 
@@ -48,19 +59,19 @@ pub fn combine_abort_signals(signals: &[Option<&AbortSignal>]) -> CombinedAbortS
         // A listener holds a weak reference: the source signal must not keep itself alive through its own listener.
         let source = signal.downgrade();
         // Runs at once when another thread aborted the signal since the check above.
-        let Some(listener) = signal.add_abort_listener_or_run(move || {
+        let Some(listener) = signal.add_abort_listener_or_run_guard(move || {
             if let Some(source) = source.upgrade() {
                 abort(&listener_controller, &source);
             }
         }) else {
             break;
         };
-        listeners.push((signal.clone(), listener));
+        listeners.push(listener);
     }
 
     CombinedAbortSignal {
         signal: Some(controller.signal().clone()),
-        cleanup: listeners,
+        cleanup: Mutex::new(listeners),
     }
 }
 
@@ -104,5 +115,23 @@ mod tests {
         cleaned.cleanup();
         third.abort(None);
         assert!(!cleaned.signal.as_ref().is_some_and(AbortSignal::aborted));
+    }
+
+    #[tokio::test]
+    async fn a_dropped_combined_signal_removes_its_listeners_from_the_sources() {
+        let first = AbortController::new();
+        let second = AbortController::new();
+        let work = {
+            let combined = combine_abort_signals(&[Some(first.signal()), Some(second.signal())]);
+            async move {
+                let _combined = combined;
+                std::future::pending::<()>().await;
+            }
+        };
+        assert_eq!(first.signal().listener_count(), 1);
+        let timed_out = tokio::time::timeout(std::time::Duration::from_millis(10), work).await;
+        assert!(timed_out.is_err());
+        assert_eq!(first.signal().listener_count(), 0);
+        assert_eq!(second.signal().listener_count(), 0);
     }
 }

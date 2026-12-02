@@ -1203,9 +1203,11 @@ impl CodemodeSandboxBase {
             launch: Arc::clone(&self.launch),
         });
         Self::running_lock(&self.running).push(Arc::clone(&execution));
-        let result = execution.promise().await;
-        Self::running_lock(&self.running).retain(|running| !Arc::ptr_eq(running, &execution));
-        Ok(result)
+        let _running = RunningExecution {
+            running: Arc::clone(&self.running),
+            execution: Arc::clone(&execution),
+        };
+        Ok(execution.promise().await)
     }
 
     /// Run `code` deterministically, with the caller answering its calls: the same script, start time, seed, tools,
@@ -1294,6 +1296,25 @@ impl CodemodeSandboxBase {
                 .map(|execution| execution.abort("Sandbox closed")),
         )
         .await;
+    }
+}
+
+/// An execution `CodemodeSandbox::execute()` waits on: upstream's `execution.promise.finally(() =>
+/// this.running.delete(execution))`. A caller that drops the future before the result (`select!`, a timeout) ends the
+/// execution as aborted, which stops its VM and removes its abort listener from the caller's signal. Upstream's promise
+/// cannot be dropped; without this the VM would run on until its timeout with nobody to read its result.
+struct RunningExecution {
+    running: Arc<Mutex<Vec<Arc<Execution>>>>,
+    execution: Arc<Execution>,
+}
+
+impl Drop for RunningExecution {
+    fn drop(&mut self) {
+        if !self.execution.finished() {
+            drop(self.execution.abort("Execution aborted"));
+        }
+        CodemodeSandboxBase::running_lock(&self.running)
+            .retain(|running| !Arc::ptr_eq(running, &self.execution));
     }
 }
 
@@ -1451,5 +1472,34 @@ mod tests {
                 stack: None,
             }
         );
+    }
+
+    #[tokio::test]
+    async fn a_dropped_execute_ends_its_execution_and_removes_its_abort_listener() {
+        let sandbox = CodemodeSandbox::new(Default::default()).unwrap();
+        let (started, mut on_started) = tokio::sync::mpsc::unbounded_channel::<()>();
+        sandbox
+            .register_tool(crate::types::CodemodeTool::new(
+                "hang",
+                std::sync::Arc::new(move |_args, _context| {
+                    let _ = started.send(());
+                    Box::pin(std::future::pending())
+                }),
+            ))
+            .unwrap();
+        let controller = pi_js::AbortController::new();
+        let execute = sandbox.execute(
+            "return await tools.hang({})",
+            CodemodeExecuteOptions {
+                signal: Some(controller.signal().clone()),
+                ..Default::default()
+            },
+        );
+        tokio::select! {
+            _ = execute => panic!("the script waits on hang"),
+            _ = on_started.recv() => {}
+        }
+        assert_eq!(controller.signal().listener_count(), 0);
+        assert!(super::CodemodeSandboxBase::running_lock(&sandbox.running).is_empty());
     }
 }

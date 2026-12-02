@@ -1036,19 +1036,13 @@ impl CodemodeCall {
                 .await;
         }
 
-        let listener = context.abort_signal().map(|signal| {
+        // Removed when the run ends or its future is dropped: upstream's `finally { removeEventListener(...) }`.
+        let _listener = context.abort_signal().and_then(|signal| {
             let controller = self.controller.clone();
             let reason = signal.clone();
-            (
-                signal.clone(),
-                signal.add_abort_listener_or_run(move || controller.abort(reason.reason())),
-            )
+            signal.add_abort_listener_or_run_guard(move || controller.abort(reason.reason()))
         });
-        let result = self.run_script(&code, remaining).await;
-        if let Some((signal, Some(id))) = listener {
-            signal.remove_abort_listener(id);
-        }
-        result
+        self.run_script(&code, remaining).await
     }
 
     /// Start the VM and handle what it reports until its result arrives; then end the call.
@@ -2727,6 +2721,96 @@ mod tests {
         let store = *store.downcast::<JsonValue>().unwrap();
         assert_eq!(store, json!({ "values": { "k": 1 } }));
         assert!(opened.reports.lock().is_empty());
+        opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_dropped_run_removes_its_abort_listener_from_the_callers_signal() {
+        let (started, on_started) = tokio::sync::mpsc::unbounded_channel::<()>();
+        let hang = ToolRegistration {
+            name: "hang".to_owned(),
+            description: "Wait until aborted".to_owned(),
+            parameters: json!({ "type": "object" }),
+            constrained_sampling: None,
+            replay: None,
+            execution_mode: None,
+            prepare_arguments: None,
+            structured_output_schema: None,
+            callers: None,
+            deferred: false,
+            output_limits: None,
+            execute: Arc::new(move |_args, _api, context| {
+                let started = started.clone();
+                async move {
+                    let _ = started.send(());
+                    let signal = context.abort_signal().cloned().expect("a task signal");
+                    signal.wait().await;
+                    Err(signal.reason().expect("aborted"))
+                }
+                .boxed()
+            }),
+            cancel: None,
+        };
+        let sandbox = CodemodeSandbox::new(Default::default()).unwrap();
+        let mut options = CodemodeToolOptions::new(Arc::new(sandbox));
+        options.models = Some(false);
+        let mut codemode = create_codemode_tool(options);
+        // The code mode tool, run under a signal of the test's and dropped once its script waits on `hang`, as a
+        // caller that races it in a `select!` drops it.
+        let (counted, listeners) = tokio::sync::oneshot::channel::<usize>();
+        let counted = Arc::new(parking_lot::Mutex::new(Some(counted)));
+        let on_started = Arc::new(tokio::sync::Mutex::new(on_started));
+        let inner = codemode.execute.clone();
+        codemode.execute = Arc::new(move |args, api, context| {
+            let inner = inner.clone();
+            let counted = counted.clone();
+            let on_started = on_started.clone();
+            async move {
+                let controller = AbortController::new();
+                let context = chord::context::with_abort_signal(controller.signal(), &context);
+                let signal = context.abort_signal().cloned().expect("a signal");
+                let run = (inner)(args, api, context);
+                tokio::select! {
+                    _ = run => panic!("the script waits on hang"),
+                    _ = async { on_started.lock().await.recv().await } => {}
+                }
+                if let Some(counted) = counted.lock().take() {
+                    let _ = counted.send(signal.listener_count());
+                }
+                Ok(ToolReturn::Result(ToolExecutionResult::default()))
+            }
+            .boxed()
+        });
+        let opened = open_harness_with(vec![codemode, hang]).await;
+        let mut args = Map::new();
+        args.insert("code".to_owned(), json!("return await tools.hang({});"));
+        opened.faux.set_responses(vec![
+            answer(
+                faux_tool_call(
+                    CODEMODE_TOOL_NAME,
+                    args,
+                    FauxToolCallOptions {
+                        id: Some("call-1".to_owned()),
+                    },
+                ),
+                StopReason::ToolUse,
+            )
+            .into(),
+            answer("finished", StopReason::Stop).into(),
+        ]);
+        let root = opened
+            .harness
+            .root(
+                &BACKGROUND_CONTEXT,
+                Some(RootOptions {
+                    agent: Some(faux_agent()),
+                    init: None,
+                }),
+            )
+            .await
+            .unwrap();
+        let _submission = root.submit(input("go"), &BACKGROUND_CONTEXT).await.unwrap();
+        assert_eq!(listeners.await.unwrap(), 0);
         opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
     }
 

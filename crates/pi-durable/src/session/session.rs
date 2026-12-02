@@ -2388,7 +2388,7 @@ impl SessionImpl {
         ));
         let listener = signal.as_ref().map(|signal| {
             let cancelled = cancelled.clone();
-            signal.add_abort_listener(move || cancelled.store(true, Ordering::SeqCst))
+            signal.add_abort_listener_guard(move || cancelled.store(true, Ordering::SeqCst))
         });
         let session = self.arc();
         let job_signal = signal.clone();
@@ -2423,9 +2423,9 @@ impl SessionImpl {
         // The rest of upstream's async frame, its `finally` included, runs whether or not anyone polls the result.
         spawn_job(async move {
             let attached = attached.await;
-            if let (Some(signal), Some(listener)) = (&signal, listener) {
-                signal.remove_abort_listener(listener);
-            }
+            // Upstream's `finally { removeEventListener(...) }`. The guard also removes it when the runtime cancels
+            // this job as it shuts down.
+            drop(listener);
             let Some(attached) = attached? else {
                 return Ok(None);
             };
