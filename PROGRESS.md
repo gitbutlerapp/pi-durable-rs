@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 144 done, 0 failed, 0 deferred, 3 running, 29 todo, of 176.
+Tasks: 144 done, 0 failed, 0 deferred, 4 running, 28 todo, of 176.
 - Phase 0: 4 of 4 done
 - Phase 1: 33 of 34 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 144 done, 0 failed, 0 deferred, 3 running, 29 todo, of 176.
 
 ## Next
 
-Ready: fix-fix-ca-skills-1-1, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
-Running: diff-schema (agent 2560, slot 2), compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4).
+Ready: durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
+Running: diff-schema (agent 2560, slot 2), compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4), fix-fix-ca-skills-1-1 (agent 2569, slot 3).
 
 ## For David
 
@@ -472,8 +472,6 @@ After telemetry-memory at 2026-12-02T07:08:50+01:00:
 
 ## Last events
 
-- 2026-12-02T06:52:43+01:00 claim task=fix-diff-chord-delta-1, slot=4, attempt=1
-- 2026-12-02T06:53:18+01:00 started task=fix-diff-chord-delta-1, agent=2563
 - 2026-12-02T06:53:34+01:00 notes-added task=schema-coerce-typebox, text=decided: no bigint/undefined in pi-schema; skip_limit 16; requeued to land
 - 2026-12-02T06:53:39+01:00 done task=fix-mcp-client-1, commit=4f7c1290e80a64f5f8918b7493f9d083b2ff0a6f
 - 2026-12-02T06:53:39+01:00 finished task=fix-mcp-client-1, state=done, outcome=DONE
@@ -502,3 +500,5 @@ After telemetry-memory at 2026-12-02T07:08:50+01:00:
 - 2026-12-02T07:05:01+01:00 notes-added task=fix-fix-ca-skills-1-1, text=shared alias values, merge depth, Symbol(<<), fuzz TZ/cycles, measured depth limits, keep U+FFFD
 - 2026-12-02T07:09:03+01:00 done task=telemetry-memory, commit=1d28f230d0c9d583aa2dea1ce3e5606e27c3fad1
 - 2026-12-02T07:09:03+01:00 finished task=telemetry-memory, state=done, outcome=DONE
+- 2026-12-02T07:09:03+01:00 claim task=fix-fix-ca-skills-1-1, slot=3, attempt=1
+- 2026-12-02T07:09:03+01:00 started task=fix-fix-ca-skills-1-1, agent=2569
