@@ -740,3 +740,4 @@
 {"time": "2026-12-02T04:46:48+01:00", "event": "started", "task": "audit:fix-durable-harness-tests-lifecycle-1", "agent": 2519}
 {"time": "2026-12-02T04:48:51+01:00", "event": "done", "task": "fix-scenarios-provider-1", "commit": "bead1c563fb26034f30140b3b71358470461ad4f", "tests": ["scenarios: 82/123 checks (main: 80/120); provider 41/41, storage 41/41, harness 0/41; pi_durable_compat: 76 of 76 differential"]}
 {"time": "2026-12-02T04:48:51+01:00", "event": "finished", "task": "fix-scenarios-provider-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T04:48:51+01:00", "event": "claim", "task": "fix-ai-codex-src-1", "slot": 2, "attempt": 1}
