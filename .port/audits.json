@@ -539,10 +539,10 @@
   "result": ""
  },
  "fix-fix-ca-skills-1-2": {
-  "status": "todo",
+  "status": "running",
   "commit": "1e792cad3c129f84ba576d2b3e3af1a4fc7c56f4",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
