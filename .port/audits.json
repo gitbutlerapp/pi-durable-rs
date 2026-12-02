@@ -574,10 +574,10 @@
   "result": "3 findings, fix task fix-fix-durable-harness-tests-tools-1-1"
  },
  "fix-fix-ai-auth-1-1": {
-  "status": "running",
+  "status": "done",
   "commit": "06cfd2b83939ff3fe47a2e268aafd41db6a82684",
-  "agent": 2791,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  }
 }
