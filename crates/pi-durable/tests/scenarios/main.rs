@@ -5,7 +5,7 @@
 //! - `provider` (`stage_provider.rs`): the Rust faux provider streams the recorded events for each recorded request.
 //! - `storage` (`stage_storage.rs`): Rust storage applies the recorded commits to a fresh file and its dump equals
 //!   `dump.json`.
-//! - `harness` (`stage_harness.rs`): Rust runs the whole scenario; dump and events equal.
+//! - `harness` (`stage_harness.rs`): Rust runs the whole scenario; its requests, commits, events and dump equal.
 //!
 //! A check that can't run yet or differs is reported and doesn't fail the target. Two things fail it: a check listed
 //! in `fixtures/scenarios/protected.txt` that is not ok, and, when `PI_SCENARIOS_REQUIRE` names check kinds

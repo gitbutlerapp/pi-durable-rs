@@ -37,7 +37,7 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use pi_js::abort::AbortSignal;
-use pi_js::{number_to_string, utf16_len};
+use pi_js::{number_to_radix_string, number_to_string, utf16_len};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -394,18 +394,10 @@ fn date_now() -> f64 {
     pi_js::globals::date_now()
 }
 
-/// `Math.random().toString(36).slice(2)`: base 36 digits of a random fraction.
+/// `Math.random().toString(36).slice(2)`: the base 36 digits of a random fraction, as many as V8 writes.
 fn random_base36() -> String {
-    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    let mut fraction = pi_js::globals::math_random();
-    let mut digits = String::new();
-    while digits.len() < 11 && fraction > 0.0 {
-        fraction *= 36.0;
-        let digit = fraction.floor();
-        digits.push(char::from(DIGITS[digit as usize]));
-        fraction -= digit;
-    }
-    digits
+    let text = number_to_radix_string(pi_js::globals::math_random(), 36);
+    text.get(2..).unwrap_or_default().to_owned()
 }
 
 fn random_id(prefix: &str) -> String {

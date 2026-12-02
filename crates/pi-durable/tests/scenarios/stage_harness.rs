@@ -14,8 +14,12 @@
 //! - The storage records commits and crashes as `recordingStorage` does: once `crash.afterCommit` batches are stored,
 //!   that `commit()` and every later Storage call of the incarnation fail with "scenario crash".
 //!
-//! The dump is compared as the storage check compares it (`stage_storage::first_difference`), and the events line by
-//! line as `JSON.stringify` text.
+//! - The faux provider records each request and the events streamed for it as `fauxSetup` does (`RequestRecorder`),
+//!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
+//!
+//! The events, requests and commits are compared line by line as `JSON.stringify` text, every field, in order and in
+//! number; only a request's options are compared with their keys sorted (`requests_difference`). The dump is compared
+//! as the storage check compares it (`stage_storage::first_difference`).
 
 use std::future::Future;
 use std::path::Path;
@@ -30,9 +34,18 @@ use chord::json::JsonValue;
 use chord::watch::{WatchCall, WatchEnd};
 use futures::FutureExt;
 use parking_lot::Mutex;
-use pi_ai::models::create_models;
-use pi_ai::providers::faux::{FauxProviderHandle, RegisterFauxProviderOptions, faux_provider};
-use pi_ai::types::TextOrImageContent;
+use pi_ai::auth::types::{ApiKeyAuth, AuthResult, ProviderAuth};
+use pi_ai::models::{
+    CreateProviderOptions, MutableModels, ProviderApi, create_models, create_provider,
+};
+use pi_ai::providers::faux::{
+    FauxCore, FauxResponseStep, RegisterFauxProviderOptions, create_faux_core,
+};
+use pi_ai::types::{
+    AnyModel, ProviderStreamOptions, ProviderStreams, SimpleStreamOptions, StreamFunction,
+    StreamOptions, TextOrImageContent,
+};
+use pi_ai::utils::event_stream::AssistantMessageEventStream;
 use pi_codemode::CodemodeSandboxError;
 use pi_codemode::types::{
     CodemodeDeliverError, CodemodeOutcome, CodemodeResult, CodemodeRun, CodemodeRunOptions,
@@ -84,28 +97,36 @@ pub fn check(scenario: &Scenario) -> Outcome {
         .unwrap_or(DEFAULT_CLOCK_START);
     let seed = scenario.spec["seed"].as_u64().unwrap_or(1) as u32;
     let time = Arc::new(FakeTime::new(start, seed));
-    let previous = pi_js::globals::set_globals(Some(time.clone()));
-    pi_ai::utils::uuid::reset_uuidv7();
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(error) => return Outcome::Failed(format!("tokio runtime: {error}")),
+    let result = {
+        // Restores the globals on every way out of this block, a panic included, so later checks run on the real
+        // clock and generator.
+        let _globals = GlobalsGuard::install(time.clone());
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(error) => return Outcome::Failed(format!("tokio runtime: {error}")),
+        };
+        let result = runtime.block_on(run(scenario, &path, time));
+        drop(runtime);
+        result
     };
-    let result = runtime.block_on(run(scenario, &path, time));
-    drop(runtime);
-    pi_js::globals::set_globals(previous);
-    pi_ai::utils::uuid::reset_uuidv7();
-    let events = match result {
-        Ok(events) => events,
+    let recorded = match result {
+        Ok(recorded) => recorded,
         Err(Problem::NotYet(what)) => return Outcome::NotYet(what),
         Err(Problem::Failed(what)) => return Outcome::Differs(what),
     };
     if let Ok(out) = std::env::var("PI_SCENARIOS_OUT") {
-        write_run(&Path::new(&out).join(&scenario.name), &events, &path);
+        write_run(&Path::new(&out).join(&scenario.name), &recorded, &path);
     }
-    if let Some(difference) = events_difference(&scenario.events, &events) {
+    if let Some(difference) = events_difference(&scenario.events, &recorded.events) {
+        return Outcome::Differs(difference);
+    }
+    if let Some(difference) = requests_difference(&scenario.requests, &recorded.requests) {
+        return Outcome::Differs(difference);
+    }
+    if let Some(difference) = lines_difference("commit", &scenario.commits, &recorded.commits) {
         return Outcome::Differs(difference);
     }
     let dump = match stage_storage::dump_database(&path) {
@@ -118,15 +139,47 @@ pub fn check(scenario: &Scenario) -> Outcome {
     }
 }
 
-/// With `PI_SCENARIOS_OUT` set, Rust's run goes to `<dir>/<scenario>/` as `events.jsonl` and `dump.json`, in the
-/// recorded files' form, to compare with `expected/<scenario>/`.
-fn write_run(dir: &Path, events: &[Value], path: &Path) {
+/// The replaced JavaScript globals for one run: a fresh UUIDv7 generator on the scenario's clock, and on drop the
+/// globals from before with a fresh generator again.
+struct GlobalsGuard {
+    previous: Option<Arc<dyn Globals>>,
+}
+
+impl GlobalsGuard {
+    fn install(time: Arc<FakeTime>) -> Self {
+        let previous = pi_js::globals::set_globals(Some(time));
+        pi_ai::utils::uuid::reset_uuidv7();
+        Self { previous }
+    }
+}
+
+impl Drop for GlobalsGuard {
+    fn drop(&mut self) {
+        pi_js::globals::set_globals(self.previous.take());
+        pi_ai::utils::uuid::reset_uuidv7();
+    }
+}
+
+/// What Rust's run recorded, in the form of the runner's files.
+struct Recorded {
+    requests: Vec<Value>,
+    commits: Vec<Value>,
+    events: Vec<Value>,
+}
+
+/// With `PI_SCENARIOS_OUT` set, Rust's run goes to `<dir>/<scenario>/` as `requests.jsonl`, `commits.jsonl`,
+/// `events.jsonl` and `dump.json`, in the recorded files' form, to compare with `expected/<scenario>/`.
+fn write_run(dir: &Path, recorded: &Recorded, path: &Path) {
     let _ = std::fs::create_dir_all(dir);
-    let lines: String = events
-        .iter()
-        .map(|event| format!("{}\n", pi_js::stringify(event)))
-        .collect();
-    let _ = std::fs::write(dir.join("events.jsonl"), lines);
+    let lines = |values: &[Value]| -> String {
+        values
+            .iter()
+            .map(|value| format!("{}\n", pi_js::stringify(value)))
+            .collect()
+    };
+    let _ = std::fs::write(dir.join("requests.jsonl"), lines(&recorded.requests));
+    let _ = std::fs::write(dir.join("commits.jsonl"), lines(&recorded.commits));
+    let _ = std::fs::write(dir.join("events.jsonl"), lines(&recorded.events));
     if let Ok(dump) = stage_storage::dump_database(path) {
         let text = format!("{}\n", pi_js::stringify_pretty(&normalize_dump(&dump), 1));
         let _ = std::fs::write(dir.join("dump.json"), text);
@@ -139,27 +192,54 @@ fn failed(what: impl Into<String>) -> Problem {
 
 /// The first event that differs, with the first JSON path where it does.
 fn events_difference(expected: &[Value], actual: &[Value]) -> Option<String> {
+    lines_difference("event", expected, actual)
+}
+
+/// The first request that differs, as `lines_difference` finds it. The options are compared with their keys sorted:
+/// TypeScript's options object has the key order of the spreads that built it, and Rust's options are structs with
+/// none. Every other field, key order included, must match.
+fn requests_difference(expected: &[Value], actual: &[Value]) -> Option<String> {
+    let sorted = |requests: &[Value]| -> Vec<Value> {
+        requests
+            .iter()
+            .map(|request| {
+                let mut request = request.clone();
+                if let Some(options) = request.get_mut("options").and_then(Value::as_object_mut) {
+                    options.sort_keys();
+                }
+                request
+            })
+            .collect()
+    };
+    lines_difference("request", &sorted(expected), &sorted(actual))
+}
+
+/// The first line of a recorded file that differs, as `JSON.stringify` text, with the first JSON path where it does,
+/// or the count when one run has more lines.
+fn lines_difference(what: &str, expected: &[Value], actual: &[Value]) -> Option<String> {
     for (index, (expected, actual)) in expected.iter().zip(actual).enumerate() {
         if pi_js::stringify(expected) != pi_js::stringify(actual) {
             let (path, expected_text, actual_text) =
                 stage_provider::differing_path(expected, actual, String::new());
+            let kind = expected["type"]
+                .as_str()
+                .map_or(String::new(), |kind| format!(" ({kind})"));
             return Some(format!(
-                "event {index} ({}) differs at {path}: TypeScript {expected_text}, Rust {actual_text}",
-                expected["type"].as_str().unwrap_or("?")
+                "{what} {index}{kind} differs at {path}: TypeScript {expected_text}, Rust {actual_text}"
             ));
         }
     }
     if expected.len() != actual.len() {
-        let next = |events: &[Value]| {
-            events
+        let next = |lines: &[Value]| {
+            lines
                 .get(expected.len().min(actual.len()))
-                .map_or("none".to_owned(), |event| {
-                    let text = pi_js::stringify(event);
+                .map_or("none".to_owned(), |line| {
+                    let text = pi_js::stringify(line);
                     text.chars().take(300).collect()
                 })
         };
         return Some(format!(
-            "{} events, TypeScript published {}; next TypeScript event {}, next Rust event {}",
+            "Rust has {} {what} lines, TypeScript {}; next TypeScript {what} {}, next Rust {what} {}",
             actual.len(),
             expected.len(),
             next(expected),
@@ -284,12 +364,18 @@ impl Globals for FakeTime {
 // ---------------------------------------------------------------------------------------------------------------------
 // The run
 
-/// What the incarnations share: the recorded events and commits, the crash, and the Storage work in flight.
+/// What the incarnations share: the recorded requests, commits and events, the crash, and the Storage work in flight.
 #[derive(Default)]
 struct RunState {
+    /// `requests` of the runner: one `requests.jsonl` line per faux provider request.
+    requests: Mutex<Vec<Value>>,
+    /// `commits` of the runner: one `commits.jsonl` line per stored batch.
+    commits: Mutex<Vec<Value>>,
     events: Mutex<Vec<Value>>,
-    /// Batches stored so far.
-    commits: AtomicUsize,
+    /// `commitCalls` of the runner: `Storage::commit` calls so far.
+    commit_calls: AtomicU64,
+    /// `incarnation` of the runner: 0, and 1 after the crash's reopen.
+    incarnation: AtomicU64,
     crashed: AtomicBool,
     /// Storage calls in flight.
     in_flight: AtomicUsize,
@@ -305,6 +391,11 @@ type TrackedVm = (std::sync::Weak<dyn CodemodeRun>, Arc<AtomicBool>);
 impl RunState {
     fn push(&self, event: Value) {
         self.events.lock().push(event);
+    }
+
+    /// Batches stored so far.
+    fn stored(&self) -> usize {
+        self.commits.lock().len()
     }
 
     /// Whether work runs outside the runtime: a Storage call, or a code mode VM running script code (in TypeScript
@@ -492,11 +583,27 @@ struct Runner {
 struct Opened {
     harness: Arc<dyn Harness>,
     root: Arc<dyn Conversation>,
-    faux: FauxProviderHandle,
+    faux: Faux,
     now: Now,
 }
 
-async fn run(scenario: &Scenario, path: &Path, time: Arc<FakeTime>) -> Result<Vec<Value>, Problem> {
+/// What `fauxSetup` of the runner returns: the incarnation's faux core and models, and the `respond` steps run on the
+/// core so far.
+struct Faux {
+    core: FauxCore,
+    models: Arc<dyn MutableModels>,
+    responded: Arc<AtomicU64>,
+}
+
+impl Faux {
+    /// `respond` of the runner.
+    fn respond(&self, more: Vec<FauxResponseStep>) {
+        self.core.append_responses(more);
+        self.responded.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+async fn run(scenario: &Scenario, path: &Path, time: Arc<FakeTime>) -> Result<Recorded, Problem> {
     let spec = scenario.spec.clone();
     let state = Arc::new(RunState::default());
     let mut signals = Vec::new();
@@ -548,8 +655,12 @@ async fn run(scenario: &Scenario, path: &Path, time: Arc<FakeTime>) -> Result<Ve
         settings,
     };
     runner.main().await?;
-    let events = runner.state.events.lock().clone();
-    Ok(events)
+    let state = &runner.state;
+    Ok(Recorded {
+        requests: state.requests.lock().clone(),
+        commits: state.commits.lock().clone(),
+        events: state.events.lock().clone(),
+    })
 }
 
 impl Runner {
@@ -581,7 +692,7 @@ impl Runner {
             if !self.state.crashed.load(Ordering::SeqCst) {
                 return Err(failed(format!(
                     "the run made only {} commits, fewer than crash.afterCommit {crash_at}",
-                    self.state.commits.load(Ordering::SeqCst)
+                    self.state.stored()
                 )));
             }
             if let Some(harness) = opened.take() {
@@ -590,6 +701,7 @@ impl Runner {
             self.turns(20).await;
             self.time.clear();
             self.state.crashed.store(false, Ordering::SeqCst);
+            self.state.incarnation.fetch_add(1, Ordering::SeqCst);
             self.state.push(json!({ "type": "reopen" }));
             let reopened: Result<Opened, Stop> = async {
                 let state = self
@@ -618,6 +730,52 @@ impl Runner {
         }
     }
 
+    /// `fauxSetup` of the runner: a faux core for the incarnation, queued with its initial responses, behind a
+    /// provider whose `stream` and `streamSimple` record each request (`record_requests`).
+    fn faux_setup(&self, responses: &Value, now: &Now) -> Result<Faux, Problem> {
+        let core = create_faux_core(RegisterFauxProviderOptions {
+            api: Some("faux".into()),
+            models: stage_provider::model_definitions(&self.spec["faux"]["models"])?,
+            token_size: Some(faux_token_size(&self.spec["faux"]["tokenSize"])?),
+            ..RegisterFauxProviderOptions::default()
+        });
+        let responded = Arc::new(AtomicU64::new(0));
+        let recorder = RequestRecorder {
+            run: self.state.clone(),
+            incarnation: self.state.incarnation.load(Ordering::SeqCst),
+            responded: responded.clone(),
+        };
+        let provider = create_provider(CreateProviderOptions {
+            id: core.provider.clone(),
+            auth: ProviderAuth {
+                api_key: Some(ApiKeyAuth {
+                    name: "Faux".to_owned(),
+                    login: None,
+                    check: None,
+                    resolve: Arc::new(|_| async { Ok(Some(AuthResult::default())) }.boxed()),
+                }),
+                oauth: None,
+            },
+            models: core.models.iter().cloned().map(AnyModel::Chat).collect(),
+            api: Some(ProviderApi::Single(ProviderStreams {
+                stream: recorder.wrap(core.stream.clone(), provider_options_json),
+                stream_simple: recorder.wrap(core.stream_simple.clone(), simple_options_json),
+                fetch_deferred: Some(core.fetch_deferred.clone()),
+                cancel_deferred: Some(core.cancel_deferred.clone()),
+            })),
+            ..CreateProviderOptions::default()
+        })
+        .map_err(|error| failed(format!("faux provider: {error}")))?;
+        let models = create_models(None);
+        models.set_provider(provider);
+        core.set_responses(stage_provider::faux_responses(responses, now)?);
+        Ok(Faux {
+            core,
+            models,
+            responded,
+        })
+    }
+
     /// `open()` of the runner: storage, faux provider, Harness, observers, root.
     async fn open(
         &self,
@@ -640,16 +798,9 @@ impl Runner {
             own: own.clone(),
             run: self.state.clone(),
         });
-        let faux = faux_provider(RegisterFauxProviderOptions {
-            api: Some("faux".into()),
-            models: stage_provider::model_definitions(&self.spec["faux"]["models"])?,
-            token_size: Some(faux_token_size(&self.spec["faux"]["tokenSize"])?),
-            ..RegisterFauxProviderOptions::default()
-        });
         let now: Now = Arc::new(pi_js::globals::date_now);
-        faux.set_responses(stage_provider::faux_responses(responses, &now)?);
-        let models = create_models(None);
-        models.set_provider(faux.provider.clone());
+        let faux = self.faux_setup(responses, &now)?;
+        let models = faux.models.clone();
 
         let time = self.time.clone();
         let set_time = self.time.clone();
@@ -905,7 +1056,7 @@ impl Runner {
         } else if let Some(responses) = step.get("respond") {
             state
                 .faux
-                .append_responses(stage_provider::faux_responses(responses, &state.now)?);
+                .respond(stage_provider::faux_responses(responses, &state.now)?);
         } else {
             return Err(failed(format!("unknown step {step}")).into());
         }
@@ -1206,6 +1357,146 @@ impl Observer<JsonObject> for LiveRecorder {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Requests
+
+/// `wrap` in `fauxSetup` of the runner: records each request of one incarnation's faux core as a `requests.jsonl` line
+/// and every event the core streams for it.
+///
+/// The runner replaces the core stream's `push` to see each event as the core pushes it. Rust's stream has no such
+/// hook, so the provider returns a stream of its own that a task fills from the core's: one more task turn per event
+/// before the Harness sees it. The events are recorded as the core pushed them, before `push` timed the final message,
+/// so `durationMs` is left out as in the recording.
+struct RequestRecorder {
+    run: Arc<RunState>,
+    incarnation: u64,
+    responded: Arc<AtomicU64>,
+}
+
+impl RequestRecorder {
+    fn wrap<O: Send + 'static>(
+        &self,
+        stream: StreamFunction<O>,
+        options_json: fn(&O) -> Value,
+    ) -> StreamFunction<O> {
+        let run = self.run.clone();
+        let incarnation = self.incarnation;
+        let responded = self.responded.clone();
+        Arc::new(move |model, transcript, options| {
+            let index = {
+                let mut requests = run.requests.lock();
+                let index = requests.len();
+                requests.push(json!({
+                    "index": index,
+                    "incarnation": incarnation,
+                    "responded": responded.load(Ordering::SeqCst),
+                    "model": model.id,
+                    "context": serde_json::to_value(transcript).unwrap_or(Value::Null),
+                    "options": options.as_ref().map_or_else(|| json!({}), options_json),
+                    "events": [],
+                }));
+                index
+            };
+            let source = stream(model, transcript, options);
+            let target = AssistantMessageEventStream::new();
+            let forward = target.clone();
+            let run = run.clone();
+            tokio::spawn(async move {
+                let mut events = source.iter();
+                while let Some(event) = events.next().await {
+                    let mut recorded = serde_json::to_value(&event).unwrap_or(Value::Null);
+                    if let Some(message) = stage_provider::event_message_mut(&mut recorded) {
+                        message.remove("durationMs");
+                    }
+                    if let Some(events) = run.requests.lock()[index]["events"].as_array_mut() {
+                        events.push(recorded);
+                    }
+                    forward.push(event);
+                }
+                forward.end(source.result().now_or_never());
+            });
+            target
+        })
+    }
+}
+
+/// `requestOptions` of the runner for `streamSimple`: the options as JSON, without the abort signal and callbacks.
+fn simple_options_json(options: &SimpleStreamOptions) -> Value {
+    let mut out = serde_json::Map::new();
+    stream_options_json(&options.base, &mut out);
+    put(&mut out, "toolChoice", &options.tool_choice);
+    put(&mut out, "reasoning", &options.reasoning);
+    put(&mut out, "deferred", &options.deferred);
+    put(&mut out, "thinkingBudgets", &options.thinking_budgets);
+    Value::Object(out)
+}
+
+/// `requestOptions` of the runner for `stream`: the stream options and the provider's own ones.
+fn provider_options_json(options: &ProviderStreamOptions) -> Value {
+    let mut out = serde_json::Map::new();
+    stream_options_json(&options.base, &mut out);
+    for (key, value) in &options.extra {
+        out.insert(key.clone(), value.clone());
+    }
+    Value::Object(out)
+}
+
+/// Every field of `StreamOptions` that `JSON.stringify` keeps. `signal`, `fetch`, `onPayload`, `onResponse` and
+/// `onProviderStreamEvent` are left out as the runner leaves out the signal and functions.
+fn stream_options_json(options: &StreamOptions, out: &mut serde_json::Map<String, Value>) {
+    let base = &options.base;
+    if let Some(span) = &base.telemetry {
+        out.insert("telemetry".into(), telemetry_json(span.as_ref()));
+    }
+    put(out, "apiKey", &base.api_key);
+    put(out, "env", &base.env);
+    put(out, "headers", &base.headers);
+    put(out, "identity", &base.identity);
+    put(out, "timeoutMs", &base.timeout_ms);
+    put(out, "maxRetries", &base.max_retries);
+    put(out, "maxRetryDelayMs", &base.max_retry_delay_ms);
+    put(out, "temperature", &options.temperature);
+    put(out, "samplingParams", &options.sampling_params);
+    put(out, "maxTokens", &options.max_tokens);
+    put(out, "transport", &options.transport);
+    put(out, "cacheRetention", &options.cache_retention);
+    put(out, "sessionId", &options.session_id);
+    put(out, "disableContinuation", &options.disable_continuation);
+    put(
+        out,
+        "websocketConnectTimeoutMs",
+        &options.websocket_connect_timeout_ms,
+    );
+    put(out, "metadata", &options.metadata);
+}
+
+/// A telemetry span as `JSON.stringify` writes it: its data members, `metrics` and `propagation` when the adapter has
+/// them, each an object of functions and so `{}`.
+fn telemetry_json(span: &dyn pi_telemetry::TelemetrySpan) -> Value {
+    let mut out = serde_json::Map::new();
+    if span.metrics().is_some() {
+        out.insert("metrics".into(), json!({}));
+    }
+    if span.propagation().is_some() {
+        out.insert("propagation".into(), json!({}));
+    }
+    Value::Object(out)
+}
+
+/// An option that is set, as JSON.
+fn put<T: serde::Serialize>(
+    out: &mut serde_json::Map<String, Value>,
+    key: &str,
+    value: &Option<T>,
+) {
+    if let Some(value) = value {
+        out.insert(
+            key.to_owned(),
+            serde_json::to_value(value).unwrap_or(Value::Null),
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Extensions and tools
 
 fn build_extension(
@@ -1307,14 +1598,7 @@ fn build_tool(
             let run = run.clone();
             let signals = signals.clone();
             let name = tool_name.clone();
-            async move {
-                let result = execute(&name, &run, &signals, args, api, context).await;
-                // The runner's `execute` is an async function: the Harness, awaiting the promise it returns, resumes
-                // one microtask after the body returns or throws. Rust's await of a finished future takes none.
-                tokio::task::yield_now().await;
-                result
-            }
-            .boxed()
+            async move { execute(&name, &run, &signals, args, api, context).await }.boxed()
         }),
         cancel: None,
     }))
@@ -1474,11 +1758,16 @@ impl Storage for RecordingStorage {
         context: &Context,
     ) -> Result<CommitResult, AbortReason> {
         let guard = self.enter()?;
+        let call = self.run.commit_calls.fetch_add(1, Ordering::SeqCst);
         let limit = match self.own.crash_at {
-            Some(crash_at) => crash_at.saturating_sub(self.run.commits.load(Ordering::SeqCst)),
+            Some(crash_at) => crash_at.saturating_sub(self.run.stored()),
             None => usize::MAX,
         };
         let allowed = &batches[..batches.len().min(limit)];
+        let writes: Vec<Value> = allowed
+            .iter()
+            .map(|batch| serde_json::to_value(batch).unwrap_or(Value::Null))
+            .collect();
         let mut result = CommitResult::Stored { stored: 0 };
         if !allowed.is_empty() {
             let run = self.run.clone();
@@ -1487,7 +1776,11 @@ impl Storage for RecordingStorage {
                 .commit(
                     allowed,
                     &mut |index, seq| {
-                        run.commits.fetch_add(1, Ordering::SeqCst);
+                        run.commits.lock().push(json!({
+                            "call": call,
+                            "seq": seq.0,
+                            "writes": writes[index],
+                        }));
                         receive(index, seq);
                     },
                     context,
@@ -1496,7 +1789,7 @@ impl Storage for RecordingStorage {
         }
         drop(guard);
         if let Some(crash_at) = self.own.crash_at
-            && self.run.commits.load(Ordering::SeqCst) >= crash_at
+            && self.run.stored() >= crash_at
         {
             self.own.dead.store(true, Ordering::SeqCst);
             self.run.crashed.store(true, Ordering::SeqCst);

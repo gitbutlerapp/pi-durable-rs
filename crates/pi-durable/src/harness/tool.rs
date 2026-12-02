@@ -1170,6 +1170,10 @@ async fn run(
             context.clone(),
         )
         .await;
+        // Every tool's `execute` is an async function upstream, so `await tool.execute(...)` resumes one microtask
+        // after the body returns or throws. Awaiting a finished Rust future takes no turn, so take that one here, and
+        // every tool (bash, read, code mode, a scenario's tool) resumes in TypeScript's order.
+        tokio::task::yield_now().await;
         measured = Some((pi_js::globals::performance_now() - started_at).round());
         returned
     }

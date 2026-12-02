@@ -389,7 +389,7 @@ fn event_message(event: &Value) -> Option<&Value> {
         .find_map(|key| event.get(*key))
 }
 
-fn event_message_mut(event: &mut Value) -> Option<&mut serde_json::Map<String, Value>> {
+pub(crate) fn event_message_mut(event: &mut Value) -> Option<&mut serde_json::Map<String, Value>> {
     let object = event.as_object_mut()?;
     let key = ["partial", "message", "error"]
         .into_iter()
