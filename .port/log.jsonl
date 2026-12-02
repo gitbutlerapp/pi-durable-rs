@@ -366,3 +366,5 @@
 {"time": "2026-12-02T01:55:05+01:00", "event": "notes-added", "task": "ai-responses-shared", "text": "un-ignore ai-api-shared tests waiting on this task"}
 {"time": "2026-12-02T01:55:05+01:00", "event": "notes-added", "task": "ai-codex-src", "text": "un-ignore ai-api-shared tests waiting on this task"}
 {"time": "2026-12-02T01:55:05+01:00", "event": "notes-added", "task": "ai-anthropic-src", "text": "un-ignore ai-api-shared tests waiting on this task"}
+{"time": "2026-12-02T01:55:59+01:00", "event": "done", "task": "fix-durable-session-core-1", "commit": "92c935226a1339f79588cf0cdff9bc78686c17dc", "tests": ["packages/durable/src/session/session.ts: 0 of 0 cases ported (no upstream test file), 0 passing, 0 skipped, 0 ignored; 25 unit tests in session::session:: passing, 4 of them new", "scenarios: 0/120 checks (main: 0/120); pi-durable: 0 of 0 differential"]}
+{"time": "2026-12-02T01:55:59+01:00", "event": "finished", "task": "fix-durable-session-core-1", "state": "done", "outcome": "DONE"}

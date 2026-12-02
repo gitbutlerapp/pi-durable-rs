@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:55:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:55:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 54 done, 0 failed, 0 deferred, 4 running, 77 todo, of 135.
+Tasks: 55 done, 0 failed, 0 deferred, 3 running, 77 todo, of 135.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
-- Phase 2: 13 of 24 done
+- Phase 2: 14 of 24 done
 - Phase 3: 16 of 28 done
 - Phase 4: 4 of 37 done
 - Phase 5: 0 of 13 done
@@ -17,7 +17,7 @@ Tasks: 54 done, 0 failed, 0 deferred, 4 running, 77 todo, of 135.
 ## Next
 
 Ready: durable-harness-context, durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config.
-Running: durable-sqlite-storage (agent 2440, slot 2), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-1 (agent 2444, slot 3), fix-durable-session-core-2 (agent 2447, slot 1).
+Running: durable-sqlite-storage (agent 2440, slot 2), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-2 (agent 2447, slot 1).
 
 ## For David
 
@@ -53,7 +53,7 @@ Found during the port:
 
 ## Score
 
-After ai-api-shared at 2026-12-02T01:54:35+01:00:
+After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 
 - Upstream cases: 708 of 3388 passing; 757 ported, 13 skipped, 49 ignored.
 - Differential tests: 0 of 0 passing.
@@ -62,7 +62,7 @@ After ai-api-shared at 2026-12-02T01:54:35+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 708 | 0 to 0 | 0 to 0 | 38 |
+| 2026-12-02 | 178 to 708 | 0 to 0 | 0 to 0 | 39 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,7 +86,7 @@ After ai-api-shared at 2026-12-02T01:54:35+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 110 |
 | pi-codemode | 109 | 116 | 7 | 116 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 84 | 0 | 114 | 0 | 1 | 192 |
+| pi-durable | 1523 | 84 | 0 | 114 | 0 | 1 | 196 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -260,6 +260,7 @@ After ai-api-shared at 2026-12-02T01:54:35+01:00:
 | fix-ai-retry-http-1 | 2026-12-02T00:54 | 1 | c28ec3c7a |
 | fix-durable-harness-skeleton-1 | 2026-12-02T01:24 | 1 | 01e964911 |
 | fix-durable-tools-1-1 | 2026-12-02T01:33 | 1 | 3b827952c |
+| fix-durable-session-core-1 | 2026-12-02T01:55 | 1 | 92c935226 |
 
 ## Failed and deferred
 
@@ -268,8 +269,6 @@ After ai-api-shared at 2026-12-02T01:54:35+01:00:
 
 ## Last events
 
-- 2026-12-02T01:33:56+01:00 claim task=ai-api-shared, slot=1, attempt=1
-- 2026-12-02T01:33:56+01:00 started task=ai-api-shared, agent=2442
 - 2026-12-02T01:38:44+01:00 done task=codemode-execution, commit=bbee85b2d32839543340b2509b5a782a51373788
 - 2026-12-02T01:38:44+01:00 finished task=codemode-execution, state=done, outcome=DONE
 - 2026-12-02T01:38:44+01:00 claim task=durable-tools-2, slot=4, attempt=1
@@ -298,3 +297,5 @@ After ai-api-shared at 2026-12-02T01:54:35+01:00:
 - 2026-12-02T01:55:05+01:00 notes-added task=ai-responses-shared, text=un-ignore ai-api-shared tests waiting on this task
 - 2026-12-02T01:55:05+01:00 notes-added task=ai-codex-src, text=un-ignore ai-api-shared tests waiting on this task
 - 2026-12-02T01:55:05+01:00 notes-added task=ai-anthropic-src, text=un-ignore ai-api-shared tests waiting on this task
+- 2026-12-02T01:55:59+01:00 done task=fix-durable-session-core-1, commit=92c935226a1339f79588cf0cdff9bc78686c17dc
+- 2026-12-02T01:55:59+01:00 finished task=fix-durable-session-core-1, state=done, outcome=DONE
