@@ -291,3 +291,5 @@
 {"time": "2026-12-02T01:15:33+01:00", "event": "audit-claim", "task": "durable-sqlite-schema", "attempt": 1}
 {"time": "2026-12-02T01:15:33+01:00", "event": "started", "task": "durable-tools-1", "agent": 2432}
 {"time": "2026-12-02T01:15:33+01:00", "event": "started", "task": "audit:durable-sqlite-schema", "agent": 2433}
+{"time": "2026-12-02T01:17:12+01:00", "event": "audit-done", "task": "durable-sqlite-schema", "findings": 0, "fix": ""}
+{"time": "2026-12-02T01:17:12+01:00", "event": "finished", "task": "audit:durable-sqlite-schema", "state": "done", "outcome": "AUDITED"}

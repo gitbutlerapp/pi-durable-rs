@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:15:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:17:12+01:00; do not edit.
 
 ## Status
 
@@ -157,7 +157,7 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-skeleton | running |  |  |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-sqlite-schema | running |  |  |
+| durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
@@ -222,8 +222,6 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 
 ## Last events
 
-- 2026-12-02T01:02:40+01:00 claim task=durable-sqlite-schema, slot=2, attempt=1
-- 2026-12-02T01:02:40+01:00 audit-claim task=durable-storage-conformance, attempt=1
 - 2026-12-02T01:02:40+01:00 started task=durable-sqlite-schema, agent=2426
 - 2026-12-02T01:02:40+01:00 started task=audit:durable-storage-conformance, agent=2427
 - 2026-12-02T01:04:32+01:00 audit-done task=durable-storage-conformance, findings=0, fix=
@@ -252,3 +250,5 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 - 2026-12-02T01:15:33+01:00 audit-claim task=durable-sqlite-schema, attempt=1
 - 2026-12-02T01:15:33+01:00 started task=durable-tools-1, agent=2432
 - 2026-12-02T01:15:33+01:00 started task=audit:durable-sqlite-schema, agent=2433
+- 2026-12-02T01:17:12+01:00 audit-done task=durable-sqlite-schema, findings=0, fix=
+- 2026-12-02T01:17:12+01:00 finished task=audit:durable-sqlite-schema, state=done, outcome=AUDITED

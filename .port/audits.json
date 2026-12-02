@@ -98,10 +98,10 @@
   "result": ""
  },
  "durable-sqlite-schema": {
-  "status": "running",
+  "status": "done",
   "commit": "4528e95cb6bddcfeb64996d93fad25c3adde9b94",
-  "agent": 2433,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  }
 }
