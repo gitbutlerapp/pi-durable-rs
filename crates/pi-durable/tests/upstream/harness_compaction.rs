@@ -78,7 +78,7 @@ use crate::chat_support::{
 use crate::harness_support::{add_hooks, add_section, add_task, add_tool, tool};
 use crate::live_support::view_history;
 use crate::session_support::{assert_match_object, context, message, plain_error};
-use crate::task_support::{Deferred, aborted_with, completed, deferred};
+use crate::task_support::{Deferred, aborted_without_reason, completed, deferred};
 
 /// A directory under the system temp dir that lives as long as the test.
 fn sqlite_path() -> (tempfile::TempDir, String) {
@@ -2163,7 +2163,7 @@ mod background_threshold_compaction {
         chat.faux.summary(failure("bad request"));
         turn(&chat, &text("u4", 100), &text("a4", 100)).await;
         wait_for(
-            || async { !live(&chat).await["compactionFailure"].is_null() }.boxed(),
+            || async { live(&chat).await.get("compactionFailure").is_some() }.boxed(),
             None,
         )
         .await;
@@ -2205,8 +2205,8 @@ mod background_threshold_compaction {
         chat.faux.summary(summary("SUMMARY"));
         let manual = chat.root.compact(None, &context()).await.unwrap();
         assert_eq!(result(&chat, manual).await["status"], "completed");
-        assert!(live(&chat).await["compactionFailure"].is_null());
-        assert!(ended(&json_of(&manual))["compactionFailure"].is_null());
+        assert!(live(&chat).await.get("compactionFailure").is_none());
+        assert!(ended(&json_of(&manual)).get("compactionFailure").is_none());
         views.detach();
         chat.close().await;
     }
@@ -2241,7 +2241,7 @@ mod background_threshold_compaction {
                     .unwrap();
             }
             assert_eq!(result(&chat, task.id).await["status"], "aborted", "{stop}");
-            assert!(live(&chat).await["compactions"].is_null(), "{stop}");
+            assert!(live(&chat).await.get("compactions").is_none(), "{stop}");
             chat.close().await;
         }
     }
@@ -2383,7 +2383,7 @@ mod blocking_threshold_compaction {
             first_user_text(&chat.faux.last_agent_messages()),
             text("u1", 100)
         );
-        assert!(live(&chat).await["compactionFailure"].is_null());
+        assert!(live(&chat).await.get("compactionFailure").is_none());
         chat.close().await;
     }
 
@@ -2420,7 +2420,7 @@ mod blocking_threshold_compaction {
             Some("pi.user")
         );
         let state = live(&chat).await;
-        assert!(state["compactions"].is_null());
+        assert!(state.get("compactions").is_none());
         assert_match_object(
             &state["compactionFailure"],
             &json!({ "trigger": "threshold", "error": "Summarization failed: bad request" }),
@@ -2464,7 +2464,7 @@ mod blocking_threshold_compaction {
                 .contains(&"pi.compaction".to_owned())
         );
         // Aborting is not a failure.
-        assert!(live(&chat).await["compactionFailure"].is_null());
+        assert!(live(&chat).await.get("compactionFailure").is_none());
         chat.close().await;
     }
 
@@ -2515,9 +2515,9 @@ mod blocking_threshold_compaction {
                 .position(|(index, state)| index as isize > from && check(state))
                 .map_or(-1, |index| index as isize)
         };
-        let busy = find(-1, &|state| !state["compactions"].is_null());
-        let compaction_end = find(busy, &|state| state["compactions"].is_null());
-        let run_end = find(busy, &|state| state["run"].is_null());
+        let busy = find(-1, &|state| state.get("compactions").is_some());
+        let compaction_end = find(busy, &|state| state.get("compactions").is_none());
+        let run_end = find(busy, &|state| state.get("run").is_none());
         assert!(busy > 0);
         assert!(compaction_end < run_end, "{compaction_end} < {run_end}");
         assert_match_object(
@@ -3377,7 +3377,9 @@ fn define_child_task(gate: Deferred) -> ChildTask {
             async move {
                 runtime
                     .commit(
-                        Box::new(|_tx, _current| async { Ok(Some(aborted_with(""))) }.boxed()),
+                        Box::new(|_tx, _current| {
+                            async { Ok(Some(aborted_without_reason())) }.boxed()
+                        }),
                         &task_context,
                         None,
                     )

@@ -14,6 +14,8 @@
 //! - `openTasks()`'s options are [`OpenTasksOptions`]; `reports` and `infos` are shared vectors the report callback
 //!   fills.
 //! - `completed()` and `abortedWith()` return `NextTaskState`s.
+//! - `aborted_without_reason()` has no upstream helper: it is the `{ status: "terminal", outcome: { status: "aborted" } }`
+//!   that upstream tests write inline, with no `reason` key.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -216,6 +218,16 @@ pub async fn open_tasks(
 pub fn completed<S, R>(result: R) -> NextTaskState<S, R> {
     NextTaskState::Terminal {
         outcome: TaskOutcome::Completed { result },
+    }
+}
+
+/// Next state that aborts a task with no reason, as upstream's `{ status: "aborted" }`.
+pub fn aborted_without_reason<S, R>() -> NextTaskState<S, R> {
+    NextTaskState::Terminal {
+        outcome: TaskOutcome::Aborted {
+            reason: None,
+            result: None,
+        },
     }
 }
 
