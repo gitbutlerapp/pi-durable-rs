@@ -1,9 +1,6 @@
 //! Port of packages/durable/src/harness/task-graph.ts at upstream 0b251093e. Task durable-harness-tasks: replace this stub.
 
 // skeleton: filled by durable-harness-tasks
-//
-// Not declared yet: `TaskGraphView::new(session, blocking)`, which takes the Session core's `SessionImpl`
-// (durable-session-core).
 #![allow(unused_variables)]
 
 use std::sync::Arc;
@@ -110,6 +107,14 @@ pub struct TaskGraphBlocking {
 pub struct TaskGraphView {}
 
 impl TaskGraphView {
+    pub fn new(
+        session: Arc<crate::session::session::SessionImpl>,
+        blocking: TaskGraphBlocking,
+    ) -> Self {
+        // skeleton: filled by durable-harness-tasks
+        todo!()
+    }
+
     /// Attach a synchronous observer of the graph (`Harness.observeTaskGraph()`), behind `guardObserver()`; `context`
     /// governs only the attachment.
     pub async fn observe(

@@ -2,9 +2,6 @@
 
 // skeleton: filled by durable-harness-scheduler-1
 //
-// Not declared yet: `TaskSchedulerOptions.session` (`SessionImpl`), `.storage`, `.writeAtClose`, `.settleOutcome`
-// and `.withdrawInputs` (`Transaction`), and `TaskScheduler.membershipKeys(tx)`, which need the Session core
-// (durable-session-core).
 #![allow(unused_variables)]
 
 use std::collections::HashSet;
@@ -96,8 +93,40 @@ pub type BindConversation = Arc<
         + Sync,
 >;
 
+/// `TaskSchedulerOptions.writeAtClose`.
+pub type WriteAtClose = Arc<
+    dyn Fn(
+            Box<dyn FnOnce() -> Vec<crate::types::StorageWrite> + Send>,
+        ) -> BoxFuture<'static, Result<(), AbortReason>>
+        + Send
+        + Sync,
+>;
+
+/// `TaskSchedulerOptions.settleOutcome`.
+pub type SettleOutcome = Arc<
+    dyn for<'a> Fn(
+            &'a crate::session::transaction::Transaction,
+            &'a TaskRecord,
+            SchedulerOutcome,
+        ) -> BoxFuture<'a, Result<(), AbortReason>>
+        + Send
+        + Sync,
+>;
+
+/// `TaskSchedulerOptions.withdrawInputs`.
+pub type WithdrawInputs = Arc<
+    dyn for<'a> Fn(
+            &'a crate::session::transaction::Transaction,
+            ConversationId,
+        ) -> BoxFuture<'a, Result<(), AbortReason>>
+        + Send
+        + Sync,
+>;
+
 pub struct TaskSchedulerOptions {
     pub telemetry: Option<Arc<dyn pi_telemetry::TelemetryContext>>,
+    pub session: Arc<crate::session::session::SessionImpl>,
+    pub storage: Arc<dyn crate::types::Storage>,
     pub registry: Arc<dyn RegistryReader>,
     /// The host's current model access (`HarnessOptions.models`); read at each access.
     pub models: Arc<dyn Fn() -> Arc<dyn Models> + Send + Sync>,
@@ -112,6 +141,8 @@ pub struct TaskSchedulerOptions {
     pub on_wake: Option<OnWake>,
     /// The host's timers (`HarnessOptions.setTimer`).
     pub timers: Timers,
+    /// While closing, on the line after admitted commits settle, write what the callback returns straight to Storage.
+    pub write_at_close: WriteAtClose,
     pub report: Arc<dyn Fn(AbortReason, ReportInfo, Option<Context>) + Send + Sync>,
     /// Task kinds whose run phases end the task themselves once it was cut off `settings.restartLimit` times (the
     /// built-in tasks, from `TaskRecord.restarts`); the scheduler ends a task of any other kind `faulted` instead.
@@ -123,6 +154,10 @@ pub struct TaskSchedulerOptions {
     /// tool call before its intent: a registry publication, open, and a sleep committed under an outdated snapshot
     /// wake it.
     pub gated: Arc<dyn Fn(&TaskRecord) -> bool + Send + Sync>,
+    /// Harness cleanup staged in the commit that makes an outcome the scheduler wrote itself terminal.
+    pub settle_outcome: SettleOutcome,
+    /// Withdraw a conversation's queued inputs, for conversation abort and abort cascades.
+    pub withdraw_inputs: WithdrawInputs,
     /// Invocation-bound handle of an existing conversation, for task runtimes and tools.
     pub conversation: BindConversation,
     /// Context for scheduler commits and invocations; carries no caller cancellation.
@@ -247,6 +282,16 @@ impl TaskScheduler {
         background: bool,
         context: &Context,
     ) -> Result<(), AbortReason> {
+        todo!()
+    }
+
+    /// The ownership keys a commit's task and conversation changes write (`SessionHooks::membership_keys`), so a walk
+    /// that a pending commit would change waits.
+    pub async fn membership_keys(
+        &self,
+        tx: &crate::session::transaction::Transaction,
+    ) -> Result<Vec<String>, AbortReason> {
+        // skeleton: filled by durable-harness-scheduler-1
         todo!()
     }
 

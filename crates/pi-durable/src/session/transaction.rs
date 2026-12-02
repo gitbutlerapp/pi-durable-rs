@@ -2419,6 +2419,10 @@ impl Tx for Transaction {
     async fn retire_doc(&self, token: &AnyDocToken, args: DocArgs) -> Result<(), AbortReason> {
         Transaction::retire_doc(self, token, args).await
     }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
 }
 
 /// One changed incarnation of a held commit (`Transaction::holdable`): its operations and whether they selected a

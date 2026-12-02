@@ -2,8 +2,7 @@
 
 // skeleton: filled by durable-harness-context
 //
-// Not declared yet: `ConversationViews::new(session)`, which takes the Session core's `SessionImpl`
-// (durable-session-core), and `attach`, which the methods below build on.
+// Not declared yet: `attach`, which the methods below build on.
 #![allow(unused_variables)]
 
 use std::sync::Arc;
@@ -73,6 +72,11 @@ pub fn conversation_views(
 pub struct ConversationViews {}
 
 impl ConversationViews {
+    pub fn new(session: Arc<crate::session::session::SessionImpl>) -> Arc<Self> {
+        // skeleton: filled by durable-harness-context
+        todo!()
+    }
+
     /// Report an observer's listener error through the Harness.
     pub fn report(&self, error: AbortReason) {
         todo!()

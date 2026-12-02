@@ -2201,6 +2201,9 @@ pub trait Tx: Send + Sync {
         token: &crate::documents::AnyDocToken,
         args: DocArgs,
     ) -> Result<(), AbortReason>;
+
+    /// The transaction as `Any`, so the Session can tell its own (`SessionImpl::owns_transaction`).
+    fn as_any(&self) -> &dyn std::any::Any;
 }
 
 /// Watch of one document address (kind, scope, and key), from the incarnation found at acquisition on. A retirement

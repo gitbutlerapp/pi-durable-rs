@@ -1,9 +1,6 @@
 //! Port of packages/durable/src/harness/live.ts at upstream 0b251093e. Task durable-harness-docs: replace this stub.
 
 // skeleton: filled by durable-harness-docs
-//
-// Not declared yet: `settleSchedulerOutcome(tx: Transaction, ...)`, which takes the Session core's `Transaction`
-// (durable-session-core); it is declared here over `Tx`.
 #![allow(unused_variables)]
 
 use std::sync::LazyLock;
@@ -370,7 +367,7 @@ pub fn clear_output(slot: &Draft) -> Result<(), AbortReason> {
 /// run; a tool task's slot is marked done without an entry; a compaction task's status is removed and its failure
 /// recorded. Ignores other kinds so it never creates `pi.live` elsewhere.
 pub async fn settle_scheduler_outcome(
-    tx: &dyn Tx,
+    tx: &crate::session::transaction::Transaction,
     record: &TaskRecord,
     outcome: &SchedulerOutcome,
 ) -> Result<(), AbortReason> {

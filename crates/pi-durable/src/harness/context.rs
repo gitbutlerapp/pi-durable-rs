@@ -1,9 +1,6 @@
 //! Port of packages/durable/src/harness/context.ts at upstream 0b251093e. Task durable-harness-context: replace this stub.
 
 // skeleton: filled by durable-harness-context
-//
-// Not declared yet: `captureContextBounds`, `readContextFrom` and `readContext`, which take the Session core's
-// `SessionImpl` (durable-session-core).
 #![allow(unused_variables)]
 
 use std::collections::HashSet;
@@ -54,6 +51,46 @@ pub struct ContextRange {
     /// Whether the range reached the conversation's newest entry when it was read, so the entries of later commits
     /// extend it (`advanceRange()`); a range cut off at an earlier entry is not.
     pub current: bool,
+}
+
+/// On the Session line: the bounds of the conversation's context as of `at` (its newest entry when `None`); `None`
+/// when it has no entries. `visible`: `at` is known to be visible, as an entry of a range of the conversation is.
+pub async fn capture_context_bounds(
+    session: &crate::session::session::SessionImpl,
+    storage: &dyn Storage,
+    conversation_id: ConversationId,
+    context: &Context,
+    at: Option<EntryId>,
+    visible: bool,
+) -> Result<Option<ContextBounds>, AbortReason> {
+    // skeleton: filled by durable-harness-context
+    todo!()
+}
+
+/// The context view of a conversation as of `at`, reusing what `previous`, a range read before, still covers; with
+/// the range the view was read from.
+pub async fn read_context_from(
+    session: &crate::session::session::SessionImpl,
+    storage: &dyn Storage,
+    conversation_id: ConversationId,
+    context: &Context,
+    at: Option<EntryId>,
+    previous: Option<&ContextRange>,
+) -> Result<(ContextView, Option<ContextRange>), AbortReason> {
+    // skeleton: filled by durable-harness-context
+    todo!()
+}
+
+/// Read the committed context of one conversation: its bounds on the Session line, then its entries.
+pub async fn read_context(
+    session: &crate::session::session::SessionImpl,
+    storage: &dyn Storage,
+    conversation_id: ConversationId,
+    context: &Context,
+    at: Option<EntryId>,
+) -> Result<ContextView, AbortReason> {
+    // skeleton: filled by durable-harness-context
+    todo!()
 }
 
 /// Derive the active transcript and model context of one conversation within captured bounds.

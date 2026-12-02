@@ -1,9 +1,6 @@
 //! Port of packages/durable/src/harness/submissions.ts at upstream 0b251093e. Task durable-harness-tasks: replace this stub.
 
 // skeleton: filled by durable-harness-tasks
-//
-// Not declared yet: `Submissions::new(session, now, queue_modes, resume, telemetry)`, which takes the Session core's
-// `SessionImpl` (durable-session-core).
 #![allow(unused_variables)]
 
 use std::sync::Arc;
@@ -40,6 +37,18 @@ pub struct Admission {
 pub struct Submissions {}
 
 impl Submissions {
+    /// `telemetry` defaults to the no-op context.
+    pub fn new(
+        session: Arc<crate::session::session::SessionImpl>,
+        now: Arc<dyn Fn() -> f64 + Send + Sync>,
+        queue_modes: Arc<dyn Fn() -> QueueModes + Send + Sync>,
+        resume: Arc<dyn Fn() + Send + Sync>,
+        telemetry: Option<Arc<dyn pi_telemetry::TelemetryContext>>,
+    ) -> Arc<Self> {
+        // skeleton: filled by durable-harness-tasks
+        todo!()
+    }
+
     /// Admit a submission in one commit; see `admit_submission()`.
     pub async fn submit(
         self: &Arc<Self>,
