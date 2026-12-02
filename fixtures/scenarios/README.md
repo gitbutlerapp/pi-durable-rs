@@ -108,7 +108,10 @@ Steps run in order against the root conversation, or the one `conversation` name
 - `{"wait": name}`: wait for a named submission.
 - `{"idle": true}`: `harness.waitForIdle()`.
 - `{"advance": ms}`: let the event loop run, firing timers due within `ms`, then move the clock to `now + ms`.
-- `{"signal": {"callId", "name", "key", "value"}}`: `harness.signal()` to the live tool task of that call.
+- `{"signal": {"callId", "name", "key", "value"}}`: `harness.signal()` to the live tool task of that call. Without
+  one, the run goes on until nothing can happen without a timer, and timers fire until the task is live or no timer
+  is armed: a tool that a reopened Harness recovers may start only after one, such as a retry's backoff before the
+  model request that calls it.
 - `{"compact": {"instructions"}}`: `compact()`, and wait for its task.
 - `{"reset": {"handoff"}}`, `{"configure": AgentChange}`, `{"abort": true}`.
 - `{"fork": {"at", "ownership", "agent", "submit"}}`: fork at entry `at` (ownership default ownerless), then submit
@@ -122,9 +125,9 @@ batches are stored: the batch that reaches the count is stored, then that `commi
 that Harness throw. The runner opens a new Harness on the same file with a new faux provider queued with
 `crash.responses`, runs `crash.steps`, waits for idle and closes.
 
-Two more fields let another process, or the other implementation, continue a run. The differential tests
+Three more fields let another process, or the other implementation, continue a run. The differential tests
 (`crates/pi-durable/tests/diff/`) write such scenarios on the fly; none in this directory uses them. Rust's runner
-(`stage_harness.rs`) reads both.
+(`stage_harness.rs`) reads all three.
 
 - `"crash": {"afterCommit": N, "stop": true}`: the run ends at the crash, without a reopen. The output directory also
   gets the SQLite file as `durable.sqlite` (with its `-wal` file, if it has one) and `stopped.json`,
@@ -132,3 +135,7 @@ Two more fields let another process, or the other implementation, continue a run
   "released": <the gates opened by then, in the order they opened>}`.
 - `"database": path`: the run starts from a copy of that SQLite file instead of a fresh one, as a new process would
   reopen it. A relative path is relative to the scenario file.
+- `"summaryResponses": [response, ...]`: the first Harness's faux provider answers a compaction's summary requests
+  (those whose system prompt is upstream's `SUMMARIZATION_SYSTEM_PROMPT`) from these, on a faux core of their own,
+  and every other request from `responses`. A reopened Harness's summary requests may come before or after a turn's
+  repeated request, unlike in the run it continues.

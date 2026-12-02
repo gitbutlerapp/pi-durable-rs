@@ -796,7 +796,12 @@ impl Runner {
         let mut opened: Option<Arc<dyn Harness>> = None;
         let first: Result<Opened, Stop> = async {
             let state = self
-                .open(&self.spec["responses"], crash_at, &mut opened)
+                .open(
+                    &self.spec["responses"],
+                    &self.spec["summaryResponses"],
+                    crash_at,
+                    &mut opened,
+                )
                 .await?;
             self.run_steps(&state, &self.spec["steps"]).await?;
             let harness = state.harness.clone();
@@ -834,7 +839,12 @@ impl Runner {
             self.state.push(json!({ "type": "reopen" }));
             let reopened: Result<Opened, Stop> = async {
                 let state = self
-                    .open(&self.spec["crash"]["responses"], None, &mut opened)
+                    .open(
+                        &self.spec["crash"]["responses"],
+                        &Value::Null,
+                        None,
+                        &mut opened,
+                    )
                     .await?;
                 self.run_steps(&state, &self.spec["crash"]["steps"]).await?;
                 let harness = state.harness.clone();
@@ -860,14 +870,30 @@ impl Runner {
     }
 
     /// `fauxSetup` of the runner: a faux core for the incarnation, queued with its initial responses, behind a
-    /// provider whose `stream` and `streamSimple` record each request (`record_requests`).
-    fn faux_setup(&self, responses: &Value, now: &Now) -> Result<Faux, Problem> {
-        let core = create_faux_core(RegisterFauxProviderOptions {
-            api: Some("faux".into()),
-            models: stage_provider::model_definitions(&self.spec["faux"]["models"])?,
-            token_size: Some(faux_token_size(&self.spec["faux"]["tokenSize"])?),
-            ..RegisterFauxProviderOptions::default()
-        });
+    /// provider whose `stream` and `streamSimple` record each request (`record_requests`). With `summary_responses`, a
+    /// second faux core answers a compaction's summary requests from them, and the first core every other request.
+    fn faux_setup(
+        &self,
+        responses: &Value,
+        summary_responses: &Value,
+        now: &Now,
+    ) -> Result<Faux, Problem> {
+        let create_core = || -> Result<FauxCore, Problem> {
+            Ok(create_faux_core(RegisterFauxProviderOptions {
+                api: Some("faux".into()),
+                models: stage_provider::model_definitions(&self.spec["faux"]["models"])?,
+                token_size: Some(faux_token_size(&self.spec["faux"]["tokenSize"])?),
+                ..RegisterFauxProviderOptions::default()
+            }))
+        };
+        let core = create_core()?;
+        let summary_core = if summary_responses.is_null() {
+            None
+        } else {
+            let summary_core = create_core()?;
+            summary_core.set_responses(self.faux_responses(summary_responses, now)?);
+            Some(summary_core)
+        };
         let responded = Arc::new(AtomicU64::new(0));
         let recorder = RequestRecorder {
             run: self.state.clone(),
@@ -887,8 +913,16 @@ impl Runner {
             },
             models: core.models.iter().cloned().map(AnyModel::Chat).collect(),
             api: Some(ProviderApi::Single(ProviderStreams {
-                stream: recorder.wrap(core.stream.clone(), provider_options_json),
-                stream_simple: recorder.wrap(core.stream_simple.clone(), simple_options_json),
+                stream: recorder.wrap(
+                    core.stream.clone(),
+                    summary_core.as_ref().map(|core| core.stream.clone()),
+                    provider_options_json,
+                ),
+                stream_simple: recorder.wrap(
+                    core.stream_simple.clone(),
+                    summary_core.as_ref().map(|core| core.stream_simple.clone()),
+                    simple_options_json,
+                ),
                 fetch_deferred: Some(core.fetch_deferred.clone()),
                 cancel_deferred: Some(core.cancel_deferred.clone()),
             })),
@@ -909,6 +943,7 @@ impl Runner {
     async fn open(
         &self,
         responses: &Value,
+        summary_responses: &Value,
         crash_at: Option<usize>,
         opened: &mut Option<Arc<dyn Harness>>,
     ) -> Result<Opened, Stop> {
@@ -928,7 +963,7 @@ impl Runner {
             run: self.state.clone(),
         });
         let now: Now = Arc::new(pi_js::globals::date_now);
-        let faux = self.faux_setup(responses, &now)?;
+        let faux = self.faux_setup(responses, summary_responses, &now)?;
         let models = faux.models.clone();
 
         let time = self.time.clone();
@@ -1105,7 +1140,20 @@ impl Runner {
                 .find(|(other, _)| other == name)
                 .map(|(_, token)| token.clone())
                 .ok_or_else(|| Stop::Problem(failed(format!("no signal {name}"))))?;
-            let task_id = self.find_tool_task(harness, call_id).await?;
+            // A tool that a new process recovers may start only after a timer, such as a retry's backoff before the
+            // model request that calls it, so without a live tool task the run goes on and timers fire until there
+            // is one or none is armed.
+            let mut task_id = self.find_tool_task(harness, call_id).await?;
+            while task_id.is_none() {
+                self.run_until_idle().await?;
+                task_id = self.find_tool_task(harness, call_id).await?;
+                if task_id.is_none() && !self.time.fire_next() {
+                    break;
+                }
+            }
+            let task_id = task_id.ok_or_else(|| {
+                Stop::Problem(failed(format!("no live tool task for call {call_id}")))
+            })?;
             let result = self
                 .settle(harness.signal(
                     task_id,
@@ -1229,12 +1277,12 @@ impl Runner {
             .collect())
     }
 
-    /// `findToolTask`: the live `pi.tool` task of a model call or a nested call with this call ID.
+    /// `findToolTask`: the live `pi.tool` task of a model call or a nested call with this call ID, or `None`.
     async fn find_tool_task(
         &self,
         harness: &Arc<dyn Harness>,
         call_id: &str,
-    ) -> Result<TaskId, Stop> {
+    ) -> Result<Option<TaskId>, Stop> {
         let inspection = self
             .settle(harness.inspect(&BACKGROUND_CONTEXT))
             .await?
@@ -1248,10 +1296,10 @@ impl Runner {
             if input["callId"].as_str() == Some(call_id)
                 || input["call"]["id"].as_str() == Some(call_id)
             {
-                return Ok(record.id);
+                return Ok(Some(record.id));
             }
         }
-        Err(failed(format!("no live tool task for call {call_id}")).into())
+        Ok(None)
     }
 
     /// Runs the runtime `count` turns.
@@ -1567,15 +1615,22 @@ struct RequestRecorder {
 }
 
 impl RequestRecorder {
+    /// `summary` streams a compaction's summary requests when given.
     fn wrap<O: Send + 'static>(
         &self,
         stream: StreamFunction<O>,
+        summary: Option<StreamFunction<O>>,
         options_json: fn(&O) -> Value,
     ) -> StreamFunction<O> {
         let run = self.run.clone();
         let incarnation = self.incarnation;
         let responded = self.responded.clone();
         Arc::new(move |model, transcript, options| {
+            let context = serde_json::to_value(transcript).unwrap_or(Value::Null);
+            let summary = summary
+                .as_ref()
+                .filter(|_| is_summary_request(&context))
+                .cloned();
             let index = {
                 let mut requests = run.requests.lock();
                 let index = requests.len();
@@ -1584,13 +1639,13 @@ impl RequestRecorder {
                     "incarnation": incarnation,
                     "responded": responded.load(Ordering::SeqCst),
                     "model": model.id,
-                    "context": serde_json::to_value(transcript).unwrap_or(Value::Null),
+                    "context": context,
                     "options": options.as_ref().map_or_else(|| json!({}), options_json),
                     "events": [],
                 }));
                 index
             };
-            let source = stream(model, transcript, options);
+            let source = summary.unwrap_or_else(|| stream.clone())(model, transcript, options);
             let target = AssistantMessageEventStream::new();
             let forward = target.clone();
             let run = run.clone();
@@ -1611,6 +1666,29 @@ impl RequestRecorder {
             target
         })
     }
+}
+
+/// The start of `SUMMARIZATION_SYSTEM_PROMPT` of `compaction.ts`, the system prompt of a compaction's summary request.
+const SUMMARY_PROMPT: &str = "You are a context summarization assistant.";
+
+/// `isSummaryRequest` of the runner: whether a request's context (as JSON) is a compaction's summary request.
+pub fn is_summary_request(context: &Value) -> bool {
+    context["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|message| {
+            message["role"] == "system"
+                && match &message["content"] {
+                    Value::String(text) => text.starts_with(SUMMARY_PROMPT),
+                    Value::Array(blocks) => blocks.iter().any(|block| {
+                        block["text"]
+                            .as_str()
+                            .is_some_and(|text| text.starts_with(SUMMARY_PROMPT))
+                    }),
+                    _ => false,
+                }
+        })
 }
 
 /// `requestOptions` of the runner for `streamSimple`: the options as JSON, without the abort signal and callbacks.

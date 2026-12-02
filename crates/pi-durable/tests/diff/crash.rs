@@ -14,11 +14,17 @@
 //! the harness stage compares them.
 //!
 //! The resumed run is a new process. Its clock starts at the crash's clock, its random generator at the scenario's
-//! seed, and its faux provider is queued with the responses the uninterrupted run would still serve: the scenario's
-//! responses and those of the `respond` steps run so far, without the ones a stored assistant message used up. An
-//! answer with the faux provider's "No more faux responses queued" error used up none. A model request whose answer
-//! the crash lost gets that answer again. The gates the crashed process opened are open from the start (`released`).
-//! The resumed run's steps:
+//! seed, and its faux provider is queued with the responses the uninterrupted run would still serve
+//! (`unused_responses`). Those are the scenario's responses and those of the `respond` steps run so far, without the
+//! ones that outputs the crashed file stores used up: a turn's stored assistant message, and the summary of a
+//! compaction task that completed. A request made when the queue was empty used up none. A model request whose answer
+//! the crash lost gets that answer again when the new process repeats it: a compaction does, and a generation does
+//! under `settings.retry`. A generation that ends as interrupted instead uses up the answer the uninterrupted run gave
+//! that attempt, whether or not the crashed process made the request. In scenarios with compactions, the responses the
+//! uninterrupted run served to summary requests go into `summaryResponses`, which a faux core of their own serves to
+//! summary requests: the new process may make a compaction's request and a turn's in the other order, as when the
+//! turn's repeated request waits out its retry backoff. The gates the crashed process opened are open from the start
+//! (`released`). The resumed run's steps:
 //! - `resume`: the host wakes the Harness it opened, which runs no recovered task before something resumes scheduling.
 //! - The step that ran when the crash happened, if it is a `release` whose gate the crash left closed. Else, if that
 //!   step waited for work (a `submit` that waits, `wait`, `compact`, `fork`, `idle`) and more steps follow, `idle`: the
@@ -33,10 +39,12 @@
 //! Rust's runs take turns with the other Rust runs of this binary (`codemode_journal::RUST_RUNS`): the scenario runner
 //! replaces the process's clock, random generator and UUIDv7 generator for a run.
 //!
-//! A point where TypeScript's resume fails passes when Rust's fails with the same message. 2 of the 535 points do, both
-//! in tool-signal, whose `signal` step finds no live tool task in TypeScript either. At point 4 the crash lost the
-//! model request, which the new process retries after its 2000 ms backoff, past the `advance: 0` before the signal. At
-//! point 7 the `ask` tool was running, and as a tool that is unsafe to replay it fails as interrupted.
+//! A point where TypeScript's resume fails passes when Rust's fails with the same message. 1 of the 535 points does:
+//! tool-signal after commit 7, where the `ask` tool was running at the crash. As a tool that is unsafe to replay, it
+//! fails as interrupted when the new process recovers it, so the `signal` step finds no live tool task for the call,
+//! in TypeScript too. A `signal` step without a live tool task lets the run go on and fires timers until there is one
+//! (fixtures/scenarios/README.md), so at tool-signal's point 4 the new process's retry after its 2000 ms backoff
+//! starts the tool before the signal goes out.
 //!
 //! The order of two independent tasks that run at once is not matched (PORTING.md, "Deviations from upstream"), so
 //! scenarios where such tasks race order their work with gates (fixtures/scenarios/README.md, "Gates").
@@ -202,29 +210,191 @@ fn outcome_difference(
     }
 }
 
-/// The error message of the assistant message the faux provider answers with when its queue is empty
-/// (`faux.ts` upstream). It uses up no queued response.
-const FAUX_QUEUE_EMPTY: &str = "No more faux responses queued";
+/// The responses a scenario's faux provider is queued with, in order: the scenario's, then each `respond` step's.
+struct Queue {
+    responses: Vec<Value>,
+    /// How many responses each `respond` step added.
+    respond_counts: Vec<usize>,
+}
 
-/// How many assistant messages the crashed file stores that a queued response produced: the responses the resumed
-/// run need not serve again. An answer to a request that found the queue empty used up none.
-fn stored_answers(dump: &Value) -> usize {
-    dump["tables"]["entries"]["rows"]
+impl Queue {
+    /// The queue once `steps` have run.
+    fn new(spec: &Value, steps: &[Value]) -> Self {
+        let mut responses: Vec<Value> = spec["responses"].as_array().cloned().unwrap_or_default();
+        let mut respond_counts = Vec::new();
+        for step in steps {
+            if let Some(more) = step["respond"].as_array() {
+                responses.extend(more.iter().cloned());
+                respond_counts.push(more.len());
+            }
+        }
+        Self {
+            responses,
+            respond_counts,
+        }
+    }
+
+    /// For each request of `requests` that took a response, the index of that response and the request.
+    ///
+    /// The faux provider takes a request's response from the front of its queue when the request is made, so the
+    /// requests took the queue's first responses in order, one each, except a request made when the queue was empty,
+    /// which the faux provider answers with "No more faux responses queued". The queue then held the scenario's
+    /// responses and those of the first `responded` `respond` steps.
+    fn taken<'a>(&self, requests: &'a [Value]) -> Vec<(usize, &'a Value)> {
+        let base = self.responses.len() - self.respond_counts.iter().sum::<usize>();
+        let mut taken = Vec::new();
+        for request in requests {
+            let responded = request["responded"].as_u64().unwrap_or(0) as usize;
+            let queued = base + self.respond_counts.iter().take(responded).sum::<usize>();
+            if taken.len() < queued {
+                taken.push((taken.len(), request));
+            }
+        }
+        taken
+    }
+}
+
+/// The fields of an assistant message that the stored message shares with the one the faux provider streamed: the
+/// stored one also has `durationMs` and `thinkingLevel`.
+fn answer_key(message: &Value) -> Value {
+    json!([
+        message["content"],
+        message["stopReason"],
+        message["errorMessage"],
+        message["timestamp"],
+    ])
+}
+
+/// The message of a request's last event, `done` or `error`: none for a request the crash cut short.
+fn answer(request: &Value) -> Option<&Value> {
+    let last = request["events"].as_array()?.last()?;
+    match last["type"].as_str() {
+        Some("done") => Some(&last["message"]),
+        Some("error") => Some(&last["error"]),
+        _ => None,
+    }
+}
+
+/// `settings.retry` of a scenario, as far as a generation the crash interrupted reads it: whether the new process
+/// repeats the attempt (`interrupted` in `generation.ts` upstream).
+struct Retry {
+    enabled: bool,
+    max_retries: f64,
+}
+
+impl Retry {
+    fn new(settings: &Value) -> Self {
+        Self {
+            enabled: settings["retry"]["enabled"]
+                .as_bool()
+                .unwrap_or(pi_durable::DEFAULT_RETRY_POLICY.enabled),
+            max_retries: settings["retry"]["maxRetries"]
+                .as_f64()
+                .unwrap_or(pi_durable::DEFAULT_RETRY_POLICY.max_retries),
+        }
+    }
+
+    fn repeats(&self, attempt: f64) -> bool {
+        self.enabled && attempt <= self.max_retries
+    }
+}
+
+/// The indices of the responses of `queue` that the resumed run's faux provider is queued with, in order: those the
+/// uninterrupted run would still serve after the writer's `requests`, and those the new process asks for again.
+/// `summaries` are the responses the uninterrupted run served to summary requests.
+///
+/// A response a writer's request took is used up for good when the crashed file stores its output: a turn's assistant
+/// message, or a compaction's summary, which a compaction task that completed stores. A response whose output the
+/// crash lost comes before the ones no request took yet, when the new process repeats the request: a compaction
+/// always does. A generation the crash left in its `request` or `poll` phase repeats the attempt only under
+/// `settings.retry`. Without a retry left it ends as interrupted, and the uninterrupted run's answer to that attempt,
+/// taken or not, is used up. This assumes that the generations one crash interrupts all repeat or all end, as they do
+/// in every scenario, where one setting decides for all of them.
+fn unused_responses(
+    queue: &Queue,
+    summaries: &[usize],
+    requests: &[Value],
+    dump: &Value,
+    retry: &Retry,
+) -> Vec<usize> {
+    let mut stored_answers: Vec<Value> = dump["tables"]["entries"]["rows"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|row| {
+        .flat_map(|row| {
             row["record"]["$json"]["model"]
                 .as_array()
-                .into_iter()
-                .flatten()
-                .any(|message| {
-                    message["role"] == "assistant"
-                        && !(message["stopReason"] == "error"
-                            && message["errorMessage"] == FAUX_QUEUE_EMPTY)
-                })
+                .cloned()
+                .unwrap_or_default()
         })
-        .count()
+        .filter(|message| message["role"] == "assistant")
+        .map(|message| answer_key(&message))
+        .collect();
+    let tasks: Vec<&Value> = dump["tables"]["tasks"]["rows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| &row["record"]["$json"])
+        .collect();
+    let mut completed_compactions = tasks
+        .iter()
+        .filter(|record| {
+            record["kind"] == "pi.compaction"
+                && record["state"]["status"] == "terminal"
+                && record["state"]["outcome"]["status"] == "completed"
+        })
+        .count();
+    // The attempts of the generations the crash interrupted that the new process ends instead of repeating.
+    let mut ended = tasks
+        .iter()
+        .filter(|record| {
+            let checkpoint = &record["state"]["checkpoint"];
+            record["kind"] == "pi.generation"
+                && record["state"]["status"] != "terminal"
+                && (checkpoint["phase"] == "request" || checkpoint["phase"] == "poll")
+                && !retry.repeats(checkpoint["attempt"].as_f64().unwrap_or(1.0))
+        })
+        .count();
+    let taken = queue.taken(requests);
+    let mut unused = Vec::new();
+    for &(index, request) in &taken {
+        let repeated = if stage_harness::is_summary_request(&request["context"]) {
+            if completed_compactions > 0 {
+                completed_compactions -= 1;
+                false
+            } else {
+                true
+            }
+        } else {
+            let key = answer(request).map(answer_key);
+            match stored_answers
+                .iter()
+                .position(|stored| Some(stored) == key.as_ref())
+            {
+                Some(stored) => {
+                    stored_answers.remove(stored);
+                    false
+                }
+                None if ended > 0 => {
+                    ended -= 1;
+                    false
+                }
+                None => true,
+            }
+        };
+        if repeated {
+            unused.push(index);
+        }
+    }
+    for index in taken.len()..queue.responses.len() {
+        // An ended attempt whose request the crash came before would have taken the next turn response.
+        if ended > 0 && !summaries.contains(&index) {
+            ended -= 1;
+            continue;
+        }
+        unused.push(index);
+    }
+    unused
 }
 
 /// Whether a step waits for the work it started, or for other work, before the next step runs.
@@ -239,8 +409,15 @@ fn waits_for_work(step: &Value) -> bool {
             .any(|kind| step.get(*kind).is_some())
 }
 
-/// The scenario a new process runs on `database` after the crash `stopped` describes (module docs).
-fn resume_spec(spec: &Value, stopped: &Value, answers: usize, database: &Path) -> Value {
+/// The scenario a new process runs on `database` after the crash `stopped` describes, where the writer's run until
+/// the crash is `writer` and the uninterrupted run made `recorded` requests (module docs).
+fn resume_spec(
+    spec: &Value,
+    stopped: &Value,
+    writer: &RunFiles,
+    recorded: &[Value],
+    database: &Path,
+) -> Value {
     let steps: Vec<Value> = spec["steps"].as_array().cloned().unwrap_or_default();
     let crashed = stopped["step"]
         .as_u64()
@@ -250,13 +427,33 @@ fn resume_spec(spec: &Value, stopped: &Value, answers: usize, database: &Path) -
         .map_or(0, |step| step as usize + 1)
         .min(steps.len());
     let released: Vec<Value> = stopped["released"].as_array().cloned().unwrap_or_default();
-    let mut responses: Vec<Value> = spec["responses"].as_array().cloned().unwrap_or_default();
-    for step in &steps[..ran] {
-        if let Some(more) = step["respond"].as_array() {
-            responses.extend(more.iter().cloned());
-        }
-    }
-    let responses: Vec<Value> = responses.into_iter().skip(answers).collect();
+    let queue = Queue::new(spec, &steps[..ran]);
+    // The responses the uninterrupted run served to summary requests. A resumed run's faux provider answers summary
+    // requests from them, as the new process may make a compaction's request and a turn's in another order.
+    let summaries: Vec<usize> = Queue::new(spec, &steps)
+        .taken(recorded)
+        .into_iter()
+        .filter(|(_, request)| stage_harness::is_summary_request(&request["context"]))
+        .map(|(index, _)| index)
+        .collect();
+    let unused = unused_responses(
+        &queue,
+        &summaries,
+        &writer.requests,
+        &writer.dump,
+        &Retry::new(&spec["settings"]),
+    );
+    let (summary_responses, turn_responses): (Vec<usize>, Vec<usize>) = unused
+        .into_iter()
+        .partition(|index| summaries.contains(index));
+    let values = |indices: Vec<usize>| -> Value {
+        Value::Array(
+            indices
+                .into_iter()
+                .map(|index| queue.responses[index].clone())
+                .collect(),
+        )
+    };
     let mut named: Vec<&str> = Vec::new();
     let mut rest = Vec::new();
     for step in &steps[ran..] {
@@ -291,7 +488,10 @@ fn resume_spec(spec: &Value, stopped: &Value, answers: usize, database: &Path) -
         object.insert("released".into(), Value::Array(released));
     }
     object.insert("clock".into(), json!({ "start": stopped["now"] }));
-    object.insert("responses".into(), Value::Array(responses));
+    object.insert("responses".into(), values(turn_responses));
+    if !summaries.is_empty() {
+        object.insert("summaryResponses".into(), values(summary_responses));
+    }
     object.insert("steps".into(), Value::Array(rest));
     object.insert("database".into(), json!(database.to_string_lossy()));
     resumed
@@ -344,6 +544,13 @@ fn crash_scenario(name: &str) {
     )
     .expect("the recorded commits")
     .len();
+    let recorded = read_lines(
+        &scenarios_dir()
+            .join("expected")
+            .join(name)
+            .join("requests.jsonl"),
+    )
+    .expect("the recorded requests");
     let temp = tempfile::tempdir().expect("tempdir");
     let kept = std::env::var_os("PI_CRASH_OUT").map(|out| PathBuf::from(out).join(name));
     if let Some(kept) = &kept {
@@ -402,18 +609,17 @@ fn crash_scenario(name: &str) {
             ));
         }
         let stopped = ts_writer.stopped.clone().expect("stopped.json");
-        let answers = stored_answers(&ts_writer.dump);
         let ts_file = at(n, "ts-writer").join("durable.sqlite");
         write_json(
             &at(n, "ts-resume.json"),
-            &resume_spec(&spec, &stopped, answers, &ts_file),
+            &resume_spec(&spec, &stopped, ts_writer, &recorded, &ts_file),
         );
         resumes.push((at(n, "ts-resume.json"), at(n, "ts-ts")));
         if rust_writer.is_ok() {
             let rust_file = at(n, "rust-writer.sqlite");
             write_json(
                 &at(n, "rust-resume.json"),
-                &resume_spec(&spec, &stopped, answers, &rust_file),
+                &resume_spec(&spec, &stopped, ts_writer, &recorded, &rust_file),
             );
             resumes.push((at(n, "rust-resume.json"), at(n, "rust-ts")));
         }

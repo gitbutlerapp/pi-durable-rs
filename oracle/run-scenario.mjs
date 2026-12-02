@@ -281,16 +281,22 @@ async function main() {
 		});
 	}
 
-	function fauxSetup(responses) {
-		const core = faux.createFauxCore({
-			api: "faux",
-			tokenSize: scenario.faux?.tokenSize ?? { min: 3, max: 3 },
-			...(scenario.faux?.models === undefined ? {} : { models: scenario.faux.models }),
-		});
+	// With `summaryResponses`, a second faux core answers a compaction's summary requests from them, and the first
+	// core every other request.
+	function fauxSetup(responses, summaryResponses) {
+		const createCore = () =>
+			faux.createFauxCore({
+				api: "faux",
+				tokenSize: scenario.faux?.tokenSize ?? { min: 3, max: 3 },
+				...(scenario.faux?.models === undefined ? {} : { models: scenario.faux.models }),
+			});
+		const core = createCore();
+		const summaryCore = summaryResponses === undefined ? undefined : createCore();
 		const own = incarnation;
 		// The `respond` steps run on this core so far.
 		let responded = 0;
-		const wrap = (stream) => (model, transcript, options) => {
+		// `pick` returns the stream function of a core.
+		const wrap = (pick) => (model, transcript, options) => {
 			const request = {
 				index: requests.length,
 				incarnation: own,
@@ -301,7 +307,11 @@ async function main() {
 				events: [],
 			};
 			requests.push(request);
-			const result = stream(model, transcript, options);
+			const result = pick(summaryCore !== undefined && isSummaryRequest(transcript) ? summaryCore : core)(
+				model,
+				transcript,
+				options,
+			);
 			const push = result.push.bind(result);
 			result.push = (event) => {
 				request.events.push(json(event));
@@ -314,8 +324,8 @@ async function main() {
 			auth: { apiKey: { name: "Faux", resolve: async () => ({ auth: {} }) } },
 			models: core.models,
 			api: {
-				stream: wrap(core.stream),
-				streamSimple: wrap(core.streamSimple),
+				stream: wrap((core) => core.stream),
+				streamSimple: wrap((core) => core.streamSimple),
 				fetchDeferred: core.fetchDeferred,
 				cancelDeferred: core.cancelDeferred,
 			},
@@ -323,6 +333,7 @@ async function main() {
 		const models = createModels();
 		models.setProvider(provider);
 		core.setResponses(responses.map((response) => fauxResponse(faux, response, gates)));
+		summaryCore?.setResponses(summaryResponses.map((response) => fauxResponse(faux, response, gates)));
 		const respond = (more) => {
 			core.appendResponses(more.map((response) => fauxResponse(faux, response, gates)));
 			responded++;
@@ -365,10 +376,10 @@ async function main() {
 	// The Harness of the current incarnation, also while open() is still creating the root.
 	let opened;
 
-	async function open(responses, crashes) {
+	async function open(responses, summaryResponses, crashes) {
 		const own = { dead: false, crashes };
 		const storage = recordingStorage(await openNodeSqliteStorage(path), own);
-		const { models, respond } = fauxSetup(responses);
+		const { models, respond } = fauxSetup(responses, summaryResponses);
 		const harness = await durable.Harness.open(
 			storage,
 			{
@@ -476,7 +487,16 @@ async function main() {
 			time.now = until;
 		} else if (step.signal !== undefined) {
 			const { callId, name, key, value } = step.signal;
-			const taskId = await settle(findToolTask(harness, callId, context));
+			// A tool that a new process recovers may start only after a timer, such as a retry's backoff before the
+			// model request that calls it, so without a live tool task the run goes on and timers fire until there is
+			// one or none is armed.
+			let taskId = await settle(findToolTask(harness, callId, context));
+			while (taskId === undefined) {
+				for (let index = 0; index < SCENARIO_IDLE_TURNS && !crashed; index++) await turn();
+				if (crashed) throw crashError();
+				taskId = await settle(findToolTask(harness, callId, context));
+				if (taskId === undefined && !time.fireNext()) throw new Error(`no live tool task for call ${callId}`);
+			}
 			const result = await settle(harness.signal(taskId, signals.get(name), key, value, context));
 			events.push({ type: "signal", callId, result });
 		} else if (step.compact !== undefined) {
@@ -525,7 +545,7 @@ async function main() {
 
 	let state;
 	try {
-		state = await open(scenario.responses ?? [], crashAt !== undefined);
+		state = await open(scenario.responses ?? [], scenario.summaryResponses, crashAt !== undefined);
 		await runSteps(state, scenario.steps ?? []);
 		await settle(state.harness.waitForIdle(context));
 	} catch (error) {
@@ -544,7 +564,7 @@ async function main() {
 		crashed = false;
 		incarnation++;
 		events.push({ type: "reopen" });
-		state = await open(scenario.crash.responses ?? [], false);
+		state = await open(scenario.crash.responses ?? [], undefined, false);
 		await runSteps(state, scenario.crash.steps ?? []);
 		await settle(state.harness.waitForIdle(context));
 	}
@@ -662,7 +682,22 @@ function fauxResponse(faux, response, gates) {
 	};
 }
 
-// The live pi.tool task of a model call or a nested call with this call ID.
+// Whether a request is a compaction's summary request: its system prompt is SUMMARIZATION_SYSTEM_PROMPT of
+// compaction.ts.
+function isSummaryRequest(transcript) {
+	return (transcript.messages ?? []).some(
+		(message) =>
+			message.role === "system" &&
+			(typeof message.content === "string"
+				? message.content.startsWith(SUMMARY_PROMPT)
+				: Array.isArray(message.content) &&
+					message.content.some((block) => typeof block.text === "string" && block.text.startsWith(SUMMARY_PROMPT))),
+	);
+}
+
+const SUMMARY_PROMPT = "You are a context summarization assistant.";
+
+// The live pi.tool task of a model call or a nested call with this call ID, or undefined.
 async function findToolTask(harness, callId, context) {
 	const inspection = await harness.inspect(context);
 	for (const { record } of inspection.tasks) {
@@ -670,7 +705,7 @@ async function findToolTask(harness, callId, context) {
 		if (record.kind !== "pi.tool" || input === null || typeof input !== "object") continue;
 		if (input.callId === callId || input.call?.id === callId) return record.id;
 	}
-	throw new Error(`no live tool task for call ${callId}`);
+	return undefined;
 }
 
 function buildExtension(durable, spec, signals, gates) {
