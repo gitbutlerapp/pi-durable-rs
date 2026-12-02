@@ -21,11 +21,14 @@ pub const QUICKJS_WASM: &[u8] = include_bytes!("../wasm/quickjs.wasm");
 /// The key the embedded module is cached under, the specifier upstream resolves by default.
 const DEFAULT_SPECIFIER: &str = "quickjs-wasi/quickjs.wasm";
 
-/// Wasm frames run on the native stack of the thread that calls into the VM. QuickJS guards its own stack in linear
-/// memory (`MAX_STACK_SIZE`, 512 KiB at most), and that guard must trip before wasmtime's limit on the native stack,
-/// so that deep recursion is a catchable `RangeError` instead of a trap. 8 MiB leaves room for the deepest recursion
-/// the 512 KiB guard allows; `runtime::worker` gives every execution thread a stack larger than this.
-pub const MAX_WASM_STACK: usize = 8 * 1024 * 1024;
+/// Wasm frames run on the native stack of the thread that calls into the VM. Upstream runs them on a Node worker's
+/// stack, 4 MiB (`resourceLimits.stackSizeMb` defaults to 4), and so does wasmtime here. QuickJS guards its own stack
+/// in linear memory (`MAX_STACK_SIZE`, 512 KiB at most), and for ordinary recursion that guard trips first, so deep
+/// recursion is a catchable `RangeError`. Built-ins that recurse with small frames in linear memory but large native
+/// frames run out of the native stack first, as on Node: `JSON.stringify` of an array nested about 17,000 levels deep
+/// (about 20,500 on Node) traps, and the execution fails with `RangeError: Maximum call stack size exceeded`.
+/// `runtime::worker` gives every execution thread a stack larger than this.
+pub const MAX_WASM_STACK: usize = 4 * 1024 * 1024;
 
 /// A compiled `quickjs-wasi/quickjs.wasm`. Cheap to clone; clones share the compiled code.
 #[derive(Clone)]

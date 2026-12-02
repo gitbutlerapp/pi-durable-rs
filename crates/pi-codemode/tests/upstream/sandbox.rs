@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pi_codemode::runtime::host::default_worker_url;
-use pi_codemode::runtime::worker::run_on_execution_thread;
 use pi_codemode::types::{
     CodemodeSandboxBaseOptions, CodemodeSandboxOptions, CodemodeToolError, CodemodeWasmPromise,
     CodemodeWorkerMain, CodemodeWorkerUrl,
@@ -1592,42 +1591,303 @@ mod worker_host {
         )
         .await;
     }
+}
 
-    /// Not upstream: `JSON.parse` has no nesting limit, so neither has the host's decoding of bridge JSON
-    /// (serde_json stops at 128 levels by default). Cloning and dropping such a value recurse once per level, so the
-    /// test runs on a thread with an execution thread's stack.
+/// Not upstream: values nested deeper than the host can hold. A script builds one in a line, and cloning, dropping
+/// and serializing a `serde_json::Value` recurse once per level, so these tests run where a host runs, on a tokio
+/// worker thread of the default size (2 MiB). Values that cross the bridge nest at most `MAX_VALUE_DEPTH` levels
+/// deep (runtime/execution.rs, "Deviations from upstream").
+mod deep_values {
+    use super::*;
+    use pi_codemode::runtime::execution::MAX_VALUE_DEPTH;
+    use pi_codemode::types::{
+        CodemodeDeclaredTool, CodemodeHostCall, CodemodeOutcome, CodemodeRunOptions, False, True,
+    };
+    use std::future::Future;
+    use tokio::sync::mpsc;
+
+    /// What upstream's worker reports when its engine runs out of stack, and what the host reports for bridge JSON
+    /// nested deeper than `MAX_VALUE_DEPTH`.
+    const OVERFLOW: &str = "RangeError: Maximum call stack size exceeded";
+
+    /// Runs `body` on the worker thread of a multi-thread runtime, which has tokio's default stack size.
+    fn on_tokio_worker(body: impl Future<Output = ()> + Send + 'static) {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async { tokio::spawn(body).await.unwrap() });
+    }
+
+    /// `[]` inside `depth - 1` arrays: `depth` levels.
+    fn nested(depth: usize) -> Value {
+        let mut value = json!([]);
+        for _ in 1..depth {
+            value = Value::Array(vec![value]);
+        }
+        value
+    }
+
+    /// The levels of nested arrays, as `nested` makes them.
+    fn levels(mut value: &Value) -> usize {
+        let mut levels = 0;
+        while let Value::Array(items) = value {
+            levels += 1;
+            match items.first() {
+                Some(item) => value = item,
+                None => break,
+            }
+        }
+        levels
+    }
+
+    /// A script that builds `[]` inside `depth - 1` arrays as `x`, then runs `body`.
+    fn building(depth: usize, body: &str) -> String {
+        format!("let x = []; for (let i = 1; i < {depth}; i++) x = [x]; {body}")
+    }
+
+    /// Upstream, recorded with the oracle at the pin: each of these scripts fails with
+    /// `{ kind: "sandbox", message: "RangeError: Maximum call stack size exceeded" }` and no calls, because QuickJS's
+    /// `JSON.stringify` runs out of the worker's native stack (about 20,500 levels on Node, 17,000 here). The script
+    /// cannot catch it.
     #[test]
-    fn decodes_bridge_json_nested_10000_levels_deep() {
-        run_on_execution_thread(|| {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(async {
-                    let sandbox = worker_sandbox(raw_worker());
-                    let depth = 10_000;
-                    let nested = format!("{}{}", "[".repeat(depth), "]".repeat(depth));
-                    let writes = json!([["k", nested]]).to_string();
-                    let message =
-                        json!({ "type": "done", "ok": true, "value": nested, "writes": writes });
-                    let result = execute(&sandbox, &message.to_string()).await;
-                    let CodemodeResult::Ok(result) = result else {
-                        panic!("{result:?}");
-                    };
-                    let levels = |mut value: &Value| {
-                        let mut levels = 0;
-                        while let Value::Array(items) = value {
-                            levels += 1;
-                            match items.first() {
-                                Some(item) => value = item,
-                                None => break,
-                            }
-                        }
-                        levels
-                    };
-                    assert_eq!(levels(result.value.as_ref().unwrap()), depth);
-                    assert_eq!(levels(&result.store_writes.set["k"]), depth);
-                });
+    fn fails_a_script_that_serializes_a_value_nested_100000_levels_deep_as_upstream_does() {
+        on_tokio_worker(async {
+            let sandbox = create_sandbox(vec![echo()]);
+            for body in [
+                "return x",
+                "await tools.echo(x); return 1",
+                "store('k', x); return 1",
+                "try { return JSON.stringify(x).length } catch (e) { return String(e) }",
+            ] {
+                let result = execute(&sandbox, &building(100_000, body)).await;
+                assert_match(
+                    &result,
+                    json!({
+                        "ok": false,
+                        "error": { "kind": "sandbox", "message": OVERFLOW },
+                        "calls": [],
+                    }),
+                );
+            }
+        });
+    }
+
+    /// 10,000 levels: QuickJS serializes the value, and the host refuses to decode it, failing the execution as
+    /// upstream does for a value too deep for its engine. Upstream decodes this one: its return value and store
+    /// write arrive, and the echo fails in the script with `Maximum call stack size exceeded`, from V8's
+    /// `JSON.stringify` of the result.
+    #[test]
+    fn fails_a_script_that_hands_the_host_a_value_nested_deeper_than_max_value_depth() {
+        on_tokio_worker(async {
+            let sandbox = create_sandbox(vec![echo()]);
+            for depth in [MAX_VALUE_DEPTH + 1, 10_000] {
+                for body in [
+                    "return x",
+                    "await tools.echo(x); return 1",
+                    "store('k', x); return 1",
+                ] {
+                    let result = execute(&sandbox, &building(depth, body)).await;
+                    assert_match(
+                        &result,
+                        json!({
+                            "ok": false,
+                            "error": { "kind": "sandbox", "message": OVERFLOW },
+                            "calls": [],
+                        }),
+                    );
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn passes_values_nested_max_value_depth_levels_deep_both_ways() {
+        on_tokio_worker(async {
+            let sandbox = create_sandbox(vec![echo()]);
+            let code = building(
+                MAX_VALUE_DEPTH,
+                "const y = await tools.echo(x); store('k', y); return y",
+            );
+            let CodemodeResult::Ok(result) = execute(&sandbox, &code).await else {
+                panic!("the script fails");
+            };
+            assert_eq!(levels(result.value.as_ref().unwrap()), MAX_VALUE_DEPTH);
+            assert_eq!(levels(&result.store_writes.set["k"]), MAX_VALUE_DEPTH);
+            assert_eq!(
+                result
+                    .calls
+                    .iter()
+                    .map(|call| call.status)
+                    .collect::<Vec<_>>(),
+                [pi_codemode::types::CodemodeCallStatus::Ok]
+            );
+        });
+    }
+
+    /// Brackets inside strings do not nest.
+    #[test]
+    fn decodes_bridge_json_by_its_nesting_not_its_brackets() {
+        on_tokio_worker(async {
+            let sandbox = worker_sandbox(raw_worker());
+            let deep = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+            let brackets = json!([format!("\\\"{}", "[".repeat(5 * MAX_VALUE_DEPTH))]).to_string();
+            let message = json!({
+                "type": "done",
+                "ok": true,
+                "value": deep(MAX_VALUE_DEPTH),
+                "writes": json!([["k", brackets]]).to_string(),
+            });
+            let CodemodeResult::Ok(result) = execute(&sandbox, &message.to_string()).await else {
+                panic!("the bridge JSON does not decode");
+            };
+            assert_eq!(levels(result.value.as_ref().unwrap()), MAX_VALUE_DEPTH);
+            assert_eq!(
+                result.store_writes.set["k"][0].as_str().unwrap().len(),
+                2 + 5 * MAX_VALUE_DEPTH
+            );
+
+            for message in [
+                json!({ "type": "done", "ok": true, "value": deep(MAX_VALUE_DEPTH + 1), "writes": "[]" }),
+                json!({ "type": "done", "ok": true, "writes": json!([["k", deep(MAX_VALUE_DEPTH + 1)]]).to_string() }),
+                json!({ "type": "done", "ok": false, "error": format!("{{\"message\":\"x\",\"p\":{}}}", deep(MAX_VALUE_DEPTH)) }),
+                json!({ "type": "call", "id": 1, "target": "tool", "name": "echo", "args": deep(MAX_VALUE_DEPTH + 1) }),
+            ] {
+                assert_match(
+                    &execute(&sandbox, &message.to_string()).await,
+                    json!({
+                        "ok": false,
+                        "error": { "kind": "sandbox", "message": OVERFLOW },
+                        "calls": [],
+                    }),
+                );
+            }
+        });
+    }
+
+    /// Upstream's `JSON.stringify` of a tool's result throws inside the call, and the script sees the call fail.
+    #[test]
+    fn fails_a_call_whose_result_nests_deeper_than_max_value_depth() {
+        on_tokio_worker(async {
+            let sandbox = create_sandbox(vec![tool("deep", |_| {
+                Ok(Some(nested(MAX_VALUE_DEPTH + 1)))
+            })]);
+            let result = execute(
+                &sandbox,
+                "try { await tools.deep() } catch (e) { return `${e.name}: ${e.message}` }",
+            )
+            .await;
+            assert_match(
+                &result,
+                json!({
+                    "ok": true,
+                    "value": "Error: Maximum call stack size exceeded",
+                    "calls": [{ "name": "deep", "status": "error" }],
+                }),
+            );
+        });
+    }
+
+    /// Upstream's `JSON.stringify` of the store snapshot throws, and `execute()` rejects.
+    #[test]
+    fn refuses_a_store_snapshot_nested_deeper_than_max_value_depth() {
+        on_tokio_worker(async {
+            let sandbox = create_sandbox(vec![]);
+            let error = sandbox
+                .execute(
+                    "return load('k')",
+                    with_store(json!({ "k": nested(MAX_VALUE_DEPTH + 1) })),
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(error.message, "Maximum call stack size exceeded");
+            assert_match(
+                &execute_with(
+                    &sandbox,
+                    "return load('k').length",
+                    with_store(json!({ "k": nested(MAX_VALUE_DEPTH) })),
+                )
+                .await,
+                json!({ "ok": true, "value": 1 }),
+            );
+        });
+    }
+
+    /// Upstream's `JSON.stringify` of an answer throws in `deliver()`, before anything is recorded, so the call
+    /// still waits for an answer.
+    #[test]
+    fn leaves_a_call_waiting_when_its_answer_nests_deeper_than_max_value_depth() {
+        on_tokio_worker(async {
+            let sandbox = create_sandbox(vec![]);
+            let (calls, mut called) = mpsc::unbounded_channel::<CodemodeHostCall>();
+            let run = sandbox
+                .start(
+                    "return await tools.wait()",
+                    CodemodeRunOptions {
+                        started_at: 1_700_000_000_000.0,
+                        seed: 1,
+                        tools: Some(vec![CodemodeDeclaredTool {
+                            name: "wait".to_owned(),
+                            js_name: None,
+                            description: None,
+                        }]),
+                        globals: None,
+                        store: None,
+                        signal: None,
+                        timeout_ms: Some(10_000.0),
+                        on_started: None,
+                        on_call: Box::new(move |call| {
+                            let _ = calls.send(call);
+                        }),
+                        on_idle: None,
+                    },
+                )
+                .unwrap();
+            let call = called.recv().await.unwrap();
+            let now = 1_700_000_001_000.0;
+            let refused = run
+                .deliver(
+                    1,
+                    now,
+                    call.id,
+                    CodemodeOutcome::Ok {
+                        ok: True,
+                        value: Some(nested(MAX_VALUE_DEPTH + 1)),
+                    },
+                )
+                .unwrap_err();
+            assert_eq!(refused.0, "Maximum call stack size exceeded");
+            let Value::Object(properties) = json!({ "p": nested(MAX_VALUE_DEPTH) }) else {
+                unreachable!();
+            };
+            let refused = run
+                .deliver(
+                    1,
+                    now,
+                    call.id,
+                    CodemodeOutcome::Err {
+                        ok: False,
+                        message: "x".to_owned(),
+                        properties: Some(properties),
+                    },
+                )
+                .unwrap_err();
+            assert_eq!(refused.0, "Maximum call stack size exceeded");
+            run.deliver(
+                1,
+                now,
+                call.id,
+                CodemodeOutcome::Ok {
+                    ok: True,
+                    value: Some(nested(MAX_VALUE_DEPTH)),
+                },
+            )
+            .unwrap();
+            let CodemodeResult::Ok(result) = run.result().await else {
+                panic!("the run fails");
+            };
+            assert_eq!(levels(result.value.as_ref().unwrap()), MAX_VALUE_DEPTH);
         });
     }
 }

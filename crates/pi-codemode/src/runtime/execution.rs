@@ -31,10 +31,17 @@
 //!   "Sandbox is closed" the same way instead of rejecting.
 //! - `Sandbox host failed` from an exception thrown by a run's own callback has no counterpart: Rust callbacks do not
 //!   throw.
-//! - A `CodemodeOutcome`'s value and properties are `serde_json` values, which always serialize, and its properties
-//!   are a `Map`, which is always an object: `deliver` cannot fail on either.
-//! - Bridge JSON goes through `parse_json`: serde_json without its recursion limit, on a stack that grows on the heap,
-//!   so that nesting has no limit, as with `JSON.parse`.
+//! - A `CodemodeOutcome`'s value and properties are `serde_json` values, which always serialize unless they nest
+//!   deeper than `MAX_VALUE_DEPTH`, and its properties are a `Map`, which is always an object.
+//! - Values that cross the bridge nest at most `MAX_VALUE_DEPTH` (1,000) levels deep. Upstream has no fixed limit:
+//!   V8's `JSON.stringify` throws a `RangeError` once it runs out of stack, about 6,000 levels deep on Node's main
+//!   thread, and the worker crashes with one when QuickJS's `JSON.stringify` runs out of the worker's stack, about
+//!   20,000 levels deep. Cloning, dropping and serializing a `serde_json::Value` recurse once per level, here and in
+//!   every caller, and a debug build clones about 2,600 levels on a 2 MiB thread, so a fixed limit keeps every
+//!   thread of the host safe. Past the limit the host gives the outcome upstream gives when its engine runs out of
+//!   stack: bridge JSON from the VM fails the execution with `RangeError: Maximum call stack size exceeded`, as a
+//!   crashed worker does, and a value the host serializes for the VM (a tool's result, `deliver`, the store) fails
+//!   with `Maximum call stack size exceeded`, as V8's `JSON.stringify` does.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -127,12 +134,82 @@ pub fn error_message(error: &dyn std::fmt::Display) -> String {
     error.to_string()
 }
 
-fn serialize_store(store: Option<&Map<String, Value>>) -> Map<String, Value> {
+/// The deepest nesting of arrays and objects a value crossing the bridge may have: `[]` is 1 level, `[[]]` 2. See
+/// the module's deviations.
+pub const MAX_VALUE_DEPTH: usize = 1_000;
+
+/// The message of the `RangeError` V8 throws when it runs out of stack.
+const STACK_OVERFLOW: &str = "Maximum call stack size exceeded";
+
+/// A value nests deeper than `MAX_VALUE_DEPTH`: upstream's engine runs out of stack on it.
+#[derive(Debug)]
+struct StackOverflow;
+
+/// Whether `value` nests deeper than `max` levels, found without recursion.
+fn nests_deeper_than(value: &Value, max: usize) -> bool {
+    let mut stack = vec![(value, 1)];
+    while let Some((value, depth)) = stack.pop() {
+        let children: Box<dyn Iterator<Item = &Value>> = match value {
+            Value::Array(items) => Box::new(items.iter()),
+            Value::Object(map) => Box::new(map.values()),
+            _ => continue,
+        };
+        if depth > max {
+            return true;
+        }
+        stack.extend(children.map(|child| (child, depth + 1)));
+    }
+    false
+}
+
+/// Whether JSON text nests deeper than `MAX_VALUE_DEPTH`: the brackets outside strings.
+fn json_exceeds_max_depth(json: &str) -> bool {
+    let mut depth = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    for byte in json.bytes() {
+        if in_string {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'[' | b'{' => {
+                depth += 1;
+                if depth > MAX_VALUE_DEPTH {
+                    return true;
+                }
+            }
+            b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    false
+}
+
+/// `JSON.stringify` of a value the host sends to the VM, failing where V8 runs out of stack.
+fn stringify(value: &Value) -> Result<String, StackOverflow> {
+    if nests_deeper_than(value, MAX_VALUE_DEPTH) {
+        return Err(StackOverflow);
+    }
+    Ok(pi_js::stringify(value))
+}
+
+fn serialize_store(
+    store: Option<&Map<String, Value>>,
+) -> Result<Map<String, Value>, CodemodeSandboxError> {
     let mut serialized = Map::new();
     for (key, value) in store.into_iter().flatten() {
-        serialized.insert(key.clone(), Value::String(pi_js::stringify(value)));
+        let json =
+            stringify(value).map_err(|StackOverflow| CodemodeSandboxError::new(STACK_OVERFLOW))?;
+        serialized.insert(key.clone(), Value::String(json));
     }
-    serialized
+    Ok(serialized)
 }
 
 /// The prelude that serializes values for the host runs in the same VM as the script, so a script that patches
@@ -141,9 +218,11 @@ fn serialize_store(store: Option<&Map<String, Value>>) -> Map<String, Value> {
 #[derive(Debug)]
 struct BridgeError(String);
 
-/// Why a message failed the execution: a `BridgeError`, or any other failure while handling it.
+/// Why a message failed the execution: a `BridgeError`, a value nested deeper than `MAX_VALUE_DEPTH`, or any other
+/// failure while handling it.
 enum ReceiveError {
     Bridge(BridgeError),
+    Overflow(StackOverflow),
     Host(String),
 }
 
@@ -153,35 +232,54 @@ impl From<BridgeError> for ReceiveError {
     }
 }
 
-/// `JSON.parse`, which has no nesting limit: serde_json runs without its recursion limit (128 levels), and
-/// serde_stacker moves the parse to a stack on the heap as the nesting deepens.
-fn parse_json(json: &str) -> Result<Value, serde_json::Error> {
+impl From<StackOverflow> for ReceiveError {
+    fn from(error: StackOverflow) -> Self {
+        ReceiveError::Overflow(error)
+    }
+}
+
+/// Why JSON from the VM did not decode.
+enum ParseError {
+    Overflow(StackOverflow),
+    Invalid(serde_json::Error),
+}
+
+/// `JSON.parse` of text nested at most `MAX_VALUE_DEPTH` levels deep. serde_json runs without its recursion limit
+/// (128 levels), and serde_stacker moves the parse to a stack on the heap as the nesting deepens.
+fn parse_json(json: &str) -> Result<Value, ParseError> {
+    if json_exceeds_max_depth(json) {
+        return Err(ParseError::Overflow(StackOverflow));
+    }
     let mut deserializer = serde_json::Deserializer::from_str(json);
     deserializer.disable_recursion_limit();
-    let value = Value::deserialize(serde_stacker::Deserializer::new(&mut deserializer))?;
-    deserializer.end()?;
+    let value = Value::deserialize(serde_stacker::Deserializer::new(&mut deserializer))
+        .map_err(ParseError::Invalid)?;
+    deserializer.end().map_err(ParseError::Invalid)?;
     Ok(value)
 }
 
-fn parse_bridge_json(json: &str, what: &str) -> Result<Value, BridgeError> {
-    parse_json(json).map_err(|_| BridgeError(format!("{what} is not valid JSON")))
+fn parse_bridge_json(json: &str, what: &str) -> Result<Value, ReceiveError> {
+    parse_json(json).map_err(|error| match error {
+        ParseError::Overflow(overflow) => overflow.into(),
+        ParseError::Invalid(_) => BridgeError(format!("{what} is not valid JSON")).into(),
+    })
 }
 
-fn parse_store_writes(json: &str) -> Result<CodemodeStoreWrites, BridgeError> {
+fn parse_store_writes(json: &str) -> Result<CodemodeStoreWrites, ReceiveError> {
     let entries = parse_bridge_json(json, "store writes")?;
     let Value::Array(entries) = entries else {
-        return Err(BridgeError("store writes are not an array".to_owned()));
+        return Err(BridgeError("store writes are not an array".to_owned()).into());
     };
     let mut writes = CodemodeStoreWrites::default();
     for entry in entries {
         let malformed = || BridgeError("store writes contain a malformed entry".to_owned());
         let Value::Array(entry) = entry else {
-            return Err(malformed());
+            return Err(malformed().into());
         };
         let (key, value) = match entry.as_slice() {
             [Value::String(key)] => (key, None),
             [Value::String(key), Value::String(value)] => (key, Some(value)),
-            _ => return Err(malformed()),
+            _ => return Err(malformed().into()),
         };
         match value {
             None => writes.delete.push(key.clone()),
@@ -199,10 +297,10 @@ fn parse_store_writes(json: &str) -> Result<CodemodeStoreWrites, BridgeError> {
     Ok(writes)
 }
 
-fn parse_script_error(json: &str) -> Result<CodemodeError, BridgeError> {
+fn parse_script_error(json: &str) -> Result<CodemodeError, ReceiveError> {
     let parsed = parse_bridge_json(json, "script error")?;
     let Value::Object(parsed) = parsed else {
-        return Err(BridgeError("script error is not an object".to_owned()));
+        return Err(BridgeError("script error is not an object".to_owned()).into());
     };
     let optional_string = |key: &str| match parsed.get(key) {
         None => Ok(None),
@@ -210,7 +308,7 @@ fn parse_script_error(json: &str) -> Result<CodemodeError, BridgeError> {
         Some(_) => Err(BridgeError("script error is malformed".to_owned())),
     };
     let Some(Value::String(message)) = parsed.get("message") else {
-        return Err(BridgeError("script error is malformed".to_owned()));
+        return Err(BridgeError("script error is malformed".to_owned()).into());
     };
     Ok(CodemodeError {
         kind: CodemodeErrorKind::Script,
@@ -524,9 +622,18 @@ impl Execution {
             )));
         }
         // Serialized before anything is recorded, so a value JSON cannot hold leaves the call waiting for another
-        // answer. A `serde_json::Value` always serializes.
+        // answer. A `serde_json::Value` always serializes, unless it nests deeper than `MAX_VALUE_DEPTH`.
+        let overflow = |StackOverflow| CodemodeDeliverError(STACK_OVERFLOW.to_owned());
         let (ok, payload, properties) = match &outcome {
-            CodemodeOutcome::Ok { value, .. } => (true, value.as_ref().map(pi_js::stringify), None),
+            CodemodeOutcome::Ok { value, .. } => (
+                true,
+                value
+                    .as_ref()
+                    .map(stringify)
+                    .transpose()
+                    .map_err(overflow)?,
+                None,
+            ),
             CodemodeOutcome::Err {
                 message,
                 properties,
@@ -536,7 +643,18 @@ impl Execution {
                 Some(message.clone()),
                 properties
                     .as_ref()
-                    .map(|properties| pi_js::stringify(&Value::Object(properties.clone()))),
+                    .map(|properties| {
+                        // The object itself is one level.
+                        if properties
+                            .values()
+                            .any(|value| nests_deeper_than(value, MAX_VALUE_DEPTH - 1))
+                        {
+                            return Err(StackOverflow);
+                        }
+                        Ok(pi_js::stringify(&Value::Object(properties.clone())))
+                    })
+                    .transpose()
+                    .map_err(overflow)?,
             ),
         };
         state.delivered.insert(seq);
@@ -624,6 +742,8 @@ impl Execution {
                 "Sandbox bridge broken: {message}. The script may have modified built-ins such as a prototype's \
                  toJSON."
             ),
+            // What a worker reports when its engine runs out of stack: `${error.name}: ${error.message}`.
+            Err(ReceiveError::Overflow(StackOverflow)) => format!("RangeError: {STACK_OVERFLOW}"),
             Err(ReceiveError::Host(message)) => format!("Sandbox host failed: {message}"),
         };
         self.finish(Some(sandbox_error(message)), None, None, None);
@@ -651,6 +771,10 @@ impl Execution {
                     return Err(BridgeError(format!("duplicate call id {id}")).into());
                 }
                 drop(state);
+                // Before the call is recorded: upstream's worker crashes on such a value before it posts the call.
+                if args.as_deref().is_some_and(json_exceeds_max_depth) {
+                    return Err(StackOverflow.into());
+                }
                 if self.has_control {
                     self.forward_call(id, target, name, args)?;
                 } else {
@@ -689,7 +813,7 @@ impl Execution {
         Ok(())
     }
 
-    fn handle_done(self: &Arc<Self>, message: WorkerDone) -> Result<(), BridgeError> {
+    fn handle_done(self: &Arc<Self>, message: WorkerDone) -> Result<(), ReceiveError> {
         // Decode everything before finish(), which must not fail once it starts.
         match message {
             WorkerDone::Err { error, during, .. } => {
@@ -719,7 +843,7 @@ impl Execution {
         target: CodemodeHostCallTarget,
         name: String,
         args: Option<String>,
-    ) -> Result<(), BridgeError> {
+    ) -> Result<(), ReceiveError> {
         let args = match args {
             Some(args) => Some(parse_bridge_json(&args, "call arguments")?),
             None => None,
@@ -800,7 +924,10 @@ impl Execution {
                     )
                 })?;
                 let args = match &args {
-                    Some(args) => Some(parse_json(args).map_err(|error| error.to_string())?),
+                    Some(args) => Some(parse_json(args).map_err(|error| match error {
+                        ParseError::Overflow(StackOverflow) => STACK_OVERFLOW.to_owned(),
+                        ParseError::Invalid(error) => error.to_string(),
+                    })?),
                     None => None,
                 };
                 (tool.execute)(args, CodemodeToolContext { signal })
@@ -808,12 +935,20 @@ impl Execution {
                     .map_err(|error| error.message)
             }
             .await;
+            // `JSON.stringify` of the result throws inside the call's `try` upstream: the call fails.
+            let outcome = outcome.and_then(|value| {
+                value
+                    .map(|value| {
+                        stringify(&value).map_err(|StackOverflow| STACK_OVERFLOW.to_owned())
+                    })
+                    .transpose()
+            });
             let (reply, status) = match outcome {
-                Ok(value) => (
+                Ok(payload) => (
                     HostToWorkerMessage::Result {
                         id,
                         ok: true,
-                        payload: value.as_ref().map(pi_js::stringify),
+                        payload,
                         seq: None,
                         now: None,
                         properties: None,
@@ -1081,7 +1216,7 @@ impl CodemodeSandboxBase {
             timeout_ms: options.timeout_ms.unwrap_or(self.timeout_ms),
             signal: options.signal,
             memory_limit_bytes: self.memory_limit_bytes,
-            store: serialize_store(options.store.as_ref()),
+            store: serialize_store(options.store.as_ref())?,
             deterministic: None,
             control: None,
             launch: Arc::clone(&self.launch),
@@ -1143,7 +1278,7 @@ impl CodemodeSandboxBase {
             timeout_ms: options.timeout_ms.unwrap_or(f64::INFINITY),
             signal: options.signal,
             memory_limit_bytes: self.memory_limit_bytes,
-            store: serialize_store(options.store.as_ref()),
+            store: serialize_store(options.store.as_ref())?,
             deterministic: Some(VmDeterministic {
                 started_at: options.started_at,
                 seed: options.seed,
