@@ -5,14 +5,16 @@
 //! to schema v3, and makes the reads `oracle/golden-read.mjs` makes through TypeScript's storage, writing the same
 //! JSON lines; that file says what the plan and the lines hold. Change both together.
 //!
-//! `golden_read typed <database>` reads every stored record of a migrated copy into its typed Rust shape and writes it
-//! back: entries as `EntryRecord` (pi-ai messages and content blocks included) with the data of `pi.tool-result` and
-//! `pi.compaction` entries as their types, tasks of the built-in kinds with their input, checkpoint and result types,
-//! submissions, conversations and document records, and every stored base of a built-in document as its value type.
-//! Each must read, and each record Rust rewrites (entries, tasks, submissions, conversations, document records) must
-//! write back the stored JSON text byte for byte. A document value or entry datum that would write back differently
-//! is reported without failing: Rust never writes those back from their typed shape. An older document value is
-//! migrated by its definition first and only has to read. It prints the failures grouped by record type, kind and
+//! `golden_read typed <database> <plan.json>` reads every stored record of a migrated copy into its typed Rust shape
+//! and writes it back: entries as `EntryRecord` (pi-ai messages and content blocks included) with the data of
+//! `pi.tool-result` and `pi.compaction` entries as their types, tasks of the built-in kinds with their input,
+//! checkpoint and result types, submissions, conversations and document records. Every value of a built-in document
+//! is read as its value type: each stored base, each current value, and each value the dump reads at the plan's
+//! revision seqs, the last two as Rust's storage replays them from a base and its deltas. Each must read, and each
+//! record Rust rewrites (entries, tasks, submissions, conversations, document records) must write back the stored JSON
+//! text byte for byte. A document value or entry datum that would write back differently (from the stored text of a
+//! base, or the `JSON.stringify` text of a replayed value) is reported without failing: Rust never writes those back
+//! from their typed shape. An older document value is migrated by its definition first and only has to read. It prints the failures grouped by record type, kind and
 //! cause, and the content blocks pi-ai has no type for, which read as `Unknown` and are kept as stored.
 
 use std::collections::{BTreeMap, HashSet};
@@ -58,14 +60,14 @@ async fn main() {
         ["dump", database, plan, out] => {
             dump(Path::new(database), Path::new(plan), Path::new(out)).await
         }
-        ["typed", database] => {
-            if !typed(Path::new(database)) {
+        ["typed", database, plan] => {
+            if !typed(Path::new(database), Path::new(plan)).await {
                 std::process::exit(1);
             }
         }
         _ => {
             eprintln!(
-                "usage: golden_read dump <database> <plan.json> <out.jsonl> | golden_read typed <database>"
+                "usage: golden_read dump <database> <plan.json> <out.jsonl> | golden_read typed <database> <plan.json>"
             );
             std::process::exit(2);
         }
@@ -506,27 +508,52 @@ impl Failures {
     }
 }
 
-/// One stored base of a built-in document.
-struct Base<'a> {
+/// One value of a built-in document: a stored base, or a value Rust's storage replays from a base and its deltas.
+struct DocValue<'a> {
+    /// Where the value comes from, such as "document value" for a stored base; it starts with "document value".
+    table: &'a str,
     id: String,
     kind: &'a str,
     version: u32,
+    /// The value's JSON text: as stored for a base, as `JSON.stringify` writes it for a replayed value.
     content: &'a str,
 }
 
-impl Base<'_> {
-    /// A base at the definition's version reads as `T` and writes back as stored. An older one is migrated by the
-    /// definition's `migrate`, as typed access does, and must read as `T`.
+impl DocValue<'_> {
+    /// Checks the value against the value type of its kind, when the kind is a built-in document.
+    fn check_builtin(&self, failures: &mut Failures) {
+        match self.kind {
+            "pi.agent" => self.check::<AgentState>(failures, &AGENT_DOC.definition),
+            "pi.inbox" => self.check::<InboxState>(failures, &INBOX_DOC.definition),
+            "pi.live" => self.check::<LiveState>(failures, &LIVE_DOC.definition),
+            "pi.provider" => self.check::<ProviderState>(failures, &PROVIDER_DOC.definition),
+            "pi.usage" => self.check::<UsageState>(failures, &USAGE_DOC.definition),
+            "pi.tool.nested-call" => {
+                self.check::<NestedCallState>(failures, &NESTED_CALL_DOC.definition);
+            }
+            "pi.codemode.run" => self.check::<RunState>(failures, &CODEMODE_RUN_DOC.definition),
+            "pi.codemode.journal" => {
+                self.check::<JournalState>(failures, &CODEMODE_JOURNAL_DOC.definition);
+            }
+            "pi.codemode.store" => {
+                self.check::<StoreState>(failures, &CODEMODE_STORE_DOC.definition)
+            }
+            _ => {}
+        }
+    }
+
+    /// A value at the definition's version reads as `T` and writes back as its text. An older one is migrated by
+    /// the definition's `migrate`, as typed access does, and must read as `T`.
     fn check<T: Serialize + DeserializeOwned>(
         &self,
         failures: &mut Failures,
         definition: &AnyDocDefinition,
     ) {
         if self.version == definition.version {
-            failures.check::<T>("document value", self.kind, &self.id, self.content);
+            failures.check::<T>(self.table, self.kind, &self.id, self.content);
             return;
         }
-        let what = format!("document value v{}", self.version);
+        let what = format!("{} v{}", self.table, self.version);
         *failures
             .checked
             .entry(format!("{what} {}", self.kind))
@@ -650,7 +677,9 @@ fn count_unknown_blocks(failures: &mut Failures, record: &Value) {
     }
 }
 
-fn typed(database: &Path) -> bool {
+async fn typed(database: &Path, plan: &Path) -> bool {
+    let plan: Plan = serde_json::from_str(&std::fs::read_to_string(plan).expect("read the plan"))
+        .expect("parse the plan");
     let db = rusqlite::Connection::open_with_flags(
         database,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -725,10 +754,14 @@ fn typed(database: &Path) -> bool {
             failures.check::<SubmissionRecord>("submission", "", &id.to_string(), &record);
         },
     );
+    let mut documents: Vec<(DocumentId, String)> = Vec::new();
     rows(
         "SELECT id, kind, record FROM documents ORDER BY id",
         &mut |id, kind, record| {
             failures.check::<DocumentRecord>("document", &kind, &id.to_string(), &record);
+            if let Ok(record) = parse_json::<DocumentRecord>(&record) {
+                documents.push((record.id, kind));
+            }
         },
     );
     let mut statement = db
@@ -743,33 +776,79 @@ fn typed(database: &Path) -> bool {
         let kind: String = row.get(1).unwrap();
         let version: u32 = row.get(2).unwrap();
         let content: String = row.get(3).unwrap();
-        let base = Base {
+        DocValue {
+            table: "document value",
             id: id.to_string(),
             kind: &kind,
             version,
             content: &content,
-        };
-        match kind.as_str() {
-            "pi.agent" => base.check::<AgentState>(&mut failures, &AGENT_DOC.definition),
-            "pi.inbox" => base.check::<InboxState>(&mut failures, &INBOX_DOC.definition),
-            "pi.live" => base.check::<LiveState>(&mut failures, &LIVE_DOC.definition),
-            "pi.provider" => base.check::<ProviderState>(&mut failures, &PROVIDER_DOC.definition),
-            "pi.usage" => base.check::<UsageState>(&mut failures, &USAGE_DOC.definition),
-            "pi.tool.nested-call" => {
-                base.check::<NestedCallState>(&mut failures, &NESTED_CALL_DOC.definition);
+        }
+        .check_builtin(&mut failures);
+    }
+    drop(bases);
+    drop(statement);
+    drop(db);
+
+    // The values that exist only after deltas: every current value, and every value the dump reads at the plan's
+    // revision seqs, as Rust's storage replays them from a base and its deltas.
+    let storage = open_node_sqlite_storage(database, Default::default())
+        .await
+        .unwrap_or_else(|error| panic!("open {}: {error:?}", database.display()));
+    let context: &Context = &BACKGROUND_CONTEXT;
+    for (id, kind) in &documents {
+        let stored = storage
+            .document(*id, DocumentPoint::Current, context)
+            .await
+            .unwrap_or_else(|reason| panic!("document {id} at current: {reason:?}"));
+        if let Some(stored) = stored {
+            DocValue {
+                table: "document value current",
+                id: id.to_string(),
+                kind,
+                version: stored.version,
+                content: &encode_json(&stored.value),
             }
-            "pi.codemode.run" => {
-                base.check::<RunState>(&mut failures, &CODEMODE_RUN_DOC.definition)
-            }
-            "pi.codemode.journal" => {
-                base.check::<JournalState>(&mut failures, &CODEMODE_JOURNAL_DOC.definition);
-            }
-            "pi.codemode.store" => {
-                base.check::<StoreState>(&mut failures, &CODEMODE_STORE_DOC.definition)
-            }
-            _ => {}
+            .check_builtin(&mut failures);
         }
     }
+    let kinds: BTreeMap<DocumentId, &str> = documents
+        .iter()
+        .map(|(id, kind)| (*id, kind.as_str()))
+        .collect();
+    for (id, seqs) in &plan.revisions {
+        let Some(kind) = kinds.get(id) else {
+            continue;
+        };
+        // Consecutive reads with the same text are checked once, as the dump writes them once.
+        let mut previous: Option<String> = None;
+        for &at in seqs {
+            let Ok(stored) = storage
+                .document(*id, DocumentPoint::Seq(Seq(at)), context)
+                .await
+            else {
+                // A current-only document refuses every historical read, as in the dump.
+                break;
+            };
+            let Some(stored) = stored else {
+                previous = None;
+                continue;
+            };
+            let content = encode_json(&stored.value);
+            if previous.as_deref() == Some(content.as_str()) {
+                continue;
+            }
+            DocValue {
+                table: "document value at a revision",
+                id: id.to_string(),
+                kind,
+                version: stored.version,
+                content: &content,
+            }
+            .check_builtin(&mut failures);
+            previous = Some(content);
+        }
+    }
+    storage.close(context).await.expect("close");
 
     for (what, count) in &failures.checked {
         println!("golden-read: typed: checked {count} {what}");

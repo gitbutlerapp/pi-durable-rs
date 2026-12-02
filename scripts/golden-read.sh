@@ -10,8 +10,10 @@
 # 3. TypeScript (oracle/golden-read.mjs) opens one, which migrates it to schema v3, and dumps it; Rust
 #    (crates/pi-durable/examples/golden_read.rs) opens the other and dumps the same reads. The dumps must be the same
 #    bytes; on a difference it prints the first differing lines of each.
-# 4. Rust reads every stored entry, task, submission, conversation and document record, and every stored base of a
-#    built-in document, into its typed Rust shape, writes it back and checks it gives the stored text byte for byte.
+# 4. Rust reads every stored entry, task, submission, conversation and document record, and every value of a built-in
+#    document (each stored base, each current value and each value at the plan's revision seqs, the last two replayed
+#    from a base and its deltas), into its typed Rust shape, writes it back and checks it gives the same text byte for
+#    byte.
 #    It prints every failure grouped by record type, kind and cause; a document value or entry datum that reads but
 #    would write back differently is only reported, since Rust never writes those back typed.
 #
@@ -121,7 +123,7 @@ if [[ $status == 0 ]]; then
 fi
 
 echo "golden-read: Rust reads every stored record into its typed shape"
-"$reader" typed "$work/rust.sqlite" || status=1
+"$reader" typed "$work/rust.sqlite" "$work/plan.json" || status=1
 
 if [[ $status == 0 ]]; then
   echo "golden-read: PASSED"
