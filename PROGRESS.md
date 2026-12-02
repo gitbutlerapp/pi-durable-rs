@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:49:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:51:19+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 73 done, 0 failed, 0 deferred, 4 running, 65 todo, of 142.
+Tasks: 73 done, 0 failed, 0 deferred, 4 running, 66 todo, of 143.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
-- Phase 2: 19 of 26 done
+- Phase 2: 19 of 27 done
 - Phase 3: 17 of 29 done
 - Phase 4: 13 of 41 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Ready: fix-durable-session-tests-1-1, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
 Running: compat-fixture-dbs (agent 2470, slot 2), ai-oauth-providers (agent 2474, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
@@ -212,7 +212,7 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-session-tests-1 | running |  |  |
+| durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -310,9 +310,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 
 ## Last events
 
-- 2026-12-02T02:39:35+01:00 finished task=ca-config, state=done, outcome=DONE
-- 2026-12-02T02:39:35+01:00 claim task=fix-durable-harness-tasks-1, slot=4, attempt=1
-- 2026-12-02T02:39:35+01:00 started task=fix-durable-harness-tasks-1, agent=2468
 - 2026-12-02T02:43:27+01:00 done task=fix-durable-harness-tasks-1, commit=74577285960f152f0dc36d2a362ecade94907dca
 - 2026-12-02T02:43:27+01:00 finished task=fix-durable-harness-tasks-1, state=done, outcome=DONE
 - 2026-12-02T02:43:27+01:00 claim task=fix-durable-harness-generation-1, slot=4, attempt=1
@@ -340,3 +337,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 - 2026-12-02T02:49:03+01:00 started task=ai-oauth-providers, agent=2474
 - 2026-12-02T02:49:14+01:00 notes-added task=chord-output, text=check the early output items
 - 2026-12-02T02:49:37+01:00 notes-added task=mcp-client, text=discover result as lenient as upstream
+- 2026-12-02T02:51:19+01:00 fix-added task=fix-durable-session-tests-1-1, source=durable-session-tests-1, findings=3
+- 2026-12-02T02:51:19+01:00 audit-done task=durable-session-tests-1, findings=3, fix=fix-durable-session-tests-1-1
+- 2026-12-02T02:51:19+01:00 finished task=audit:durable-session-tests-1, state=done, outcome=AUDITED

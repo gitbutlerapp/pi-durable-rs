@@ -502,3 +502,6 @@
 {"time": "2026-12-02T02:49:03+01:00", "event": "started", "task": "ai-oauth-providers", "agent": 2474}
 {"time": "2026-12-02T02:49:14+01:00", "event": "notes-added", "task": "chord-output", "text": "check the early output items"}
 {"time": "2026-12-02T02:49:37+01:00", "event": "notes-added", "task": "mcp-client", "text": "discover result as lenient as upstream"}
+{"time": "2026-12-02T02:51:19+01:00", "event": "fix-added", "task": "fix-durable-session-tests-1-1", "source": "durable-session-tests-1", "findings": 3}
+{"time": "2026-12-02T02:51:19+01:00", "event": "audit-done", "task": "durable-session-tests-1", "findings": 3, "fix": "fix-durable-session-tests-1-1"}
+{"time": "2026-12-02T02:51:19+01:00", "event": "finished", "task": "audit:durable-session-tests-1", "state": "done", "outcome": "AUDITED"}
