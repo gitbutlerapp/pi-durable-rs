@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:21:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:21:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 147 done, 0 failed, 0 deferred, 4 running, 28 todo, of 179.
+Tasks: 147 done, 0 failed, 0 deferred, 4 running, 29 todo, of 180.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
-- Phase 2: 27 of 30 done
+- Phase 2: 27 of 31 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
 - Phase 5: 14 of 18 done
 
 ## Next
 
-Ready: durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash.
+Ready: fix-durable-session-tests-2-1, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
 Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-3 (agent 2574, slot 2), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-diff-schema-1 (agent 2572, slot 4).
 
 ## For David
@@ -88,6 +88,7 @@ Found during the port:
 - 2026-12-02 fix-ca-skills-1: audit finding [other] crates/pi-yaml/src/lib.rs:45: upstream on Node 24.22.3 with the default stack parses nesting up to about 1,680 levels for block maps, 1,780 for flow maps and 1,890 for flow and block sequences, then reports "Maximum call stack size exceeded" where the stack ran out (for example line 1, column 1813 for a 1,900-deep flow sequence). Rust fails at depth 1,001, so depths from 1,001 up to those limits parse upstream and fail in Rust, and past both limits the error position differs. Node's limit also depends on how deep the caller already is, so matching it exactly needs a decision.
 - 2026-12-02 fix-ca-skills-1: audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision.
 - 2026-12-02 diff-schema: A `$ref` cycle that consumes nothing, such as `{"$ref": "#"}`, overflows the stack in Rust's check() and aborts the process. Upstream throws RangeError "Maximum call stack size exceeded" from check() instead. A `Check` is `Fn(&Value) -> bool`, so Rust cannot throw there. Matching upstream needs a depth limit, or a fallible check, in pi-schema. The generator avoids these schemas.
+- 2026-12-02 durable-session-tests-2: audit finding [other] crates/pi-durable/src/session/transaction.rs:1615: upstream's `adopt`, `adoptHeld` and `CachedStorage.published` have no test hook; Rust adds thread-local spy hooks (`spy_adopt`, `spy_adopt_held`, `spy_published`, also `cached_storage.rs:132` and `transaction.rs:1733`) that are compiled into release builds and cost a thread-local lookup and a `RefCell` borrow on every call. David should decide whether to put them behind a test-only cargo feature or accept the cost.
 
 ## Score
 
@@ -298,7 +299,7 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
-| durable-session-tests-2 | running |  |  |
+| durable-session-tests-2 | done | 3 findings, fix task fix-durable-session-tests-2-1 | .port/audits/durable-session-tests-2.md |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -478,10 +479,6 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 
 ## Last events
 
-- 2026-12-02T07:04:47+01:00 audit-done task=fix-ca-skills-1, findings=6, fix=fix-fix-ca-skills-1-1
-- 2026-12-02T07:04:47+01:00 finished task=audit:fix-ca-skills-1, state=done, outcome=AUDITED
-- 2026-12-02T07:05:01+01:00 notes-added task=fix-fix-ca-skills-1-1, text=shared alias values, merge depth, Symbol(<<), fuzz TZ/cycles, measured depth limits, keep U+FFFD
-- 2026-12-02T07:09:03+01:00 done task=telemetry-memory, commit=1d28f230d0c9d583aa2dea1ce3e5606e27c3fad1
 - 2026-12-02T07:09:03+01:00 finished task=telemetry-memory, state=done, outcome=DONE
 - 2026-12-02T07:09:03+01:00 claim task=fix-fix-ca-skills-1-1, slot=3, attempt=1
 - 2026-12-02T07:09:03+01:00 started task=fix-fix-ca-skills-1-1, agent=2569
@@ -508,3 +505,7 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 - 2026-12-02T07:21:25+01:00 finished task=fix-telemetry-memory-1, state=done, outcome=DONE
 - 2026-12-02T07:21:26+01:00 claim task=durable-session-tests-3, slot=2, attempt=1
 - 2026-12-02T07:21:26+01:00 started task=durable-session-tests-3, agent=2574
+- 2026-12-02T07:21:53+01:00 for-david task=durable-session-tests-2, item=audit finding [other] crates/pi-durable/src/session/transaction.rs:1615: upstream's `adopt`, `adoptHeld` and `CachedStorage.published` have no test hook; Rust adds thread-local spy hooks (`spy_adopt`, `spy_adopt_held`, `spy_published`, also `cached_storage.rs:132` and `transaction.rs:1733`) that are compiled into release builds and cost a thread-local lookup and a `RefCell` borrow on every call. David should decide whether to put them behind a test-only cargo feature or accept the cost.
+- 2026-12-02T07:21:53+01:00 fix-added task=fix-durable-session-tests-2-1, source=durable-session-tests-2, findings=2
+- 2026-12-02T07:21:53+01:00 audit-done task=durable-session-tests-2, findings=3, fix=fix-durable-session-tests-2-1
+- 2026-12-02T07:21:53+01:00 finished task=audit:durable-session-tests-2, state=done, outcome=AUDITED

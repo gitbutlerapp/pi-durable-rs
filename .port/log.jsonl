@@ -1008,3 +1008,7 @@
 {"time": "2026-12-02T07:21:25+01:00", "event": "finished", "task": "fix-telemetry-memory-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:21:26+01:00", "event": "claim", "task": "durable-session-tests-3", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T07:21:26+01:00", "event": "started", "task": "durable-session-tests-3", "agent": 2574}
+{"time": "2026-12-02T07:21:53+01:00", "event": "for-david", "task": "durable-session-tests-2", "item": "audit finding [other] crates/pi-durable/src/session/transaction.rs:1615: upstream's `adopt`, `adoptHeld` and `CachedStorage.published` have no test hook; Rust adds thread-local spy hooks (`spy_adopt`, `spy_adopt_held`, `spy_published`, also `cached_storage.rs:132` and `transaction.rs:1733`) that are compiled into release builds and cost a thread-local lookup and a `RefCell` borrow on every call. David should decide whether to put them behind a test-only cargo feature or accept the cost."}
+{"time": "2026-12-02T07:21:53+01:00", "event": "fix-added", "task": "fix-durable-session-tests-2-1", "source": "durable-session-tests-2", "findings": 2}
+{"time": "2026-12-02T07:21:53+01:00", "event": "audit-done", "task": "durable-session-tests-2", "findings": 3, "fix": "fix-durable-session-tests-2-1"}
+{"time": "2026-12-02T07:21:53+01:00", "event": "finished", "task": "audit:durable-session-tests-2", "state": "done", "outcome": "AUDITED"}

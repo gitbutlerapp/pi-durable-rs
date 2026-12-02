@@ -8233,3 +8233,41 @@ agent = 2572
 slot = 4
 reason = ""
 
+[[task]]
+id = "fix-durable-session-tests-2-1"
+title = "Fix audit findings in durable-session-tests-2"
+phase = 2
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/session-group-commit.test.ts",
+  "packages/durable/test/session-deferred-commits.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/session_group_commit.rs",
+  "crates/pi-durable/tests/upstream/session_deferred_commits.rs",
+]
+test_modules = [
+  "session_group_commit",
+  "session_deferred_commits",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 1680
+priority = 81
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- session_group_commit:: session_deferred_commits::"
+done = "python3 scripts/check-task.py fix-durable-session-tests-2-1"
+notes = "Fix the findings of the audit of durable-session-tests-2 (.port/audits/durable-session-tests-2.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/session_group_commit.rs:1495: upstream ends \"fails the Session for a deferred commit memory cannot adopt, and still closes\" with `await session.close(context)`, so the test fails if close rejects; Rust discards the result with `let _ = session.close(&context()).await`, so a close that returns Err goes unnoticed. The same applies at line 1529 (\"settles a deferred commit whose adoption throws, alone, and closes\") and line 1570 (\"fails the Session for a throw in the read caches' write-through\"). On a failed Session, close skips the store and returns Ok when Storage closes, so these should be `.unwrap()`.\n- [weakened-assertion] crates/pi-durable/tests/upstream/session_deferred_commits.rs:1397: in \"show every held commit to watches and the Session's own observers, once\", upstream maps every change of each observed publication, so a table change in a stored publication appears as `false` and fails the `toEqual`; Rust goes through `observed_document_changes` (line 474), which drops `CommitChange::Table` from stored publications, so an unexpected table change would still pass."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
