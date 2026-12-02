@@ -21,6 +21,7 @@ futures = { workspace = true }
 async-trait = { workspace = true }
 regex = { workspace = true }
 ignore = { workspace = true }
+indexmap = { workspace = true }
 chrono = { workspace = true }
 parking_lot = { workspace = true }
 libc = { workspace = true }

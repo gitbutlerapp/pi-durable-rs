@@ -1,1 +1,1675 @@
-//! Port of packages/coding-agent/src/core/auth-storage.ts at upstream 0b251093e. Task ca-config-auth: replace this stub.
+//! Port of packages/coding-agent/src/core/auth-storage.ts at upstream 0b251093e.
+//!
+//! CredentialStore implementation backed by auth.json.
+//! Provider auth orchestration belongs to ModelRuntime and pi-ai Models.
+//!
+//! Deviations from upstream:
+//! - auth.json's contents are a JSON object (`AuthStorageData`) as upstream's are, so entries this port does not
+//!   model keep their fields when another entry is written. `read` and `modify` convert an entry to a pi-ai
+//!   `Credential`; an entry that is no valid credential fails them with `Invalid auth.json credential for provider
+//!   "<id>"`, where upstream hands the raw object on. `list` leaves out entries whose `type` is neither `api_key` nor
+//!   `oauth`.
+//! - auth.json content that is valid JSON but no object is an error (`Invalid auth.json: expected an object`), where
+//!   upstream fails later on a property access or treats an array as an object.
+//! - `withLock<T>` and `withLockAsync<T>` are generic, so [`AuthStorageBackend`] has object-safe forms that return
+//!   only `next`, and [`AuthStorageBackendExt`] adds the generic forms on top.
+//! - Upstream shares one read state between the `AuthStorage` instances of the first auth path a process opens.
+//!   Rust shares one per auth path. A process that opens a single auth path, as pi does, sees no difference; tests
+//!   that run in parallel with their own paths each get the sharing upstream's test process gets.
+//! - `withLockAsync` of both backends and the coalesced reload run on their own tokio task, so they settle even when
+//!   the caller drops the future, as a JavaScript promise does. Calling them needs a tokio runtime.
+//! - proper-lockfile 4.1.2, which upstream locks auth.json with, has no task of its own. The part this file uses
+//!   is ported in [`lockfile`] below: the same `<file>.lock` directory, staleness and mtime updates, so Rust and
+//!   TypeScript processes exclude each other. Not ported from it: `retries` (every caller passes 0), `unlock`,
+//!   `check`, custom `fs` and `lockfilePath`, and the exit hook that removes held locks; a [`lockfile::Release`]
+//!   that is dropped without being called removes its lock instead. The synchronous lock has no mtime updates:
+//!   upstream's never run either, since `withLock` releases the lock before the event loop runs again.
+//! - `vi.spyOn(lockfile, "lock")` and `vi.spyOn(lockfile, "lockSync")` are [`lockfile::stub_lock`] and
+//!   [`lockfile::stub_lock_sync`], which hold for the calling thread only.
+//! - Node errors with a `code` (`ELOCKED`, `EPERM`, `ENOENT`) are [`ErrnoException`]s.
+//! - `Math.random()` for the lock retry jitter comes from std's randomly seeded hasher.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::io;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
+
+use futures::FutureExt;
+use futures::future::{BoxFuture, Shared};
+use parking_lot::Mutex;
+use serde_json::Value;
+use tokio::sync::oneshot;
+
+use pi_ai::auth::types::{
+    AbortedError, ApiKeyCredential, AuthError, AuthOperationOptions, AuthType, Credential,
+    CredentialInfo, CredentialStore, ModifyCredentialFn, auth_error, race_with_signal,
+    throw_if_aborted,
+};
+use pi_js::abort::{AbortController, AbortReason, AbortSignal, DomException};
+
+use crate::config::get_agent_dir;
+use crate::core::resolve_config_value::{
+    clear_config_value_cache_entry, is_command_config_value, resolve_config_value,
+};
+use crate::utils::paths::{
+    FileUrlToPathError, PathInputOptions, get_file_revision, native, normalize_path, platform,
+};
+use crate::utils::text::strip_bom;
+
+/// `Record<string, Credential>` as auth.json stores it.
+pub type AuthStorageData = serde_json::Map<String, Value>;
+
+// On Windows, a just-removed lock directory can stay "delete pending" while another process
+// (antivirus, indexer, another pi checking the lock) still has it open. mkdir then fails with
+// EPERM until that handle closes. Retry this briefly so real permission errors still fail fast.
+const MAX_EPERM_RETRIES: u32 = 5;
+
+fn get_retryable_lock_error_code(error: &ErrnoException) -> Option<&'static str> {
+    match error.code.as_deref() {
+        Some("ELOCKED") => Some("ELOCKED"),
+        Some("EPERM") if platform() == "win32" => Some("EPERM"),
+        _ => None,
+    }
+}
+
+/// What a `withLock` callback returns: its result, and the new file content, if any.
+pub struct LockResult<T> {
+    pub result: T,
+    pub next: Option<String>,
+}
+
+// The mode applies only on creation so administrator-managed modes and ACLs remain intact.
+const AUTH_FILE_MODE: u32 = 0o600;
+
+/// A Node error with a `code`, as `fs` and proper-lockfile throw: `Object.assign(new Error(message), { code })`.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct ErrnoException {
+    pub code: Option<String>,
+    pub message: String,
+}
+
+impl ErrnoException {
+    pub fn new(message: impl Into<String>, code: Option<&str>) -> Self {
+        Self {
+            code: code.map(str::to_owned),
+            message: message.into(),
+        }
+    }
+
+    /// The error Node's `fs.<syscall>(path)` throws for `error`: `ENOENT: no such file or directory, open '<path>'`.
+    pub fn from_io(error: &io::Error, syscall: &str, path: &str) -> Self {
+        match errno_name(error) {
+            Some((code, description)) => Self::new(
+                format!("{code}: {description}, {syscall} '{path}'"),
+                Some(code),
+            ),
+            None => Self::new(error.to_string(), None),
+        }
+    }
+}
+
+fn errno_name(error: &io::Error) -> Option<(&'static str, &'static str)> {
+    #[cfg(unix)]
+    if let Some(errno) = error.raw_os_error() {
+        let name = match errno {
+            libc::ENOENT => ("ENOENT", "no such file or directory"),
+            libc::EEXIST => ("EEXIST", "file already exists"),
+            libc::EPERM => ("EPERM", "operation not permitted"),
+            libc::EACCES => ("EACCES", "permission denied"),
+            libc::ENOTDIR => ("ENOTDIR", "not a directory"),
+            libc::EISDIR => ("EISDIR", "illegal operation on a directory"),
+            libc::ENOTEMPTY => ("ENOTEMPTY", "directory not empty"),
+            libc::EBUSY => ("EBUSY", "resource busy or locked"),
+            libc::EROFS => ("EROFS", "read-only file system"),
+            libc::ELOOP => ("ELOOP", "too many symbolic links encountered"),
+            libc::ENAMETOOLONG => ("ENAMETOOLONG", "name too long"),
+            libc::ENOSPC => ("ENOSPC", "no space left on device"),
+            _ => return None,
+        };
+        return Some(name);
+    }
+    match error.kind() {
+        io::ErrorKind::NotFound => Some(("ENOENT", "no such file or directory")),
+        io::ErrorKind::AlreadyExists => Some(("EEXIST", "file already exists")),
+        io::ErrorKind::PermissionDenied => Some(("EACCES", "permission denied")),
+        _ => None,
+    }
+}
+
+fn fs_error(error: &io::Error, syscall: &str, path: &str) -> AuthError {
+    Box::new(ErrnoException::from_io(error, syscall, path))
+}
+
+/// `Date.now()`.
+fn date_now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |duration| duration.as_millis() as f64)
+}
+
+/// `Math.random()`: a number in `[0, 1)`.
+fn math_random() -> f64 {
+    use std::hash::BuildHasher;
+    let bits = std::collections::hash_map::RandomState::new().hash_one(std::time::Instant::now());
+    (bits >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// `readFileSync(path, "utf-8")`: invalid UTF-8 becomes U+FFFD, as Node's decoder does.
+fn read_file_utf8(path: &str) -> io::Result<String> {
+    let bytes = std::fs::read(path)?;
+    Ok(match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+    })
+}
+
+/// `writeFileSync(path, content, { encoding: "utf-8", mode: 0o600 })`.
+fn write_auth_file(path: &str, content: &str) -> Result<(), AuthError> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(AUTH_FILE_MODE);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|error| fs_error(&error, "open", path))?;
+    file.write_all(content.as_bytes())
+        .map_err(|error| fs_error(&error, "write", path))
+}
+
+/// `await sleep(delayMs, undefined, { signal })` from `timers/promises`: rejects with an `AbortError` when the
+/// signal aborts.
+async fn sleep(delay_ms: f64, signal: Option<&AbortSignal>) -> Result<(), AuthError> {
+    let sleep = tokio::time::sleep(Duration::from_millis(delay_ms.max(0.0) as u64));
+    let Some(signal) = signal else {
+        sleep.await;
+        return Ok(());
+    };
+    let abort_error = || {
+        Box::new(AbortedError(AbortReason::error(DomException::new(
+            "The operation was aborted",
+            "AbortError",
+        )))) as AuthError
+    };
+    if signal.aborted() {
+        return Err(abort_error());
+    }
+    tokio::select! {
+        () = sleep => Ok(()),
+        () = signal.wait() => Err(abort_error()),
+    }
+}
+
+/// An error several readers of one coalesced reload receive.
+#[derive(Clone, Debug)]
+struct SharedAuthError(Arc<AuthError>);
+
+impl std::fmt::Display for SharedAuthError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl std::error::Error for SharedAuthError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
+
+type ReloadPromise = Shared<BoxFuture<'static, Result<Arc<AuthStorageData>, SharedAuthError>>>;
+
+struct AuthFileReload {
+    id: u64,
+    controller: AbortController,
+    promise: ReloadPromise,
+    readers: usize,
+}
+
+#[derive(Default)]
+struct AuthFileReadState {
+    data: Arc<AuthStorageData>,
+    revision: Option<String>,
+    reload: Option<AuthFileReload>,
+}
+
+static SHARED_AUTH_FILE_READ_STATES: LazyLock<
+    Mutex<HashMap<String, Arc<Mutex<AuthFileReadState>>>>,
+> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+static NEXT_RELOAD_ID: AtomicU64 = AtomicU64::new(0);
+
+/// The callback of [`AuthStorageBackend::with_lock_dyn`]: sees the current content and returns the next, if any.
+pub type SyncLockFn<'a> = Box<dyn FnOnce(Option<String>) -> Result<Option<String>, AuthError> + 'a>;
+
+/// The callback of [`AuthStorageBackend::with_lock_async_dyn`].
+pub type AsyncLockFn =
+    Box<dyn FnOnce(Option<String>) -> BoxFuture<'static, Result<Option<String>, AuthError>> + Send>;
+
+pub trait AuthStorageBackend: Send + Sync {
+    /// `withLock(fn)`, with `fn` returning only `next`.
+    fn with_lock_dyn(&self, f: SyncLockFn<'_>) -> Result<(), AuthError>;
+
+    /// `withLockAsync(fn, options)`, with `fn` returning only `next`.
+    fn with_lock_async_dyn(
+        &self,
+        f: AsyncLockFn,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<(), AuthError>>;
+}
+
+/// `withLock<T>` and `withLockAsync<T>` of an [`AuthStorageBackend`].
+pub trait AuthStorageBackendExt: AuthStorageBackend {
+    fn with_lock<T>(
+        &self,
+        f: impl FnOnce(Option<String>) -> Result<LockResult<T>, AuthError>,
+    ) -> Result<T, AuthError> {
+        let mut result = None;
+        self.with_lock_dyn(Box::new(|current| {
+            let LockResult {
+                result: value,
+                next,
+            } = f(current)?;
+            result = Some(value);
+            Ok(next)
+        }))?;
+        result.ok_or_else(|| auth_error("Auth storage lock callback did not run"))
+    }
+
+    fn with_lock_async<T, F, Fut>(
+        &self,
+        f: F,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<T, AuthError>>
+    where
+        T: Send + 'static,
+        F: FnOnce(Option<String>) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<LockResult<T>, AuthError>> + Send + 'static,
+    {
+        let slot: Arc<Mutex<Option<T>>> = Arc::new(Mutex::new(None));
+        let result_slot = slot.clone();
+        let operation = self.with_lock_async_dyn(
+            Box::new(move |current| {
+                async move {
+                    let LockResult { result, next } = f(current).await?;
+                    *result_slot.lock() = Some(result);
+                    Ok(next)
+                }
+                .boxed()
+            }),
+            options,
+        );
+        async move {
+            operation.await?;
+            let result = slot.lock().take();
+            result.ok_or_else(|| auth_error("Auth storage lock callback did not run"))
+        }
+        .boxed()
+    }
+}
+
+impl<B: AuthStorageBackend + ?Sized> AuthStorageBackendExt for B {}
+
+/// `join(getAgentDir(), "auth.json")`, normalized.
+fn default_auth_path(auth_path: Option<&str>) -> Result<String, FileUrlToPathError> {
+    let auth_path = match auth_path {
+        Some(auth_path) => auth_path.to_owned(),
+        None => native::join(&[&get_agent_dir()?, "auth.json"]),
+    };
+    normalize_path(&auth_path, &PathInputOptions::default())
+}
+
+pub struct FileAuthStorageBackend {
+    auth_path: String,
+}
+
+impl FileAuthStorageBackend {
+    /// `authPath` defaults to `join(getAgentDir(), "auth.json")`.
+    pub fn new(auth_path: Option<&str>) -> Result<Self, FileUrlToPathError> {
+        Ok(Self {
+            auth_path: default_auth_path(auth_path)?,
+        })
+    }
+
+    fn ensure_parent_dir(auth_path: &str) -> Result<(), AuthError> {
+        let Some(dir) = Path::new(auth_path).parent() else {
+            return Ok(());
+        };
+        if !dir.exists() {
+            let mut builder = std::fs::DirBuilder::new();
+            builder.recursive(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            builder
+                .create(dir)
+                .map_err(|error| fs_error(&error, "mkdir", &dir.to_string_lossy()))?;
+        }
+        Ok(())
+    }
+
+    fn ensure_file_exists(auth_path: &str) -> Result<(), AuthError> {
+        if !Path::new(auth_path).exists() {
+            write_auth_file(auth_path, "{}")?;
+        }
+        Ok(())
+    }
+
+    fn acquire_lock_sync_with_retry(path: &str) -> Result<lockfile::ReleaseSync, ErrnoException> {
+        let max_attempts = 10;
+        let delay = Duration::from_millis(20);
+        let mut attempt = 1;
+        loop {
+            // Lock the resolved file so symlinked aliases of auth.json share one lock (#11655).
+            match lockfile::lock_sync(path, lockfile::LockOptions::default()) {
+                Ok(release) => return Ok(release),
+                Err(error) => {
+                    if get_retryable_lock_error_code(&error).is_none() || attempt == max_attempts {
+                        return Err(error);
+                    }
+                    // Sleep synchronously to avoid changing callers to async.
+                    std::thread::sleep(delay);
+                }
+            }
+            attempt += 1;
+        }
+    }
+
+    async fn acquire_lock_async(
+        auth_path: &str,
+        signal: Option<&AbortSignal>,
+        on_compromised: lockfile::OnCompromised,
+    ) -> Result<lockfile::Release, AuthError> {
+        let stale_ms = 30_000.0;
+        let max_delay_ms = 2_000.0;
+        let deadline = date_now() + stale_ms;
+        let mut retry = 0;
+        let mut eperm_retries = 0;
+        loop {
+            if let Some(signal) = signal {
+                throw_if_aborted(signal)?;
+            }
+            // Lock the resolved file so symlinked aliases of auth.json share one lock (#11655).
+            let locked = lockfile::lock(
+                auth_path,
+                lockfile::LockOptions {
+                    stale: Some(stale_ms),
+                    on_compromised: Some(on_compromised.clone()),
+                    ..lockfile::LockOptions::default()
+                },
+            )
+            .await;
+            let release = match locked {
+                Ok(release) => release,
+                Err(error) => {
+                    if let Some(signal) = signal {
+                        throw_if_aborted(signal)?;
+                    }
+                    let code = get_retryable_lock_error_code(&error);
+                    let remaining_ms = deadline - date_now();
+                    let Some(code) = code.filter(|_| remaining_ms > 0.0) else {
+                        return Err(Box::new(error));
+                    };
+                    // The 30s deadline is for waiting on another holder; cap EPERM retries separately.
+                    if code == "EPERM" {
+                        eperm_retries += 1;
+                        if eperm_retries > MAX_EPERM_RETRIES {
+                            return Err(Box::new(error));
+                        }
+                    }
+                    let base_delay_ms = (10.0 * 2f64.powi(retry)).min(max_delay_ms / 2.0);
+                    retry += 1;
+                    let delay_ms = (base_delay_ms * (1.0 + math_random()))
+                        .round()
+                        .min(remaining_ms);
+                    sleep(delay_ms, signal).await?;
+                    continue;
+                }
+            };
+            if let Some(signal) = signal
+                && let Err(aborted) = throw_if_aborted(signal)
+            {
+                release()
+                    .await
+                    .map_err(|error| Box::new(error) as AuthError)?;
+                return Err(aborted);
+            }
+            return Ok(release);
+        }
+    }
+
+    async fn with_lock_async_inner(
+        auth_path: String,
+        f: AsyncLockFn,
+        options: AuthOperationOptions,
+    ) -> Result<(), AuthError> {
+        let signal = options.signal;
+        if let Some(signal) = &signal {
+            throw_if_aborted(signal)?;
+        }
+        Self::ensure_parent_dir(&auth_path)?;
+        Self::ensure_file_exists(&auth_path)?;
+
+        let lock_compromised: Arc<Mutex<Option<ErrnoException>>> = Arc::default();
+        let throw_if_compromised = || -> Result<(), AuthError> {
+            match lock_compromised.lock().clone() {
+                Some(error) => Err(Box::new(error)),
+                None => Ok(()),
+            }
+        };
+
+        let compromised = lock_compromised.clone();
+        let release = Self::acquire_lock_async(
+            &auth_path,
+            signal.as_ref(),
+            Arc::new(move |error| {
+                *compromised.lock() = Some(error);
+            }),
+        )
+        .await?;
+
+        let result = async {
+            throw_if_compromised()?;
+            if let Some(signal) = &signal {
+                throw_if_aborted(signal)?;
+            }
+            let current = if Path::new(&auth_path).exists() {
+                Some(
+                    read_file_utf8(&auth_path)
+                        .map_err(|error| fs_error(&error, "open", &auth_path))?,
+                )
+            } else {
+                None
+            };
+            let next = f(current).await?;
+            throw_if_compromised()?;
+            if let Some(signal) = &signal {
+                throw_if_aborted(signal)?;
+            }
+            if let Some(next) = next {
+                write_auth_file(&auth_path, &next)?;
+            }
+            throw_if_compromised()?;
+            Ok(())
+        }
+        .await;
+        // Ignore unlock errors when lock is compromised.
+        let _ = release().await;
+        result
+    }
+}
+
+impl AuthStorageBackend for FileAuthStorageBackend {
+    fn with_lock_dyn(&self, f: SyncLockFn<'_>) -> Result<(), AuthError> {
+        Self::ensure_parent_dir(&self.auth_path)?;
+        Self::ensure_file_exists(&self.auth_path)?;
+
+        let release = Self::acquire_lock_sync_with_retry(&self.auth_path)
+            .map_err(|error| Box::new(error) as AuthError)?;
+        let result = (|| {
+            let current = if Path::new(&self.auth_path).exists() {
+                Some(
+                    read_file_utf8(&self.auth_path)
+                        .map_err(|error| fs_error(&error, "open", &self.auth_path))?,
+                )
+            } else {
+                None
+            };
+            if let Some(next) = f(current)? {
+                write_auth_file(&self.auth_path, &next)?;
+            }
+            Ok(())
+        })();
+        // An error of `release()` in `finally` replaces the result.
+        release().map_err(|error| Box::new(error) as AuthError)?;
+        result
+    }
+
+    fn with_lock_async_dyn(
+        &self,
+        f: AsyncLockFn,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<(), AuthError>> {
+        let task = tokio::spawn(Self::with_lock_async_inner(
+            self.auth_path.clone(),
+            f,
+            options,
+        ));
+        async move {
+            task.await
+                .map_err(|error| auth_error(format!("Auth storage task failed: {error}")))?
+        }
+        .boxed()
+    }
+}
+
+fn invalid_credential(provider_id: &str) -> AuthError {
+    auth_error(format!(
+        "Invalid auth.json credential for provider \"{provider_id}\""
+    ))
+}
+
+/// A stored entry as a pi-ai `Credential`.
+fn credential_from_value(provider_id: &str, value: &Value) -> Result<Credential, AuthError> {
+    serde_json::from_value(value.clone()).map_err(|_| invalid_credential(provider_id))
+}
+
+fn credential_to_value(credential: &Credential) -> Result<Value, AuthError> {
+    serde_json::to_value(credential).map_err(|error| Box::new(error) as AuthError)
+}
+
+/// `credential.type` of a stored entry, when it is one this port models.
+fn stored_credential_type(credential: &Value) -> Option<AuthType> {
+    match credential.get("type").and_then(Value::as_str) {
+        Some("api_key") => Some(AuthType::ApiKey),
+        Some("oauth") => Some(AuthType::OAuth),
+        _ => None,
+    }
+}
+
+fn credential_infos(data: &AuthStorageData) -> Vec<CredentialInfo> {
+    data.iter()
+        .filter_map(|(provider_id, credential)| {
+            Some(CredentialInfo {
+                provider_id: provider_id.clone(),
+                type_: stored_credential_type(credential)?,
+            })
+        })
+        .collect()
+}
+
+pub struct ReadOnlyAuthStorage {
+    auth_path: String,
+    data: Mutex<Option<Arc<AuthStorageData>>>,
+}
+
+impl ReadOnlyAuthStorage {
+    /// `authPath` defaults to `join(getAgentDir(), "auth.json")`.
+    pub fn new(auth_path: Option<&str>) -> Result<Self, FileUrlToPathError> {
+        Ok(Self {
+            auth_path: default_auth_path(auth_path)?,
+            data: Mutex::new(None),
+        })
+    }
+
+    fn load(&self) -> Result<Arc<AuthStorageData>, AuthError> {
+        if let Some(data) = self.data.lock().clone() {
+            return Ok(data);
+        }
+
+        let parsed = match read_file_utf8(&self.auth_path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let data = Arc::new(AuthStorageData::new());
+                *self.data.lock() = Some(data.clone());
+                return Ok(data);
+            }
+            Err(error) => Err(ErrnoException::from_io(&error, "open", &self.auth_path).message),
+            Ok(content) => pi_js::json_parse(strip_bom(&content)).map_err(|error| error.message),
+        };
+        let parsed =
+            parsed.map_err(|message| auth_error(format!("Failed to read auth.json: {message}")))?;
+
+        let Value::Object(parsed) = parsed else {
+            return Err(auth_error("Invalid auth.json: expected an object"));
+        };
+        for (provider_id, credential) in &parsed {
+            let Value::Object(value) = credential else {
+                return Err(invalid_credential(provider_id));
+            };
+            let type_ = value.get("type").and_then(Value::as_str);
+            if type_ == Some("api_key") {
+                let valid_key = value.get("key").is_none_or(Value::is_string);
+                let valid_env = match value.get("env") {
+                    None => true,
+                    Some(Value::Object(env)) => env.values().all(Value::is_string),
+                    Some(_) => false,
+                };
+                if valid_key && valid_env {
+                    continue;
+                }
+            } else if type_ == Some("oauth")
+                && value.get("access").is_some_and(Value::is_string)
+                && value.get("refresh").is_some_and(Value::is_string)
+                && value
+                    .get("expires")
+                    .and_then(Value::as_f64)
+                    .is_some_and(f64::is_finite)
+            {
+                continue;
+            }
+            return Err(invalid_credential(provider_id));
+        }
+
+        let data = Arc::new(parsed);
+        *self.data.lock() = Some(data.clone());
+        Ok(data)
+    }
+}
+
+#[async_trait::async_trait]
+impl CredentialStore for ReadOnlyAuthStorage {
+    async fn read(
+        &self,
+        provider_id: &str,
+        options: AuthOperationOptions,
+    ) -> Result<Option<Credential>, AuthError> {
+        if let Some(signal) = &options.signal {
+            throw_if_aborted(signal)?;
+        }
+        let data = self.load()?;
+        if let Some(signal) = &options.signal {
+            throw_if_aborted(signal)?;
+        }
+        let Some(credential) = data.get(provider_id) else {
+            return Ok(None);
+        };
+        let credential = credential_from_value(provider_id, credential)?;
+        match credential {
+            Credential::ApiKey(ApiKeyCredential {
+                key: Some(key),
+                env,
+            }) if !key.is_empty() && !is_command_config_value(&key) => {
+                Ok(Some(Credential::ApiKey(ApiKeyCredential {
+                    key: resolve_config_value(&key, env.as_ref()),
+                    env,
+                })))
+            }
+            credential => Ok(Some(credential)),
+        }
+    }
+
+    async fn list(&self, options: AuthOperationOptions) -> Result<Vec<CredentialInfo>, AuthError> {
+        if let Some(signal) = &options.signal {
+            throw_if_aborted(signal)?;
+        }
+        let credentials = credential_infos(&*self.load()?);
+        if let Some(signal) = &options.signal {
+            throw_if_aborted(signal)?;
+        }
+        Ok(credentials)
+    }
+
+    fn modify(
+        &self,
+        _provider_id: &str,
+        _f: ModifyCredentialFn,
+        _options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<Option<Credential>, AuthError>> {
+        async {
+            Err(auth_error(
+                "Read-only credential storage cannot modify auth.json",
+            ))
+        }
+        .boxed()
+    }
+
+    fn delete(
+        &self,
+        _provider_id: &str,
+        _options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<(), AuthError>> {
+        async {
+            Err(auth_error(
+                "Read-only credential storage cannot modify auth.json",
+            ))
+        }
+        .boxed()
+    }
+}
+
+type AsyncChain = Shared<BoxFuture<'static, ()>>;
+
+pub struct InMemoryAuthStorageBackend {
+    value: Arc<Mutex<Option<String>>>,
+    async_chain: Mutex<AsyncChain>,
+}
+
+impl Default for InMemoryAuthStorageBackend {
+    fn default() -> Self {
+        Self {
+            value: Arc::default(),
+            async_chain: Mutex::new(futures::future::ready(()).boxed().shared()),
+        }
+    }
+}
+
+impl InMemoryAuthStorageBackend {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl AuthStorageBackend for InMemoryAuthStorageBackend {
+    fn with_lock_dyn(&self, f: SyncLockFn<'_>) -> Result<(), AuthError> {
+        let current = self.value.lock().clone();
+        if let Some(next) = f(current)? {
+            *self.value.lock() = Some(next);
+        }
+        Ok(())
+    }
+
+    fn with_lock_async_dyn(
+        &self,
+        f: AsyncLockFn,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<(), AuthError>> {
+        let (settled, settled_rx) = oneshot::channel::<()>();
+        let tail: AsyncChain = async move {
+            let _ = settled_rx.await;
+        }
+        .boxed()
+        .shared();
+        let previous = std::mem::replace(&mut *self.async_chain.lock(), tail);
+        let value = self.value.clone();
+        let signal = options.signal.clone();
+        let operation = tokio::spawn(async move {
+            previous.await;
+            let result = async {
+                if let Some(signal) = &signal {
+                    throw_if_aborted(signal)?;
+                }
+                let current = value.lock().clone();
+                let next = f(current).await?;
+                if let Some(signal) = &signal {
+                    throw_if_aborted(signal)?;
+                }
+                if let Some(next) = next {
+                    *value.lock() = Some(next);
+                }
+                Ok(())
+            }
+            .await;
+            drop(settled);
+            result
+        });
+        let operation = async move {
+            operation
+                .await
+                .map_err(|error| auth_error(format!("Auth storage task failed: {error}")))?
+        };
+        match options.signal {
+            Some(signal) => async move { race_with_signal(operation, &signal).await }.boxed(),
+            None => operation.boxed(),
+        }
+    }
+}
+
+fn parse_storage_data(content: Option<&str>) -> Result<AuthStorageData, AuthError> {
+    let Some(content) = content.filter(|content| !content.is_empty()) else {
+        return Ok(AuthStorageData::new());
+    };
+    match pi_js::json_parse(strip_bom(content)) {
+        Ok(Value::Object(data)) => Ok(data),
+        Ok(_) => Err(auth_error("Invalid auth.json: expected an object")),
+        Err(error) => Err(Box::new(error)),
+    }
+}
+
+fn update_read_state(
+    read_state: &Mutex<AuthFileReadState>,
+    data: Arc<AuthStorageData>,
+    revision: Option<String>,
+) {
+    let mut read_state = read_state.lock();
+    read_state.data = data;
+    read_state.revision = revision;
+}
+
+/// `JSON.stringify(data, null, 2)`.
+fn stringify_storage_data(data: &AuthStorageData) -> String {
+    pi_js::stringify_pretty(&Value::Object(data.clone()), 2)
+}
+
+/// The `finally` of `readLatestData`: the reader leaves, and the last one aborts a reload nobody waits for.
+struct ReloadReader {
+    read_state: Arc<Mutex<AuthFileReadState>>,
+    id: u64,
+}
+
+impl Drop for ReloadReader {
+    fn drop(&mut self) {
+        let controller = {
+            let mut read_state = self.read_state.lock();
+            let Some(reload) = read_state
+                .reload
+                .as_mut()
+                .filter(|reload| reload.id == self.id)
+            else {
+                return;
+            };
+            reload.readers -= 1;
+            if reload.readers > 0 {
+                return;
+            }
+            read_state.reload.take().map(|reload| reload.controller)
+        };
+        if let Some(controller) = controller {
+            controller.abort(None);
+        }
+    }
+}
+
+/// Credential storage backed by a JSON file.
+#[derive(Clone)]
+pub struct AuthStorage {
+    storage: Arc<dyn AuthStorageBackend>,
+    auth_path: Option<String>,
+    read_state: Arc<Mutex<AuthFileReadState>>,
+}
+
+impl AuthStorage {
+    fn new(storage: Arc<dyn AuthStorageBackend>, auth_path: Option<String>) -> Self {
+        let read_state = match &auth_path {
+            Some(auth_path) => SHARED_AUTH_FILE_READ_STATES
+                .lock()
+                .entry(auth_path.clone())
+                .or_default()
+                .clone(),
+            None => Arc::default(),
+        };
+        let auth_storage = Self {
+            storage,
+            auth_path,
+            read_state,
+        };
+        if let Some(auth_path) = &auth_storage.auth_path {
+            let revision = get_file_revision(auth_path);
+            if revision.is_some() && revision == auth_storage.read_state.lock().revision {
+                return auth_storage;
+            }
+        }
+        auth_storage.reload();
+        auth_storage
+    }
+
+    /// `authPath` defaults to `join(getAgentDir(), "auth.json")`.
+    pub fn create(auth_path: Option<&str>) -> Result<Self, FileUrlToPathError> {
+        let normalized_auth_path = default_auth_path(auth_path)?;
+        Ok(Self::new(
+            Arc::new(FileAuthStorageBackend {
+                auth_path: normalized_auth_path.clone(),
+            }),
+            Some(normalized_auth_path),
+        ))
+    }
+
+    pub fn from_storage(storage: Arc<dyn AuthStorageBackend>) -> Self {
+        Self::new(storage, None)
+    }
+
+    /// `data` defaults to `{}`.
+    pub fn in_memory(data: Option<AuthStorageData>) -> Self {
+        let storage = InMemoryAuthStorageBackend::new();
+        let data = data.unwrap_or_default();
+        let _ = storage.with_lock(|_| {
+            Ok(LockResult {
+                result: (),
+                next: Some(stringify_storage_data(&data)),
+            })
+        });
+        Self::from_storage(Arc::new(storage))
+    }
+
+    /// Reload credentials from storage.
+    pub fn reload(&self) {
+        let mut content: Option<String> = None;
+        let mut revision: Option<String> = None;
+        let locked = self.storage.with_lock(|current| {
+            content = current;
+            revision = self.auth_path.as_deref().and_then(get_file_revision);
+            Ok(LockResult {
+                result: (),
+                next: None,
+            })
+        });
+        // Preserve the last valid in-memory snapshot.
+        if locked.is_ok()
+            && let Ok(data) = parse_storage_data(content.as_deref())
+        {
+            update_read_state(&self.read_state, Arc::new(data), revision);
+        }
+    }
+
+    fn reload_from_storage_async(
+        &self,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<Arc<AuthStorageData>, AuthError>> {
+        let read_state = self.read_state.clone();
+        let auth_path = self.auth_path.clone();
+        self.storage.with_lock_async(
+            move |content| async move {
+                let current_data = Arc::new(parse_storage_data(content.as_deref())?);
+                let revision = auth_path.as_deref().and_then(get_file_revision);
+                update_read_state(&read_state, current_data.clone(), revision);
+                Ok(LockResult {
+                    result: current_data,
+                    next: None,
+                })
+            },
+            options,
+        )
+    }
+
+    async fn read_latest_data(
+        &self,
+        options: &AuthOperationOptions,
+    ) -> Result<Arc<AuthStorageData>, AuthError> {
+        let signal = options.signal.as_ref();
+        if let Some(signal) = signal {
+            throw_if_aborted(signal)?;
+        }
+        let Some(auth_path) = &self.auth_path else {
+            let reload = self.reload_from_storage_async(options.clone());
+            return match signal {
+                Some(_) => reload.await,
+                None => Ok(match reload.await {
+                    Ok(data) => data,
+                    Err(_) => self.read_state.lock().data.clone(),
+                }),
+            };
+        };
+        let revision = get_file_revision(auth_path);
+        let (promise, reader) = {
+            let mut read_state = self.read_state.lock();
+            if revision.is_some() && revision == read_state.revision {
+                return Ok(read_state.data.clone());
+            }
+            if read_state.reload.is_none() {
+                let controller = AbortController::new();
+                let id = NEXT_RELOAD_ID.fetch_add(1, Ordering::Relaxed);
+                let reload = self.reload_from_storage_async(AuthOperationOptions {
+                    signal: Some(controller.signal().clone()),
+                });
+                let settled_state = self.read_state.clone();
+                let task = tokio::spawn(async move {
+                    let result = reload.await;
+                    let mut read_state = settled_state.lock();
+                    if read_state
+                        .reload
+                        .as_ref()
+                        .is_some_and(|reload| reload.id == id)
+                    {
+                        read_state.reload = None;
+                    }
+                    result.map_err(|error| SharedAuthError(Arc::new(error)))
+                });
+                let promise: ReloadPromise = async move {
+                    task.await.unwrap_or_else(|error| {
+                        Err(SharedAuthError(Arc::new(auth_error(format!(
+                            "Auth storage reload failed: {error}"
+                        )))))
+                    })
+                }
+                .boxed()
+                .shared();
+                read_state.reload = Some(AuthFileReload {
+                    id,
+                    controller,
+                    promise,
+                    readers: 0,
+                });
+            }
+
+            let reload = read_state.reload.as_mut().expect("a reload was just set");
+            reload.readers += 1;
+            (
+                reload.promise.clone(),
+                ReloadReader {
+                    read_state: self.read_state.clone(),
+                    id: reload.id,
+                },
+            )
+        };
+
+        let promise = async move { promise.await.map_err(|error| Box::new(error) as AuthError) };
+        let result = match signal {
+            Some(signal) => race_with_signal(promise, signal).await,
+            None => Ok(match promise.await {
+                Ok(data) => data,
+                Err(_) => self.read_state.lock().data.clone(),
+            }),
+        };
+        drop(reader);
+        result
+    }
+
+    async fn read_credential(
+        &self,
+        provider: &str,
+        options: AuthOperationOptions,
+    ) -> Result<Option<Credential>, AuthError> {
+        let data = self.read_latest_data(&options).await?;
+        if let Some(signal) = &options.signal {
+            throw_if_aborted(signal)?;
+        }
+        let Some(credential) = data.get(provider) else {
+            return Ok(None);
+        };
+        match credential_from_value(provider, credential)? {
+            Credential::ApiKey(ApiKeyCredential {
+                key: Some(key),
+                env,
+            }) => Ok(Some(Credential::ApiKey(ApiKeyCredential {
+                key: resolve_config_value(&key, env.as_ref()),
+                env,
+            }))),
+            credential => Ok(Some(credential)),
+        }
+    }
+
+    fn modify_credential(
+        &self,
+        provider: &str,
+        f: ModifyCredentialFn,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<Option<Credential>, AuthError>> {
+        struct Outcome {
+            latest_data: Arc<AuthStorageData>,
+            revision: Option<String>,
+            written: Option<Credential>,
+        }
+        let outcome = Arc::new(Mutex::new(Outcome {
+            latest_data: self.read_state.lock().data.clone(),
+            revision: None,
+            written: None,
+        }));
+        let provider = provider.to_owned();
+        let auth_path = self.auth_path.clone();
+        let locked_outcome = outcome.clone();
+        let operation = self.storage.with_lock_async(
+            move |content| async move {
+                let mut current_data = parse_storage_data(content.as_deref())?;
+                let current = current_data
+                    .get(&provider)
+                    .map(|credential| credential_from_value(&provider, credential))
+                    .transpose()?;
+                let Some(next) = f(current.clone()).await? else {
+                    let mut outcome = locked_outcome.lock();
+                    outcome.latest_data = Arc::new(current_data);
+                    outcome.revision = auth_path.as_deref().and_then(get_file_revision);
+                    return Ok(LockResult {
+                        result: current,
+                        next: None,
+                    });
+                };
+
+                current_data.insert(provider, credential_to_value(&next)?);
+                let content = stringify_storage_data(&current_data);
+                let mut outcome = locked_outcome.lock();
+                outcome.latest_data = Arc::new(current_data);
+                outcome.written = Some(next.clone());
+                Ok(LockResult {
+                    result: Some(next),
+                    next: Some(content),
+                })
+            },
+            options,
+        );
+        let read_state = self.read_state.clone();
+        async move {
+            let result = operation.await?;
+            let (latest_data, revision, written) = {
+                let mut outcome = outcome.lock();
+                (
+                    outcome.latest_data.clone(),
+                    outcome.revision.take(),
+                    outcome.written.take(),
+                )
+            };
+            update_read_state(&read_state, latest_data, revision);
+            // Command results are cached for the process. Saving a `!command` key, even the same one, runs it
+            // again, so signing in to a secrets manager and saving the key again recovers from a failure.
+            if let Some(Credential::ApiKey(ApiKeyCredential { key: Some(key), .. })) = written
+                && !key.is_empty()
+            {
+                clear_config_value_cache_entry(&key);
+            }
+            Ok(result)
+        }
+        .boxed()
+    }
+
+    fn delete_credential(
+        &self,
+        provider: &str,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<(), AuthError>> {
+        let latest_data = Arc::new(Mutex::new(self.read_state.lock().data.clone()));
+        let provider = provider.to_owned();
+        let locked_latest_data = latest_data.clone();
+        let operation = self.storage.with_lock_async(
+            move |content| async move {
+                let mut current_data = parse_storage_data(content.as_deref())?;
+                current_data.shift_remove(&provider);
+                let content = stringify_storage_data(&current_data);
+                *locked_latest_data.lock() = Arc::new(current_data);
+                Ok(LockResult {
+                    result: (),
+                    next: Some(content),
+                })
+            },
+            options,
+        );
+        let read_state = self.read_state.clone();
+        async move {
+            operation.await?;
+            let latest_data = latest_data.lock().clone();
+            update_read_state(&read_state, latest_data, None);
+            Ok(())
+        }
+        .boxed()
+    }
+
+    /// List credential metadata without resolving configured key values.
+    async fn list_credentials(
+        &self,
+        options: AuthOperationOptions,
+    ) -> Result<Vec<CredentialInfo>, AuthError> {
+        let data = self.read_latest_data(&options).await?;
+        if let Some(signal) = &options.signal {
+            throw_if_aborted(signal)?;
+        }
+        Ok(credential_infos(&data))
+    }
+}
+
+#[async_trait::async_trait]
+impl CredentialStore for AuthStorage {
+    async fn read(
+        &self,
+        provider_id: &str,
+        options: AuthOperationOptions,
+    ) -> Result<Option<Credential>, AuthError> {
+        self.read_credential(provider_id, options).await
+    }
+
+    async fn list(&self, options: AuthOperationOptions) -> Result<Vec<CredentialInfo>, AuthError> {
+        self.list_credentials(options).await
+    }
+
+    fn modify(
+        &self,
+        provider_id: &str,
+        f: ModifyCredentialFn,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<Option<Credential>, AuthError>> {
+        self.modify_credential(provider_id, f, options)
+    }
+
+    fn delete(
+        &self,
+        provider_id: &str,
+        options: AuthOperationOptions,
+    ) -> BoxFuture<'static, Result<(), AuthError>> {
+        self.delete_credential(provider_id, options)
+    }
+}
+
+/// One-off synchronous read of a stored credential from an auth.json file,
+/// without instantiating a store or resolving configured key values.
+/// `authPath` defaults to `join(getAgentDir(), "auth.json")`.
+pub fn read_stored_credential(provider_id: &str, auth_path: Option<&str>) -> Option<Credential> {
+    let auth_path = default_auth_path(auth_path).ok()?;
+    let content = read_file_utf8(&auth_path).ok()?;
+    let data = pi_js::json_parse(strip_bom(&content)).ok()?;
+    serde_json::from_value(data.get(provider_id)?.clone()).ok()
+}
+
+/// The part of proper-lockfile 4.1.2 that auth storage uses: `lock` and `lockSync` with `retries: 0`.
+///
+/// A lock is the directory `<file>.lock`, made with `mkdir`, which is atomic. A holder of an async lock touches
+/// the directory's mtime every `update` milliseconds; a lock whose mtime is older than `stale` milliseconds is
+/// taken over. Locks of one process exclude each other too.
+pub mod lockfile {
+    use std::cell::RefCell;
+    use std::io;
+    use std::sync::{Arc, OnceLock};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use futures::FutureExt;
+    use futures::future::BoxFuture;
+    use parking_lot::Mutex;
+
+    use super::{ErrnoException, date_now};
+    use crate::utils::paths::native;
+
+    /// `options.onCompromised`.
+    pub type OnCompromised = Arc<dyn Fn(ErrnoException) + Send + Sync>;
+    /// The `release` an async lock resolves with.
+    pub type Release = Box<dyn FnOnce() -> BoxFuture<'static, Result<(), ErrnoException>> + Send>;
+    /// The `release` `lockSync` returns.
+    pub type ReleaseSync = Box<dyn FnOnce() -> Result<(), ErrnoException> + Send>;
+    /// A replacement for [`lock`].
+    pub type LockFn = Arc<
+        dyn Fn(&str, LockOptions) -> BoxFuture<'static, Result<Release, ErrnoException>>
+            + Send
+            + Sync,
+    >;
+    /// A replacement for [`lock_sync`].
+    pub type LockSyncFn =
+        Arc<dyn Fn(&str, LockOptions) -> Result<ReleaseSync, ErrnoException> + Send + Sync>;
+
+    /// proper-lockfile's options, as far as auth storage and its tests pass them.
+    #[derive(Clone, Default)]
+    pub struct LockOptions {
+        /// Milliseconds after which a lock that was not updated is stale. Defaults to 10000, at least 2000.
+        pub stale: Option<f64>,
+        /// Milliseconds between mtime updates. Defaults to half of `stale`, between 1000 and half of `stale`.
+        pub update: Option<f64>,
+        /// Lock the file symlinks resolve to. Defaults to true.
+        pub realpath: Option<bool>,
+        /// Called when the lock could not be kept. Without it the error is dropped, where Node would crash.
+        pub on_compromised: Option<OnCompromised>,
+    }
+
+    thread_local! {
+        static LOCK_STUB: RefCell<Option<LockFn>> = const { RefCell::new(None) };
+        static LOCK_SYNC_STUB: RefCell<Option<LockSyncFn>> = const { RefCell::new(None) };
+    }
+
+    /// Replaces [`lock`] for the calling thread, as upstream's tests do with `vi.spyOn(lockfile, "lock")`; `None`
+    /// restores it. [`original_lock`] stays the real one.
+    #[doc(hidden)]
+    pub fn stub_lock(stub: Option<LockFn>) {
+        LOCK_STUB.with(|slot| *slot.borrow_mut() = stub);
+    }
+
+    /// Replaces [`lock_sync`] for the calling thread; `None` restores it.
+    #[doc(hidden)]
+    pub fn stub_lock_sync(stub: Option<LockSyncFn>) {
+        LOCK_SYNC_STUB.with(|slot| *slot.borrow_mut() = stub);
+    }
+
+    /// `lockfile.lock(file, options)`.
+    pub fn lock(
+        file: &str,
+        options: LockOptions,
+    ) -> BoxFuture<'static, Result<Release, ErrnoException>> {
+        if let Some(stub) = LOCK_STUB.with(|slot| slot.borrow().clone()) {
+            return stub(file, options);
+        }
+        original_lock(file, options)
+    }
+
+    /// `lockfile.lockSync(file, options)`.
+    pub fn lock_sync(file: &str, options: LockOptions) -> Result<ReleaseSync, ErrnoException> {
+        if let Some(stub) = LOCK_SYNC_STUB.with(|slot| slot.borrow().clone()) {
+            return stub(file, options);
+        }
+        original_lock_sync(file, options)
+    }
+
+    struct ResolvedOptions {
+        stale: f64,
+        update: f64,
+        realpath: bool,
+    }
+
+    fn resolve_options(options: &LockOptions) -> ResolvedOptions {
+        let stale = options.stale.unwrap_or(10000.0).max(2000.0);
+        let update = options.update.unwrap_or(stale / 2.0);
+        ResolvedOptions {
+            stale,
+            update: update.min(stale / 2.0).max(1000.0),
+            realpath: options.realpath.unwrap_or(true),
+        }
+    }
+
+    fn get_lock_file(file: &str) -> String {
+        format!("{file}.lock")
+    }
+
+    fn resolve_canonical_path(file: &str, realpath: bool) -> Result<String, ErrnoException> {
+        if !realpath {
+            return Ok(native::resolve(&[file]));
+        }
+        // Use realpath to resolve symlinks
+        // It also resolves relative paths
+        std::fs::canonicalize(file)
+            .map(|path| path.to_string_lossy().into_owned())
+            .map_err(|error| ErrnoException::from_io(&error, "realpath", file))
+    }
+
+    /// Upstream's error also carries the `file`, which nothing reads.
+    fn elocked() -> ErrnoException {
+        ErrnoException::new("Lock file is already being held", Some("ELOCKED"))
+    }
+
+    fn mtime_ms(metadata: &std::fs::Metadata) -> f64 {
+        metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0.0, |duration| duration.as_millis() as f64)
+    }
+
+    fn stat(path: &str) -> Result<std::fs::Metadata, (io::Error, ErrnoException)> {
+        std::fs::metadata(path).map_err(|error| {
+            let errno = ErrnoException::from_io(&error, "stat", path);
+            (error, errno)
+        })
+    }
+
+    /// `fs.utimes(path, mtime, mtime)` with a time in milliseconds.
+    fn utimes(path: &str, time_ms: f64) -> Result<(), (io::Error, ErrnoException)> {
+        let time = UNIX_EPOCH + Duration::from_millis(time_ms as u64);
+        std::fs::File::open(path)
+            .and_then(|file| {
+                file.set_times(
+                    std::fs::FileTimes::new()
+                        .set_accessed(time)
+                        .set_modified(time),
+                )
+            })
+            .map_err(|error| {
+                let errno = ErrnoException::from_io(&error, "utime", path);
+                (error, errno)
+            })
+    }
+
+    /// Whether the file system keeps mtimes in seconds or milliseconds, probed on the first lock.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Precision {
+        Seconds,
+        Milliseconds,
+    }
+
+    static PRECISION: OnceLock<Precision> = OnceLock::new();
+
+    fn probe(file: &str) -> Result<(f64, Precision), ErrnoException> {
+        if let Some(precision) = PRECISION.get() {
+            let metadata = stat(file).map_err(|(_, error)| error)?;
+            return Ok((mtime_ms(&metadata), *precision));
+        }
+
+        // Set mtime by ceiling Date.now() to seconds + 5ms so that it's "not on the second"
+        let mtime = (date_now() / 1000.0).ceil() * 1000.0 + 5.0;
+        utimes(file, mtime).map_err(|(_, error)| error)?;
+        let metadata = stat(file).map_err(|(_, error)| error)?;
+        let mtime = mtime_ms(&metadata);
+        let precision = if mtime % 1000.0 == 0.0 {
+            Precision::Seconds
+        } else {
+            Precision::Milliseconds
+        };
+        let _ = PRECISION.set(precision);
+        Ok((mtime, precision))
+    }
+
+    fn get_mtime(precision: Precision) -> f64 {
+        let now = date_now();
+        match precision {
+            Precision::Seconds => (now / 1000.0).ceil() * 1000.0,
+            Precision::Milliseconds => now,
+        }
+    }
+
+    fn acquire_lock(file: &str, stale: f64) -> Result<(f64, Precision), ErrnoException> {
+        let lockfile_path = get_lock_file(file);
+
+        // Use mkdir to create the lockfile (atomic operation)
+        match std::fs::create_dir(&lockfile_path) {
+            Ok(()) => {
+                // At this point, we acquired the lock!
+                // Probe the mtime precision
+                return probe(&lockfile_path).inspect_err(|_| {
+                    // If it failed, try to remove the lock..
+                    let _ = std::fs::remove_dir(&lockfile_path);
+                });
+            }
+            // If error is not EEXIST then some other error occurred while locking
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+                return Err(ErrnoException::from_io(&error, "mkdir", &lockfile_path));
+            }
+            Err(_) => {}
+        }
+
+        // Otherwise, check if lock is stale by analyzing the file mtime
+        if stale <= 0.0 {
+            return Err(elocked());
+        }
+
+        match stat(&lockfile_path) {
+            // Retry if the lockfile has been removed (meanwhile)
+            // Skip stale check to avoid recursiveness
+            Err((error, _)) if error.kind() == io::ErrorKind::NotFound => acquire_lock(file, 0.0),
+            Err((_, error)) => Err(error),
+            Ok(metadata) => {
+                if !is_lock_stale(&metadata, stale) {
+                    return Err(elocked());
+                }
+                // If it's stale, remove it and try again!
+                // Skip stale check to avoid recursiveness
+                remove_lock(file)?;
+                acquire_lock(file, 0.0)
+            }
+        }
+    }
+
+    fn is_lock_stale(metadata: &std::fs::Metadata, stale: f64) -> bool {
+        mtime_ms(metadata) < date_now() - stale
+    }
+
+    fn remove_lock(file: &str) -> Result<(), ErrnoException> {
+        // Remove lockfile, ignoring ENOENT errors
+        let lockfile_path = get_lock_file(file);
+        match std::fs::remove_dir(&lockfile_path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                Err(ErrnoException::from_io(&error, "rmdir", &lockfile_path))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    struct LockState {
+        mtime: f64,
+        last_update: f64,
+        released: bool,
+        update_task: Option<tokio::task::AbortHandle>,
+    }
+
+    /// A held lock. Dropping it without releasing removes the lock, as proper-lockfile's exit hook does when the
+    /// process ends.
+    struct HeldLock {
+        file: String,
+        state: Arc<Mutex<LockState>>,
+    }
+
+    impl HeldLock {
+        fn release(&self) -> Result<(), ErrnoException> {
+            {
+                let mut state = self.state.lock();
+                if state.released {
+                    return Err(ErrnoException::new(
+                        "Lock is already released",
+                        Some("ERELEASED"),
+                    ));
+                }
+                // Cancel lock mtime update
+                if let Some(update_task) = state.update_task.take() {
+                    update_task.abort();
+                }
+                // Signal the lock has been released
+                state.released = true;
+            }
+            remove_lock(&self.file)
+        }
+    }
+
+    impl Drop for HeldLock {
+        fn drop(&mut self) {
+            if !self.state.lock().released {
+                let _ = self.release();
+            }
+        }
+    }
+
+    fn set_lock_as_compromised(
+        state: &Mutex<LockState>,
+        on_compromised: Option<&OnCompromised>,
+        error: ErrnoException,
+    ) {
+        // Signal the lock has been released
+        state.lock().released = true;
+        if let Some(on_compromised) = on_compromised {
+            on_compromised(error);
+        }
+    }
+
+    fn compromised(error: ErrnoException) -> ErrnoException {
+        ErrnoException {
+            code: Some("ECOMPROMISED".to_owned()),
+            message: error.message,
+        }
+    }
+
+    async fn update_lock(
+        lockfile_path: String,
+        state: Arc<Mutex<LockState>>,
+        options: ResolvedOptions,
+        on_compromised: Option<OnCompromised>,
+    ) {
+        let mut update_delay = options.update;
+        loop {
+            tokio::time::sleep(Duration::from_millis(update_delay as u64)).await;
+
+            // Stat the file to check if mtime is still ours
+            // If it is, we can still recover from a system sleep or a busy event loop
+            let stat_result = stat(&lockfile_path);
+            let (last_update, mtime) = {
+                let state = state.lock();
+                if state.released {
+                    return;
+                }
+                (state.last_update, state.mtime)
+            };
+            let is_over_threshold = last_update + options.stale < date_now();
+
+            match stat_result {
+                // If it failed to update the lockfile, keep trying unless
+                // the lockfile was deleted or we are over the threshold
+                Err((error, errno)) => {
+                    if error.kind() == io::ErrorKind::NotFound || is_over_threshold {
+                        return set_lock_as_compromised(
+                            &state,
+                            on_compromised.as_ref(),
+                            compromised(errno),
+                        );
+                    }
+                    update_delay = 1000.0;
+                    continue;
+                }
+                Ok(metadata) => {
+                    if mtime != mtime_ms(&metadata) {
+                        return set_lock_as_compromised(
+                            &state,
+                            on_compromised.as_ref(),
+                            ErrnoException::new(
+                                "Unable to update lock within the stale threshold",
+                                Some("ECOMPROMISED"),
+                            ),
+                        );
+                    }
+                }
+            }
+
+            let precision = *PRECISION.get().unwrap_or(&Precision::Milliseconds);
+            let mtime = get_mtime(precision);
+            let updated = utimes(&lockfile_path, mtime);
+            let is_over_threshold = last_update + options.stale < date_now();
+
+            // Ignore if the lock was released
+            if state.lock().released {
+                return;
+            }
+
+            match updated {
+                // If it failed to update the lockfile, keep trying unless
+                // the lockfile was deleted or we are over the threshold
+                Err((error, errno)) => {
+                    if error.kind() == io::ErrorKind::NotFound || is_over_threshold {
+                        return set_lock_as_compromised(
+                            &state,
+                            on_compromised.as_ref(),
+                            compromised(errno),
+                        );
+                    }
+                    update_delay = 1000.0;
+                }
+                Ok(()) => {
+                    // All ok, keep updating..
+                    let mut state = state.lock();
+                    state.mtime = mtime;
+                    state.last_update = date_now();
+                    update_delay = options.update;
+                }
+            }
+        }
+    }
+
+    /// proper-lockfile's own `lock`, which [`lock`] calls unless a test replaced it.
+    pub fn original_lock(
+        file: &str,
+        options: LockOptions,
+    ) -> BoxFuture<'static, Result<Release, ErrnoException>> {
+        let file = file.to_owned();
+        async move {
+            let resolved = resolve_options(&options);
+            // Resolve to a canonical file path
+            let file = resolve_canonical_path(&file, resolved.realpath)?;
+            let (mtime, _precision) = acquire_lock(&file, resolved.stale)?;
+
+            // We now own the lock
+            let state = Arc::new(Mutex::new(LockState {
+                mtime,
+                last_update: date_now(),
+                released: false,
+                update_task: None,
+            }));
+            // We must keep the lock fresh to avoid staleness
+            let update_task = tokio::spawn(update_lock(
+                get_lock_file(&file),
+                state.clone(),
+                resolved,
+                options.on_compromised.clone(),
+            ));
+            state.lock().update_task = Some(update_task.abort_handle());
+
+            let held = HeldLock { file, state };
+            let release: Release = Box::new(move || {
+                let result = held.release();
+                async move { result }.boxed()
+            });
+            Ok(release)
+        }
+        .boxed()
+    }
+
+    /// proper-lockfile's own `lockSync`, which [`lock_sync`] calls unless a test replaced it.
+    pub fn original_lock_sync(
+        file: &str,
+        options: LockOptions,
+    ) -> Result<ReleaseSync, ErrnoException> {
+        let resolved = resolve_options(&options);
+        let file = resolve_canonical_path(file, resolved.realpath)?;
+        let (mtime, _precision) = acquire_lock(&file, resolved.stale)?;
+        let held = HeldLock {
+            file,
+            state: Arc::new(Mutex::new(LockState {
+                mtime,
+                last_update: date_now(),
+                released: false,
+                update_task: None,
+            })),
+        };
+        Ok(Box::new(move || held.release()))
+    }
+}
