@@ -80,7 +80,7 @@ use crate::harness::types::{
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
-use crate::session::core_thread::{spawn_on_core, start_now};
+use crate::session::core_thread::{CoreHandle, spawn_on_core, start_now};
 use crate::signals::{SignalState, SignalToken};
 use crate::tasks::define_task;
 use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES};
@@ -1326,6 +1326,8 @@ pub struct Api {
     limits: OutputLimits,
     reported: Arc<Mutex<Reported>>,
     progress: Arc<Progress>,
+    /// The core the attempt started on, where its progress commits start (`with_progress`).
+    core: Option<CoreHandle>,
     /// Built for this run with `HarnessOptions.env`, so a rerun after recovery gets the conversation's at that time.
     env: Mutex<Option<Arc<dyn ExecutionEnv>>>,
     /// Set once the code returned: the api then throws, and no nested call is admitted.
@@ -1379,6 +1381,21 @@ impl Api {
             return Err(self.after_wake_error());
         }
         Ok((self.sequence.fetch_add(1, Ordering::SeqCst) + 1).to_string())
+    }
+
+    /// Run a call into `progress` as the tool may make it, from any thread: a host's tool or environment may report
+    /// output from a thread of its own. Upstream marks on the Session's event loop, and so does this: at once on the
+    /// core, and from another thread as a call on the core that the caller waits for, so the commit and the timer a
+    /// mark starts run on the core and never on the caller's runtime, which may have none.
+    fn with_progress<R: Send + 'static>(
+        &self,
+        call: impl FnOnce(&Arc<Progress>) -> R + Send + 'static,
+    ) -> R {
+        let progress = self.progress.clone();
+        match &self.core {
+            Some(core) => core.call_sync(move || call(&progress)),
+            None => call(&progress),
+        }
     }
 
     /// End the attempt: let admitted nested calls commit, end the output, and stop progress; returns its waiters.
@@ -1629,7 +1646,7 @@ impl ToolExecutionApi for Api {
             .push(chunk, skipped)
             .map_err(|error| plain_error(error.to_string()))?;
         if accepted {
-            self.progress.mark();
+            self.with_progress(|progress| progress.mark());
         }
         Ok(())
     }
@@ -1655,7 +1672,7 @@ impl ToolExecutionApi for Api {
     fn diagnostic(&self, diagnostic: ToolDiagnostic) -> Result<(), AbortReason> {
         self.assert_live()?;
         self.reported.lock().diagnostics.push(diagnostic);
-        self.progress.mark();
+        self.with_progress(|progress| progress.mark());
         Ok(())
     }
 
@@ -1680,7 +1697,7 @@ impl ToolExecutionApi for Api {
                 reported.details_version += 1;
             }
             // Cancelling the wait leaves the update in place; the commit's own outcome stays observed.
-            let committed = self.progress.mark_and_wait();
+            let committed = self.with_progress(|progress| progress.mark_and_wait());
             await_with_context(committed, context).await
         })
     }
@@ -1943,6 +1960,7 @@ async fn start_attempt(
         limits,
         reported,
         progress,
+        core: CoreHandle::current(),
         env: Mutex::new(None),
         ended: AtomicBool::new(false),
         admissions: Mutex::new(Vec::new()),
@@ -4851,6 +4869,55 @@ mod tests {
             assert_eq!(
                 (nested.kind.as_str(), nested.owner),
                 ("pi.tool", Some(TaskId(12)))
+            );
+            assert!(opened.reports.lock().is_empty());
+            opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        /// A tool may report from a thread of its own, which has no runtime: its marks run on the core
+        /// (`Api::with_progress`), so the progress commits they start never need the caller's runtime, and the result
+        /// gets what it reported.
+        #[tokio::test]
+        async fn a_tool_reports_output_and_details_from_a_thread_without_a_runtime() {
+            let reporter = tool(
+                "reporter",
+                std::sync::Arc::new(|_args, api, context| {
+                    async move {
+                        let reported = std::thread::spawn(move || {
+                            api.output(
+                                crate::harness::types::OutputChunk::Text("from a thread\n"),
+                                None,
+                            )?;
+                            futures::executor::block_on(
+                                api.details(json!({ "from": "thread" }), &context),
+                            )
+                        });
+                        let reported = tokio::task::spawn_blocking(move || reported.join())
+                            .await
+                            .unwrap()
+                            .expect("reporting from a thread does not panic");
+                        reported?;
+                        Ok(ToolReturn::Result(ToolExecutionResult::default()))
+                    }
+                    .boxed()
+                }),
+            );
+            let (opened, root) = run(
+                vec![reporter],
+                vec![
+                    call("reporter", "call-1"),
+                    answer("finished", StopReason::Stop),
+                ],
+            )
+            .await;
+            let result = stored(root.as_ref())
+                .await
+                .into_iter()
+                .find(|entry| entry.contains(r#""kind":"pi.tool-result""#))
+                .expect("the tool result");
+            assert!(
+                result.contains(r#""content":[{"type":"text","text":"from a thread\n"}],"details":{"from":"thread"}"#),
+                "{result}"
             );
             assert!(opened.reports.lock().is_empty());
             opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();

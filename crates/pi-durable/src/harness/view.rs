@@ -456,14 +456,16 @@ impl ConversationViews {
     ) -> BoxFuture<'static, Result<Arc<dyn WatchHandle<ConversationView>>, AbortReason>> {
         // The watch drops the report once it ends; until then it keeps the Session and its owner, as upstream's does.
         let session = self.session.keep_alive();
+        let spawn = self.session.core().watch_spawn();
         let attaching = self.attach(
             id,
             window,
             move |value, release| {
-                let watch = Arc::new(Watch::new(
+                let watch = Arc::new(Watch::with_spawn(
                     value,
                     move || release(),
                     move |error| session.report(error, ReportInfo::ListenerError, None),
+                    spawn,
                 ));
                 (watch.clone(), watch as Arc<dyn ViewObserver>)
             },

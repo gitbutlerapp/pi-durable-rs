@@ -357,13 +357,15 @@ impl TaskGraphView {
     ) -> BoxFuture<'static, Result<TaskGraphWatch, AbortReason>> {
         // The watch drops the report once it ends; until then it keeps the Session and its owner, as upstream's does.
         let session = self.inner.session.keep_alive();
+        let spawn = self.inner.session.core().watch_spawn();
         let attaching = attach(
             &self.inner,
             move |value, release| {
-                let watch = Arc::new(Watch::new(
+                let watch = Arc::new(Watch::with_spawn(
                     value,
                     move || release(),
                     move |error| session.report(error, ReportInfo::ListenerError, None),
+                    spawn,
                 ));
                 (watch.clone(), watch as Arc<dyn GraphObserver>)
             },

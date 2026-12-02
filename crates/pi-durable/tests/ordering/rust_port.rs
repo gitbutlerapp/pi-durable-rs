@@ -928,3 +928,240 @@ async fn a_harness_whose_opener_keeps_its_current_thread_runtime_idle_wakes_a_sl
     settles("the close", harness.close(&ctx())).await.unwrap();
     drop(opener);
 }
+
+/// chord watch.rs, "`queueMicrotask` is a `Spawn`", and core_thread.rs, "Nothing a Session needs runs on the runtime it
+/// was opened on": the watches the Session and the Harness hand to callers (documents, the task graph, a conversation's
+/// view) deliver on the Session's core, whatever thread calls `start()`. Each is started from a current-thread
+/// runtime that then stays idle, from one that shuts down right after `start()`, and from a plain thread with no
+/// runtime; commits made from another thread afterward each reach the listener.
+mod watches {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use chord::context::Context;
+    use chord::delta::Json;
+    use chord::watch::{Listener, WatchCall};
+    use futures::FutureExt;
+    use futures::future::BoxFuture;
+    use pi_durable::harness::task_graph::TaskGraph;
+    use pi_durable::harness::view::ConversationView;
+    use pi_durable::types::{DocArgs, DocumentObserver, EntryDraft, JsonObject, Session};
+    use pi_js::AbortReason;
+    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+
+    use crate::harness_support::{open, tasks_in_conversations};
+    use crate::support::{Log, NOTE, TestStorage, commit, conversations, ctx, new_session, tagged};
+
+    /// The thread and runtime a test calls `start()` from.
+    #[derive(Debug, Clone, Copy)]
+    enum Starter {
+        /// Inside `block_on` on a current-thread runtime, which then stays alive and is never driven again.
+        IdleRuntime,
+        /// Inside `block_on` on a current-thread runtime that shuts down right after.
+        ShutDownRuntime,
+        /// On a plain thread with no runtime.
+        PlainThread,
+    }
+
+    const STARTERS: [Starter; 3] = [
+        Starter::IdleRuntime,
+        Starter::ShutDownRuntime,
+        Starter::PlainThread,
+    ];
+
+    fn current_thread_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    }
+
+    /// Call `start` on a thread of its own as `starter` says, and return once it returned. The returned sender keeps an
+    /// idle runtime alive until it is dropped.
+    async fn start_from(
+        starter: Starter,
+        start: impl FnOnce() + Send + 'static,
+    ) -> std::sync::mpsc::Sender<()> {
+        let (keep, kept) = std::sync::mpsc::channel::<()>();
+        let (started, on_started) = tokio::sync::oneshot::channel();
+        std::thread::spawn(move || match starter {
+            Starter::IdleRuntime => {
+                let runtime = current_thread_runtime();
+                runtime.block_on(async { start() });
+                let _ = started.send(());
+                // The runtime stays alive and idle while this thread blocks.
+                let _ = kept.recv();
+                drop(runtime);
+            }
+            Starter::ShutDownRuntime => {
+                let runtime = current_thread_runtime();
+                runtime.block_on(async { start() });
+                drop(runtime);
+                let _ = started.send(());
+            }
+            Starter::PlainThread => {
+                start();
+                let _ = started.send(());
+            }
+        });
+        on_started
+            .await
+            .unwrap_or_else(|_| panic!("{starter:?}: start() panicked"));
+        keep
+    }
+
+    /// Run `future` to its end on a plain thread of its own, as another thread's caller.
+    async fn on_another_thread<T: Send + 'static>(future: BoxFuture<'static, T>) -> T {
+        let thread = std::thread::spawn(move || futures::executor::block_on(future));
+        tokio::task::spawn_blocking(move || thread.join().unwrap())
+            .await
+            .unwrap()
+    }
+
+    /// A listener that sends every value it gets.
+    fn recording<T: Send + 'static>() -> (Listener<WatchCall<T>>, UnboundedReceiver<T>) {
+        let (sender, receiver) = unbounded_channel();
+        let listener: Listener<WatchCall<T>> = Arc::new(move |call, _context: Context| {
+            if let WatchCall::Value { value, .. } = call {
+                let _ = sender.send(value);
+            }
+            async { Ok::<(), AbortReason>(()) }.boxed()
+        });
+        (listener, receiver)
+    }
+
+    /// Wait until the listener got a value for which `check` holds, or panic after 10 s.
+    async fn delivered<T>(
+        starter: Starter,
+        what: &str,
+        values: &mut UnboundedReceiver<T>,
+        check: impl Fn(&T) -> bool,
+    ) {
+        let found = tokio::time::timeout(Duration::from_secs(10), async {
+            while let Some(value) = values.recv().await {
+                if check(&value) {
+                    return true;
+                }
+            }
+            false
+        })
+        .await;
+        assert_eq!(
+            found,
+            Ok(true),
+            "{starter:?}: the listener got {what} (false: the watch ended, Err: timed out)"
+        );
+    }
+
+    fn note(value: &JsonObject) -> Option<f64> {
+        value.get("n").and_then(Json::as_f64)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_document_watch_started_off_the_core_delivers_on_the_core() {
+        for starter in STARTERS {
+            let session = new_session(TestStorage::new());
+            let id = conversations(&session, 1).await[0];
+            let watch = session
+                .watch_doc(&NOTE, DocArgs::owned(id), &ctx())
+                .await
+                .unwrap()
+                .expect("the note exists");
+            let (listener, mut values) = recording();
+            let keep = start_from(starter, {
+                let watch = watch.clone();
+                move || watch.start(listener).unwrap()
+            })
+            .await;
+            let line = Log::default();
+            for i in 0..2 {
+                // `tagged` resolves with the `n` it read, and stores one more.
+                let n = on_another_thread(tagged(&session, id, format!("{i}"), &line, None))
+                    .await
+                    .unwrap()
+                    + 1.0;
+                delivered(starter, &format!("n = {n}"), &mut values, |value| {
+                    note(value) == Some(n)
+                })
+                .await;
+            }
+            watch.stop().await;
+            session.close(&ctx()).await.unwrap();
+            drop(keep);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_task_graph_watch_started_off_the_core_delivers_on_the_core() {
+        for starter in STARTERS {
+            let opened = open(TestStorage::new()).await;
+            let watch = opened.harness.watch_task_graph(&ctx()).await.unwrap();
+            let (listener, mut values) = recording();
+            let keep = start_from(starter, {
+                let watch = watch.clone();
+                move || watch.start(listener).unwrap()
+            })
+            .await;
+            let (_, task) = on_another_thread({
+                let (session, gated) = (opened.session.clone(), opened.gated.clone());
+                async move { tasks_in_conversations(&session, &gated, 1).await[0] }.boxed()
+            })
+            .await;
+            let key = task.to_string();
+            delivered(starter, "the new task", &mut values, |graph: &TaskGraph| {
+                graph.tasks.contains_key(&key)
+            })
+            .await;
+            // The task completes once its gate opens, which takes a commit of its own.
+            opened.tasks.gate(task).open();
+            delivered(
+                starter,
+                "the task's end",
+                &mut values,
+                |graph: &TaskGraph| !graph.tasks.contains_key(&key),
+            )
+            .await;
+            watch.stop().await;
+            opened.harness.close(&ctx()).await.unwrap();
+            drop(keep);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_view_watch_started_off_the_core_delivers_on_the_core() {
+        for starter in STARTERS {
+            let opened = open(TestStorage::new()).await;
+            let id = conversations(&opened.session, 1).await[0];
+            let conversation = opened
+                .harness
+                .conversation(id, &ctx())
+                .await
+                .unwrap()
+                .expect("the conversation exists");
+            let watch = conversation.watch(&ctx(), None).await.unwrap();
+            let (listener, mut values) = recording();
+            let keep = start_from(starter, {
+                let watch = watch.clone();
+                move || watch.start(listener).unwrap()
+            })
+            .await;
+            for kind in ["first", "second"] {
+                on_another_thread(commit(&opened.session, None, move |tx| {
+                    async move { tx.append_entry(id, EntryDraft::new(kind)).await }.boxed()
+                }))
+                .await
+                .unwrap();
+                delivered(
+                    starter,
+                    &format!("the entry {kind}"),
+                    &mut values,
+                    |view: &ConversationView| view.entries.iter().any(|entry| entry.kind == kind),
+                )
+                .await;
+            }
+            watch.stop().await;
+            opened.harness.close(&ctx()).await.unwrap();
+            drop(keep);
+        }
+    }
+}

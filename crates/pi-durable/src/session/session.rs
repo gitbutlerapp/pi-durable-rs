@@ -1230,8 +1230,13 @@ impl SessionImpl {
             resolved,
             context,
             move |session, loaded| {
-                let watch =
-                    session.observe_document(&definition, &loaded, create_watch, end_watch)?;
+                let spawn = session.core().watch_spawn();
+                let watch = session.observe_document(
+                    &definition,
+                    &loaded,
+                    |value, detach, report| create_watch(value, detach, report, spawn),
+                    end_watch,
+                )?;
                 if let Some(signal) = &signal {
                     let _ = watch.observe_abort(signal);
                 }
@@ -3702,16 +3707,18 @@ pub fn observation<T>(
     }
 }
 
-/// A document watch over its source's detach and report.
+/// A document watch over its source's detach and report, delivering on the Session's core (`spawn`).
 fn create_watch(
     value: JsonObject,
     detach: Detach,
     report: Arc<dyn Fn(AbortReason) + Send + Sync>,
+    spawn: chord::watch::Spawn,
 ) -> Arc<Watch<JsonObject>> {
-    Arc::new(Watch::new(
+    Arc::new(Watch::with_spawn(
         value,
         move || detach(),
         move |error| report(error),
+        spawn,
     ))
 }
 

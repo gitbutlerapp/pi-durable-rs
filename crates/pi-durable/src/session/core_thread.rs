@@ -367,6 +367,13 @@ impl CoreHandle {
         }))
     }
 
+    /// [`CoreHandle::spawn`] as a chord watch's `queueMicrotask`: the watches the core hands to hosts deliver on the
+    /// core, whatever thread starts them, and need no runtime on that thread.
+    pub fn watch_spawn(&self) -> chord::watch::Spawn {
+        let core = self.clone();
+        Arc::new(move |task| drop(core.spawn(task)))
+    }
+
     /// Run host code on the core: `work` is called on the core and the future it returns runs as a task of the core,
     /// so every call it makes into the Session or Harness runs at once and every continuation of its awaits is a task
     /// of the core. It gets every guarantee of PORTING.md, "Ordering guarantees", as upstream's code on the Session's

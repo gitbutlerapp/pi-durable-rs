@@ -9,8 +9,12 @@
 //!   `AbortReason::ptr_eq`. `listener_error` always holds an error, as upstream's `Error` does.
 //! - A listener is an async closure returning `Result<(), AbortReason>`; `Err` is a throw or a rejection. Its future
 //!   is `Send`, as the watch runs it on a task of its own.
-//! - `queueMicrotask` is `tokio::spawn`: a watch delivers on the tokio runtime of the thread that feeds or starts it,
-//!   never inline. Delivery state sits behind a mutex that is never held across an await or a callback.
+//! - `queueMicrotask` is a [`Spawn`] given at construction ([`Watch::with_spawn`]), which a source sets to its own
+//!   event loop, such as a Session's core: deliveries then run there whatever thread starts or feeds the watch. A
+//!   watch without one delivers on the tokio runtime of the thread that starts or feeds it, never inline; from a
+//!   thread with no runtime it schedules nothing, and what is pending waits for the next `start` or feed from a
+//!   thread with one. A delivery task its runtime drops unrun or mid-call (the runtime shut down) gives the watch back
+//!   to the next feed. Delivery state sits behind a mutex that is never held across an await, a callback or a spawn.
 //! - `Watch` and `NativeWatch` are cheap handles to one shared watch (`Clone`); the abstract `WatchLifecycle` is a
 //!   struct generic over the pending frames of each kind ([`Frames`]).
 //! - `Watch<T>` needs `T: Into<Json>` for the root replacement `[["r", value]]`, where upstream casts the value.
@@ -26,6 +30,7 @@ use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::Arc;
 
+use futures::FutureExt;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use pi_js::abort::{AbortListenerId, AbortReason, AbortSignal};
@@ -140,6 +145,10 @@ pub type Listener<C> =
 
 /// A future of a watch's end.
 pub type Closed = BoxFuture<'static, WatchEnd>;
+
+/// Rust only: upstream's `queueMicrotask`, which runs a watch's deliveries on the source's event loop. It may drop a
+/// task it cannot run (its event loop stopped); the watch then takes the next feed as a new delivery.
+pub type Spawn = Arc<dyn Fn(BoxFuture<'static, ()>) + Send + Sync>;
 
 /// Serialized observation of an immutable value: one listener call at a time; changes made meanwhile arrive folded into
 /// the next call.
@@ -256,6 +265,8 @@ trait Frames<T>: Send + 'static {
 struct WatchLifecycle<T, F: Frames<T>> {
     state: Mutex<LifecycleState<T, F>>,
     closed: tokio::sync::watch::Sender<Option<WatchEnd>>,
+    /// Where deliveries run; `None`: on the runtime of the thread that schedules them.
+    spawn: Option<Spawn>,
 }
 
 struct LifecycleState<T, F: Frames<T>> {
@@ -292,7 +303,7 @@ where
     T: Clone + Send + 'static,
     F: Frames<T>,
 {
-    fn new(value: T, detach: Detach, report: Report, frames: F) -> Arc<Self> {
+    fn new(value: T, detach: Detach, report: Report, frames: F, spawn: Option<Spawn>) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::new(LifecycleState {
                 detach: Some(detach),
@@ -308,6 +319,7 @@ where
                 frames,
             }),
             closed: tokio::sync::watch::channel(None).0,
+            spawn,
         })
     }
 
@@ -340,7 +352,11 @@ where
         }
         state.started = true;
         state.listener = Some(listener);
-        self.schedule(&mut state);
+        let spawn = self.schedule(&mut state);
+        drop(state);
+        if spawn {
+            self.spawn_drain();
+        }
         Ok(())
     }
 
@@ -415,21 +431,48 @@ where
             return;
         }
         feed(&mut state.frames);
-        if state.started {
-            self.schedule(&mut state);
+        let spawn = state.started && self.schedule(&mut state);
+        drop(state);
+        if spawn {
+            self.spawn_drain();
         }
     }
 
-    fn schedule(self: &Arc<Self>, state: &mut LifecycleState<T, F>) {
+    /// Claim the next delivery under the lock: whether the caller spawns it ([`Self::spawn_drain`]) once it released
+    /// the lock, as a spawner may drop the task at once, which takes the lock.
+    fn schedule(&self, state: &mut LifecycleState<T, F>) -> bool {
         if state.scheduled || state.running || state.end.is_some() {
-            return;
+            return false;
+        }
+        // Without a spawner and a runtime nothing could run the delivery; the next start or feed on a runtime does.
+        if self.spawn.is_none() && tokio::runtime::Handle::try_current().is_err() {
+            return false;
         }
         state.scheduled = true;
-        let watch = self.clone();
-        tokio::spawn(async move {
+        true
+    }
+
+    /// Spawn the delivery [`Self::schedule`] claimed. A task dropped before it ends gives the claim back.
+    fn spawn_drain(self: &Arc<Self>) {
+        let claim = DrainClaim(Some(self.clone()));
+        let task = async move {
+            let mut claim = claim;
+            let Some(watch) = claim.0.clone() else {
+                return;
+            };
             watch.state.lock().scheduled = false;
             watch.drain().await;
-        });
+            claim.0 = None;
+        }
+        .boxed();
+        match &self.spawn {
+            Some(spawn) => spawn(task),
+            None => match tokio::runtime::Handle::try_current() {
+                Ok(runtime) => drop(runtime.spawn(task)),
+                // Dropping the task gives the claim back.
+                Err(_) => drop(task),
+            },
+        }
     }
 
     /// Deliver until nothing is pending; what arrives during a call is taken after it returns. A watch whose source
@@ -527,6 +570,23 @@ where
             detach();
         }
         self.closed.send_replace(Some(end));
+    }
+}
+
+/// A delivery task's hold on its watch's `scheduled` and `running` flags. A task its runtime drops before it ends (the
+/// runtime shut down, or the spawner could not run it) clears them, so the next start or feed schedules a delivery
+/// again: no other delivery can be scheduled or running while this one holds them.
+struct DrainClaim<T, F>(Option<Arc<WatchLifecycle<T, F>>>)
+where
+    F: Frames<T>;
+
+impl<T, F: Frames<T>> Drop for DrainClaim<T, F> {
+    fn drop(&mut self) {
+        if let Some(watch) = self.0.take() {
+            let mut state = watch.state.lock();
+            state.scheduled = false;
+            state.running = false;
+        }
     }
 }
 
@@ -718,12 +778,33 @@ where
         detach: impl FnOnce() + Send + 'static,
         report: impl FnOnce(AbortReason) + Send + 'static,
     ) -> Self {
+        Self::create(value, detach, report, None)
+    }
+
+    /// Rust only: a watch whose deliveries `spawn` runs, such as on its source's event loop, whatever thread starts or
+    /// feeds it.
+    pub fn with_spawn(
+        value: T,
+        detach: impl FnOnce() + Send + 'static,
+        report: impl FnOnce(AbortReason) + Send + 'static,
+        spawn: Spawn,
+    ) -> Self {
+        Self::create(value, detach, report, Some(spawn))
+    }
+
+    fn create(
+        value: T,
+        detach: impl FnOnce() + Send + 'static,
+        report: impl FnOnce(AbortReason) + Send + 'static,
+        spawn: Option<Spawn>,
+    ) -> Self {
         Self {
             lifecycle: WatchLifecycle::new(
                 value,
                 Box::new(detach),
                 Box::new(report),
                 JsonFrames::new(),
+                spawn,
             ),
         }
     }
@@ -922,7 +1003,7 @@ where
             failure: None,
         };
         Self {
-            lifecycle: WatchLifecycle::new(value, Box::new(detach), Box::new(report), frames),
+            lifecycle: WatchLifecycle::new(value, Box::new(detach), Box::new(report), frames, None),
         }
     }
 
@@ -1043,6 +1124,98 @@ mod tests {
         let closed = watch.closed();
         let weak = Arc::downgrade(&watch.lifecycle);
         (closed, weak, detached)
+    }
+
+    /// A started watch of the number 1 that sends every value its listener gets.
+    fn sending() -> (Watch<Json>, tokio::sync::mpsc::UnboundedReceiver<Json>) {
+        let watch = Watch::new(Json::from(1.0), || {}, |_| {});
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        watch
+            .start(move |call, _context| {
+                if let WatchCall::Value { value, .. } = call {
+                    let _ = sender.send(value);
+                }
+                async { Ok(()) }
+            })
+            .unwrap();
+        (watch, receiver)
+    }
+
+    fn advance(watch: &Watch<Json>, n: f64) {
+        let value = Json::from(n);
+        let ops: Arc<[Op]> = Arc::from([Op::Replace(value.clone())]);
+        watch.advance(
+            WatchCall::Value {
+                value,
+                ops,
+                retired: false,
+            },
+            &crate::context::BACKGROUND_CONTEXT,
+        );
+    }
+
+    fn current_thread_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_watch_without_a_spawner_started_and_fed_without_a_runtime_delivers_once_fed_on_one() {
+        let (watch, mut values) = std::thread::spawn(|| {
+            let (watch, values) = sending();
+            advance(&watch, 2.0);
+            (watch, values)
+        })
+        .join()
+        .expect("start and advance do not panic without a runtime");
+        current_thread_runtime().block_on(async {
+            advance(&watch, 3.0);
+            assert_eq!(values.recv().await, Some(Json::from(3.0)));
+        });
+    }
+
+    #[test]
+    fn a_delivery_its_runtime_dropped_unrun_leaves_the_next_feed_to_deliver() {
+        let runtime = current_thread_runtime();
+        // The delivery is spawned on this runtime, which never polls it, and dropped with it.
+        let (watch, mut values) = runtime.block_on(async {
+            let (watch, values) = sending();
+            advance(&watch, 2.0);
+            (watch, values)
+        });
+        drop(runtime);
+        current_thread_runtime().block_on(async {
+            advance(&watch, 3.0);
+            assert_eq!(values.recv().await, Some(Json::from(3.0)));
+        });
+    }
+
+    #[test]
+    fn a_watch_with_a_spawner_delivers_where_it_spawns_whatever_thread_starts_it() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()
+            .unwrap();
+        let handle = runtime.handle().clone();
+        let spawn: Spawn = Arc::new(move |task| drop(handle.spawn(task)));
+        let (sender, mut values) = tokio::sync::mpsc::unbounded_channel();
+        std::thread::spawn(move || {
+            let watch = Watch::with_spawn(Json::from(1.0), || {}, |_| {}, spawn);
+            watch
+                .start(move |call, _context| {
+                    if let WatchCall::Value { value, .. } = call {
+                        let _ = sender.send(value);
+                    }
+                    async { Ok(()) }
+                })
+                .unwrap();
+            advance(&watch, 2.0);
+        })
+        .join()
+        .unwrap();
+        assert_eq!(values.blocking_recv(), Some(Json::from(2.0)));
     }
 
     #[tokio::test]
