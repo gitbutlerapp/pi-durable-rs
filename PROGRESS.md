@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:08:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:08:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 198 done, 0 failed, 1 deferred, 3 running, 11 todo, of 213.
+Tasks: 198 done, 0 failed, 1 deferred, 4 running, 10 todo, of 213.
 - Phase 0: 10 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 198 done, 0 failed, 1 deferred, 3 running, 11 todo, of 213.
 
 ## Next
 
-Ready: fix-durable-harness-tests-context-1, fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-fix-fix-setup-js-compat-5-1-1 (agent 2715, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-harness-tests-context-1 (agent 2721, slot 1), fix-fix-fix-setup-js-compat-5-1-1 (agent 2715, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -656,8 +656,6 @@ After fix-fix-diff-harness-crash-1-2 at 2026-12-02T14:08:19+01:00:
 
 ## Last events
 
-- 2026-12-02T13:38:20+01:00 fix-added task=fix-fix-fix-setup-js-compat-5-1-1, source=fix-fix-setup-js-compat-5-1, findings=1
-- 2026-12-02T13:38:20+01:00 audit-done task=fix-fix-setup-js-compat-5-1, findings=1, fix=fix-fix-fix-setup-js-compat-5-1-1
 - 2026-12-02T13:38:20+01:00 finished task=audit:fix-fix-setup-js-compat-5-1, state=done, outcome=AUDITED
 - 2026-12-02T13:38:34+01:00 notes-added task=fix-fix-fix-setup-js-compat-5-1-1, text=sweep str::trim vs JS trim across crates
 - 2026-12-02T13:49:30+01:00 fix-added task=fix-durable-harness-tests-ownership-4, source=durable-harness-tests-ownership, findings=1
@@ -686,3 +684,5 @@ After fix-fix-diff-harness-crash-1-2 at 2026-12-02T14:08:19+01:00:
 - 2026-12-02T14:01:15+01:00 finished task=audit:durable-harness-tests-signals, state=done, outcome=AUDITED
 - 2026-12-02T14:08:33+01:00 done task=fix-fix-diff-harness-crash-1-2, commit=df4db67394eac48f41d2d8a9da62dbc46f911a37
 - 2026-12-02T14:08:33+01:00 finished task=fix-fix-diff-harness-crash-1-2, state=done, outcome=DONE
+- 2026-12-02T14:08:34+01:00 claim task=fix-durable-harness-tests-context-1, slot=1, attempt=1
+- 2026-12-02T14:08:34+01:00 started task=fix-durable-harness-tests-context-1, agent=2721
