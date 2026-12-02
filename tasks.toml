@@ -4926,10 +4926,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- auth_storage:: resolve_config_value:: runtime_credentials::"
 done = "python3 scripts/check-task.py ca-config-auth"
 notes = "Tests use temporary directories only; never read the real ~/.pi or the agent app's accounts."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
