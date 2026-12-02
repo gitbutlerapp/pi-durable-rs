@@ -8,6 +8,9 @@
 //!   `DomException` with the same name and message.
 //! - `raceWithAbortSignal` drops the operation when the signal wins. A dropped Rust future stops, so there is no
 //!   abandoned promise left whose rejection must be observed.
+//! - Upstream's abort listener rejects the race synchronously, before the operation's `then` callback can run. An
+//!   operation that aborts the signal and finishes in the same poll (an OAuth refresh that sees the caller cancel)
+//!   therefore loses to the signal, as it does upstream.
 
 use std::future::Future;
 
@@ -41,7 +44,11 @@ where
     }
     tokio::select! {
         biased;
-        result = operation => result,
+        // A signal that aborted while the operation finished: upstream's listener settled the race first.
+        result = operation => match signal.aborted() {
+            true => Err(abort_reason(signal).into()),
+            false => result,
+        },
         () = signal.wait() => Err(abort_reason(signal).into()),
     }
 }
@@ -73,6 +80,21 @@ mod tests {
 
         let already = race_with_abort_signal(async { Ok::<u8, Failed>(1) }, &signal).await;
         assert!(already.unwrap_err().0.ptr_eq(&stop));
+    }
+
+    #[tokio::test]
+    async fn race_rejects_when_the_operation_aborts_the_signal_and_finishes_in_one_poll() {
+        let controller = AbortController::new();
+        let signal = controller.signal().clone();
+        let operation = async {
+            controller.abort(None);
+            Ok::<u8, Failed>(1)
+        };
+        let error = race_with_abort_signal(operation, &signal)
+            .await
+            .unwrap_err();
+        let exception = error.0.downcast_ref::<DomException>().unwrap();
+        assert_eq!(exception.name, "AbortError");
     }
 
     #[test]
