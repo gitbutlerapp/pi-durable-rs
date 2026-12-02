@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:22:06+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:26:40+01:00; do not edit.
 
 ## Status
 
@@ -92,7 +92,7 @@ Found during the port:
 
 ## Score
 
-After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
+After compat-golden-read at 2026-12-02T07:26:30+01:00:
 
 - Upstream cases: 1821 of 3388 passing; 1872 ported, 56 skipped, 51 ignored.
 - Differential tests: 97 of 97 passing.
@@ -101,7 +101,7 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1821 | 0 to 97 | 0 to 123 | 131 |
+| 2026-12-02 | 178 to 1821 | 0 to 97 | 0 to 123 | 132 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -124,7 +124,7 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 46 |
-| pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 179 |
+| pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 180 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 105 |
 | pi-durable | 1523 | 487 | 0 | 578 | 0 | 3 | 452 |
