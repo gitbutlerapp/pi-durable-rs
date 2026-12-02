@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:21:25+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:21:26+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 147 done, 0 failed, 0 deferred, 3 running, 29 todo, of 179.
+Tasks: 147 done, 0 failed, 0 deferred, 4 running, 28 todo, of 179.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
 - Phase 2: 27 of 30 done
@@ -16,8 +16,8 @@ Tasks: 147 done, 0 failed, 0 deferred, 3 running, 29 todo, of 179.
 
 ## Next
 
-Ready: durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
-Running: compat-golden-read (agent 2566, slot 1), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-diff-schema-1 (agent 2572, slot 4).
+Ready: durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash.
+Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-3 (agent 2574, slot 2), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-diff-schema-1 (agent 2572, slot 4).
 
 ## For David
 
@@ -478,8 +478,6 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 
 ## Last events
 
-- 2026-12-02T07:04:46+01:00 for-david task=fix-ca-skills-1, item=audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision.
-- 2026-12-02T07:04:47+01:00 fix-added task=fix-fix-ca-skills-1-1, source=fix-ca-skills-1, findings=4
 - 2026-12-02T07:04:47+01:00 audit-done task=fix-ca-skills-1, findings=6, fix=fix-fix-ca-skills-1-1
 - 2026-12-02T07:04:47+01:00 finished task=audit:fix-ca-skills-1, state=done, outcome=AUDITED
 - 2026-12-02T07:05:01+01:00 notes-added task=fix-fix-ca-skills-1-1, text=shared alias values, merge depth, Symbol(<<), fuzz TZ/cycles, measured depth limits, keep U+FFFD
@@ -508,3 +506,5 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 - 2026-12-02T07:19:00+01:00 started task=audit:durable-session-tests-2, agent=2573
 - 2026-12-02T07:21:25+01:00 done task=fix-telemetry-memory-1, commit=cda1fe90fc993307c03ddeeedfe1a6ab2debd9cf
 - 2026-12-02T07:21:25+01:00 finished task=fix-telemetry-memory-1, state=done, outcome=DONE
+- 2026-12-02T07:21:26+01:00 claim task=durable-session-tests-3, slot=2, attempt=1
+- 2026-12-02T07:21:26+01:00 started task=durable-session-tests-3, agent=2574
