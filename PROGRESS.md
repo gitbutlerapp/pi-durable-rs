@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 51 done, 0 failed, 0 deferred, 3 running, 78 todo, of 132.
+Tasks: 51 done, 0 failed, 0 deferred, 4 running, 77 todo, of 132.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 28 done
 - Phase 2: 12 of 22 done
@@ -16,8 +16,8 @@ Tasks: 51 done, 0 failed, 0 deferred, 3 running, 78 todo, of 132.
 
 ## Next
 
-Ready: durable-tools-2, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff, chord-delta-pending.
-Running: durable-session-core (agent 2438, slot 3), durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1).
+Ready: ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
+Running: durable-session-core (agent 2438, slot 3), durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1), durable-tools-2 (agent 2443, slot 4).
 
 ## For David
 
@@ -232,8 +232,6 @@ After codemode-execution at 2026-12-02T01:38:25+01:00:
 
 ## Last events
 
-- 2026-12-02T01:27:46+01:00 claim task=durable-search, slot=2, attempt=1
-- 2026-12-02T01:27:46+01:00 started task=durable-search, agent=2436
 - 2026-12-02T01:27:47+01:00 fix-added task=fix-durable-tools-1-1, source=durable-tools-1, findings=1
 - 2026-12-02T01:29:09+01:00 done task=durable-env-node, commit=d134572f93f6b97dc2cc66bb930cfbc24adbe383
 - 2026-12-02T01:29:09+01:00 finished task=durable-env-node, state=done, outcome=DONE
@@ -262,3 +260,5 @@ After codemode-execution at 2026-12-02T01:38:25+01:00:
 - 2026-12-02T01:33:56+01:00 started task=ai-api-shared, agent=2442
 - 2026-12-02T01:38:44+01:00 done task=codemode-execution, commit=bbee85b2d32839543340b2509b5a782a51373788
 - 2026-12-02T01:38:44+01:00 finished task=codemode-execution, state=done, outcome=DONE
+- 2026-12-02T01:38:44+01:00 claim task=durable-tools-2, slot=4, attempt=1
+- 2026-12-02T01:38:44+01:00 started task=durable-tools-2, agent=2443
