@@ -3,7 +3,8 @@
 //! Deviations from upstream:
 //! - `FaultyStorage extends ControlledStorage` wraps a [`ControlledStorage`] and implements [`Storage`] by delegation.
 //! - `vi.spyOn(Transaction.prototype, "adopt" | "discard")` is `spy_adopt` and `spy_discard` (pi-durable
-//!   transaction.rs), set per thread and cleared when the test ends (`RestoreMocks`).
+//!   transaction.rs), set per thread and cleared when the test ends (each test binds the `RestoreMocks` guard
+//!   `open()` returns).
 //! - `vi.spyOn(storage, "commit").mockRejectedValueOnce(...)` on a `MemoryStorage` is a `FaultyStorage` whose next
 //!   commit rejects before it reaches its storage (`Fault::RejectCommit`).
 //! - Drafts are Chord's explicit draft handles (`count++` is `draft.set("count", count + 1)`).
@@ -512,7 +513,9 @@ mod session_adoption_after_storage_stored_a_commit {
     #[tokio::test]
     async fn takes_the_durability_receipt_inside_the_commit_and_adopts_once_storage_resolved() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         let adopt = Arc::new(AtomicUsize::new(0));
         {
@@ -532,7 +535,9 @@ mod session_adoption_after_storage_stored_a_commit {
     #[tokio::test]
     async fn fails_the_session_without_discarding_when_storage_rejects_after_adoption() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         bump(&session).await.unwrap();
         let discard = Arc::new(AtomicUsize::new(0));
@@ -555,7 +560,9 @@ mod session_adoption_after_storage_stored_a_commit {
     #[tokio::test]
     async fn discards_the_staged_changes_when_storage_rejects_before_adoption() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         bump(&session).await.unwrap();
         let discard = Arc::new(AtomicUsize::new(0));
@@ -575,7 +582,9 @@ mod session_adoption_after_storage_stored_a_commit {
     #[tokio::test]
     async fn fails_the_session_with_its_own_adoption_error_which_never_reaches_storage() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         bump(&session).await.unwrap();
         let failure = plain_error("adoption failed");
@@ -600,7 +609,9 @@ mod session_adoption_after_storage_stored_a_commit {
     #[tokio::test]
     async fn fails_the_session_when_storage_resolves_without_adopting() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         storage.set_fault(Fault::SkipAdopt);
         let error = bump(&session).await.unwrap_err();
@@ -616,7 +627,9 @@ mod publication_after_storage {
     #[tokio::test]
     async fn runs_its_own_observers_once_storage_resolved_and_host_listeners_one_microtask_later() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         {
             let storage = storage.clone();
@@ -647,7 +660,9 @@ mod publication_after_storage {
     #[tokio::test]
     async fn calls_the_host_listeners_registered_when_its_dispatch_runs_and_none_for_a_commit_published_without_one()
      {
-        let Opened { session, .. } = open();
+        let Opened {
+            session, _restore, ..
+        } = open();
         let calls: Arc<Mutex<Vec<&'static str>>> = Arc::default();
         let removed = {
             let calls = calls.clone();
@@ -704,7 +719,9 @@ mod publication_after_storage {
     async fn fails_the_session_after_storage_returned_for_a_throw_of_its_own_observers_the_others_and_hosts_got_the_commit()
      {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         let bug = plain_error("observer bug");
         {
@@ -760,7 +777,9 @@ mod publication_after_storage {
     #[tokio::test]
     async fn publishes_a_commit_that_storage_rejects_after_adopting_it_then_fails_the_session() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         bump(&session).await.unwrap();
         let stored: Arc<Mutex<Vec<Seq>>> = Arc::default();
@@ -794,7 +813,9 @@ mod publication_after_storage {
     #[tokio::test]
     async fn keeps_what_host_listeners_get_exactly_what_was_stored_held_changes_included() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         let conversation_id = create_conversation(&session).await;
         create_note(&session, conversation_id).await;
@@ -847,7 +868,9 @@ mod publication_after_storage {
     #[tokio::test]
     async fn publishes_a_store_of_held_changes_to_host_listeners_once_storage_resolved() {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         let conversation_id = create_conversation(&session).await;
         create_note(&session, conversation_id).await;
@@ -882,7 +905,9 @@ mod publication_after_storage {
     async fn publishes_a_store_of_held_changes_that_storage_rejects_after_adopting_it_then_fails_the_session()
      {
         let Opened {
-            storage, session, ..
+            storage,
+            session,
+            _restore,
         } = open();
         let conversation_id = create_conversation(&session).await;
         create_note(&session, conversation_id).await;

@@ -230,10 +230,6 @@ fn type_error(error: TypeError) -> AbortReason {
     AbortReason::error(error)
 }
 
-fn count_of(value: &Json) -> f64 {
-    value.get("count").and_then(Json::as_f64).expect("a count")
-}
-
 /// `(await tx.doc(SessionCounter)).count += by`.
 fn add(session: &SessionImpl, by: f64) -> BoxFuture<'static, Result<(), AbortReason>> {
     commit(session, move |tx| {
