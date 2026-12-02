@@ -3626,10 +3626,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_lifecycle:: harness_conversations:: harness_registry:: harness_registry_reader:: harness_read_only:: harness_inspect:: harness_callers::"
 done = "python3 scripts/check-task.py durable-harness-tests-lifecycle"
 notes = "The first harness tests: expect to fix bugs in harness/ and session/ here. Other harness test tasks wait for this one."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
