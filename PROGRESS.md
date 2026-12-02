@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 143 done, 0 failed, 0 deferred, 3 running, 29 todo, of 175.
+Tasks: 143 done, 0 failed, 0 deferred, 4 running, 28 todo, of 175.
 - Phase 0: 4 of 4 done
 - Phase 1: 32 of 34 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 143 done, 0 failed, 0 deferred, 3 running, 29 todo, of 175.
 
 ## Next
 
-Ready: durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
-Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), compat-golden-read (agent 2566, slot 1).
+Ready: durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
+Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4).
 
 ## For David
 
@@ -302,7 +302,7 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
-| fix-ca-skills-1 | todo |  |  |
+| fix-ca-skills-1 | running |  |  |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
@@ -469,10 +469,6 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:45:30+01:00 audit-claim task=diff-chord-delta, attempt=1
-- 2026-12-02T06:45:30+01:00 started task=schema-coerce-typebox, agent=2561
-- 2026-12-02T06:45:30+01:00 started task=audit:diff-chord-delta, agent=2562
-- 2026-12-02T06:49:21+01:00 for-david task=diff-chord-delta, item=audit finding [other] crates/chord/src/delta/mod.rs:23: upstream's `assertSafePath`, `okRef` and the `#` check take any non-negative integer. A segment like `1e21` on an object writes the key `"1e+21"`, and a path id of `1e21` defines and resolves. Rust stores segments and ids as `usize` (`non_negative_integer`, line 476). It refuses them with `UnsafePathError`, `bad path id` (line 1165) or `# shape` (line 1265). The file header records this, but the PORTING.md "Deviations from upstream" table does not list it. The tests avoid it (tests/diff/main.rs:868, 917).
 - 2026-12-02T06:49:21+01:00 for-david task=diff-chord-delta, item=audit finding [other] crates/chord/src/delta/mod.rs:489: upstream keeps a splice index, remove count or trim count of 2^64 or more as the number it was given, so a decoded op's JSON text says `1e+21`. Rust's `non_negative_count` saturates it to `usize::MAX`, and `Op::to_json` and `WireOp::to_json` then write `18446744073709552000`. The header mentions only the saturation, not that the op text changes. The test hides it with `below_2_64` (tests/diff/main.rs:917-933). Keeping the original number would need a different count type in `Op`.
 - 2026-12-02T06:49:21+01:00 fix-added task=fix-diff-chord-delta-1, source=diff-chord-delta, findings=1
 - 2026-12-02T06:49:21+01:00 audit-done task=diff-chord-delta, findings=3, fix=fix-diff-chord-delta-1
@@ -499,3 +495,7 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 - 2026-12-02T06:59:40+01:00 audit-queued task=fix-ca-skills-1, text=supervisor: new pi-yaml crate parsing user files
 - 2026-12-02T06:59:44+01:00 done task=fix-diff-chord-delta-1, commit=af58faa57b80df4bbc559b606ca5f080e1e967f2
 - 2026-12-02T06:59:44+01:00 finished task=fix-diff-chord-delta-1, state=done, outcome=DONE
+- 2026-12-02T06:59:44+01:00 claim task=durable-session-tests-2, slot=4, attempt=1
+- 2026-12-02T06:59:44+01:00 audit-claim task=fix-ca-skills-1, attempt=1
+- 2026-12-02T06:59:44+01:00 started task=durable-session-tests-2, agent=2567
+- 2026-12-02T06:59:44+01:00 started task=audit:fix-ca-skills-1, agent=2568

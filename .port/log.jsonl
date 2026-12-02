@@ -973,3 +973,5 @@
 {"time": "2026-12-02T06:59:44+01:00", "event": "finished", "task": "fix-diff-chord-delta-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:59:44+01:00", "event": "claim", "task": "durable-session-tests-2", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T06:59:44+01:00", "event": "audit-claim", "task": "fix-ca-skills-1", "attempt": 1}
+{"time": "2026-12-02T06:59:44+01:00", "event": "started", "task": "durable-session-tests-2", "agent": 2567}
+{"time": "2026-12-02T06:59:44+01:00", "event": "started", "task": "audit:fix-ca-skills-1", "agent": 2568}
