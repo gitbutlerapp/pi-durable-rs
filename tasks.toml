@@ -8971,11 +8971,11 @@ skip_limit = 10
 check = "cargo test -p pi-js"
 done = "python3 scripts/check-task.py fix-setup-js-compat-5"
 notes = "Fix the findings of the audit of setup-js-compat (.port/manual/setup-js-compat-deep.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] remaining deep-value aborts reported by fix-setup-js-compat-3 (720ad2e): (1) ContentBlock::Unsupported(Value) in pi-ai (an unknown content block from a provider or a stored message) and the MCP initialize-path types (ServerCapabilities, server info, instructions, any other type that keeps a server's or provider's JSON as serde_json::Value) still drop recursively, so a 100,000-level unknown block or capabilities object aborts the process; (2) the derived PartialEq and Debug on the json_object types (and any type holding a deep Value) recurse, so comparing or formatting such a value (tracing, error messages, assert) aborts; (3) the sized stack in pi_js::from_value/from_str reserves virtual memory in proportion to depth and panics if the mmap fails. Supervisor's rule stays: no input may abort the process. Fix (1) the same way as the paths 720ad2e fixed (DropDeep, or refuse at the point upstream throws), (2) by implementing PartialEq and Debug without unbounded recursion (iterative walk or stacker growth; Debug may print a depth-limited form), and (3) by capping the reserved stack and refusing deeper input with StackOverflow where upstream would throw, or growing in segments with stacker. Then grep for every remaining type that stores an untrusted serde_json::Value or chord Json (pi-ai, pi-mcp, pi-durable, pi-coding-agent, pi-codemode) and confirm each drops, clones, compares and formats without unbounded recursion; list them in NOTES. Tests on a 2 MiB thread through the public API: an Anthropic and a Codex stream with a deep unknown content block, an MCP server whose initialize result has deep capabilities, assert_eq and format of two deep values."
-status = "running"
-attempts = 1
-agent = 2648
-slot = 4
-reason = ""
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = "the main checkout was dirty when it tried to land"
 
 [[task]]
 id = "fix-durable-harness-tests-hooks-1"
