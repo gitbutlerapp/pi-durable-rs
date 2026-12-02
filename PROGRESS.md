@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:06:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:06:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 223 done, 0 failed, 1 deferred, 4 running, 0 todo, of 228.
+Tasks: 223 done, 0 failed, 1 deferred, 4 running, 1 todo, of 229.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 76 of 80 done
+- Phase 4: 76 of 81 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
-Ready: none.
+Ready: fix-fix-fix-durable-harness-tests-tools-1-1-1.
 Running: fix-durable-harness-tests-ownership-3 (agent 2806, slot 1), fix-durable-harness-tests-signals-1 (agent 2795, slot 4), fix-durable-harness-tests-scheduler-1 (agent 2794, slot 3), fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2).
 
 ## For David
@@ -883,7 +883,6 @@ After fix-fix-durable-harness-tests-tools-1-1 at 2026-12-02T18:06:17+01:00:
 
 ## Last events
 
-- 2026-12-02T17:32:05+01:00 started task=fix-fix-durable-harness-tests-tools-1-1, agent=2792
 - 2026-12-02T17:32:05+01:00 started task=fix-durable-harness-tests-telemetry-1, agent=2793
 - 2026-12-02T17:32:05+01:00 started task=fix-durable-harness-tests-scheduler-1, agent=2794
 - 2026-12-02T17:32:05+01:00 started task=fix-durable-harness-tests-signals-1, agent=2795
@@ -913,3 +912,4 @@ After fix-fix-durable-harness-tests-tools-1-1 at 2026-12-02T18:06:17+01:00:
 - 2026-12-02T18:06:35+01:00 finished task=fix-fix-durable-harness-tests-tools-1-1, state=done, outcome=DONE
 - 2026-12-02T18:06:35+01:00 claim task=fix-durable-harness-tests-ownership-3, slot=1, attempt=1
 - 2026-12-02T18:06:36+01:00 started task=fix-durable-harness-tests-ownership-3, agent=2806
+- 2026-12-02T18:06:53+01:00 fix-added task=fix-fix-fix-durable-harness-tests-tools-1-1-1, source=fix-fix-durable-harness-tests-tools-1-1, findings=3
