@@ -4214,10 +4214,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_generation:: harness_generation_recovery:: harness_structured_output:: harness_prompt:: harness_context_range:: harness_partial_changes::"
 done = "python3 scripts/check-task.py durable-harness-tests-generation"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2619
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
