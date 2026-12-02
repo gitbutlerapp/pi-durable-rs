@@ -394,3 +394,4 @@
 {"time": "2026-12-02T02:06:21+01:00", "event": "done", "task": "fix-codemode-execution-1", "commit": "a3dacedd8079649f61a392a0a0c2bbac98db8240", "tests": ["packages/codemode/test/sandbox.test.ts: 55 of 55 cases ported, 55 passing, 0 skipped, 0 ignored", "packages/codemode/test/worker-lifetime.test.ts: 7 of 7 cases ported, 7 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi-codemode: 0 of 0 differential"]}
 {"time": "2026-12-02T02:06:21+01:00", "event": "finished", "task": "fix-codemode-execution-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:06:21+01:00", "event": "claim", "task": "durable-harness-generation", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T02:07:22+01:00", "event": "started", "task": "durable-harness-generation", "agent": 2453}
