@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:47:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:47:35+01:00; do not edit.
 
 ## Status
 
@@ -305,7 +305,6 @@ After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 
 ## Last events
 
-- 2026-12-02T02:32:19+01:00 finished task=durable-harness-tasks, state=done, outcome=DONE
 - 2026-12-02T02:32:19+01:00 claim task=mcp-protocol, slot=3, attempt=1
 - 2026-12-02T02:32:19+01:00 audit-claim task=durable-harness-tasks, attempt=1
 - 2026-12-02T02:32:19+01:00 started task=mcp-protocol, agent=2466
@@ -335,3 +334,4 @@ After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 - 2026-12-02T02:46:28+01:00 audit-claim task=durable-session-tests-1, attempt=1
 - 2026-12-02T02:47:28+01:00 started task=compat-fixture-dbs, agent=2470
 - 2026-12-02T02:47:28+01:00 started task=audit:durable-session-tests-1, agent=2471
+- 2026-12-02T02:47:35+01:00 notes-added task=chord-delta-tracker, text=un-ignore two session_documents tests

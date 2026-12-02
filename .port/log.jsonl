@@ -487,3 +487,4 @@
 {"time": "2026-12-02T02:46:28+01:00", "event": "audit-claim", "task": "durable-session-tests-1", "attempt": 1}
 {"time": "2026-12-02T02:47:28+01:00", "event": "started", "task": "compat-fixture-dbs", "agent": 2470}
 {"time": "2026-12-02T02:47:28+01:00", "event": "started", "task": "audit:durable-session-tests-1", "agent": 2471}
+{"time": "2026-12-02T02:47:35+01:00", "event": "notes-added", "task": "chord-delta-tracker", "text": "un-ignore two session_documents tests"}
