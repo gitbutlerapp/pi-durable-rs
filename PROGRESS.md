@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 233 done, 0 failed, 1 deferred, 1 running, 1 todo, of 236.
+Tasks: 233 done, 0 failed, 1 deferred, 2 running, 0 todo, of 236.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 233 done, 0 failed, 1 deferred, 1 running, 1 todo, of 236.
 
 ## Next
 
-Ready: fix-fix-fix-durable-harness-tests-signals-1-1-1.
-Running: fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 (agent 2862, slot 2).
+Ready: none.
+Running: fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2879, slot 1), fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 (agent 2862, slot 2).
 
 ## For David
 
@@ -904,8 +904,6 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 
 ## Last events
 
-- 2026-12-02T20:23:16+01:00 audit-claim task=fix-fix-durable-harness-tests-telemetry-1-1, attempt=1
-- 2026-12-02T20:23:16+01:00 started task=audit:fix-fix-durable-harness-tests-telemetry-1-1, agent=2840
 - 2026-12-02T20:25:32+01:00 audit-done task=fix-fix-durable-harness-tests-telemetry-1-1, findings=0, fix=
 - 2026-12-02T20:25:32+01:00 finished task=audit:fix-fix-durable-harness-tests-telemetry-1-1, state=done, outcome=AUDITED
 - 2026-12-02T21:03:00+01:00 done task=fix-fix-durable-harness-tests-signals-1-1, commit=836dc34119bf35946b44abdaa1334e425f7ce33c
@@ -934,3 +932,5 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 - 2026-12-02T22:51:01+01:00 decision task=guard, text=David, 2026-12-02: no disk-space updates to him. The supervisor handles disk on its own and mentions it only if it stops the port.
 - 2026-12-02T23:07:33+01:00 retry task=fix-fix-fix-durable-harness-tests-signals-1-1-1, reason=I did not land this because my change makes two tests flaky that pass every time on main. All the work is committed on branch task/fix-fix-fix-durable-harness-tests-signals-1-1-1 (9396534c), rebased onto main 1396ca47, which includes 3d3a629.
 - 2026-12-02T23:07:33+01:00 finished task=fix-fix-fix-durable-harness-tests-signals-1-1-1, state=done, outcome=RETRY
+- 2026-12-02T23:07:33+01:00 claim task=fix-fix-fix-durable-harness-tests-signals-1-1-1, slot=1, attempt=2
+- 2026-12-02T23:07:33+01:00 started task=fix-fix-fix-durable-harness-tests-signals-1-1-1, agent=2879

@@ -1709,3 +1709,4 @@
 {"time": "2026-12-02T23:07:33+01:00", "event": "retry", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "reason": "I did not land this because my change makes two tests flaky that pass every time on main. All the work is committed on branch task/fix-fix-fix-durable-harness-tests-signals-1-1-1 (9396534c), rebased onto main 1396ca47, which includes 3d3a629."}
 {"time": "2026-12-02T23:07:33+01:00", "event": "finished", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "state": "done", "outcome": "RETRY"}
 {"time": "2026-12-02T23:07:33+01:00", "event": "claim", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "slot": 1, "attempt": 2}
+{"time": "2026-12-02T23:07:33+01:00", "event": "started", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "agent": 2879}
