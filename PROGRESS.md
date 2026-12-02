@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:23:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:25:13+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 162 done, 0 failed, 0 deferred, 3 running, 23 todo, of 188.
+Tasks: 162 done, 0 failed, 0 deferred, 4 running, 22 todo, of 188.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 38 done
 - Phase 2: 34 of 35 done
@@ -16,8 +16,8 @@ Tasks: 162 done, 0 failed, 0 deferred, 3 running, 23 todo, of 188.
 
 ## Next
 
-Ready: fix-telemetry-memory-2, fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
-Running: diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-ai-codex-tests-2-1 (agent 2592, slot 3).
+Ready: fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
+Running: diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-ai-codex-tests-2-1 (agent 2592, slot 3), fix-telemetry-memory-2 (agent 2593, slot 4).
 
 ## For David
 
@@ -101,7 +101,7 @@ Found during the port:
 
 ## Score
 
-After ai-provider-tests at 2026-12-02T08:23:34+01:00:
+After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 
 - Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
 - Differential tests: 100 of 100 passing.
@@ -110,7 +110,7 @@ After ai-provider-tests at 2026-12-02T08:23:34+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 100 | 0 to 123 | 146 |
+| 2026-12-02 | 178 to 2074 | 0 to 100 | 0 to 123 | 147 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -563,8 +563,6 @@ After ai-provider-tests at 2026-12-02T08:23:34+01:00:
 
 ## Last events
 
-- 2026-12-02T08:02:34+01:00 for-david task=fix-durable-session-tests-3-1, item=audit finding [other] crates/pi-durable/src/harness/scheduler.rs:3087: upstream's wake timer (`arm_timer`) and expiry timer (`schedule_expiry`, 1857) close over the scheduler, and through it the Harness, which is the Session. If every handle drops without `close()`, upstream still runs due tasks (sleep wake-ups, retry backoffs) and expires contexts. Rust's timers are weak, so a sleeping task's wake-up does not run until the database is opened again and the scheduler reconciles. No Rust caller drops a Harness without close: `Harness::open` is used only by tests and codemode/tool internals, and the agent app's server is TypeScript and keeps its Harness. So this is not observable today. Matching upstream would need the timers to hold the `HarnessImpl` (a strong timer → Harness reference released on disarm or fire, as the hold timer now does) instead of `Weak<TaskScheduler>`. That makes the agent, env and conversation callbacks hold the Harness while a timer is pending. David should decide this together with the next item.
-- 2026-12-02T08:02:34+01:00 for-david task=fix-durable-session-tests-3-1, item=audit finding [other] crates/pi-durable/src/session/session.rs:1272: upstream's Session object is the Harness (a subclass), so whatever keeps the Session alive also keeps the Harness hooks: report to `onReport`, `conversationCreated`, `membershipKeys`, `beforeClose`. After this commit, a pending hold timer, a pending sweep, a commit observation, a document watch or a conversation-view watch keeps the `SessionImpl` alive. They do not keep the `HarnessImpl`, because `SessionImpl.hooks` is a `Weak<dyn SessionHooks>` (harness.rs:541). With the Harness dropped, a hold timer's failed store or a watch listener's error goes to `SessionImpl::report`, which does nothing without hooks, so the report is lost where upstream delivers it to `onReport`. Matching upstream needs a decision on whether a Session kept alive by these references should keep its Harness, for example by holding the hooks strongly and breaking the cycle at close.
 - 2026-12-02T08:02:34+01:00 fix-added task=fix-fix-durable-session-tests-3-1-1, source=fix-durable-session-tests-3-1, findings=2
 - 2026-12-02T08:02:34+01:00 audit-done task=fix-durable-session-tests-3-1, findings=4, fix=fix-fix-durable-session-tests-3-1-1
 - 2026-12-02T08:02:34+01:00 finished task=audit:fix-durable-session-tests-3-1, state=done, outcome=AUDITED
@@ -593,3 +591,5 @@ After ai-provider-tests at 2026-12-02T08:23:34+01:00:
 - 2026-12-02T08:23:53+01:00 done task=ai-provider-tests, commit=2ae36e2bf7a1040e7b48695be1fd7d24129690fd
 - 2026-12-02T08:23:53+01:00 for-david task=ai-provider-tests, item=none. Every ignored test is "phase 7: <provider>": openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, mistral-conversations, pi-messages, bedrock-converse-stream and the openrouter image APIs.
 - 2026-12-02T08:23:53+01:00 finished task=ai-provider-tests, state=done, outcome=DONE
+- 2026-12-02T08:23:53+01:00 claim task=fix-telemetry-memory-2, slot=4, attempt=1
+- 2026-12-02T08:25:13+01:00 started task=fix-telemetry-memory-2, agent=2593

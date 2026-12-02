@@ -8614,7 +8614,7 @@ done = "python3 scripts/check-task.py fix-telemetry-memory-2"
 notes = "Fix the findings of the audit of telemetry-memory (.port/manual/telemetry-memory.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-telemetry/tests/upstream/store_conformance.rs:421 (filters_by_first_span_name_and_start_any_error_and_all_attributes_on_one_span): flaky. During ai-models-tests' first land attempt (whole-workspace test run under load), the start_max: 10_000 query returned [] where [\"old\"] was expected; it passed alone 5 of 5 times and on the next land attempt. The test already runs in its own child process (in_own_process), so the race is inside that process: most likely the \"old\" span's start time is computed from the telemetryNow anchor (Date.now plus performance.now delta) and a real performance.now or tokio timer reading leaks in between the spied clock steps, or a span settles after the query under load. Find the cause by reading memory.rs's telemetry_now/anchor code and the test's clock spy, reproduce it (run the test in a loop under CPU load, for example with `stress`-like parallel cargo test runs of other crates), fix the root cause in the source or the spy (not by retrying or loosening the assertion), and show it passes 200 runs in a row under load. Check the other in_own_process clock-spy tests for the same race."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2593
 slot = 4
 reason = ""
 
