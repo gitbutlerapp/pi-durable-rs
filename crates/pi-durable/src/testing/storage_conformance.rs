@@ -165,7 +165,7 @@ fn ids<T: Serialize>(items: &[T]) -> Vec<u64> {
 /// A cursor after `JSON.parse(JSON.stringify(cursor))`.
 fn round_trip(cursor: &Option<Cursor>) -> Option<Cursor> {
     cursor.as_ref().map(|cursor| {
-        serde_json::from_str(&pi_js::stringify(&JsonValue::Object(cursor.clone())))
+        pi_js::from_str(&pi_js::stringify(&JsonValue::Object(cursor.clone())))
             .expect("a cursor round-trips through JSON text")
     })
 }
@@ -829,7 +829,7 @@ pub fn create_storage_conformance(
                 async move {
                     let root_id = create_root(&*storage).await?;
                     let entry_id = storage.mint_id().await?;
-                    let mut data: JsonValue = serde_json::from_str(
+                    let mut data: JsonValue = pi_js::from_str(
                         r#"{"__proto__":{"polluted":false},"constructor":{"label":"stored"},"toString":"value"}"#,
                     )
                     .expect("the data parses");

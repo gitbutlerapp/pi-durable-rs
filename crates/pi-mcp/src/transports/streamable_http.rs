@@ -906,7 +906,10 @@ impl Inner {
                 body => vec![body],
             };
             for item in items {
-                self.events.emit_message(parse_json_rpc_message(&item)?);
+                let message = parse_json_rpc_message(&item);
+                // The body may nest deeper than `Value`'s recursive drop fits on the stack.
+                pi_js::drop_deep(item);
+                self.events.emit_message(message?);
             }
             return Ok(());
         }
@@ -1135,7 +1138,10 @@ impl Inner {
                     let message = match pi_js::json_parse(&event.data)
                         .map_err(McpTransportError::from)
                         .and_then(|value| {
-                            parse_json_rpc_message(&value).map_err(McpTransportError::from)
+                            let message = parse_json_rpc_message(&value);
+                            // The text may nest deeper than `Value`'s recursive drop fits on the stack.
+                            pi_js::drop_deep(value);
+                            message.map_err(McpTransportError::from)
                         }) {
                         Ok(message) => message,
                         Err(error) => {

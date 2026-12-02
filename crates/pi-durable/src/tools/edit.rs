@@ -93,7 +93,7 @@ fn prepare_edit_arguments(input: &JsonValue) -> JsonValue {
     let mut args = input.clone();
     match args.get("edits") {
         Some(JsonValue::String(edits)) => {
-            if let Ok(parsed) = serde_json::from_str::<JsonValue>(edits) {
+            if let Ok(parsed) = pi_js::json_parse(edits) {
                 if parsed.is_array() {
                     args.insert("edits".to_owned(), parsed);
                 } else if is_single_edit_input(&parsed) {

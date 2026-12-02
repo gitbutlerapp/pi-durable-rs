@@ -1472,10 +1472,12 @@ async fn run_stream(
 
     let mut events = AnthropicEvents::new(response, signal.cloned());
     while let Some(event) = events.next().await? {
+        // An event nests as deep as `JSON.parse` reads; copied and dropped without overflowing the stack.
+        let event = pi_js::depth::DropDeep(event);
         if let Some(on_provider_stream_event) =
             options.and_then(|options| options.on_provider_stream_event.as_ref())
         {
-            on_provider_stream_event(event.clone(), model).await?;
+            on_provider_stream_event(pi_js::depth::clone_value(&event), model).await?;
         }
         match event["type"].as_str() {
             Some("message_start") => {
@@ -3813,7 +3815,9 @@ mod tests {
             base.base.signal = Some(controller.signal().clone());
             let abort_after = scenario.abort_after_events;
             let abort = controller.clone();
-            base.on_provider_stream_event = Some(Arc::new(move |_event, _model| {
+            base.on_provider_stream_event = Some(Arc::new(move |event, _model| {
+                // Events may nest deeper than `Value`'s recursive drop fits on the stack.
+                pi_js::drop_deep(event);
                 if Some(seen.fetch_add(1, Ordering::SeqCst) + 1) == abort_after {
                     abort.abort(None);
                 }
@@ -3893,6 +3897,49 @@ mod tests {
             assert_eq!(strip(actual), strip(expected), "scenario {index}");
         }
         actual
+    }
+
+    #[tokio::test]
+    async fn events_nested_1_000_and_100_000_levels_deep_stream_as_upstream() {
+        for depth in [1_000, 100_000] {
+            let deep = format!("{}{}", "[".repeat(depth - 2), "]".repeat(depth - 2));
+            let mut chunks = sse(&text_events("msg_deep"));
+            chunks[2] = format!(
+                "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"text_delta\",\"text\":\"Hel\"}},\"deep\":{deep}}}\n\n"
+            );
+            let mut malformed = chunks.clone();
+            malformed[3] = format!(
+                "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"deep\":{deep},\n\n"
+            );
+            let results = assert_matches_upstream(&[
+                scenario(
+                    json!({ "apiKey": "sk-ant-api" }),
+                    vec![CannedResponse {
+                        status: 200,
+                        chunks,
+                    }],
+                ),
+                scenario(
+                    json!({ "apiKey": "sk-ant-api", "maxRetries": 0 }),
+                    vec![CannedResponse {
+                        status: 200,
+                        chunks: malformed,
+                    }],
+                ),
+            ])
+            .await;
+            assert!(
+                results[0]["message"].as_str().unwrap().contains("Hello"),
+                "{depth}"
+            );
+            assert!(
+                results[1]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Could not parse Anthropic SSE event"),
+                "{depth}"
+            );
+        }
     }
 
     #[tokio::test]

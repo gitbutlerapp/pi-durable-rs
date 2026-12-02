@@ -1378,8 +1378,10 @@ fn map_codex_events(
                     Ok(event) => event,
                     Err(error) => return Some((Err(error), None)),
                 };
+                // An event nests as deep as `JSON.parse` reads; copied without overflowing the stack.
                 if let Some(on_provider_stream_event) = &on_provider_stream_event
-                    && let Err(error) = on_provider_stream_event(event.clone(), &model).await
+                    && let Err(error) =
+                        on_provider_stream_event(pi_js::depth::clone_value(&event), &model).await
                 {
                     return Some((Err(error), None));
                 }
@@ -1388,6 +1390,7 @@ fn map_codex_events(
                     .and_then(Value::as_str)
                     .filter(|r#type| !r#type.is_empty())
                 else {
+                    pi_js::drop_deep(event);
                     continue;
                 };
 
@@ -3041,6 +3044,8 @@ mod tests {
             if event.get("type").and_then(Value::as_str) == abort_type.as_deref() {
                 stop.abort(None);
             }
+            // Events may nest deeper than `Value`'s recursive drop fits on the stack.
+            pi_js::drop_deep(event);
             Box::pin(async { Ok(()) })
         }));
         options.fetch = Some(fake_fetch(
@@ -3083,6 +3088,48 @@ mod tests {
             Value::String(pi_js::to_string(&message).unwrap()),
         );
         Value::Object(result)
+    }
+
+    /// SSE data lines nested 1,000 and 100,000 levels deep: in a text delta, in an event without a type, in an event
+    /// of an unknown type, and in a line that is no JSON. Upstream's `JSON.parse` reads them all.
+    #[tokio::test]
+    async fn sse_lines_nested_1_000_and_100_000_levels_deep_stream_as_upstream() {
+        for depth in [1_000, 100_000] {
+            let deep = format!("{}{}", "[".repeat(depth - 1), "]".repeat(depth - 1));
+            let mut lines: Vec<String> = text_events()
+                .iter()
+                .map(|event| format!("data: {}\n\n", pi_js::stringify(event)))
+                .collect();
+            lines.insert(
+                3,
+                format!(
+                    "data: {{\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"\",\"deep\":{deep}}}\n\n\
+                     data: {{\"deep\":{deep}}}\n\n\
+                     data: {{\"type\":\"response.x\",\"deep\":{deep}}}\n\n"
+                ),
+            );
+            let mut malformed = lines.clone();
+            malformed.insert(3, format!("data: [{deep}\n\n"));
+            let cases = [
+                ("deep", json!({ "body": lines.concat(), "options": {} })),
+                (
+                    "deep_malformed",
+                    json!({ "body": malformed.concat(), "options": {} }),
+                ),
+            ];
+            let expected = upstream_results(&cases);
+            for ((name, case), expected) in cases.iter().zip(expected) {
+                let actual = rust_result(case).await;
+                assert_eq!(
+                    actual["events"], expected["events"],
+                    "{depth} {name}: events"
+                );
+                assert_eq!(
+                    actual["message"], expected["message"],
+                    "{depth} {name}: message"
+                );
+            }
+        }
     }
 
     /// The payload, request headers, events and final message JSON text equal upstream's for every SSE case: text,

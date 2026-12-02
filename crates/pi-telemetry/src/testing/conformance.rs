@@ -445,7 +445,7 @@ async fn roundtrips_parent_identity(fixture: Arc<dyn TelemetryAdapterFixture>) {
             let carrier = propagation.inject(&*span);
             assert!(carrier.is_some());
             let mut wire: TelemetryCarrier =
-                serde_json::from_str(&pi_js::to_string(&carrier).unwrap()).unwrap();
+                pi_js::from_str(&pi_js::to_string(&carrier).unwrap()).unwrap();
             let parent = propagation.extract(Some(&wire));
             for value in wire.values_mut() {
                 *value = "mutated".to_owned();
@@ -520,7 +520,7 @@ async fn propagates_across_fresh_adapters(
         .unwrap();
     assert!(sender_carrier.is_some());
     let wire: TelemetryCarrier =
-        serde_json::from_str(&pi_js::to_string(&sender_carrier).unwrap()).unwrap();
+        pi_js::from_str(&pi_js::to_string(&sender_carrier).unwrap()).unwrap();
     let receiver_propagation_ref = &receiver_propagation;
     let receiver_carrier = receiver_propagation
         .extract(Some(&wire))
@@ -531,7 +531,7 @@ async fn propagates_across_fresh_adapters(
         .unwrap();
     assert!(receiver_carrier.is_some());
     let wire: TelemetryCarrier =
-        serde_json::from_str(&pi_js::to_string(&receiver_carrier).unwrap()).unwrap();
+        pi_js::from_str(&pi_js::to_string(&receiver_carrier).unwrap()).unwrap();
     worker_propagation
         .extract(Some(&wire))
         .start_span(SpanOptions::new("worker"), |_| async { done(()) })

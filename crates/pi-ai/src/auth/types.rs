@@ -209,48 +209,70 @@ impl Credential {
 
     /// The credential an auth.json entry stands for. An object of type `api_key` or `oauth` whose fields have the
     /// JSON types these model is that credential, keeping the order of its keys and the keys it does not model.
+    ///
+    /// The fields move into the credential uncopied, as upstream hands the parsed object on, so an entry that nests
+    /// as deep as `JSON.parse` reads is neither copied nor dropped recursively here.
     pub fn from_json(value: Value) -> Credential {
-        let Value::Object(object) = &value else {
+        let Value::Object(object) = value else {
             return Credential::Unknown(value);
         };
-        let key_order = CredentialKeyOrder::new(object.keys().map(String::as_str));
-        let mut fields = object.clone();
-        let type_ = fields.shift_remove("type");
-        let credential = match type_.as_ref().and_then(Value::as_str) {
+        let modelled = match object.get("type").and_then(Value::as_str) {
             Some("api_key") => {
-                let valid_key = fields.get("key").is_none_or(Value::is_string);
-                let valid_env = match fields.get("env") {
-                    None => true,
-                    Some(Value::Object(env)) => env.values().all(Value::is_string),
-                    Some(_) => false,
-                };
-                (valid_key && valid_env)
-                    .then(|| serde_json::from_value(Value::Object(fields)).ok())
-                    .flatten()
-                    .map(|credential: ApiKeyCredential| {
-                        Credential::ApiKey(ApiKeyCredential {
-                            key_order,
-                            ..credential
-                        })
-                    })
+                object.get("key").is_none_or(Value::is_string)
+                    && match object.get("env") {
+                        None => true,
+                        Some(Value::Object(env)) => env.values().all(Value::is_string),
+                        Some(_) => false,
+                    }
             }
-            Some("oauth")
-                if fields.get("refresh").is_some_and(Value::is_string)
-                    && fields.get("access").is_some_and(Value::is_string)
-                    && fields.get("expires").is_some_and(Value::is_number) =>
-            {
-                serde_json::from_value(Value::Object(fields)).ok().map(
-                    |credential: OAuthCredential| {
-                        Credential::OAuth(OAuthCredential {
-                            key_order,
-                            ..credential
-                        })
-                    },
-                )
+            Some("oauth") => {
+                object.get("refresh").is_some_and(Value::is_string)
+                    && object.get("access").is_some_and(Value::is_string)
+                    && object.get("expires").is_some_and(Value::is_number)
             }
+            _ => false,
+        };
+        if !modelled {
+            return Credential::Unknown(Value::Object(object));
+        }
+        let key_order = CredentialKeyOrder::new(object.keys().map(String::as_str));
+        let mut fields = object;
+        let type_ = fields.shift_remove("type");
+        let string = |value: Option<Value>| match value {
+            Some(Value::String(text)) => Some(text),
             _ => None,
         };
-        credential.unwrap_or(Credential::Unknown(value))
+        if type_.as_ref().and_then(Value::as_str) == Some("api_key") {
+            let key = string(fields.shift_remove("key"));
+            let env = match fields.shift_remove("env") {
+                Some(Value::Object(env)) => Some(
+                    env.into_iter()
+                        .filter_map(|(name, value)| string(Some(value)).map(|value| (name, value)))
+                        .collect(),
+                ),
+                _ => None,
+            };
+            Credential::ApiKey(ApiKeyCredential {
+                key,
+                env,
+                extra: fields.into_iter().collect(),
+                key_order,
+            })
+        } else {
+            let refresh = string(fields.shift_remove("refresh")).unwrap_or_default();
+            let access = string(fields.shift_remove("access")).unwrap_or_default();
+            let expires = fields
+                .shift_remove("expires")
+                .and_then(|expires| expires.as_f64())
+                .unwrap_or_default();
+            Credential::OAuth(OAuthCredential {
+                refresh,
+                access,
+                expires,
+                extra: fields.into_iter().collect(),
+                key_order,
+            })
+        }
     }
 
     /// The JSON object this credential stands for, in its key order.

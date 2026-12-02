@@ -50,7 +50,6 @@ use std::time::{Duration, Instant};
 use futures::future::BoxFuture;
 use pi_js::abort::AbortListenerId;
 use pi_js::{AbortController, AbortSignal};
-use serde::Deserialize;
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, watch};
 
@@ -232,17 +231,12 @@ enum ParseError {
 }
 
 /// `JSON.parse` of text nested at most `MAX_VALUE_DEPTH` levels deep. serde_json runs without its recursion limit
-/// (128 levels), and serde_stacker moves the parse to a stack on the heap as the nesting deepens.
+/// (128 levels), and serde_stacker moves the parse to a stack on the heap as the nesting deepens (`pi_js::from_str`).
 fn parse_json(json: &str) -> Result<Value, ParseError> {
     if json_exceeds_max_depth(json) {
         return Err(ParseError::Overflow(StackOverflow));
     }
-    let mut deserializer = serde_json::Deserializer::from_str(json);
-    deserializer.disable_recursion_limit();
-    let value = Value::deserialize(serde_stacker::Deserializer::new(&mut deserializer))
-        .map_err(ParseError::Invalid)?;
-    deserializer.end().map_err(ParseError::Invalid)?;
-    Ok(value)
+    pi_js::from_str(json).map_err(ParseError::Invalid)
 }
 
 fn parse_bridge_json(json: &str, what: &str) -> Result<Value, ReceiveError> {

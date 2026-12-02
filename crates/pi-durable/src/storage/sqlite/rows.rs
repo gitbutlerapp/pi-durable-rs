@@ -10,8 +10,8 @@
 //! - `parseJson` returns the parse error instead of throwing it; `encodeJson` is `pi_js::to_string`. `parseJson`
 //!   refuses a value nested more than `pi_js::depth::MAX_DEPTH` levels deep (see [`parse_json`]).
 
+use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 
 use chord::sqlite::SqliteValue;
 
@@ -101,11 +101,7 @@ pub fn parse_json<T: DeserializeOwned>(value: &str) -> Result<T, serde_json::Err
 
 /// [`parse_json`] of text nested more than 128 levels deep.
 fn parse_deep_json<T: DeserializeOwned>(value: &str) -> Result<T, serde_json::Error> {
-    let mut deserializer = serde_json::Deserializer::from_str(value);
-    deserializer.disable_recursion_limit();
-    let parsed =
-        serde_json::Value::deserialize(serde_stacker::Deserializer::new(&mut deserializer))?;
-    deserializer.end()?;
+    let parsed: serde_json::Value = pi_js::from_str(value)?;
     if let Err(overflow) = pi_js::depth::check_depth(&parsed) {
         pi_js::drop_deep(parsed);
         return Err(serde::de::Error::custom(overflow));

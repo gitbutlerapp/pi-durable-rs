@@ -199,7 +199,7 @@ async fn exchange_authorization_code(
         ))
     })?;
 
-    let token_data: Value = serde_json::from_str(&response_body).map_err(|error| {
+    let token_data: Value = pi_js::json_parse(&response_body).map_err(|error| {
         auth_error(format!(
             "Token exchange returned invalid JSON. url={TOKEN_URL}; body={response_body}; details={}",
             format_error_details(&error)
@@ -372,7 +372,7 @@ async fn refresh_anthropic_token(
         ))
     })?;
 
-    let data: Value = serde_json::from_str(&response_body).map_err(|error| {
+    let data: Value = pi_js::json_parse(&response_body).map_err(|error| {
         auth_error(format!(
             "Anthropic token refresh returned invalid JSON. url={TOKEN_URL}; body={response_body}; details={}",
             format_error_details(&error)

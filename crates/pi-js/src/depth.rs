@@ -132,6 +132,31 @@ pub fn clone_value(value: &Value) -> Value {
     }
 }
 
+/// A value that is dropped with [`drop_deep`]: for a value from the wire, which may nest deeper than `Value`'s own
+/// drop fits on the stack, held in a scope that many paths leave.
+#[derive(Debug, Default)]
+pub struct DropDeep(pub Value);
+
+impl std::ops::Deref for DropDeep {
+    type Target = Value;
+
+    fn deref(&self) -> &Value {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for DropDeep {
+    fn deref_mut(&mut self) -> &mut Value {
+        &mut self.0
+    }
+}
+
+impl Drop for DropDeep {
+    fn drop(&mut self) {
+        drop_deep(std::mem::take(&mut self.0));
+    }
+}
+
 fn is_leaf(value: &Value) -> bool {
     !matches!(value, Value::Array(_) | Value::Object(_))
 }

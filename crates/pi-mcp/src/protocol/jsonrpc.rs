@@ -339,6 +339,9 @@ pub fn is_json_rpc_response(message: &Value) -> bool {
         && error.get("message").is_some_and(Value::is_string)
 }
 
+/// `parseJsonRpcMessage`. Upstream returns the parsed value itself; this copies its parts with
+/// `pi_js::depth::clone_value`, which adds stack as it nests, so a message nested as deep as `JSON.parse` reads is
+/// copied without overflowing the thread's stack.
 pub fn parse_json_rpc_message(value: &Value) -> Result<JsonRpcMessage, McpError> {
     match (value, is_object(value)) {
         (value, Some(message)) if is_json_rpc_request(value) => {
@@ -346,14 +349,14 @@ pub fn parse_json_rpc_message(value: &Value) -> Result<JsonRpcMessage, McpError>
                 jsonrpc: JsonRpcVersion::V2,
                 id: message_id(message)?,
                 method: message_method(message),
-                params: message.get("params").cloned(),
+                params: message.get("params").map(pi_js::depth::clone_value),
             }))
         }
         (value, Some(message)) if is_json_rpc_notification(value) => {
             Ok(JsonRpcMessage::Notification(JsonRpcNotification {
                 jsonrpc: JsonRpcVersion::V2,
                 method: message_method(message),
-                params: message.get("params").cloned(),
+                params: message.get("params").map(pi_js::depth::clone_value),
             }))
         }
         (value, Some(message)) if is_json_rpc_response(value) => {
@@ -363,7 +366,7 @@ pub fn parse_json_rpc_message(value: &Value) -> Result<JsonRpcMessage, McpError>
                     JsonRpcSuccessResponse {
                         jsonrpc: JsonRpcVersion::V2,
                         id,
-                        result: result.clone(),
+                        result: pi_js::depth::clone_value(result),
                     },
                 )));
             }
@@ -385,7 +388,7 @@ pub fn parse_json_rpc_message(value: &Value) -> Result<JsonRpcMessage, McpError>
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_string(),
-                        data: error.get("data").cloned(),
+                        data: error.get("data").map(pi_js::depth::clone_value),
                     },
                 },
             )))

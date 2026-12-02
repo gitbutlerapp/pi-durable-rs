@@ -1354,6 +1354,8 @@ impl ResponsesStreamState<'_> {
     }
 
     async fn handle_event(&mut self, event: ResponseStreamEvent) -> Result<(), ProviderError> {
+        // An event nests as deep as `JSON.parse` reads; copied and dropped without overflowing the stack.
+        let event = pi_js::depth::DropDeep(event);
         if let Some(source_writes) = self
             .options
             .and_then(|options| options.source_writes.as_ref())
@@ -1363,7 +1365,7 @@ impl ResponsesStreamState<'_> {
         if let Some(options) = self.options
             && let Some(on_provider_stream_event) = &options.on_provider_stream_event
         {
-            on_provider_stream_event(event.clone(), self.model).await?;
+            on_provider_stream_event(pi_js::depth::clone_value(&event), self.model).await?;
         }
         let output_index = output_index_key(&event);
         let delta = str_field(&event, "delta");

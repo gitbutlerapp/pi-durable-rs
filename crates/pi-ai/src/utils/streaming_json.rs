@@ -1273,7 +1273,7 @@ fn number_token(token: &str) -> NumberToken {
 
 /// `Number(token)` for a valid JSON number token, as `json_parse()` reads it; `null` beyond the `f64` range.
 fn number_value(token: &str) -> Value {
-    serde_json::from_str(token).unwrap_or(Value::Null)
+    pi_js::from_str(token).unwrap_or(Value::Null)
 }
 
 fn literal_value(literal: &str) -> Option<Value> {

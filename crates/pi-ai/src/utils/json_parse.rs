@@ -223,7 +223,7 @@ impl PartialParser<'_> {
     }
 
     fn json_parse(text: &str) -> Result<Value, PartialParseError> {
-        serde_json::from_str(text).map_err(|_| PartialParseError)
+        pi_js::json_parse(text).map_err(|_| PartialParseError)
     }
 
     /// Whether the rest of the input, shorter than `word`, starts `word`, or the input continues with `word`.

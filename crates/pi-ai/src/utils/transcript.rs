@@ -202,7 +202,7 @@ pub fn resolve_transcript(
 /// Strip executable and display-only fields from a tool before transcript comparison or persistence.
 pub fn to_tool_declaration(tool: &Tool) -> Tool {
     // `JSON.parse(JSON.stringify(parameters))`: the round trip normalizes numbers as JavaScript prints them.
-    let parameters = serde_json::from_str(&pi_js::stringify(&tool.parameters))
+    let parameters = pi_js::from_str(&pi_js::stringify(&tool.parameters))
         .expect("JSON text from pi_js::stringify parses");
     Tool {
         name: tool.name.clone(),

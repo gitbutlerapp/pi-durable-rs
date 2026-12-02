@@ -176,7 +176,7 @@ fn decode_jwt(token: &str) -> Option<Value> {
         return None;
     }
     let decoded = atob(parts[1])?;
-    serde_json::from_str(&decoded).ok()
+    pi_js::json_parse(&decoded).ok()
 }
 
 /// A response with its body read: what the flow uses of a `Response`.
@@ -250,7 +250,7 @@ fn response_json(response: &BufferedResponse) -> Result<Value, AuthError> {
         .body
         .as_ref()
         .map_err(|error| auth_error(error.clone()))?;
-    Ok(serde_json::from_str(body)?)
+    Ok(pi_js::from_str(body)?)
 }
 
 /// `await response.text().catch(() => "")`.
@@ -451,16 +451,15 @@ async fn poll_openai_codex_device_auth(
                 }
 
                 let response_body = response_text(&response);
-                let error_code =
-                    serde_json::from_str::<Value>(&response_body)
-                        .ok()
-                        .and_then(|json| match json.get("error") {
-                            Some(Value::Object(error)) => {
-                                error.get("code").and_then(Value::as_str).map(str::to_owned)
-                            }
-                            Some(Value::String(error)) => Some(error.clone()),
-                            _ => None,
-                        });
+                let error_code = pi_js::json_parse(&response_body)
+                    .ok()
+                    .and_then(|json| match json.get("error") {
+                        Some(Value::Object(error)) => {
+                            error.get("code").and_then(Value::as_str).map(str::to_owned)
+                        }
+                        Some(Value::String(error)) => Some(error.clone()),
+                        _ => None,
+                    });
 
                 match error_code.as_deref() {
                     Some("deviceauth_authorization_pending") => {

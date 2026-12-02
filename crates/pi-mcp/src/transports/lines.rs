@@ -125,7 +125,10 @@ impl JsonRpcLineReader {
                     pi_js::json_parse(text)
                         .map_err(McpTransportError::from)
                         .and_then(|value| {
-                            parse_json_rpc_message(&value).map_err(McpTransportError::from)
+                            let message = parse_json_rpc_message(&value);
+                            // The text may nest deeper than `Value`'s recursive drop fits on the stack.
+                            pi_js::drop_deep(value);
+                            message.map_err(McpTransportError::from)
                         }),
                 );
             }
@@ -185,7 +188,10 @@ mod tests {
 
     use parking_lot::Mutex;
 
+    use serde_json::{Value, json};
+
     use super::{JsonRpcLineReader, JsonRpcLineReaderOptions};
+    use crate::protocol::jsonrpc::{JsonRpcMessage, JsonRpcResponse};
 
     #[test]
     fn keeps_the_last_stderr_bytes() {
@@ -202,5 +208,98 @@ mod tests {
         assert_eq!(reader.stderr(), "cdef");
         reader.read_stdout(b"{}\n");
         assert_eq!(*errors.lock(), vec!["Invalid JSON-RPC message".to_string()]);
+    }
+
+    /// How many arrays and objects `value` nests inside one another, found without recursion.
+    fn depth_of(value: &Value) -> usize {
+        let mut deepest = 0;
+        let mut stack = vec![(value, 1)];
+        while let Some((value, level)) = stack.pop() {
+            let children: Vec<&Value> = match value {
+                Value::Array(items) => items.iter().collect(),
+                Value::Object(members) => members.values().collect(),
+                _ => continue,
+            };
+            deepest = deepest.max(level);
+            stack.extend(children.into_iter().map(|child| (child, level + 1)));
+        }
+        deepest
+    }
+
+    /// What the reader delivers for `text`, in the form of `readLines` in oracle/adapters/json-depth.mjs. Each
+    /// message is dropped without recursion once reported.
+    fn read_lines_report(text: &str) -> Value {
+        let reports: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let messages = reports.clone();
+        let errors = reports.clone();
+        let reader = JsonRpcLineReader::new(JsonRpcLineReaderOptions {
+            max_message_bytes: None,
+            max_stderr_bytes: None,
+            on_stderr: None,
+            on_message: Box::new(move |message| {
+                let (kind, id, method, payload) = match message {
+                    JsonRpcMessage::Request(request) => (
+                        "request",
+                        request.id.to_value(),
+                        json!(request.method),
+                        request.params,
+                    ),
+                    JsonRpcMessage::Notification(notification) => (
+                        "notification",
+                        Value::Null,
+                        json!(notification.method),
+                        notification.params,
+                    ),
+                    JsonRpcMessage::Response(JsonRpcResponse::Success(response)) => (
+                        "response",
+                        response.id.to_value(),
+                        Value::Null,
+                        Some(response.result),
+                    ),
+                    JsonRpcMessage::Response(JsonRpcResponse::Error(_)) => {
+                        unreachable!("no error responses here")
+                    }
+                };
+                let payload = payload.unwrap_or(Value::Null);
+                messages.lock().push(json!({
+                    "kind": kind,
+                    "id": id,
+                    "method": method,
+                    "depth": depth_of(&payload),
+                }));
+                pi_js::drop_deep(payload);
+            }),
+            on_error: Box::new(move |error| {
+                errors.lock().push(json!({ "error": error.to_string() }))
+            }),
+        });
+        reader.read_stdout(text.as_bytes());
+        Value::Array(std::mem::take(&mut *reports.lock()))
+    }
+
+    #[test]
+    fn messages_nested_1_000_and_100_000_levels_deep_arrive_as_upstream_delivers_them() {
+        for depth in [1_000, 100_000] {
+            let deep = format!("{}{}", "[".repeat(depth - 1), "]".repeat(depth - 1));
+            let text = [
+                format!(
+                    r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"a":{deep}}}}}"#
+                ),
+                format!(
+                    r#"{{"jsonrpc":"2.0","method":"notifications/x","params":{{"a":{deep}}}}}"#
+                ),
+                format!(r#"{{"jsonrpc":"2.0","id":"r","result":{{"a":{deep}}},"extra":{deep}}}"#),
+                format!(r#"{{"jsonrpc":"2.0","id":2,"extra":{deep}}}"#),
+                format!("[{deep}"),
+                String::new(),
+            ]
+            .join("\n");
+            let report = read_lines_report(&text);
+            assert_eq!(report[0]["depth"], json!(depth), "{depth}");
+            let upstream = pi_oracle::Oracle::shared()
+                .call("./adapters/json-depth.mjs", "readLines", &[json!(text)])
+                .unwrap();
+            assert_eq!(report, upstream, "{depth}");
+        }
     }
 }

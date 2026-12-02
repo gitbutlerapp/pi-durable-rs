@@ -1,12 +1,20 @@
 //! `JSON.parse` with the messages of the `SyntaxError` V8 throws.
 //!
-//! `serde_json::from_str` builds the value, and on an error a scanner that follows V8's `JsonParser` (Node 24) writes
-//! V8's message. Two differences remain. V8 accepts unpaired surrogate escapes (`"\ud800"`) and any nesting depth,
-//! serde_json rejects them (and more than 128 levels) and its own message is used. An unexpected character that is
-//! half of a surrogate pair, or a context excerpt that cuts one, shows U+FFFD where V8 shows the lone half.
+//! serde_json builds the value, and on an error a scanner that follows V8's `JsonParser` (Node 24) writes V8's
+//! message. V8's parser keeps its own stack and reads any nesting depth, so serde_json runs here without its
+//! recursion limit (128 levels) and on a stack that grows as the nesting deepens (serde_stacker): a text nested
+//! 100,000 levels deep parses as it does upstream. Where upstream later walks such a value recursively
+//! (`JSON.stringify`, `structuredClone`, `copyJson`) and throws, the Rust walk refuses it with
+//! [`crate::StackOverflow`] (`depth.rs`). A value that may nest that deeply is dropped with [`crate::drop_deep`],
+//! since `Value`'s own drop recurses.
+//!
+//! One difference remains. V8 accepts unpaired surrogate escapes (`"\ud800"`), serde_json rejects them and its own
+//! message is used. An unexpected character that is half of a surrogate pair, or a context excerpt that cuts one,
+//! shows U+FFFD where V8 shows the lone half.
 
 use std::fmt;
 
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// The `SyntaxError` `JSON.parse` throws, with V8's message.
@@ -23,11 +31,123 @@ impl fmt::Display for JsonSyntaxError {
 
 impl std::error::Error for JsonSyntaxError {}
 
-/// `JSON.parse(text)`.
+/// `JSON.parse(text)`, at any nesting depth.
 pub fn json_parse(text: &str) -> Result<Value, JsonSyntaxError> {
-    serde_json::from_str(text).map_err(|error| JsonSyntaxError {
-        message: v8_json_parse_error(text).unwrap_or_else(|| error.to_string()),
-    })
+    match from_str::<ParsedValue>(text) {
+        Ok(ParsedValue(value)) => Ok(value),
+        Err(error) => Err(JsonSyntaxError {
+            message: v8_json_parse_error(text).unwrap_or_else(|| error.to_string()),
+        }),
+    }
+}
+
+/// `JSON.parse(text)` read as a `T`, where upstream casts what `JSON.parse` returns: `serde_json::from_str` without
+/// the recursion limit and on a growing stack (64 KiB red zone, 2 MiB segments), so it reads any depth
+/// [`json_parse`] reads. On a syntax error after a deeply nested member, `T`'s own visitor drops that member
+/// recursively; [`json_parse`] does not, so text that may be malformed and deep is parsed to a `Value` with it.
+pub fn from_str<T: DeserializeOwned>(text: &str) -> serde_json::Result<T> {
+    let mut deserializer = serde_json::Deserializer::from_str(text);
+    deserializer.disable_recursion_limit();
+    let value = T::deserialize(serde_stacker::Deserializer::new(&mut deserializer))?;
+    deserializer.end()?;
+    Ok(value)
+}
+
+/// [`from_str`] of UTF-8 bytes, as `JSON.parse` of a decoded response body.
+pub fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
+    let mut deserializer = serde_json::Deserializer::from_slice(bytes);
+    deserializer.disable_recursion_limit();
+    let value = T::deserialize(serde_stacker::Deserializer::new(&mut deserializer))?;
+    deserializer.end()?;
+    Ok(value)
+}
+
+/// A `Value` read as `Value`'s own `Deserialize` reads it, except that when the text turns out malformed the members
+/// read so far are dropped with [`crate::drop_deep`]: `Value`'s visitor drops them recursively, which overflows the
+/// stack for a member nested thousands of levels deep, as `[[[...]]] x` has. A member that a later duplicate key
+/// replaces is dropped the same way.
+struct ParsedValue(Value);
+
+impl<'de> serde::Deserialize<'de> for ParsedValue {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer
+            .deserialize_any(ParsedValueVisitor)
+            .map(ParsedValue)
+    }
+}
+
+struct ParsedValueVisitor;
+
+impl<'de> serde::de::Visitor<'de> for ParsedValueVisitor {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("any valid JSON value")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(Value::Bool(value))
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(Value::Number(value.into()))
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
+        Ok(serde_json::Number::from_f64(value).map_or(Value::Null, Value::Number))
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+        Ok(Value::String(value.to_owned()))
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Value, E> {
+        Ok(Value::String(value))
+    }
+
+    fn visit_none<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        let mut items = Vec::new();
+        loop {
+            match seq.next_element::<ParsedValue>() {
+                Ok(Some(ParsedValue(item))) => items.push(item),
+                Ok(None) => return Ok(Value::Array(items)),
+                Err(error) => {
+                    crate::drop_deep(Value::Array(items));
+                    return Err(error);
+                }
+            }
+        }
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        let mut members = serde_json::Map::new();
+        loop {
+            match map.next_entry::<String, ParsedValue>() {
+                Ok(Some((key, ParsedValue(member)))) => {
+                    if let Some(replaced) = members.insert(key, member) {
+                        crate::drop_deep(replaced);
+                    }
+                }
+                Ok(None) => return Ok(Value::Object(members)),
+                Err(error) => {
+                    crate::drop_deep(Value::Object(members));
+                    return Err(error);
+                }
+            }
+        }
+    }
 }
 
 /// The message of the `SyntaxError` V8's `JSON.parse` throws for `text`, or `None` when V8 accepts it. Follows
@@ -387,6 +507,105 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// `depth` arrays inside one another, as JSON text.
+    fn nested_arrays(depth: usize) -> String {
+        format!("{}{}", "[".repeat(depth), "]".repeat(depth))
+    }
+
+    /// `depth` objects inside one another, each holding the next as `"a"`, as JSON text.
+    fn nested_objects(depth: usize) -> String {
+        format!(
+            "{}{{}}{}",
+            r#"{"a":"#.repeat(depth - 1),
+            "}".repeat(depth - 1)
+        )
+    }
+
+    /// How many arrays and objects `value` nests inside one another, found without recursion.
+    fn depth_of(value: &Value) -> usize {
+        let mut deepest = 0;
+        let mut stack = vec![(value, 1)];
+        while let Some((value, level)) = stack.pop() {
+            let children: Vec<&Value> = match value {
+                Value::Array(items) => items.iter().collect(),
+                Value::Object(members) => members.values().collect(),
+                _ => continue,
+            };
+            deepest = deepest.max(level);
+            stack.extend(children.into_iter().map(|child| (child, level + 1)));
+        }
+        deepest
+    }
+
+    /// What `json_parse` gives for `text`, in the form of `parse` in oracle/adapters/json-depth.mjs: the depth of the
+    /// value and `JSON.stringify` of it, or the `SyntaxError`.
+    fn parse_report(text: &str) -> Value {
+        match json_parse(text) {
+            Ok(value) => {
+                let stringify = match crate::try_stringify(&value) {
+                    Ok(text) => json!({ "text": text }),
+                    Err(overflow) => {
+                        json!({ "error": { "name": overflow.name(), "message": overflow.to_string() } })
+                    }
+                };
+                let report = json!({ "depth": depth_of(&value), "stringify": stringify });
+                crate::drop_deep(value);
+                report
+            }
+            Err(error) => json!({ "error": { "name": "SyntaxError", "message": error.message } }),
+        }
+    }
+
+    fn upstream_parse_report(text: &str) -> Value {
+        pi_oracle::Oracle::shared()
+            .call("./adapters/json-depth.mjs", "parse", &[json!(text)])
+            .unwrap()
+    }
+
+    #[test]
+    fn json_parse_reads_texts_nested_1_000_and_100_000_levels_deep_as_upstream() {
+        // Between MAX_DEPTH and V8's stack (about 6,000 levels) Rust refuses to stringify where upstream does not, as
+        // depth.rs says, so the depths compared sit on either side of that range.
+        for depth in [129, 1_000, 100_000] {
+            for text in [nested_arrays(depth), nested_objects(depth)] {
+                let report = parse_report(&text);
+                assert_eq!(report["depth"], json!(depth), "{depth}");
+                assert_eq!(report, upstream_parse_report(&text), "{depth}");
+            }
+        }
+    }
+
+    #[test]
+    fn json_parse_errors_in_deep_texts_carry_v8s_messages() {
+        for text in [
+            "[".repeat(100_000),
+            format!("{}1,]{}", "[".repeat(100_000), "]".repeat(99_999)),
+            format!("{}x", r#"{"a":"#.repeat(100_000)),
+            "[[]".to_owned(),
+            format!("[{}{}", "[".repeat(99_999), "]".repeat(99_999)),
+        ] {
+            assert_eq!(parse_report(&text), upstream_parse_report(&text));
+        }
+    }
+
+    #[test]
+    fn from_str_reads_any_depth_into_a_type() {
+        #[derive(serde::Deserialize)]
+        struct Message {
+            kind: String,
+            payload: Value,
+        }
+        let deep = nested_arrays(100_000);
+        let text = format!(r#"{{"kind":"deep","ignored":{deep},"payload":{deep}}}"#);
+        let message: Message = from_str(&text).unwrap();
+        assert_eq!(message.kind, "deep");
+        assert_eq!(depth_of(&message.payload), 100_000);
+        crate::drop_deep(message.payload);
+        let message: Message = from_slice(text.as_bytes()).unwrap();
+        crate::drop_deep(message.payload);
+        assert!(serde_json::from_str::<Message>(&text).is_err());
+    }
 
     #[test]
     fn json_parse_errors_carry_v8s_messages() {

@@ -608,7 +608,7 @@ fn js_to_string(value: &Value) -> String {
 /// Every caller tests a stored credential with `if (credential)` or `credential?.type`, which treat those as
 /// `undefined`.
 fn stored_credential(value: &Value) -> Option<Credential> {
-    is_truthy(value).then(|| Credential::from_json(value.clone()))
+    is_truthy(value).then(|| Credential::from_json(pi_js::depth::clone_value(value)))
 }
 
 /// `{ ...credential, key: resolveConfigValue(credential.key, credential.env) }` for an entry of type `api_key` that
@@ -1308,7 +1308,10 @@ pub fn read_stored_credential(provider_id: &str, auth_path: Option<&str>) -> Opt
     let auth_path = default_auth_path(auth_path).ok()?;
     let content = read_file_utf8(&auth_path).ok()?;
     let data = pi_js::json_parse(strip_bom(&content)).ok()?;
-    stored_credential(data.get(provider_id)?)
+    let credential = data.get(provider_id).and_then(stored_credential);
+    // auth.json may nest deeper than `Value`'s recursive drop fits on the stack.
+    pi_js::drop_deep(data);
+    credential
 }
 
 /// The part of proper-lockfile 4.1.2 that auth storage uses: `lock` and `lockSync` with `retries: 0`.
@@ -2114,6 +2117,84 @@ mod tests {
                 None => "undefined".to_owned(),
             };
             assert_eq!(resolved, expected, "{provider_id}");
+        }
+    }
+
+    /// How many arrays and objects `value` nests inside one another, found without recursion.
+    fn depth_of(value: &Value) -> usize {
+        let mut deepest = 0;
+        let mut stack = vec![(value, 1)];
+        while let Some((value, level)) = stack.pop() {
+            let children: Vec<&Value> = match value {
+                Value::Array(items) => items.iter().collect(),
+                Value::Object(members) => members.values().collect(),
+                _ => continue,
+            };
+            deepest = deepest.max(level);
+            stack.extend(children.into_iter().map(|child| (child, level + 1)));
+        }
+        deepest
+    }
+
+    #[test]
+    fn reads_auth_json_nested_1_000_and_100_000_levels_deep_as_upstream() {
+        let dir = tempfile::tempdir().unwrap();
+        for depth in [1_000, 100_000] {
+            let deep = format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+            let path = dir.path().join(format!("auth-{depth}.json"));
+            std::fs::write(
+                &path,
+                format!(
+                    r#"{{"anthropic":{{"type":"api_key","key":"sk","deep":{deep}}},"other":{deep},"broken":{{"type":"oauth","deep":{deep}}}}}"#
+                ),
+            )
+            .unwrap();
+            let malformed = dir.path().join(format!("malformed-{depth}.json"));
+            std::fs::write(&malformed, format!(r#"{{"anthropic":{deep},"#)).unwrap();
+            let path = path.to_str().unwrap();
+            let malformed = malformed.to_str().unwrap();
+            for (provider_id, auth_path) in [
+                ("anthropic", path),
+                ("other", path),
+                ("broken", path),
+                ("missing", path),
+                ("anthropic", malformed),
+            ] {
+                let actual = match read_stored_credential(provider_id, Some(auth_path)) {
+                    None => Value::Null,
+                    Some(credential) => {
+                        let (type_, key, deep) = match credential {
+                            Credential::ApiKey(mut credential) => (
+                                json!("api_key"),
+                                json!(credential.key),
+                                credential.extra.shift_remove("deep"),
+                            ),
+                            Credential::OAuth(_) => unreachable!("no valid OAuth entry here"),
+                            Credential::Unknown(mut value) => {
+                                let type_ = value.get("type").cloned().unwrap_or(Value::Null);
+                                let deep = match &mut value {
+                                    Value::Object(object) => object.shift_remove("deep"),
+                                    _ => None,
+                                };
+                                pi_js::drop_deep(value);
+                                (type_, Value::Null, deep)
+                            }
+                        };
+                        let deep = deep.unwrap_or(Value::Null);
+                        let report = json!({ "type": type_, "key": key, "depth": depth_of(&deep) });
+                        pi_js::drop_deep(deep);
+                        report
+                    }
+                };
+                let expected = pi_oracle::Oracle::shared()
+                    .call(
+                        "./adapters/json-depth.mjs",
+                        "readStoredCredential",
+                        &[json!(provider_id), json!(auth_path)],
+                    )
+                    .unwrap();
+                assert_eq!(actual, expected, "{depth} {provider_id} {auth_path}");
+            }
         }
     }
 }

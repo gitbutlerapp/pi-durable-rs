@@ -106,7 +106,7 @@ async fn post(
 
 async fn read_json(response: reqwest::Response) -> Option<Map<String, Value>> {
     let text = response.text().await.ok()?;
-    match serde_json::from_str::<Value>(&text).ok()? {
+    match pi_js::json_parse(&text).ok()? {
         Value::Object(json) => Some(json),
         _ => None,
     }
