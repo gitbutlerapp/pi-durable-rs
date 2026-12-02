@@ -1,13 +1,13 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:35:19+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:35:32+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 179 done, 0 failed, 1 deferred, 4 running, 12 todo, of 196.
-- Phase 0: 6 of 6 done
+Tasks: 179 done, 0 failed, 1 deferred, 4 running, 13 todo, of 197.
+- Phase 0: 6 of 7 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
@@ -16,7 +16,7 @@ Tasks: 179 done, 0 failed, 1 deferred, 4 running, 12 todo, of 196.
 
 ## Next
 
-Ready: durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry.
+Ready: fix-setup-js-compat-4, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks.
 Running: durable-harness-tests-hooks (agent 2635, slot 2), durable-harness-tests-inbox (agent 2636, slot 3), durable-harness-tests-nested (agent 2637, slot 4), fix-diff-harness-crash-1 (agent 2634, slot 1).
 
 ## For David
@@ -618,7 +618,6 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 
 ## Last events
 
-- 2026-12-02T10:01:41+01:00 deferred task=fix-durable-sqlite-storage-2, reason=check-task passes, but I did not land. With the change, the crash tests compaction-then-turn 2 and 3 ("TypeScript writes, Rust resumes") fail, and they pass on main, so the workspace check would fail. The branch at d385aef has three parts. (1) The chord driver runs SQLite synchronously on the caller's thread. One rusqlite connection and upstream's SerialOperationQueue sit behind a parking_lot mutex that is never held across an await. Operations queued behind a transaction run inside its release. The SQLite thread and its channels are gone. rusqlite's prepare_cached holds the statements, and an IndexSet keeps upstream's order of the 256-statement LRU. (2) Each upstream await in node.ts, storage.ts, commit.ts and statements.ts takes one tokio yield. A commit then takes 37 to 42 turns in Rust against about 40 microtasks in TypeScript. I measured this with a tick counter in both runners. (3) All sqlite tests pass, and 175 of 176 scenario tests pass, which is what main has. Even so, nested-
 - 2026-12-02T10:01:41+01:00 for-david task=fix-durable-sqlite-storage-2, item=How to make the order of concurrent Harness tasks match TypeScript. Matching upstream's turns only in the SQLite storage does not do it, and it costs 7 times as much per commit. Three ways forward: (a) a single-thread executor with a cheap FIFO microtask queue, plus a port of every upstream await in Session and Harness, which is a large task of its own; (b) compare the scenario and crash events of independent concurrent tasks without their relative order; (c) keep the SQLite thread.
 - 2026-12-02T10:01:41+01:00 finished task=fix-durable-sqlite-storage-2, state=done, outcome=DEFERRED
 - 2026-12-02T10:01:41+01:00 claim task=fix-durable-harness-tests-compaction-1, slot=2, attempt=1
@@ -648,3 +647,4 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 - 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-inbox, agent=2636
 - 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-nested, agent=2637
 - 2026-12-02T10:35:01+01:00 started task=audit:durable-harness-tests-generation, agent=2638
+- 2026-12-02T10:35:32+01:00 fix-added task=fix-setup-js-compat-4, source=setup-js-compat, findings=1
