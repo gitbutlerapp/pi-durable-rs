@@ -1427,3 +1427,7 @@
 {"time": "2026-12-02T14:18:36+01:00", "event": "finished", "task": "fix-fix-fix-setup-js-compat-5-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T14:18:36+01:00", "event": "claim", "task": "fix-codemode-vm-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T14:23:17+01:00", "event": "started", "task": "fix-codemode-vm-1", "agent": 2723}
+{"time": "2026-12-02T14:23:27+01:00", "event": "done", "task": "fix-durable-harness-tests-context-1", "commit": "569ae97ea2b4136e496cba2e83a1c62ea07cd929", "tests": ["packages/durable/test/harness-context.test.ts: 22 of 22 cases ported, 22 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-view.test.ts: 23 of 23 cases ported, 23 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-view-run.test.ts: 13 of 13 cases ported, 13 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential, pi_durable_compat: 76 of 76"]}
+{"time": "2026-12-02T14:23:27+01:00", "event": "finished", "task": "fix-durable-harness-tests-context-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T14:23:28+01:00", "event": "claim", "task": "durable-harness-tests-structured", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T14:23:28+01:00", "event": "audit-claim", "task": "fix-durable-harness-tests-context-1", "attempt": 1}
