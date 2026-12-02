@@ -301,11 +301,13 @@ pub type FetchFunction = Arc<
 >;
 
 // early: needed by ai-auth. `globalThis.fetch` for code that calls the global (OAuth flows), with
-// `vi.stubGlobal("fetch", ...)` as `stub_global_fetch`.
+// `vi.stubGlobal("fetch", ...)` as `stub_global_fetch` behind the `test-hooks` feature.
+#[cfg(feature = "test-hooks")]
 static GLOBAL_FETCH: parking_lot::RwLock<Option<FetchFunction>> = parking_lot::RwLock::new(None);
 
-/// `globalThis.fetch`: a stub set with `stub_global_fetch`, or a shared reqwest client.
+/// `globalThis.fetch`: a shared reqwest client, or with the `test-hooks` feature a stub set with `stub_global_fetch`.
 pub fn global_fetch() -> FetchFunction {
+    #[cfg(feature = "test-hooks")]
     if let Some(fetch) = GLOBAL_FETCH.read().clone() {
         return fetch;
     }
@@ -321,15 +323,18 @@ pub fn global_fetch() -> FetchFunction {
     })
 }
 
+#[cfg(feature = "test-hooks")]
 static GLOBAL_FETCH_STUB_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// Restores the previous `globalThis.fetch` when dropped (`vi.unstubAllGlobals()`).
+#[cfg(feature = "test-hooks")]
 #[must_use = "the stub is removed when the guard is dropped"]
 pub struct GlobalFetchStub {
     previous: Option<FetchFunction>,
     _serialized: parking_lot::MutexGuard<'static, ()>,
 }
 
+#[cfg(feature = "test-hooks")]
 impl Drop for GlobalFetchStub {
     fn drop(&mut self) {
         *GLOBAL_FETCH.write() = self.previous.take();
@@ -338,6 +343,7 @@ impl Drop for GlobalFetchStub {
 
 /// `vi.stubGlobal("fetch", fetch)`. The stub is process-wide, so stubs are serialized: a second call blocks its
 /// thread until the first stub's guard drops, as upstream's `describe.sequential` files run one test at a time.
+#[cfg(feature = "test-hooks")]
 pub fn stub_global_fetch(fetch: FetchFunction) -> GlobalFetchStub {
     let serialized = GLOBAL_FETCH_STUB_LOCK.lock();
     GlobalFetchStub {
@@ -349,25 +355,32 @@ pub fn stub_global_fetch(fetch: FetchFunction) -> GlobalFetchStub {
 /// `new WebSocket(url)` as a test stubs it with `vi.stubGlobal("WebSocket", ...)`: the client end of an in-memory
 /// connection for `url`. The provider runs the WebSocket handshake over it, so the test's end sees the request headers
 /// and answers as the server would.
+#[cfg(feature = "test-hooks")]
 pub type WebSocketConnector = Arc<dyn Fn(&str) -> tokio::io::DuplexStream + Send + Sync>;
 
-// `globalThis.WebSocket`. Without a stub, sockets connect over the network with tokio-tungstenite.
+// `globalThis.WebSocket` as a test stubs it. Without a stub, or without the `test-hooks` feature, sockets connect over
+// the network with tokio-tungstenite.
+#[cfg(feature = "test-hooks")]
 static GLOBAL_WEB_SOCKET: parking_lot::RwLock<Option<WebSocketConnector>> =
     parking_lot::RwLock::new(None);
+#[cfg(feature = "test-hooks")]
 static GLOBAL_WEB_SOCKET_STUB_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// The stub `stub_global_web_socket` set, if any.
+#[cfg(feature = "test-hooks")]
 pub fn global_web_socket() -> Option<WebSocketConnector> {
     GLOBAL_WEB_SOCKET.read().clone()
 }
 
 /// Restores the previous `globalThis.WebSocket` when dropped (`vi.unstubAllGlobals()`).
+#[cfg(feature = "test-hooks")]
 #[must_use = "the stub is removed when the guard is dropped"]
 pub struct GlobalWebSocketStub {
     previous: Option<WebSocketConnector>,
     _serialized: parking_lot::MutexGuard<'static, ()>,
 }
 
+#[cfg(feature = "test-hooks")]
 impl Drop for GlobalWebSocketStub {
     fn drop(&mut self) {
         *GLOBAL_WEB_SOCKET.write() = self.previous.take();
@@ -376,6 +389,7 @@ impl Drop for GlobalWebSocketStub {
 
 /// `vi.stubGlobal("WebSocket", connector)`. Stubs are serialized as `stub_global_fetch`'s are; a test that stubs both
 /// stubs `fetch` first.
+#[cfg(feature = "test-hooks")]
 pub fn stub_global_web_socket(connector: WebSocketConnector) -> GlobalWebSocketStub {
     let serialized = GLOBAL_WEB_SOCKET_STUB_LOCK.lock();
     GlobalWebSocketStub {

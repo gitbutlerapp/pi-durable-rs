@@ -2,11 +2,14 @@
 //! `crypto.getRandomValues()`. Ported code calls these wherever TypeScript calls the globals, so a test runner can fix
 //! all of them at once, as `oracle/run-scenario.mjs` replaces the globals before upstream code loads.
 //!
-//! By default they read the system clock, a monotonic clock from the first call, and the OS's randomness.
-//! [`set_globals`] replaces them for the whole process until it is called again with `None`, [`set_thread_globals`]
-//! for the calling thread.
+//! By default they read the system clock, a monotonic clock from the first call, and the OS's randomness. With the
+//! `test-hooks` cargo feature, `set_globals` replaces them for the whole process until it is called again with `None`,
+//! `set_thread_globals` for the calling thread. The app's build leaves the feature off, so every read goes straight to
+//! the system.
 
-use std::sync::{Arc, LazyLock, RwLock};
+#[cfg(feature = "test-hooks")]
+use std::sync::RwLock;
+use std::sync::{Arc, LazyLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// Replacements for the globals, as a test runner gives them.
@@ -21,12 +24,14 @@ pub trait Globals: Send + Sync {
     fn get_random_values(&self, bytes: &mut [u8]);
 }
 
+#[cfg(feature = "test-hooks")]
 static GLOBALS: RwLock<Option<Arc<dyn Globals>>> = RwLock::new(None);
 
 /// The origin of the default `performance.now()`.
 static ORIGIN: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 /// Replaces the globals for the whole process, or restores the defaults with `None`. Returns the replaced ones.
+#[cfg(feature = "test-hooks")]
 pub fn set_globals(globals: Option<Arc<dyn Globals>>) -> Option<Arc<dyn Globals>> {
     let mut slot = GLOBALS
         .write()
@@ -34,12 +39,13 @@ pub fn set_globals(globals: Option<Arc<dyn Globals>>) -> Option<Arc<dyn Globals>
     std::mem::replace(&mut *slot, globals)
 }
 
-/// The replacements [`set_globals`] installed, if any. Code with a clock of its own that tests control, such as tokio's
-/// paused clock, reads it only when the globals are replaced.
+/// The replacements `set_globals` or `set_thread_globals` installed, if any. Code with a clock of its own that tests control, such as tokio's
+/// paused clock, reads it only when the globals are replaced. Always `None` without the `test-hooks` feature.
 pub fn replaced() -> Option<Arc<dyn Globals>> {
     current()
 }
 
+#[cfg(feature = "test-hooks")]
 thread_local! {
     static THREAD_GLOBALS: std::cell::RefCell<Option<Arc<dyn Globals>>> = const { std::cell::RefCell::new(None) };
 }
@@ -48,10 +54,12 @@ thread_local! {
 /// `None`. Returns the replaced ones. For tests on a current-thread runtime, where every task of the test runs on the
 /// test's thread, so tests that run at the same time on other threads keep the real clock (vitest's fake timers are
 /// per test file).
+#[cfg(feature = "test-hooks")]
 pub fn set_thread_globals(globals: Option<Arc<dyn Globals>>) -> Option<Arc<dyn Globals>> {
     THREAD_GLOBALS.with(|slot| std::mem::replace(&mut *slot.borrow_mut(), globals))
 }
 
+#[cfg(feature = "test-hooks")]
 fn current() -> Option<Arc<dyn Globals>> {
     if let Some(globals) = THREAD_GLOBALS.with(|slot| slot.borrow().clone()) {
         return Some(globals);
@@ -60,6 +68,12 @@ fn current() -> Option<Arc<dyn Globals>> {
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
+}
+
+/// Without the `test-hooks` feature nothing replaces the globals, so every read goes to the system.
+#[cfg(not(feature = "test-hooks"))]
+fn current() -> Option<Arc<dyn Globals>> {
+    None
 }
 
 /// `Date.now()`.

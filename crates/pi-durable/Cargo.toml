@@ -44,6 +44,7 @@ wasmtime = { workspace = true }
 
 [dev-dependencies]
 pi-durable = { path = ".", features = ["test-hooks"] }
+pi-js = { workspace = true, features = ["test-hooks"] }
 image = { workspace = true }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }

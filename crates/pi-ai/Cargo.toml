@@ -9,6 +9,12 @@ autotests = false
 [lints]
 workspace = true
 
+[features]
+# Test-only hooks: `types::stub_global_fetch` and `types::stub_global_web_socket`. pi-ai's own tests turn it on through
+# the dev-dependency on itself below, as do crates whose tests stub the globals; the app's build leaves it off, so
+# `global_fetch` and the Codex WebSocket connect go straight to the network.
+test-hooks = []
+
 [dependencies]
 pi-js = { workspace = true }
 pi-schema = { workspace = true }
@@ -40,6 +46,8 @@ tracing = { workspace = true }
 zstd = { workspace = true }
 
 [dev-dependencies]
+pi-ai = { path = ".", features = ["test-hooks"] }
+pi-js = { workspace = true, features = ["test-hooks"] }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }

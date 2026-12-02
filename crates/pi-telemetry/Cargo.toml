@@ -23,6 +23,7 @@ parking_lot = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+pi-js = { workspace = true, features = ["test-hooks"] }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }

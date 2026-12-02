@@ -34,8 +34,9 @@
 //!   code.`.
 //! - Timers (idle expiry, the connect and idle timeouts) use tokio's clock, so tests can pause it. The connection age
 //!   reads `Date.now()` (`pi_js::globals::date_now`) as upstream does.
-//! - `globalThis.WebSocket` is `types::global_web_socket`: a test's stub hands out the client end of an in-memory
-//!   connection, and the handshake and frames run over it as they would over the network.
+//! - `globalThis.WebSocket` is `types::global_web_socket` with the `test-hooks` feature: a test's stub hands out the
+//!   client end of an in-memory connection, and the handshake and frames run over it as they would over the network.
+//!   Without the feature, sockets always connect over the network.
 //! - `registerSessionResourceCleanup(closeOpenAICodexWebSocketSessions)` runs when the first stream starts instead of
 //!   when the module loads; there are no sessions to close before.
 
@@ -73,7 +74,7 @@ use crate::types::{
     AssistantMessage, AssistantMessageEvent, Context, JsonObject, Message, MessageJson, Model,
     ModelThinkingLevel, ProviderError, ProviderHeaders, ProviderResponse, ProviderStreamOptions,
     SimpleStreamOptions, StopReason, StreamOptions, ThinkingLevel, TranscriptContext, Transport,
-    Usage, UsageCost, global_fetch, global_web_socket,
+    Usage, UsageCost, global_fetch,
 };
 use crate::utils::diagnostics::{
     append_assistant_message_diagnostic, create_assistant_message_diagnostic, format_thrown_value,
@@ -1952,17 +1953,16 @@ async fn connect_websocket(
         }
     };
     let connect = async {
-        match global_web_socket() {
-            Some(connector) => {
-                let stream = connector(url);
-                tokio_tungstenite::client_async(request, stream)
-                    .await
-                    .map(|(socket, _response)| WebSocketLike::spawn(socket))
-            }
-            None => tokio_tungstenite::connect_async(request)
+        #[cfg(feature = "test-hooks")]
+        if let Some(connector) = crate::types::global_web_socket() {
+            let stream = connector(url);
+            return tokio_tungstenite::client_async(request, stream)
                 .await
-                .map(|(socket, _response)| WebSocketLike::spawn(socket)),
+                .map(|(socket, _response)| WebSocketLike::spawn(socket));
         }
+        tokio_tungstenite::connect_async(request)
+            .await
+            .map(|(socket, _response)| WebSocketLike::spawn(socket))
     };
     tokio::select! {
         connected = connect => connected.map_err(|error| Box::new(extract_connect_error(&error)) as ProviderError),

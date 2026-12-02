@@ -9,6 +9,11 @@ autotests = false
 [lints]
 workspace = true
 
+[features]
+# Test-only hooks: `globals::set_globals` and `globals::set_thread_globals`. Crates whose tests replace the globals turn
+# it on through a dev-dependency; the app's build leaves it off, so `Date.now()` and friends read the system directly.
+test-hooks = []
+
 [dependencies]
 rand = { workspace = true }
 serde = { workspace = true }
@@ -16,6 +21,7 @@ serde_json = { workspace = true }
 ryu-js = { workspace = true }
 
 [dev-dependencies]
+pi-js = { path = ".", features = ["test-hooks"] }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }

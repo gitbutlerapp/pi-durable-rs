@@ -1815,6 +1815,7 @@ dependencies = [
  "hyper-util",
  "indexmap",
  "parking_lot 0.13.0",
+ "pi-ai",
  "pi-js",
  "pi-oracle",
  "pi-schema",
@@ -1933,6 +1934,7 @@ dependencies = [
 name = "pi-js"
 version = "0.0.0"
 dependencies = [
+ "pi-js",
  "pi-oracle",
  "pretty_assertions",
  "proptest",

@@ -36,6 +36,7 @@ reqwest = { workspace = true }
 
 [dev-dependencies]
 pi-coding-agent = { path = ".", features = ["test-hooks"] }
+pi-ai = { workspace = true, features = ["test-hooks"] }
 http = { workspace = true }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }
