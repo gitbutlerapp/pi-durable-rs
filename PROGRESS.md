@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:10:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:10:54+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 232 done, 0 failed, 1 deferred, 1 running, 1 todo, of 235.
+Tasks: 232 done, 0 failed, 1 deferred, 2 running, 0 todo, of 235.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 232 done, 0 failed, 1 deferred, 1 running, 1 todo, of 235.
 
 ## Next
 
-Ready: fix-fix-fix-durable-harness-tests-signals-1-1-1.
-Running: fix-fix-fix-durable-harness-tests-ownership-4-1-1 (agent 2836, slot 4).
+Ready: none.
+Running: fix-fix-fix-durable-harness-tests-ownership-4-1-1 (agent 2836, slot 4), fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2856, slot 1).
 
 ## For David
 
@@ -901,8 +901,6 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 
 ## Last events
 
-- 2026-12-02T19:47:22+01:00 done task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, commit=dda5af88d44624a2e45fd8ca503b2a4f770887cc
-- 2026-12-02T19:47:22+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, state=done, outcome=DONE
 - 2026-12-02T19:47:59+01:00 fix-added task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, source=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, findings=1
 - 2026-12-02T19:48:00+01:00 claim task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, slot=1, attempt=1
 - 2026-12-02T19:48:00+01:00 started task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, agent=2835
@@ -931,3 +929,5 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 - 2026-12-02T21:10:52+01:00 fix-added task=fix-fix-fix-durable-harness-tests-signals-1-1-1, source=fix-fix-durable-harness-tests-signals-1-1, findings=5
 - 2026-12-02T21:10:52+01:00 audit-done task=fix-fix-durable-harness-tests-signals-1-1, findings=6, fix=fix-fix-fix-durable-harness-tests-signals-1-1-1
 - 2026-12-02T21:10:52+01:00 finished task=audit:fix-fix-durable-harness-tests-signals-1-1, state=done, outcome=AUDITED
+- 2026-12-02T21:10:53+01:00 claim task=fix-fix-fix-durable-harness-tests-signals-1-1-1, slot=1, attempt=1
+- 2026-12-02T21:10:54+01:00 started task=fix-fix-fix-durable-harness-tests-signals-1-1-1, agent=2856
