@@ -1094,3 +1094,4 @@
 {"time": "2026-12-02T08:09:56+01:00", "event": "started", "task": "ai-provider-tests", "agent": 2590}
 {"time": "2026-12-02T08:10:05+01:00", "event": "done", "task": "ai-codex-tests-2", "commit": "07e31c25132eb12bb3bd4c9daff19879380f2f10", "tests": ["packages/ai/test/openai-codex-stream.test.ts: 40 of 40 cases ported, 40 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_ai_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T08:10:05+01:00", "event": "finished", "task": "ai-codex-tests-2", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T08:10:05+01:00", "event": "claim", "task": "diff-ai-streams", "slot": 2, "attempt": 1}
