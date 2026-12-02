@@ -7726,3 +7726,50 @@ agent = 2538
 slot = 4
 reason = ""
 
+[[task]]
+id = "fix-ai-anthropic-tests-1-1"
+title = "Fix audit findings in ai-anthropic-tests-1"
+phase = 3
+kind = "fix"
+crate = "pi-ai"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/ai/test/anthropic-sse-parsing.test.ts",
+  "packages/ai/test/anthropic-message-threads.test.ts",
+  "packages/ai/test/anthropic-strict-tool-fallback.test.ts",
+  "packages/ai/test/anthropic-strict-tool-schema.test.ts",
+  "packages/ai/test/anthropic-tool-name-normalization.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-ai/tests/upstream/anthropic_sse_parsing.rs",
+  "crates/pi-ai/tests/upstream/anthropic_message_threads.rs",
+  "crates/pi-ai/tests/upstream/anthropic_strict_tool_fallback.rs",
+  "crates/pi-ai/tests/upstream/anthropic_strict_tool_schema.rs",
+  "crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs",
+]
+test_modules = [
+  "anthropic_sse_parsing",
+  "anthropic_message_threads",
+  "anthropic_strict_tool_fallback",
+  "anthropic_strict_tool_schema",
+  "anthropic_tool_name_normalization",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2028
+priority = 69
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-ai --test pi_ai_upstream -- anthropic_sse_parsing:: anthropic_message_threads:: anthropic_strict_tool_fallback:: anthropic_strict_tool_schema:: anthropic_tool_name_normalization::"
+done = "python3 scripts/check-task.py fix-ai-anthropic-tests-1-1"
+notes = "Fix the findings of the audit of ai-anthropic-tests-1 (.port/manual/ai-anthropic-tests-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai (the onPayload option and every provider that calls it): upstream's onPayload hook may throw, and the provider turns the throw into an error result without sending the request (\"does not downgrade a hook exception\" in anthropic-strict-tool-fallback.test.ts expects stopReason \"error\" with the hook's message). Rust's hook cannot fail, so the Rust test aborts the request signal from the hook and gets \"aborted\". Following the rule fix-durable-api-1 set (a callback upstream expects may throw returns a Result, and Err is handled exactly as upstream's catch handles the throw): make onPayload return a Result (keeping its ability to replace the payload, as upstream's return value does), handle Err in every ported provider (faux, anthropic_messages, openai_codex_responses, openai_responses_shared and any other caller) exactly as upstream does, and change the two Rust tests that abort from the hook (the strict-tool-schema capture and \"does not downgrade a hook exception\") back to upstream's form, asserting upstream's result. Check the other provider-option callbacks (onResponse, onRetry and the like) for the same gap and fix each."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:32:46+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:32:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 121 done, 0 failed, 0 deferred, 4 running, 42 todo, of 167.
+Tasks: 121 done, 0 failed, 0 deferred, 4 running, 43 todo, of 168.
 - Phase 0: 4 of 4 done
 - Phase 1: 24 of 31 done
 - Phase 2: 26 of 30 done
-- Phase 3: 28 of 34 done
+- Phase 3: 28 of 35 done
 - Phase 4: 32 of 53 done
 - Phase 5: 7 of 15 done
 
 ## Next
 
-Ready: diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output, diff-chord-delta.
+Ready: fix-ai-anthropic-tests-1-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
 Running: ai-codex-tests-1 (agent 2536, slot 2), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4).
 
 ## For David
@@ -382,7 +382,6 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 
 ## Last events
 
-- 2026-12-02T05:16:05+01:00 done task=chord-delta-pending, commit=63fd0c205e6c49a655fde02172d5b2043c7e6b80
 - 2026-12-02T05:16:05+01:00 finished task=chord-delta-pending, state=done, outcome=DONE
 - 2026-12-02T05:16:05+01:00 claim task=fix-chord-delta-diff-1, slot=4, attempt=1
 - 2026-12-02T05:16:05+01:00 started task=fix-chord-delta-diff-1, agent=2532
@@ -412,3 +411,4 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 - 2026-12-02T05:32:45+01:00 finished task=ai-anthropic-tests-1, state=done, outcome=DONE
 - 2026-12-02T05:32:45+01:00 claim task=fix-chord-delta-core-1, slot=4, attempt=1
 - 2026-12-02T05:32:46+01:00 started task=fix-chord-delta-core-1, agent=2538
+- 2026-12-02T05:32:52+01:00 fix-added task=fix-ai-anthropic-tests-1-1, source=ai-anthropic-tests-1, findings=1
