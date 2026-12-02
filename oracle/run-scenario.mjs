@@ -12,7 +12,8 @@
 //   {"type": "live", "value"} per call of an observer of the root conversation's pi.live document, {"type": "report",
 //   "kind", "message"} per onReport, {"type": "crash", "afterCommit"} and {"type": "reopen"} around a crash.
 // - With crash.stop, the run ends at the crash: durable.sqlite, the SQLite file as the crash left it, and
-//   stopped.json, {"now"}: the clock at the crash, where a process that reopens the file starts its own.
+//   stopped.json, {"now", "step"}: the clock at the crash, where a process that reopens the file starts its own, and
+//   the index of the step that ran when the crash happened (null before the first step).
 //
 // Usage: node oracle/run-scenario.mjs <cache dir> <scenario.json> <out dir>
 //
@@ -216,6 +217,9 @@ async function main() {
 	const events = [];
 	let incarnation = 0;
 	let commitCalls = 0;
+	// The index of the first incarnation's step that runs now, and the one that ran when the crash happened.
+	let currentStep = null;
+	let crashStep = null;
 
 	// Crash: once `afterCommit` batches are stored, every Storage call of that incarnation throws.
 	const crashAt = scenario.crash?.afterCommit;
@@ -251,6 +255,7 @@ async function main() {
 						if (own.crashes && commits.length >= crashAt) {
 							own.dead = true;
 							crashed = true;
+							crashStep = currentStep;
 							events.push({ type: "crash", afterCommit: crashAt });
 							crashResolve();
 							throw crashError();
@@ -431,10 +436,12 @@ async function main() {
 
 	async function runSteps(state, steps) {
 		const named = new Map();
-		for (const step of steps) {
+		for (const [index, step] of steps.entries()) {
+			if (incarnation === 0) currentStep = index;
 			await runStep(state, step, named);
 		}
 	}
+
 
 	async function runStep(state, step, named) {
 		const { harness, root } = state;
@@ -529,7 +536,7 @@ async function main() {
 	writeFileSync(join(out, "dump.json"), `${JSON.stringify(dumpDatabase(path), null, 1)}\n`);
 	if (stop) {
 		copyDatabase(path, join(out, "durable.sqlite"));
-		writeFileSync(join(out, "stopped.json"), `${JSON.stringify({ now: time.now })}\n`);
+		writeFileSync(join(out, "stopped.json"), `${JSON.stringify({ now: time.now, step: crashStep })}\n`);
 	}
 	rmSync(dir, { recursive: true, force: true });
 }

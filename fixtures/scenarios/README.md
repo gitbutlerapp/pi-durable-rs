@@ -106,10 +106,10 @@ that Harness throw. The runner opens a new Harness on the same file with a new f
 
 Two more fields let another process, or the other implementation, continue a run. The differential tests
 (`crates/pi-durable/tests/diff/`) write such scenarios on the fly; none in this directory uses them. Rust's runner
-(`stage_harness.rs`) reads `database`; only TypeScript's stops.
+(`stage_harness.rs`) reads both.
 
 - `"crash": {"afterCommit": N, "stop": true}`: the run ends at the crash, without a reopen. The output directory also
   gets the SQLite file as `durable.sqlite` (with its `-wal` file, if it has one) and `stopped.json`,
-  `{"now": <the clock at the crash>}`.
+  `{"now": <the clock at the crash>, "step": <the index of the step that ran when the crash happened, or null>}`.
 - `"database": path`: the run starts from a copy of that SQLite file instead of a fresh one, as a new process would
   reopen it. A relative path is relative to the scenario file.

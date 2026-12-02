@@ -23,8 +23,9 @@ use serde_json::{Value, json};
 
 use crate::{Outcome, scenarios, stage_harness};
 
-/// The scenario runner replaces process-wide JavaScript globals for a Rust run, so Rust runs take turns.
-static RUST_RUNS: Mutex<()> = Mutex::new(());
+/// The scenario runner replaces process-wide JavaScript globals for a Rust run, so Rust runs take turns, the ones of
+/// tests/diff/crash.rs too.
+pub(crate) static RUST_RUNS: Mutex<()> = Mutex::new(());
 
 /// How many crash points run their TypeScript processes at once.
 const PARALLEL_NODE_RUNS: usize = 8;

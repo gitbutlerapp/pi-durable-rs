@@ -13,8 +13,8 @@
 //!   call is in flight and the runtime has had `IDLE_YIELDS` turns in a row without one starting.
 //! - The storage records commits and crashes as `recordingStorage` does: once `crash.afterCommit` batches are stored,
 //!   that `commit()` and every later Storage call of the incarnation fail with "scenario crash".
-//! - A scenario with `database` starts from a copy of that file, as the runner does. `crash.stop` is the runner's
-//!   only: the differential tests stop TypeScript and resume in Rust, not the reverse.
+//! - A scenario with `database` starts from a copy of that file, as the runner does, and one with `crash.stop` ends at
+//!   the crash (`run_spec` returns the clock and the step then, as the runner's `stopped.json`).
 //!
 //! - The faux provider records each request and the events streamed for it as `fauxSetup` does (`RequestRecorder`),
 //!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
@@ -100,27 +100,7 @@ pub fn check(scenario: &Scenario) -> Outcome {
     {
         return Outcome::Failed(format!("database {database}: {error}"));
     }
-    let start = scenario.spec["clock"]["start"]
-        .as_f64()
-        .unwrap_or(DEFAULT_CLOCK_START);
-    let seed = scenario.spec["seed"].as_u64().unwrap_or(1) as u32;
-    let time = Arc::new(FakeTime::new(start, seed));
-    let result = {
-        // Restores the globals on every way out of this block, a panic included, so later checks run on the real
-        // clock and generator.
-        let _globals = GlobalsGuard::install(time.clone());
-        let runtime = match tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime,
-            Err(error) => return Outcome::Failed(format!("tokio runtime: {error}")),
-        };
-        let result = runtime.block_on(run(scenario, &path, time));
-        drop(runtime);
-        result
-    };
-    let recorded = match result {
+    let recorded = match run_spec(&scenario.spec, &path) {
         Ok(recorded) => recorded,
         Err(Problem::NotYet(what)) => return Outcome::NotYet(what),
         Err(Problem::Failed(what)) => return Outcome::Differs(what),
@@ -147,8 +127,28 @@ pub fn check(scenario: &Scenario) -> Outcome {
     }
 }
 
+/// Runs `spec` as the runner does on the SQLite file at `path`, fresh or a copy of another run's (the caller copies
+/// `database`), with the scenario's clock and random generator as the process's globals for the run.
+pub(crate) fn run_spec(spec: &Value, path: &Path) -> Result<Recorded, Problem> {
+    let start = spec["clock"]["start"]
+        .as_f64()
+        .unwrap_or(DEFAULT_CLOCK_START);
+    let seed = spec["seed"].as_u64().unwrap_or(1) as u32;
+    let time = Arc::new(FakeTime::new(start, seed));
+    // Restores the globals on every way out of this function, a panic included, so later checks run on the real clock
+    // and generator.
+    let _globals = GlobalsGuard::install(time.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| failed(format!("tokio runtime: {error}")))?;
+    let result = runtime.block_on(run(spec, path, time));
+    drop(runtime);
+    result
+}
+
 /// `copyDatabase` of the runner: the file and its write-ahead log, if it has one.
-fn copy_database(from: &Path, to: &Path) -> std::io::Result<()> {
+pub fn copy_database(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::copy(from, to)?;
     let wal = |path: &Path| {
         let mut name = path.as_os_str().to_owned();
@@ -183,10 +183,14 @@ impl Drop for GlobalsGuard {
 }
 
 /// What Rust's run recorded, in the form of the runner's files.
-struct Recorded {
-    requests: Vec<Value>,
-    commits: Vec<Value>,
-    events: Vec<Value>,
+pub struct Recorded {
+    pub requests: Vec<Value>,
+    pub commits: Vec<Value>,
+    pub events: Vec<Value>,
+    /// `stopped.json` of the runner after `crash.stop`: the clock and the index of the step that ran when the crash
+    /// happened. Only tests/diff/crash.rs reads them.
+    #[allow(dead_code)]
+    pub stopped: Value,
 }
 
 /// With `PI_SCENARIOS_OUT` set, Rust's run goes to `<dir>/<scenario>/` as `requests.jsonl`, `commits.jsonl`,
@@ -213,14 +217,14 @@ fn failed(what: impl Into<String>) -> Problem {
 }
 
 /// The first event that differs, with the first JSON path where it does.
-fn events_difference(expected: &[Value], actual: &[Value]) -> Option<String> {
+pub fn events_difference(expected: &[Value], actual: &[Value]) -> Option<String> {
     lines_difference("event", expected, actual)
 }
 
 /// The first request that differs, as `lines_difference` finds it. The options are compared with their keys sorted:
 /// TypeScript's options object has the key order of the spreads that built it, and Rust's options are structs with
 /// none. Every other field, key order included, must match.
-fn requests_difference(expected: &[Value], actual: &[Value]) -> Option<String> {
+pub fn requests_difference(expected: &[Value], actual: &[Value]) -> Option<String> {
     let sorted = |requests: &[Value]| -> Vec<Value> {
         requests
             .iter()
@@ -238,7 +242,7 @@ fn requests_difference(expected: &[Value], actual: &[Value]) -> Option<String> {
 
 /// The first line of a recorded file that differs, as `JSON.stringify` text, with the first JSON path where it does,
 /// or the count when one run has more lines.
-fn lines_difference(what: &str, expected: &[Value], actual: &[Value]) -> Option<String> {
+pub fn lines_difference(what: &str, expected: &[Value], actual: &[Value]) -> Option<String> {
     for (index, (expected, actual)) in expected.iter().zip(actual).enumerate() {
         if pi_js::stringify(expected) != pi_js::stringify(actual) {
             let (path, expected_text, actual_text) =
@@ -398,6 +402,10 @@ struct RunState {
     commit_calls: AtomicU64,
     /// `incarnation` of the runner: 0, and 1 after the crash's reopen.
     incarnation: AtomicU64,
+    /// `currentStep` of the runner: the index of the first incarnation's step that runs now.
+    step: Mutex<Option<usize>>,
+    /// `crashStep` of the runner: `step` when the crash happened.
+    crash_step: Mutex<Option<usize>>,
     crashed: AtomicBool,
     /// Storage calls in flight.
     in_flight: AtomicUsize,
@@ -637,8 +645,8 @@ impl Faux {
     }
 }
 
-async fn run(scenario: &Scenario, path: &Path, time: Arc<FakeTime>) -> Result<Recorded, Problem> {
-    let spec = scenario.spec.clone();
+async fn run(spec: &Value, path: &Path, time: Arc<FakeTime>) -> Result<Recorded, Problem> {
+    let spec = spec.clone();
     let state = Arc::new(RunState::default());
     let mut signals = Vec::new();
     for definition in spec["signals"].as_array().into_iter().flatten() {
@@ -686,6 +694,7 @@ async fn run(scenario: &Scenario, path: &Path, time: Arc<FakeTime>) -> Result<Re
         requests: state.requests.lock().clone(),
         commits: state.commits.lock().clone(),
         events: state.events.lock().clone(),
+        stopped: json!({ "now": runner.time.now(), "step": *state.crash_step.lock() }),
     })
 }
 
@@ -726,6 +735,10 @@ impl Runner {
             }
             self.turns(20).await;
             self.time.clear();
+            // `crash.stop`: the run ends at the crash and leaves its file for another process to reopen.
+            if self.spec["crash"]["stop"] == json!(true) {
+                return Ok(());
+            }
             self.state.crashed.store(false, Ordering::SeqCst);
             self.state.incarnation.fetch_add(1, Ordering::SeqCst);
             self.state.push(json!({ "type": "reopen" }));
@@ -917,7 +930,10 @@ impl Runner {
 
     async fn run_steps(&self, state: &Opened, steps: &Value) -> Result<(), Stop> {
         let mut named: Vec<(String, Arc<dyn Submission>)> = Vec::new();
-        for step in steps.as_array().into_iter().flatten() {
+        for (index, step) in steps.as_array().into_iter().flatten().enumerate() {
+            if self.state.incarnation.load(Ordering::SeqCst) == 0 {
+                *self.state.step.lock() = Some(index);
+            }
             self.run_step(state, step, &mut named).await?;
         }
         Ok(())
@@ -1819,6 +1835,7 @@ impl Storage for RecordingStorage {
         {
             self.own.dead.store(true, Ordering::SeqCst);
             self.run.crashed.store(true, Ordering::SeqCst);
+            *self.run.crash_step.lock() = *self.run.step.lock();
             self.run
                 .push(json!({ "type": "crash", "afterCommit": crash_at }));
             return Err(crash_error());
