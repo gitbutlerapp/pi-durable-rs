@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:18:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:19:21+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 43 done, 0 failed, 0 deferred, 4 running, 84 todo, of 131.
+Tasks: 44 done, 0 failed, 0 deferred, 3 running, 84 todo, of 131.
 - Phase 0: 4 of 4 done
-- Phase 1: 15 of 28 done
+- Phase 1: 16 of 28 done
 - Phase 2: 9 of 22 done
 - Phase 3: 15 of 28 done
 - Phase 4: 0 of 36 done
@@ -16,8 +16,8 @@ Tasks: 43 done, 0 failed, 0 deferred, 4 running, 84 todo, of 131.
 
 ## Next
 
-Ready: fix-durable-harness-skeleton-1, durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
-Running: codemode-vm (agent 2428, slot 4), durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2).
+Ready: fix-durable-harness-skeleton-1, codemode-execution, durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers.
+Running: durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2).
 
 ## For David
 
@@ -53,16 +53,16 @@ Found during the port:
 
 ## Score
 
-After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
+After codemode-vm at 2026-12-02T01:19:08+01:00:
 
-- Upstream cases: 530 of 3388 passing; 560 ported, 13 skipped, 30 ignored.
+- Upstream cases: 546 of 3388 passing; 576 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 530 | 0 to 0 | 0 to 0 | 27 |
+| 2026-12-02 | 178 to 546 | 0 to 0 | 0 to 0 | 28 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -71,7 +71,7 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
 | pi-ai | 649 | 291 | 262 | 2 | 29 | 0/0 |
-| pi-codemode | 109 | 24 | 24 | 7 | 0 | 0/0 |
+| pi-codemode | 109 | 40 | 40 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 17 | 17 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
@@ -84,7 +84,7 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
-| pi-codemode | 109 | 24 | 7 | 24 | 0 | 0 | 28 |
+| pi-codemode | 109 | 40 | 7 | 40 | 0 | 0 | 36 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 19 | 0 | 50 | 0 | 0 | 114 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -185,6 +185,7 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 | chord-sqlite | 2026-12-02T00:30 | 1 | 9de0dfa07 |
 | codemode-declarations | 2026-12-02T01:05 | 1 | 5dbd5706a |
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
+| codemode-vm | 2026-12-02T01:19 | 1 | a714071cd |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -222,8 +223,6 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 
 ## Last events
 
-- 2026-12-02T01:05:35+01:00 done task=codemode-declarations, commit=5dbd5706aad09a5171f5144d8898c5c63d661a1e
-- 2026-12-02T01:05:35+01:00 finished task=codemode-declarations, state=done, outcome=DONE
 - 2026-12-02T01:05:35+01:00 claim task=codemode-vm, slot=4, attempt=1
 - 2026-12-02T01:05:35+01:00 started task=codemode-vm, agent=2428
 - 2026-12-02T01:05:37+01:00 notes-added task=ai-api-shared, text=move V8 JSON.parse messages to pi-js for codemode
@@ -252,3 +251,5 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 - 2026-12-02T01:18:56+01:00 audit-done task=durable-harness-skeleton, findings=4, fix=fix-durable-harness-skeleton-1
 - 2026-12-02T01:18:56+01:00 finished task=audit:durable-harness-skeleton, state=done, outcome=AUDITED
 - 2026-12-02T01:18:58+01:00 notes-added task=fix-durable-harness-skeleton-1, text=atomic abort listener in pi_js
+- 2026-12-02T01:19:21+01:00 done task=codemode-vm, commit=a714071cded0f03de3a7feee0e8f1e1cd14f50e9
+- 2026-12-02T01:19:21+01:00 finished task=codemode-vm, state=done, outcome=DONE

@@ -297,3 +297,5 @@
 {"time": "2026-12-02T01:18:56+01:00", "event": "audit-done", "task": "durable-harness-skeleton", "findings": 4, "fix": "fix-durable-harness-skeleton-1"}
 {"time": "2026-12-02T01:18:56+01:00", "event": "finished", "task": "audit:durable-harness-skeleton", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T01:18:58+01:00", "event": "notes-added", "task": "fix-durable-harness-skeleton-1", "text": "atomic abort listener in pi_js"}
+{"time": "2026-12-02T01:19:21+01:00", "event": "done", "task": "codemode-vm", "commit": "a714071cded0f03de3a7feee0e8f1e1cd14f50e9", "tests": ["packages/codemode/test/deterministic.test.ts: 16 of 16 cases ported, 16 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi-codemode: 0 of 0 differential"]}
+{"time": "2026-12-02T01:19:21+01:00", "event": "finished", "task": "codemode-vm", "state": "done", "outcome": "DONE"}

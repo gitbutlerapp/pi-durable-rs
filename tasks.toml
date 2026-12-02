@@ -736,10 +736,10 @@ skip_limit = 10
 check = "cargo test -p pi-codemode --test pi_codemode_upstream -- deterministic::"
 done = "python3 scripts/check-task.py codemode-vm"
 notes = "The prelude source text must be byte-identical to upstream's, so the VM fingerprint (prelude hash) matches TypeScript's."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2428
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
