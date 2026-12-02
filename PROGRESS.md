@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:59:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:59:55+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 188 done, 0 failed, 1 deferred, 4 running, 13 todo, of 206.
+Tasks: 189 done, 0 failed, 1 deferred, 3 running, 13 todo, of 206.
 - Phase 0: 9 of 10 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 52 of 65 done
+- Phase 4: 53 of 65 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-fix-setup-js-compat-5-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
-Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3), fix-fix-diff-harness-crash-1-1 (agent 2673, slot 1).
+Running: durable-harness-tests-runs (agent 2668, slot 2), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3), fix-fix-diff-harness-crash-1-1 (agent 2673, slot 1).
 
 ## For David
 
@@ -537,6 +537,7 @@ After durable-harness-tests-recovery at 2026-12-02T12:59:35+01:00:
 | durable-harness-tests-inbox | 2026-12-02T11:25 | 1 | 3bd2a45ac |
 | durable-harness-tests-nested | 2026-12-02T11:17 | 1 | 25be26903 |
 | durable-harness-tests-ownership | 2026-12-02T12:29 | 1 | 2c747faa1 |
+| durable-harness-tests-recovery | 2026-12-02T12:59 | 1 | b6ce2ea97 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -638,8 +639,6 @@ After durable-harness-tests-recovery at 2026-12-02T12:59:35+01:00:
 
 ## Last events
 
-- 2026-12-02T12:33:23+01:00 decided task=ai-retry-http, ref_time=2026-12-02T00:49:48+01:00, decision=David: leave as is., ref_item=In validation_probes.rs, 4 cases assert what Rust does instead of upstream's res
-- 2026-12-02T12:33:23+01:00 decided task=fix-ai-retry-http-1, ref_time=2026-12-02T00:54:54+01:00, decision=David: leave as is., ref_item=none new. The bigint/undefined conversion question is already listed for David.
 - 2026-12-02T12:35:47+01:00 fix-added task=fix-durable-harness-tests-ownership-2, source=durable-harness-tests-ownership, findings=2
 - 2026-12-02T12:35:47+01:00 audit-done task=durable-harness-tests-ownership, findings=2, fix=fix-durable-harness-tests-ownership-2
 - 2026-12-02T12:35:47+01:00 finished task=audit:durable-harness-tests-ownership, state=done, outcome=AUDITED
@@ -668,3 +667,5 @@ After durable-harness-tests-recovery at 2026-12-02T12:59:35+01:00:
 - 2026-12-02T12:53:01+01:00 claim task=fix-fix-diff-harness-crash-1-1, slot=1, attempt=1
 - 2026-12-02T12:53:02+01:00 started task=fix-fix-diff-harness-crash-1-1, agent=2673
 - 2026-12-02T12:59:51+01:00 audit-queued task=durable-harness-tests-recovery, text=scheduler abort change; settings-read count that filters by caller stack frame
+- 2026-12-02T12:59:55+01:00 done task=durable-harness-tests-recovery, commit=b6ce2ea97f98b63564ece042a9ac8ccbb34456c0
+- 2026-12-02T12:59:55+01:00 finished task=durable-harness-tests-recovery, state=done, outcome=DONE
