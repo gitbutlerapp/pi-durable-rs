@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:52:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:52:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 53 done, 0 failed, 0 deferred, 3 running, 78 todo, of 134.
+Tasks: 53 done, 0 failed, 0 deferred, 4 running, 77 todo, of 134.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
 - Phase 2: 13 of 23 done
@@ -16,8 +16,8 @@ Tasks: 53 done, 0 failed, 0 deferred, 3 running, 78 todo, of 134.
 
 ## Next
 
-Ready: fix-codemode-execution-1, durable-harness-context, durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1.
-Running: durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1), fix-durable-session-core-1 (agent 2444, slot 3).
+Ready: durable-harness-context, durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config.
+Running: durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-1 (agent 2444, slot 3).
 
 ## For David
 
@@ -236,8 +236,6 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 
 ## Last events
 
-- 2026-12-02T01:29:51+01:00 started task=durable-session-core, agent=2438
-- 2026-12-02T01:29:51+01:00 started task=audit:durable-session-transaction, agent=2439
 - 2026-12-02T01:31:31+01:00 done task=durable-search, commit=68c7620692dfc11acfe11c6a1a417d26f05ed709
 - 2026-12-02T01:31:31+01:00 finished task=durable-search, state=done, outcome=DONE
 - 2026-12-02T01:31:31+01:00 claim task=durable-sqlite-storage, slot=2, attempt=1
@@ -266,3 +264,5 @@ After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 - 2026-12-02T01:50:03+01:00 started task=audit:durable-session-core, agent=2445
 - 2026-12-02T01:52:50+01:00 done task=durable-tools-2, commit=ffc9113b09e2052282218e8b9f5138e46a5e70f9
 - 2026-12-02T01:52:50+01:00 finished task=durable-tools-2, state=done, outcome=DONE
+- 2026-12-02T01:52:50+01:00 claim task=fix-codemode-execution-1, slot=4, attempt=1
+- 2026-12-02T01:52:51+01:00 started task=fix-codemode-execution-1, agent=2446
