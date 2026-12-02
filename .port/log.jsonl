@@ -1146,3 +1146,5 @@
 {"time": "2026-12-02T08:49:22+01:00", "event": "started", "task": "audit:diff-codemode-journal", "agent": 2601}
 {"time": "2026-12-02T08:49:44+01:00", "event": "fix-added", "task": "fix-durable-sqlite-storage-2", "source": "durable-sqlite-storage", "findings": 1}
 {"time": "2026-12-02T08:49:44+01:00", "event": "notes-added", "task": "fix-durable-sqlite-storage-2", "text": "synchronous SQLite on the calling thread; audited"}
+{"time": "2026-12-02T08:51:26+01:00", "event": "audit-retry", "task": "diff-codemode-journal"}
+{"time": "2026-12-02T08:51:26+01:00", "event": "finished", "task": "audit:diff-codemode-journal", "state": "done", "outcome": "RETRY"}
