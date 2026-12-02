@@ -565,5 +565,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "3 findings, fix task fix-mcp-oauth-2-1"
+ },
+ "fix-durable-harness-tests-tools-1": {
+  "status": "running",
+  "commit": "3e1f28a3dfbb096f73c125f1172b4fe3abb990e7",
+  "agent": 0,
+  "attempts": 1,
+  "result": ""
  }
 }

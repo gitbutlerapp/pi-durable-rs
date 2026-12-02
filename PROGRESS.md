@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:39:08+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:39:27+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 215 done, 0 failed, 1 deferred, 4 running, 4 todo, of 224.
+Tasks: 216 done, 0 failed, 1 deferred, 3 running, 4 todo, of 224.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 72 of 78 done
+- Phase 4: 73 of 78 done
 - Phase 5: 19 of 21 done
 
 ## Next
 
 Ready: none.
-Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4), fix-ca-skills-context-1 (agent 2778, slot 1), fix-mcp-oauth-2-1 (agent 2780, slot 2).
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-ca-skills-context-1 (agent 2778, slot 1), fix-mcp-oauth-2-1 (agent 2780, slot 2).
 
 ## For David
 
@@ -525,6 +525,7 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
+| fix-durable-harness-tests-tools-1 | todo |  |  |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
@@ -760,6 +761,7 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 | fix-durable-harness-tests-structured-1 | 2026-12-02T15:53 | 1 | ef80a6e36 |
 | fix-durable-codemode-tests-1 | 2026-12-02T16:06 | 1 | 72cce9220 |
 | fix-durable-harness-tests-tasks-1 | 2026-12-02T15:59 | 1 | f14d6f3e3 |
+| fix-durable-harness-tests-tools-1 | 2026-12-02T16:39 | 1 | 3e1f28a3d |
 
 ## Failed and deferred
 
@@ -769,8 +771,6 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 
 ## Last events
 
-- 2026-12-02T16:16:49+01:00 fix-added task=fix-durable-harness-tests-tools-1, source=durable-harness-tests-tools, findings=2
-- 2026-12-02T16:16:49+01:00 audit-done task=durable-harness-tests-tools, findings=2, fix=fix-durable-harness-tests-tools-1
 - 2026-12-02T16:16:49+01:00 finished task=audit:durable-harness-tests-tools, state=done, outcome=AUDITED
 - 2026-12-02T16:16:58+01:00 notes-added task=fix-durable-harness-tests-tools-1, text=decided: park identity via private id kept by Clone (or Arc::ptr_eq); audited
 - 2026-12-02T16:16:58+01:00 decision task=fix-durable-harness-tests-tools-1, text=ToolPark carries identity (private id or Arc) so a wrapper's equal copy is refused as upstream's Set<ToolPark> refuses it
@@ -799,3 +799,5 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 - 2026-12-02T16:37:12+01:00 finished task=audit:mcp-oauth-2, state=done, outcome=AUDITED
 - 2026-12-02T16:37:13+01:00 claim task=fix-mcp-oauth-2-1, slot=2, attempt=1
 - 2026-12-02T16:39:08+01:00 started task=fix-mcp-oauth-2-1, agent=2780
+- 2026-12-02T16:39:27+01:00 done task=fix-durable-harness-tests-tools-1, commit=3e1f28a3dfbb096f73c125f1172b4fe3abb990e7
+- 2026-12-02T16:39:27+01:00 finished task=fix-durable-harness-tests-tools-1, state=done, outcome=DONE

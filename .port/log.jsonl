@@ -1547,3 +1547,6 @@
 {"time": "2026-12-02T16:37:12+01:00", "event": "finished", "task": "audit:mcp-oauth-2", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T16:37:13+01:00", "event": "claim", "task": "fix-mcp-oauth-2-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T16:39:08+01:00", "event": "started", "task": "fix-mcp-oauth-2-1", "agent": 2780}
+{"time": "2026-12-02T16:39:27+01:00", "event": "done", "task": "fix-durable-harness-tests-tools-1", "commit": "3e1f28a3dfbb096f73c125f1172b4fe3abb990e7", "tests": ["packages/durable/test/harness-tools.test.ts: 42 of 42 cases ported, 42 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-tool-gates.test.ts: 9 of 9 cases ported, 9 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-tool-parks.test.ts: 18 of 18 cases ported, 18 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential, pi_durable_compat: 76 of 76"]}
+{"time": "2026-12-02T16:39:27+01:00", "event": "finished", "task": "fix-durable-harness-tests-tools-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T16:39:27+01:00", "event": "audit-claim", "task": "fix-durable-harness-tests-tools-1", "attempt": 1}
