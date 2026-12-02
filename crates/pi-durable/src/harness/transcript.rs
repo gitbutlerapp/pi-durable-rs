@@ -6,6 +6,7 @@
 //! - A shared load runs when it is first polled, not in a later microtask.
 //! - The loader's query carries `ConversationId(0)`: upstream omits `conversationId`, and the loader ignores it.
 
+use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -389,9 +390,10 @@ impl State {
     /// Record that every entry with an ID in (`lo`, `hi`] is known, `added` being those entries in ID order: hold the
     /// new ones, shrink the gaps they fill, extend the known range, and open a gap where the range does not continue
     /// it.
-    fn cover(&mut self, lo: f64, hi: f64, added: &[EntryRecord]) {
+    fn cover<E: Borrow<EntryRecord>>(&mut self, lo: f64, hi: f64, added: &[E]) {
         let fresh: Vec<EntryRecord> = added
             .iter()
+            .map(Borrow::borrow)
             .filter(|entry| !self.ids.contains(&entry.id))
             .cloned()
             .collect();
@@ -427,7 +429,9 @@ impl State {
             self.tail = self.tail.max(hi);
         } else if lo > self.tail {
             // Past the newest known ID: what lies between is missing.
-            let up_to = added.first().map_or(lo + 1.0, |entry| number(entry.id));
+            let up_to = added
+                .first()
+                .map_or(lo + 1.0, |entry| number(entry.borrow().id));
             self.gaps.push(gap_of(self.tail, up_to));
             self.tail = hi;
             rebuild = true;
@@ -617,7 +621,7 @@ mod tests {
                 parent: None,
                 owner: None,
             },
-            entries: ids.iter().copied().map(entry).collect(),
+            entries: ids.iter().copied().map(|id| Arc::new(entry(id))).collect(),
             before: before.map(EntryId),
             docs: IndexMap::new(),
         }

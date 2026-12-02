@@ -48,8 +48,8 @@ pub struct ConversationView {
     pub conversation: ConversationRecord,
     /// A window over the transcript, its fork-aware history (`Conversation.entries()`), in entry ID order. Head
     /// markers such as compaction summaries sit where they were written; their `head` tells where the entries they
-    /// summarize end.
-    pub entries: Vec<EntryRecord>,
+    /// summarize end. Revisions share the list while it is unchanged, and each entry while it stays in the window.
+    pub entries: Arc<[Arc<EntryRecord>]>,
     /// ID of the entry just before the window; absent when the window starts the transcript.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<EntryId>,
@@ -627,7 +627,7 @@ impl ConversationViews {
 /// A view revision; `before` is a key only when set.
 fn view(
     conversation: &ConversationRecord,
-    entries: Vec<EntryRecord>,
+    entries: Arc<[Arc<EntryRecord>]>,
     before: Option<EntryId>,
     docs: IndexMap<String, JsonObject>,
 ) -> ConversationView {
@@ -646,7 +646,7 @@ async fn load_window(
     conversation_id: ConversationId,
     bounds: WindowBounds,
     context: &Context,
-) -> Result<(Vec<EntryRecord>, Option<EntryId>), AbortReason> {
+) -> Result<(Arc<[Arc<EntryRecord>]>, Option<EntryId>), AbortReason> {
     let WindowBounds { from, min, max } = bounds;
     if let Some(from) = from {
         let query = EntryQuery {
@@ -671,7 +671,7 @@ async fn load_window(
                         .next()
                 }
             };
-            return Ok((since, previous.map(|entry| entry.id)));
+            return Ok((shared(since), previous.map(|entry| entry.id)));
         }
     }
     let mut newest =
@@ -682,7 +682,12 @@ async fn load_window(
         None
     };
     newest.reverse();
-    Ok((newest, before))
+    Ok((shared(newest), before))
+}
+
+/// Entries as a view's shared list.
+fn shared(entries: Vec<EntryRecord>) -> Arc<[Arc<EntryRecord>]> {
+    entries.into_iter().map(Arc::new).collect()
 }
 
 /// Up to `limit` entries of `query`, following cursors past short pages.
@@ -729,7 +734,7 @@ fn advance(
 ) -> Result<(), AbortReason> {
     let mut doc_ops: Vec<Op> = Vec::new();
     // Entry writes are published in ID order.
-    let mut appended: Vec<EntryRecord> = Vec::new();
+    let mut appended: Vec<Arc<EntryRecord>> = Vec::new();
     let documents: Vec<&DocumentCommitChange> = match publication {
         ObservedCommit::Stored { changes, .. } => changes
             .iter()
@@ -737,7 +742,7 @@ fn advance(
                 CommitChange::Table(TableCommitChange::Entry { value })
                     if value.conversation_id == id =>
                 {
-                    appended.push(value.clone());
+                    appended.push(Arc::new(value.clone()));
                     None
                 }
                 CommitChange::Document(change) => Some(change),
@@ -817,7 +822,7 @@ fn advance(
     };
     let (observers, docs) = observers;
     let frame_context = without_abort_signal(context);
-    let inserted: Vec<Json> = appended.iter().map(entry_json).collect();
+    let inserted: Vec<Json> = appended.iter().map(|entry| entry_json(entry)).collect();
     let entries_path = || vec![Seg::Key("entries".to_owned())];
     for windowed in observers {
         let call = {
@@ -832,12 +837,14 @@ fn advance(
                     0,
                     inserted.clone(),
                 ));
-                entries.extend(appended.iter().cloned());
+                let concatenated: Vec<Arc<EntryRecord>> =
+                    entries.iter().chain(&appended).cloned().collect();
+                entries = Arc::from(concatenated);
                 if entries.len() > windowed.max {
                     let drop = entries.len() - windowed.min;
                     let dropped_before = entries[drop - 1].id;
                     before = Some(dropped_before);
-                    entries.drain(..drop);
+                    entries = Arc::from(&entries[drop..]);
                     ops.push(Op::Splice(entries_path(), 0, drop, Vec::new()));
                     ops.push(Op::Set(
                         vec![Seg::Key("before".to_owned())],

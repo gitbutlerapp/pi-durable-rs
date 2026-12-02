@@ -2973,7 +2973,12 @@ mod compaction_estimates_and_interactions {
         );
         // The fork's view shows the parent entries in ID order, the summary after them, its head on a parent entry.
         let watch = fork.watch(&context(), None).await.unwrap();
-        let watched = watch.value().entries.clone();
+        let watched: Vec<EntryRecord> = watch
+            .value()
+            .entries
+            .iter()
+            .map(|entry| EntryRecord::clone(entry))
+            .collect();
         assert_eq!(watched, all_entries(fork.as_ref(), None).await.unwrap());
         assert_eq!(watched.last(), view.head.as_ref());
         assert!(watched.iter().any(|entry| entry.id == u3.id));

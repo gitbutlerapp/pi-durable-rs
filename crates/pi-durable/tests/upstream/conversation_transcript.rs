@@ -108,7 +108,7 @@ fn window_with(
         .map(|entry| entry.id);
     ConversationView {
         conversation: conversation(),
-        entries: all[first..=last].to_vec(),
+        entries: all[first..=last].iter().cloned().map(Arc::new).collect(),
         before,
         docs,
     }
@@ -317,7 +317,7 @@ mod conversationtranscript {
         let view = helper.merge(&window_of(&all, 10, 19));
         let resumed = ConversationView {
             conversation: conversation(),
-            entries: Vec::new(),
+            entries: Arc::from([]),
             before: helper.newest(),
             docs: IndexMap::new(),
         };
@@ -454,7 +454,7 @@ mod conversationtranscript_loads {
         let before = helper.merge(&window_of(&all, 90, 99));
         let view = helper.merge(&ConversationView {
             conversation: conversation(),
-            entries: Vec::new(),
+            entries: Arc::from([]),
             before: Some(all[65].id),
             docs: before.docs.clone(),
         });
@@ -536,7 +536,7 @@ mod conversationtranscript_loads {
         assert_eq!(helper.resume(), None);
         helper.merge(&ConversationView {
             conversation: conversation(),
-            entries: Vec::new(),
+            entries: Arc::from([]),
             before: None,
             docs: IndexMap::new(),
         });

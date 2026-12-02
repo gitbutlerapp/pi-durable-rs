@@ -4,20 +4,21 @@
 //! - Commit callbacks of conversation handles return a `CommitValue`, taken back with `downcast_commit` ([`commit`]).
 //! - `replay()` applies each frame's operations to the JSON of the view (`Json::from(ConversationView)`) and compares
 //!   JSON values, as `applyImmutable` works on the view object upstream.
-//! - A view's `entries` are a `Vec` of entry values and its `docs` a map of `Json` documents. `toBe` on a document
-//!   compares `Json` identity with `same()`; `toBe` on the `docs` object checks that every document is the same `Json`.
-//!   `toBe` on `entries` or on one entry, which Rust values have no identity for, compares them by value.
+//! - A view's `entries` are an `Arc` list of `Arc` entries and its `docs` a map of `Json` documents. `toBe` on
+//!   `entries` or on one entry is `Arc::ptr_eq`. `toBe` on a document compares `Json` identity with `same()`; `toBe`
+//!   on the `docs` object checks that every document is the same `Json`.
 //! - `expect(rebuilt).not.toBe(last)`: Rust counts the mounts with `ConversationViews::mount_count()`, which is 0 once
 //!   the last watch stopped, so the next watch builds a new mount.
 //! - `{ from: Number.NaN }` cannot be built: `EntryId` is an integer type, so the bound check has no such case.
-//! - The WeakRef and `gc()` check: an entry that left the window is dropped with the revision that held it, so the
-//!   check is that the watch's newest value no longer holds the first entry and holds at most `max` entries. The
-//!   SQLite directory is a `tempfile` directory.
+//! - The WeakRef and `gc()` check holds a `Weak` of the first entry's `Arc`: once nothing holds the entry, the watch's
+//!   revisions, the mount's window, pending calls and listener arguments included, it no longer upgrades. Each round
+//!   that it still does drains again in place of `gc()`. The SQLite directory is a `tempfile` directory.
 //! - `drained()` sleeps for zero milliseconds and then yields to the runtime ([`flush`]), as `setTimeout(0)` lets the
 //!   watch callbacks run.
 
+use std::borrow::Borrow;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Weak};
 use std::time::Duration;
 
 use chord::context::with_abort_signal;
@@ -154,7 +155,7 @@ async fn committed(
     newest.reverse();
     ConversationView {
         conversation: record,
-        entries: newest,
+        entries: newest.into_iter().map(Arc::new).collect(),
         before,
         docs,
     }
@@ -323,7 +324,7 @@ mod conversation_view {
             json!({ "id": root.id().0 })
         );
         assert_eq!(
-            view.entries,
+            owned(&view.entries),
             all_entries(root.as_ref(), None).await.unwrap()
         );
         assert_eq!(view.before, None);
@@ -456,7 +457,10 @@ mod conversation_view {
             ops_json(&frames[0].ops),
             vec![json!(["s", ["docs", "pi.agent", "thinkingLevel"], "high"])]
         );
-        assert_eq!(frames[0].value.entries, recorded.initial.entries);
+        assert!(Arc::ptr_eq(
+            &frames[0].value.entries,
+            &recorded.initial.entries
+        ));
         assert!(frames[0].value.docs["pi.live"].same(&recorded.initial.docs["pi.live"]));
         assert!(same_docs(&frames[1].value, &frames[0].value));
         recorded.stop().await;
@@ -882,8 +886,16 @@ async fn notes(conversation: &dyn Conversation, count: usize, kind: &str) -> Vec
     entries
 }
 
-fn ids(entries: &[EntryRecord]) -> Vec<EntryId> {
-    entries.iter().map(|entry| entry.id).collect()
+fn ids<E: Borrow<EntryRecord>>(entries: &[E]) -> Vec<EntryId> {
+    entries.iter().map(|entry| entry.borrow().id).collect()
+}
+
+/// A view's entries as values, to compare with entries read from the conversation.
+fn owned(entries: &[Arc<EntryRecord>]) -> Vec<EntryRecord> {
+    entries
+        .iter()
+        .map(|entry| EntryRecord::clone(entry))
+        .collect()
 }
 
 fn window(from: Option<EntryId>, min: Option<f64>, max: Option<f64>) -> Option<ConversationWindow> {
@@ -985,8 +997,11 @@ mod conversation_view_window {
                 .await
             )
         );
-        // Entries that stay keep their value: a splice moves them, it never changes them.
-        assert_eq!(frames[2].value.entries[0], frames[1].value.entries[3]);
+        // Entries that stay are the same entries: a splice moves them, it never copies them.
+        assert!(Arc::ptr_eq(
+            &frames[2].value.entries[0],
+            &frames[1].value.entries[3]
+        ));
         recorded.stop().await;
         harness.close(&context()).await.unwrap();
     }
@@ -1093,7 +1108,7 @@ mod conversation_view_window {
         drained().await;
         let frames = recorded.frames();
         let last = &frames.last().unwrap().value;
-        assert_eq!(last.entries, vec![next]);
+        assert_eq!(owned(&last.entries), vec![next]);
         assert_eq!(last.before, Some(written[2].id));
         recorded.stop().await;
         harness.close(&context()).await.unwrap();
@@ -1223,7 +1238,7 @@ mod conversation_view_window {
             .watch(&context(), window(None, Some(5.0), Some(10.0)))
             .await
             .unwrap();
-        let first: Arc<Mutex<Option<EntryId>>> = Arc::default();
+        let first: Arc<Mutex<Option<Weak<EntryRecord>>>> = Arc::default();
         let count = Arc::new(AtomicUsize::new(0));
         {
             let (first, count) = (first.clone(), count.clone());
@@ -1234,7 +1249,7 @@ mod conversation_view_window {
                     if first.is_none()
                         && let Some(entry) = call.value.entries.first()
                     {
-                        *first = Some(entry.id);
+                        *first = Some(Arc::downgrade(entry));
                     }
                     async { Ok(()) }
                 })))
@@ -1248,11 +1263,14 @@ mod conversation_view_window {
         notes(root.as_ref(), 200, "note").await;
         drained().await;
         assert!(count.load(Ordering::SeqCst) <= 10);
-        // What the watch holds now no longer holds the first entry.
-        let first = first.lock().expect("the first entry was delivered");
-        let held = watch.value();
-        assert!(held.entries.len() <= 10);
-        assert!(held.entries.iter().all(|entry| entry.id != first));
+        let first = first.lock().clone().expect("the first entry was delivered");
+        for _ in 0..3 {
+            if first.upgrade().is_none() {
+                break;
+            }
+            drained().await;
+        }
+        assert!(first.upgrade().is_none());
         watch.stop().await;
         harness.close(&context()).await.unwrap();
     }
