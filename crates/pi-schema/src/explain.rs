@@ -22,7 +22,7 @@ use crate::checks::{
 };
 use crate::compiler::Compiler;
 use crate::resolver::is_schema_object;
-use crate::shared::shared_regex;
+use crate::shared::{js_entries, js_keys, js_order, shared_regex};
 use crate::types::{CompileError, Draft, SchemaObject, ValidationError};
 
 /// The errors of a `$ref` target for one value, with the path they were found at.
@@ -418,17 +418,17 @@ impl<'a> Explainer<'a> {
             }
         }
         if let Some(properties) = properties {
-            for (k, s) in properties {
+            for (k, s) in js_entries(properties) {
                 if let Some(x) = v.get(k) {
                     self.walk(s, b, x, &pointer(path, k), out)?;
                 }
             }
         }
         let patterns: Vec<(&'a String, &'a Value)> = match node.get("patternProperties") {
-            Some(Value::Object(patterns)) => patterns.iter().collect(),
+            Some(Value::Object(patterns)) => js_entries(patterns),
             _ => Vec::new(),
         };
-        for (k, x) in v {
+        for (k, x) in js_entries(v) {
             let mut matched = has_property(k);
             for (p, s) in &patterns {
                 if shared_regex(p)?.test(k) {
@@ -503,6 +503,8 @@ impl<'a> Explainer<'a> {
                 None => dependencies.push((k, d)),
             }
         }
+        // `{ ...dependentRequired, ...dependencies }` enumerates in JavaScript's key order.
+        js_order(&mut dependencies);
         for (k, d) in dependencies {
             if !v.contains_key(k) {
                 continue;
@@ -527,7 +529,7 @@ impl<'a> Explainer<'a> {
         if self.c.draft != Draft::Draft7
             && let Some(Value::Object(dependent_schemas)) = node.get("dependentSchemas")
         {
-            for (k, s) in dependent_schemas {
+            for (k, s) in js_entries(dependent_schemas) {
                 if v.contains_key(k) {
                     self.walk(s, b, value, path, out)?;
                 }
@@ -735,7 +737,7 @@ impl<'a> Explainer<'a> {
         let Some(first) = resolved.first().and_then(|&first| properties_of(first)) else {
             return Ok(None);
         };
-        for key in first.keys() {
+        for key in js_keys(first) {
             let values: Vec<Option<&'a Value>> = resolved
                 .iter()
                 .map(|&s| {
@@ -786,7 +788,7 @@ impl<'a> Explainer<'a> {
             && is_object(v)
             && !a.all_props
         {
-            for (k, x) in object {
+            for (k, x) in js_entries(object) {
                 if a.props.as_ref().is_some_and(|props| props.contains(k)) {
                     continue;
                 }

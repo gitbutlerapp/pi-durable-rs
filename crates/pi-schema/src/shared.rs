@@ -9,9 +9,40 @@
 //! (`InvalidRegex`) where upstream's `RegExp` constructor throws a SyntaxError. Its message is V8's: `v8_reason` maps
 //! regress's reason to the text V8 gives for the same pattern, for the errors both engines report; a reason with no
 //! V8 counterpart (regress's own nesting and size limits) keeps regress's text.
+//!
+//! Rust-only: `js_keys` and `js_entries` enumerate a JSON object in JavaScript's own-key order, for the code that walks
+//! an object where upstream calls `Object.keys` or `Object.entries` and the order shows (the order of errors, the first
+//! discriminating key of a union).
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
+
+use pi_js::array_index;
+use serde_json::{Map, Value};
+
+/// The members of `map` in JavaScript's own-key order (`OrdinaryOwnPropertyKeys`): array-index keys first, ascending,
+/// then the other keys in insertion order. A `serde_json` map keeps the order its keys were inserted or parsed in,
+/// where `JSON.parse` and object literals in JavaScript put index keys first.
+pub fn js_entries(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+    js_order(&mut entries);
+    entries
+}
+
+/// The keys of `map` in JavaScript's own-key order, as `js_entries` gives them.
+pub fn js_keys(map: &Map<String, Value>) -> Vec<&String> {
+    js_entries(map).into_iter().map(|(key, _)| key).collect()
+}
+
+/// Sorts `entries` into JavaScript's own-key order, keeping the order of keys that are no array index.
+pub fn js_order<K: AsRef<str>, V>(entries: &mut [(K, V)]) {
+    if entries
+        .iter()
+        .any(|(key, _)| array_index(key.as_ref()).is_some())
+    {
+        entries.sort_by_key(|(key, _)| array_index(key.as_ref()).map_or(u64::MAX, u64::from));
+    }
+}
 
 /// A compiled `pattern`, shared by source.
 pub struct SharedRegex {

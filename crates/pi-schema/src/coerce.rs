@@ -29,15 +29,16 @@
 //! - `undefined` and bigints have no `serde_json::Value`: the `bigint` and `undefined` types convert nothing, and
 //!   `tryString`/`tryNumber`/`tryBoolean`/`tryNull` have no bigint or undefined branch. `tryBigInt` and
 //!   `tryUndefined` are not ported.
-//! - A `patternProperties` key that is no regular expression is skipped (compile() rejects such a schema, so the
-//!   compiled schemas a Coercer sees have none); upstream would throw.
+//! - A `patternProperties` key that is no regular expression is skipped; upstream's coerce() throws its SyntaxError.
+//!   compile() rejects such a key wherever the check reads it, so the coercer meets one only where it walks a keyword
+//!   the draft ignores: `prefixItems` under draft 7.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
-use crate::checks::{deep_equal, strict_equal};
+use crate::checks::{catch_empty_slots, deep_equal, strict_equal};
 use crate::compiler::Compiler;
 use crate::resolver::{is_schema_object, node_key};
 use crate::shared::{SharedRegex, shared_regex};
@@ -128,7 +129,9 @@ impl<'a> Coercer<'a> {
     /// Whether `value` passes the schema `node`; `None` when `node` cannot be compiled.
     fn passes(&mut self, node: &'a Value, base: &str, value: &Value) -> Option<bool> {
         let base = self.base_of(node, base);
-        self.c.check(node, &base).ok().map(|check| check(value))
+        // Upstream's catch also covers the call: a check built on a node that failed to build throws.
+        let check = self.c.check(node, &base).ok()?;
+        catch_empty_slots(|| check(value))
     }
 
     fn base_of(&mut self, node: &'a Value, base: &str) -> String {

@@ -81,9 +81,12 @@ pub type AnnotatingSlot =
 /// validator holds, so a strong reference would be a cycle that never drops.
 pub fn indirect_annotating(slot: AnnotatingSlot) -> AnnotatingCheck {
     Arc::new(move |v, a| {
-        let check = slot
-            .get()
-            .and_then(Weak::upgrade)
+        // A slot never set: its node failed to build (see `checks::indirect`).
+        let Some(check) = slot.get() else {
+            return crate::checks::empty_slot_called();
+        };
+        let check = check
+            .upgrade()
             .expect("a recursive check outlives its root");
         check(v, a)
     })

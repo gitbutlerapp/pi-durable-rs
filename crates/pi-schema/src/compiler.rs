@@ -15,6 +15,10 @@
 //!   when its outermost compile returns. Upstream compiles each on first use while a value is checked. The checks are the same; a schema whose anchors fail to compile fails at compile() instead of at
 //!   check time.
 //! - `RESTART` is `CompileError::Restart`.
+//! - A node whose build fails keeps its indirection in the cache, as upstream's does, and a later check built on it
+//!   compiles. Upstream's indirection then throws when called; Rust's records the call instead
+//!   (`checks::catch_empty_slots`), and the coercer, the only caller that compiles after a failed build, treats
+//!   the check as upstream's catch does.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock, Weak};
@@ -37,7 +41,7 @@ use crate::checks::{
     string_check, tagged_check, type_check, type_mask,
 };
 use crate::resolver::{Resolved, Resolver, document_of, node_key, resolve_uri};
-use crate::shared::shared_regex;
+use crate::shared::{js_entries, js_keys, shared_regex};
 use crate::types::{
     Check, CompileError, CompileOptions, Draft, FormatCheck, JsonSchema, SchemaObject,
 };
@@ -545,7 +549,8 @@ impl<'a> Compiler<'a> {
         let Some(Value::Object(first)) = resolved[0].get("properties") else {
             return Ok(None);
         };
-        for key in first.keys() {
+        // Object.keys order: an index key is the first candidate.
+        for key in js_keys(first) {
             let tags: Vec<Option<&Value>> = resolved.iter().map(|s| tag_of(s, key)).collect();
             if tags.iter().any(Option::is_none) {
                 continue;
@@ -695,7 +700,7 @@ impl<'a> Compiler<'a> {
             return Ok(None);
         }
         let mut entries: Vec<Entry> = Vec::new();
-        for (k, s) in properties {
+        for (k, s) in js_entries(properties) {
             let check = self.check(s, base)?;
             entries.push(Entry {
                 key: k.clone(),
@@ -1187,11 +1192,12 @@ fn number(value: Option<&Value>) -> Option<f64> {
     value.and_then(Value::as_f64)
 }
 
+/// `entries(x)`: the members of an object schema keyword in `Object.entries` order (`js_entries`).
 fn entries(value: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
     value
         .and_then(Value::as_object)
         .into_iter()
-        .flat_map(|o| o.iter())
+        .flat_map(js_entries)
 }
 
 #[cfg(test)]

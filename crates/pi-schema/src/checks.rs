@@ -9,9 +9,12 @@
 //! - Not ported: the leaf codes (`Leaf`, `leafOf`, `leafOk`, `NO_LEAF`, the leaf part of `CODE`): upstream registers
 //!   leaf checks so object and array loops run them in a switch V8 inlines; Rust calls the closures, with the same
 //!   results. `INHERITED` (a key that names an `Object.prototype` member) has no meaning for a JSON map.
-//! - A recursive reference goes through a `Weak` slot (see `indirect`).
+//! - A recursive reference goes through a `Weak` slot (see `indirect`). Calling one whose slot was never set (its
+//!   node failed to build) returns false and records the call for `catch_empty_slots`, where upstream's throws a
+//!   TypeError.
 //! - Numbers are `f64`, so `Bound` is `f64` and bigint bounds (TypeBox's `Type.BigInt`) are plain numbers.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
 
@@ -115,12 +118,35 @@ pub type Slot = Arc<OnceLock<Weak<dyn Fn(&Value) -> bool + Send + Sync>>>;
 /// validator holds, so a strong reference would be a cycle that never drops.
 pub fn indirect(slot: Slot) -> Check {
     Arc::new(move |v| {
-        let check = slot
-            .get()
-            .and_then(Weak::upgrade)
+        let Some(check) = slot.get() else {
+            return empty_slot_called();
+        };
+        let check = check
+            .upgrade()
             .expect("a recursive check outlives its root");
         check(v)
     })
+}
+
+thread_local! {
+    /// Whether a check called an indirection whose slot was never set, since the innermost `catch_empty_slots`.
+    static EMPTY_SLOT_CALLED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Rust-only: what an indirection whose node failed to build does when called. Upstream calls `undefined` and
+/// throws a TypeError; this records the call for `catch_empty_slots` and returns false.
+pub fn empty_slot_called() -> bool {
+    EMPTY_SLOT_CALLED.set(true);
+    false
+}
+
+/// Rust-only: the result of `run`, or `None` when it called an indirection whose node failed to build, as
+/// upstream's `try { ... } catch { return undefined; }` around a check call gives undefined when the check throws.
+pub fn catch_empty_slots<T>(run: impl FnOnce() -> T) -> Option<T> {
+    let outer = EMPTY_SLOT_CALLED.replace(false);
+    let result = run();
+    let called = EMPTY_SLOT_CALLED.replace(outer);
+    (!called).then_some(result)
 }
 
 /// `check` with `uri` pushed onto the dynamic scope while it runs (only for schemas with `$dynamicRef`).

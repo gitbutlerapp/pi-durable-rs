@@ -613,8 +613,9 @@ fn error_schema(
                 error_items(context, schema_path, instance_path, s, items_schema, items);
         }
         if let Some(max_contains) = number_keyword(s, "maxContains") {
+            // maxContains.mjs's `IsValid` asks only for `contains`, whatever `minContains` is.
             let is_max = match contains {
-                Some(contains) if contains_valid => {
+                Some(contains) => {
                     items
                         .iter()
                         .filter(|item| check_schema(contains, item))
@@ -645,8 +646,9 @@ fn error_schema(
                 );
         }
         if let Some(min) = min_contains {
+            // minContains.mjs's `IsValid` asks only for `contains`, whatever `minContains` is.
             let is_min = match contains {
-                Some(contains) if contains_valid => {
+                Some(contains) => {
                     items
                         .iter()
                         .filter(|item| check_schema(contains, item))
@@ -1193,13 +1195,12 @@ fn error_unique_items(
     if !unique {
         return true;
     }
-    let mut seen: Vec<&Value> = Vec::new();
+    // Items are the same when their `Hashing.Hash` is: an object's `constructor` member does not count.
+    let mut seen = std::collections::HashSet::new();
     let mut duplicate_items = Vec::new();
     for (index, item) in items.iter().enumerate() {
-        if seen.iter().any(|earlier| deep_equal(earlier, item)) {
+        if !seen.insert(hash(item)) {
             duplicate_items.push(index);
-        } else {
-            seen.push(item);
         }
     }
     duplicate_items.is_empty()
@@ -1209,6 +1210,58 @@ fn error_unique_items(
             instance_path,
             json!({ "duplicateItems": duplicate_items }),
         )
+}
+
+/// `Hashing.Hash` of system/hashing/hash.mjs for a JSON value: FNV-1a 64 over a type marker per value, a number's
+/// little-endian f64 bytes, a string's UTF-8 bytes, an array's items, and an object's keys (sorted by UTF-16 code
+/// units, without `constructor`) each followed by its value.
+fn hash(value: &Value) -> u64 {
+    const ARRAY: u8 = 0;
+    const BOOLEAN: u8 = 2;
+    const NULL: u8 = 6;
+    const NUMBER: u8 = 7;
+    const OBJECT: u8 = 8;
+    const STRING: u8 = 10;
+    fn op(state: &mut u64, byte: u8) {
+        *state ^= u64::from(byte);
+        *state = state.wrapping_mul(1_099_511_628_211);
+    }
+    fn string(state: &mut u64, text: &str) {
+        op(state, STRING);
+        text.bytes().for_each(|byte| op(state, byte));
+    }
+    fn walk(state: &mut u64, value: &Value) {
+        match value {
+            Value::Null => op(state, NULL),
+            Value::Bool(b) => {
+                op(state, BOOLEAN);
+                op(state, u8::from(*b));
+            }
+            Value::Number(n) => {
+                op(state, NUMBER);
+                let n = n.as_f64().unwrap_or(f64::NAN);
+                n.to_le_bytes().into_iter().for_each(|byte| op(state, byte));
+            }
+            Value::String(text) => string(state, text),
+            Value::Array(items) => {
+                op(state, ARRAY);
+                items.iter().for_each(|item| walk(state, item));
+            }
+            Value::Object(members) => {
+                op(state, OBJECT);
+                let mut keys: Vec<&String> =
+                    members.keys().filter(|key| *key != "constructor").collect();
+                keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+                for key in keys {
+                    string(state, key);
+                    walk(state, &members[key]);
+                }
+            }
+        }
+    }
+    let mut state = 14_695_981_039_346_656_037;
+    walk(&mut state, value);
+    state
 }
 
 /// `ErrorIf` of if.mjs.
