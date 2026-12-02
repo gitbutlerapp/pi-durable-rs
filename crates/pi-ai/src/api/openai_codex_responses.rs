@@ -32,7 +32,10 @@
 //!   global `WebSocket` does not use proxy variables (only Bun's does, through `resolveHttpProxyUrlForTarget`), so
 //!   neither does Rust. A failed handshake reports undici's message, `Received network error or non-101 status
 //!   code.`.
-//! - Timers (idle expiry, connection age) use tokio's clock, so tests can pause it.
+//! - Timers (idle expiry, the connect and idle timeouts) use tokio's clock, so tests can pause it. The connection age
+//!   reads `Date.now()` (`pi_js::globals::date_now`) as upstream does.
+//! - `globalThis.WebSocket` is `types::global_web_socket`: a test's stub hands out the client end of an in-memory
+//!   connection, and the handshake and frames run over it as they would over the network.
 //! - `registerSessionResourceCleanup(closeOpenAICodexWebSocketSessions)` runs when the first stream starts instead of
 //!   when the module loads; there are no sessions to close before.
 
@@ -41,7 +44,7 @@ use std::fmt;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Once};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use base64::Engine;
 use futures::{SinkExt, Stream, StreamExt};
@@ -70,7 +73,7 @@ use crate::types::{
     AssistantMessage, AssistantMessageEvent, Context, JsonObject, Message, MessageJson, Model,
     ModelThinkingLevel, ProviderError, ProviderHeaders, ProviderResponse, ProviderStreamOptions,
     SimpleStreamOptions, StopReason, StreamOptions, ThinkingLevel, TranscriptContext, Transport,
-    Usage, UsageCost, global_fetch,
+    Usage, UsageCost, global_fetch, global_web_socket,
 };
 use crate::utils::diagnostics::{
     append_assistant_message_diagnostic, create_assistant_message_diagnostic, format_thrown_value,
@@ -399,10 +402,7 @@ fn compress_request_body_zstd(body_json: &str) -> Option<Vec<u8>> {
 
 /// `Date.now()`.
 fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as f64)
-        .unwrap_or(0.0)
+    pi_js::globals::date_now()
 }
 
 /// `model.compat?.<key>` as a boolean.
@@ -1692,7 +1692,8 @@ struct CachedWebSocketContinuationState {
 
 struct CachedWebSocketConnection {
     socket: WebSocketLike,
-    created_at: tokio::time::Instant,
+    /// `Date.now()` when the socket connected.
+    created_at: f64,
     state: Mutex<CachedWebSocketState>,
 }
 
@@ -1838,7 +1839,7 @@ fn is_websocket_reusable(socket: &WebSocketLike) -> bool {
 }
 
 fn is_websocket_session_expired(entry: &CachedWebSocketConnection) -> bool {
-    entry.created_at.elapsed() >= Duration::from_millis(SESSION_WEBSOCKET_MAX_AGE_MS)
+    now_ms() - entry.created_at >= SESSION_WEBSOCKET_MAX_AGE_MS as f64
 }
 
 fn close_websocket_silently(socket: &WebSocketLike, code: u16, reason: &str) {
@@ -1950,11 +1951,21 @@ async fn connect_websocket(
             None => std::future::pending().await,
         }
     };
+    let connect = async {
+        match global_web_socket() {
+            Some(connector) => {
+                let stream = connector(url);
+                tokio_tungstenite::client_async(request, stream)
+                    .await
+                    .map(|(socket, _response)| WebSocketLike::spawn(socket))
+            }
+            None => tokio_tungstenite::connect_async(request)
+                .await
+                .map(|(socket, _response)| WebSocketLike::spawn(socket)),
+        }
+    };
     tokio::select! {
-        connected = tokio_tungstenite::connect_async(request) => match connected {
-            Ok((socket, _response)) => Ok(WebSocketLike::spawn(socket)),
-            Err(error) => Err(Box::new(extract_connect_error(&error)) as ProviderError),
-        },
+        connected = connect => connected.map_err(|error| Box::new(extract_connect_error(&error)) as ProviderError),
         () = timeout => Err(Box::new(CodexError::error(format!(
             "WebSocket connect timeout after {}ms",
             pi_js::number_to_string(connect_timeout_ms)
@@ -2100,7 +2111,7 @@ async fn acquire_websocket(
     let socket = connect_websocket(url, headers, signal, connect_timeout_ms).await?;
     let entry = Arc::new(CachedWebSocketConnection {
         socket: socket.clone(),
-        created_at: tokio::time::Instant::now(),
+        created_at: now_ms(),
         state: Mutex::new(CachedWebSocketState {
             busy: true,
             ..CachedWebSocketState::default()

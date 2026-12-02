@@ -1,10 +1,9 @@
 //! Port of packages/ai/test/openai-codex-stream.test.ts at upstream 0b251093e.
 //!
-//! Partial: task ai-codex-tests-1 ported the cases up to the middle of the file, the SSE transport cases from
-//! "streams SSE responses and forwards raw provider events" (line 157) through "does not set
-//! session-id/x-client-request-id headers when sessionId is not provided" (line 1476). Task ai-codex-tests-2 appends
-//! the rest, from "forwards auto transport and raw provider events from streamSimple" (line 1575) on, at the end of
-//! the `openai_codex_streaming` module.
+//! Ported in two tasks: ai-codex-tests-1 ported the SSE transport cases from "streams SSE responses and forwards raw
+//! provider events" (line 157) through "does not set session-id/x-client-request-id headers when sessionId is not
+//! provided" (line 1476), and ai-codex-tests-2 the rest, from "forwards auto transport and raw provider events from
+//! streamSimple" (line 1575) on.
 //!
 //! Deviations:
 //! - `vi.stubGlobal("fetch", ...)` is `stub_global_fetch`; the stub is removed when its guard drops at the end of the
@@ -18,23 +17,38 @@
 //!   test. The mocks record the request and the test asserts on it after the stream ends.
 //! - `decodeCodexRequestBody` tells a JSON string from zstd bytes by the request's `content-encoding` header, since a
 //!   Rust request body is always bytes.
+//! - `vi.stubGlobal("WebSocket", MockWebSocket)` is `stub_web_socket`: each connection is an in-memory duplex whose
+//!   far end runs a tokio-tungstenite server. It records the handshake headers, the requests and the close frames, and
+//!   answers each request with the events the upstream mock's `send` dispatches. A mock `error` event is the server
+//!   dropping the connection. The guard closes the cached sockets and resets the debug stats when it drops, as
+//!   upstream's `afterEach` does. A client's close frame reaches the server after `result()` resolves, so cases that
+//!   count closes wait for them.
+//! - `vi.useFakeTimers()` is tokio's paused clock (`start_paused`). Where upstream advances the timers step by step and
+//!   checks in between, Rust lets the paused clock run to the end and checks afterwards: the retry delays are the
+//!   times between the requests on tokio's clock, where upstream reads them from a `setTimeout` spy.
+//! - `vi.setSystemTime` is `FakeSystemTime`, which replaces `Date.now()` for the test's thread only
+//!   (`pi_js::globals::set_thread_globals`), so tests running at the same time keep the real clock.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use futures::StreamExt;
 use futures::future::BoxFuture;
+use futures::{SinkExt, StreamExt};
 use parking_lot::Mutex;
 use pi_ai::api::openai_codex_responses::{
-    OpenAICodexResponsesOptions, stream_codex, stream_simple,
+    OpenAICodexResponsesOptions, close_open_ai_codex_web_socket_sessions,
+    get_open_ai_codex_web_socket_debug_stats, reset_open_ai_codex_web_socket_debug_stats,
+    stream_codex, stream_simple,
 };
 use pi_ai::types::{
     AssistantContent, AssistantMessage, AssistantMessageEvent, CacheRetention, Context,
-    FetchFunction, GlobalFetchStub, Message, Model, SimpleStreamOptions, StopReason, StreamOptions,
-    ThinkingLevel, Transport, stub_global_fetch,
+    FetchFunction, GlobalFetchStub, GlobalWebSocketStub, Message, Model, SimpleStreamOptions,
+    StopReason, StreamOptions, ThinkingLevel, Transport, WebSocketConnector, stub_global_fetch,
+    stub_global_web_socket,
 };
 use pi_ai::utils::identity::format_user_agent;
+use pi_ai::utils::retry::{RetryPolicy, retry_assistant_call};
 use pi_ai::utils::transcript::normalize_context;
 use pi_js::AbortController;
 use serde_json::{Value, json};
@@ -401,6 +415,349 @@ fn capturing_hello_fetch(captured: Arc<Mutex<Option<Captured>>>, sse: String) ->
             body: decode_codex_request_body(request),
         });
         sse_response(sse.clone())
+    })
+}
+
+/// What a mock socket does with a request it receives, as the `send` of upstream's `MockWebSocket` classes.
+enum Reply {
+    /// Sends these events as messages.
+    Messages(Vec<Value>),
+    /// Sends nothing.
+    Silent,
+    /// Drops the connection without a close frame, which the client reports as an `error` event.
+    Error,
+}
+
+/// `(connection id, request body, requests sent so far)` to what the socket answers.
+type OnSend = Arc<dyn Fn(usize, &Value, usize) -> Reply + Send + Sync>;
+
+/// What the mock sockets saw. Connection ids count from 1, as upstream's `++connections`.
+#[derive(Default)]
+struct MockWebSockets {
+    connections: AtomicUsize,
+    urls: Mutex<Vec<String>>,
+    /// The handshake headers of each connection, in the order the connections opened.
+    headers: Mutex<Vec<http::HeaderMap>>,
+    /// Each request as `(connection id, body)`.
+    sent: Mutex<Vec<(usize, Value)>>,
+    /// The ids of the connections the client closed.
+    closed: Mutex<Vec<usize>>,
+}
+
+impl MockWebSockets {
+    fn connections(&self) -> usize {
+        self.connections.load(Ordering::SeqCst)
+    }
+
+    fn sent_bodies(&self) -> Vec<Value> {
+        self.sent
+            .lock()
+            .iter()
+            .map(|(_, body)| body.clone())
+            .collect()
+    }
+
+    /// Waits until the client closed `count` connections: its close frame reaches the server after `result()`.
+    async fn wait_for_closed(&self, count: usize) {
+        for _ in 0..1000 {
+            if self.closed.lock().len() >= count {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+}
+
+/// `vi.stubGlobal("WebSocket", MockWebSocket)` with the module state reset when it drops, as upstream's `afterEach`
+/// calls `closeOpenAICodexWebSocketSessions()` and `resetOpenAICodexWebSocketDebugStats()`.
+struct WebSocketMock {
+    state: Arc<MockWebSockets>,
+    _stub: GlobalWebSocketStub,
+}
+
+impl Drop for WebSocketMock {
+    fn drop(&mut self) {
+        close_open_ai_codex_web_socket_sessions(None);
+        reset_open_ai_codex_web_socket_debug_stats(None);
+    }
+}
+
+impl std::ops::Deref for WebSocketMock {
+    type Target = MockWebSockets;
+
+    fn deref(&self) -> &MockWebSockets {
+        &self.state
+    }
+}
+
+/// A `WebSocket` whose connections open at once and answer each request with `on_send`.
+fn stub_web_socket(
+    on_send: impl Fn(usize, &Value, usize) -> Reply + Send + Sync + 'static,
+) -> WebSocketMock {
+    stub_web_socket_with(true, Arc::new(on_send))
+}
+
+/// A `WebSocket` whose connections never open.
+fn stub_web_socket_never_open() -> WebSocketMock {
+    stub_web_socket_with(
+        false,
+        Arc::new(|_, _, _| panic!("send should not be called before websocket open")),
+    )
+}
+
+fn stub_web_socket_with(open: bool, on_send: OnSend) -> WebSocketMock {
+    let state = Arc::new(MockWebSockets::default());
+    let sockets = state.clone();
+    let connector: WebSocketConnector = Arc::new(move |url| {
+        let (client, server) = tokio::io::duplex(1 << 20);
+        let id = sockets.connections.fetch_add(1, Ordering::SeqCst) + 1;
+        sockets.urls.lock().push(url.to_owned());
+        tokio::spawn(serve_mock_web_socket(
+            server,
+            id,
+            open,
+            sockets.clone(),
+            on_send.clone(),
+        ));
+        client
+    });
+    WebSocketMock {
+        state,
+        _stub: stub_global_web_socket(connector),
+    }
+}
+
+async fn serve_mock_web_socket(
+    stream: tokio::io::DuplexStream,
+    id: usize,
+    open: bool,
+    sockets: Arc<MockWebSockets>,
+    on_send: OnSend,
+) {
+    use tokio_tungstenite::tungstenite::Message;
+
+    if !open {
+        // Holds the connection without answering the handshake.
+        let _stream = stream;
+        std::future::pending::<()>().await;
+        return;
+    }
+    let handshake_sockets = sockets.clone();
+    let Ok(mut socket) = tokio_tungstenite::accept_hdr_async(
+        stream,
+        move |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
+            handshake_sockets
+                .headers
+                .lock()
+                .push(request.headers().clone());
+            Ok(response)
+        },
+    )
+    .await
+    else {
+        return;
+    };
+    while let Some(message) = socket.next().await {
+        match message {
+            Ok(Message::Text(text)) => {
+                let body: Value = serde_json::from_str(&text).unwrap();
+                let count = {
+                    let mut sent = sockets.sent.lock();
+                    sent.push((id, body.clone()));
+                    sent.len()
+                };
+                match on_send(id, &body, count) {
+                    Reply::Messages(events) => {
+                        for event in events {
+                            if socket
+                                .send(Message::text(pi_js::stringify(&event)))
+                                .await
+                                .is_err()
+                            {
+                                return;
+                            }
+                        }
+                    }
+                    Reply::Silent => {}
+                    Reply::Error => return,
+                }
+            }
+            Ok(Message::Close(_)) => {
+                sockets.closed.lock().push(id);
+                return;
+            }
+            Ok(_) => {}
+            Err(_) => return,
+        }
+    }
+}
+
+/// `[...firstContext.messages, first, next]`: the normalized messages, with the system message `normalizeContext` put
+/// first, then the reply and the next message.
+fn continue_messages(
+    first_context: &pi_ai::types::TranscriptContext,
+    first: &AssistantMessage,
+    next: Value,
+) -> Vec<Value> {
+    let mut messages: Vec<Value> = first_context
+        .messages
+        .iter()
+        .map(|message| serde_json::to_value(message).unwrap())
+        .collect();
+    messages.push(serde_json::to_value(first).unwrap());
+    messages.push(next);
+    messages
+}
+
+/// `expect(actual).toMatchObject(expected)`: every key of an expected object matches, arrays match item by item.
+fn assert_match_object(actual: &Value, expected: &Value) {
+    fn matches(actual: &Value, expected: &Value) -> bool {
+        match (actual, expected) {
+            (Value::Object(actual), Value::Object(expected)) => expected
+                .iter()
+                .all(|(key, value)| actual.get(key).is_some_and(|actual| matches(actual, value))),
+            (Value::Array(actual), Value::Array(expected)) => {
+                actual.len() == expected.len()
+                    && actual
+                        .iter()
+                        .zip(expected)
+                        .all(|(actual, expected)| matches(actual, expected))
+            }
+            _ => pi_js::stringify(actual) == pi_js::stringify(expected),
+        }
+    }
+    assert!(
+        matches(actual, expected),
+        "{actual} does not match {expected}"
+    );
+}
+
+/// `expect(getOpenAICodexWebSocketDebugStats(sessionId)).toMatchObject(expected)`.
+fn assert_debug_stats_match(session_id: &str, expected: Value) {
+    let stats = get_open_ai_codex_web_socket_debug_stats(session_id)
+        .unwrap_or_else(|| panic!("no debug stats for {session_id}"));
+    let stats = serde_json::to_value(stats).unwrap();
+    for (key, value) in expected.as_object().unwrap() {
+        assert_eq!(
+            stats.get(key).map(pi_js::stringify),
+            Some(pi_js::stringify(value)),
+            "debug stats {key} of {session_id}: {stats}"
+        );
+    }
+}
+
+/// `vi.useFakeTimers()` with `vi.setSystemTime(...)` for `Date.now()`: the calling thread's `Date.now()` starts at the
+/// set time and moves with tokio's clock, as fake timers move it. Removed when dropped (`vi.useRealTimers()`).
+struct FakeSystemTime {
+    clock: Arc<FakeClock>,
+}
+
+struct FakeClock {
+    /// `(Date.now() at origin, origin)`.
+    base: Mutex<(f64, tokio::time::Instant)>,
+}
+
+impl FakeClock {
+    fn elapsed_ms(origin: tokio::time::Instant) -> f64 {
+        origin.elapsed().as_nanos() as f64 / 1e6
+    }
+}
+
+impl pi_js::globals::Globals for FakeClock {
+    fn date_now(&self) -> f64 {
+        let (now, origin) = *self.base.lock();
+        (now + Self::elapsed_ms(origin)).floor()
+    }
+
+    fn performance_now(&self) -> f64 {
+        let (_, origin) = *self.base.lock();
+        Self::elapsed_ms(origin)
+    }
+
+    fn math_random(&self) -> f64 {
+        rand::random::<f64>()
+    }
+
+    fn get_random_values(&self, bytes: &mut [u8]) {
+        rand::fill(bytes);
+    }
+}
+
+impl FakeSystemTime {
+    fn new(iso: &str) -> Self {
+        let clock = Arc::new(FakeClock {
+            base: Mutex::new((parse_iso_ms(iso), tokio::time::Instant::now())),
+        });
+        pi_js::globals::set_thread_globals(Some(clock.clone()));
+        Self { clock }
+    }
+
+    /// `vi.setSystemTime(ms)`.
+    fn set_system_time(&self, ms: f64) {
+        *self.clock.base.lock() = (ms, tokio::time::Instant::now());
+    }
+}
+
+impl Drop for FakeSystemTime {
+    fn drop(&mut self) {
+        pi_js::globals::set_thread_globals(None);
+    }
+}
+
+fn parse_iso_ms(iso: &str) -> f64 {
+    chrono::DateTime::parse_from_rfc3339(iso)
+        .unwrap()
+        .timestamp_millis() as f64
+}
+
+/// `new Date(ms).toUTCString()`.
+fn to_utc_string(ms: f64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms as i64)
+        .unwrap()
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string()
+}
+
+/// A `fetch` that answers the Codex responses URL with the completed hello SSE payload, counts the requests it gets,
+/// and fails on any other URL, as upstream's mock throws.
+fn counting_hello_fetch(calls: Arc<AtomicUsize>) -> FetchFunction {
+    fetch_fn(move |request| {
+        let url = request.url().to_string();
+        let calls = calls.clone();
+        Box::pin(async move {
+            if url != CODEX_RESPONSES_URL {
+                return Err(format!("Unexpected URL: {url}").into());
+            }
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok(sse_response(build_sse_payload("completed", false, None)))
+        })
+    })
+}
+
+/// A `fetch` that answers every request with 500 "unexpected fetch" and counts the requests.
+fn unexpected_fetch(calls: Arc<AtomicUsize>) -> FetchFunction {
+    fetch_fn(move |_| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(response(500, &[], "unexpected fetch")) })
+    })
+}
+
+/// Codex options with an API key and `set`'s changes, without a transport, for the WebSocket cases.
+fn codex_options(
+    api_key: &str,
+    set: impl FnOnce(&mut OpenAICodexResponsesOptions),
+) -> OpenAICodexResponsesOptions {
+    sse_options(api_key, |options| {
+        options.transport = None;
+        set(options);
+    })
+}
+
+/// The events of a completed response with `id` and no output.
+fn completed_response(id: &str, usage: Value) -> Value {
+    json!({
+        "type": "response.completed",
+        "response": { "id": id, "status": "completed", "usage": usage },
     })
 }
 
@@ -1505,5 +1862,1194 @@ mod openai_codex_streaming {
         assert!(!headers.contains_key("x-client-request-id"));
     }
 
-    // ai-codex-tests-2 continues here, with "forwards auto transport and raw provider events from streamSimple".
+    #[tokio::test]
+    async fn forwards_auto_transport_and_raw_provider_events_from_streamsimple() {
+        let token = mock_token("acc_test");
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let _fetch = stub_global_fetch(unexpected_fetch(fetch_calls.clone()));
+
+        let sockets = stub_web_socket(|_, _, _| {
+            Reply::Messages(vec![
+                json!({
+                    "type": "response.output_item.added",
+                    "item": { "type": "message", "id": "msg_1", "role": "assistant", "status": "in_progress", "content": [] },
+                }),
+                json!({ "type": "response.content_part.added", "part": { "type": "output_text", "text": "" } }),
+                json!({ "type": "response.output_text.delta", "delta": "Hello" }),
+                json!({
+                    "type": "response.output_item.done",
+                    "item": {
+                        "type": "message",
+                        "id": "msg_1",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{ "type": "output_text", "text": "Hello" }],
+                    },
+                }),
+                json!({
+                    "type": "response.done",
+                    "response": {
+                        "status": "completed",
+                        "end_turn": false,
+                        "usage": hello_usage(),
+                    },
+                }),
+            ])
+        });
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": 1 }],
+        }));
+
+        let provider_events: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let provider_event_models: Arc<Mutex<Vec<Model>>> = Arc::default();
+        let (events, models) = (provider_events.clone(), provider_event_models.clone());
+        let result = stream_simple(
+            &model,
+            &context,
+            Some(simple_sse_options(&token, |options| {
+                options.session_id = Some("session-auto".to_owned());
+                options.transport = Some(Transport::Auto);
+                options.on_provider_stream_event = Some(Arc::new(move |event, event_model| {
+                    events.lock().push(event);
+                    models.lock().push(event_model.clone());
+                    Box::pin(async { Ok(()) })
+                }));
+            })),
+        )
+        .result()
+        .await;
+
+        assert_eq!(result.end_turn, Some(false));
+        assert_eq!(sockets.sent_bodies().len(), 1);
+        let types: Vec<Value> = provider_events
+            .lock()
+            .iter()
+            .map(|event| event["type"].clone())
+            .collect();
+        assert_eq!(
+            types,
+            vec![
+                json!("response.output_item.added"),
+                json!("response.content_part.added"),
+                json!("response.output_text.delta"),
+                json!("response.output_item.done"),
+                json!("response.done"),
+            ]
+        );
+        assert_eq!(*provider_event_models.lock(), vec![model.clone(); 5]);
+        let headers = sockets.headers.lock()[0].clone();
+        assert_eq!(headers.get("session-id").unwrap(), "session-auto");
+        assert!(headers.get("session_id").is_none());
+        assert_eq!(headers.get("x-client-request-id").unwrap(), "session-auto");
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 0);
+        assert_debug_stats_match(
+            "session-auto",
+            json!({ "cachedContextRequests": 1, "fullContextRequests": 1 }),
+        );
+    }
+
+    #[tokio::test]
+    async fn scopes_cached_websockets_to_the_authenticated_account() {
+        // Regression for #7284: rotating accounts must not reuse a socket authenticated by another account.
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let _fetch = stub_global_fetch(unexpected_fetch(fetch_calls.clone()));
+        let response_id = AtomicUsize::new(0);
+        let sockets = stub_web_socket(move |_, _, _| {
+            let id = response_id.fetch_add(1, Ordering::SeqCst) + 1;
+            Reply::Messages(vec![completed_response(
+                &format!("resp_{id}"),
+                json!({ "input_tokens": 1, "output_tokens": 1, "total_tokens": 2 }),
+            )])
+        });
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({ "systemPrompt": "", "messages": [] }));
+        let options = |account_id: &str| {
+            codex_options(&mock_token(account_id), |options| {
+                options.session_id = Some("shared-session".to_owned());
+                options.transport = Some(Transport::WebsocketCached);
+            })
+        };
+
+        stream_codex(&model, &context, Some(options("account-a")))
+            .result()
+            .await;
+        stream_codex(&model, &context, Some(options("account-b")))
+            .result()
+            .await;
+        stream_codex(&model, &context, Some(options("account-a")))
+            .result()
+            .await;
+
+        let connected_headers = sockets.headers.lock().clone();
+        let header = |headers: &http::HeaderMap, name: &str| {
+            headers.get(name).unwrap().to_str().unwrap().to_owned()
+        };
+        assert_eq!(
+            connected_headers
+                .iter()
+                .map(|headers| header(headers, "chatgpt-account-id"))
+                .collect::<Vec<_>>(),
+            vec!["account-a", "account-b"]
+        );
+        assert_eq!(
+            connected_headers
+                .iter()
+                .map(|headers| header(headers, "authorization"))
+                .collect::<Vec<_>>(),
+            vec![
+                format!("Bearer {}", mock_token("account-a")),
+                format!("Bearer {}", mock_token("account-b")),
+            ]
+        );
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 0);
+        assert_debug_stats_match(
+            "shared-session",
+            json!({ "connectionsCreated": 2, "connectionsReused": 1 }),
+        );
+    }
+
+    #[tokio::test]
+    async fn closes_one_shot_websockets_when_cacheretention_is_none() {
+        let token = mock_token("acc_test");
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let _fetch = stub_global_fetch(unexpected_fetch(fetch_calls.clone()));
+        // The connections open one after the other, so a connection's id is the connection count when it answers.
+        let sockets = stub_web_socket(|connection, _, _| {
+            Reply::Messages(vec![completed_response(
+                &format!("resp_{connection}"),
+                json!({ "input_tokens": 5, "output_tokens": 3, "total_tokens": 8 }),
+            )])
+        });
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": 1 }],
+        }));
+        let options = || {
+            codex_options(&token, |options| {
+                options.cache_retention = Some(CacheRetention::None);
+                options.session_id = Some("one-off-summary".to_owned());
+                options.transport = Some(Transport::Auto);
+            })
+        };
+
+        stream_codex(&model, &context, Some(options()))
+            .result()
+            .await;
+        stream_codex(&model, &context, Some(options()))
+            .result()
+            .await;
+        sockets.wait_for_closed(2).await;
+
+        assert_eq!(sockets.connections(), 2);
+        assert_eq!(sockets.closed.lock().len(), 2);
+        let sent_bodies = sockets.sent_bodies();
+        assert_eq!(sent_bodies.len(), 2);
+        assert!(
+            sent_bodies
+                .iter()
+                .all(|body| body.get("prompt_cache_key").is_none())
+        );
+        assert_eq!(
+            get_open_ai_codex_web_socket_debug_stats("one-off-summary"),
+            None
+        );
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn falls_back_to_sse_when_websocket_connect_does_not_open_before_the_connect_timeout() {
+        let token = mock_token("acc_test");
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let _fetch = stub_global_fetch(counting_hello_fetch(fetch_calls.clone()));
+        let sockets = stub_web_socket_never_open();
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": 1 }],
+        }));
+
+        // Tokio's paused clock moves to the connect timeout once the handshake waits for an answer.
+        let result = stream_codex(
+            &model,
+            &context,
+            Some(codex_options(&token, |options| {
+                options.session_id = Some("ws-connect-timeout".to_owned());
+                options.transport = Some(Transport::Auto);
+                options.timeout_ms = Some(300_000.0);
+                options.websocket_connect_timeout_ms = Some(50.0);
+            })),
+        )
+        .result()
+        .await;
+
+        assert_eq!(first_text(&result).as_deref(), Some("Hello"));
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 1);
+        assert!(sockets.sent_bodies().is_empty());
+        assert_debug_stats_match(
+            "ws-connect-timeout",
+            json!({
+                "websocketFailures": 1,
+                "sseFallbacks": 1,
+                "websocketFallbackActive": true,
+                "lastWebSocketError": "WebSocket connect timeout after 50ms",
+            }),
+        );
+    }
+
+    #[tokio::test]
+    async fn reconnects_once_when_the_websocket_connection_limit_is_reached_before_output_starts() {
+        let token = mock_token("acc_test");
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let _fetch = stub_global_fetch(unexpected_fetch(fetch_calls.clone()));
+        let sockets = stub_web_socket(|connection, _, _| {
+            let limit_reached = connection == 1;
+            Reply::Messages(vec![if limit_reached {
+                json!({ "type": "error", "error": { "code": "websocket_connection_limit_reached" } })
+            } else {
+                completed_response(
+                    "resp_1",
+                    json!({ "input_tokens": 5, "output_tokens": 3, "total_tokens": 8 }),
+                )
+            }])
+        });
+
+        let model = gpt_5_1_codex_model(json!({}));
+
+        let result = stream_codex(
+            &model,
+            &normalized(json!({ "systemPrompt": "", "messages": [] })),
+            Some(codex_options(&token, |_| {})),
+        )
+        .result()
+        .await;
+
+        assert_eq!(result.stop_reason, StopReason::Stop);
+        assert_eq!(sockets.connections(), 2);
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 0);
+    }
+
+    // Regression for #12124: metadata and thinking already mark the provider stream as started.
+    async fn retries_a_connection_lifetime_limit_on_a_fresh_websocket(
+        name: &str,
+        events: Vec<Value>,
+    ) {
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let _fetch = stub_global_fetch(unexpected_fetch(fetch_calls.clone()));
+        let sockets = stub_web_socket(move |connection, _, _| {
+            Reply::Messages(if connection == 1 {
+                let mut response_events = events.clone();
+                response_events.push(json!({
+                    "type": "error",
+                    "error": {
+                        "code": "websocket_connection_limit_reached",
+                        "message":
+                            "Responses websocket connection limit reached (60 minutes). Create a new websocket connection to continue.",
+                    },
+                }));
+                response_events
+            } else {
+                vec![
+                    json!({
+                        "type": "response.output_item.added",
+                        "item": { "type": "message", "id": "msg_2", "role": "assistant", "content": [] },
+                    }),
+                    json!({
+                        "type": "response.output_item.done",
+                        "item": {
+                            "type": "message",
+                            "id": "msg_2",
+                            "role": "assistant",
+                            "content": [{ "type": "output_text", "text": "Recovered" }],
+                        },
+                    }),
+                    completed_response(
+                        "resp_2",
+                        json!({ "input_tokens": 5, "output_tokens": 3, "total_tokens": 8 }),
+                    ),
+                ]
+            })
+        });
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({ "messages": [] }));
+        let attempts: Arc<Mutex<Vec<AssistantMessage>>> = Arc::default();
+        let result = retry_assistant_call(
+            || {
+                let attempts = attempts.clone();
+                let stream = stream_codex(
+                    &model,
+                    &context,
+                    Some(codex_options(&mock_token("acc_test"), |options| {
+                        options.session_id = Some(format!("connection-limit-{name}"));
+                        options.transport = Some(Transport::WebsocketCached);
+                    })),
+                );
+                async move {
+                    let message = stream.result().await;
+                    attempts.lock().push(message.clone());
+                    message
+                }
+            },
+            Some(&RetryPolicy {
+                enabled: true,
+                max_retries: 1.0,
+                base_delay_ms: 0.0,
+                max_agent_delay_ms: None,
+            }),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.stop_reason, StopReason::Stop);
+        assert_match_object(
+            &serde_json::to_value(&result.content).unwrap(),
+            &json!([{ "type": "text", "text": "Recovered" }]),
+        );
+        let attempts = attempts.lock().clone();
+        assert_eq!(attempts.len(), 2);
+        assert_eq!(attempts[0].stop_reason, StopReason::Error);
+        if name == "partial thinking" {
+            assert_match_object(
+                &serde_json::to_value(&attempts[0].content).unwrap(),
+                &json!([{ "type": "thinking", "thinking": "unfinished thinking" }]),
+            );
+        }
+        assert_eq!(sockets.connections(), 2);
+        sockets.wait_for_closed(1).await;
+        assert!(sockets.closed.lock().contains(&1));
+        let sent_bodies = sockets.sent_bodies();
+        assert_eq!(sent_bodies.len(), 2);
+        assert!(sent_bodies[1].get("previous_response_id").is_none());
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn retries_a_connection_lifetime_limit_after_response_metadata_on_a_fresh_websocket() {
+        retries_a_connection_lifetime_limit_on_a_fresh_websocket(
+            "response metadata",
+            vec![json!({ "type": "response.created", "response": { "id": "resp_expired" } })],
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn retries_a_connection_lifetime_limit_after_rate_limit_metadata_on_a_fresh_websocket() {
+        retries_a_connection_lifetime_limit_on_a_fresh_websocket(
+            "rate-limit metadata",
+            vec![
+                json!({ "type": "codex.rate_limits", "rate_limits": { "allowed": true, "limit_reached": false } }),
+            ],
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn retries_a_connection_lifetime_limit_after_partial_thinking_on_a_fresh_websocket() {
+        retries_a_connection_lifetime_limit_on_a_fresh_websocket(
+            "partial thinking",
+            vec![
+                json!({ "type": "response.output_item.added", "item": { "type": "reasoning", "id": "rs_1", "summary": [] } }),
+                json!({ "type": "response.reasoning_summary_part.added", "part": { "type": "summary_text", "text": "" } }),
+                json!({ "type": "response.reasoning_summary_text.delta", "delta": "unfinished thinking" }),
+            ],
+        )
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn falls_back_to_sse_when_a_websocket_is_idle_before_the_first_event() {
+        let token = mock_token("acc_test");
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let _fetch = stub_global_fetch(counting_hello_fetch(fetch_calls.clone()));
+        let sockets = stub_web_socket(|_, _, _| Reply::Silent);
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": 1 }],
+        }));
+
+        // Tokio's paused clock moves to the idle timeout once the socket got the request and waits.
+        let result = stream_codex(
+            &model,
+            &context,
+            Some(codex_options(&token, |options| {
+                options.session_id = Some("ws-idle-before-start".to_owned());
+                options.transport = Some(Transport::Auto);
+                options.timeout_ms = Some(50.0);
+            })),
+        )
+        .result()
+        .await;
+
+        assert_eq!(sockets.sent_bodies().len(), 1);
+        assert_eq!(first_text(&result).as_deref(), Some("Hello"));
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 1);
+        assert_debug_stats_match(
+            "ws-idle-before-start",
+            json!({ "websocketFailures": 1, "sseFallbacks": 1, "websocketFallbackActive": true }),
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn errors_when_a_websocket_is_idle_after_the_stream_started() {
+        let token = mock_token("acc_test");
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let _fetch = stub_global_fetch(unexpected_fetch(fetch_calls.clone()));
+        let _sockets = stub_web_socket(|_, _, _| {
+            Reply::Messages(vec![json!({
+                "type": "response.output_item.added",
+                "item": { "type": "message", "id": "msg_1", "role": "assistant", "status": "in_progress", "content": [] },
+            })])
+        });
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": 1 }],
+        }));
+
+        let result = stream_codex(
+            &model,
+            &context,
+            Some(codex_options(&token, |options| {
+                options.transport = Some(Transport::Auto);
+                options.timeout_ms = Some(50.0);
+            })),
+        )
+        .result()
+        .await;
+
+        assert_eq!(result.stop_reason, StopReason::Error);
+        assert_eq!(
+            result.error_message.as_deref(),
+            Some("WebSocket idle timeout after 50ms")
+        );
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn opens_a_fresh_cached_websocket_before_the_backend_connection_age_limit() {
+        let started_at = "2026-07-03T00:00:00Z";
+        let clock = FakeSystemTime::new(started_at);
+        let token = mock_token("acc_test");
+        let sockets = stub_web_socket(|connection, _, _| {
+            Reply::Messages(vec![completed_response(
+                &format!("resp_{connection}"),
+                json!({ "input_tokens": 5, "output_tokens": 3, "total_tokens": 8 }),
+            )])
+        });
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let session_id = "aged-ws-session";
+        let first_context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": 1 }],
+        }));
+        let options = || {
+            codex_options(&token, |options| {
+                options.session_id = Some(session_id.to_owned());
+                options.transport = Some(Transport::WebsocketCached);
+            })
+        };
+
+        let first = stream_codex(&model, &first_context, Some(options()))
+            .result()
+            .await;
+        // Only `Date.now()` moves, as with `vi.setSystemTime`: the five minute idle timer does not fire.
+        clock.set_system_time(parse_iso_ms(started_at) + 46.0 * 60.0 * 1000.0);
+        let second_context = normalized(json!({
+            "messages": continue_messages(
+                &first_context,
+                &first,
+                json!({ "role": "user", "content": "Now finish", "timestamp": 2 }),
+            ),
+        }));
+
+        stream_codex(&model, &second_context, Some(options()))
+            .result()
+            .await;
+
+        assert_eq!(sockets.connections(), 2);
+        let sent_connection_ids: Vec<usize> =
+            sockets.sent.lock().iter().map(|(id, _)| *id).collect();
+        assert_eq!(sent_connection_ids, vec![1, 2]);
+        assert_debug_stats_match(
+            session_id,
+            json!({ "connectionsCreated": 2, "connectionsReused": 0 }),
+        );
+    }
+
+    // Regression test for https://github.com/earendil-works/pi/issues/12269
+    #[tokio::test]
+    async fn keeps_sending_input_deltas_in_websocket_cached_mode_when_the_thinking_level_changes() {
+        let token = mock_token("acc_test");
+        let sockets = stub_web_socket(|_, _, count| {
+            let response_id = format!("resp_{count}");
+            let item = json!({
+                "type": "message",
+                "id": format!("msg_{count}"),
+                "role": "assistant",
+                "status": "completed",
+                "content": [{ "type": "output_text", "text": "OK" }],
+            });
+            let mut added = item.clone();
+            added["status"] = json!("in_progress");
+            added["content"] = json!([]);
+            Reply::Messages(vec![
+                json!({ "type": "response.created", "response": { "id": response_id } }),
+                json!({ "type": "response.output_item.added", "item": added }),
+                json!({ "type": "response.content_part.added", "part": { "type": "output_text", "text": "" } }),
+                json!({ "type": "response.output_text.delta", "delta": "OK" }),
+                json!({ "type": "response.output_item.done", "item": item }),
+                completed_response(
+                    &response_id,
+                    json!({ "input_tokens": 5, "output_tokens": 1, "total_tokens": 6 }),
+                ),
+            ])
+        });
+
+        let model = build_codex_model(
+            "gpt-6.2-sol",
+            Some(json!({ "supportsMidConvoEffort": true })),
+            None,
+        );
+        let session_id = "session-effort-deltas";
+        let mut messages: Vec<Value> = Vec::new();
+        for (turn, reasoning_effort) in ["low", "high", "high"].into_iter().enumerate() {
+            messages.push(
+                json!({ "role": "user", "content": format!("Turn {}", turn + 1), "timestamp": turn }),
+            );
+            let reply = stream_codex(
+                &model,
+                &normalized(json!({ "messages": messages })),
+                Some(codex_options(&token, |options| {
+                    options.session_id = Some(session_id.to_owned());
+                    options.transport = Some(Transport::WebsocketCached);
+                    options.reasoning_effort = Some(reasoning_effort.to_owned());
+                })),
+            )
+            .result()
+            .await;
+            messages.push(serde_json::to_value(&reply).unwrap());
+        }
+
+        let sent_bodies = sockets.sent_bodies();
+        assert_eq!(
+            sent_bodies
+                .iter()
+                .map(|body| body.get("reasoning").cloned())
+                .collect::<Vec<_>>(),
+            vec![Some(json!({ "effort": "low", "summary": "auto" })); 3]
+        );
+        assert_eq!(
+            sent_bodies
+                .iter()
+                .map(|body| body.get("previous_response_id").cloned())
+                .collect::<Vec<_>>(),
+            vec![None, Some(json!("resp_1")), Some(json!("resp_2"))]
+        );
+        assert_eq!(
+            sent_bodies
+                .iter()
+                .map(|body| summarize_input(Some(body)))
+                .collect::<Vec<_>>(),
+            vec![
+                vec!["user"],
+                vec!["user", "configuration_update:high"],
+                vec!["user"],
+            ]
+        );
+        assert_debug_stats_match(
+            session_id,
+            json!({ "fullContextRequests": 1, "deltaRequests": 2 }),
+        );
+    }
+
+    #[tokio::test]
+    async fn sends_only_response_input_deltas_in_websocket_cached_mode() {
+        let token = mock_token("acc_test");
+        let sockets = stub_web_socket(|_, _, count| {
+            let response_id = format!("resp_{count}");
+            let mut events =
+                vec![json!({ "type": "response.created", "response": { "id": response_id } })];
+            if count == 1 {
+                events.extend([
+                    json!({
+                        "type": "response.output_item.added",
+                        "item": {
+                            "type": "custom_tool_call",
+                            "id": "ctc_1",
+                            "call_id": "call_1",
+                            "name": "sample_tool",
+                            "input": "",
+                        },
+                    }),
+                    json!({ "type": "response.custom_tool_call_input.delta", "item_id": "ctc_1", "delta": "abc" }),
+                    json!({ "type": "response.custom_tool_call_input.done", "item_id": "ctc_1", "input": "abc" }),
+                    json!({
+                        "type": "response.output_item.done",
+                        "item": {
+                            "type": "custom_tool_call",
+                            "id": "ctc_1",
+                            "call_id": "call_1",
+                            "name": "sample_tool",
+                            "input": "abc",
+                        },
+                    }),
+                ]);
+            }
+            events.push(completed_response(&response_id, hello_usage()));
+            Reply::Messages(events)
+        });
+
+        let model =
+            gpt_5_1_codex_model(json!({ "compat": { "supportsOpenAIGrammarTools": true } }));
+        let tools = json!([
+            {
+                "name": "sample_tool",
+                "description": "Sample tool",
+                "parameters": {
+                    "type": "object",
+                    "properties": { "payload": { "type": "string" } },
+                    "required": ["payload"],
+                },
+                "constrainedSampling": { "type": "grammar", "variants": { "openai_lark": "start: /[a-z]+/" } },
+            },
+        ]);
+        let first_messages = json!([{ "role": "user", "content": "Use the tool", "timestamp": 1 }]);
+        let options = || {
+            codex_options(&token, |options| {
+                options.session_id = Some("session-1".to_owned());
+                options.transport = Some(Transport::WebsocketCached);
+            })
+        };
+
+        let first = stream_codex(
+            &model,
+            &normalized(json!({
+                "systemPrompt": "You are a helpful assistant.",
+                "messages": first_messages,
+                "tools": tools,
+            })),
+            Some(options()),
+        )
+        .result()
+        .await;
+
+        let second_context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [
+                first_messages[0],
+                serde_json::to_value(&first).unwrap(),
+                {
+                    "role": "toolResult",
+                    "toolCallId": "call_1|ctc_1",
+                    "toolName": "sample_tool",
+                    "content": [{ "type": "text", "text": "real result" }],
+                    "isError": false,
+                    "timestamp": 2,
+                },
+                { "role": "user", "content": "Now finish", "timestamp": 3 },
+            ],
+            "tools": tools,
+        }));
+        stream_codex(&model, &second_context, Some(options()))
+            .result()
+            .await;
+
+        let sent_bodies = sockets.sent_bodies();
+        assert_eq!(sent_bodies.len(), 2);
+        let (first_body, second_body) = (&sent_bodies[0], &sent_bodies[1]);
+        assert_eq!(first_body["store"], json!(false));
+        assert!(first_body.get("previous_response_id").is_none());
+        assert_eq!(
+            first_body["input"],
+            json!([
+                { "role": "developer", "content": "You are a helpful assistant." },
+                { "role": "user", "content": [{ "type": "input_text", "text": "Use the tool" }] },
+            ])
+        );
+        assert_eq!(second_body["store"], json!(false));
+        assert_eq!(second_body["previous_response_id"], json!("resp_1"));
+        assert_eq!(
+            second_body["input"],
+            json!([
+                { "type": "custom_tool_call_output", "call_id": "call_1", "output": "real result" },
+                { "role": "user", "content": [{ "type": "input_text", "text": "Now finish" }] },
+            ])
+        );
+        assert_debug_stats_match(
+            "session-1",
+            json!({
+                "requests": 2,
+                "connectionsCreated": 1,
+                "connectionsReused": 1,
+                "cachedContextRequests": 2,
+                "storeTrueRequests": 0,
+                "fullContextRequests": 1,
+                "deltaRequests": 1,
+                "lastDeltaInputItems": 2,
+                "lastPreviousResponseId": "resp_1",
+            }),
+        );
+    }
+
+    async fn recovers_a_missing_cached_websocket_continuation_via(recovery_transport: &str) {
+        let token = mock_token("acc_test");
+        let session_id = format!("missing-continuation-{recovery_transport}");
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let counter = fetch_calls.clone();
+        let _fetch = stub_global_fetch(fetch_fn(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Ok(sse_response(build_sse_payload("completed", false, None))) })
+        }));
+        let sse_recovery = recovery_transport == "sse";
+        let sockets = stub_web_socket(move |_, _, count| {
+            if count == 2 {
+                return Reply::Messages(vec![
+                    json!({
+                        "type": "codex.rate_limits",
+                        "plan_type": "plus",
+                        "rate_limits": {
+                            "allowed": true,
+                            "limit_reached": false,
+                            "primary": {
+                                "used_percent": 7,
+                                "window_minutes": 10080,
+                                "reset_after_seconds": 556112,
+                                "reset_at": 1785269351,
+                            },
+                            "secondary": null,
+                        },
+                        "code_review_rate_limits": null,
+                        "additional_rate_limits": null,
+                        "credits": { "has_credits": false, "unlimited": false, "balance": "0" },
+                        "promo": null,
+                    }),
+                    json!({
+                        "type": "error",
+                        "status": 400,
+                        "error": {
+                            "code": "previous_response_not_found",
+                            "message": "Previous response with id 'resp_1' not found.",
+                            "param": "previous_response_id",
+                        },
+                    }),
+                ]);
+            }
+            if count == 3 && sse_recovery {
+                return Reply::Error;
+            }
+
+            let (response_id, message_id, text) = if count == 1 {
+                ("resp_1", "msg_1", "Hello")
+            } else {
+                ("resp_2", "msg_2", "Recovered")
+            };
+            Reply::Messages(vec![
+                json!({ "type": "response.created", "response": { "id": response_id } }),
+                json!({
+                    "type": "response.output_item.added",
+                    "output_index": 0,
+                    "item": {
+                        "type": "message",
+                        "id": message_id,
+                        "role": "assistant",
+                        "status": "in_progress",
+                        "content": [],
+                    },
+                }),
+                json!({
+                    "type": "response.output_item.done",
+                    "output_index": 0,
+                    "item": {
+                        "type": "message",
+                        "id": message_id,
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{ "type": "output_text", "text": text }],
+                    },
+                }),
+                completed_response(
+                    response_id,
+                    json!({ "input_tokens": 5, "output_tokens": 3, "total_tokens": 8 }),
+                ),
+            ])
+        });
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let first_context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": 1 }],
+        }));
+        let options = || {
+            codex_options(&token, |options| {
+                options.session_id = Some(session_id.clone());
+                options.transport = Some(Transport::WebsocketCached);
+            })
+        };
+
+        let first = stream_codex(&model, &first_context, Some(options()))
+            .result()
+            .await;
+        let second_context = normalized(json!({
+            "messages": continue_messages(
+                &first_context,
+                &first,
+                json!({ "role": "user", "content": "Now finish", "timestamp": 2 }),
+            ),
+        }));
+        let mut event_types: Vec<String> = Vec::new();
+        let second_stream = stream_codex(&model, &second_context, Some(options()));
+        let mut iter = second_stream.iter();
+        while let Some(event) = iter.next().await {
+            event_types.push(event_type(&event));
+        }
+        let second = second_stream.result().await;
+
+        assert_eq!(second.stop_reason, StopReason::Stop);
+        assert_eq!(
+            first_text(&second).as_deref(),
+            Some(if sse_recovery { "Hello" } else { "Recovered" })
+        );
+        assert_eq!(
+            event_types.iter().filter(|event| *event == "start").count(),
+            1
+        );
+        assert!(!event_types.contains(&"error".to_owned()));
+        assert_eq!(sockets.connections(), 2);
+        let sent = sockets.sent.lock().clone();
+        assert_eq!(sent.len(), 3);
+        assert_eq!(
+            sent.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![1, 1, 2]
+        );
+        assert_eq!(sent[1].1["previous_response_id"], json!("resp_1"));
+        assert_eq!(
+            sent[1].1["input"],
+            json!([{ "role": "user", "content": [{ "type": "input_text", "text": "Now finish" }] }])
+        );
+        assert!(sent[2].1.get("previous_response_id").is_none());
+        let input = sent[2].1["input"].as_array().unwrap();
+        assert_eq!(input.len(), 4);
+        assert_eq!(
+            input.last().unwrap(),
+            &json!({ "role": "user", "content": [{ "type": "input_text", "text": "Now finish" }] })
+        );
+        assert_eq!(
+            fetch_calls.load(Ordering::SeqCst),
+            if sse_recovery { 1 } else { 0 }
+        );
+        let fallbacks = if sse_recovery { 1 } else { 0 };
+        assert_debug_stats_match(
+            &session_id,
+            json!({
+                "requests": 3,
+                "connectionsCreated": 2,
+                "connectionsReused": 1,
+                "fullContextRequests": 2,
+                "deltaRequests": 1,
+                "websocketFailures": fallbacks,
+                "sseFallbacks": fallbacks,
+            }),
+        );
+    }
+
+    #[tokio::test]
+    async fn recovers_a_missing_cached_websocket_continuation_via_websocket() {
+        recovers_a_missing_cached_websocket_continuation_via("websocket").await;
+    }
+
+    #[tokio::test]
+    async fn recovers_a_missing_cached_websocket_continuation_via_sse() {
+        recovers_a_missing_cached_websocket_continuation_via("sse").await;
+    }
+
+    /// `uses %s for SSE retries`: the delay between the 429 and the retried request, measured on tokio's paused clock
+    /// where upstream spies on `setTimeout`.
+    async fn uses_retry_headers_for_sse_retries(
+        make_headers: impl Fn() -> Vec<(&'static str, String)> + Send + Sync + 'static,
+        expected_delay: u64,
+    ) {
+        let _clock = FakeSystemTime::new("2026-05-13T00:00:00Z");
+        let token = mock_token("acc_test");
+        let requests: Arc<Mutex<Vec<tokio::time::Instant>>> = Arc::default();
+        let codex_requests = requests.clone();
+        let _fetch = stub_global_fetch(fetch_fn(move |request| {
+            let url = request.url().to_string();
+            if url != CODEX_RESPONSES_URL {
+                return Box::pin(async move { Err(format!("Unexpected URL: {url}").into()) });
+            }
+
+            let answer = {
+                let mut requests = codex_requests.lock();
+                requests.push(tokio::time::Instant::now());
+                if requests.len() == 1 {
+                    let headers = make_headers();
+                    let headers: Vec<(&str, &str)> = headers
+                        .iter()
+                        .map(|(name, value)| (*name, value.as_str()))
+                        .collect();
+                    response(
+                        429,
+                        &headers,
+                        pi_js::stringify(
+                            &json!({ "error": { "code": "rate_limit_exceeded", "message": "rate limited" } }),
+                        ),
+                    )
+                } else {
+                    sse_response(build_sse_payload("completed", false, None))
+                }
+            };
+            Box::pin(async move { Ok(answer) })
+        }));
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": pi_js::globals::date_now() }],
+        }));
+
+        let result = stream_codex(
+            &model,
+            &context,
+            Some(sse_options(&token, |options| {
+                options.max_retries = Some(1.0);
+            })),
+        )
+        .result()
+        .await;
+
+        let requests = requests.lock().clone();
+        assert_eq!(
+            (requests[1] - requests[0]).as_millis(),
+            u128::from(expected_delay)
+        );
+        assert_eq!(first_text(&result).as_deref(), Some("Hello"));
+        assert_eq!(requests.len(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn uses_retry_after_ms_for_sse_retries() {
+        uses_retry_headers_for_sse_retries(
+            || {
+                vec![
+                    ("content-type", "application/json".to_owned()),
+                    ("retry-after-ms", "1500".to_owned()),
+                ]
+            },
+            1500,
+        )
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn uses_retry_after_seconds_for_sse_retries() {
+        uses_retry_headers_for_sse_retries(
+            || {
+                vec![
+                    ("content-type", "application/json".to_owned()),
+                    ("retry-after", "60".to_owned()),
+                ]
+            },
+            60_000,
+        )
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn uses_retry_after_http_date_for_sse_retries() {
+        uses_retry_headers_for_sse_retries(
+            || {
+                vec![
+                    ("content-type", "application/json".to_owned()),
+                    (
+                        "retry-after",
+                        to_utc_string(pi_js::globals::date_now() + 45_000.0),
+                    ),
+                ]
+            },
+            45_000,
+        )
+        .await;
+    }
+
+    async fn fails_immediately_when_a_retry_delay_exceeds_the_limit(status: u16) {
+        let token = mock_token("acc_test");
+        let fetch_calls = Arc::new(AtomicUsize::new(0));
+        let counter = fetch_calls.clone();
+        let _fetch = stub_global_fetch(fetch_fn(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                Ok(response(
+                    status,
+                    &[("content-type", "application/json"), ("retry-after", "2")],
+                    pi_js::stringify(
+                        &json!({ "error": { "code": "temporarily_unavailable", "message": "retry later" } }),
+                    ),
+                ))
+            })
+        }));
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = say_hello_context();
+
+        let result = stream_codex(
+            &model,
+            &context,
+            Some(sse_options(&token, |options| {
+                options.max_retries = Some(3.0);
+                options.max_retry_delay_ms = Some(1000.0);
+            })),
+        )
+        .result()
+        .await;
+
+        assert_eq!(result.stop_reason, StopReason::Error);
+        assert_eq!(
+            result.error_message.as_deref(),
+            Some("Server requested 2s retry delay (max: 1s)")
+        );
+        assert_eq!(fetch_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn fails_immediately_when_a_429_retry_delay_exceeds_the_limit() {
+        fails_immediately_when_a_retry_delay_exceeds_the_limit(429).await;
+    }
+
+    #[tokio::test]
+    async fn fails_immediately_when_a_503_retry_delay_exceeds_the_limit() {
+        fails_immediately_when_a_retry_delay_exceeds_the_limit(503).await;
+    }
+
+    #[tokio::test]
+    async fn zstd_compresses_sse_request_bodies() {
+        let token = mock_token("acc_test");
+        // The `content-encoding` header and the body bytes of the last request.
+        type CapturedRequest = (Option<String>, Option<Vec<u8>>);
+        let captured: Arc<Mutex<CapturedRequest>> = Arc::default();
+        let slot = captured.clone();
+        let _fetch = stub_global_fetch(fetch_fn(move |request| {
+            let url = request.url().to_string();
+            if url != CODEX_RESPONSES_URL {
+                return Box::pin(async move { Err(format!("Unexpected URL: {url}").into()) });
+            }
+            *slot.lock() = (
+                request
+                    .headers()
+                    .get("content-encoding")
+                    .map(|value| value.to_str().unwrap().to_owned()),
+                request
+                    .body()
+                    .and_then(reqwest::Body::as_bytes)
+                    .map(<[u8]>::to_vec),
+            );
+            Box::pin(async { Ok(sse_response(build_sse_payload("completed", false, None))) })
+        }));
+
+        let model = gpt_5_1_codex_model(json!({}));
+
+        let large_text = "compress me ".repeat(400);
+        stream_codex(
+            &model,
+            &normalized(json!({
+                "systemPrompt": "You are a helpful assistant.",
+                "messages": [{ "role": "user", "content": large_text, "timestamp": 1 }],
+            })),
+            Some(sse_options(&token, |_| {})),
+        )
+        .result()
+        .await;
+
+        let (encoding, body) = std::mem::take(&mut *captured.lock());
+        assert_eq!(encoding.as_deref(), Some("zstd"));
+        // A Rust request body is always bytes: `toBeInstanceOf(Uint8Array)` is that it decodes as zstd.
+        let decoded: Value =
+            serde_json::from_slice(&zstd::stream::decode_all(body.unwrap().as_slice()).unwrap())
+                .unwrap();
+        assert_eq!(decoded["input"][1]["content"][0]["text"], json!(large_text));
+
+        stream_codex(
+            &model,
+            &normalized(json!({
+                "systemPrompt": "You are a helpful assistant.",
+                "messages": [{ "role": "user", "content": "hi", "timestamp": 1 }],
+            })),
+            Some(sse_options(&token, |_| {})),
+        )
+        .result()
+        .await;
+
+        let (encoding, body) = std::mem::take(&mut *captured.lock());
+        assert_eq!(encoding.as_deref(), Some("zstd"));
+        assert!(zstd::stream::decode_all(body.unwrap().as_slice()).is_ok());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn uses_exponential_backoff_across_repeated_sse_retries_without_retry_headers() {
+        let _clock = FakeSystemTime::new("2026-05-13T00:00:00Z");
+        let token = mock_token("acc_test");
+        let requests: Arc<Mutex<Vec<tokio::time::Instant>>> = Arc::default();
+        let codex_requests = requests.clone();
+        let _fetch = stub_global_fetch(fetch_fn(move |request| {
+            let url = request.url().to_string();
+            if url != CODEX_RESPONSES_URL {
+                return Box::pin(async move { Err(format!("Unexpected URL: {url}").into()) });
+            }
+
+            let answer = {
+                let mut requests = codex_requests.lock();
+                requests.push(tokio::time::Instant::now());
+                if requests.len() <= 3 {
+                    response(
+                        429,
+                        &[("content-type", "application/json")],
+                        pi_js::stringify(
+                            &json!({ "error": { "code": "rate_limit_exceeded", "message": "rate limited" } }),
+                        ),
+                    )
+                } else {
+                    sse_response(build_sse_payload("completed", false, None))
+                }
+            };
+            Box::pin(async move { Ok(answer) })
+        }));
+
+        let model = gpt_5_1_codex_model(json!({}));
+        let context = normalized(json!({
+            "systemPrompt": "You are a helpful assistant.",
+            "messages": [{ "role": "user", "content": "Say hello", "timestamp": pi_js::globals::date_now() }],
+        }));
+
+        let result = stream_codex(
+            &model,
+            &context,
+            Some(sse_options(&token, |options| {
+                options.max_retries = Some(3.0);
+            })),
+        )
+        .result()
+        .await;
+
+        // The delays between the requests, as upstream reads them from the `setTimeout` spy.
+        let requests = requests.lock().clone();
+        let retry_timeout_delays: Vec<u128> = requests
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).as_millis())
+            .collect();
+        assert_eq!(retry_timeout_delays, vec![1000, 2000, 4000]);
+        assert_eq!(first_text(&result).as_deref(), Some("Hello"));
+        assert_eq!(requests.len(), 4);
+    }
 }

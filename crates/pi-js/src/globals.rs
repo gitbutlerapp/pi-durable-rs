@@ -3,7 +3,8 @@
 //! all of them at once, as `oracle/run-scenario.mjs` replaces the globals before upstream code loads.
 //!
 //! By default they read the system clock, a monotonic clock from the first call, and the OS's randomness.
-//! [`set_globals`] replaces them for the whole process until it is called again with `None`.
+//! [`set_globals`] replaces them for the whole process until it is called again with `None`, [`set_thread_globals`]
+//! for the calling thread.
 
 use std::sync::{Arc, LazyLock, RwLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -39,7 +40,22 @@ pub fn replaced() -> Option<Arc<dyn Globals>> {
     current()
 }
 
+thread_local! {
+    static THREAD_GLOBALS: std::cell::RefCell<Option<Arc<dyn Globals>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Replaces the globals for the calling thread only, over the process-wide ones, or removes the replacement with
+/// `None`. Returns the replaced ones. For tests on a current-thread runtime, where every task of the test runs on the
+/// test's thread, so tests that run at the same time on other threads keep the real clock (vitest's fake timers are
+/// per test file).
+pub fn set_thread_globals(globals: Option<Arc<dyn Globals>>) -> Option<Arc<dyn Globals>> {
+    THREAD_GLOBALS.with(|slot| std::mem::replace(&mut *slot.borrow_mut(), globals))
+}
+
 fn current() -> Option<Arc<dyn Globals>> {
+    if let Some(globals) = THREAD_GLOBALS.with(|slot| slot.borrow().clone()) {
+        return Some(globals);
+    }
     GLOBALS
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

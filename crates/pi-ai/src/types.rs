@@ -346,6 +346,44 @@ pub fn stub_global_fetch(fetch: FetchFunction) -> GlobalFetchStub {
     }
 }
 
+/// `new WebSocket(url)` as a test stubs it with `vi.stubGlobal("WebSocket", ...)`: the client end of an in-memory
+/// connection for `url`. The provider runs the WebSocket handshake over it, so the test's end sees the request headers
+/// and answers as the server would.
+pub type WebSocketConnector = Arc<dyn Fn(&str) -> tokio::io::DuplexStream + Send + Sync>;
+
+// `globalThis.WebSocket`. Without a stub, sockets connect over the network with tokio-tungstenite.
+static GLOBAL_WEB_SOCKET: parking_lot::RwLock<Option<WebSocketConnector>> =
+    parking_lot::RwLock::new(None);
+static GLOBAL_WEB_SOCKET_STUB_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// The stub `stub_global_web_socket` set, if any.
+pub fn global_web_socket() -> Option<WebSocketConnector> {
+    GLOBAL_WEB_SOCKET.read().clone()
+}
+
+/// Restores the previous `globalThis.WebSocket` when dropped (`vi.unstubAllGlobals()`).
+#[must_use = "the stub is removed when the guard is dropped"]
+pub struct GlobalWebSocketStub {
+    previous: Option<WebSocketConnector>,
+    _serialized: parking_lot::MutexGuard<'static, ()>,
+}
+
+impl Drop for GlobalWebSocketStub {
+    fn drop(&mut self) {
+        *GLOBAL_WEB_SOCKET.write() = self.previous.take();
+    }
+}
+
+/// `vi.stubGlobal("WebSocket", connector)`. Stubs are serialized as `stub_global_fetch`'s are; a test that stubs both
+/// stubs `fetch` first.
+pub fn stub_global_web_socket(connector: WebSocketConnector) -> GlobalWebSocketStub {
+    let serialized = GLOBAL_WEB_SOCKET_STUB_LOCK.lock();
+    GlobalWebSocketStub {
+        previous: GLOBAL_WEB_SOCKET.write().replace(connector),
+        _serialized: serialized,
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProviderResponse {
     pub status: f64,
