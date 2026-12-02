@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:13:16+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:14:41+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 114 done, 0 failed, 0 deferred, 4 running, 46 todo, of 164.
+Tasks: 115 done, 0 failed, 0 deferred, 3 running, 46 todo, of 164.
 - Phase 0: 4 of 4 done
-- Phase 1: 19 of 29 done
+- Phase 1: 20 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
 - Phase 4: 31 of 52 done
@@ -17,7 +17,7 @@ Tasks: 114 done, 0 failed, 0 deferred, 4 running, 46 todo, of 164.
 ## Next
 
 Ready: schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client.
-Running: chord-delta-diff (agent 2527, slot 3), chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), fix-durable-api-1 (agent 2526, slot 1).
+Running: chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
 
@@ -81,16 +81,16 @@ Found during the port:
 
 ## Score
 
-After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
+After chord-delta-diff at 2026-12-02T05:14:31+01:00:
 
-- Upstream cases: 1165 of 3388 passing; 1204 ported, 17 skipped, 39 ignored.
+- Upstream cases: 1192 of 3388 passing; 1231 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1165 | 0 to 76 | 0 to 82 | 98 |
+| 2026-12-02 | 178 to 1192 | 0 to 76 | 0 to 82 | 99 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -98,7 +98,7 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
+| chord | 299 | 175 | 174 | 0 | 1 | 0/0 |
 | pi-ai | 649 | 377 | 344 | 2 | 33 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
@@ -111,7 +111,7 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
+| chord | 299 | 184 | 0 | 183 | 0 | 1 | 13 |
 | pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 180 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
@@ -268,6 +268,7 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 | codemode-vm | 2026-12-02T01:19 | 1 | a714071cd |
 | codemode-execution | 2026-12-02T01:38 | 1 | bbee85b2d |
 | schema-coerce | 2026-12-02T03:44 | 1 | f07d54b1a |
+| chord-delta-diff | 2026-12-02T05:14 | 1 | 3294ca88b |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -373,8 +374,6 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 
 ## Last events
 
-- 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=utils/json.ts stripJsonComments is a local copy in model_config.rs. utils/pi-user-agent.ts getPiUserAgent is a local copy in remote_catalog_provider.rs.
-- 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
 - 2026-12-02T05:03:56+01:00 finished task=ca-model-runtime-src, state=done, outcome=DONE
 - 2026-12-02T05:03:56+01:00 claim task=fix-durable-api-2, slot=4, attempt=1
 - 2026-12-02T05:04:31+01:00 started task=fix-durable-api-2, agent=2525
@@ -403,3 +402,5 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 - 2026-12-02T05:13:07+01:00 audit-done task=ca-model-runtime-src, findings=6, fix=fix-ca-model-runtime-src-1
 - 2026-12-02T05:13:07+01:00 finished task=audit:ca-model-runtime-src, state=done, outcome=AUDITED
 - 2026-12-02T05:13:16+01:00 notes-added task=fix-ca-model-runtime-src-1, text=fallible get_models; TypeBox error form; waits for fix-durable-api-1
+- 2026-12-02T05:14:41+01:00 done task=chord-delta-diff, commit=3294ca88b2972d49aadd5f3d53c53f9a22ed1ad8
+- 2026-12-02T05:14:41+01:00 finished task=chord-delta-diff, state=done, outcome=DONE

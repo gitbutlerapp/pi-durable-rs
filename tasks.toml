@@ -864,10 +864,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- delta_diff::"
 done = "python3 scripts/check-task.py chord-delta-diff"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2527
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -981,10 +981,10 @@ skip_limit = 10
 check = "cargo test -p pi-schema --test pi_schema_upstream -- conformance::"
 done = "python3 scripts/check-task.py schema-conformance"
 notes = "Copy packages/schema/test/fixtures/ to crates/pi-schema/tests/fixtures/ with `git -C ~/code/pi archive <pin> packages/schema/test/fixtures | tar -x --strip-components=3 -C crates/pi-schema/tests`. Upstream passes 2,222 of 2,223; the Rust port must pass the same set and skip the same case."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]
