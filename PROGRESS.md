@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:35:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:24+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 101 done, 0 failed, 0 deferred, 3 running, 51 todo, of 155.
+Tasks: 101 done, 0 failed, 0 deferred, 4 running, 50 todo, of 155.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 101 done, 0 failed, 0 deferred, 3 running, 51 todo, of 155.
 
 ## Next
 
-Ready: ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, durable-codemode-tests.
-Running: ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
+Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, durable-codemode-tests, ca-skills.
+Running: ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
 
 ## For David
 
@@ -71,16 +71,16 @@ Found during the port:
 
 ## Score
 
-After scenarios-provider at 2026-12-02T04:35:16+01:00:
+After durable-images at 2026-12-02T04:39:21+01:00:
 
-- Upstream cases: 1026 of 3388 passing; 1065 ported, 17 skipped, 39 ignored.
+- Upstream cases: 1097 of 3388 passing; 1136 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 80 of 120, provider 40/40, storage 40/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1026 | 0 to 76 | 0 to 80 | 85 |
+| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 80 | 87 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -92,7 +92,7 @@ After scenarios-provider at 2026-12-02T04:35:16+01:00:
 | pi-ai | 649 | 377 | 344 | 2 | 33 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 208 | 203 | 0 | 5 | 76/76 |
+| pi-durable | 1523 | 279 | 274 | 0 | 5 | 76/76 |
 | pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 99 | 99 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -102,10 +102,10 @@ After scenarios-provider at 2026-12-02T04:35:16+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 670 | 0 | 48 | 160 |
+| pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 170 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
-| pi-durable | 1523 | 238 | 0 | 327 | 0 | 5 | 413 |
+| pi-durable | 1523 | 323 | 0 | 412 | 0 | 5 | 416 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -175,14 +175,6 @@ After scenarios-provider at 2026-12-02T04:35:16+01:00:
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `uses_medium_sampling_params_for_summary_only_openai_responses_requests` | phase 7: openai-responses |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `uses_medium_sampling_params_for_summary_only_azure_openai_responses_requests` | phase 7: azure-openai-responses |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `overrides_named_request_fields` | phase 7: openai-completions |
-| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_5_6_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_astra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_luna` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_1_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_1_terra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_astra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
-| ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
 | durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
@@ -231,7 +223,7 @@ After scenarios-provider at 2026-12-02T04:35:16+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
-| scenarios-provider | todo |  |  |
+| scenarios-provider | running |  |  |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -352,10 +344,6 @@ After scenarios-provider at 2026-12-02T04:35:16+01:00:
 
 ## Last events
 
-- 2026-12-02T04:17:22+01:00 claim task=durable-tool-search, slot=3, attempt=1
-- 2026-12-02T04:18:38+01:00 started task=durable-tool-search, agent=2505
-- 2026-12-02T04:18:50+01:00 done task=fix-durable-codemode-src-1, commit=59c02a1826b7752fdd34e94e09f06461378d8c7f
-- 2026-12-02T04:18:50+01:00 finished task=fix-durable-codemode-src-1, state=done, outcome=DONE
 - 2026-12-02T04:18:50+01:00 claim task=ai-codex-src, slot=2, attempt=1
 - 2026-12-02T04:18:50+01:00 started task=ai-codex-src, agent=2506
 - 2026-12-02T04:19:16+01:00 fix-added task=fix-durable-harness-tests-lifecycle-1, source=durable-harness-tests-lifecycle, findings=7
@@ -382,3 +370,7 @@ After scenarios-provider at 2026-12-02T04:35:16+01:00:
 - 2026-12-02T04:30:22+01:00 started task=audit:ai-anthropic-src, agent=2510
 - 2026-12-02T04:35:28+01:00 done task=scenarios-provider, commit=f7f4a31bef91cc4c6754b0657f1909b53a4e9e5c
 - 2026-12-02T04:35:28+01:00 finished task=scenarios-provider, state=done, outcome=DONE
+- 2026-12-02T04:35:28+01:00 claim task=ca-model-runtime-src, slot=4, attempt=1
+- 2026-12-02T04:35:28+01:00 audit-claim task=scenarios-provider, attempt=1
+- 2026-12-02T04:39:24+01:00 started task=ca-model-runtime-src, agent=2511
+- 2026-12-02T04:39:24+01:00 started task=audit:scenarios-provider, agent=2512
