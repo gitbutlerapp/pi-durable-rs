@@ -469,10 +469,10 @@
   "result": "2 findings, fix task fix-fix-diff-harness-crash-1-1"
  },
  "durable-harness-tests-recovery": {
-  "status": "running",
+  "status": "done",
   "commit": "b6ce2ea97f98b63564ece042a9ac8ccbb34456c0",
-  "agent": 2676,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-durable-harness-tests-recovery-1"
  }
 }

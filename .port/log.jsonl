@@ -1340,3 +1340,6 @@
 {"time": "2026-12-02T12:59:55+01:00", "event": "audit-claim", "task": "durable-harness-tests-recovery", "attempt": 1}
 {"time": "2026-12-02T12:59:55+01:00", "event": "started", "task": "fix-fix-setup-js-compat-5-1", "agent": 2675}
 {"time": "2026-12-02T12:59:55+01:00", "event": "started", "task": "audit:durable-harness-tests-recovery", "agent": 2676}
+{"time": "2026-12-02T13:03:36+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-recovery-1", "source": "durable-harness-tests-recovery", "findings": 1}
+{"time": "2026-12-02T13:03:36+01:00", "event": "audit-done", "task": "durable-harness-tests-recovery", "findings": 1, "fix": "fix-durable-harness-tests-recovery-1"}
+{"time": "2026-12-02T13:03:36+01:00", "event": "finished", "task": "audit:durable-harness-tests-recovery", "state": "done", "outcome": "AUDITED"}
