@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:54:41+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:00:32+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 90 done, 0 failed, 0 deferred, 4 running, 58 todo, of 152.
+Tasks: 91 done, 0 failed, 0 deferred, 3 running, 58 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 20 of 30 done
 - Phase 4: 20 of 46 done
-- Phase 5: 4 of 14 done
+- Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff.
-Running: durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ca-config-auth-1 (agent 2491, slot 3), fix-durable-harness-scheduler-2-1 (agent 2492, slot 2).
+Running: durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4), fix-durable-harness-scheduler-2-1 (agent 2492, slot 2).
 
 ## For David
 
@@ -62,10 +62,11 @@ Found during the port:
 - 2026-12-02 ai-oauth-providers: Real Anthropic and OpenAI Codex logins against the live servers. They need David's accounts. The tests use fetch stubs and local callback servers only.
 - 2026-12-02 ai-responses-shared: constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length is ignored as deferred. Every AssistantMessageEvent carries a copy of the message as `partial` (event_stream.rs, "events are values"), so each toolcall_delta copies the input streamed so far. The cost is quadratic: measured ratio 30 to 46 against the bound of 25. Making it linear needs partials that share content, for example Arc-backed message content or argument strings. That is a types.rs and event_stream.rs design decision for David, and it affects every provider.
 - 2026-12-02 durable-harness-scheduler-2: none. No todo!() is left in harness/.
+- 2026-12-02 fix-ca-config-auth-1: An auth.json entry of type `oauth` with a missing or mistyped field (for example no `expires`) is read, listed and modified unchanged, as upstream does. Callers that switch on `type` (pi-ai resolve and models) treat it as a credential of another type and resolve no auth. Upstream instead goes on with `undefined` fields: no refresh, and `toAuth` with `access`. Matching that needs `OAuthCredential` fields that can be absent across every OAuth flow. The same applies to an `api_key` entry whose `env` is malformed: its key resolves as upstream's does, but resolve passes it on as no stored credential.
 
 ## Score
 
-After durable-harness-support at 2026-12-02T03:52:21+01:00:
+After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
 
 - Upstream cases: 959 of 3388 passing; 1004 ported, 17 skipped, 45 ignored.
 - Differential tests: 7 of 7 passing.
@@ -74,7 +75,7 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 74 |
+| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 0 | 75 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -96,9 +97,9 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 144 |
+| pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 146 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 55 |
+| pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
 | pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 327 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
@@ -327,6 +328,7 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 | fix-compat-fixture-dbs-1 | 2026-12-02T03:17 | 1 | 7b60960bc |
 | fix-durable-harness-generation-3 | 2026-12-02T03:32 | 1 | 13272f0f4 |
 | fix-ai-responses-shared-1 | 2026-12-02T03:49 | 1 | a62d99221 |
+| fix-ca-config-auth-1 | 2026-12-02T04:00 | 1 | f01ff94bb |
 
 ## Failed and deferred
 
@@ -335,9 +337,6 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 
 ## Last events
 
-- 2026-12-02T03:40:45+01:00 started task=durable-harness-support, agent=2488
-- 2026-12-02T03:40:45+01:00 started task=durable-codemode-src, agent=2489
-- 2026-12-02T03:40:45+01:00 started task=audit:durable-harness-scheduler-2, agent=2490
 - 2026-12-02T03:41:44+01:00 fix-added task=fix-ca-config-auth-1, source=ca-config-auth, findings=2
 - 2026-12-02T03:44:20+01:00 done task=schema-coerce, commit=f07d54b1ad4e709457b905b314e2654cb63de43e
 - 2026-12-02T03:44:20+01:00 finished task=schema-coerce, state=done, outcome=DONE
@@ -365,3 +364,6 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 - 2026-12-02T03:52:34+01:00 started task=audit:durable-harness-support, agent=2495
 - 2026-12-02T03:54:35+01:00 audit-done task=durable-harness-support, findings=0, fix=
 - 2026-12-02T03:54:35+01:00 finished task=audit:durable-harness-support, state=done, outcome=AUDITED
+- 2026-12-02T04:00:32+01:00 done task=fix-ca-config-auth-1, commit=f01ff94bb18e32ffe50681336026a06013819767
+- 2026-12-02T04:00:32+01:00 for-david task=fix-ca-config-auth-1, item=An auth.json entry of type `oauth` with a missing or mistyped field (for example no `expires`) is read, listed and modified unchanged, as upstream does. Callers that switch on `type` (pi-ai resolve and models) treat it as a credential of another type and resolve no auth. Upstream instead goes on with `undefined` fields: no refresh, and `toAuth` with `access`. Matching that needs `OAuthCredential` fields that can be absent across every OAuth flow. The same applies to an `api_key` entry whose `env` is malformed: its key resolves as upstream's does, but resolve passes it on as no stored credential.
+- 2026-12-02T04:00:32+01:00 finished task=fix-ca-config-auth-1, state=done, outcome=DONE
