@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:15:16+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:15:57+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 96 done, 0 failed, 0 deferred, 3 running, 55 todo, of 154.
+Tasks: 96 done, 0 failed, 0 deferred, 4 running, 54 todo, of 154.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 25 of 30 done
@@ -16,8 +16,8 @@ Tasks: 96 done, 0 failed, 0 deferred, 3 running, 55 todo, of 154.
 
 ## Next
 
-Ready: durable-images, durable-tool-search, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
-Running: ai-anthropic-src (agent 2498, slot 4), fix-durable-codemode-src-1 (agent 2499, slot 2), fix-scenarios-storage-1 (agent 2501, slot 3).
+Ready: durable-tool-search, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
+Running: ai-anthropic-src (agent 2498, slot 4), durable-images (agent 2503, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2), fix-scenarios-storage-1 (agent 2501, slot 3).
 
 ## For David
 
@@ -220,7 +220,7 @@ After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-support | done | 0 findings | .port/audits/durable-harness-support.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
-| durable-harness-tests-lifecycle | todo |  |  |
+| durable-harness-tests-lifecycle | running |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
@@ -348,10 +348,6 @@ After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
 
 ## Last events
 
-- 2026-12-02T04:02:58+01:00 claim task=scenarios-storage, slot=2, attempt=1
-- 2026-12-02T04:02:58+01:00 started task=scenarios-storage, agent=2497
-- 2026-12-02T04:03:04+01:00 notes-added task=chord-output, text=Progress::stop returns the write error
-- 2026-12-02T04:05:40+01:00 done task=durable-codemode-src, commit=02677420e3ee47723d3d80aa6e3f2b77782ccd53
 - 2026-12-02T04:05:40+01:00 for-david task=durable-codemode-src, item=Nested tool calls with arguments that are not an object (`tools.read("a.txt")`) get the Harness's validation message from codemode without creating a nested task. Rust nested calls take a `JsonMap`. Upstream creates a nested task that then fails validation. The task store differs, but the script gets the same message.
 - 2026-12-02T04:05:40+01:00 for-david task=durable-codemode-src, item=`declaredNamespaces` sorts with an approximation of `localeCompare` (ICU root order for ASCII: punctuation, then digits, then letters case-insensitively with lower case first, other characters by code point). icu_collator is not cached offline, so it was not added.
 - 2026-12-02T04:05:40+01:00 finished task=durable-codemode-src, state=done, outcome=DONE
@@ -378,3 +374,7 @@ After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
 - 2026-12-02T04:13:29+01:00 finished task=audit:compat-cross-writer, state=done, outcome=AUDITED
 - 2026-12-02T04:15:16+01:00 done task=durable-harness-tests-lifecycle, commit=0b65d64bda552dc65d2330daf37cb35dee28da7c
 - 2026-12-02T04:15:16+01:00 finished task=durable-harness-tests-lifecycle, state=done, outcome=DONE
+- 2026-12-02T04:15:16+01:00 claim task=durable-images, slot=1, attempt=1
+- 2026-12-02T04:15:16+01:00 audit-claim task=durable-harness-tests-lifecycle, attempt=1
+- 2026-12-02T04:15:57+01:00 started task=durable-images, agent=2503
+- 2026-12-02T04:15:57+01:00 started task=audit:durable-harness-tests-lifecycle, agent=2504
