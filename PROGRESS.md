@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:37:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:38:14+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 152 done, 0 failed, 0 deferred, 4 running, 26 todo, of 182.
+Tasks: 152 done, 0 failed, 0 deferred, 4 running, 27 todo, of 183.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
-- Phase 2: 30 of 32 done
+- Phase 2: 30 of 33 done
 - Phase 3: 30 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction.
+Ready: fix-durable-session-tests-3-1, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests.
 Running: durable-session-tests-4 (agent 2578, slot 2), ai-anthropic-tests-2 (agent 2580, slot 1), fix-schema-compiler-2 (agent 2581, slot 4), fix-ai-types-3 (agent 2577, slot 3).
 
 ## For David
@@ -303,7 +303,7 @@ After fix-diff-schema-1 at 2026-12-02T07:37:07+01:00:
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
 | durable-session-tests-2 | done | 3 findings, fix task fix-durable-session-tests-2-1 | .port/audits/durable-session-tests-2.md |
-| durable-session-tests-3 | running |  |  |
+| durable-session-tests-3 | done | 1 findings, fix task fix-durable-session-tests-3-1 | .port/audits/durable-session-tests-3.md |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -488,10 +488,6 @@ After fix-diff-schema-1 at 2026-12-02T07:37:07+01:00:
 
 ## Last events
 
-- 2026-12-02T07:27:05+01:00 finished task=compat-golden-read, state=done, outcome=DONE
-- 2026-12-02T07:27:05+01:00 claim task=fix-durable-session-tests-2-1, slot=1, attempt=1
-- 2026-12-02T07:27:06+01:00 audit-claim task=compat-golden-read, attempt=1
-- 2026-12-02T07:27:06+01:00 started task=fix-durable-session-tests-2-1, agent=2575
 - 2026-12-02T07:27:06+01:00 started task=audit:compat-golden-read, agent=2576
 - 2026-12-02T07:27:14+01:00 fix-added task=fix-ai-types-3, source=ai-types, findings=1
 - 2026-12-02T07:27:21+01:00 for-david task=compat-golden-read, item=Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust.
@@ -518,3 +514,7 @@ After fix-diff-schema-1 at 2026-12-02T07:37:07+01:00:
 - 2026-12-02T07:37:20+01:00 finished task=fix-diff-schema-1, state=done, outcome=DONE
 - 2026-12-02T07:37:20+01:00 claim task=fix-schema-compiler-2, slot=4, attempt=1
 - 2026-12-02T07:37:20+01:00 started task=fix-schema-compiler-2, agent=2581
+- 2026-12-02T07:38:07+01:00 fix-added task=fix-durable-session-tests-3-1, source=durable-session-tests-3, findings=1
+- 2026-12-02T07:38:07+01:00 audit-done task=durable-session-tests-3, findings=1, fix=fix-durable-session-tests-3-1
+- 2026-12-02T07:38:07+01:00 finished task=audit:durable-session-tests-3, state=done, outcome=AUDITED
+- 2026-12-02T07:38:14+01:00 notes-added task=fix-durable-session-tests-3-1, text=strong Session while watch attached and hold timer pending; sweep other Weak back-refs

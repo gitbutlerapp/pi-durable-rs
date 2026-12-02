@@ -1044,3 +1044,7 @@
 {"time": "2026-12-02T07:37:20+01:00", "event": "finished", "task": "fix-diff-schema-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:37:20+01:00", "event": "claim", "task": "fix-schema-compiler-2", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T07:37:20+01:00", "event": "started", "task": "fix-schema-compiler-2", "agent": 2581}
+{"time": "2026-12-02T07:38:07+01:00", "event": "fix-added", "task": "fix-durable-session-tests-3-1", "source": "durable-session-tests-3", "findings": 1}
+{"time": "2026-12-02T07:38:07+01:00", "event": "audit-done", "task": "durable-session-tests-3", "findings": 1, "fix": "fix-durable-session-tests-3-1"}
+{"time": "2026-12-02T07:38:07+01:00", "event": "finished", "task": "audit:durable-session-tests-3", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T07:38:14+01:00", "event": "notes-added", "task": "fix-durable-session-tests-3-1", "text": "strong Session while watch attached and hold timer pending; sweep other Weak back-refs"}

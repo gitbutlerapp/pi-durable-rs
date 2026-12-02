@@ -357,10 +357,10 @@
   "result": "1 findings, fix task fix-compat-golden-read-1"
  },
  "durable-session-tests-3": {
-  "status": "running",
+  "status": "done",
   "commit": "c4d9ef859df736ef739a261ecfc8b3c4169edb1b",
-  "agent": 2579,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-durable-session-tests-3-1"
  }
 }
