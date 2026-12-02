@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:04:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:04:35+01:00; do not edit.
 
 ## Status
 
@@ -209,6 +209,7 @@ After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
+| ca-model-runtime-src | todo |  |  |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
@@ -367,7 +368,6 @@ After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 
 ## Last events
 
-- 2026-12-02T04:50:09+01:00 finished task=audit:fix-durable-harness-tests-lifecycle-1, state=done, outcome=AUDITED
 - 2026-12-02T04:50:14+01:00 notes-added task=durable-harness-tests-runs, text=missing call-time tests
 - 2026-12-02T04:50:45+01:00 done task=fix-durable-images-2, commit=1492530cba561764d7ba89367ae6c4c36f294ff3
 - 2026-12-02T04:50:45+01:00 finished task=fix-durable-images-2, state=done, outcome=DONE
@@ -397,3 +397,4 @@ After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 - 2026-12-02T05:03:56+01:00 finished task=ca-model-runtime-src, state=done, outcome=DONE
 - 2026-12-02T05:03:56+01:00 claim task=fix-durable-api-2, slot=4, attempt=1
 - 2026-12-02T05:04:31+01:00 started task=fix-durable-api-2, agent=2525
+- 2026-12-02T05:04:35+01:00 audit-queued task=ca-model-runtime-src, text=supervisor: reported divergences in model runtime
