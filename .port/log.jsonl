@@ -1664,3 +1664,4 @@
 {"time": "2026-12-02T19:47:22+01:00", "event": "finished", "task": "fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T19:47:59+01:00", "event": "fix-added", "task": "fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1", "source": "fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1", "findings": 1}
 {"time": "2026-12-02T19:48:00+01:00", "event": "claim", "task": "fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T19:48:00+01:00", "event": "started", "task": "fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1", "agent": 2835}

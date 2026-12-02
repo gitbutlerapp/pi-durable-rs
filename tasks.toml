@@ -10469,7 +10469,7 @@ done = "python3 scripts/check-task.py fix-fix-fix-fix-fix-durable-harness-tests-
 notes = "Fix the findings of the audit of fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 (.port/manual/deep-structured-no-schema.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/harness/tool.rs (`take_too_deep` after `execute()`): a tool that returns structured output nested 100,000 levels deep, on a model-issued call whose tool has no output schema, faults the task in Rust. Upstream reports the missing schema and completes the call (documented as a deviation in tool.rs, and named by fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, dda5af8). Match upstream. Find upstream's order at the pin: which check sees the structured output first (the schema check, or the copy in the settling commit), and what it stores. Make Rust reach the same outcome without a recursive clone or drop. Check the stored task state, the tool result entry and the reports against upstream with a vitest script kept outside the repo, as /tmp/oracle2823 did, for: a model call with no schema, a model call with a schema, a nested call, and a blocked call. Run on the default test thread stack. Remove the deviation note once it matches."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2835
 slot = 1
 reason = ""
 
