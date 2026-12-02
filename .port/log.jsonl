@@ -1573,3 +1573,4 @@
 {"time": "2026-12-02T17:00:11+01:00", "event": "finished", "task": "fix-ai-auth-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T17:00:11+01:00", "event": "claim", "task": "fix-fix-ai-auth-1-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T17:00:11+01:00", "event": "started", "task": "fix-fix-ai-auth-1-1", "agent": 2790}
+{"time": "2026-12-02T17:20:12+01:00", "event": "audit-queued", "task": "fix-fix-ai-auth-1-1", "text": "drop guards across Harness Waiters, codemode, pi-codemode execution, CombinedAbortSignal: check upstream behaviour unchanged when futures run to completion, and the Rust-only drop paths (withdrawn waits, aborted execution) cannot fire for a future that is still awaited"}

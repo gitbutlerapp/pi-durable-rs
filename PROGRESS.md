@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:15:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:20:12+01:00; do not edit.
 
 ## Status
 
@@ -113,7 +113,7 @@ Decided:
 
 ## Score
 
-After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
+After fix-fix-ai-auth-1-1 at 2026-12-02T17:19:46+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -122,7 +122,7 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 203 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 204 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -146,10 +146,10 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 50 |
-| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 268 |
-| pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
+| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 269 |
+| pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
-| pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 535 |
+| pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 538 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -619,6 +619,7 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
+| fix-fix-ai-auth-1-1 | todo |  |  |
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
@@ -866,7 +867,6 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 
 ## Last events
 
-- 2026-12-02T16:37:12+01:00 audit-done task=mcp-oauth-2, findings=3, fix=fix-mcp-oauth-2-1
 - 2026-12-02T16:37:12+01:00 finished task=audit:mcp-oauth-2, state=done, outcome=AUDITED
 - 2026-12-02T16:37:13+01:00 claim task=fix-mcp-oauth-2-1, slot=2, attempt=1
 - 2026-12-02T16:39:08+01:00 started task=fix-mcp-oauth-2-1, agent=2780
@@ -896,3 +896,4 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 - 2026-12-02T17:00:11+01:00 finished task=fix-ai-auth-1, state=done, outcome=DONE
 - 2026-12-02T17:00:11+01:00 claim task=fix-fix-ai-auth-1-1, slot=1, attempt=1
 - 2026-12-02T17:00:11+01:00 started task=fix-fix-ai-auth-1-1, agent=2790
+- 2026-12-02T17:20:12+01:00 audit-queued task=fix-fix-ai-auth-1-1, text=drop guards across Harness Waiters, codemode, pi-codemode execution, CombinedAbortSignal: check upstream behaviour unchanged when futures run to completion, and the Rust-only drop paths (withdrawn waits, aborted execution) cannot fire for a future that is still awaited
