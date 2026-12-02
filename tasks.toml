@@ -8915,9 +8915,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_compaction::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-compaction-1"
 notes = "Fix the findings of the audit of durable-harness-tests-compaction (.port/audits/durable-harness-tests-compaction.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_compaction.rs:2208, 2244, 2386, 2423, 2467: upstream asserts `(await live(chat)).compactions` / `.compactionFailure` with `toBeUndefined()`, so the field must be absent; Rust uses `live(&chat).await[\"…\"].is_null()`, which also passes when the stored `pi.live` holds an explicit `null`. Other tests in the same file use the strict `.get(\"…\").is_none()`. Line 2209 (`ended(manual).compactionFailure`, read from viewHistory states) has the same loose check; the strict form there is `compaction_failure.is_none()` on the struct.\n- [format-differs] crates/pi-durable/tests/upstream/harness_compaction.rs:3380: upstream's `defineChildTask` abort commits `{ status: \"terminal\", outcome: { status: \"aborted\" } }` with no reason; Rust commits `aborted_with(\"\")`, which writes `reason: \"\"`. No current assertion runs this abort path, so the difference is in the test's inputs only.\nSupervisor: for the abort, write TaskOutcome::Aborted { reason: None, result: None } (add an `aborted()` helper to task_support.rs next to aborted_with if none exists) so the committed outcome has no reason key, as upstream's. Check the other upstream test files ported so far for the same aborted_with(\"\") pattern and fix those too.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
