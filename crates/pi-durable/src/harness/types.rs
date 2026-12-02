@@ -544,6 +544,10 @@ pub struct NestedToolExecutionResult {
 /// for `signals`, or both; or kind `wait` for tasks the call's task owns (`on`). The call holds no invocation
 /// meanwhile, then runs `execute()` again with the same arguments, `api.wake` saying why, and `api.checkpoint` set to
 /// `checkpoint`.
+///
+/// Rust-only: the checkpoint is in a `DropDeep`. Tool code may park with one nested deeper than `MAX_DEPTH`, which
+/// upstream's park commit refuses with a RangeError; until then the park is cloned (a wrapper's `{ ...park }`), compared,
+/// formatted and dropped, also by a base's park list that shares it, and none of those may recurse once per level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ToolPark {
@@ -553,7 +557,7 @@ pub enum ToolPark {
             deserialize_with = "crate::types::present",
             skip_serializing_if = "Option::is_none"
         )]
-        checkpoint: Option<JsonValue>,
+        checkpoint: Option<pi_js::DropDeep>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -565,7 +569,7 @@ pub enum ToolPark {
             deserialize_with = "crate::types::present",
             skip_serializing_if = "Option::is_none"
         )]
-        checkpoint: Option<JsonValue>,
+        checkpoint: Option<pi_js::DropDeep>,
         on: Vec<TaskId>,
         policy: JoinPolicy,
     },

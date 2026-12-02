@@ -256,7 +256,7 @@ fn empty_result() -> Result<ToolReturn, AbortReason> {
 
 fn sleep_on(key: &str, checkpoint: Option<JsonValue>) -> ToolPark {
     ToolPark::Sleep {
-        checkpoint,
+        checkpoint: checkpoint.map(pi_js::DropDeep),
         until: None,
         signals: Some(vec![DONE.key(key).unwrap()]),
     }
@@ -1638,12 +1638,58 @@ mod deep_checkpoints {
         .expect("a valid task")
     }
 
+    /// What a wrapper of tool `p` does with the park its base returns.
+    #[derive(Clone, Copy)]
+    enum Wrapper {
+        /// Returns the base's park object itself.
+        PassesOn,
+        /// Returns `{ ...park }`: an equal copy, another park object.
+        Copies,
+    }
+
     /// Run one call of tool `p` with `execute` to the end of its submission and check that upstream ends it as an
     /// invalid park for `why`, with its result at `entry_id`.
     async fn ends_invalid(execute: ToolExecute, why: &str, entry_id: u64) {
+        ends_invalid_through(None, execute, why, entry_id).await;
+    }
+
+    /// `ends_invalid` for a tool `p` that `wrapper`, when given, wraps.
+    async fn ends_invalid_through(
+        wrapper: Option<Wrapper>,
+        base_execute: ToolExecute,
+        why: &str,
+        entry_id: u64,
+    ) {
         let setup = setup();
         add_task(&setup.registry, AnyTask::new(child_task()), None);
-        add_tool(&setup.registry, tool("p", execute, Extra::default()), None);
+        let base = tool("p", base_execute, Extra::default());
+        add_tool(&setup.registry, base.clone(), None);
+        if let Some(wrapper) = wrapper {
+            let wrap = wrap_tool(&base, move |inner: ToolRegistration| {
+                let execute_inner = inner.execute.clone();
+                Ok(ToolRegistration {
+                    execute: execute(move |args, api, call_context| {
+                        let execute_inner = execute_inner.clone();
+                        async move {
+                            let returned = execute_inner(args, api, call_context).await?;
+                            Ok(match (wrapper, returned) {
+                                (Wrapper::Copies, ToolReturn::Park(park)) => {
+                                    ToolReturn::park((*park).clone())
+                                }
+                                (_, returned) => returned,
+                            })
+                        }
+                    }),
+                    ..inner
+                })
+            });
+            let mut extension = Extension::new("wrapper");
+            extension.wraps = Some(vec![wrap]);
+            setup
+                .registry
+                .install(Arc::new(define_extension(extension)))
+                .unwrap();
+        }
         setup.faux.set_responses(vec![call("p"), done()]);
         let OpenedChat { harness, root } = open_memory(&setup).await;
         let submission = root.submit(input("go"), &context()).await.unwrap();
@@ -1666,7 +1712,7 @@ mod deep_checkpoints {
     #[tokio::test]
     async fn a_sleep_until_minus_1_says_it_is_not_a_time() {
         let sleep = parks(|| ToolPark::Sleep {
-            checkpoint: Some(deep()),
+            checkpoint: Some(deep().into()),
             until: Some(-1.0),
             signals: None,
         });
@@ -1681,7 +1727,7 @@ mod deep_checkpoints {
     #[tokio::test]
     async fn a_sleep_without_until_or_signals_says_so() {
         let sleep = parks(|| ToolPark::Sleep {
-            checkpoint: Some(deep()),
+            checkpoint: Some(deep().into()),
             until: None,
             signals: None,
         });
@@ -1691,7 +1737,7 @@ mod deep_checkpoints {
     #[tokio::test]
     async fn a_valid_sleep_fails_its_commit_with_the_range_error() {
         let sleep = parks(|| ToolPark::Sleep {
-            checkpoint: Some(deep()),
+            checkpoint: Some(deep().into()),
             until: Some(1e15),
             signals: None,
         });
@@ -1703,7 +1749,7 @@ mod deep_checkpoints {
         // The only way a tool's wait could close a cycle; the park refuses it before the commit.
         let wait = execute(|_args, api, _context| async move {
             Ok(ToolReturn::park(ToolPark::Wait {
-                checkpoint: Some(deep()),
+                checkpoint: Some(deep().into()),
                 on: vec![api.task_id()],
                 policy: JoinPolicy::Any,
             }))
@@ -1731,13 +1777,120 @@ mod deep_checkpoints {
                     )
                     .await?;
                 Ok(ToolReturn::park(ToolPark::Wait {
-                    checkpoint: Some(deep()),
+                    checkpoint: Some(deep().into()),
                     on: vec![id],
                     policy: JoinPolicy::Any,
                 }))
             }
         });
         ends_invalid(wait, "Maximum call stack size exceeded", 14).await;
+    }
+
+    /// Parks the base of a wrapper returns: the wrapper's park passes the composite check by identity, so each ends
+    /// as the base's own park does upstream, and one the wrapper copied is refused as a park of its own.
+    mod through_a_wrapper {
+        use super::*;
+
+        #[tokio::test]
+        async fn a_sleep_until_minus_1_says_it_is_not_a_time() {
+            let sleep = parks(|| ToolPark::Sleep {
+                checkpoint: Some(deep().into()),
+                until: Some(-1.0),
+                signals: None,
+            });
+            ends_invalid_through(
+                Some(Wrapper::PassesOn),
+                sleep,
+                "Task 12 cannot sleep until -1: not a time in milliseconds",
+                13,
+            )
+            .await;
+        }
+
+        #[tokio::test]
+        async fn a_valid_sleep_fails_its_commit_with_the_range_error() {
+            let sleep = parks(|| ToolPark::Sleep {
+                checkpoint: Some(deep().into()),
+                until: Some(1e15),
+                signals: None,
+            });
+            ends_invalid_through(
+                Some(Wrapper::PassesOn),
+                sleep,
+                "Maximum call stack size exceeded",
+                13,
+            )
+            .await;
+        }
+
+        #[tokio::test]
+        async fn a_wait_on_its_own_task_says_the_task_is_not_owned_by_the_call() {
+            let wait = execute(|_args, api, _context| async move {
+                Ok(ToolReturn::park(ToolPark::Wait {
+                    checkpoint: Some(deep().into()),
+                    on: vec![api.task_id()],
+                    policy: JoinPolicy::Any,
+                }))
+            });
+            ends_invalid_through(
+                Some(Wrapper::PassesOn),
+                wait,
+                "task 12 is not owned by the call",
+                13,
+            )
+            .await;
+        }
+
+        #[tokio::test]
+        async fn a_valid_wait_on_a_child_it_owns_fails_its_commit_with_the_range_error() {
+            let child = child_task();
+            let wait = execute(move |_args, api, call_context| {
+                let child = child.clone();
+                async move {
+                    let id = api
+                        .create_task(
+                            &child,
+                            JsonValue::Null,
+                            ToolTaskOptions {
+                                task: TaskOptions::new(TaskOwnership::Task {
+                                    task_id: api.task_id(),
+                                }),
+                                key: None,
+                            },
+                            &call_context,
+                        )
+                        .await?;
+                    Ok(ToolReturn::park(ToolPark::Wait {
+                        checkpoint: Some(deep().into()),
+                        on: vec![id],
+                        policy: JoinPolicy::Any,
+                    }))
+                }
+            });
+            ends_invalid_through(
+                Some(Wrapper::PassesOn),
+                wait,
+                "Maximum call stack size exceeded",
+                14,
+            )
+            .await;
+        }
+
+        #[tokio::test]
+        async fn a_copy_of_the_base_s_park_is_a_park_its_base_did_not_return() {
+            let sleep = parks(|| ToolPark::Sleep {
+                checkpoint: Some(deep().into()),
+                until: Some(1e15),
+                signals: None,
+            });
+            ends_invalid_through(
+                Some(Wrapper::Copies),
+                sleep,
+                "a wrapper returned a park its base did not return",
+                13,
+            )
+            .await;
+        }
     }
 
     #[tokio::test]

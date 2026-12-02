@@ -2070,7 +2070,7 @@ async fn execute(
             return Ok(ToolReturn::park(ToolPark::Sleep {
                 until: Some(api.now()? + sleep.as_f64().unwrap_or(0.0)),
                 signals: None,
-                checkpoint: Some(json!({ "next": index + 1, "lines": lines })),
+                checkpoint: Some(json!({ "next": index + 1, "lines": lines }).into()),
             }));
         } else if let Some(wait) = action.get("waitSignal") {
             let signal_name = wait["name"].as_str().unwrap_or_default();
@@ -2091,7 +2091,7 @@ async fn execute(
                             token.key(key).map_err(|error| thrown(error.to_string()))?,
                         ]),
                         until,
-                        checkpoint: Some(json!({ "next": index, "lines": lines })),
+                        checkpoint: Some(json!({ "next": index, "lines": lines }).into()),
                     }));
                 }
                 Some(state) => lines.push(format!(

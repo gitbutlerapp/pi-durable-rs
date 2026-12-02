@@ -980,7 +980,7 @@ fn examples() -> Examples {
                         .collect();
                     if !open.is_empty() {
                         return Ok(ToolReturn::park(ToolPark::Wait {
-                            checkpoint: Some(json!(ResearchCheckpoint { done })),
+                            checkpoint: Some(json!(ResearchCheckpoint { done }).into()),
                             on: open,
                             policy: JoinPolicy::Any,
                         }));
@@ -1086,7 +1086,7 @@ fn examples() -> Examples {
                         )
                         .await?;
                     Ok(ToolReturn::park(ToolPark::Sleep {
-                        checkpoint: Some(json!(CiCheckpoint { build_id: build.id })),
+                        checkpoint: Some(json!(CiCheckpoint { build_id: build.id }).into()),
                         signals: Some(vec![ci_result.to_any().key("done").map_err(thrown)?]),
                         until: Some(api.now()? + 2.0 * HOUR),
                     }))

@@ -425,7 +425,7 @@ mod nested_calls_without_waiting {
                             .collect();
                         if !open.is_empty() {
                             return Ok(ToolReturn::park(ToolPark::Wait {
-                                checkpoint: Some(json!({ "done": done })),
+                                checkpoint: Some(json!({ "done": done }).into()),
                                 on: open,
                                 policy: JoinPolicy::Any,
                             }));
