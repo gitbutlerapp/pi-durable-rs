@@ -63,6 +63,10 @@ if ! git rebase -q main; then
   fi
 fi
 
+# Main is rustfmt-clean (5269b89), so formatting here touches only this task's lines; it goes into the same commit.
+cargo fmt --all
+if ! git diff --quiet; then git commit -qa --amend --no-edit; fi
+
 log="$common/port/land-$id.log"
 mkdir -p "$(dirname "$log")"
 run() { echo "== $*"; "$@" >>"$log" 2>&1 || { tail -n 150 "$log"; echo "LAND CHECK FAILED: $*  (full log: $log)"; exit 4; }; }
