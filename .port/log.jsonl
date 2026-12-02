@@ -751,3 +751,4 @@
 {"time": "2026-12-02T04:50:46+01:00", "event": "started", "task": "fix-durable-images-1", "agent": 2521}
 {"time": "2026-12-02T04:58:16+01:00", "event": "done", "task": "fix-ai-codex-src-1", "commit": "b4b578ca8748b3406c410211df3a2698e4fc5c3b", "tests": ["(no upstream test file for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The check `cargo test -p pi-ai --lib -- api::openai_codex_responses::` passes all 16 tests, 6 of them new.", "scenarios: 82/123 checks (main: 82/123); pi_ai_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T04:58:16+01:00", "event": "finished", "task": "fix-ai-codex-src-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T04:58:16+01:00", "event": "claim", "task": "mcp-streamable-http", "slot": 2, "attempt": 1}
