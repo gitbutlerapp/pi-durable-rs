@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:39:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:39:33+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 174 done, 0 failed, 0 deferred, 3 running, 18 todo, of 195.
+Tasks: 174 done, 0 failed, 0 deferred, 4 running, 17 todo, of 195.
 - Phase 0: 5 of 6 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 174 done, 0 failed, 0 deferred, 3 running, 18 todo, of 195.
 
 ## Next
 
-Ready: fix-setup-js-compat-3, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs.
-Running: durable-harness-tests-compaction (agent 2606, slot 3), durable-harness-tests-context (agent 2612, slot 4), fix-durable-sqlite-storage-2 (agent 2603, slot 2).
+Ready: durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler.
+Running: durable-harness-tests-compaction (agent 2606, slot 3), durable-harness-tests-context (agent 2612, slot 4), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-3 (agent 2615, slot 1).
 
 ## For David
 
@@ -607,8 +607,6 @@ After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 
 ## Last events
 
-- 2026-12-02T08:59:43+01:00 claim task=fix-durable-sqlite-storage-2, slot=2, attempt=1
-- 2026-12-02T09:02:53+01:00 started task=fix-durable-sqlite-storage-2, agent=2603
 - 2026-12-02T09:03:06+01:00 fix-added task=fix-setup-js-compat-2, source=setup-js-compat, findings=1
 - 2026-12-02T09:06:40+01:00 done task=fix-durable-harness-scheduler-1-1, commit=8cd25ea9f7cb4395b0031bf7d599308bf0de3a08
 - 2026-12-02T09:06:40+01:00 finished task=fix-durable-harness-scheduler-1-1, state=done, outcome=DONE
@@ -637,3 +635,5 @@ After durable-env-node-tests at 2026-12-02T09:39:13+01:00:
 - 2026-12-02T09:33:16+01:00 fix-added task=fix-setup-js-compat-3, source=setup-js-compat, findings=1
 - 2026-12-02T09:39:32+01:00 done task=durable-env-node-tests, commit=8fb991e5d4c56d25f2ad3ea1e4065aab71711f75
 - 2026-12-02T09:39:32+01:00 finished task=durable-env-node-tests, state=done, outcome=DONE
+- 2026-12-02T09:39:33+01:00 claim task=fix-setup-js-compat-3, slot=1, attempt=1
+- 2026-12-02T09:39:33+01:00 started task=fix-setup-js-compat-3, agent=2615
