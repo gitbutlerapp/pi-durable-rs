@@ -490,10 +490,10 @@
   "result": "0 findings"
  },
  "fix-fix-diff-harness-crash-1-1": {
-  "status": "todo",
+  "status": "running",
   "commit": "31330ee609ebd033d6f809681d1607454cea2b86",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  },
  "fix-durable-harness-tests-ownership-1": {
