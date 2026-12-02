@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 113 done, 0 failed, 0 deferred, 4 running, 46 todo, of 163.
+Tasks: 114 done, 0 failed, 0 deferred, 3 running, 46 todo, of 163.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
 - Phase 4: 31 of 52 done
-- Phase 5: 6 of 14 done
+- Phase 5: 7 of 14 done
 
 ## Next
 
 Ready: chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills.
-Running: chord-delta-diff (agent 2527, slot 3), chord-delta-pending (agent 2528, slot 4), mcp-streamable-http (agent 2522, slot 2), fix-durable-api-1 (agent 2526, slot 1).
+Running: chord-delta-diff (agent 2527, slot 3), chord-delta-pending (agent 2528, slot 4), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
 
@@ -318,6 +318,7 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
 | mcp-transports | 2026-12-02T03:37 | 1 | 63616b014 |
 | ca-model-runtime-src | 2026-12-02T05:03 | 1 | 9c689af0b |
+| mcp-streamable-http | 2026-12-02T05:12 | 1 | bfa7d35c3 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -371,8 +372,6 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 
 ## Last events
 
-- 2026-12-02T05:01:17+01:00 audit-claim task=durable-api, attempt=1
-- 2026-12-02T05:01:17+01:00 started task=fix-ai-oauth-providers-1, agent=2523
 - 2026-12-02T05:01:17+01:00 started task=audit:durable-api, agent=2524
 - 2026-12-02T05:03:20+01:00 fix-added task=fix-durable-api-2, source=durable-api, findings=1
 - 2026-12-02T05:03:20+01:00 audit-done task=durable-api, findings=1, fix=fix-durable-api-2
@@ -401,3 +400,5 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 - 2026-12-02T05:08:40+01:00 started task=chord-delta-pending, agent=2528
 - 2026-12-02T05:08:40+01:00 started task=audit:ca-model-runtime-src, agent=2529
 - 2026-12-02T05:12:06+01:00 notes-added task=mcp-client, text=replace stand_in; auth_provider; proxy path
+- 2026-12-02T05:12:06+01:00 done task=mcp-streamable-http, commit=bfa7d35c34b96a6f601a36756f005865a113e9e4
+- 2026-12-02T05:12:06+01:00 finished task=mcp-streamable-http, state=done, outcome=DONE
