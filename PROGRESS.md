@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:48:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:50:14+01:00; do not edit.
 
 ## Status
 
@@ -231,7 +231,7 @@ After fix-scenarios-provider-1 at 2026-12-02T04:48:42+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
-| fix-durable-harness-tests-lifecycle-1 | running |  |  |
+| fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
@@ -358,9 +358,6 @@ After fix-scenarios-provider-1 at 2026-12-02T04:48:42+01:00:
 
 ## Last events
 
-- 2026-12-02T04:41:29+01:00 fix-added task=fix-scenarios-provider-1, source=scenarios-provider, findings=1
-- 2026-12-02T04:41:29+01:00 audit-done task=scenarios-provider, findings=1, fix=fix-scenarios-provider-1
-- 2026-12-02T04:41:29+01:00 finished task=audit:scenarios-provider, state=done, outcome=AUDITED
 - 2026-12-02T04:41:29+01:00 audit-claim task=durable-images, attempt=1
 - 2026-12-02T04:41:29+01:00 started task=audit:durable-images, agent=2516
 - 2026-12-02T04:41:36+01:00 notes-added task=fix-scenarios-provider-1, text=record respond step positions
@@ -388,3 +385,6 @@ After fix-scenarios-provider-1 at 2026-12-02T04:48:42+01:00:
 - 2026-12-02T04:48:51+01:00 finished task=fix-scenarios-provider-1, state=done, outcome=DONE
 - 2026-12-02T04:48:51+01:00 claim task=fix-ai-codex-src-1, slot=2, attempt=1
 - 2026-12-02T04:48:51+01:00 started task=fix-ai-codex-src-1, agent=2520
+- 2026-12-02T04:50:09+01:00 audit-done task=fix-durable-harness-tests-lifecycle-1, findings=0, fix=
+- 2026-12-02T04:50:09+01:00 finished task=audit:fix-durable-harness-tests-lifecycle-1, state=done, outcome=AUDITED
+- 2026-12-02T04:50:14+01:00 notes-added task=durable-harness-tests-runs, text=missing call-time tests

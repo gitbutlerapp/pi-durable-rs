@@ -742,3 +742,6 @@
 {"time": "2026-12-02T04:48:51+01:00", "event": "finished", "task": "fix-scenarios-provider-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:48:51+01:00", "event": "claim", "task": "fix-ai-codex-src-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T04:48:51+01:00", "event": "started", "task": "fix-ai-codex-src-1", "agent": 2520}
+{"time": "2026-12-02T04:50:09+01:00", "event": "audit-done", "task": "fix-durable-harness-tests-lifecycle-1", "findings": 0, "fix": ""}
+{"time": "2026-12-02T04:50:09+01:00", "event": "finished", "task": "audit:fix-durable-harness-tests-lifecycle-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T04:50:14+01:00", "event": "notes-added", "task": "durable-harness-tests-runs", "text": "missing call-time tests"}
