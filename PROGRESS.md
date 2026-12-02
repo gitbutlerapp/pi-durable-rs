@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:58:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:58:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 196 done, 0 failed, 1 deferred, 4 running, 11 todo, of 212.
+Tasks: 197 done, 0 failed, 1 deferred, 3 running, 11 todo, of 212.
 - Phase 0: 10 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 59 of 69 done
+- Phase 4: 60 of 69 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-fix-diff-harness-crash-1-2, fix-durable-harness-tests-context-1, fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-env-node-tests-1 (agent 2691, slot 1), fix-fix-fix-setup-js-compat-5-1-1 (agent 2715, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-fix-fix-setup-js-compat-5-1-1 (agent 2715, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -365,6 +365,7 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: pi-messages |
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: pi-messages |
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: pi-messages |
+| fix-durable-env-node-tests-1 | crates/pi-durable/tests/upstream/env_truncate.rs | skip | counts UTF-8 bytes and truncates correctly in a runtime without Buffer: js-only: it runs Node with the global Buffer deleted (fixtures/delete-buffer.ts, utf8-byte-length-without-buffer.ts); Rust has no Buffer global |
 
 ## Audits
 
@@ -643,6 +644,7 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 | fix-durable-harness-tests-ownership-2 | 2026-12-02T13:58 | 1 | a43762500 |
 | fix-fix-setup-js-compat-5-1 | 2026-12-02T13:09 | 1 | 9985dfe7c |
 | fix-fix-diff-harness-crash-1-1 | 2026-12-02T13:24 | 1 | 31330ee60 |
+| fix-durable-env-node-tests-1 | 2026-12-02T13:58 | 1 | 36d418bc9 |
 | fix-durable-harness-tests-recovery-1 | 2026-12-02T13:27 | 1 | e10ed369a |
 
 ## Failed and deferred
@@ -653,8 +655,6 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 
 ## Last events
 
-- 2026-12-02T13:33:12+01:00 audit-done task=durable-harness-tests-context, findings=3, fix=fix-durable-harness-tests-context-1
-- 2026-12-02T13:33:12+01:00 finished task=audit:durable-harness-tests-context, state=done, outcome=AUDITED
 - 2026-12-02T13:33:13+01:00 audit-claim task=fix-fix-diff-harness-crash-1-1, attempt=1
 - 2026-12-02T13:33:13+01:00 started task=audit:fix-fix-diff-harness-crash-1-1, agent=2702
 - 2026-12-02T13:33:26+01:00 notes-added task=fix-durable-harness-tests-context-1, text=decided: shared entries in ConversationView (Arc::ptr_eq), Weak leak check; audited
@@ -683,3 +683,5 @@ After fix-durable-env-node-tests-1 at 2026-12-02T13:58:29+01:00:
 - 2026-12-02T13:58:38+01:00 started task=fix-durable-harness-tests-ownership-4, agent=2714
 - 2026-12-02T13:58:38+01:00 started task=fix-fix-fix-setup-js-compat-5-1-1, agent=2715
 - 2026-12-02T13:58:38+01:00 started task=audit:durable-harness-tests-signals, agent=2716
+- 2026-12-02T13:58:51+01:00 done task=fix-durable-env-node-tests-1, commit=36d418bc9333bd182dbea33b0d172c4b75ca2e35
+- 2026-12-02T13:58:51+01:00 finished task=fix-durable-env-node-tests-1, state=done, outcome=DONE
