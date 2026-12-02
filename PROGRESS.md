@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:02:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:04:32+01:00; do not edit.
 
 ## Status
 
@@ -147,7 +147,7 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-storage-conformance | running |  |  |
+| durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -207,8 +207,6 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 
 ## Last events
 
-- 2026-12-02T00:52:31+01:00 done task=fix-durable-types-1, commit=9bf24ab8f36e1e74ba01fe231b3c176627374c57
-- 2026-12-02T00:52:31+01:00 finished task=fix-durable-types-1, state=done, outcome=DONE
 - 2026-12-02T00:52:31+01:00 claim task=durable-storage-conformance, slot=2, attempt=1
 - 2026-12-02T00:52:31+01:00 started task=durable-storage-conformance, agent=2423
 - 2026-12-02T00:52:38+01:00 notes-added task=durable-session-transaction, text=build records with the key-order helpers
@@ -237,3 +235,5 @@ After durable-storage-conformance at 2026-12-02T01:02:28+01:00:
 - 2026-12-02T01:02:40+01:00 audit-claim task=durable-storage-conformance, attempt=1
 - 2026-12-02T01:02:40+01:00 started task=durable-sqlite-schema, agent=2426
 - 2026-12-02T01:02:40+01:00 started task=audit:durable-storage-conformance, agent=2427
+- 2026-12-02T01:04:32+01:00 audit-done task=durable-storage-conformance, findings=0, fix=
+- 2026-12-02T01:04:32+01:00 finished task=audit:durable-storage-conformance, state=done, outcome=AUDITED
