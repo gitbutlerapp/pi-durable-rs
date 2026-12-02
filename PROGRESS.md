@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:23:00+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:25:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 133 done, 0 failed, 0 deferred, 4 running, 35 todo, of 172.
+Tasks: 134 done, 0 failed, 0 deferred, 3 running, 35 todo, of 172.
 - Phase 0: 4 of 4 done
-- Phase 1: 26 of 32 done
+- Phase 1: 27 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 36 of 55 done
@@ -17,7 +17,7 @@ Tasks: 133 done, 0 failed, 0 deferred, 4 running, 35 todo, of 172.
 ## Next
 
 Ready: fix-diff-harness-scenarios-1, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
-Running: chord-delta-tracker-tests (agent 2549, slot 2), chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4), fix-ca-skills-1 (agent 2553, slot 1).
+Running: chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4), fix-ca-skills-1 (agent 2553, slot 1).
 
 ## For David
 
@@ -83,16 +83,16 @@ Found during the port:
 
 ## Score
 
-After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
+After chord-delta-tracker-tests at 2026-12-02T06:25:14+01:00:
 
-- Upstream cases: 1436 of 3388 passing; 1485 ported, 19 skipped, 49 ignored.
+- Upstream cases: 1504 of 3388 passing; 1553 ported, 26 skipped, 49 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1436 | 0 to 76 | 0 to 123 | 117 |
+| 2026-12-02 | 178 to 1504 | 0 to 76 | 0 to 123 | 118 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -100,7 +100,7 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 197 | 197 | 1 | 0 | 0/0 |
+| chord | 299 | 265 | 265 | 8 | 0 | 0/0 |
 | pi-ai | 649 | 459 | 421 | 2 | 38 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
@@ -113,7 +113,7 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 206 | 1 | 206 | 0 | 0 | 34 |
+| chord | 299 | 291 | 8 | 291 | 0 | 0 | 34 |
 | pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 179 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 104 |
@@ -142,6 +142,13 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to undefined like TypeBox's TryUndefined: js-only: no serde_json::Value is undefined, so an undefined schema has no value to convert to |
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | stop at a schema that cycles through shared JS objects instead of $ref: js-only: a serde_json::Value schema cannot contain itself, so only a $ref can make it recursive (the next case covers that) |
 | chord-delta-pending | crates/chord/tests/upstream/delta_pending.rs | skip | computes one path key per leaf op once folding, none for one batch or structural ops: js-only: it counts JSON.stringify calls; Rust keys the leaf index by the path itself and computes no key text |
+| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | orders new integer-like object keys before strings for recipe-visible reads: js-only: JavaScript objects list integer-like keys before string keys; chord's Json objects keep insertion order (tracker.rs deviation) |
+| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | keeps native integer and string ordering across deletion and re-addition: js-only: JavaScript objects list integer-like keys before string keys; chord's Json objects keep insertion order (tracker.rs deviation) |
+| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | orders integer-like keys on null-prototype objects: js-only: null prototypes and the integer-like key order of JavaScript objects; chord's Json objects have no prototype and keep insertion order |
+| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | forwards borrowed mutators to ordinary generic array receivers: js-only: a draft's array methods are Rust methods of the handle and cannot be called on another receiver |
+| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | matches native structural coercion ordering for splice, fill, and copyWithin: js-only: `valueOf` coercion of offsets inside native array methods; Rust offsets are integers evaluated before the call |
+| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | does not report inherited methods as own array properties: js-only: property descriptors and inherited methods of a Proxy |
+| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | uses one proxy identity per accessed container: js-only: Proxy identity; a Rust draft handle has no identity to compare |
 | durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
@@ -291,6 +298,7 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 | chord-delta-pending | 2026-12-02T05:16 | 1 | 63fd0c205 |
 | chord-delta-tracker | 2026-12-02T05:28 | 1 | 2e50ebf5c |
 | schema-conformance | 2026-12-02T05:23 | 1 | 740f085f2 |
+| chord-delta-tracker-tests | 2026-12-02T06:25 | 1 | 0cde2476e |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -411,8 +419,6 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:01:48+01:00 finished task=fix-durable-api-4, state=done, outcome=DONE
-- 2026-12-02T06:01:48+01:00 claim task=mcp-oauth-1, slot=1, attempt=1
 - 2026-12-02T06:01:49+01:00 started task=mcp-oauth-1, agent=2548
 - 2026-12-02T06:13:25+01:00 done task=ca-skills, commit=e1c34a951b37751a8b0561426f656f6b6ccd19d4
 - 2026-12-02T06:13:25+01:00 finished task=ca-skills, state=done, outcome=DONE
@@ -441,3 +447,5 @@ After mcp-oauth-1 at 2026-12-02T06:21:34+01:00:
 - 2026-12-02T06:22:44+01:00 audit-done task=diff-harness-scenarios, findings=4, fix=fix-diff-harness-scenarios-1
 - 2026-12-02T06:22:44+01:00 finished task=audit:diff-harness-scenarios, state=done, outcome=AUDITED
 - 2026-12-02T06:22:51+01:00 notes-added task=fix-diff-harness-scenarios-1, text=Harness takes the async resume turn for every tool; compare requests and commits
+- 2026-12-02T06:25:34+01:00 done task=chord-delta-tracker-tests, commit=0cde2476edc39a9b07564ab5bb15a35360d0d8f7
+- 2026-12-02T06:25:34+01:00 finished task=chord-delta-tracker-tests, state=done, outcome=DONE
