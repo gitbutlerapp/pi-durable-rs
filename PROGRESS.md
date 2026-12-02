@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:52:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:52:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 217 done, 0 failed, 1 deferred, 2 running, 6 todo, of 226.
+Tasks: 218 done, 0 failed, 1 deferred, 1 running, 6 todo, of 226.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 40 done
 - Phase 4: 73 of 79 done
-- Phase 5: 20 of 21 done
+- Phase 5: 21 of 21 done
 
 ## Next
 
 Ready: fix-ai-auth-1.
-Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-mcp-oauth-2-1 (agent 2780, slot 2).
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -847,6 +847,7 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 | fix-durable-harness-tests-tasks-1 | 2026-12-02T15:59 | 1 | f14d6f3e3 |
 | fix-durable-harness-tests-tools-1 | 2026-12-02T16:39 | 1 | 3e1f28a3d |
 | fix-ca-skills-context-1 | 2026-12-02T16:43 | 1 | f743b5b71 |
+| fix-mcp-oauth-2-1 | 2026-12-02T16:52 | 1 | 6f2e29655 |
 
 ## Failed and deferred
 
@@ -856,8 +857,6 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 
 ## Last events
 
-- 2026-12-02T16:28:23+01:00 started task=fix-durable-harness-tests-tools-1, agent=2777
-- 2026-12-02T16:28:44+01:00 fix-added task=fix-ca-skills-context-1, source=ca-skills-context, findings=3
 - 2026-12-02T16:28:48+01:00 done task=ca-skills-context, commit=c9fed24c08b2b28a0b644c12d7b6965f40366e0e
 - 2026-12-02T16:28:48+01:00 finished task=ca-skills-context, state=done, outcome=DONE
 - 2026-12-02T16:28:49+01:00 claim task=fix-ca-skills-context-1, slot=1, attempt=1
@@ -886,3 +885,5 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 - 2026-12-02T16:46:02+01:00 requeue task=fix-fix-durable-harness-tests-tools-1-1, reason=cancelled outside the supervisor, text=LOST: cancelled outside the supervisor
 - 2026-12-02T16:46:02+01:00 finished task=fix-fix-durable-harness-tests-tools-1-1, state=cancelled, outcome=REQUEUE
 - 2026-12-02T16:52:17+01:00 fix-added task=fix-ai-auth-1, source=ai-auth, findings=1
+- 2026-12-02T16:52:22+01:00 done task=fix-mcp-oauth-2-1, commit=6f2e296554829ba78dabf9760530f85b7630e352
+- 2026-12-02T16:52:22+01:00 finished task=fix-mcp-oauth-2-1, state=done, outcome=DONE
