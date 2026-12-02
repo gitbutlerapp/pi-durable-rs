@@ -38,11 +38,15 @@ use crate::session_support::{context, document_changes, follow_commits};
 struct Recorder<T>(Arc<Mutex<Vec<T>>>);
 
 impl<T: Send> Observer<T> for Recorder<T> {
-    fn advance(&self, call: WatchCall<T>, _context: &Context) -> Result<(), AbortReason> {
+    fn advance(
+        &self,
+        call: WatchCall<T>,
+        _context: &Context,
+    ) -> pi_durable::types::ObserverAdvance {
         if let WatchCall::Value { value, .. } = call {
             self.0.lock().push(value);
         }
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {

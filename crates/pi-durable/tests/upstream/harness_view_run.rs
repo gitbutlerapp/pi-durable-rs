@@ -407,12 +407,12 @@ impl Observer<ConversationView> for Recording {
         &self,
         call: WatchCall<ConversationView>,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         if let WatchCall::Value { value, ops, .. } = call {
             self.views.lock().push(value);
             self.ops.lock().push(ops);
         }
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {

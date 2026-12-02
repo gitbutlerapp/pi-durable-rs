@@ -2817,8 +2817,12 @@ pub(crate) mod tests {
         struct Ignore;
 
         impl<T> Observer<T> for Ignore {
-            fn advance(&self, _call: WatchCall<T>, _context: &Context) -> Result<(), AbortReason> {
-                Ok(())
+            fn advance(
+                &self,
+                _call: WatchCall<T>,
+                _context: &Context,
+            ) -> crate::types::ObserverAdvance {
+                Ok(None)
             }
 
             fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {

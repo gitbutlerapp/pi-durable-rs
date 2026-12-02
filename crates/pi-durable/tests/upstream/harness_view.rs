@@ -937,11 +937,11 @@ impl Observer<ConversationView> for Changes {
         &self,
         call: WatchCall<ConversationView>,
         _context: &chord::context::Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         if let WatchCall::Value { value, .. } = call {
             self.0.lock().push(value);
         }
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {

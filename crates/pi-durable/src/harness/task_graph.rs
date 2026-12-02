@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use crate::harness::scheduler::{BlockedReason, BlockedSubject, blocked_subject};
 use crate::harness::util::{closed_error, scan_all};
 use crate::session::session::{
-    GuardReport, GuardedObserver, ObservedCommit, SessionImpl, SyncObserver, close_ends, contained,
+    GuardedObserver, ObservedCommit, SessionImpl, SyncObserver, close_ends, contained,
     guard_observer,
 };
 use crate::types::{
@@ -167,7 +167,7 @@ struct ObserverAdapter(Arc<dyn Observer<TaskGraph>>);
 
 impl SyncObserver<WatchCall<TaskGraph>> for ObserverAdapter {
     fn advance(&self, call: &WatchCall<TaskGraph>, context: &Context) -> ObserverAdvance {
-        self.0.advance(call.clone(), context).map(|()| None)
+        self.0.advance(call.clone(), context)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
@@ -306,21 +306,23 @@ impl TaskGraphView {
         observer: Arc<dyn Observer<TaskGraph>>,
         context: &Context,
     ) -> BoxFuture<'static, Result<Observation<TaskGraph>, AbortReason>> {
-        // The guard drops the report once it detaches or ends; until then it keeps the Session and its owner, as
-        // upstream's does.
+        // The guard drops its detach once it detaches or ends; until then the detach keeps the Session and its owner,
+        // as upstream's report does. The report holds the Session weakly (`guard_report`), since work the observer's
+        // `advance` returns holds it on the Session's core.
         let session = self.inner.session.keep_alive();
         let attaching = attach(
             &self.inner,
             move |_value, release| {
                 // `(error) => this.#session.report(error)`: the guard's context is dropped, so a listener error
                 // records no report event on a context.
-                let report: GuardReport = Arc::new(move |error, _context: Option<&Context>| {
-                    session.report(error, ReportInfo::ListenerError, None);
-                });
+                let report = session.guard_report(false);
                 let guarded = Arc::new(guard_observer(
                     Arc::new(ObserverAdapter(observer))
                         as Arc<dyn SyncObserver<WatchCall<TaskGraph>>>,
-                    Box::new(move || release()),
+                    Box::new(move || {
+                        release();
+                        drop(session);
+                    }),
                     report,
                 ));
                 (guarded.clone(), guarded as Arc<dyn GraphObserver>)
@@ -970,7 +972,7 @@ mod tests {
             &self,
             _call: WatchCall<TaskGraph>,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
+        ) -> crate::types::ObserverAdvance {
             Err(AbortReason::error(PlainError {
                 message: "listener broke".to_owned(),
             }))
@@ -1044,6 +1046,85 @@ mod tests {
                 false
             )]
         );
+    }
+
+    /// Rust only: a graph observer's `advance` may return work, as upstream's guard (`task-graph.ts:137`) takes a
+    /// returned promise. Until the work fails the observer gets every commit that changes the graph; its failure is
+    /// reported without a context, and the observer is detached and ended `listener_error`.
+    #[tokio::test]
+    async fn an_observer_whose_work_fails_is_reported_then_and_gets_commits_until_then() {
+        use crate::harness::compaction::COMPACTION_TASK;
+        use crate::harness::inbox::tests::{commit, session_with_root};
+        use crate::session::session::tests::rejecting;
+        use crate::types::{ROOT_CONVERSATION_ID, TaskOptions, TaskOwnership};
+        use std::sync::atomic::Ordering;
+
+        async fn create_task(session: &SessionImpl) {
+            commit(session, |tx| {
+                async move {
+                    let options = TaskOptions {
+                        conversation_id: Some(ROOT_CONVERSATION_ID),
+                        ..TaskOptions::new(TaskOwnership::Conversation)
+                    };
+                    tx.create_task(
+                        &*COMPACTION_TASK,
+                        json!({ "reason": "manual" }),
+                        options.into(),
+                    )
+                    .await?;
+                    Ok(())
+                }
+                .boxed()
+            })
+            .await
+            .unwrap();
+        }
+
+        let session = session_with_root().await;
+        let reports = Arc::new(Reports::default());
+        let hooks: Arc<dyn crate::session::session::SessionHooks> = reports.clone();
+        session.set_hooks(Arc::downgrade(&hooks));
+        let (observer, fail, ended) = rejecting();
+        let on_core = session.clone();
+        let observed = observer.clone();
+        session
+            .run_on_core(move || async move {
+                let session = on_core;
+                let graph = TaskGraphView::new(
+                    session.clone(),
+                    TaskGraphBlocking {
+                        blocked: Arc::new(|_| None),
+                        subscribe_blocked: Arc::new(|_| Arc::new(|| {})),
+                    },
+                );
+                let _observation = graph
+                    .observe(observed.clone(), &BACKGROUND_CONTEXT)
+                    .await
+                    .unwrap();
+                create_task(&session).await;
+                create_task(&session).await;
+                // The work is pending: nothing is reported, and the observer stays attached.
+                assert!(reports.reports.lock().is_empty());
+                assert_eq!(observed.calls.load(Ordering::SeqCst), 2);
+                fail.send(AbortReason::error(PlainError {
+                    message: "work broke".to_owned(),
+                }))
+                .unwrap();
+                ended.await.unwrap();
+                create_task(&session).await;
+                assert_eq!(observed.calls.load(Ordering::SeqCst), 2);
+                assert_eq!(
+                    reports.reports.lock().clone(),
+                    vec![("work broke".to_owned(), ReportInfo::ListenerError, false)]
+                );
+            })
+            .await;
+        let ends = observer.ends.lock().clone();
+        assert_eq!(ends.len(), 1);
+        let WatchEnd::ListenerError { error } = &ends[0] else {
+            panic!("expected listener_error, got {ends:?}");
+        };
+        assert_eq!(error.to_string(), "work broke");
     }
     /// A Session with the root conversation and no eviction timer, so only what observes it can keep it alive.
     async fn session_without_timers() -> Arc<SessionImpl> {

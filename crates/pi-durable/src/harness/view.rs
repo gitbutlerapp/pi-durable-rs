@@ -125,7 +125,7 @@ struct ObserverAdapter(Arc<dyn Observer<ConversationView>>);
 
 impl SyncObserver<WatchCall<ConversationView>> for ObserverAdapter {
     fn advance(&self, call: &WatchCall<ConversationView>, context: &Context) -> ObserverAdvance {
-        self.0.advance(call.clone(), context).map(|()| None)
+        self.0.advance(call.clone(), context)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
@@ -402,8 +402,9 @@ impl ConversationViews {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Observation<ConversationView>, AbortReason>> {
-        // The guard drops the report once it detaches or ends; until then it keeps the Session and its owner, as
-        // upstream's does.
+        // The guard drops its detach once it detaches or ends; until then the detach keeps the Session and its owner,
+        // as upstream's report does. The report holds the Session weakly (`guard_report`), since work the observer's
+        // `advance` returns holds it on the Session's core.
         let session = self.session.keep_alive();
         let attaching = self.attach(
             id,
@@ -411,14 +412,14 @@ impl ConversationViews {
             move |_value, release| {
                 // `(error) => this.report(error)`: the guard's context is dropped, so a listener error records
                 // no report event on a context.
-                let report: crate::session::session::GuardReport =
-                    Arc::new(move |error, _context: Option<&Context>| {
-                        session.report(error, ReportInfo::ListenerError, None);
-                    });
+                let report = session.guard_report(false);
                 let guarded = Arc::new(guard_observer(
                     Arc::new(ObserverAdapter(observer))
                         as Arc<dyn SyncObserver<WatchCall<ConversationView>>>,
-                    Box::new(move || release()),
+                    Box::new(move || {
+                        release();
+                        drop(session);
+                    }),
                     report,
                 ));
                 (guarded.clone(), guarded as Arc<dyn ViewObserver>)
@@ -921,12 +922,12 @@ mod tests {
             &self,
             call: WatchCall<ConversationView>,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
+        ) -> crate::types::ObserverAdvance {
             if let WatchCall::Value { value, ops, .. } = call {
                 let ops = ops.iter().map(|op| op.to_json().to_value()).collect();
                 self.values.lock().push((value, ops));
             }
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {
@@ -1203,7 +1204,7 @@ mod tests {
             &self,
             _call: WatchCall<ConversationView>,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
+        ) -> crate::types::ObserverAdvance {
             Err(AbortReason::error(PlainError {
                 message: "listener broke".to_owned(),
             }))
@@ -1250,5 +1251,53 @@ mod tests {
                 false
             )]
         );
+    }
+
+    /// Rust only: a view observer's `advance` may return work, as upstream's guard (`view.ts:197`) takes a returned
+    /// promise. Until the work fails the observer gets every commit; its failure is reported without a context, and
+    /// the observer is detached and ended `listener_error`.
+    #[tokio::test]
+    async fn an_observer_whose_work_fails_is_reported_then_and_gets_commits_until_then() {
+        use crate::session::session::tests::rejecting;
+
+        let (_memory, session) = session_with_root().await;
+        let reports = Arc::new(Reports::default());
+        let hooks: Arc<dyn crate::session::session::SessionHooks> = reports.clone();
+        session.set_hooks(Arc::downgrade(&hooks));
+        let (observer, fail, ended) = rejecting();
+        let on_core = session.clone();
+        let observed = observer.clone();
+        session
+            .run_on_core(move || async move {
+                let session = on_core;
+                let views = ConversationViews::with_mounted(session.clone(), &NOTES);
+                let _observation = views
+                    .observe(ROOT_CONVERSATION_ID, observed.clone(), &context(), None)
+                    .await
+                    .unwrap();
+                append(&session, vec![draft("pi.user", vec![user("a")])]).await;
+                append(&session, vec![draft("pi.user", vec![user("b")])]).await;
+                // The work is pending: nothing is reported, and the observer stays attached.
+                assert!(reports.reports.lock().is_empty());
+                assert_eq!(observed.calls.load(Ordering::SeqCst), 2);
+                fail.send(AbortReason::error(PlainError {
+                    message: "work broke".to_owned(),
+                }))
+                .unwrap();
+                ended.await.unwrap();
+                append(&session, vec![draft("pi.user", vec![user("c")])]).await;
+                assert_eq!(observed.calls.load(Ordering::SeqCst), 2);
+                assert_eq!(
+                    reports.reports.lock().clone(),
+                    vec![("work broke".to_owned(), ReportInfo::ListenerError, false)]
+                );
+            })
+            .await;
+        let ends = observer.ends.lock().clone();
+        assert_eq!(ends.len(), 1);
+        let WatchEnd::ListenerError { error } = &ends[0] else {
+            panic!("expected listener_error, got {ends:?}");
+        };
+        assert_eq!(error.to_string(), "work broke");
     }
 }

@@ -86,7 +86,8 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
     core can do, and a timer that ends the wait makes the order depend on timing. Such a host uses `run_on_core`
     (supervisor's and David's decision, 2026-12-02, task fix-fix-durable-harness-tests-ownership-4-1).
 - A Session's core thread stops once the Session is dropped and nothing on the core holds it (a pending timer, a
-  queued dispatch, an attached observer hold a `KeepAlive`, as upstream's closures keep the Session reachable), or
+  queued dispatch, an attached observer hold a `KeepAlive`, as upstream's closures keep the Session reachable; work an
+  observer's `advance` returned holds it only weakly, as an unsettled promise nothing references is collected), or
   once the runtime it was opened on shuts down. A call into a stopped core blocks no thread: its synchronous part runs
   on the caller's thread, since nothing else runs on the core any more, and what it would run as a task of the core is
   dropped, so an asynchronous result stays pending, as a promise of a stopped event loop never settles.

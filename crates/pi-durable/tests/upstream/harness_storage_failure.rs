@@ -1258,7 +1258,7 @@ mod listener_and_report_errors {
                 &self,
                 _call: WatchCall<ConversationView>,
                 _context: &Context,
-            ) -> Result<(), AbortReason> {
+            ) -> pi_durable::types::ObserverAdvance {
                 Err(self.0.clone())
             }
 

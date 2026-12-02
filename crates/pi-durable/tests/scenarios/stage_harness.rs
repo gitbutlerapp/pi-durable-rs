@@ -1703,9 +1703,13 @@ struct LiveRecorder {
 }
 
 impl Observer<JsonObject> for LiveRecorder {
-    fn advance(&self, call: WatchCall<JsonObject>, _context: &Context) -> Result<(), AbortReason> {
+    fn advance(
+        &self,
+        call: WatchCall<JsonObject>,
+        _context: &Context,
+    ) -> pi_durable::types::ObserverAdvance {
         if self.own.dead.load(Ordering::SeqCst) {
-            return Ok(());
+            return Ok(None);
         }
         if let WatchCall::Value { value, .. } = call {
             self.run.push(json!({
@@ -1713,7 +1717,7 @@ impl Observer<JsonObject> for LiveRecorder {
                 "value": serde_json::to_value(&value).unwrap_or(Value::Null),
             }));
         }
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {

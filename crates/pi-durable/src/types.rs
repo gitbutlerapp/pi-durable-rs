@@ -2257,15 +2257,20 @@ pub type DocumentWatch = Arc<dyn WatchHandle<JsonObject>>;
 /// Session, or fail. An error is reported as `listener_error`, detaches the observer, and ends it `listener_error`
 /// with the error. `end` is called once: `ended` when the observed scope's owner ends (a task document's task, after
 /// its retirement change, inside that commit's `adopt`), `failed` with "session closed" when the Session closes (an
-/// adapter follows the next Session) or with the error that failed the Session; never after `detach()`.
+/// adapter follows the next Session) or with the error that failed the Session; never after `detach()`. Like
+/// `CommitObserver`'s, `advance` may return work it goes on with ([`ObserverWork`]), as upstream's guard takes a
+/// returned promise: an `Err` that work resolves to is reported the same way, after the fact, and until then the
+/// observer keeps getting calls.
 pub trait Observer<T>: Send + Sync {
-    fn advance(&self, call: WatchCall<T>, context: &Context) -> Result<(), AbortReason>;
+    fn advance(&self, call: WatchCall<T>, context: &Context) -> ObserverAdvance;
     /// `Err` is its throw, which is reported.
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
 }
 
 /// Work an observer's `advance` goes on with after it returned: upstream's promise that `advance` returns. The Session
-/// runs it on its core and does not wait for it; an `Err` it resolves to is the observer's throw, after the fact.
+/// runs it on its core and does not wait for it; an `Err` it resolves to is the observer's throw, after the fact. It does
+/// not keep the Session alive: once the Session is dropped and its core stops, work still pending is dropped, as an
+/// unsettled promise nothing references is collected with the Session.
 pub type ObserverWork = BoxFuture<'static, Result<(), AbortReason>>;
 
 /// What an observer's `advance` returns: `Ok(None)` when it is done (upstream's `void`), `Ok(Some(work))` for work it

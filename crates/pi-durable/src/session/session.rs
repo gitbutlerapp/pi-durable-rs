@@ -1192,15 +1192,14 @@ impl SessionImpl {
             move |session, loaded| {
                 let adapter: Arc<dyn SyncObserver<WatchCall<JsonObject>>> =
                     Arc::new(DocumentObserverAdapter(observer));
+                // `(error) => this.report(error)`, holding the Session weakly (`guard_report`) where the strong
+                // `report` a watch keeps would: the detach holds it while the observer is attached.
+                let report = session.guard_report(false);
                 let guarded = session.observe_document(
                     &definition,
                     &loaded,
-                    move |_value, detach, report| {
-                        Arc::new(guard_observer(
-                            adapter,
-                            Box::new(move || detach()),
-                            Arc::new(move |error, _context| report(error)),
-                        ))
+                    move |_value, detach, _report| {
+                        Arc::new(guard_observer(adapter, Box::new(move || detach()), report))
                     },
                     end_guarded,
                 )?;
@@ -1416,6 +1415,21 @@ impl SessionImpl {
         }
     }
 
+    /// Rust only: the report of a guarded observer, a listener error, with the call's context when `with_context`
+    /// (`Session.observeCommits()`) or without it (`(error) => this.report(error)`). Upstream's closes over the
+    /// Session; this one holds it weakly, since the work an observer's `advance` returns holds the report on the
+    /// Session's own core, where a strong reference would keep the Session and its core alive for as long as that
+    /// work is pending. A report once the Session is gone is dropped. The guard's `detach` holds the Session while the
+    /// observer is attached, as upstream's closures do.
+    pub fn guard_report(&self, with_context: bool) -> GuardReport {
+        let session = self.weak.clone();
+        Arc::new(move |error, context: Option<&Context>| {
+            if let Some(session) = session.upgrade() {
+                session.report(error, LISTENER, context.filter(|_| with_context));
+            }
+        })
+    }
+
     /// Runs inside every transaction that creates or forks a conversation, after the conversation record is staged.
     async fn conversation_created(
         &self,
@@ -1485,11 +1499,10 @@ impl SessionImpl {
         crate::off_core_sync!(self.core(), this = self.arc(), [] => this.try_observe_commits(observer));
         self.assert_usable()?;
         let id = self.next_listener();
-        // The detach and the report close over the Session, as upstream's do: an attached observation keeps its
-        // Session and its owner alive. The guard drops both once it detaches or ends, which breaks the cycle through
-        // `commit_listeners`.
+        // The detach closes over the Session, as upstream's does: an attached observation keeps its Session and its
+        // owner alive. The guard drops it once it detaches or ends, which breaks the cycle through
+        // `commit_listeners`. The report holds the Session weakly (`guard_report`).
         let session = self.keep_alive();
-        let report_session = self.keep_alive();
         let guarded = Arc::new(guard_observer(
             Arc::new(CommitObserverAdapter(observer)) as Arc<dyn SyncObserver<CommitPublication>>,
             Box::new(move || {
@@ -1497,9 +1510,7 @@ impl SessionImpl {
                 // Dropped once the lock is released.
                 drop(removed);
             }),
-            Arc::new(move |error, context: Option<&Context>| {
-                report_session.report(error, LISTENER, context);
-            }),
+            self.guard_report(true),
         ));
         self.state
             .lock()
@@ -2548,7 +2559,8 @@ impl SessionImpl {
                 drop(session);
             })
         };
-        // Upstream's report closes over the Session; an observer drops it once it ends.
+        // Upstream's report closes over the Session; a watch drops it once it ends. A guarded observer reports through
+        // `guard_report` instead, which holds the Session weakly.
         let report_session = self.keep_alive();
         let observer = create(
             loaded.tracker.value(),
@@ -3405,7 +3417,7 @@ struct DocumentObserverAdapter(Arc<dyn Observer<JsonObject>>);
 
 impl SyncObserver<WatchCall<JsonObject>> for DocumentObserverAdapter {
     fn advance(&self, call: &WatchCall<JsonObject>, context: &Context) -> ObserverAdvance {
-        self.0.advance(call.clone(), context).map(|()| None)
+        self.0.advance(call.clone(), context)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
@@ -3413,7 +3425,9 @@ impl SyncObserver<WatchCall<JsonObject>> for DocumentObserverAdapter {
     }
 }
 
-/// Where a guarded observer reports a throw.
+/// Where a guarded observer reports a throw. It must not keep the Session alive (see [`SessionImpl::guard_report`]):
+/// the work an observer's `advance` returned holds it until it settles, on the Session's own core. What keeps the
+/// Session alive while the observer is attached is the guard's `detach`.
 pub type GuardReport = Arc<dyn Fn(AbortReason, Option<&Context>) + Send + Sync>;
 
 struct Attached<A> {
@@ -3422,8 +3436,8 @@ struct Attached<A> {
     report: GuardReport,
 }
 
-/// What a guarded observer is attached with, until it detaches or ends; shared with the work its `advance` returned,
-/// whose failure detaches it after the fact.
+/// What a guarded observer is attached with, until it detaches or ends; the work its `advance` returned holds it weakly
+/// and detaches it after the fact when it fails.
 type AttachedSlot<A> = Arc<Mutex<Option<Attached<A>>>>;
 
 /// A guarded observer (`guard_observer()`) with its observation's detach.
@@ -3440,16 +3454,16 @@ fn release<A>(
     Some((released.observer, released.report))
 }
 
-/// Report a throw of `observer`'s `advance`, then detach and end it, unless that happened meanwhile.
+/// Report a throw of the observer's `advance`, then detach and end it, unless that happened meanwhile (or, for work it
+/// returned, the guard is gone).
 fn fault<A>(
-    attached: &Mutex<Option<Attached<A>>>,
-    observer: &Arc<dyn SyncObserver<A>>,
+    attached: Option<&Mutex<Option<Attached<A>>>>,
     report: &GuardReport,
     error: AbortReason,
     context: &Context,
 ) {
     report(error.clone(), Some(context));
-    if release(attached).is_some() {
+    if let Some((observer, report)) = attached.and_then(release) {
         let end = WatchEnd::ListenerError {
             error: to_error(error),
         };
@@ -3471,17 +3485,20 @@ impl<A: 'static> GuardedObserver<A> {
         match observer.advance(call, context) {
             Ok(None) => {}
             // Work the observer goes on with, as upstream's returned promise: a failure is its throw, after the fact,
-            // reported with this call's context once it happens. Nothing waits for it.
+            // reported with this call's context once it happens. Nothing waits for it. It runs on the Session's core,
+            // so it holds nothing that keeps the Session alive: the guard's slot weakly, the report (which holds the
+            // Session weakly) and not the observer, which `release` hands back. A Session dropped while it is pending
+            // stops its core, which drops it, as upstream's unsettled promise is collected with the Session.
             Ok(Some(work)) => {
-                let attached = self.attached.clone();
+                let attached = Arc::downgrade(&self.attached);
                 let context = context.clone();
                 drop(spawn_on_core(async move {
                     if let Err(error) = work.await {
-                        fault(&attached, &observer, &report, error, &context);
+                        fault(attached.upgrade().as_deref(), &report, error, &context);
                     }
                 }));
             }
-            Err(error) => fault(&self.attached, &observer, &report, error, context),
+            Err(error) => fault(Some(&self.attached), &report, error, context),
         }
     }
 
@@ -4538,6 +4555,107 @@ pub(crate) mod tests {
         assert!(session.state.lock().commit_listeners.is_empty());
     }
 
+    /// An `Observer` whose `advance` returns work for its first call, which fails with what `fail` sends; it counts
+    /// its calls and keeps its ends, and tells `ended` once it ended.
+    pub(crate) struct Rejecting {
+        pub(crate) calls: AtomicUsize,
+        pub(crate) ends: Mutex<Vec<WatchEnd>>,
+        work: Mutex<Option<oneshot::Receiver<AbortReason>>>,
+        ended: Mutex<Option<oneshot::Sender<()>>>,
+    }
+
+    /// A [`Rejecting`] observer, the sender that fails its work, and the receiver its end resolves.
+    pub(crate) fn rejecting() -> (
+        Arc<Rejecting>,
+        oneshot::Sender<AbortReason>,
+        oneshot::Receiver<()>,
+    ) {
+        let (fail, failed) = oneshot::channel();
+        let (end, ended) = oneshot::channel();
+        let observer = Arc::new(Rejecting {
+            calls: AtomicUsize::new(0),
+            ends: Mutex::new(Vec::new()),
+            work: Mutex::new(Some(failed)),
+            ended: Mutex::new(Some(end)),
+        });
+        (observer, fail, ended)
+    }
+
+    impl<T> Observer<T> for Rejecting {
+        fn advance(&self, _call: WatchCall<T>, _context: &Context) -> ObserverAdvance {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let Some(failed) = self.work.lock().take() else {
+                return Ok(None);
+            };
+            Ok(Some(
+                async move {
+                    match failed.await {
+                        Ok(error) => Err(error),
+                        Err(oneshot::Canceled) => Ok(()),
+                    }
+                }
+                .boxed(),
+            ))
+        }
+
+        fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {
+            self.ends.lock().push(end);
+            if let Some(ended) = self.ended.lock().take() {
+                let _ = ended.send(());
+            }
+            Ok(())
+        }
+    }
+
+    /// Rust only: a document observer's `advance` may return work, as upstream's guard (`session.ts:720`) takes a
+    /// returned promise. Until the work fails the observer gets every change; its failure is reported without a
+    /// context (`(error) => this.report(error)`), and the observer is detached and ended `listener_error`.
+    #[tokio::test]
+    async fn a_document_observer_whose_work_fails_is_reported_then_and_gets_changes_until_then() {
+        let (_memory, session) = session_with_root().await;
+        let hooks = Arc::new(ContextHooks::default());
+        let dyn_hooks: Arc<dyn SessionHooks> = hooks.clone();
+        session.set_hooks(Arc::downgrade(&dyn_hooks));
+        let (observer, fail, ended) = rejecting();
+        let on_core = session.clone();
+        let observed = observer.clone();
+        session
+            .run_on_core(move || async move {
+                let session = on_core;
+                Session::observe_doc(
+                    &*session,
+                    &notes(),
+                    root_args(),
+                    observed.clone(),
+                    &context(),
+                )
+                .await
+                .unwrap()
+                .expect("the notes document");
+                push_note(&session, "a", None).await.unwrap();
+                push_note(&session, "b", None).await.unwrap();
+                // The work is pending: nothing is reported, and the observer stays attached.
+                assert!(hooks.reports.lock().is_empty());
+                assert_eq!(observed.calls.load(Ordering::SeqCst), 2);
+                fail.send(error("work broke")).unwrap();
+                ended.await.unwrap();
+                push_note(&session, "c", None).await.unwrap();
+                assert_eq!(observed.calls.load(Ordering::SeqCst), 2);
+                let reports = hooks.reports.lock().clone();
+                assert_eq!(reports.len(), 1);
+                assert_eq!(reports[0].0, "work broke");
+                assert_eq!(reports[0].1, ReportInfo::ListenerError);
+                assert!(reports[0].2.is_none());
+            })
+            .await;
+        let ends = observer.ends.lock().clone();
+        assert_eq!(ends.len(), 1);
+        let WatchEnd::ListenerError { error } = &ends[0] else {
+            panic!("expected listener_error, got {ends:?}");
+        };
+        assert_eq!(error_message(error), "work broke");
+    }
+
     #[tokio::test]
     async fn a_read_only_session_refuses_writes_and_stays_healthy() {
         let memory = Arc::new(MemoryStorage::new());
@@ -4626,11 +4744,11 @@ pub(crate) mod tests {
             &self,
             call: WatchCall<JsonObject>,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
+        ) -> crate::types::ObserverAdvance {
             if let WatchCall::Value { value, .. } = call {
                 self.0.lock().push(value);
             }
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {

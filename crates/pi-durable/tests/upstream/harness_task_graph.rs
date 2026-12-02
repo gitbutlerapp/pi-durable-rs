@@ -1031,12 +1031,16 @@ mod task_graph_view {
     }
 
     impl<T> Observer<T> for Record {
-        fn advance(&self, _call: WatchCall<T>, _context: &Context) -> Result<(), AbortReason> {
+        fn advance(
+            &self,
+            _call: WatchCall<T>,
+            _context: &Context,
+        ) -> pi_durable::types::ObserverAdvance {
             let adopting = self.storage.adopting.load(Ordering::SeqCst);
             self.seen
                 .lock()
                 .push(format!("{} adopting={adopting}", self.name));
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {

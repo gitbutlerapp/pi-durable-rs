@@ -215,14 +215,18 @@ struct Recorder<T> {
 }
 
 impl<T: Send + Sync> Observer<T> for Recorder<T> {
-    fn advance(&self, call: WatchCall<T>, _context: &Context) -> Result<(), AbortReason> {
+    fn advance(
+        &self,
+        call: WatchCall<T>,
+        _context: &Context,
+    ) -> pi_durable::types::ObserverAdvance {
         // Durable never sends a failure call.
         if let WatchCall::Failed { .. } = call {
             return Err(plain_error("Unexpected failure call"));
         }
         let adopting = self.storage.adopting.load(Ordering::SeqCst);
         self.calls.lock().push(Call::Advance { call, adopting });
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
@@ -253,8 +257,12 @@ where
     A: Fn(WatchCall<T>) -> Result<(), AbortReason> + Send + Sync,
     E: Fn(WatchEnd) -> Result<(), AbortReason> + Send + Sync,
 {
-    fn advance(&self, call: WatchCall<T>, _context: &Context) -> Result<(), AbortReason> {
-        (self.advance)(call)
+    fn advance(
+        &self,
+        call: WatchCall<T>,
+        _context: &Context,
+    ) -> pi_durable::types::ObserverAdvance {
+        (self.advance)(call).map(|()| None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
@@ -1229,7 +1237,7 @@ mod task_documents {
             let (advance, end) = (progress.clone(), progress);
             let (storage, ended_adopting) = (storage.clone(), ended_adopting.clone());
             Arc::new(FnObserver {
-                advance: move |call| advance.advance(call, &context()),
+                advance: move |call| advance.advance(call, &context()).map(|_| ()),
                 end: move |ended| {
                     *ended_adopting.lock() = Some(storage.adopting.load(Ordering::SeqCst));
                     end.end(ended)

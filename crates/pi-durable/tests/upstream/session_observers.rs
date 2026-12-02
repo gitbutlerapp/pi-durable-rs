@@ -149,10 +149,14 @@ struct Recorder {
 }
 
 impl Observer<JsonObject> for Recorder {
-    fn advance(&self, call: WatchCall<JsonObject>, _context: &Context) -> Result<(), AbortReason> {
+    fn advance(
+        &self,
+        call: WatchCall<JsonObject>,
+        _context: &Context,
+    ) -> pi_durable::types::ObserverAdvance {
         let adopting = self.storage.adopting.load(Ordering::SeqCst);
         self.calls.lock().push(Call::Advance { call, adopting });
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
@@ -181,8 +185,12 @@ where
     A: Fn(WatchCall<JsonObject>) -> Result<(), AbortReason> + Send + Sync,
     E: Fn(WatchEnd) + Send + Sync,
 {
-    fn advance(&self, call: WatchCall<JsonObject>, _context: &Context) -> Result<(), AbortReason> {
-        (self.advance)(call)
+    fn advance(
+        &self,
+        call: WatchCall<JsonObject>,
+        _context: &Context,
+    ) -> pi_durable::types::ObserverAdvance {
+        (self.advance)(call).map(|()| None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {

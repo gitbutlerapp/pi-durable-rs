@@ -37,7 +37,7 @@ use pi_durable::types::{
     Observer, PhaseHandler, ROOT_CONVERSATION_ID, Task, TaskDefinition, TaskId, TaskOptions,
     TaskOutcome, TaskOwnership,
 };
-use pi_js::AbortReason;
+
 use serde_json::json;
 
 use crate::session_support::message;
@@ -333,11 +333,11 @@ impl Observer<ConversationView> for Viewer {
         &self,
         call: WatchCall<ConversationView>,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         if let WatchCall::Value { value, .. } = call {
             self.set(&value);
         }
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {

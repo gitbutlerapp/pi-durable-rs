@@ -1,14 +1,17 @@
 //! Guarantees the Rust port states for callers on other threads (crates/pi-durable/src/session/core_thread.rs and
 //! session.rs), where upstream's come from JavaScript's single thread.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use chord::context::Context;
+use chord::watch::WatchEnd;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use pi_durable::session::core_thread::running_cores;
 use pi_durable::session::session::{SessionImpl, SessionOptions};
-use pi_durable::types::Session;
+use pi_durable::types::{CommitObserver, CommitPublication, ObserverAdvance, Session};
 use pi_js::AbortReason;
 
 use crate::support::{
@@ -177,6 +180,76 @@ async fn dropping_sessions_ends_their_core_threads() {
             }
             eventually(|| running_cores(opener) == 0).await;
             eventually(|| metrics.num_alive_tasks() == tasks_before).await;
+        }
+        .boxed()
+    })
+    .await;
+}
+
+/// A commit observer whose `advance` returns work that never settles and holds the observer, as a promise from an
+/// observer's method closes over it.
+struct Unsettled {
+    me: Weak<Unsettled>,
+    advanced: AtomicBool,
+}
+
+impl CommitObserver for Unsettled {
+    fn advance(&self, _publication: &CommitPublication, _context: &Context) -> ObserverAdvance {
+        self.advanced.store(true, Ordering::SeqCst);
+        let observer = self.me.upgrade();
+        Ok(Some(
+            async move {
+                let _observer = observer;
+                futures::future::pending::<()>().await;
+                Ok(())
+            }
+            .boxed(),
+        ))
+    }
+
+    fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {
+        Ok(())
+    }
+}
+
+/// session.rs, `GuardedObserver::advance`: the work an observer's `advance` returned runs on the Session's core and
+/// does not keep the Session alive, as upstream's unsettled promise that nothing references is collected with its
+/// Session. A Session whose commit observer's work never settles is dropped, once after the observer detached and
+/// once after the Session closed: its core thread ends, and the work, with the observer it holds, is freed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pending_observer_work_does_not_keep_its_session_alive() {
+    on_opener(false, |opener| {
+        async move {
+            let mut observers = Vec::new();
+            for close in [false, true] {
+                // With no retention the document sweep a commit arms fires at once.
+                let options = SessionOptions {
+                    document_retention_ms: Some(Arc::new(|| Ok(Some(0.0)))),
+                    ..SessionOptions::default()
+                };
+                let session = SessionImpl::new(TestStorage::new(), options);
+                let observer = Arc::new_cyclic(|me| Unsettled {
+                    me: me.clone(),
+                    advanced: AtomicBool::new(false),
+                });
+                let observation = session.try_observe_commits(observer.clone()).unwrap();
+                conversations(&session, 1).await;
+                eventually(|| observer.advanced.load(Ordering::SeqCst)).await;
+                if close {
+                    session.close(&ctx()).await.unwrap();
+                } else {
+                    observation.detach();
+                }
+                observers.push(Arc::downgrade(&observer));
+                drop((observer, observation, session));
+            }
+            eventually(|| running_cores(opener) == 0).await;
+            eventually(|| {
+                observers
+                    .iter()
+                    .all(|observer| observer.upgrade().is_none())
+            })
+            .await;
         }
         .boxed()
     })
