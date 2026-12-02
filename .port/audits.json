@@ -600,5 +600,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "10 findings, fix task fix-fix-durable-harness-tests-signals-1-1"
+ },
+ "fix-durable-harness-tests-scheduler-1": {
+  "status": "todo",
+  "commit": "1887a92ece97ef28ba9950d5090f235826f7fed3",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

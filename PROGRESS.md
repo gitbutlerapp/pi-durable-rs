@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:58:42+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:59:02+01:00; do not edit.
 
 ## Status
 
@@ -628,6 +628,7 @@ After fix-durable-harness-tests-scheduler-1 at 2026-12-02T18:58:23+01:00:
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-harness-tests-ownership-4 | done | 11 findings, fix task fix-fix-durable-harness-tests-ownership-4-1 | .port/audits/fix-durable-harness-tests-ownership-4.md |
+| fix-durable-harness-tests-scheduler-1 | todo |  |  |
 | fix-durable-harness-tests-signals-1 | done | 10 findings, fix task fix-fix-durable-harness-tests-signals-1-1 | .port/audits/fix-durable-harness-tests-signals-1.md |
 | fix-durable-harness-tests-telemetry-1 | done | 2 findings, fix task fix-fix-durable-harness-tests-telemetry-1-1 | .port/audits/fix-durable-harness-tests-telemetry-1.md |
 | fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
@@ -886,7 +887,6 @@ After fix-durable-harness-tests-scheduler-1 at 2026-12-02T18:58:23+01:00:
 
 ## Last events
 
-- 2026-12-02T17:37:57+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:32:23+01:00, ref_item=A caller on a multi-threaded tokio runtime runs in parallel with the Harness cor, decision=David, 2026-12-02: a plain multi-threaded caller gets the weaker promise (resumed before the core's next step) as a documented limit; code run through a new `run_on_core` API gets upstream's full order (fix-fix-durable-harness-tests-ownership-4-1).
 - 2026-12-02T17:37:57+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:37:05+01:00, ref_item=audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked , decision=David, 2026-12-02: a plain multi-threaded caller gets the weaker promise (resumed before the core's next step) as a documented limit; code run through a new `run_on_core` API gets upstream's full order (fix-fix-durable-harness-tests-ownership-4-1).
 - 2026-12-02T17:37:57+01:00 decision task=fix-fix-durable-harness-tests-ownership-4-1, text=David, 2026-12-02: a plain multi-threaded caller gets the weaker promise (resumed before the core's next step) as a documented limit; code run through a new `run_on_core` API gets upstream's full order (fix-fix-durable-harness-tests-ownership-4-1).
 - 2026-12-02T17:57:01+01:00 done task=fix-durable-harness-tests-telemetry-1, commit=2c365dbf21905b04679956f003bd29572d2a64af
@@ -916,3 +916,4 @@ After fix-durable-harness-tests-scheduler-1 at 2026-12-02T18:58:23+01:00:
 - 2026-12-02T18:57:54+01:00 notes-added task=fix-fix-durable-harness-tests-signals-1-1, text=after -ownership-4-1; sweep call-time starts that stop at the first Pending; exact clock reads; exact oracle assertions; audited
 - 2026-12-02T18:58:41+01:00 done task=fix-durable-harness-tests-scheduler-1, commit=1887a92ece97ef28ba9950d5090f235826f7fed3
 - 2026-12-02T18:58:41+01:00 finished task=fix-durable-harness-tests-scheduler-1, state=done, outcome=DONE
+- 2026-12-02T18:59:01+01:00 audit-queued task=fix-durable-harness-tests-scheduler-1, text=JsMap/JsSet replace IndexMap in scheduler and session (iteration order must match JS Map/Set exactly, including delete-then-reinsert and iteration while mutating); core_thread::flush and chord track_requests behind test-hooks (no cost without the feature; flush cannot pass early); test sleeps replaced
