@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:08:39+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:08:40+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 111 done, 0 failed, 0 deferred, 3 running, 49 todo, of 163.
+Tasks: 112 done, 0 failed, 0 deferred, 2 running, 49 todo, of 163.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 26 of 34 done
+- Phase 3: 27 of 34 done
 - Phase 4: 30 of 52 done
 - Phase 5: 6 of 14 done
 
 ## Next
 
 Ready: fix-durable-api-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios.
-Running: mcp-streamable-http (agent 2522, slot 2), fix-ai-oauth-providers-1 (agent 2523, slot 1), fix-durable-api-2 (agent 2525, slot 4).
+Running: mcp-streamable-http (agent 2522, slot 2), fix-durable-api-2 (agent 2525, slot 4).
 
 ## For David
 
@@ -361,6 +361,7 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 | fix-scenarios-provider-1 | 2026-12-02T04:48 | 1 | bead1c563 |
 | fix-ai-codex-src-1 | 2026-12-02T04:58 | 1 | b4b578ca8 |
 | fix-durable-images-2 | 2026-12-02T04:50 | 1 | 1492530cb |
+| fix-ai-oauth-providers-1 | 2026-12-02T05:08 | 1 | 43028f1dd |
 
 ## Failed and deferred
 
@@ -369,8 +370,6 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 
 ## Last events
 
-- 2026-12-02T04:50:45+01:00 finished task=fix-durable-images-2, state=done, outcome=DONE
-- 2026-12-02T04:50:45+01:00 claim task=fix-durable-images-1, slot=3, attempt=1
 - 2026-12-02T04:50:46+01:00 started task=fix-durable-images-1, agent=2521
 - 2026-12-02T04:58:16+01:00 done task=fix-ai-codex-src-1, commit=b4b578ca8748b3406c410211df3a2698e4fc5c3b
 - 2026-12-02T04:58:16+01:00 finished task=fix-ai-codex-src-1, state=done, outcome=DONE
@@ -399,3 +398,5 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 - 2026-12-02T05:04:35+01:00 audit-queued task=ca-model-runtime-src, text=supervisor: reported divergences in model runtime
 - 2026-12-02T05:08:39+01:00 done task=fix-durable-images-1, commit=0a0d606e3a602d5dac3c0939971c9047680dc626
 - 2026-12-02T05:08:39+01:00 finished task=fix-durable-images-1, state=done, outcome=DONE
+- 2026-12-02T05:08:40+01:00 done task=fix-ai-oauth-providers-1, commit=43028f1ddb71f4f5b9cf003fa8972475e12ec1f4
+- 2026-12-02T05:08:40+01:00 finished task=fix-ai-oauth-providers-1, state=done, outcome=DONE
