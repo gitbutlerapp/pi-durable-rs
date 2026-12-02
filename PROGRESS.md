@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 90 done, 0 failed, 0 deferred, 3 running, 59 todo, of 152.
+Tasks: 90 done, 0 failed, 0 deferred, 4 running, 58 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 90 done, 0 failed, 0 deferred, 3 running, 59 todo, of 152.
 
 ## Next
 
-Ready: durable-harness-tests-lifecycle, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http.
-Running: durable-codemode-src (agent 2489, slot 4), fix-ca-config-auth-1 (agent 2491, slot 3), fix-durable-harness-scheduler-2-1 (agent 2492, slot 2).
+Ready: compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff.
+Running: durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ca-config-auth-1 (agent 2491, slot 3), fix-durable-harness-scheduler-2-1 (agent 2492, slot 2).
 
 ## For David
 
@@ -213,7 +213,7 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-scheduler-2 | done | 4 findings, fix task fix-durable-harness-scheduler-2-1 | .port/audits/durable-harness-scheduler-2.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
-| durable-harness-support | todo |  |  |
+| durable-harness-support | running |  |  |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -335,10 +335,6 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 
 ## Last events
 
-- 2026-12-02T03:40:45+01:00 finished task=durable-harness-scheduler-2, state=done, outcome=DONE
-- 2026-12-02T03:40:45+01:00 done task=ca-config-auth, commit=ebb2ffbe1e7558a71d0d83b7750c7d690a69598f
-- 2026-12-02T03:40:45+01:00 finished task=ca-config-auth, state=done, outcome=DONE
-- 2026-12-02T03:40:45+01:00 claim task=durable-harness-support, slot=1, attempt=1
 - 2026-12-02T03:40:45+01:00 claim task=durable-codemode-src, slot=4, attempt=1
 - 2026-12-02T03:40:45+01:00 audit-claim task=durable-harness-scheduler-2, attempt=1
 - 2026-12-02T03:40:45+01:00 started task=durable-harness-support, agent=2488
@@ -365,3 +361,7 @@ After durable-harness-support at 2026-12-02T03:52:21+01:00:
 - 2026-12-02T03:52:19+01:00 finished task=audit:fix-ai-responses-shared-1, state=done, outcome=AUDITED
 - 2026-12-02T03:52:34+01:00 done task=durable-harness-support, commit=811bd0396a2cfd1e8d5d1cb25698608ec08d6393
 - 2026-12-02T03:52:34+01:00 finished task=durable-harness-support, state=done, outcome=DONE
+- 2026-12-02T03:52:34+01:00 claim task=durable-harness-tests-lifecycle, slot=1, attempt=1
+- 2026-12-02T03:52:34+01:00 audit-claim task=durable-harness-support, attempt=1
+- 2026-12-02T03:52:34+01:00 started task=durable-harness-tests-lifecycle, agent=2494
+- 2026-12-02T03:52:34+01:00 started task=audit:durable-harness-support, agent=2495

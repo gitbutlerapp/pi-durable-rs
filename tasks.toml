@@ -3628,7 +3628,7 @@ done = "python3 scripts/check-task.py durable-harness-tests-lifecycle"
 notes = "The first harness tests: expect to fix bugs in harness/ and session/ here. Other harness test tasks wait for this one."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2494
 slot = 1
 reason = ""
 
