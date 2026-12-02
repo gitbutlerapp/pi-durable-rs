@@ -7,8 +7,6 @@
 //! - "ends the call with an invalid_park result" covers the parks a `ToolPark` can hold, `empty` and `unowned`:
 //!   upstream's `unknown` (kind `nap`) and `result` (a park with a result field) are not values of the type, which
 //!   is why parks.rs drops those checks.
-//! - A base's park is found by value, not identity (parks.rs), so a wrapper's park of its own is a copy with another
-//!   checkpoint, where upstream's `{ ...returned }` is an equal copy.
 //! - The `cancel` that checks its context's abort signal records what it saw; the test asserts it after the run,
 //!   where upstream's `expect` throws inside `cancel`.
 //! - Task states, slots, results and checkpoints are compared as their JSON with numbers written as JavaScript writes
@@ -375,7 +373,7 @@ fn signal_tool(runs: Runs, extra: Extra) -> ToolRegistration {
                 api.diagnostic(diagnostic("info", &format!("run {count}")))?;
                 api.details(json!({ "build": count }), &call_context)
                     .await?;
-                Ok(ToolReturn::Park(sleep_on(
+                Ok(ToolReturn::park(sleep_on(
                     "done",
                     Some(json!({ "build": count })),
                 )))
@@ -534,7 +532,7 @@ mod parking_on_a_signal {
                         async move {
                             wakes.lock().push(api.wake());
                             if api.wake().is_none() {
-                                Ok(ToolReturn::Park(ToolPark::Sleep {
+                                Ok(ToolReturn::park(ToolPark::Sleep {
                                     checkpoint: None,
                                     until: Some(api.now()? + 500.0),
                                     signals: None,
@@ -791,7 +789,7 @@ mod parking_on_tasks {
                                 )
                                 .await?;
                             *created.lock() = Some(id);
-                            Ok(ToolReturn::Park(ToolPark::Wait {
+                            Ok(ToolReturn::park(ToolPark::Wait {
                                 checkpoint: None,
                                 on: vec![id],
                                 policy: JoinPolicy::Any,
@@ -853,7 +851,7 @@ mod invalid_parks {
                     name,
                     execute(move |_args, _api, _context| {
                         let returned = returned.clone();
-                        async move { Ok(ToolReturn::Park(returned)) }
+                        async move { Ok(ToolReturn::park(returned)) }
                     }),
                     Extra::default(),
                 ),
@@ -894,7 +892,7 @@ mod invalid_parks_the_commit_refuses {
                     "again",
                     execute(move |_args, _api, _context| {
                         runs.fetch_add(1, Ordering::SeqCst);
-                        async { Ok(ToolReturn::Park(sleep_on("k", None))) }
+                        async { Ok(ToolReturn::park(sleep_on("k", None))) }
                     }),
                     Extra::default(),
                 ),
@@ -1026,7 +1024,7 @@ mod cancel {
                         let (running, cleaned) = (running.clone(), cleaned.clone());
                         async move {
                             if api.wake().is_none() {
-                                return Ok(ToolReturn::Park(sleep_on(
+                                return Ok(ToolReturn::park(sleep_on(
                                     "done",
                                     Some(json!("first")),
                                 )));
@@ -1122,7 +1120,7 @@ mod cancel {
                             entered.resolve(());
                             // The abort arrives while the tool still runs; it ignores the signal and parks anyway.
                             release.promise.clone().await?;
-                            Ok(ToolReturn::Park(sleep_on("k", Some(json!("started")))))
+                            Ok(ToolReturn::park(sleep_on("k", Some(json!("started")))))
                         }
                     }),
                     with_cancel(cancel(move |_args, api, call_context| {
@@ -1221,7 +1219,7 @@ mod waking {
                         async move {
                             runs.fetch_add(1, Ordering::SeqCst);
                             if api.wake().is_none() {
-                                return Ok(ToolReturn::Park(sleep_on(
+                                return Ok(ToolReturn::park(sleep_on(
                                     "done",
                                     Some(json!("first")),
                                 )));
@@ -1293,7 +1291,7 @@ mod waking {
                             if api.wake().is_none() {
                                 api.diagnostic(diagnostic("info", "parked"))?;
                                 api.details(json!({ "build": 1 }), &call_context).await?;
-                                return Ok(ToolReturn::Park(sleep_on(
+                                return Ok(ToolReturn::park(sleep_on(
                                     "done",
                                     Some(json!("first")),
                                 )));
@@ -1376,16 +1374,12 @@ mod wrappers {
                                 async move {
                                     let returned = execute_inner(args, api, call_context).await?;
                                     Ok(match returned {
-                                        // A copy that is not the base's park: by value, so with another checkpoint.
-                                        ToolReturn::Park(ToolPark::Sleep {
-                                            until,
-                                            signals,
-                                            ..
-                                        }) if own => ToolReturn::Park(ToolPark::Sleep {
-                                            checkpoint: Some(json!("own")),
-                                            until,
-                                            signals,
-                                        }),
+                                        // `{ ...returned }`: an equal copy, another park object.
+                                        ToolReturn::Park(park)
+                                            if own && matches!(*park, ToolPark::Sleep { .. }) =>
+                                        {
+                                            ToolReturn::park((*park).clone())
+                                        }
                                         returned => returned,
                                     })
                                 }
@@ -1418,7 +1412,7 @@ mod wrappers {
     #[tokio::test]
     async fn accept_one_park_object_its_base_returns_to_calls_running_at_once() {
         let setup = setup();
-        let shared = sleep_on("done", None);
+        let shared = Arc::new(sleep_on("done", None));
         let base = tool(
             "ci",
             execute(move |_args, api, call_context| {
@@ -1495,7 +1489,7 @@ mod wrappers {
         let setup = setup();
         let base = signal_tool(Arc::default(), Extra::default());
         add_tool(&setup.registry, base.clone(), None);
-        let kept: Arc<Mutex<Option<ToolPark>>> = Arc::default();
+        let kept: Arc<Mutex<Option<Arc<ToolPark>>>> = Arc::default();
         setup
             .registry
             .install(wrapper(vec![wrap_tool(
@@ -1511,7 +1505,9 @@ mod wrappers {
                                     return Ok(ToolReturn::Park(park));
                                 }
                                 let returned = execute_inner(args, api, call_context).await?;
-                                if let ToolReturn::Park(park @ ToolPark::Sleep { .. }) = &returned {
+                                if let ToolReturn::Park(park) = &returned
+                                    && matches!(**park, ToolPark::Sleep { .. })
+                                {
                                     *kept.lock() = Some(park.clone());
                                 }
                                 Ok(returned)

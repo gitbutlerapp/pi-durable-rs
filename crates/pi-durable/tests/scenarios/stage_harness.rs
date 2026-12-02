@@ -1944,7 +1944,7 @@ async fn execute(
                 ));
             }
         } else if let Some(sleep) = action.get("sleep") {
-            return Ok(ToolReturn::Park(ToolPark::Sleep {
+            return Ok(ToolReturn::park(ToolPark::Sleep {
                 until: Some(api.now()? + sleep.as_f64().unwrap_or(0.0)),
                 signals: None,
                 checkpoint: Some(json!({ "next": index + 1, "lines": lines })),
@@ -1963,7 +1963,7 @@ async fn execute(
                         Some(timeout) => Some(api.now()? + timeout),
                         None => None,
                     };
-                    return Ok(ToolReturn::Park(ToolPark::Sleep {
+                    return Ok(ToolReturn::park(ToolPark::Sleep {
                         signals: Some(vec![
                             token.key(key).map_err(|error| thrown(error.to_string()))?,
                         ]),

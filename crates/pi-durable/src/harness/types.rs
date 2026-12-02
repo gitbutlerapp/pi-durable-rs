@@ -23,6 +23,7 @@
 //! - `Omit<EntryQuery, "conversationId">` is an [`EntryQuery`] whose `conversation_id` is ignored.
 //! - Unions that host code builds (`SubmissionDraft`, `AgentChange` fields, `HarnessOptions.models`) are enums.
 //!   `field?: T | null` in a change is `Option<Option<T>>`: `None` changes nothing, `Some(None)` clears.
+//! - `ToolReturn::Park` holds an `Arc<ToolPark>`, the object identity upstream's `Set<ToolPark>` of base parks uses.
 
 use std::any::Any;
 use std::sync::Arc;
@@ -567,7 +568,9 @@ pub enum ToolPark {
     },
 }
 
-/// What `execute()` returns: a result, or a park (`ToolExecutionResult | ToolPark`).
+/// What `execute()` returns: a result, or a park (`ToolExecutionResult | ToolPark`). A park is an `Arc` because the
+/// Harness tells a wrapper's park from its base's by identity (parks.rs): a clone of the `Arc` is the same park, as a
+/// passed on reference is upstream, and a park built anew is another one even when its value is equal.
 #[derive(Debug, Clone, PartialEq)]
 #[allow(
     clippy::large_enum_variant,
@@ -575,7 +578,14 @@ pub enum ToolPark {
 )]
 pub enum ToolReturn {
     Result(ToolExecutionResult),
-    Park(ToolPark),
+    Park(Arc<ToolPark>),
+}
+
+impl ToolReturn {
+    /// A return that parks on a new park object.
+    pub fn park(park: ToolPark) -> Self {
+        Self::Park(Arc::new(park))
+    }
 }
 
 /// Whether the tools of one round run at once or one after another in call order.

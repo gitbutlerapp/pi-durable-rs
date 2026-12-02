@@ -421,7 +421,7 @@ pub(crate) mod testing {
         pub output: Mutex<String>,
         pub diagnostics: Mutex<Vec<ToolDiagnostic>>,
         /// What `base_parks()` carries.
-        pub base_parks: Option<Arc<Mutex<Vec<crate::harness::types::ToolPark>>>>,
+        pub base_parks: Option<crate::harness::parks::BaseParks>,
     }
 
     impl RecordingApi {
@@ -465,7 +465,7 @@ pub(crate) mod testing {
     }
 
     impl crate::harness::parks::ParkCarrier for RecordingApi {
-        fn base_parks(&self) -> Option<Arc<Mutex<Vec<crate::harness::types::ToolPark>>>> {
+        fn base_parks(&self) -> Option<crate::harness::parks::BaseParks> {
             self.base_parks.clone()
         }
     }

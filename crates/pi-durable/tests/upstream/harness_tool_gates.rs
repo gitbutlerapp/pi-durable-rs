@@ -688,7 +688,7 @@ mod registry_changes_and_opens {
                     Arc::new(move |_args, api, _context| {
                         runs.fetch_add(1, Ordering::SeqCst);
                         let returned = if api.wake().is_none() {
-                            ToolReturn::Park(ToolPark::Sleep {
+                            ToolReturn::park(ToolPark::Sleep {
                                 checkpoint: None,
                                 until: None,
                                 signals: Some(vec![APPROVAL.key("done").unwrap()]),

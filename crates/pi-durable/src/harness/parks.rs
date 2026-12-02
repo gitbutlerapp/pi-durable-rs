@@ -10,7 +10,8 @@
 //! - The kind and result field checks of `parkError()` are types: a `ToolPark` is `sleep` or `wait` and has no result
 //!   field. Only the composite check remains.
 //! - The set of composites holds a tool's `execute` (weakly), not the tool object: a clone of a composite is one too.
-//! - A base park is found by value, not identity.
+//! - A park is an `Arc<ToolPark>`, and the base parks of a run are a `Vec` searched with `Arc::ptr_eq`, which is
+//!   upstream's `Set<ToolPark>` identity.
 
 use std::sync::{Arc, LazyLock, Weak};
 
@@ -28,10 +29,13 @@ pub fn is_park(returned: &ToolReturn) -> bool {
 /// The name upstream gives the symbol a run's api carries its base's parks under.
 pub const BASE_PARKS: &str = "pi.tool.baseParks";
 
+/// The parks a wrapped base returned in one run, by identity (`Set<ToolPark>`).
+pub type BaseParks = Arc<Mutex<Vec<Arc<ToolPark>>>>;
+
 /// A run's api with the parks its wrapped base returned.
 pub trait ParkCarrier: Send + Sync {
     /// The parks the wrapped base returned in this run; `None` when the api carries none.
-    fn base_parks(&self) -> Option<Arc<Mutex<Vec<ToolPark>>>> {
+    fn base_parks(&self) -> Option<BaseParks> {
         None
     }
 }
@@ -41,12 +45,16 @@ pub trait ParkCarrier: Send + Sync {
 /// for are the commit's.
 pub fn park_error<T: AsToolRegistration>(
     tool: &T,
-    park: &ToolPark,
+    park: &Arc<ToolPark>,
     api: &dyn ParkCarrier,
 ) -> Option<String> {
     let returned_by_base = || {
-        api.base_parks()
-            .is_some_and(|parks| parks.lock().contains(park))
+        api.base_parks().is_some_and(|parks| {
+            parks
+                .lock()
+                .iter()
+                .any(|returned| Arc::ptr_eq(returned, park))
+        })
     };
     if is_composite(&tool.registration().execute) && !returned_by_base() {
         return Some("a wrapper returned a park its base did not return".to_owned());
@@ -143,7 +151,7 @@ mod tests {
             execute: Arc::new(|args, _api, _context| {
                 async move {
                     Ok(match args.get("until").and_then(|until| until.as_f64()) {
-                        Some(until) => ToolReturn::Park(sleep(until)),
+                        Some(until) => ToolReturn::park(sleep(until)),
                         None => ToolReturn::Result(ToolExecutionResult::default()),
                     })
                 }
@@ -155,7 +163,7 @@ mod tests {
 
     #[test]
     fn tells_parks_from_results() {
-        assert!(is_park(&ToolReturn::Park(sleep(1.0))));
+        assert!(is_park(&ToolReturn::park(sleep(1.0))));
         assert!(!is_park(
             &ToolReturn::Result(ToolExecutionResult::default())
         ));
@@ -166,7 +174,7 @@ mod tests {
         let base = sleeper("base");
         let api = RecordingApi::new(None);
         // A plain tool's park has a valid shape without any carrier.
-        assert_eq!(park_error(&base, &sleep(1.0), &*api), None);
+        assert_eq!(park_error(&base, &Arc::new(sleep(1.0)), &*api), None);
 
         // The wrapper returns its base's park for `until`, and a park of its own otherwise.
         let composite = wrap_composite(base, &|base: ToolRegistration| {
@@ -176,7 +184,7 @@ mod tests {
                     let inner = inner.clone();
                     async move {
                         if args.get("own").is_some() {
-                            return Ok(ToolReturn::Park(sleep(99.0)));
+                            return Ok(ToolReturn::park(sleep(99.0)));
                         }
                         inner(args, api, context).await
                     }
@@ -201,8 +209,13 @@ mod tests {
         let ToolReturn::Park(from_base) = run(json!({ "until": 5 })).await.unwrap() else {
             panic!("a park");
         };
-        assert_eq!(*parks.lock(), vec![sleep(5.0)]);
+        assert_eq!(*parks.lock(), vec![Arc::new(sleep(5.0))]);
         assert_eq!(park_error(&composite, &from_base, &*api), None);
+        // An equal copy is another park, as upstream's `{ ...returned }` is.
+        assert_eq!(
+            park_error(&composite, &Arc::new((*from_base).clone()), &*api).as_deref(),
+            Some("a wrapper returned a park its base did not return")
+        );
         let ToolReturn::Park(own) = run(json!({ "own": true })).await.unwrap() else {
             panic!("a park");
         };
@@ -220,5 +233,41 @@ mod tests {
         })
         .unwrap();
         assert!(Arc::ptr_eq(&outer.execute, &composite.execute));
+    }
+
+    #[tokio::test]
+    async fn a_park_kept_from_an_earlier_run_is_refused_though_the_base_returned_an_equal_one() {
+        let composite =
+            wrap_composite(sleeper("base"), &|base: ToolRegistration| Ok(base)).unwrap();
+        // Each run has its own api and set of base parks, as each attempt does.
+        let run = |api: Arc<RecordingApi>| {
+            (composite.execute)(
+                json!({ "until": 5 }),
+                api as Arc<dyn ToolExecutionApi>,
+                BACKGROUND_CONTEXT.clone(),
+            )
+        };
+        let api_of_run = || {
+            Arc::new(RecordingApi {
+                base_parks: Some(Arc::default()),
+                ..RecordingApi::default()
+            })
+        };
+        let first = api_of_run();
+        let ToolReturn::Park(kept) = run(first.clone()).await.unwrap() else {
+            panic!("a park");
+        };
+        assert_eq!(park_error(&composite, &kept, &*first), None);
+
+        let second = api_of_run();
+        let ToolReturn::Park(again) = run(second.clone()).await.unwrap() else {
+            panic!("a park");
+        };
+        assert_eq!(again, kept);
+        assert_eq!(park_error(&composite, &again, &*second), None);
+        assert_eq!(
+            park_error(&composite, &kept, &*second).as_deref(),
+            Some("a wrapper returned a park its base did not return")
+        );
     }
 }

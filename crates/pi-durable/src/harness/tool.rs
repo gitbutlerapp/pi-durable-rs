@@ -64,7 +64,7 @@ use crate::harness::live::{
     clear_progress, cut_off_count, cut_off_too_often, find_slot, finish_slot, remove_nested_slots,
     salvageable, tool_slot,
 };
-use crate::harness::parks::{ParkCarrier, park_error};
+use crate::harness::parks::{BaseParks, ParkCarrier, park_error};
 use crate::harness::scheduler::close_signal;
 use crate::harness::types::{
     Agent, CommitValue, ConversationHandle, ExecuteToolOptions, GateSleep, HookApi, JsonMap,
@@ -1149,9 +1149,17 @@ fn invalid(message: &str) -> ToolExecutionResult {
 fn take_too_deep(returned: &mut ToolReturn) -> Result<(), pi_js::StackOverflow> {
     let values: Vec<&mut Option<JsonValue>> = match returned {
         ToolReturn::Result(result) => vec![&mut result.details, &mut result.structured_output],
-        ToolReturn::Park(
-            ToolPark::Sleep { checkpoint, .. } | ToolPark::Wait { checkpoint, .. },
-        ) => {
+        ToolReturn::Park(park) => {
+            let (ToolPark::Sleep { checkpoint, .. } | ToolPark::Wait { checkpoint, .. }) = &**park;
+            if checkpoint
+                .as_ref()
+                .is_none_or(|value| pi_js::depth::check_depth(value).is_ok())
+            {
+                return Ok(());
+            }
+            // The attempt fails on this park, so a copy that is no longer the base's park does no harm.
+            let (ToolPark::Sleep { checkpoint, .. } | ToolPark::Wait { checkpoint, .. }) =
+                Arc::make_mut(park);
             vec![checkpoint]
         }
     };
@@ -1333,7 +1341,7 @@ pub struct Api {
     /// This attempt's commit of the `MADE_NESTED_CALLS` memo.
     made_nested_memo: Arc<Mutex<Option<MadeNestedMemo>>>,
     /// The parks the run's base returned (`[BASE_PARKS]`).
-    base_parks: Arc<Mutex<Vec<ToolPark>>>,
+    base_parks: BaseParks,
     /// A `cancel` run: it starts no nested calls or tasks.
     in_cancel: bool,
 }
@@ -1547,7 +1555,7 @@ impl DocumentObserver for Api {
 }
 
 impl ParkCarrier for Api {
-    fn base_parks(&self) -> Option<Arc<Mutex<Vec<ToolPark>>>> {
+    fn base_parks(&self) -> Option<BaseParks> {
         Some(self.base_parks.clone())
     }
 }
@@ -1945,13 +1953,15 @@ async fn park(
     call: &ToolHookCall,
     tool: &ToolRegistration,
     args: &JsonMap,
-    returned: ToolPark,
+    returned: Arc<ToolPark>,
     attempt: &Arc<Api>,
     context: &Context,
 ) -> Result<Option<String>, AbortReason> {
     if let Some(shape) = park_error(tool, &returned, &**attempt) {
         return Ok(Some(shape));
     }
+    // Past the identity check, the commit needs only the park's value.
+    let returned = Arc::unwrap_or_clone(returned);
     if let ToolPark::Wait { on, .. } = &returned {
         for id in on {
             let owner = runtime
@@ -4683,7 +4693,7 @@ mod tests {
                 "parker",
                 std::sync::Arc::new(|_args, _api, _context| {
                     async {
-                        Ok(ToolReturn::Park(ToolPark::Sleep {
+                        Ok(ToolReturn::park(ToolPark::Sleep {
                             checkpoint: Some(json!({ "job": "j-1" })),
                             until: Some(1e15),
                             signals: None,
@@ -4780,7 +4790,7 @@ mod tests {
                 "waiter",
                 std::sync::Arc::new(|_args, _api, _context| {
                     async {
-                        Ok(ToolReturn::Park(ToolPark::Wait {
+                        Ok(ToolReturn::park(ToolPark::Wait {
                             checkpoint: None,
                             on: vec![TaskId(999)],
                             policy: JoinPolicy::AllSettled,

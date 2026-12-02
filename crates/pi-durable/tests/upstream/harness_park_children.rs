@@ -245,7 +245,7 @@ fn research() -> ToolRegistration {
                 let topic = args["topic"].as_str().unwrap_or("").to_owned();
                 return text_output(format!("{topic}: {}", value["text"].as_str().unwrap_or("")));
             }
-            Ok(ToolReturn::Park(ToolPark::Sleep {
+            Ok(ToolReturn::park(ToolPark::Sleep {
                 checkpoint: None,
                 until: None,
                 signals: Some(vec![DONE.key("done").unwrap()]),
@@ -426,7 +426,7 @@ mod nested_calls_without_waiting {
                             .filter(|id| !done.contains(id))
                             .collect();
                         if !open.is_empty() {
-                            return Ok(ToolReturn::Park(ToolPark::Wait {
+                            return Ok(ToolReturn::park(ToolPark::Wait {
                                 checkpoint: Some(json!({ "done": done })),
                                 on: open,
                                 policy: JoinPolicy::Any,
@@ -535,7 +535,7 @@ mod nested_calls_without_waiting {
                     let (errors, idle) = (seen.clone(), idle.clone());
                     async move {
                         if api.wake().is_none() {
-                            return Ok(ToolReturn::Park(ToolPark::Sleep {
+                            return Ok(ToolReturn::park(ToolPark::Sleep {
                                 checkpoint: None,
                                 until: Some(0.0),
                                 signals: None,
@@ -728,7 +728,7 @@ mod children_after_a_restart {
                         )
                         .await?;
                     if api.wake().is_none() {
-                        return Ok(ToolReturn::Park(ToolPark::Wait {
+                        return Ok(ToolReturn::park(ToolPark::Wait {
                             checkpoint: None,
                             on: vec![nested.task_id()],
                             policy: JoinPolicy::AllSettled,
