@@ -1006,3 +1006,4 @@
 {"time": "2026-12-02T07:19:00+01:00", "event": "started", "task": "audit:durable-session-tests-2", "agent": 2573}
 {"time": "2026-12-02T07:21:25+01:00", "event": "done", "task": "fix-telemetry-memory-1", "commit": "cda1fe90fc993307c03ddeeedfe1a6ab2debd9cf", "tests": ["packages/telemetry/test/conformance.test.ts: 2 of 2 cases ported, 2 passing, 0 skipped, 0 ignored", "packages/telemetry/test/store.test.ts: 6 of 6 cases ported, 6 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi-telemetry: no differential tests of its own (workspace differential 97 of 97)"]}
 {"time": "2026-12-02T07:21:25+01:00", "event": "finished", "task": "fix-telemetry-memory-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T07:21:26+01:00", "event": "claim", "task": "durable-session-tests-3", "slot": 2, "attempt": 1}
