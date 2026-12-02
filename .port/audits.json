@@ -385,10 +385,10 @@
   "result": "0 findings"
  },
  "diff-codemode-journal": {
-  "status": "todo",
+  "status": "running",
   "commit": "de14f84311bf524c8304ccfa50f8dfafddafb53f",
   "agent": 0,
-  "attempts": 1,
+  "attempts": 2,
   "result": ""
  }
 }
