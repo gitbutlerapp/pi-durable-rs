@@ -1246,14 +1246,16 @@ impl TaskScheduler {
             let marked: Marked = marking.await?;
             let (result, run) = marked;
             // The commit listener signalled the run; join it. A run that ignores its signal can outlive a failed
-            // Session, which ends the wait instead.
+            // Session, which ends the wait instead, with its `SessionFailed`.
             if let Some(run) = run {
                 let done = run.done.clone();
                 let failed = session.failed();
                 await_with_context(
                     async move {
-                        futures::future::select(done, failed).await;
-                        Ok::<(), AbortReason>(())
+                        match futures::future::select(done, failed).await {
+                            futures::future::Either::Left(_) => Ok(()),
+                            futures::future::Either::Right((failed, _)) => Err(failed),
+                        }
                     },
                     &context,
                 )
