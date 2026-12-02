@@ -52,6 +52,7 @@ use std::future::Future;
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::panic::AssertUnwindSafe;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
@@ -497,7 +498,26 @@ struct KeptContext {
 /// An armed timer and when it fires (`#expiry`, `#timer`).
 struct ArmedTimer {
     at: f64,
+    /// Set by the timer's firing, under the scheduler's mutex. The timer is armed with the mutex released and kept
+    /// after (`keep_timer`), so it can fire before it is kept: its firing then finds no entry to clear, and the keep
+    /// sees the mark and drops it, where upstream arms and stores it in one synchronous step.
+    fired: Arc<AtomicBool>,
     disarm: Disarm,
+}
+
+impl ArmedTimer {
+    /// The firing of the timer that set `fired`: mark it, and take its entry out of `slot` if it is kept there, to
+    /// drop once the mutex is released. Another timer kept there is left alone.
+    fn fire(slot: &mut Option<ArmedTimer>, fired: &Arc<AtomicBool>) -> Option<ArmedTimer> {
+        fired.store(true, Ordering::SeqCst);
+        if slot
+            .as_ref()
+            .is_some_and(|armed| Arc::ptr_eq(&armed.fired, fired))
+        {
+            return slot.take();
+        }
+        None
+    }
 }
 
 /// A migration that failed, and the definition it failed under.
@@ -1869,10 +1889,12 @@ impl TaskScheduler {
             return;
         }
         let this = self.arc();
+        let fired = Arc::new(AtomicBool::new(false));
+        let firing = fired.clone();
         let disarm = self.timers.background(
             Box::new(move || {
                 let _keep_alive = keep_alive;
-                this.with_state(|state| state.expiry = None);
+                let _fired = this.with_state(|state| ArmedTimer::fire(&mut state.expiry, &firing));
                 let now = (this.now)();
                 let retention = this.context_retention_ms();
                 this.with_state(|state| state.expire_contexts(now, retention));
@@ -1881,20 +1903,26 @@ impl TaskScheduler {
             at - (self.now)(),
         );
         if let Some(disarm) = disarm {
-            self.keep_timer(ArmedTimer { at, disarm }, |state| &mut state.expiry);
+            self.keep_timer(ArmedTimer { at, fired, disarm }, |state| &mut state.expiry);
         }
     }
 
     /// Keep `armed` in the slot `slot` picks, where upstream stores it in the step that arms it. It was armed with the
-    /// mutex released, so a close since then disarmed nothing, and another thread may have armed one too. A pending
-    /// timer keeps the Harness, so the one not kept is disarmed: this one once closing, else the later of the two,
-    /// since the earlier one's firing arms the next.
+    /// mutex released, so it may have fired since, a close since then disarmed nothing, and another thread may have
+    /// armed one too. A fired timer is dropped: kept, it would stand for a pending timer, and the next arm for its time
+    /// would be skipped. A pending timer keeps the Harness, so the one not kept is disarmed: this one once closing,
+    /// else the later of the two, since the earlier one's firing arms the next.
     fn keep_timer(
         &self,
         armed: ArmedTimer,
         slot: impl FnOnce(&mut State) -> &mut Option<ArmedTimer>,
     ) {
+        let mut fired = None;
         let dropped = self.with_state(|state| {
+            if armed.fired.load(Ordering::SeqCst) {
+                fired = Some(armed);
+                return None;
+            }
             if state.closing {
                 return Some(armed);
             }
@@ -1910,6 +1938,7 @@ impl TaskScheduler {
                 }
             }
         });
+        drop(fired);
         if let Some(dropped) = dropped {
             (dropped.disarm)();
         }
@@ -3139,16 +3168,18 @@ impl TaskScheduler {
             return;
         }
         let this = self.arc();
+        let fired = Arc::new(AtomicBool::new(false));
+        let firing = fired.clone();
         let disarm = self.timers.foreground(
             Box::new(move || {
                 let _keep_alive = keep_alive;
-                this.with_state(|state| state.timer = None);
+                let _fired = this.with_state(|state| ArmedTimer::fire(&mut state.timer, &firing));
                 this.wake_due();
                 this.kick();
             }),
             at - (self.now)(),
         );
-        self.keep_timer(ArmedTimer { at, disarm }, |state| &mut state.timer);
+        self.keep_timer(ArmedTimer { at, fired, disarm }, |state| &mut state.timer);
     }
 
     /// Wake a call parked at a gate, so its gates are asked again; a sleep whose deadline passed takes the deadline
@@ -5558,16 +5589,20 @@ impl InvocationRuntime {
         // Upstream's runtime closes over the Harness: a pending timer, such as a tool's progress pacing, keeps the
         // Session and the Harness until it fires or the invocation's end disarms it.
         let keep_alive = self.scheduler.session.keep_alive();
+        // Set by the firing under the invocation's mutex: a timer that fires before it is kept, on another thread or
+        // for a delay already passed, finds no entry to remove, and is not kept after.
+        let fired = Arc::new(AtomicBool::new(false));
+        let firing = fired.clone();
         let disarm = self.scheduler.timers.foreground(
             Box::new(move || {
                 let _keep_alive = keep_alive;
                 let Some(invocation) = weak.upgrade() else {
                     return;
                 };
-                let fire = {
+                let (fire, _disarm) = {
                     let mut state = invocation.state.lock();
-                    state.timers.shift_remove(&id);
-                    !state.ended
+                    firing.store(true, Ordering::SeqCst);
+                    (!state.ended, state.timers.shift_remove(&id))
                 };
                 if fire {
                     callback();
@@ -5575,13 +5610,15 @@ impl InvocationRuntime {
             }),
             delay_ms,
         );
-        let ended = {
+        let (ended, _fired) = {
             let mut state = self.invocation.state.lock();
-            if state.ended {
-                Some(disarm)
+            if fired.load(Ordering::SeqCst) {
+                (None, Some(disarm))
+            } else if state.ended {
+                (Some(disarm), None)
             } else {
                 state.timers.insert(id, disarm);
-                None
+                (None, None)
             }
         };
         // The invocation ended while the timer was armed, so its end disarmed everything but this one.
@@ -6866,6 +6903,14 @@ mod tests {
 
     /// A scheduler over a fresh Session whose registry has the built-in tasks and `app.steps`, opened and resumed.
     async fn open_scheduler() -> (Arc<SessionImpl>, Arc<TaskScheduler>) {
+        open_scheduler_with(crate::timers::host_timers(None, Arc::new(|_| {})), None).await
+    }
+
+    /// `open_scheduler` with the host's timers and `onWake`.
+    async fn open_scheduler_with(
+        timers: Timers,
+        on_wake: Option<OnWake>,
+    ) -> (Arc<SessionImpl>, Arc<TaskScheduler>) {
         use crate::harness::harness::tests::STEPS;
         use crate::harness::registry::create_registry;
         use crate::harness::types::{AnyTask, Extension, ToolRegistration};
@@ -6899,8 +6944,8 @@ mod tests {
             settings: Arc::new(|| crate::harness::agent::resolve_settings(None)),
             env: Arc::new(|_id, _context| async { Ok(None) }.boxed()),
             now: Arc::new(|| 1.0),
-            on_wake: None,
-            timers: crate::timers::host_timers(None, Arc::new(|_| {})),
+            on_wake,
+            timers,
             write_at_close: Arc::new(|_writes| async { Ok(()) }.boxed()),
             report: Arc::new(|_, _, _| {}),
             limits_restarts: Arc::new(|_| false),
@@ -6948,6 +6993,64 @@ mod tests {
             )
             .await
             .unwrap()
+    }
+
+    /// Host timers that fire every timer at once on another thread, before the host call returns: a timer for a time
+    /// already passed that fires while the thread that armed it is preempted before it stores the timer. Counts the
+    /// timers armed and fired.
+    fn firing_timers() -> (Timers, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::AtomicUsize;
+
+        let fired = Arc::new(AtomicUsize::new(0));
+        let set_timer: crate::types::SetTimer = {
+            let fired = fired.clone();
+            Arc::new(move |callback, _delay_ms, _options| {
+                let runtime = tokio::runtime::Handle::current();
+                std::thread::spawn(move || {
+                    let _runtime = runtime.enter();
+                    callback();
+                })
+                .join()
+                .unwrap();
+                fired.fetch_add(1, Ordering::SeqCst);
+                Ok(Some(Box::new(|| {}) as Disarm))
+            })
+        };
+        (
+            crate::timers::host_timers(Some(set_timer), Arc::new(|_| {})),
+            fired,
+        )
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_wake_timer_that_fires_before_it_is_kept_does_not_stop_the_next_wake() {
+        let (timers, fired) = firing_timers();
+        // An `onWake` leaves the built-in timer to the test: the scheduler's own wakes never arm it.
+        let (_session, scheduler) = open_scheduler_with(timers, Some(Arc::new(|_| Ok(())))).await;
+        // Each wake is for the same time, already passed: a wake whose timer is still kept is not armed again, so a
+        // fired timer kept as armed would stop every later wake for its time, and the task due then would never wake.
+        for armed in 1..=20 {
+            scheduler.arm_timer(Some(0.5));
+            assert_eq!(fired.load(Ordering::SeqCst), armed);
+            assert!(scheduler.with_state(|state| state.timer.is_none()));
+        }
+        scheduler.join().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_expiry_timer_that_fires_before_it_is_kept_does_not_stop_the_next_expiry() {
+        let (timers, fired) = firing_timers();
+        let (_session, scheduler) = open_scheduler_with(timers, None).await;
+        let idle_since = 1.0 - scheduler.context_retention_ms() - 1.0;
+        for armed in 1..=20 {
+            scheduler.with_state(|state| state.mark_idle(ConversationId(7), idle_since));
+            scheduler.schedule_expiry();
+            assert_eq!(fired.load(Ordering::SeqCst), armed);
+            assert!(
+                scheduler.with_state(|state| state.expiry.is_none() && state.idle_order.is_empty())
+            );
+        }
+        scheduler.join().await.unwrap();
     }
 
     #[tokio::test]
