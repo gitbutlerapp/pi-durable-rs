@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:50:13+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:52:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 52 done, 0 failed, 0 deferred, 4 running, 78 todo, of 134.
+Tasks: 53 done, 0 failed, 0 deferred, 3 running, 78 todo, of 134.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
 - Phase 2: 13 of 23 done
 - Phase 3: 15 of 28 done
-- Phase 4: 3 of 37 done
+- Phase 4: 4 of 37 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: fix-codemode-execution-1, durable-harness-context, durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1.
-Running: durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1), durable-tools-2 (agent 2443, slot 4), fix-durable-session-core-1 (agent 2444, slot 3).
+Running: durable-sqlite-storage (agent 2440, slot 2), ai-api-shared (agent 2442, slot 1), fix-durable-session-core-1 (agent 2444, slot 3).
 
 ## For David
 
@@ -53,16 +53,16 @@ Found during the port:
 
 ## Score
 
-After durable-session-core at 2026-12-02T01:49:41+01:00:
+After durable-tools-2 at 2026-12-02T01:52:34+01:00:
 
-- Upstream cases: 621 of 3388 passing; 651 ported, 13 skipped, 30 ignored.
+- Upstream cases: 657 of 3388 passing; 688 ported, 13 skipped, 31 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 621 | 0 to 0 | 0 to 0 | 36 |
+| 2026-12-02 | 178 to 657 | 0 to 0 | 0 to 0 | 37 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -73,7 +73,7 @@ After durable-session-core at 2026-12-02T01:49:41+01:00:
 | pi-ai | 649 | 291 | 262 | 2 | 29 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 30 | 30 | 0 | 0 | 0/0 |
+| pi-durable | 1523 | 67 | 66 | 0 | 1 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -86,7 +86,7 @@ After durable-session-core at 2026-12-02T01:49:41+01:00:
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 116 | 7 | 116 | 0 | 0 | 37 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 46 | 0 | 77 | 0 | 0 | 187 |
+| pi-durable | 1523 | 84 | 0 | 114 | 0 | 1 | 192 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -140,6 +140,7 @@ After durable-session-core at 2026-12-02T01:49:41+01:00:
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `keeps_kimi_k2_system_text_inline_without_dynamic_tool_messages` | phase 7: openai-completions |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `folds_openai_compatible_updates_into_the_system_prompt_without_native_support` | phase 7: openai-completions |
 | ai-retry-http | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
+| durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 | fix-ai-types-1 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
@@ -211,6 +212,7 @@ After durable-session-core at 2026-12-02T01:49:41+01:00:
 | ai-faux | 2026-12-02T01:06 | 1 | 23177919c |
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
+| durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -234,8 +236,6 @@ After durable-session-core at 2026-12-02T01:49:41+01:00:
 
 ## Last events
 
-- 2026-12-02T01:29:51+01:00 claim task=durable-session-core, slot=3, attempt=1
-- 2026-12-02T01:29:51+01:00 audit-claim task=durable-session-transaction, attempt=1
 - 2026-12-02T01:29:51+01:00 started task=durable-session-core, agent=2438
 - 2026-12-02T01:29:51+01:00 started task=audit:durable-session-transaction, agent=2439
 - 2026-12-02T01:31:31+01:00 done task=durable-search, commit=68c7620692dfc11acfe11c6a1a417d26f05ed709
@@ -264,3 +264,5 @@ After durable-session-core at 2026-12-02T01:49:41+01:00:
 - 2026-12-02T01:50:03+01:00 audit-claim task=durable-session-core, attempt=1
 - 2026-12-02T01:50:03+01:00 started task=fix-durable-session-core-1, agent=2444
 - 2026-12-02T01:50:03+01:00 started task=audit:durable-session-core, agent=2445
+- 2026-12-02T01:52:50+01:00 done task=durable-tools-2, commit=ffc9113b09e2052282218e8b9f5138e46a5e70f9
+- 2026-12-02T01:52:50+01:00 finished task=durable-tools-2, state=done, outcome=DONE
