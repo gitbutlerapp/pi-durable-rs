@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 99 done, 0 failed, 0 deferred, 3 running, 53 todo, of 155.
+Tasks: 99 done, 0 failed, 0 deferred, 4 running, 52 todo, of 155.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 99 done, 0 failed, 0 deferred, 3 running, 53 todo, of 155.
 
 ## Next
 
-Ready: fix-durable-harness-tests-lifecycle-1, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
-Running: ai-anthropic-src (agent 2498, slot 4), ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1).
+Ready: scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, durable-codemode-tests.
+Running: ai-anthropic-src (agent 2498, slot 4), ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
 
 ## For David
 
@@ -231,7 +231,7 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
-| durable-tool-search | todo |  |  |
+| durable-tool-search | running |  |  |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -352,10 +352,6 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 
 ## Last events
 
-- 2026-12-02T04:09:17+01:00 finished task=audit:scenarios-storage, state=done, outcome=AUDITED
-- 2026-12-02T04:09:25+01:00 notes-added task=fix-scenarios-storage-1, text=canonical array index, shared
-- 2026-12-02T04:10:56+01:00 done task=compat-cross-writer, commit=c3fa338fb0e43507c4dd7483b68ba3f21b8b2745
-- 2026-12-02T04:10:56+01:00 finished task=compat-cross-writer, state=done, outcome=DONE
 - 2026-12-02T04:10:56+01:00 claim task=fix-scenarios-storage-1, slot=3, attempt=1
 - 2026-12-02T04:10:56+01:00 audit-claim task=compat-cross-writer, attempt=1
 - 2026-12-02T04:10:56+01:00 started task=fix-scenarios-storage-1, agent=2501
@@ -382,3 +378,7 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 - 2026-12-02T04:19:23+01:00 notes-added task=fix-durable-harness-tests-lifecycle-1, text=all harness methods take their line place at the call
 - 2026-12-02T04:24:15+01:00 done task=durable-tool-search, commit=9dc3d0c527f013e5a144ba7e3c1d9eff7d9714c4
 - 2026-12-02T04:24:15+01:00 finished task=durable-tool-search, state=done, outcome=DONE
+- 2026-12-02T04:24:15+01:00 claim task=fix-durable-harness-tests-lifecycle-1, slot=3, attempt=1
+- 2026-12-02T04:24:15+01:00 audit-claim task=durable-tool-search, attempt=1
+- 2026-12-02T04:24:15+01:00 started task=fix-durable-harness-tests-lifecycle-1, agent=2507
+- 2026-12-02T04:24:15+01:00 started task=audit:durable-tool-search, agent=2508

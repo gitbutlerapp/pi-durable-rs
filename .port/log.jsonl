@@ -671,3 +671,5 @@
 {"time": "2026-12-02T04:24:15+01:00", "event": "finished", "task": "durable-tool-search", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:24:15+01:00", "event": "claim", "task": "fix-durable-harness-tests-lifecycle-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T04:24:15+01:00", "event": "audit-claim", "task": "durable-tool-search", "attempt": 1}
+{"time": "2026-12-02T04:24:15+01:00", "event": "started", "task": "fix-durable-harness-tests-lifecycle-1", "agent": 2507}
+{"time": "2026-12-02T04:24:15+01:00", "event": "started", "task": "audit:durable-tool-search", "agent": 2508}
