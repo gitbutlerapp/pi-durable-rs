@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T00:11:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T00:11:53+01:00; do not edit.
 
 ## Status
 
@@ -909,7 +909,6 @@ After fix-fix-fix-durable-harness-tests-signals-1-1-1 at 2026-12-03T00:06:42+01:
 
 ## Last events
 
-- 2026-12-02T23:07:33+01:00 started task=fix-fix-fix-durable-harness-tests-signals-1-1-1, agent=2879
 - 2026-12-02T23:28:05+01:00 done task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, commit=f7b72a49a260e3153f7ed16a0e57c225b83aaf95
 - 2026-12-02T23:28:05+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, state=done, outcome=DONE
 - 2026-12-02T23:28:06+01:00 audit-claim task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, attempt=1
@@ -939,3 +938,4 @@ After fix-fix-fix-durable-harness-tests-signals-1-1-1 at 2026-12-03T00:06:42+01:
 - 2026-12-03T00:11:40+01:00 finished task=audit:fix-fix-fix-durable-harness-tests-signals-1-1-1, state=done, outcome=AUDITED
 - 2026-12-03T00:11:40+01:00 claim task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, slot=2, attempt=1
 - 2026-12-03T00:11:40+01:00 started task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, agent=2888
+- 2026-12-03T00:11:53+01:00 notes-added task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, text=watch drains on the core; no panic; idle/shutdown/no-runtime tests; audited
