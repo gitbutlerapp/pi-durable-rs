@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:32:25+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:33:56+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 49 done, 0 failed, 0 deferred, 4 running, 79 todo, of 132.
+Tasks: 50 done, 0 failed, 0 deferred, 3 running, 79 todo, of 132.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
 - Phase 2: 12 of 22 done
 - Phase 3: 15 of 28 done
-- Phase 4: 2 of 37 done
+- Phase 4: 3 of 37 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: ai-api-shared, durable-tools-2, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff.
-Running: codemode-execution (agent 2435, slot 4), durable-session-core (agent 2438, slot 3), durable-sqlite-storage (agent 2440, slot 2), fix-durable-tools-1-1 (agent 2437, slot 1).
+Running: codemode-execution (agent 2435, slot 4), durable-session-core (agent 2438, slot 3), durable-sqlite-storage (agent 2440, slot 2).
 
 ## For David
 
@@ -53,7 +53,7 @@ Found during the port:
 
 ## Score
 
-After durable-search at 2026-12-02T01:31:20+01:00:
+After fix-durable-tools-1-1 at 2026-12-02T01:33:44+01:00:
 
 - Upstream cases: 559 of 3388 passing; 589 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -62,7 +62,7 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 559 | 0 to 0 | 0 to 0 | 33 |
+| 2026-12-02 | 178 to 559 | 0 to 0 | 0 to 0 | 34 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,7 +86,7 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 40 | 7 | 40 | 0 | 0 | 36 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 46 | 0 | 77 | 0 | 0 | 165 |
+| pi-durable | 1523 | 46 | 0 | 77 | 0 | 0 | 166 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -158,7 +158,7 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-session-transaction | running |  |  |
+| durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
@@ -222,6 +222,7 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 | fix-durable-storage-memory-1 | 2026-12-02T00:50 | 1 | 696292167 |
 | fix-ai-retry-http-1 | 2026-12-02T00:54 | 1 | c28ec3c7a |
 | fix-durable-harness-skeleton-1 | 2026-12-02T01:24 | 1 | 01e964911 |
+| fix-durable-tools-1-1 | 2026-12-02T01:33 | 1 | 3b827952c |
 
 ## Failed and deferred
 
@@ -230,10 +231,6 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 
 ## Last events
 
-- 2026-12-02T01:24:51+01:00 done task=fix-durable-harness-skeleton-1, commit=01e9649116f6044d154d029e873e15a10361d372
-- 2026-12-02T01:24:51+01:00 finished task=fix-durable-harness-skeleton-1, state=done, outcome=DONE
-- 2026-12-02T01:24:51+01:00 claim task=codemode-execution, slot=4, attempt=1
-- 2026-12-02T01:24:51+01:00 started task=codemode-execution, agent=2435
 - 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tasks, text=keep the skeleton fixes
 - 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tool, text=keep the skeleton fixes
 - 2026-12-02T01:27:45+01:00 done task=durable-tools-1, commit=5558f3b19f060e6a429e2da8695a419672f601f9
@@ -260,3 +257,7 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 - 2026-12-02T01:31:31+01:00 started task=audit:durable-search, agent=2441
 - 2026-12-02T01:32:19+01:00 audit-done task=durable-search, findings=0, fix=
 - 2026-12-02T01:32:19+01:00 finished task=audit:durable-search, state=done, outcome=AUDITED
+- 2026-12-02T01:32:46+01:00 audit-done task=durable-session-transaction, findings=0, fix=
+- 2026-12-02T01:32:46+01:00 finished task=audit:durable-session-transaction, state=done, outcome=AUDITED
+- 2026-12-02T01:33:56+01:00 done task=fix-durable-tools-1-1, commit=3b827952ce2d69c7a98e80417ec3bf7cf96db375
+- 2026-12-02T01:33:56+01:00 finished task=fix-durable-tools-1-1, state=done, outcome=DONE
