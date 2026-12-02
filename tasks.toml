@@ -6511,10 +6511,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- text:: json_parse:: uuid:: message_types:: lax_message_content::"
 done = "python3 scripts/check-task.py fix-ai-types-2"
 notes = "Fix the findings of the audit of ai-types (.port/manual/ai-types.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-ai/src/types.rs (SystemMessage): the struct writes `toolsAdded` before `toolsRemoved`, but upstream durable's `planSystemEntries` (packages/durable/src/harness/prompt.ts) writes `toolsRemoved` first, so a stored `pi.system` entry with both keys has a different key order from TypeScript's. Check the order every upstream writer of a SystemMessage uses (grep the pin for toolsAdded/toolsRemoved and the recorded commits in fixtures/scenarios/expected/*/commits.jsonl); if all agree, reorder the fields; if they differ, keep the order a value is read with and write upstream's order for new values, as KeyOrder does in pi-durable. Add a test that compares the JSON text with a recorded pi.system entry or upstream's output."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2457
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:18:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:19:08+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 62 done, 0 failed, 0 deferred, 4 running, 74 todo, of 140.
+Tasks: 63 done, 0 failed, 0 deferred, 3 running, 74 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
-- Phase 3: 16 of 29 done
+- Phase 3: 17 of 29 done
 - Phase 4: 6 of 39 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: fix-durable-harness-docs-1, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared.
-Running: durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3), fix-ai-types-2 (agent 2457, slot 1).
+Ready: fix-durable-harness-docs-1, fix-durable-harness-context-1, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers.
+Running: durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3).
 
 ## For David
 
@@ -183,6 +183,7 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 | fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | fix-ai-retry-http-1 | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
 | fix-durable-sqlite-storage-1 | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
+| fix-ai-types-2 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 
 ## Audits
 
@@ -276,6 +277,7 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 | fix-durable-session-core-2 | 2026-12-02T02:00 | 1 | 794022bee |
 | fix-durable-session-core-3 | 2026-12-02T02:04 | 1 | 82c685447 |
 | fix-durable-sqlite-storage-1 | 2026-12-02T02:07 | 1 | f410839e7 |
+| fix-ai-types-2 | 2026-12-02T02:19 | 1 | b5e0d1590 |
 
 ## Failed and deferred
 
@@ -284,8 +286,6 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 
 ## Last events
 
-- 2026-12-02T02:06:21+01:00 claim task=durable-harness-generation, slot=4, attempt=1
-- 2026-12-02T02:07:22+01:00 started task=durable-harness-generation, agent=2453
 - 2026-12-02T02:07:22+01:00 stall key=flat:f410839e74a6ee6565a8cdb03c2abfc236ef8115, text=the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1)
 - 2026-12-02T02:07:34+01:00 done task=fix-durable-sqlite-storage-1, commit=f410839e74a6ee6565a8cdb03c2abfc236ef8115
 - 2026-12-02T02:07:34+01:00 finished task=fix-durable-sqlite-storage-1, state=done, outcome=DONE
@@ -314,3 +314,5 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 - 2026-12-02T02:18:41+01:00 finished task=audit:durable-harness-docs, state=done, outcome=AUDITED
 - 2026-12-02T02:18:48+01:00 notes-added task=fix-durable-harness-docs-1, text=usage key order belongs in pi-ai Usage
 - 2026-12-02T02:18:57+01:00 notes-added task=fix-durable-harness-context-1, text=SystemMessage order comes from fix-ai-types-2
+- 2026-12-02T02:19:08+01:00 done task=fix-ai-types-2, commit=b5e0d1590ebd5969e9436766c394721290acd028
+- 2026-12-02T02:19:08+01:00 finished task=fix-ai-types-2, state=done, outcome=DONE
