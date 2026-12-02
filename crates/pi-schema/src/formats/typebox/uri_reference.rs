@@ -31,35 +31,82 @@ mod tests {
     /// (value, valid, description).
     const SUITE: &[(&str, bool, &str)] = &[
         ("http://foo.bar/?baz=qux#quux", true, "a valid URI"),
-        ("//foo.bar/?baz=qux#quux", true, "a valid protocol-relative URI Reference"),
+        (
+            "//foo.bar/?baz=qux#quux",
+            true,
+            "a valid protocol-relative URI Reference",
+        ),
         ("/abc", true, "a valid relative URI Reference"),
         ("\\\\WINDOWS\\fileshare", false, "an invalid URI Reference"),
         ("abc", true, "a valid URI Reference"),
         ("#fragment", true, "a valid URI fragment"),
         ("#frag\\ment", false, "an invalid URI fragment"),
-        ("/foobar\u{ae}.txt", false, "unescaped non US-ASCII characters"),
-        ("https://example.org/foobar\\.txt", false, "invalid backslash character"),
-        ("http://087.10.0.1/", true, "URI with leading-zero IPv4 is structurally valid as a reg-name"),
-        ("http://999.999.999.999/", true, "URI with out-of-bounds IPv4 is structurally valid as a reg-name"),
+        (
+            "/foobar\u{ae}.txt",
+            false,
+            "unescaped non US-ASCII characters",
+        ),
+        (
+            "https://example.org/foobar\\.txt",
+            false,
+            "invalid backslash character",
+        ),
+        (
+            "http://087.10.0.1/",
+            true,
+            "URI with leading-zero IPv4 is structurally valid as a reg-name",
+        ),
+        (
+            "http://999.999.999.999/",
+            true,
+            "URI with out-of-bounds IPv4 is structurally valid as a reg-name",
+        ),
         ("", true, "an empty URI reference"),
         ("?query=1", true, "a query-only reference"),
-        ("//", true, "a network-path reference with an empty authority"),
+        (
+            "//",
+            true,
+            "a network-path reference with an empty authority",
+        ),
         ("/%zz", false, "an incomplete percent-encoding"),
         ("/%A", false, "incomplete percent-encoding triplet"),
         ("/%", false, "lone percent sign is invalid"),
         ("/a\"b", false, "a double quote in a path"),
         ("/[::1]", false, "square brackets outside an authority"),
-        ("//example.com:abc/p", false, "a non-numeric port in a network-path reference"),
-        ("//a@b@example.com/", false, "more than one at-sign in the authority"),
-        ("//[::ffff:192.168.0.01]/p", false, "a leading zero in the IPv4 part of an IPv6 literal"),
-        ("1:b", false, "a colon in the first segment of a relative-path reference"),
-        ("./this:that", true, "a colon in the first segment preceded by a dot-segment"),
+        (
+            "//example.com:abc/p",
+            false,
+            "a non-numeric port in a network-path reference",
+        ),
+        (
+            "//a@b@example.com/",
+            false,
+            "more than one at-sign in the authority",
+        ),
+        (
+            "//[::ffff:192.168.0.01]/p",
+            false,
+            "a leading zero in the IPv4 part of an IPv6 literal",
+        ),
+        (
+            "1:b",
+            false,
+            "a colon in the first segment of a relative-path reference",
+        ),
+        (
+            "./this:that",
+            true,
+            "a colon in the first segment preceded by a dot-segment",
+        ),
         ("/p\n", false, "a trailing line feed"),
     ];
 
     #[test]
     fn json_schema_test_suite() {
-        let failures: Vec<_> = SUITE.iter().filter(|&&(value, valid, _)| is_uri_reference(value) != valid).collect();
+        let failures: Vec<_> = SUITE
+            .iter()
+            .filter(|&&(value, valid, _)| is_uri_reference(value) != valid)
+            .collect();
         assert!(failures.is_empty(), "{failures:#?}");
     }
 }

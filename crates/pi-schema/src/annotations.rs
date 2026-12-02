@@ -33,7 +33,13 @@ pub type AnnotatingCheck = Arc<dyn Fn(&Value, &mut Annotations) -> bool + Send +
 
 /// Empty annotations.
 pub fn new_annotations() -> Annotations {
-    Annotations { props: None, all_props: false, items: 0, all_items: false, indexes: None }
+    Annotations {
+        props: None,
+        all_props: false,
+        items: 0,
+        all_items: false,
+        indexes: None,
+    }
 }
 
 fn merge(a: &mut Annotations, b: Annotations) {
@@ -66,7 +72,8 @@ pub static ANNOTATING_TRUE: LazyLock<AnnotatingCheck> = LazyLock::new(|| Arc::ne
 pub static ANNOTATING_FALSE: LazyLock<AnnotatingCheck> = LazyLock::new(|| Arc::new(|_, _| false));
 
 /// The slot a recursive annotating reference goes through, set once the referenced check is built.
-pub type AnnotatingSlot = Arc<OnceLock<Weak<dyn Fn(&Value, &mut Annotations) -> bool + Send + Sync>>>;
+pub type AnnotatingSlot =
+    Arc<OnceLock<Weak<dyn Fn(&Value, &mut Annotations) -> bool + Send + Sync>>>;
 
 /// The indirection a recursive reference goes through.
 ///
@@ -74,7 +81,10 @@ pub type AnnotatingSlot = Arc<OnceLock<Weak<dyn Fn(&Value, &mut Annotations) -> 
 /// validator holds, so a strong reference would be a cycle that never drops.
 pub fn indirect_annotating(slot: AnnotatingSlot) -> AnnotatingCheck {
     Arc::new(move |v, a| {
-        let check = slot.get().and_then(Weak::upgrade).expect("a recursive check outlives its root");
+        let check = slot
+            .get()
+            .and_then(Weak::upgrade)
+            .expect("a recursive check outlives its root");
         check(v, a)
     })
 }
@@ -105,7 +115,9 @@ impl DynamicScope {
     /// A new, empty scope.
     pub fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        DynamicScope { id: NEXT.fetch_add(1, Ordering::Relaxed) }
+        DynamicScope {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
+        }
     }
 
     /// Runs `f` with `uri` pushed onto the scope. The URI is popped also when `f` panics.
@@ -143,7 +155,11 @@ impl Drop for PopOnDrop {
 }
 
 /// `check` with `uri` pushed onto the dynamic scope while it runs.
-pub fn scoped_annotating(scope: DynamicScope, uri: String, check: AnnotatingCheck) -> AnnotatingCheck {
+pub fn scoped_annotating(
+    scope: DynamicScope,
+    uri: String,
+    check: AnnotatingCheck,
+) -> AnnotatingCheck {
     Arc::new(move |v, a| scope.enter(&uri, || check(v, a)))
 }
 
@@ -343,9 +359,16 @@ mod tests {
 
     #[test]
     fn unevaluated_properties_sees_only_evaluated_names() {
-        let object = annotate_object(vec![("a".into(), Arc::new(|_: &Value| true) as Check)], vec![], None);
+        let object = annotate_object(
+            vec![("a".into(), Arc::new(|_: &Value| true) as Check)],
+            vec![],
+            None,
+        );
         let never: Check = Arc::new(|_| false);
-        let all = annotate_all(Arc::new(|_| true), vec![object, unevaluated_properties(never)]);
+        let all = annotate_all(
+            Arc::new(|_| true),
+            vec![object, unevaluated_properties(never)],
+        );
         assert!(all(&json!({ "a": 1 }), &mut new_annotations()));
         assert!(!all(&json!({ "a": 1, "b": 2 }), &mut new_annotations()));
     }
@@ -360,12 +383,20 @@ mod tests {
                 scope.enter("a", || {
                     entered.wait();
                     checked.wait();
-                    assert_eq!(scope.find(|uri| Some(uri.to_string())), Some("a".to_string()));
+                    assert_eq!(
+                        scope.find(|uri| Some(uri.to_string())),
+                        Some("a".to_string())
+                    );
                 })
             });
             entered.wait();
             assert_eq!(scope.find(|uri| Some(uri.to_string())), None);
-            scope.enter("b", || assert_eq!(scope.find(|uri| Some(uri.to_string())), Some("b".to_string())));
+            scope.enter("b", || {
+                assert_eq!(
+                    scope.find(|uri| Some(uri.to_string())),
+                    Some("b".to_string())
+                )
+            });
             checked.wait();
         });
         assert_eq!(scope.find(|uri| Some(uri.to_string())), None);

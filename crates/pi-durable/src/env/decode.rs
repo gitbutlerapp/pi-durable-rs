@@ -5,7 +5,7 @@
 //! mark, so these decoders turn BOM handling off and drop a leading mark themselves.
 //!
 //! Deviation from upstream: JavaScript's `TextDecoder` is a global. Rust has none, so [`TextDecoder`] is
-//! `pi_js::TextDecoder`, the WHATWG UTF-8 decoder; upstream creates it only with `ignoreBOM: true`.
+//! `pi_js::TextDecoder`, a port of Node's UTF-8 decoder; upstream creates it only with `ignoreBOM: true`.
 
 pub use pi_js::TextDecoder;
 use pi_js::TextDecoderOptions;

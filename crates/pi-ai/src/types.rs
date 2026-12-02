@@ -66,8 +66,8 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use pi_js::abort::AbortSignal;
 pub use pi_js::SharedText;
+use pi_js::abort::AbortSignal;
 use pi_telemetry::TelemetrySpan;
 
 use crate::utils::diagnostics::AssistantMessageDiagnostic;

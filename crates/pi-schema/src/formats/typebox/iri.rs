@@ -78,25 +78,77 @@ mod tests {
             true,
             "a valid IRI with URL-encoded stuff",
         ),
-        ("http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/%6G", false, "invalid percent-encoding with non-hex digits"),
-        ("http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/%A", false, "incomplete percent-encoding triplet"),
-        ("http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/%", false, "lone percent sign is invalid"),
-        ("http://-.~_!$&'()*+,;=:%40:80%2f::::::@example.com", true, "a valid IRI with many special characters"),
-        ("http://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]", true, "a valid IRI based on IPv6"),
+        (
+            "http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/%6G",
+            false,
+            "invalid percent-encoding with non-hex digits",
+        ),
+        (
+            "http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/%A",
+            false,
+            "incomplete percent-encoding triplet",
+        ),
+        (
+            "http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/%",
+            false,
+            "lone percent sign is invalid",
+        ),
+        (
+            "http://-.~_!$&'()*+,;=:%40:80%2f::::::@example.com",
+            true,
+            "a valid IRI with many special characters",
+        ),
+        (
+            "http://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]",
+            true,
+            "a valid IRI based on IPv6",
+        ),
         (
             "http://2001:0db8:85a3:0000:0000:8a2e:0370:7334",
             false,
             "an IPv6 address without enclosing brackets is invalid",
         ),
         ("/abc", false, "an invalid relative IRI Reference"),
-        ("\\\\WINDOWS\\fil\u{eb}\u{df}\u{e5}r\u{e9}", false, "an invalid IRI"),
-        ("\u{e2}\u{3c0}\u{3c0}", false, "an invalid IRI though valid IRI reference"),
-        ("http://[::ffff:192.168.0.01]", false, "an IPv6 host whose embedded IPv4 has a leading zero is invalid"),
-        ("http://[2001:db8::1]", true, "a valid IRI with a compressed IPv6 host"),
-        ("http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/\n", false, "a trailing newline after a valid IRI is invalid"),
-        ("http://192.168.0.1/p", true, "a valid IRI with an IPv4 host"),
-        ("urn:example:resource", true, "a valid IRI with no authority and a rootless path"),
-        ("file:/etc/hosts", true, "a valid IRI with no authority and an absolute path"),
+        (
+            "\\\\WINDOWS\\fil\u{eb}\u{df}\u{e5}r\u{e9}",
+            false,
+            "an invalid IRI",
+        ),
+        (
+            "\u{e2}\u{3c0}\u{3c0}",
+            false,
+            "an invalid IRI though valid IRI reference",
+        ),
+        (
+            "http://[::ffff:192.168.0.01]",
+            false,
+            "an IPv6 host whose embedded IPv4 has a leading zero is invalid",
+        ),
+        (
+            "http://[2001:db8::1]",
+            true,
+            "a valid IRI with a compressed IPv6 host",
+        ),
+        (
+            "http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/\n",
+            false,
+            "a trailing newline after a valid IRI is invalid",
+        ),
+        (
+            "http://192.168.0.1/p",
+            true,
+            "a valid IRI with an IPv4 host",
+        ),
+        (
+            "urn:example:resource",
+            true,
+            "a valid IRI with no authority and a rootless path",
+        ),
+        (
+            "file:/etc/hosts",
+            true,
+            "a valid IRI with no authority and an absolute path",
+        ),
         (
             "http://\u{192}\u{f8}\u{f8}.\u{df}\u{e5}r/\u{10300}",
             true,
@@ -111,7 +163,10 @@ mod tests {
 
     #[test]
     fn json_schema_test_suite() {
-        let failures: Vec<_> = SUITE.iter().filter(|&&(value, valid, _)| is_iri(value) != valid).collect();
+        let failures: Vec<_> = SUITE
+            .iter()
+            .filter(|&&(value, valid, _)| is_iri(value) != valid)
+            .collect();
         assert!(failures.is_empty(), "{failures:#?}");
     }
 }

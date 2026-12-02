@@ -36,7 +36,9 @@ pub struct SuiteTest {
 }
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
 }
 
 fn root() -> PathBuf {
@@ -46,13 +48,21 @@ fn root() -> PathBuf {
 /// Every test file of drafts 2020-12 and 7.
 pub fn suite_files() -> Vec<SuiteFile> {
     let mut files = Vec::new();
-    for (dir, draft) in [("draft2020-12", Draft::Draft2020_12), ("draft7", Draft::Draft7)] {
+    for (dir, draft) in [
+        ("draft2020-12", Draft::Draft2020_12),
+        ("draft7", Draft::Draft7),
+    ] {
         let tests = root().join("tests");
         for path in json_files(&tests.join(dir)) {
             let name = relative(&tests, &path);
             let name = name.strip_suffix(".json").unwrap_or(&name).to_string();
-            let groups = serde_json::from_str(&read(&path)).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            files.push(SuiteFile { name, draft, groups });
+            let groups = serde_json::from_str(&read(&path))
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            files.push(SuiteFile {
+                name,
+                draft,
+                groups,
+            });
         }
     }
     files
@@ -63,15 +73,29 @@ pub fn suite_schemas() -> IndexMap<String, JsonSchema> {
     let mut schemas = IndexMap::new();
     let remotes = root().join("remotes");
     for path in json_files(&remotes) {
-        schemas.insert(format!("http://localhost:1234/{}", relative(&remotes, &path)), read_json(&path));
+        schemas.insert(
+            format!("http://localhost:1234/{}", relative(&remotes, &path)),
+            read_json(&path),
+        );
     }
     let meta = fixtures().join("meta-schemas");
-    schemas.insert("http://json-schema.org/draft-07/schema".to_string(), read_json(&meta.join("draft-07-schema.json")));
+    schemas.insert(
+        "http://json-schema.org/draft-07/schema".to_string(),
+        read_json(&meta.join("draft-07-schema.json")),
+    );
     schemas.insert(
         "https://json-schema.org/draft/2020-12/schema".to_string(),
         read_json(&meta.join("draft2020-12-schema.json")),
     );
-    for vocabulary in ["core", "applicator", "unevaluated", "validation", "meta-data", "format-annotation", "content"] {
+    for vocabulary in [
+        "core",
+        "applicator",
+        "unevaluated",
+        "validation",
+        "meta-data",
+        "format-annotation",
+        "content",
+    ] {
         schemas.insert(
             format!("https://json-schema.org/draft/2020-12/meta/{vocabulary}"),
             read_json(&meta.join(format!("draft2020-12-meta-{vocabulary}.json"))),
@@ -90,8 +114,13 @@ fn read_json(path: &Path) -> JsonSchema {
 
 /// `path` below `base`, with `/` between its parts on every platform.
 fn relative(base: &Path, path: &Path) -> String {
-    let rest = path.strip_prefix(base).unwrap_or_else(|_| panic!("{} is not below {}", path.display(), base.display()));
-    rest.iter().map(|part| part.to_string_lossy()).collect::<Vec<_>>().join("/")
+    let rest = path
+        .strip_prefix(base)
+        .unwrap_or_else(|_| panic!("{} is not below {}", path.display(), base.display()));
+    rest.iter()
+        .map(|part| part.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {

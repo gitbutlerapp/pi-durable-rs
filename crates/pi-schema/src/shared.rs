@@ -49,7 +49,11 @@ pub struct InvalidRegex {
 /// the `u` flag; a source that is invalid with it (some older schemas escape characters `u` rejects) compiles
 /// without it.
 pub fn shared_regex(source: &str) -> Result<Arc<SharedRegex>, InvalidRegex> {
-    let hit = REGEXES.lock().expect("regex cache").get(source).and_then(Weak::upgrade);
+    let hit = REGEXES
+        .lock()
+        .expect("regex cache")
+        .get(source)
+        .and_then(Weak::upgrade);
     if let Some(hit) = hit {
         return Ok(hit);
     }
@@ -60,12 +64,19 @@ pub fn shared_regex(source: &str) -> Result<Arc<SharedRegex>, InvalidRegex> {
             reason: v8_reason(source, &error.text),
         })?,
     };
-    let shared = Arc::new(SharedRegex { source: source.to_string(), re });
-    REGEXES.lock().expect("regex cache").insert(source.to_string(), Arc::downgrade(&shared));
+    let shared = Arc::new(SharedRegex {
+        source: source.to_string(),
+        re,
+    });
+    REGEXES
+        .lock()
+        .expect("regex cache")
+        .insert(source.to_string(), Arc::downgrade(&shared));
     Ok(shared)
 }
 
-static REGEXES: LazyLock<Mutex<HashMap<String, Weak<SharedRegex>>>> = LazyLock::new(Default::default);
+static REGEXES: LazyLock<Mutex<HashMap<String, Weak<SharedRegex>>>> =
+    LazyLock::new(Default::default);
 
 // The FinalizationRegistry's cleanup: the entry goes once its regex is gone, unless another took its place.
 //
@@ -74,7 +85,10 @@ static REGEXES: LazyLock<Mutex<HashMap<String, Weak<SharedRegex>>>> = LazyLock::
 impl Drop for SharedRegex {
     fn drop(&mut self) {
         let mut regexes = REGEXES.lock().expect("regex cache");
-        if regexes.get(&self.source).is_some_and(|entry| entry.strong_count() == 0) {
+        if regexes
+            .get(&self.source)
+            .is_some_and(|entry| entry.strong_count() == 0)
+        {
             regexes.remove(&self.source);
         }
     }
@@ -90,16 +104,24 @@ fn v8_reason(pattern: &str, regress: &str) -> String {
         "Unbalanced parenthesis" => "Unterminated group",
         "Unbalanced bracket" => "Unterminated character class",
         "Invalid atom character" | "Invalid braced quantifier" => "Nothing to repeat",
-        "Quantifier not allowed here" if PatternScan::new(pattern).quantified_lookbehind => "Invalid quantifier",
+        "Quantifier not allowed here" if PatternScan::new(pattern).quantified_lookbehind => {
+            "Invalid quantifier"
+        }
         "Quantifier not allowed here" => "Nothing to repeat",
         "Invalid quantifier" => "numbers out of order in {} quantifier",
         "Incomplete escape" => "\\ at end of pattern",
         "Invalid group modifier" => PatternScan::new(pattern).modifier_reason(),
-        "Invalid token at named capture group identifier" => PatternScan::new(pattern).group_name_reason(),
+        "Invalid token at named capture group identifier" => {
+            PatternScan::new(pattern).group_name_reason()
+        }
         "Invalid named backreference syntax" => PatternScan::new(pattern).named_reference_reason(),
         "Duplicate capture group name" => "Duplicate capture group name",
-        _ if regress.starts_with("Range values reversed") => "Range out of order in character class",
-        _ if regress.starts_with("Backreference to invalid named capture group") => "Invalid named capture referenced",
+        _ if regress.starts_with("Range values reversed") => {
+            "Range out of order in character class"
+        }
+        _ if regress.starts_with("Backreference to invalid named capture group") => {
+            "Invalid named capture referenced"
+        }
         _ => regress,
     };
     reason.to_string()
@@ -157,7 +179,8 @@ impl PatternScan {
                     }
                     Some(lookbehind) => {
                         let quantifier = matches!(chars.get(i + 1), Some('*' | '+' | '?'))
-                            || (chars.get(i + 1) == Some(&'{') && chars.get(i + 2).is_some_and(char::is_ascii_digit));
+                            || (chars.get(i + 1) == Some(&'{')
+                                && chars.get(i + 2).is_some_and(char::is_ascii_digit));
                         scan.quantified_lookbehind |= lookbehind && quantifier;
                     }
                 },
@@ -182,7 +205,11 @@ impl PatternScan {
             if matches!(rest.first(), Some(':' | '=' | '!' | '<')) {
                 continue;
             }
-            let flags: Vec<char> = rest.iter().copied().take_while(|c| matches!(c, 'i' | 'm' | 's' | '-')).collect();
+            let flags: Vec<char> = rest
+                .iter()
+                .copied()
+                .take_while(|c| matches!(c, 'i' | 'm' | 's' | '-'))
+                .collect();
             if rest.get(flags.len()) != Some(&':') {
                 return "Invalid group";
             }
@@ -191,7 +218,11 @@ impl PatternScan {
             if dashes > 1 {
                 return "Multiple dashes in flag group";
             }
-            if letters.iter().enumerate().any(|(n, c)| letters[..n].contains(c)) {
+            if letters
+                .iter()
+                .enumerate()
+                .any(|(n, c)| letters[..n].contains(c))
+            {
                 return "Repeated flag in flag group";
             }
             if letters.is_empty() {
@@ -207,7 +238,9 @@ impl PatternScan {
             let rest = &self.after(i)[1..];
             match rest.first() {
                 None => return "Invalid group",
-                Some('<') if !matches!(rest.get(1), Some('=' | '!')) && !valid_group_name(&rest[1..]) => {
+                Some('<')
+                    if !matches!(rest.get(1), Some('=' | '!')) && !valid_group_name(&rest[1..]) =>
+                {
                     return "Invalid capture group name";
                 }
                 _ => {}
@@ -233,10 +266,15 @@ impl PatternScan {
 /// Whether `rest` starts with a group name and its closing `>`: an identifier start (a letter, `$`, `_`) followed by
 /// identifier parts.
 fn valid_group_name(rest: &[char]) -> bool {
-    let Some(end) = rest.iter().position(|c| *c == '>') else { return false };
+    let Some(end) = rest.iter().position(|c| *c == '>') else {
+        return false;
+    };
     let name = &rest[..end];
-    name.first().is_some_and(|c| c.is_alphabetic() || matches!(c, '$' | '_'))
-        && name.iter().all(|c| c.is_alphanumeric() || matches!(c, '$' | '_' | '\u{200c}' | '\u{200d}'))
+    name.first()
+        .is_some_and(|c| c.is_alphabetic() || matches!(c, '$' | '_'))
+        && name
+            .iter()
+            .all(|c| c.is_alphanumeric() || matches!(c, '$' | '_' | '\u{200c}' | '\u{200d}'))
 }
 
 /// The number of cached regular expressions (for tests).
@@ -247,7 +285,12 @@ pub fn shared_regex_count() -> usize {
 /// The number of cached regular expressions whose source starts with `prefix` (for tests, which run in parallel in
 /// one process, so the total count also moves with other tests' schemas).
 pub fn shared_regex_count_with_prefix(prefix: &str) -> usize {
-    REGEXES.lock().expect("regex cache").keys().filter(|k| k.starts_with(prefix)).count()
+    REGEXES
+        .lock()
+        .expect("regex cache")
+        .keys()
+        .filter(|k| k.starts_with(prefix))
+        .count()
 }
 
 #[cfg(test)]
@@ -290,7 +333,10 @@ mod tests {
         ];
         for (pattern, reason) in cases {
             let error = shared_regex(pattern).unwrap_err();
-            assert_eq!(error.to_string(), format!("Invalid regular expression: /{pattern}/: {reason}"));
+            assert_eq!(
+                error.to_string(),
+                format!("Invalid regular expression: /{pattern}/: {reason}")
+            );
         }
     }
 }

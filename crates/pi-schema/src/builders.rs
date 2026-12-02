@@ -33,7 +33,10 @@ pub struct Schema<T = Value> {
 
 impl<T> Schema<T> {
     fn new(value: Value) -> Self {
-        Schema { value, _static: PhantomData }
+        Schema {
+            value,
+            _static: PhantomData,
+        }
     }
 
     /// The JSON Schema.
@@ -418,6 +421,9 @@ mod tests {
     #[test]
     fn options_keep_call_order() {
         let schema = str().description("d").min_length(1.0);
-        assert_eq!(pi_js::stringify(&schema), r#"{"type":"string","description":"d","minLength":1}"#);
+        assert_eq!(
+            pi_js::stringify(&schema),
+            r#"{"type":"string","description":"d","minLength":1}"#
+        );
     }
 }

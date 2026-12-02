@@ -43,9 +43,21 @@ mod tests {
     /// (value, valid, description).
     const SUITE: &[(&str, bool, &str)] = &[
         ("([abc])+\\s+$", true, "a valid regular expression"),
-        ("^(abc]", false, "a regular expression with unclosed parens is invalid"),
-        ("*a", false, "a quantifier with nothing to repeat is invalid"),
-        ("[z-a]", false, "a character class range in reverse order is invalid"),
+        (
+            "^(abc]",
+            false,
+            "a regular expression with unclosed parens is invalid",
+        ),
+        (
+            "*a",
+            false,
+            "a quantifier with nothing to repeat is invalid",
+        ),
+        (
+            "[z-a]",
+            false,
+            "a character class range in reverse order is invalid",
+        ),
         ("\\", false, "a trailing backslash is invalid"),
         ("a)", false, "an unmatched closing parenthesis is invalid"),
         ("[abc", false, "an unterminated character class is invalid"),
@@ -55,16 +67,36 @@ mod tests {
         ("[^a-z]", true, "a negated range character class is valid"),
         ("a+?", true, "a lazy quantifier is valid"),
         ("\\a", false, "when used as a pattern"),
-        ("(?P<name>x)", false, "Python named group (?P<name>...) is not ECMA 262"),
-        ("(?P<n>a)(?P=n)", false, "Python named backreference (?P=name) is not ECMA 262"),
-        ("(?#comment)a", false, "inline comment group (?#...) is not ECMA 262"),
+        (
+            "(?P<name>x)",
+            false,
+            "Python named group (?P<name>...) is not ECMA 262",
+        ),
+        (
+            "(?P<n>a)(?P=n)",
+            false,
+            "Python named backreference (?P=name) is not ECMA 262",
+        ),
+        (
+            "(?#comment)a",
+            false,
+            "inline comment group (?#...) is not ECMA 262",
+        ),
         ("(?i)abc", false, "a single global inline flag (?i)"),
         ("(?ims)abc", false, "multiple global inline flags (?ims)"),
         ("(?<name>x)", true, "an ECMA 262 named group (?<name>...)"),
-        ("(?<n>a)\\k<n>", true, "an ECMA 262 named backreference \\k<name>"),
+        (
+            "(?<n>a)\\k<n>",
+            true,
+            "an ECMA 262 named backreference \\k<name>",
+        ),
         ("(?<=a+)b", true, "a variable-width lookbehind (ES2018)"),
         ("[]", true, "an empty character class is valid ECMA 262"),
-        ("[^]", true, "a negated empty character class is valid ECMA 262"),
+        (
+            "[^]",
+            true,
+            "a negated empty character class is valid ECMA 262",
+        ),
         ("\\cA", true, "a control escape \\cA is valid ECMA 262"),
     ];
 
@@ -80,7 +112,10 @@ mod tests {
 
     #[test]
     fn json_schema_test_suite() {
-        let failures: Vec<_> = SUITE.iter().filter(|&&(value, valid, _)| is_regex(value) != valid).collect();
+        let failures: Vec<_> = SUITE
+            .iter()
+            .filter(|&&(value, valid, _)| is_regex(value) != valid)
+            .collect();
         assert!(failures.is_empty(), "{failures:#?}");
     }
 }

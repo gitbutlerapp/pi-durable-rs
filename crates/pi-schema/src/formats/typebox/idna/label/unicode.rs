@@ -33,7 +33,9 @@ fn has_invalid_hyphens(chars: &[char]) -> bool {
     if chars.first() == Some(&'-') || chars.last() == Some(&'-') {
         return true;
     }
-    chars.get(2..).is_some_and(|rest| rest.starts_with(&['-', '-']))
+    chars
+        .get(2..)
+        .is_some_and(|rest| rest.starts_with(&['-', '-']))
 }
 // ------------------------------------------------------------------
 // IsUnicodeLabel
@@ -55,7 +57,10 @@ pub fn is_unicode_label(value: &str) -> bool {
         return false;
     }
     // RFC 5891 §4.2.3.2 - Must not begin with a combining mark
-    if chars.first().is_some_and(|&c| Pattern::RE_COMBINING_MARK.test_char(c)) {
+    if chars
+        .first()
+        .is_some_and(|&c| Pattern::RE_COMBINING_MARK.test_char(c))
+    {
         return false;
     }
     let mut has_japanese = false;
@@ -106,7 +111,9 @@ pub fn is_unicode_label(value: &str) -> bool {
                 // Note: Full validation requires a Unicode joining type table. We reject
                 // only when preceded by ASCII (U+0000-U+007F), which can never satisfy
                 // the Virama or cursive-joining rules.
-                if prev.is_none_or(|prev| prev < 0x0080 && !Pattern::RE_VIRAMA.test_char(chars[i - 1])) {
+                if prev
+                    .is_none_or(|prev| prev < 0x0080 && !Pattern::RE_VIRAMA.test_char(chars[i - 1]))
+                {
                     return false;
                 }
             }

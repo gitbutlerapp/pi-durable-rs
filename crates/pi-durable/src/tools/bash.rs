@@ -19,7 +19,8 @@ use pi_schema::builders::{bool, num, obj, opt, str};
 use serde::{Deserialize, Serialize};
 
 use crate::env::{
-    ErrorCause, ExecCommand, ExecutionErrorCode, ShellExecOptions, ShellExecResult, ShellSpillOptions,
+    ErrorCause, ExecCommand, ExecutionErrorCode, ShellExecOptions, ShellExecResult,
+    ShellSpillOptions,
 };
 use crate::errors::error_message;
 use crate::harness::define::define_tool;

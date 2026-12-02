@@ -66,7 +66,13 @@ pub struct Coercer<'a> {
 impl<'a> Coercer<'a> {
     pub fn new(mut compiler: Compiler<'a>, schema: &'a Value) -> Result<Self, CompileError> {
         compiler.root()?;
-        Ok(Self { c: compiler, schema, entered: Vec::new(), cuts: 0, memo: None })
+        Ok(Self {
+            c: compiler,
+            schema,
+            entered: Vec::new(),
+            cuts: 0,
+            memo: None,
+        })
     }
 
     /// `value` coerced: a copy along the changed paths only, or `value` itself when nothing changes.
@@ -91,7 +97,11 @@ impl<'a> Coercer<'a> {
     /// `node` converted for `value` at a re-entry point: unchanged when that pair is already being converted.
     fn reenter(&mut self, node: &'a Value, base: &str, value: &Value, memoize: bool) -> Value {
         let key = node_key(node);
-        if self.entered.iter().any(|(n, v)| *n == key && same_value(v, value)) {
+        if self
+            .entered
+            .iter()
+            .any(|(n, v)| *n == key && same_value(v, value))
+        {
             self.cuts += 1;
             return value.clone();
         }
@@ -108,7 +118,9 @@ impl<'a> Coercer<'a> {
         if let Some(memo_key) = memo_key
             && self.cuts == cuts
         {
-            self.memo.get_or_insert_with(HashMap::new).insert(memo_key, result.clone());
+            self.memo
+                .get_or_insert_with(HashMap::new)
+                .insert(memo_key, result.clone());
         }
         result
     }
@@ -120,7 +132,11 @@ impl<'a> Coercer<'a> {
     }
 
     fn base_of(&mut self, node: &'a Value, base: &str) -> String {
-        if is_schema_object(node) { self.c.r.base_for(node, base) } else { base.to_string() }
+        if is_schema_object(node) {
+            self.c.r.base_for(node, base)
+        } else {
+            base.to_string()
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -128,7 +144,9 @@ impl<'a> Coercer<'a> {
     // ---------------------------------------------------------------------------------------------------------------
 
     fn drop_optional_nulls(&mut self, value: &Value, schema: &'a Value, base: &str) -> Value {
-        let Some(s) = schema.as_object() else { return value.clone() };
+        let Some(s) = schema.as_object() else {
+            return value.clone();
+        };
         let b = self.base_of(schema, base);
         if let Value::Array(items) = value {
             return map_items(items, |item, i| match item_schema_at(s, i) {
@@ -136,11 +154,18 @@ impl<'a> Coercer<'a> {
                 Some(item_schema) => self.drop_optional_nulls(item, item_schema, &b),
             });
         }
-        let Some(object) = value.as_object() else { return value.clone() };
+        let Some(object) = value.as_object() else {
+            return value.clone();
+        };
         let properties = schema_object(s.get("properties"));
         let patterns = patterns_of(s.get("patternProperties"));
-        let additional = s.get("additionalProperties").filter(|a| is_schema_object(a));
-        if patterns.is_empty() && additional.is_none() && !s.get("properties").is_some_and(is_schema_object) {
+        let additional = s
+            .get("additionalProperties")
+            .filter(|a| is_schema_object(a));
+        if patterns.is_empty()
+            && additional.is_none()
+            && !s.get("properties").is_some_and(is_schema_object)
+        {
             return value.clone();
         }
         let required: Vec<&str> = match s.get("required") {
@@ -149,7 +174,9 @@ impl<'a> Coercer<'a> {
         };
         let mut out: Option<Map<String, Value>> = None;
         for (key, property) in properties {
-            let Some(current) = object.get(key) else { continue };
+            let Some(current) = object.get(key) else {
+                continue;
+            };
             let is_ref = property.get("$ref").is_some_and(Value::is_string);
             if current.is_null()
                 && !required.contains(&key.as_str())
@@ -172,7 +199,9 @@ impl<'a> Coercer<'a> {
                         continue;
                     }
                     matched = true;
-                    let Some(current) = out.as_ref().unwrap_or(object).get(key).cloned() else { continue };
+                    let Some(current) = out.as_ref().unwrap_or(object).get(key).cloned() else {
+                        continue;
+                    };
                     let next = self.drop_optional_nulls(&current, item, &b);
                     set(&mut out, object, key, next);
                 }
@@ -190,10 +219,14 @@ impl<'a> Coercer<'a> {
     // ---------------------------------------------------------------------------------------------------------------
 
     fn convert(&mut self, node: &'a Value, base: &str, value: &Value) -> Value {
-        let Some(n) = node.as_object() else { return value.clone() };
+        let Some(n) = node.as_object() else {
+            return value.clone();
+        };
         let b = self.base_of(node, base);
         if let Some(Value::String(r#ref)) = n.get("$ref") {
-            let Ok(target) = self.c.r.resolve(r#ref, &b) else { return value.clone() };
+            let Ok(target) = self.c.r.resolve(r#ref, &b) else {
+                return value.clone();
+            };
             return if is_schema_object(target.node) {
                 self.reenter(target.node, &target.base, value, true)
             } else {
@@ -204,7 +237,13 @@ impl<'a> Coercer<'a> {
     }
 
     /// One schema node's conversion: its first keyword among `const`, `enum`, the unions, `allOf` and `type`.
-    fn convert_node(&mut self, node: &'a Value, n: &'a SchemaObject, b: &str, value: &Value) -> Value {
+    fn convert_node(
+        &mut self,
+        node: &'a Value,
+        n: &'a SchemaObject,
+        b: &str,
+        value: &Value,
+    ) -> Value {
         if let Some(literal) = n.get("const") {
             return convert_literal(literal, value).unwrap_or_else(|| value.clone());
         }
@@ -252,7 +291,13 @@ impl<'a> Coercer<'a> {
     }
 
     /// An enum is a union of its values: a member stays, else the first value the input converts to.
-    fn convert_enum(&mut self, node: &'a Value, values: &'a [Value], base: &str, value: &Value) -> Value {
+    fn convert_enum(
+        &mut self,
+        node: &'a Value,
+        values: &'a [Value],
+        base: &str,
+        value: &Value,
+    ) -> Value {
         if values.iter().any(|member| strict_equal(member, value)) {
             return value.clone();
         }
@@ -270,7 +315,13 @@ impl<'a> Coercer<'a> {
     /// are converted in order and only until one is accepted, so a later recursive branch is not entered needlessly.
     /// A node that also declares members (plain JSON Schema; TypeBox's never do) converts them into each candidate
     /// before it is checked, so a branch is not discarded for a sibling property that is converted after it.
-    fn convert_union(&mut self, node: &'a Value, branches: &'a [Value], base: &str, value: &Value) -> Value {
+    fn convert_union(
+        &mut self,
+        node: &'a Value,
+        branches: &'a [Value],
+        base: &str,
+        value: &Value,
+    ) -> Value {
         for branch in branches {
             if self.passes(branch, base, value) == Some(true) {
                 return self.convert_members(node, base, value);
@@ -291,7 +342,11 @@ impl<'a> Coercer<'a> {
         let declares = node.get("properties").is_some()
             || node.get("patternProperties").is_some()
             || node.get("additionalProperties").is_some();
-        if declares { self.convert_object(node, base, value) } else { value.clone() }
+        if declares {
+            self.convert_object(node, base, value)
+        } else {
+            value.clone()
+        }
     }
 
     fn convert_array(&mut self, node: &'a Value, base: &str, value: &Value) -> Value {
@@ -302,7 +357,9 @@ impl<'a> Coercer<'a> {
         };
         if let Some(prefix) = prefix {
             // A tuple converts its items and never wraps a single value.
-            let Value::Array(items) = value else { return value.clone() };
+            let Value::Array(items) = value else {
+                return value.clone();
+            };
             let rest = node.get("items").filter(|items| !items.is_array());
             return map_items(items, |item, i| match prefix.get(i).or(rest) {
                 None => item.clone(),
@@ -317,16 +374,22 @@ impl<'a> Coercer<'a> {
         }
         // The wrapped single value is converted by the item schema with the same value: a re-entry point.
         match node.get("items") {
-            Some(item) if is_schema_object(item) => Value::Array(vec![self.reenter(item, base, value, false)]),
+            Some(item) if is_schema_object(item) => {
+                Value::Array(vec![self.reenter(item, base, value, false)])
+            }
             _ => Value::Array(vec![value.clone()]),
         }
     }
 
     fn convert_object(&mut self, node: &'a Value, base: &str, value: &Value) -> Value {
-        let Some(object) = value.as_object() else { return value.clone() };
+        let Some(object) = value.as_object() else {
+            return value.clone();
+        };
         let properties = schema_object(node.get("properties"));
         let patterns = patterns_of(node.get("patternProperties"));
-        let additional = node.get("additionalProperties").filter(|a| is_schema_object(a));
+        let additional = node
+            .get("additionalProperties")
+            .filter(|a| is_schema_object(a));
         let mut out: Option<Map<String, Value>> = None;
         for (key, current) in object {
             let mut next = current.clone();
@@ -346,7 +409,8 @@ impl<'a> Coercer<'a> {
                 next = self.convert(additional, base, &next);
             }
             if !same_value(&next, current) {
-                out.get_or_insert_with(|| object.clone()).insert(key.clone(), next);
+                out.get_or_insert_with(|| object.clone())
+                    .insert(key.clone(), next);
             }
         }
         out.map_or_else(|| value.clone(), Value::Object)
@@ -357,7 +421,9 @@ impl<'a> Coercer<'a> {
     // ---------------------------------------------------------------------------------------------------------------
 
     fn coerce_types(&mut self, value: &Value, schema: &'a Value, base: &str) -> Value {
-        let Some(s) = schema.as_object() else { return value.clone() };
+        let Some(s) = schema.as_object() else {
+            return value.clone();
+        };
         let b = self.base_of(schema, base);
         let mut next = value.clone();
         if let Some(Value::Array(members)) = s.get("allOf") {
@@ -419,7 +485,9 @@ impl<'a> Coercer<'a> {
     ) -> Option<Value> {
         let properties = schema_object(schema.get("properties"));
         let patterns = patterns_of(schema.get("patternProperties"));
-        let additional = schema.get("additionalProperties").filter(|a| is_schema_object(a));
+        let additional = schema
+            .get("additionalProperties")
+            .filter(|a| is_schema_object(a));
         let mut out: Option<Map<String, Value>> = None;
         for (key, property) in properties {
             if let Some(current) = value.get(key) {
@@ -448,7 +516,9 @@ impl<'a> Coercer<'a> {
 
     fn coerce_items(&mut self, value: &[Value], schema: &'a SchemaObject, base: &str) -> Value {
         map_items(value, |item, i| match item_schema_at(schema, i) {
-            Some(item_schema) if is_schema_object(item_schema) => self.coerce_types(item, item_schema, base),
+            Some(item_schema) if is_schema_object(item_schema) => {
+                self.coerce_types(item, item_schema, base)
+            }
             _ => item.clone(),
         })
     }
@@ -460,14 +530,17 @@ fn set(out: &mut Option<Map<String, Value>>, value: &Map<String, Value>, key: &s
     if current.is_some_and(|current| same_value(&next, current)) {
         return;
     }
-    out.get_or_insert_with(|| value.clone()).insert(key.to_string(), next);
+    out.get_or_insert_with(|| value.clone())
+        .insert(key.to_string(), next);
 }
 
 /// `===` on results: primitives by value; arrays and objects by value too, since copy-on-write returns an unchanged
 /// object equal to its input.
 fn same_value(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Array(_), Value::Array(_)) | (Value::Object(_), Value::Object(_)) => deep_equal(a, b),
+        (Value::Array(_), Value::Array(_)) | (Value::Object(_), Value::Object(_)) => {
+            deep_equal(a, b)
+        }
         _ => strict_equal(a, b),
     }
 }
@@ -574,11 +647,14 @@ fn big_int_of_string(value: &str) -> Option<f64> {
         Some(rest) => (true, rest),
         None => (false, value),
     };
-    let integer = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (s == "0" || !s.starts_with('0'));
+    let integer = |s: &str| {
+        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (s == "0" || !s.starts_with('0'))
+    };
     let whole = if let Some(int) = digits.strip_suffix('n') {
         integer(int).then_some(int)?
     } else if let Some((int, fraction)) = digits.split_once('.') {
-        (integer(int) && !fraction.is_empty() && fraction.bytes().all(|b| b.is_ascii_digit())).then_some(int)?
+        (integer(int) && !fraction.is_empty() && fraction.bytes().all(|b| b.is_ascii_digit()))
+            .then_some(int)?
     } else {
         integer(digits).then_some(digits)?
     };
@@ -621,7 +697,8 @@ fn try_null(value: &Value) -> Option<Value> {
         Value::Null => Some(Value::Null),
         Value::String(s) => {
             let lowercase = s.to_lowercase();
-            (lowercase == "undefined" || lowercase == "null" || s.is_empty() || s == "0").then_some(Value::Null)
+            (lowercase == "undefined" || lowercase == "null" || s.is_empty() || s == "0")
+                .then_some(Value::Null)
         }
         _ => None,
     }
@@ -660,7 +737,11 @@ fn coerce_primitive(value: &Value, t: &str) -> Value {
                 Value::Null => return number(0.0),
                 Value::String(s) if !pi_js::trim(s).is_empty() => {
                     let parsed = pi_js::string_to_number(s);
-                    let ok = if t == "number" { parsed.is_finite() } else { parsed.is_finite() && parsed.fract() == 0.0 };
+                    let ok = if t == "number" {
+                        parsed.is_finite()
+                    } else {
+                        parsed.is_finite() && parsed.fract() == 0.0
+                    };
                     if ok {
                         return number(parsed);
                     }

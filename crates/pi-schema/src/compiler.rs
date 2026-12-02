@@ -22,21 +22,25 @@ use std::sync::{Arc, OnceLock, Weak};
 use serde_json::Value;
 
 use crate::annotations::{
-    ANNOTATING_FALSE, ANNOTATING_TRUE, AnnotatingCheck, AnnotatingSlot, DynamicScope, annotate_all, annotate_any, annotate_array,
-    annotate_dependent, annotate_if, annotate_object, ignore_annotations, indirect_annotating, isolate_annotations,
-    scoped_annotating, unevaluated_items, unevaluated_properties, with_fresh_annotations,
-};
-use crate::checks::{
-    ALWAYS, Bound, Entry, Guard, IS_ARRAY, IS_OBJECT, NEVER, Slot, TYPE_CHECKS, UNIQUE_CHECK, and, any_check,
-    bytes_check, const_check, contains_check, dependent_required_check, dependent_schemas_check, enum_check,
-    guard_array, guard_object, if_check, indirect, items_check, length_check, list_check, masked_any_check,
-    not_check, number_check, one_check, open_object, property_count_check, property_names_check, scoped_check,
-    strict_equal, string_check, tagged_check, type_check, type_mask,
+    ANNOTATING_FALSE, ANNOTATING_TRUE, AnnotatingCheck, AnnotatingSlot, DynamicScope, annotate_all,
+    annotate_any, annotate_array, annotate_dependent, annotate_if, annotate_object,
+    ignore_annotations, indirect_annotating, isolate_annotations, scoped_annotating,
+    unevaluated_items, unevaluated_properties, with_fresh_annotations,
 };
 use crate::checks::declared_object;
+use crate::checks::{
+    ALWAYS, Bound, Entry, Guard, IS_ARRAY, IS_OBJECT, NEVER, Slot, TYPE_CHECKS, UNIQUE_CHECK, and,
+    any_check, bytes_check, const_check, contains_check, dependent_required_check,
+    dependent_schemas_check, enum_check, guard_array, guard_object, if_check, indirect,
+    items_check, length_check, list_check, masked_any_check, not_check, number_check, one_check,
+    open_object, property_count_check, property_names_check, scoped_check, strict_equal,
+    string_check, tagged_check, type_check, type_mask,
+};
 use crate::resolver::{Resolved, Resolver, document_of, node_key, resolve_uri};
 use crate::shared::shared_regex;
-use crate::types::{Check, CompileError, CompileOptions, Draft, FormatCheck, JsonSchema, SchemaObject};
+use crate::types::{
+    Check, CompileError, CompileOptions, Draft, FormatCheck, JsonSchema, SchemaObject,
+};
 
 /// A schema object read without some of its keywords: upstream's copy of an object without them.
 #[derive(Clone, Copy)]
@@ -49,7 +53,11 @@ struct View<'a, 's> {
 
 impl<'a, 's> View<'a, 's> {
     fn whole(o: &'a SchemaObject) -> Self {
-        View { o, skip_annotating: false, skip: &[] }
+        View {
+            o,
+            skip_annotating: false,
+            skip: &[],
+        }
     }
 
     fn hidden(&self, k: &str) -> bool {
@@ -145,7 +153,8 @@ impl<'a> Compiler<'a> {
         self.fill_lookups()?;
         let root = if self.indirected {
             let keep: Vec<Check> = self.cache.values().cloned().collect();
-            let keep_annotating: Vec<AnnotatingCheck> = self.annotating_cache.values().cloned().collect();
+            let keep_annotating: Vec<AnnotatingCheck> =
+                self.annotating_cache.values().cloned().collect();
             let inner = check.clone();
             Arc::new(move |v: &Value| {
                 let _ = (&keep, &keep_annotating);
@@ -188,8 +197,16 @@ impl<'a> Compiler<'a> {
         loop {
             let anchors = self.r.dynamic_anchors.len();
             let added = !self.pending.is_empty() || !self.pending_annotating.is_empty();
-            lookups.extend(std::mem::take(&mut self.pending).into_iter().map(|l| (l, HashMap::new())));
-            annotating.extend(std::mem::take(&mut self.pending_annotating).into_iter().map(|l| (l, HashMap::new())));
+            lookups.extend(
+                std::mem::take(&mut self.pending)
+                    .into_iter()
+                    .map(|l| (l, HashMap::new())),
+            );
+            annotating.extend(
+                std::mem::take(&mut self.pending_annotating)
+                    .into_iter()
+                    .map(|l| (l, HashMap::new())),
+            );
             for (lookup, found) in &mut lookups {
                 for (uri, target, base) in self.anchors_named(&lookup.name) {
                     if let std::collections::hash_map::Entry::Vacant(entry) = found.entry(uri) {
@@ -225,7 +242,12 @@ impl<'a> Compiler<'a> {
             .iter()
             .filter_map(|(key, target)| {
                 let uri = key.strip_suffix(&suffix)?.to_string();
-                let base = self.r.base_of.get(&node_key(target)).cloned().unwrap_or_else(|| uri.clone());
+                let base = self
+                    .r
+                    .base_of
+                    .get(&node_key(target))
+                    .cloned()
+                    .unwrap_or_else(|| uri.clone());
                 Some((uri, *target, base))
             })
             .collect()
@@ -261,13 +283,19 @@ impl<'a> Compiler<'a> {
         Ok(check)
     }
 
-    fn build(&mut self, node: &'a Value, o: &'a SchemaObject, base: &str) -> Result<Check, CompileError> {
+    fn build(
+        &mut self,
+        node: &'a Value,
+        o: &'a SchemaObject,
+        base: &str,
+    ) -> Result<Check, CompileError> {
         if self.draft == Draft::Draft7
             && let Some(r) = o.get("$ref").and_then(Value::as_str)
         {
             return self.ref_(r, base);
         }
-        if self.draft != Draft::Draft7 && (o.contains_key("unevaluatedProperties") || o.contains_key("unevaluatedItems"))
+        if self.draft != Draft::Draft7
+            && (o.contains_key("unevaluatedProperties") || o.contains_key("unevaluatedItems"))
         {
             return Ok(with_fresh_annotations(self.annotating(node, base)?));
         }
@@ -305,7 +333,10 @@ impl<'a> Compiler<'a> {
             Value::Array(list) => list.clone(),
             other => vec![other.clone()],
         });
-        let single = types.as_ref().filter(|t| t.len() == 1).and_then(|t| t[0].as_str().map(str::to_string));
+        let single = types
+            .as_ref()
+            .filter(|t| t.len() == 1)
+            .and_then(|t| t[0].as_str().map(str::to_string));
         let single = single.as_deref();
         let type_in_group = if single == Some("bytes") {
             parts.push(bytes_check(
@@ -352,7 +383,12 @@ impl<'a> Compiler<'a> {
     }
 
     // The keywords that apply to the value itself, whatever its type.
-    fn in_place(&mut self, node: View<'a, '_>, base: &str, parts: &mut Vec<Check>) -> Result<(), CompileError> {
+    fn in_place(
+        &mut self,
+        node: View<'a, '_>,
+        base: &str,
+        parts: &mut Vec<Check>,
+    ) -> Result<(), CompileError> {
         if let Some(values) = node.array("enum") {
             parts.push(enum_check(values));
         }
@@ -360,7 +396,10 @@ impl<'a> Compiler<'a> {
             parts.push(const_check(value));
         }
         if let Some(all) = node.array("allOf") {
-            let checks = all.iter().map(|s| self.check(s, base)).collect::<Result<Vec<_>, _>>()?;
+            let checks = all
+                .iter()
+                .map(|s| self.check(s, base))
+                .collect::<Result<Vec<_>, _>>()?;
             parts.push(and(checks));
         }
         if let Some(any) = node.array("anyOf") {
@@ -396,15 +435,27 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    fn union(&mut self, branches: &'a [Value], base: &str, exactly_one: bool) -> Result<Check, CompileError> {
+    fn union(
+        &mut self,
+        branches: &'a [Value],
+        base: &str,
+        exactly_one: bool,
+    ) -> Result<Check, CompileError> {
         if let Some(check) = const_union(branches, exactly_one) {
             return Ok(check);
         }
         if let Some(check) = self.tagged(branches, base)? {
             return Ok(check);
         }
-        let checks = branches.iter().map(|s| self.check(s, base)).collect::<Result<Vec<_>, _>>()?;
-        Ok(if exactly_one { one_check(checks) } else { any_of(checks) })
+        let checks = branches
+            .iter()
+            .map(|s| self.check(s, base))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(if exactly_one {
+            one_check(checks)
+        } else {
+            any_of(checks)
+        })
     }
 
     fn ref_(&mut self, r: &str, base: &str) -> Result<Check, CompileError> {
@@ -418,13 +469,19 @@ impl<'a> Compiler<'a> {
     }
 
     fn dynamic_ref(&mut self, r: &str, base: &str) -> Result<Check, CompileError> {
-        let Some((initial, name)) = self.bookended(r, base)? else { return self.ref_(r, base) };
+        let Some((initial, name)) = self.bookended(r, base)? else {
+            return self.ref_(r, base);
+        };
         let fallback = self.check(initial.node, &initial.base)?;
         let found = Arc::new(OnceLock::new());
-        self.pending.push(PendingLookup { name, found: found.clone() });
+        self.pending.push(PendingLookup {
+            name,
+            found: found.clone(),
+        });
         let scope = self.scope.clone();
         Ok(Arc::new(move |v| {
-            let found: &HashMap<String, Weak<DynCheck>> = found.get().expect("dynamic lookups are filled at compile");
+            let found: &HashMap<String, Weak<DynCheck>> =
+                found.get().expect("dynamic lookups are filled at compile");
             match scope.find(|uri| found.get(uri).and_then(Weak::upgrade)) {
                 Some(check) => check(v),
                 None => fallback(v),
@@ -433,12 +490,21 @@ impl<'a> Compiler<'a> {
     }
 
     /// The initial target and anchor name of a `$dynamicRef` that resolves dynamically, or None for a plain ref.
-    fn bookended(&mut self, r: &str, base: &str) -> Result<Option<(Resolved<'a>, String)>, CompileError> {
+    fn bookended(
+        &mut self,
+        r: &str,
+        base: &str,
+    ) -> Result<Option<(Resolved<'a>, String)>, CompileError> {
         let initial = self.r.resolve(r, base)?;
         let uri = resolve_uri(r, base);
         let doc_len = document_of(&uri).len();
-        let name = if uri.len() > doc_len { uri[doc_len + 1..].to_string() } else { String::new() };
-        let anchored = initial.node.get("$dynamicAnchor").and_then(Value::as_str) == Some(name.as_str());
+        let name = if uri.len() > doc_len {
+            uri[doc_len + 1..].to_string()
+        } else {
+            String::new()
+        };
+        let anchored =
+            initial.node.get("$dynamicAnchor").and_then(Value::as_str) == Some(name.as_str());
         if name.is_empty() || name.starts_with('/') || !anchored {
             return Ok(None);
         }
@@ -456,8 +522,14 @@ impl<'a> Compiler<'a> {
         }
         let mut resolved: Vec<&'a SchemaObject> = Vec::new();
         for branch in branches {
-            let Value::Object(b) = branch else { return Ok(None) };
-            let r = if b.len() == 1 { b.get("$ref").and_then(Value::as_str) } else { None };
+            let Value::Object(b) = branch else {
+                return Ok(None);
+            };
+            let r = if b.len() == 1 {
+                b.get("$ref").and_then(Value::as_str)
+            } else {
+                None
+            };
             let node = match r {
                 None => branch,
                 Some(r) => {
@@ -465,10 +537,14 @@ impl<'a> Compiler<'a> {
                     self.r.resolve(r, &base)?.node
                 }
             };
-            let Value::Object(node) = node else { return Ok(None) };
+            let Value::Object(node) = node else {
+                return Ok(None);
+            };
             resolved.push(node);
         }
-        let Some(Value::Object(first)) = resolved[0].get("properties") else { return Ok(None) };
+        let Some(Value::Object(first)) = resolved[0].get("properties") else {
+            return Ok(None);
+        };
         for key in first.keys() {
             let tags: Vec<Option<&Value>> = resolved.iter().map(|s| tag_of(s, key)).collect();
             if tags.iter().any(Option::is_none) {
@@ -480,13 +556,20 @@ impl<'a> Compiler<'a> {
             if !distinct {
                 continue;
             }
-            let checks = branches.iter().map(|s| self.check(s, base)).collect::<Result<Vec<_>, _>>()?;
+            let checks = branches
+                .iter()
+                .map(|s| self.check(s, base))
+                .collect::<Result<Vec<_>, _>>()?;
             return Ok(Some(tagged_check(key.clone(), tags, checks)));
         }
         Ok(None)
     }
 
-    fn string_group(&mut self, node: View<'a, '_>, strict: bool) -> Result<Option<Check>, CompileError> {
+    fn string_group(
+        &mut self,
+        node: View<'a, '_>,
+        strict: bool,
+    ) -> Result<Option<Check>, CompileError> {
         let min = number(node.get("minLength")).unwrap_or(0.0);
         let max = number(node.get("maxLength")).unwrap_or(f64::INFINITY);
         let re = match node.str("pattern") {
@@ -509,7 +592,10 @@ impl<'a> Compiler<'a> {
         let xmin = bound(node.get("exclusiveMinimum"));
         let xmax = bound(node.get("exclusiveMaximum"));
         let multiple_of = bound(node.get("multipleOf"));
-        if [min, max, xmin, xmax, multiple_of].iter().all(Option::is_none) {
+        if [min, max, xmin, xmax, multiple_of]
+            .iter()
+            .all(Option::is_none)
+        {
             return None;
         }
         let inf = f64::INFINITY;
@@ -523,7 +609,12 @@ impl<'a> Compiler<'a> {
         ))
     }
 
-    fn object_group(&mut self, node: View<'a, '_>, base: &str, strict: bool) -> Result<Option<Check>, CompileError> {
+    fn object_group(
+        &mut self,
+        node: View<'a, '_>,
+        base: &str,
+        strict: bool,
+    ) -> Result<Option<Check>, CompileError> {
         let only_core = OBJECT_EXTRAS.iter().all(|k| node.get(k).is_none());
         // A schema with only the core object keywords gets one closure that also does the type guard.
         let guard = if only_core {
@@ -542,7 +633,10 @@ impl<'a> Compiler<'a> {
         let min_properties = number(node.get("minProperties"));
         let max_properties = number(node.get("maxProperties"));
         if min_properties.is_some() || max_properties.is_some() {
-            parts.push(property_count_check(min_properties.unwrap_or(0.0), max_properties.unwrap_or(f64::INFINITY)));
+            parts.push(property_count_check(
+                min_properties.unwrap_or(0.0),
+                max_properties.unwrap_or(f64::INFINITY),
+            ));
         }
         let mut dependent_required: Vec<(String, Vec<Value>)> = Vec::new();
         let mut dependent_schemas: Vec<(String, Check)> = Vec::new();
@@ -570,30 +664,50 @@ impl<'a> Compiler<'a> {
             parts.push(dependent_schemas_check(dependent_schemas));
         }
         if parts.is_empty() {
-            return Ok(if strict { Some(IS_OBJECT.clone()) } else { None });
+            return Ok(if strict {
+                Some(IS_OBJECT.clone())
+            } else {
+                None
+            });
         }
         Ok(Some(guard_object(and(parts), strict)))
     }
 
-    fn object_core(&mut self, node: View<'a, '_>, base: &str, guard: Guard) -> Result<Option<Check>, CompileError> {
+    fn object_core(
+        &mut self,
+        node: View<'a, '_>,
+        base: &str,
+        guard: Guard,
+    ) -> Result<Option<Check>, CompileError> {
         static EMPTY: OnceLock<SchemaObject> = OnceLock::new();
         let empty = EMPTY.get_or_init(SchemaObject::new);
         let properties = node.object("properties").unwrap_or(empty);
-        let required: Vec<&str> =
-            node.array("required").map(|list| list.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let required: Vec<&str> = node
+            .array("required")
+            .map(|list| list.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
         let patterns = node.object("patternProperties").unwrap_or(empty);
         let additional = node.get("additionalProperties");
         let keys: Vec<&'a String> = properties.keys().collect();
-        if keys.len() + required.len() + patterns.len() == 0 && matches!(additional, None | Some(Value::Bool(true))) {
+        if keys.len() + required.len() + patterns.len() == 0
+            && matches!(additional, None | Some(Value::Bool(true)))
+        {
             return Ok(None);
         }
         let mut entries: Vec<Entry> = Vec::new();
         for (k, s) in properties {
             let check = self.check(s, base)?;
-            entries.push(Entry { key: k.clone(), check, required: required.contains(&k.as_str()) });
+            entries.push(Entry {
+                key: k.clone(),
+                check,
+                required: required.contains(&k.as_str()),
+            });
         }
-        let extra_required: Vec<String> =
-            required.iter().filter(|k| !properties.contains_key(**k)).map(|k| k.to_string()).collect();
+        let extra_required: Vec<String> = required
+            .iter()
+            .filter(|k| !properties.contains_key(**k))
+            .map(|k| k.to_string())
+            .collect();
         let mut pats = Vec::new();
         for (p, s) in patterns {
             pats.push((shared_regex(p)?, self.check(s, base)?));
@@ -604,14 +718,34 @@ impl<'a> Compiler<'a> {
         };
         let closed = additional == Some(&Value::Bool(false));
         if pats.is_empty() && extra_required.is_empty() && (extra.is_none() || closed) {
-            let required_count = keys.iter().filter(|k| required.contains(&k.as_str())).count();
-            return Ok(Some(declared_object(entries, required_count, closed, guard)));
+            let required_count = keys
+                .iter()
+                .filter(|k| required.contains(&k.as_str()))
+                .count();
+            return Ok(Some(declared_object(
+                entries,
+                required_count,
+                closed,
+                guard,
+            )));
         }
         let keys = keys.into_iter().cloned().collect();
-        Ok(Some(open_object(entries, keys, extra_required, pats, extra, guard)))
+        Ok(Some(open_object(
+            entries,
+            keys,
+            extra_required,
+            pats,
+            extra,
+            guard,
+        )))
     }
 
-    fn array_group(&mut self, node: View<'a, '_>, base: &str, strict: bool) -> Result<Option<Check>, CompileError> {
+    fn array_group(
+        &mut self,
+        node: View<'a, '_>,
+        base: &str,
+        strict: bool,
+    ) -> Result<Option<Check>, CompileError> {
         let mut prefix: &'a [Value] = &[];
         let rest: Option<&'a Value>;
         if let Some(items) = node.array("items") {
@@ -625,7 +759,10 @@ impl<'a> Compiler<'a> {
             }
             rest = node.get("items");
         }
-        let prefix_checks = prefix.iter().map(|s| self.check(s, base)).collect::<Result<Vec<_>, _>>()?;
+        let prefix_checks = prefix
+            .iter()
+            .map(|s| self.check(s, base))
+            .collect::<Result<Vec<_>, _>>()?;
         let rest_check = match rest {
             None | Some(Value::Bool(true)) => None,
             Some(s) => Some(self.check(s, base)?),
@@ -633,7 +770,10 @@ impl<'a> Compiler<'a> {
         let min_items = number(node.get("minItems"));
         let max_items = number(node.get("maxItems"));
         let unique = node.get("uniqueItems") == Some(&Value::Bool(true));
-        if node.get("contains").is_none() && !unique && (!prefix_checks.is_empty() || rest_check.is_some()) {
+        if node.get("contains").is_none()
+            && !unique
+            && (!prefix_checks.is_empty() || rest_check.is_some())
+        {
             // The common array: one closure for the guard, the length bounds and the items.
             let guard = if strict { Guard::Strict } else { Guard::Loose };
             return Ok(Some(list_check(
@@ -649,12 +789,23 @@ impl<'a> Compiler<'a> {
             parts.push(items_check(prefix_checks, rest_check));
         }
         if min_items.is_some() || max_items.is_some() {
-            parts.push(length_check(min_items.unwrap_or(0.0), max_items.unwrap_or(f64::INFINITY)));
+            parts.push(length_check(
+                min_items.unwrap_or(0.0),
+                max_items.unwrap_or(f64::INFINITY),
+            ));
         }
         if let Some(contains) = node.get("contains") {
             let draft7 = self.draft == Draft::Draft7;
-            let min = if draft7 { 1.0 } else { number(node.get("minContains")).unwrap_or(1.0) };
-            let max = if draft7 { f64::INFINITY } else { number(node.get("maxContains")).unwrap_or(f64::INFINITY) };
+            let min = if draft7 {
+                1.0
+            } else {
+                number(node.get("minContains")).unwrap_or(1.0)
+            };
+            let max = if draft7 {
+                f64::INFINITY
+            } else {
+                number(node.get("maxContains")).unwrap_or(f64::INFINITY)
+            };
             parts.push(contains_check(self.check(contains, base)?, min, max));
         }
         if unique {
@@ -667,7 +818,11 @@ impl<'a> Compiler<'a> {
     }
 
     /// The annotating check of a schema evaluated in place (only below `unevaluatedProperties`/`unevaluatedItems`).
-    pub fn annotating(&mut self, node: &'a Value, base: &str) -> Result<AnnotatingCheck, CompileError> {
+    pub fn annotating(
+        &mut self,
+        node: &'a Value,
+        base: &str,
+    ) -> Result<AnnotatingCheck, CompileError> {
         let o = match node {
             Value::Bool(true) => return Ok(ANNOTATING_TRUE.clone()),
             Value::Bool(false) => return Ok(ANNOTATING_FALSE.clone()),
@@ -680,7 +835,8 @@ impl<'a> Compiler<'a> {
             return Ok(cached.clone());
         }
         let slot: AnnotatingSlot = Arc::new(OnceLock::new());
-        self.annotating_cache.insert(key, indirect_annotating(slot.clone()));
+        self.annotating_cache
+            .insert(key, indirect_annotating(slot.clone()));
         self.building_annotating.insert(key);
         let b = self.r.base_for(node, base);
         let check = self.build_annotating(View::whole(o), Some(node), &b);
@@ -700,8 +856,14 @@ impl<'a> Compiler<'a> {
         skip: &[&str],
         base: &str,
     ) -> Result<AnnotatingCheck, CompileError> {
-        let Value::Object(o) = node else { return self.annotating(node, base) };
-        let view = View { o, skip_annotating: false, skip };
+        let Value::Object(o) = node else {
+            return self.annotating(node, base);
+        };
+        let view = View {
+            o,
+            skip_annotating: false,
+            skip,
+        };
         let check = self.build_annotating(view, None, base)?;
         self.fill_late_lookups()?;
         Ok(check)
@@ -714,14 +876,23 @@ impl<'a> Compiler<'a> {
         base: &str,
     ) -> Result<AnnotatingCheck, CompileError> {
         let annotates = node.keys().any(|k| ANNOTATING.contains(&k.as_str()));
-        let rest = View { skip_annotating: true, ..node };
+        let rest = View {
+            skip_annotating: true,
+            ..node
+        };
         let plain = self.plain(rest, base)?;
         let mut parts: Vec<AnnotatingCheck> = Vec::new();
         if annotates {
             self.annotating_parts(node, base, &mut parts)?;
         }
-        let all = if parts.is_empty() { ignore_annotations(plain) } else { annotate_all(plain, parts) };
-        let own = if node.get("unevaluatedProperties").is_some() || node.get("unevaluatedItems").is_some() {
+        let all = if parts.is_empty() {
+            ignore_annotations(plain)
+        } else {
+            annotate_all(plain, parts)
+        };
+        let own = if node.get("unevaluatedProperties").is_some()
+            || node.get("unevaluatedItems").is_some()
+        {
             isolate_annotations(all)
         } else {
             all
@@ -758,10 +929,23 @@ impl<'a> Compiler<'a> {
             };
             parts.push(annotate_object(props, pats, extra));
         }
-        if node.get("prefixItems").is_some() || node.get("items").is_some() || node.get("contains").is_some() {
-            let prefix: &'a [Value] = node.array("prefixItems").or_else(|| node.array("items")).map_or(&[], |v| v);
-            let rest = if node.array("items").is_some() { node.get("additionalItems") } else { node.get("items") };
-            let prefix_checks = prefix.iter().map(|s| self.check(s, base)).collect::<Result<Vec<_>, _>>()?;
+        if node.get("prefixItems").is_some()
+            || node.get("items").is_some()
+            || node.get("contains").is_some()
+        {
+            let prefix: &'a [Value] = node
+                .array("prefixItems")
+                .or_else(|| node.array("items"))
+                .map_or(&[], |v| v);
+            let rest = if node.array("items").is_some() {
+                node.get("additionalItems")
+            } else {
+                node.get("items")
+            };
+            let prefix_checks = prefix
+                .iter()
+                .map(|s| self.check(s, base))
+                .collect::<Result<Vec<_>, _>>()?;
             let rest_check = match rest {
                 None => None,
                 Some(s) => Some(self.check(s, base)?),
@@ -784,11 +968,17 @@ impl<'a> Compiler<'a> {
             }
         }
         if let Some(any) = node.array("anyOf") {
-            let branches = any.iter().map(|s| self.annotating(s, base)).collect::<Result<Vec<_>, _>>()?;
+            let branches = any
+                .iter()
+                .map(|s| self.annotating(s, base))
+                .collect::<Result<Vec<_>, _>>()?;
             parts.push(annotate_any(branches, false));
         }
         if let Some(one) = node.array("oneOf") {
-            let branches = one.iter().map(|s| self.annotating(s, base)).collect::<Result<Vec<_>, _>>()?;
+            let branches = one
+                .iter()
+                .map(|s| self.annotating(s, base))
+                .collect::<Result<Vec<_>, _>>()?;
             parts.push(annotate_any(branches, true));
         }
         if let Some(cond) = node.get("if") {
@@ -830,11 +1020,20 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    fn annotating_dynamic_ref(&mut self, r: &str, base: &str) -> Result<AnnotatingCheck, CompileError> {
-        let Some((initial, name)) = self.bookended(r, base)? else { return self.annotating_ref(r, base) };
+    fn annotating_dynamic_ref(
+        &mut self,
+        r: &str,
+        base: &str,
+    ) -> Result<AnnotatingCheck, CompileError> {
+        let Some((initial, name)) = self.bookended(r, base)? else {
+            return self.annotating_ref(r, base);
+        };
         let fallback = self.annotating(initial.node, &initial.base)?;
         let found = Arc::new(OnceLock::new());
-        self.pending_annotating.push(PendingLookup { name, found: found.clone() });
+        self.pending_annotating.push(PendingLookup {
+            name,
+            found: found.clone(),
+        });
         let scope = self.scope.clone();
         Ok(Arc::new(move |v, a| {
             let found: &HashMap<String, Weak<DynAnnotating>> =
@@ -848,7 +1047,10 @@ impl<'a> Compiler<'a> {
 }
 
 fn not_a_schema(node: &Value) -> CompileError {
-    CompileError::Invalid(format!("A schema must be an object or a boolean, got {}", pi_js::stringify(node)))
+    CompileError::Invalid(format!(
+        "A schema must be an object or a boolean, got {}",
+        pi_js::stringify(node)
+    ))
 }
 
 /// Keywords that never affect a check.
@@ -872,8 +1074,14 @@ pub const NEUTRAL_KEYWORDS: [&str; 16] = [
 ];
 
 // The object keywords besides the core (properties, required, patternProperties, additionalProperties).
-const OBJECT_EXTRAS: [&str; 6] =
-    ["propertyNames", "minProperties", "maxProperties", "dependentRequired", "dependentSchemas", "dependencies"];
+const OBJECT_EXTRAS: [&str; 6] = [
+    "propertyNames",
+    "minProperties",
+    "maxProperties",
+    "dependentRequired",
+    "dependentSchemas",
+    "dependencies",
+];
 
 // The keywords an annotating check handles itself; every other keyword compiles into its plain part.
 const ANNOTATING: [&str; 20] = [
@@ -903,9 +1111,13 @@ const ANNOTATING: [&str; 20] = [
 fn const_union(branches: &[Value], exactly_one: bool) -> Option<Check> {
     let mut values: Vec<Value> = Vec::new();
     for branch in branches {
-        let Value::Object(b) = branch else { return None };
+        let Value::Object(b) = branch else {
+            return None;
+        };
         let value = b.get("const")?;
-        if b.keys().any(|k| k != "const" && !NEUTRAL_KEYWORDS.contains(&k.as_str())) {
+        if b.keys()
+            .any(|k| k != "const" && !NEUTRAL_KEYWORDS.contains(&k.as_str()))
+        {
             return None;
         }
         if value.is_object() || value.is_array() {
@@ -929,7 +1141,11 @@ fn any_of(checks: Vec<Check>) -> Check {
             None => rest.push(check),
         }
     }
-    if types.is_empty() { any_check(rest) } else { masked_any_check(type_mask(types), rest) }
+    if types.is_empty() {
+        any_check(rest)
+    } else {
+        masked_any_check(type_mask(types), rest)
+    }
 }
 
 // BARE_TYPES: the type name of a module-level type check.
@@ -949,8 +1165,17 @@ fn tag_of<'v>(branch: &'v SchemaObject, key: &str) -> Option<&'v Value> {
     if !required.iter().any(|k| k.as_str() == Some(key)) {
         return None;
     }
-    let tag = branch.get("properties")?.as_object()?.get(key)?.as_object()?.get("const")?;
-    if tag.is_object() || tag.is_array() { None } else { Some(tag) }
+    let tag = branch
+        .get("properties")?
+        .as_object()?
+        .get(key)?
+        .as_object()?
+        .get("const")?;
+    if tag.is_object() || tag.is_array() {
+        None
+    } else {
+        Some(tag)
+    }
 }
 
 /// A number keyword's value. Upstream also takes a bigint (TypeBox's `Type.BigInt` bounds); JSON has only numbers.
@@ -963,7 +1188,10 @@ fn number(value: Option<&Value>) -> Option<f64> {
 }
 
 fn entries(value: Option<&Value>) -> impl Iterator<Item = (&String, &Value)> {
-    value.and_then(Value::as_object).into_iter().flat_map(|o| o.iter())
+    value
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|o| o.iter())
 }
 
 #[cfg(test)]
@@ -998,8 +1226,14 @@ mod tests {
             },
         });
         let schemas = [
-            ("https://ex.test/z.json", json!({ "$id": "https://ex.test/z.json", "$dynamicAnchor": "a", "type": "boolean" })),
-            ("https://ex.test/w.json", json!({ "$id": "https://ex.test/w.json", "$dynamicAnchor": "b", "type": "number" })),
+            (
+                "https://ex.test/z.json",
+                json!({ "$id": "https://ex.test/z.json", "$dynamicAnchor": "a", "type": "boolean" }),
+            ),
+            (
+                "https://ex.test/w.json",
+                json!({ "$id": "https://ex.test/w.json", "$dynamicAnchor": "b", "type": "number" }),
+            ),
             (
                 "https://ex.test/other.json",
                 json!({
@@ -1010,7 +1244,12 @@ mod tests {
             ),
         ];
         let options = CompileOptions {
-            schemas: Some(schemas.into_iter().map(|(uri, s)| (uri.to_string(), s)).collect()),
+            schemas: Some(
+                schemas
+                    .into_iter()
+                    .map(|(uri, s)| (uri.to_string(), s))
+                    .collect(),
+            ),
             ..CompileOptions::default()
         };
         let validator = crate::compile(&schema, &options).unwrap();
@@ -1028,12 +1267,18 @@ mod tests {
     #[test]
     fn a_malformed_escape_in_a_ref_fragment_is_a_malformed_uri() {
         let options = CompileOptions::default();
-        let reject = CompileOptions { unresolved_refs: Some(crate::types::UnresolvedRefs::Reject), ..CompileOptions::default() };
+        let reject = CompileOptions {
+            unresolved_refs: Some(crate::types::UnresolvedRefs::Reject),
+            ..CompileOptions::default()
+        };
         for schema in [
             json!({ "$defs": { "a": { "type": "string" } }, "$ref": "#/$defs/a%" }),
             json!({ "$defs": { "a%zz": { "type": "string" } }, "$ref": "#/$defs/a%zz" }),
         ] {
-            assert_eq!(crate::compile(&schema, &options).err().unwrap().to_string(), "URI malformed");
+            assert_eq!(
+                crate::compile(&schema, &options).err().unwrap().to_string(),
+                "URI malformed"
+            );
             // With `unresolvedRefs: "reject"` the reference names nothing and is `false`.
             assert!(!crate::compile(&schema, &reject).unwrap().check(&json!("a")));
         }
@@ -1041,7 +1286,10 @@ mod tests {
 
     #[test]
     fn a_pointer_into_an_array_length_names_a_number() {
-        let reject = CompileOptions { unresolved_refs: Some(crate::types::UnresolvedRefs::Reject), ..CompileOptions::default() };
+        let reject = CompileOptions {
+            unresolved_refs: Some(crate::types::UnresolvedRefs::Reject),
+            ..CompileOptions::default()
+        };
         for schema in [
             json!({ "items": [1], "$ref": "#/items/length" }),
             json!({ "prefixItems": [{ "type": "string" }], "$ref": "#/prefixItems/length" }),

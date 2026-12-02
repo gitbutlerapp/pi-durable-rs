@@ -672,7 +672,11 @@ mod tests {
             })
             .await
             .unwrap();
-            assert_eq!(rust.get_error(), upstream.as_deref(), "document: {document}");
+            assert_eq!(
+                rust.get_error(),
+                upstream.as_deref(),
+                "document: {document}"
+            );
         }
     }
 }

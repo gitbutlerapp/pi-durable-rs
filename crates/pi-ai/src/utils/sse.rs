@@ -1,6 +1,6 @@
 //! Port of packages/ai/src/utils/sse.ts at upstream 0b251093e.
 //!
-//! Deviation: `TextDecoder` is `pi_js::TextDecoder`, the WHATWG UTF-8 decoder. Lines are scanned in bytes: CR, LF
+//! Deviation: `TextDecoder` is `pi_js::TextDecoder`, a port of Node's UTF-8 decoder. Lines are scanned in bytes: CR, LF
 //! and `:` are ASCII, so byte offsets find the same lines as upstream's UTF-16 offsets.
 
 use pi_js::TextDecoder;

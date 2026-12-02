@@ -18,9 +18,12 @@ pub mod types;
 pub mod validator;
 
 pub use builders::{
-    HasStatic, Optional, Properties, Property, Schema, Static, arr, bigint, bool, bytes, int, lit, map, nul, nullable,
-    num, obj, one_of, opt, recursive, str, tuple, union, unknown, unsafe_,
+    HasStatic, Optional, Properties, Property, Schema, Static, arr, bigint, bool, bytes, int, lit,
+    map, nul, nullable, num, obj, one_of, opt, recursive, str, tuple, union, unknown, unsafe_,
 };
 pub use checks::deep_equal as equal;
-pub use types::{Check, CompileError, CompileOptions, Draft, FormatCheck, JsonSchema, ParseResult, ValidationError};
+pub use types::{
+    Check, CompileError, CompileOptions, Draft, FormatCheck, JsonSchema, ParseResult,
+    ValidationError,
+};
 pub use validator::{CoercingValidator, Validator, compile};

@@ -844,14 +844,16 @@ mod tests {
     #[test]
     fn a_base_is_stored_only_while_nothing_runs() {
         let checkpoint = |value: JsonValue| {
-            LIVE_DOC.definition.checkpoint_when(
-                &Json::from(value),
-                &[],
-                crate::types::CheckpointInfo {
-                    deltas_since_base: 3,
-                },
-            )
-            .unwrap()
+            LIVE_DOC
+                .definition
+                .checkpoint_when(
+                    &Json::from(value),
+                    &[],
+                    crate::types::CheckpointInfo {
+                        deltas_since_base: 3,
+                    },
+                )
+                .unwrap()
         };
         assert!(checkpoint(json!({})));
         assert!(!checkpoint(json!({ "generation": { "attempt": 0 } })));

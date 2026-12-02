@@ -394,7 +394,9 @@ pub fn with_remote_catalog(
                     entry.insert("checkedAt".to_owned(), json!(checked_at));
                     context
                         .publish(ModelsPublication {
-                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(entry)?)),
+                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(
+                                entry,
+                            )?)),
                             update: None,
                         })
                         .await?;
@@ -408,7 +410,9 @@ pub fn with_remote_catalog(
                     entry.shift_remove("etag");
                     context
                         .publish(ModelsPublication {
-                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(entry)?)),
+                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(
+                                entry,
+                            )?)),
                             update: None,
                         })
                         .await?;
@@ -422,7 +426,9 @@ pub fn with_remote_catalog(
                     entry.insert("checkedAt".to_owned(), json!(checked_at));
                     context
                         .publish(ModelsPublication {
-                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(entry)?)),
+                            persist: Some(ModelsPersist::Write(ModelsStoreEntry::from_json(
+                                entry,
+                            )?)),
                             update: None,
                         })
                         .await?;
@@ -761,7 +767,12 @@ mod tests {
     }
 
     fn keys(entry: &Value) -> Vec<&str> {
-        entry.as_object().unwrap().keys().map(String::as_str).collect()
+        entry
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect()
     }
 
     #[tokio::test]
@@ -772,17 +783,25 @@ mod tests {
         let body = json!({ "models": [extra, { "id": "bad", "name": "only an id" }] }).to_string();
         let _stub = stub_catalog(
             200,
-            &[("etag", "\"v1\""), ("last-modified", "Wed, 21 Oct 2015 07:28:00 GMT")],
+            &[
+                ("etag", "\"v1\""),
+                ("last-modified", "Wed, 21 Oct 2015 07:28:00 GMT"),
+            ],
             &body,
         );
         let entry = saved_entry(CATALOG_URL, None).await;
-        assert_eq!(keys(&entry), ["models", "lastModified", "etag", "checkedAt"]);
+        assert_eq!(
+            keys(&entry),
+            ["models", "lastModified", "etag", "checkedAt"]
+        );
         let mut first = model("a", None);
         first["provider"] = json!("p");
         first["notModeled"] = json!({ "x": 1 });
         assert_eq!(
             pi_js::stringify(&entry["models"]),
-            pi_js::stringify(&json!([first, { "id": "bad", "name": "only an id", "provider": "p" }]))
+            pi_js::stringify(
+                &json!([first, { "id": "bad", "name": "only an id", "provider": "p" }])
+            )
         );
         assert_eq!(entry["lastModified"], json!(1_445_412_480_000.0));
         assert_eq!(entry["etag"], json!("\"v1\""));
@@ -800,7 +819,10 @@ mod tests {
             "models": [stored_model], "etag": "\"v0\"", "lastModified": 5, "checkedAt": 1, "other": "kept"
         });
         let entry = saved_entry(CATALOG_URL, Some(stored)).await;
-        assert_eq!(keys(&entry), ["models", "lastModified", "checkedAt", "other"]);
+        assert_eq!(
+            keys(&entry),
+            ["models", "lastModified", "checkedAt", "other"]
+        );
         assert_eq!(entry["models"], json!([stored_model]));
         assert_eq!(pi_js::stringify(&entry["lastModified"]), "0");
     }

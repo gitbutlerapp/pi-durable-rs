@@ -53,11 +53,11 @@ fn items(of: &Json) -> Vec<Json> {
 }
 
 mod immutable_revision_diff {
+    use chord::delta::diff::item_reads;
     use chord::delta::{
         Json, Op, apply_immutable, assert_valid_op, assert_valid_wire_op, decoder, diff_revisions,
         encoder,
     };
-    use chord::delta::diff::item_reads;
     use serde_json::json;
 
     use super::{as_json, expect_diff, ids, items, obj, rows_of, stringified_length, values};
@@ -538,12 +538,16 @@ mod immutable_revision_diff {
         for length in [50, 500] {
             let rows: Vec<Json> = (0..length).map(|id| j(json!({ "id": id }))).collect();
             let before = rows_of(rows.clone());
-            let after = rows_of([vec![j(json!({ "id": -1 }))], rows[..length - 1].to_vec()].concat());
+            let after =
+                rows_of([vec![j(json!({ "id": -1 }))], rows[..length - 1].to_vec()].concat());
             let reads_before = item_reads();
             let operations = diff_revisions(&before, &after);
             let reads = item_reads() - reads_before;
             assert_eq!(operations.len(), 2);
-            assert!(reads <= 2 * length + 9, "{reads} reads of a window of {length}");
+            assert!(
+                reads <= 2 * length + 9,
+                "{reads} reads of a window of {length}"
+            );
         }
     }
 

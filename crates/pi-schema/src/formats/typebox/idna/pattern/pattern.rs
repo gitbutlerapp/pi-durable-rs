@@ -79,7 +79,11 @@ pattern!(RE_EXT_ARABIC_INDIC_DIGIT, r"[\u{06f0}-\u{06f9}]", "u");
 // -------------------------------------------------------------------
 // Separators
 // -------------------------------------------------------------------
-pattern!(RE_COMMON_SEPARATOR, r"[\u{002e}\u{002c}\u{003a}\u{002f}]", "u");
+pattern!(
+    RE_COMMON_SEPARATOR,
+    r"[\u{002e}\u{002c}\u{003a}\u{002f}]",
+    "u"
+);
 pattern!(RE_EUROPEAN_SEPARATOR, r"[\u{002d}\u{002b}]", "u");
 
 // -------------------------------------------------------------------
@@ -97,8 +101,16 @@ pattern!(RE_NUMBER_DECIMAL, r"\p{Nd}", "u");
 // -------------------------------------------------------------------
 pattern!(RE_SCRIPT_GREEK, r"\p{Script=Greek}", "u");
 pattern!(RE_SCRIPT_HEBREW, r"\p{Script=Hebrew}", "u");
-pattern!(RE_SCRIPT_JAPANESE, r"[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]", "u");
-pattern!(RE_SCRIPT_ARABIC_LETTER, r"[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Mandaic}]", "u");
+pattern!(
+    RE_SCRIPT_JAPANESE,
+    r"[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]",
+    "u"
+);
+pattern!(
+    RE_SCRIPT_ARABIC_LETTER,
+    r"[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Mandaic}]",
+    "u"
+);
 
 // -------------------------------------------------------------------
 // RFC Specifications & Context Exceptions
@@ -113,15 +125,25 @@ pattern!(
     r"[\u{0640}\u{07fa}\u{302e}\u{302f}\u{3031}\u{3032}\u{3033}\u{3034}\u{3035}\u{303b}]",
     "u"
 );
-pattern!(RE_CONTEXTO_EXCEPTIONS, r"[\u{00b7}\u{0375}\u{05f3}\u{05f4}\u{200c}\u{200d}\u{30fb}]", "u");
-pattern!(RE_PVALID_EXCEPTIONS, r"[\u{00df}\u{03c2}\u{06fd}\u{06fe}\u{0f0b}\u{3007}]", "u");
+pattern!(
+    RE_CONTEXTO_EXCEPTIONS,
+    r"[\u{00b7}\u{0375}\u{05f3}\u{05f4}\u{200c}\u{200d}\u{30fb}]",
+    "u"
+);
+pattern!(
+    RE_PVALID_EXCEPTIONS,
+    r"[\u{00df}\u{03c2}\u{06fd}\u{06fe}\u{0f0b}\u{3007}]",
+    "u"
+);
 
 // -------------------------------------------------------------------
 // Composite Patterns
 // -------------------------------------------------------------------
 pattern!(
     RE_EUROPEAN_NUMBER,
-    [&RE_ASCII_DIGIT, &RE_EXT_ARABIC_INDIC_DIGIT].map(|regexp| regexp.source()).join("|"),
+    [&RE_ASCII_DIGIT, &RE_EXT_ARABIC_INDIC_DIGIT]
+        .map(|regexp| regexp.source())
+        .join("|"),
     "u"
 );
 

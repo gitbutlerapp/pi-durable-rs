@@ -41,32 +41,52 @@ static FILES: LazyLock<Vec<SuiteFile>> = LazyLock::new(suite_files);
 
 /// `describe(file.name)`: both cases of every test in the file.
 fn describe_file(name: &str) {
-    let file = FILES.iter().find(|file| file.name == name).unwrap_or_else(|| panic!("no suite file {name}"));
+    let file = FILES
+        .iter()
+        .find(|file| file.name == name)
+        .unwrap_or_else(|| panic!("no suite file {name}"));
     // Format tests assert formats; everywhere else `format` is an annotation, as draft 2020-12 specifies.
     let options = CompileOptions {
         draft: Some(file.draft),
         schemas: Some(SCHEMAS.clone()),
-        formats: file.name.contains("/optional/format/").then(|| FORMATS.clone()),
+        formats: file
+            .name
+            .contains("/optional/format/")
+            .then(|| FORMATS.clone()),
         ..CompileOptions::default()
     };
     let mut failures = Vec::new();
     for group in &file.groups {
         for test in &group.tests {
-            let title = format!("{} > {} > {}", file.name, group.description, test.description);
+            let title = format!(
+                "{} > {} > {}",
+                file.name, group.description, test.description
+            );
             let known = KNOWN_FAILURES.contains(&title.as_str());
             // (known ? it.fails : it)(test.description)
-            match (known, run_case(|| check_case(&group.schema, &options, &test.data, test.valid))) {
+            match (
+                known,
+                run_case(|| check_case(&group.schema, &options, &test.data, test.valid)),
+            ) {
                 (false, Err(error)) => failures.push(format!("{title}: {error}")),
-                (true, Ok(())) => failures.push(format!("{title}: passes but is in KNOWN_FAILURES, remove it")),
+                (true, Ok(())) => failures.push(format!(
+                    "{title}: passes but is in KNOWN_FAILURES, remove it"
+                )),
                 _ => {}
             }
             // it(`${test.description} (errors agree with check)`)
-            if let Err(error) = run_case(|| errors_agree_case(&group.schema, &options, &test.data)) {
+            if let Err(error) = run_case(|| errors_agree_case(&group.schema, &options, &test.data))
+            {
                 failures.push(format!("{title} (errors agree with check): {error}"));
             }
         }
     }
-    assert!(failures.is_empty(), "{} failing cases in {name}:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} failing cases in {name}:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 /// Runs one case, turning a panic into its failure.
@@ -81,20 +101,36 @@ fn run_case(case: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     })
 }
 
-fn check_case(schema: &JsonSchema, options: &CompileOptions, data: &Value, valid: bool) -> Result<(), String> {
+fn check_case(
+    schema: &JsonSchema,
+    options: &CompileOptions,
+    data: &Value,
+    valid: bool,
+) -> Result<(), String> {
     let validator = compile(schema, options).map_err(|error| format!("compile failed: {error}"))?;
     let checked = validator.check(data);
-    if checked == valid { Ok(()) } else { Err(format!("check returned {checked}, expected {valid}")) }
+    if checked == valid {
+        Ok(())
+    } else {
+        Err(format!("check returned {checked}, expected {valid}"))
+    }
 }
 
-fn errors_agree_case(schema: &JsonSchema, options: &CompileOptions, data: &Value) -> Result<(), String> {
+fn errors_agree_case(
+    schema: &JsonSchema,
+    options: &CompileOptions,
+    data: &Value,
+) -> Result<(), String> {
     let validator = compile(schema, options).map_err(|error| format!("compile failed: {error}"))?;
     let errors = validator.errors(data);
     let checked = validator.check(data);
     if errors.is_empty() == checked {
         Ok(())
     } else {
-        Err(format!("check returned {checked} with {} errors: {errors:?}", errors.len()))
+        Err(format!(
+            "check returned {checked} with {} errors: {errors:?}",
+            errors.len()
+        ))
     }
 }
 

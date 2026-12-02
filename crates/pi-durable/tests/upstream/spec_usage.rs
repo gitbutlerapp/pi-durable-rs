@@ -28,34 +28,37 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use pi_ai::models::Models;
-use pi_ai::types::{AssistantMessage, Message, TextContent, TextOrImageContent, ToolCall, ToolCallArguments};
+use pi_ai::types::{
+    AssistantMessage, Message, TextContent, TextOrImageContent, ToolCall, ToolCallArguments,
+};
+use pi_durable::Cursor;
 use pi_durable::env::ExecutionEnv;
 use pi_durable::harness::types::{
-    BeforeToolDecision, CommitValue, ExecuteToolOptions, ExtensionsChange, GateSleep, HarnessModels,
-    HarnessSettingsSource, HookTasks, RootOptions, ToolReplay, ToolReturn, ToolsChange, YieldHookResult,
-    downcast_commit,
+    BeforeToolDecision, CommitValue, ExecuteToolOptions, ExtensionsChange, GateSleep,
+    HarnessModels, HarnessSettingsSource, HookTasks, RootOptions, ToolReplay, ToolReturn,
+    ToolsChange, YieldHookResult, downcast_commit,
 };
 use pi_durable::session::session::SessionImpl;
+use pi_durable::tools::CODING_TOOLS;
 use pi_durable::tools::bash::{BashToolOptions, create_bash_tool};
 use pi_durable::tools::edit::create_edit_tool;
 use pi_durable::tools::read::{ReadToolOptions, create_read_tool};
-use pi_durable::tools::CODING_TOOLS;
 use pi_durable::types::{
     DocArgs, DocumentFork, DocumentHistory, SubmissionStatus, SubmissionType, TaskCommitChange,
 };
 use pi_durable::{
     AgentChange, AnyTask, CommonDocDefinition, Conversation, ConversationId, ConversationOwnership,
     ConversationQuery, ConversationTranscript, ConversationView, ConversationWatch, DocDefinition,
-    DocumentSemantics, EntryDraft, EntryId, EntryLoader, EntryQuery, EntryRecord, Extension, GENERATION_TASK,
-    GenerationHooks, Harness, HarnessOptions, HarnessSettings, HookApi, JoinPolicy, LIVE_DOC, NextTaskState, Page,
-    PhaseHandler, RunSummary, RunningTask, SUBMISSION_SETTLED, ScanOrder, Session, SettledSubmissionRecord,
-    SignalDefinition, SignalState, SignalToken, Storage, SubmissionDraft, TOOL_RESULT_ENTRY, TOOL_TASK, Task,
-    TaskDefinition, TaskId, TaskOptions, TaskOutcome, TaskOwnership, TaskRuntime, ToolExecutionApi,
-    ToolExecutionResult, ToolHookCall, ToolHooks, ToolPark, ToolRegistration, TranscriptView, Tx, configure,
-    create_registry, define_doc, define_extension, define_signal, define_task, define_tool, hook, hook_task, section,
-    wrap_tool,
+    DocumentSemantics, EntryDraft, EntryId, EntryLoader, EntryQuery, EntryRecord, Extension,
+    GENERATION_TASK, GenerationHooks, Harness, HarnessOptions, HarnessSettings, HookApi,
+    JoinPolicy, LIVE_DOC, NextTaskState, Page, PhaseHandler, RunSummary, RunningTask,
+    SUBMISSION_SETTLED, ScanOrder, Session, SettledSubmissionRecord, SignalDefinition, SignalState,
+    SignalToken, Storage, SubmissionDraft, TOOL_RESULT_ENTRY, TOOL_TASK, Task, TaskDefinition,
+    TaskId, TaskOptions, TaskOutcome, TaskOwnership, TaskRuntime, ToolExecutionApi,
+    ToolExecutionResult, ToolHookCall, ToolHooks, ToolPark, ToolRegistration, TranscriptView, Tx,
+    configure, create_registry, define_doc, define_extension, define_signal, define_task,
+    define_tool, hook, hook_task, section, wrap_tool,
 };
-use pi_durable::Cursor;
 use pi_js::AbortReason;
 use pi_schema::builders::{bool, obj, one_of, str};
 use serde::{Deserialize, Serialize};
@@ -100,7 +103,12 @@ fn local_env(_cwd: &str) -> Arc<dyn ExecutionEnv> {
 }
 struct Containers;
 impl Containers {
-    async fn env(&self, _image: &str, _cwd: &str, _context: &Context) -> Result<Arc<dyn ExecutionEnv>, AbortReason> {
+    async fn env(
+        &self,
+        _image: &str,
+        _cwd: &str,
+        _context: &Context,
+    ) -> Result<Arc<dyn ExecutionEnv>, AbortReason> {
         unreachable!()
     }
 }
@@ -136,7 +144,11 @@ impl Metrics {
 fn metrics() -> Metrics {
     unreachable!()
 }
-async fn answer_text(_api: &dyn ToolExecutionApi, _entry: EntryId, _context: &Context) -> Result<String, AbortReason> {
+async fn answer_text(
+    _api: &dyn ToolExecutionApi,
+    _entry: EntryId,
+    _context: &Context,
+) -> Result<String, AbortReason> {
     unreachable!()
 }
 struct Receipt {
@@ -249,7 +261,11 @@ impl Ci {
     async fn cancel(&self, _build_id: &str, _context: &Context) -> Result<(), AbortReason> {
         unreachable!()
     }
-    async fn cancel_by_key(&self, _idempotency_key: &str, _context: &Context) -> Result<(), AbortReason> {
+    async fn cancel_by_key(
+        &self,
+        _idempotency_key: &str,
+        _context: &Context,
+    ) -> Result<(), AbortReason> {
         unreachable!()
     }
 }
@@ -305,7 +321,11 @@ fn registration(
     name: &str,
     description: &str,
     parameters: JsonValue,
-    execute: impl Fn(JsonValue, Arc<dyn ToolExecutionApi>, Context) -> BoxFuture<'static, Result<ToolReturn, AbortReason>>
+    execute: impl Fn(
+        JsonValue,
+        Arc<dyn ToolExecutionApi>,
+        Context,
+    ) -> BoxFuture<'static, Result<ToolReturn, AbortReason>>
     + Send
     + Sync
     + 'static,
@@ -334,7 +354,11 @@ fn render_with(
 }
 
 fn phase<I, S, R>(
-    handler: impl Fn(RunningTask<I, S, R>, Arc<dyn TaskRuntime<I, S, R, ()>>, Context) -> BoxFuture<'static, Result<(), AbortReason>>
+    handler: impl Fn(
+        RunningTask<I, S, R>,
+        Arc<dyn TaskRuntime<I, S, R, ()>>,
+        Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>>
     + Send
     + Sync
     + 'static,
@@ -361,7 +385,9 @@ async fn tool_commit<T: Send + 'static>(
 ) -> Result<T, AbortReason> {
     let value = api
         .commit(
-            Box::new(move |tx| async move { Ok(Box::new(change(tx).await?) as CommitValue) }.boxed()),
+            Box::new(move |tx| {
+                async move { Ok(Box::new(change(tx).await?) as CommitValue) }.boxed()
+            }),
             context,
             None,
         )
@@ -377,7 +403,9 @@ async fn conversation_commit<T: Send + 'static>(
 ) -> Result<T, AbortReason> {
     let value = conversation
         .commit(
-            Box::new(move |tx| async move { Ok(Box::new(change(tx).await?) as CommitValue) }.boxed()),
+            Box::new(move |tx| {
+                async move { Ok(Box::new(change(tx).await?) as CommitValue) }.boxed()
+            }),
             context,
             None,
         )
@@ -386,20 +414,27 @@ async fn conversation_commit<T: Send + 'static>(
 }
 
 /// A sequence over a transaction (`spawn`).
-type TxSequence = Box<dyn for<'t> Fn(&'t dyn Tx) -> BoxFuture<'t, Result<(), AbortReason>> + Send + Sync>;
+type TxSequence =
+    Box<dyn for<'t> Fn(&'t dyn Tx) -> BoxFuture<'t, Result<(), AbortReason>> + Send + Sync>;
 /// A sequence over a transaction and a tool's task (`childInToolCommit`).
 type ToolTxSequence =
     Box<dyn for<'t> Fn(&'t dyn Tx, TaskId) -> BoxFuture<'t, Result<(), AbortReason>> + Send + Sync>;
 type Sequence<T> = BoxFuture<'static, Result<T, AbortReason>>;
 
 fn tx_sequence(
-    sequence: impl for<'t> Fn(&'t dyn Tx) -> BoxFuture<'t, Result<(), AbortReason>> + Send + Sync + 'static,
+    sequence: impl for<'t> Fn(&'t dyn Tx) -> BoxFuture<'t, Result<(), AbortReason>>
+    + Send
+    + Sync
+    + 'static,
 ) -> TxSequence {
     Box::new(sequence)
 }
 
 fn tool_tx_sequence(
-    sequence: impl for<'t> Fn(&'t dyn Tx, TaskId) -> BoxFuture<'t, Result<(), AbortReason>> + Send + Sync + 'static,
+    sequence: impl for<'t> Fn(&'t dyn Tx, TaskId) -> BoxFuture<'t, Result<(), AbortReason>>
+    + Send
+    + Sync
+    + 'static,
 ) -> ToolTxSequence {
     Box::new(sequence)
 }
@@ -562,15 +597,27 @@ fn examples() -> Examples {
     // --- Section 7.1: extensions and host setup ---
 
     let context_files = extension(Extension {
-        sections: Some(vec![section("agents-md", render_with(|_| render_agents_md()), None)]),
+        sections: Some(vec![section(
+            "agents-md",
+            render_with(|_| render_agents_md()),
+            None,
+        )]),
         ..Extension::new("context-files")
     });
     let skills = extension(Extension {
-        sections: Some(vec![section("skills", render_with(|_| render_skills()), None)]),
+        sections: Some(vec![section(
+            "skills",
+            render_with(|_| render_skills()),
+            None,
+        )]),
         ..Extension::new("skills")
     });
     let skills_v2 = extension(Extension {
-        sections: Some(vec![section("skills", render_with(|_| render_skills()), None)]),
+        sections: Some(vec![section(
+            "skills",
+            render_with(|_| render_skills()),
+            None,
+        )]),
         ..Extension::new("skills")
     });
     let coding = extension(Extension {
@@ -583,7 +630,11 @@ fn examples() -> Examples {
             // The environment the host built for this conversation, in the conversation's directory.
             section(
                 "cwd",
-                render_with(|input| input.env.map(|env| format!("Working directory: {}", env.cwd()))),
+                render_with(|input| {
+                    input
+                        .env
+                        .map(|env| format!("Working directory: {}", env.cwd()))
+                }),
                 None,
             ),
         ]),
@@ -611,7 +662,9 @@ fn examples() -> Examples {
     let reviewer = extension(Extension {
         sections: Some(vec![section(
             "role",
-            render_with(|_| Some("You review diffs. Report problems as a list. Never edit files.".to_owned())),
+            render_with(|_| {
+                Some("You review diffs. Report problems as a list. Never edit files.".to_owned())
+            }),
             None,
         )]),
         hooks: Some(vec![hook(
@@ -655,7 +708,8 @@ fn examples() -> Examples {
 
     // --- Section 7.2: hooks reading extension state ---
 
-    let plan_mode_doc = conversation_doc::<PlanModeState>("app.plan-mode", json!({ "enabled": false }));
+    let plan_mode_doc =
+        conversation_doc::<PlanModeState>("app.plan-mode", json!({ "enabled": false }));
     let plan_mode = extension(Extension {
         hooks: Some(vec![hook(
             &TOOL_TASK,
@@ -667,7 +721,11 @@ fn examples() -> Examples {
                         let plan_mode_doc = plan_mode_doc.clone();
                         async move {
                             let enabled = api
-                                .snapshot(&plan_mode_doc, DocArgs::owned(api.conversation_id()), &context)
+                                .snapshot(
+                                    &plan_mode_doc,
+                                    DocArgs::owned(api.conversation_id()),
+                                    &context,
+                                )
                                 .await?
                                 .and_then(|state| state.get("enabled").and_then(Json::as_bool))
                                 .unwrap_or(false);
@@ -760,17 +818,19 @@ fn examples() -> Examples {
         hooks: Some(vec![hook(
             &GENERATION_TASK,
             GenerationHooks {
-                after_run: Some(Arc::new(move |run: RunSummary, api: Arc<dyn HookApi>, context| {
-                    let run_tests_task = run_tests_task.clone();
-                    async move {
-                        let range = EntryQuery {
-                            min_entry_id: Some(run.first),
-                            max_entry_id: Some(run.last),
-                            order: Some(ScanOrder::Ascending),
-                            ..EntryQuery::new(api.conversation_id())
-                        };
-                        let Page { items, .. } = api.entries(range, 1000, None, &context).await?;
-                        let edited = items.iter().any(|entry: &EntryRecord| {
+                after_run: Some(Arc::new(
+                    move |run: RunSummary, api: Arc<dyn HookApi>, context| {
+                        let run_tests_task = run_tests_task.clone();
+                        async move {
+                            let range = EntryQuery {
+                                min_entry_id: Some(run.first),
+                                max_entry_id: Some(run.last),
+                                order: Some(ScanOrder::Ascending),
+                                ..EntryQuery::new(api.conversation_id())
+                            };
+                            let Page { items, .. } =
+                                api.entries(range, 1000, None, &context).await?;
+                            let edited = items.iter().any(|entry: &EntryRecord| {
                             let message = entry.model.as_ref().and_then(|model| model.first());
                             TOOL_RESULT_ENTRY.is(Some(entry))
                                 && matches!(
@@ -779,15 +839,21 @@ fn examples() -> Examples {
                                         if ["edit", "write"].contains(&result.tool_name.as_str())
                                 )
                         });
-                        if !edited {
-                            return Ok(None);
-                        }
-                        let task = hook_task(run_tests_task, RunTestsInput { command: "npm test".to_owned() })
+                            if !edited {
+                                return Ok(None);
+                            }
+                            let task = hook_task(
+                                run_tests_task,
+                                RunTestsInput {
+                                    command: "npm test".to_owned(),
+                                },
+                            )
                             .map_err(AbortReason::error)?;
-                        Ok(Some(HookTasks { tasks: vec![task] }))
-                    }
-                    .boxed()
-                })),
+                            Ok(Some(HookTasks { tasks: vec![task] }))
+                        }
+                        .boxed()
+                    },
+                )),
                 ..GenerationHooks::default()
             },
         )]),
@@ -809,43 +875,49 @@ fn examples() -> Examples {
         hooks: Some(vec![hook(
             &TOOL_TASK,
             ToolHooks {
-                before_tool: Some(Arc::new(move |call: ToolHookCall, api: Arc<dyn HookApi>, context| {
-                    let approval = approval.to_any();
-                    async move {
-                        if call.call.name != "bash" || !is_risky(&call.call.arguments) {
-                            return Ok(None);
-                        }
-                        let key = canonical_digest(&call.call.arguments); // other arguments, another question
-                        let state = api.read_signal(&approval, &key, &context).await?;
-                        // One deadline per question, fixed at the first pass: later passes (wakes, registry changes)
-                        // keep it.
-                        let until = api
-                            .memo_or(&format!("approvals.until.{key}"), json!(api.now()? + DAY), &context)
-                            .await?
-                            .as_f64();
-                        match state {
-                            None => Ok(Some(BeforeToolDecision {
-                                sleep: Some(GateSleep {
-                                    signals: Some(vec![approval.key(&key).map_err(thrown)?]),
-                                    until,
-                                }),
-                                ..BeforeToolDecision::default()
-                            })),
-                            Some(SignalState::Expired) => Ok(Some(BeforeToolDecision {
-                                block: Some("No approval within a day".to_owned()),
-                                ..BeforeToolDecision::default()
-                            })),
-                            Some(SignalState::Value { value }) => {
-                                let decision: ApprovalDecision = parse(value)?;
-                                Ok((!decision.allow).then(|| BeforeToolDecision {
-                                    block: Some("Not approved".to_owned()),
+                before_tool: Some(Arc::new(
+                    move |call: ToolHookCall, api: Arc<dyn HookApi>, context| {
+                        let approval = approval.to_any();
+                        async move {
+                            if call.call.name != "bash" || !is_risky(&call.call.arguments) {
+                                return Ok(None);
+                            }
+                            let key = canonical_digest(&call.call.arguments); // other arguments, another question
+                            let state = api.read_signal(&approval, &key, &context).await?;
+                            // One deadline per question, fixed at the first pass: later passes (wakes, registry changes)
+                            // keep it.
+                            let until = api
+                                .memo_or(
+                                    &format!("approvals.until.{key}"),
+                                    json!(api.now()? + DAY),
+                                    &context,
+                                )
+                                .await?
+                                .as_f64();
+                            match state {
+                                None => Ok(Some(BeforeToolDecision {
+                                    sleep: Some(GateSleep {
+                                        signals: Some(vec![approval.key(&key).map_err(thrown)?]),
+                                        until,
+                                    }),
                                     ..BeforeToolDecision::default()
-                                }))
+                                })),
+                                Some(SignalState::Expired) => Ok(Some(BeforeToolDecision {
+                                    block: Some("No approval within a day".to_owned()),
+                                    ..BeforeToolDecision::default()
+                                })),
+                                Some(SignalState::Value { value }) => {
+                                    let decision: ApprovalDecision = parse(value)?;
+                                    Ok((!decision.allow).then(|| BeforeToolDecision {
+                                        block: Some("Not approved".to_owned()),
+                                        ..BeforeToolDecision::default()
+                                    }))
+                                }
                             }
                         }
-                    }
-                    .boxed()
-                })),
+                        .boxed()
+                    },
+                )),
                 ..ToolHooks::default()
             },
         )]),
@@ -872,17 +944,32 @@ fn examples() -> Examples {
                         })
                     };
                     let a = api
-                        .execute_tool_started("research", json!({ "topic": x }), &context, keyed("a"))
+                        .execute_tool_started(
+                            "research",
+                            json!({ "topic": x }),
+                            &context,
+                            keyed("a"),
+                        )
                         .await?;
                     let b = api
-                        .execute_tool_started("research", json!({ "topic": y }), &context, keyed("b"))
+                        .execute_tool_started(
+                            "research",
+                            json!({ "topic": y }),
+                            &context,
+                            keyed("b"),
+                        )
                         .await?;
                     let mut done = match api.checkpoint() {
                         Some(checkpoint) => parse::<ResearchCheckpoint>(checkpoint)?.done,
                         None => Vec::new(),
                     };
                     if let Some(pi_durable::WakeReason::Tasks { ended }) = api.wake() {
-                        done.extend(ended.into_iter().filter(|id| !done.contains(id)).collect::<Vec<_>>());
+                        done.extend(
+                            ended
+                                .into_iter()
+                                .filter(|id| !done.contains(id))
+                                .collect::<Vec<_>>(),
+                        );
                     }
                     let open: Vec<TaskId> = [&a, &b]
                         .iter()
@@ -915,7 +1002,11 @@ fn examples() -> Examples {
     let ci_result = define_signal(SignalDefinition {
         name: "app.ci-result".to_owned(),
         version: 1,
-        schema: obj([("status", one_of(["passed", "failed"]).into()), ("logUrl", str().into())]).typed::<CiReport>(),
+        schema: obj([
+            ("status", one_of(["passed", "failed"]).into()),
+            ("logUrl", str().into()),
+        ])
+        .typed::<CiReport>(),
         migrate: None,
     })
     .expect("a valid signal");
@@ -932,7 +1023,8 @@ fn examples() -> Examples {
                     }
                     None => {
                         let run_id = api.memo("ci.run", &context).await?.expect("the run's memo");
-                        ci().cancel_by_key(run_id.as_str().expect("a string"), &context).await
+                        ci().cancel_by_key(run_id.as_str().expect("a string"), &context)
+                            .await
                     }
                 }
             }
@@ -947,7 +1039,10 @@ fn examples() -> Examples {
                 async move {
                     let CiArgs { r#ref } = parse(args)?;
                     // The result, the deadline's expiry, or nothing yet (a fresh call).
-                    match api.read_signal(&ci_result.to_any(), "done", &context).await? {
+                    match api
+                        .read_signal(&ci_result.to_any(), "done", &context)
+                        .await?
+                    {
                         Some(SignalState::Value { value }) => {
                             let CiReport { status, log_url } = parse(value)?;
                             return Ok(ToolReturn::Result(ToolExecutionResult {
@@ -970,10 +1065,14 @@ fn examples() -> Examples {
                         None => {}
                     }
                     // The tool's own idempotency key with CI, stable across reruns (memos are first-writer-wins).
-                    let run_id = api.memo_or("ci.run", json!(random_uuid()), &context).await?;
+                    let run_id = api
+                        .memo_or("ci.run", json!(random_uuid()), &context)
+                        .await?;
                     let run_id = run_id.as_str().expect("a string").to_owned();
                     // Registered before triggering, so a fast webhook already finds this task.
-                    webhooks().expect(&run_id, api.task_id(), &ci_result, "done", &context).await?;
+                    webhooks()
+                        .expect(&run_id, api.task_id(), &ci_result, "done", &context)
+                        .await?;
                     let build = ci()
                         .trigger(
                             CiTrigger {
@@ -1013,16 +1112,23 @@ fn examples() -> Examples {
                                 .await?;
                             if let Some(SignalState::Value { value }) = state {
                                 let settled: SettledSubmissionRecord = parse(value)?;
-                                if settled.status != SubmissionStatus::Done || settled.type_ != SubmissionType::Input {
+                                if settled.status != SubmissionStatus::Done
+                                    || settled.type_ != SubmissionType::Input
+                                {
                                     return Ok(ToolReturn::Result(ToolExecutionResult {
-                                        output: text(format!("Subagent ended: {}", settled.status.as_str())),
+                                        output: text(format!(
+                                            "Subagent ended: {}",
+                                            settled.status.as_str()
+                                        )),
                                         is_error: Some(true),
                                         ..ToolExecutionResult::default()
                                     }));
                                 }
                                 let answer = settled.answer.expect("a done input has its answer");
                                 return Ok(ToolReturn::Result(ToolExecutionResult {
-                                    output: text(answer_text(api.as_ref(), answer, &context).await?),
+                                    output: text(
+                                        answer_text(api.as_ref(), answer, &context).await?,
+                                    ),
                                     ..ToolExecutionResult::default()
                                 }));
                             }
@@ -1035,13 +1141,19 @@ fn examples() -> Examples {
                                             owner_task_id: Some(task_id),
                                             ..ConversationQuery::default()
                                         };
-                                        let existing = tx.scan_conversations(query, 1, None).await?.items;
+                                        let existing =
+                                            tx.scan_conversations(query, 1, None).await?.items;
                                         if let Some(existing) = existing.first() {
                                             return Ok(existing.id);
                                         }
-                                        let created =
-                                            tx.create_conversation(ConversationOwnership::Task { task_id }).await?;
-                                        let this = this.upgrade().expect("the extension of a running tool");
+                                        let created = tx
+                                            .create_conversation(ConversationOwnership::Task {
+                                                task_id,
+                                            })
+                                            .await?;
+                                        let this = this
+                                            .upgrade()
+                                            .expect("the extension of a running tool");
                                         let change = AgentChange {
                                             extensions: Some(Some(ExtensionsChange::Edit {
                                                 add: None,
@@ -1057,7 +1169,10 @@ fn examples() -> Examples {
                                 &context,
                             )
                             .await?;
-                            let handle = api.conversation(child, &context).await?.expect("the child conversation");
+                            let handle = api
+                                .conversation(child, &context)
+                                .await?
+                                .expect("the child conversation");
                             // The request ID makes a rerun find the same submission.
                             handle
                                 .submit(
@@ -1073,7 +1188,12 @@ fn examples() -> Examples {
                             Ok(ToolReturn::Park(ToolPark::Sleep {
                                 checkpoint: None,
                                 until: None,
-                                signals: Some(vec![SUBMISSION_SETTLED.to_any().key("answered").map_err(thrown)?]),
+                                signals: Some(vec![
+                                    SUBMISSION_SETTLED
+                                        .to_any()
+                                        .key("answered")
+                                        .map_err(thrown)?,
+                                ]),
                             }))
                         }
                         .boxed()
@@ -1108,16 +1228,22 @@ fn examples() -> Examples {
                                             owner_task_id: Some(task_id),
                                             ..ConversationQuery::default()
                                         };
-                                        let existing = tx.scan_conversations(query, 1, None).await?.items;
+                                        let existing =
+                                            tx.scan_conversations(query, 1, None).await?.items;
                                         if let Some(existing) = existing.first() {
                                             return Ok(existing.id);
                                         }
                                         // Starts as a copy of this conversation's agent: model, thinking level, cwd,
                                         // extensions, tools.
-                                        let created =
-                                            tx.create_conversation(ConversationOwnership::Task { task_id }).await?;
+                                        let created = tx
+                                            .create_conversation(ConversationOwnership::Task {
+                                                task_id,
+                                            })
+                                            .await?;
                                         // Without this extension, the child is not offered this tool.
-                                        let this = this.upgrade().expect("the extension of a running tool");
+                                        let this = this
+                                            .upgrade()
+                                            .expect("the extension of a running tool");
                                         let change = AgentChange {
                                             extensions: Some(Some(ExtensionsChange::Edit {
                                                 add: None,
@@ -1133,16 +1259,29 @@ fn examples() -> Examples {
                                 &context,
                             )
                             .await?;
-                            api.details(json!({ "conversationId": child }), &context).await?;
-                            let handle = api.conversation(child, &context).await?.expect("the child conversation");
+                            api.details(json!({ "conversationId": child }), &context)
+                                .await?;
+                            let handle = api
+                                .conversation(child, &context)
+                                .await?
+                                .expect("the child conversation");
                             let request = draft(json!({
                                 "type": "input",
                                 "content": task,
                                 "requestId": format!("subagent:{}", task_id.0),
                             }));
-                            let settled = handle.submit(request, &context).await?.wait(&context).await?;
-                            if settled.status != SubmissionStatus::Done || settled.type_ != SubmissionType::Input {
-                                return Err(plain_error(&format!("Subagent failed: {}", settled.status.as_str())));
+                            let settled = handle
+                                .submit(request, &context)
+                                .await?
+                                .wait(&context)
+                                .await?;
+                            if settled.status != SubmissionStatus::Done
+                                || settled.type_ != SubmissionType::Input
+                            {
+                                return Err(plain_error(&format!(
+                                    "Subagent failed: {}",
+                                    settled.status.as_str()
+                                )));
                             }
                             let answer = settled.answer.expect("a done input has its answer");
                             Ok(ToolReturn::Result(ToolExecutionResult {
@@ -1212,8 +1351,12 @@ fn examples() -> Examples {
                             .commit(
                                 task_change(move |tx, current| {
                                     async move {
-                                        let entry =
-                                            tx.append_entry(current.conversation_id, receipt_entry(&receipt)).await?;
+                                        let entry = tx
+                                            .append_entry(
+                                                current.conversation_id,
+                                                receipt_entry(&receipt),
+                                            )
+                                            .await?;
                                         Ok(Some(NextTaskState::Terminal {
                                             outcome: TaskOutcome::Completed {
                                                 result: PaymentResult { entry_id: entry.id },
@@ -1308,7 +1451,9 @@ fn examples() -> Examples {
                         // A value when answered, expired after the deadline.
                         let state = runtime.read_signal(&answer, "answer", &context).await?;
                         let text = match state {
-                            Some(SignalState::Value { value }) => Some(parse::<AnswerValue>(value)?.text),
+                            Some(SignalState::Value { value }) => {
+                                Some(parse::<AnswerValue>(value)?.text)
+                            }
                             _ => None,
                         };
                         runtime
@@ -1316,7 +1461,9 @@ fn examples() -> Examples {
                                 task_change(move |_tx, _current| {
                                     async move {
                                         Ok(Some(NextTaskState::Terminal {
-                                            outcome: TaskOutcome::Completed { result: AskResult { text } },
+                                            outcome: TaskOutcome::Completed {
+                                                result: AskResult { text },
+                                            },
                                         }))
                                     }
                                     .boxed()
@@ -1335,7 +1482,10 @@ fn examples() -> Examples {
                 task_change(|_tx, _current| {
                     async {
                         Ok(Some(NextTaskState::Terminal {
-                            outcome: TaskOutcome::Aborted { reason: None, result: None },
+                            outcome: TaskOutcome::Aborted {
+                                reason: None,
+                                result: None,
+                            },
                         }))
                     }
                     .boxed()
@@ -1353,7 +1503,10 @@ fn examples() -> Examples {
         name: "app.follow".to_owned(),
         version: 1,
         initial: Arc::new(|_| Ok(FollowCheckpoint::Follow)),
-        phases: IndexMap::from([("follow".to_owned(), phase(|_, _, _| async { Ok(()) }.boxed()))]),
+        phases: IndexMap::from([(
+            "follow".to_owned(),
+            phase(|_, _, _| async { Ok(()) }.boxed()),
+        )]),
         abort: phase(|_, _, _| async { Ok(()) }.boxed()),
         migrate: None,
         hooks: None,
@@ -1371,7 +1524,9 @@ fn examples() -> Examples {
                 async move {
                     // In a tool's commit. The child starts as a copy of this conversation's agent: model,
                     // extensions, tools, cwd.
-                    let child = tx.create_conversation(ConversationOwnership::Task { task_id }).await?;
+                    let child = tx
+                        .create_conversation(ConversationOwnership::Task { task_id })
+                        .await?;
                     // A cheaper model, only the read tool, and its own worktree; everything else stays as copied.
                     let change = AgentChange {
                         model: Some(Some(haiku())),
@@ -1410,7 +1565,8 @@ fn examples() -> Examples {
             let registry = create_registry::<ToolRegistration>();
             // Absent: the conversation runs locally. Only conversations with this document run in a container.
             // Subagents do not copy it: their creator writes it too when they should run in the container.
-            let container_doc = conversation_doc::<ContainerState>("app.container", json!({ "image": "node:22" }));
+            let container_doc =
+                conversation_doc::<ContainerState>("app.container", json!({ "image": "node:22" }));
             let container_doc = container_doc.erased();
             let harness = <dyn Harness>::open(
                 storage(),
@@ -1433,7 +1589,10 @@ fn examples() -> Examples {
                                 .await?;
                             match container {
                                 Some(container) => {
-                                    let image = container.get("image").and_then(Json::as_str).unwrap_or_default();
+                                    let image = container
+                                        .get("image")
+                                        .and_then(Json::as_str)
+                                        .unwrap_or_default();
                                     let cwd = cwd.as_deref().unwrap_or("/work");
                                     Ok(Some(containers().env(image, cwd, &context).await?))
                                 }
@@ -1468,8 +1627,13 @@ fn examples() -> Examples {
                 permissions.clone(),
                 reviewer.clone(),
             );
-            let (timing, venv, plan_mode, subagent, chat) =
-                (timing.clone(), venv.clone(), plan_mode.clone(), subagent.clone(), chat.clone());
+            let (timing, venv, plan_mode, subagent, chat) = (
+                timing.clone(),
+                venv.clone(),
+                plan_mode.clone(),
+                subagent.clone(),
+                chat.clone(),
+            );
             let (edit_tool, bash_tool) = (edit_tool.clone(), bash_tool.clone());
             let plan_mode_doc = plan_mode_doc.erased();
             async move {
@@ -1494,7 +1658,13 @@ fn examples() -> Examples {
                         // Reviewer is installed but not selected by default: only conversations that select it get
                         // its role and hooks.
                         settings: Some(HarnessSettingsSource::Settings(HarnessSettings {
-                            extensions: Some(vec![coding_tools, coding, context_files, skills.clone(), permissions]),
+                            extensions: Some(vec![
+                                coding_tools,
+                                coding,
+                                context_files,
+                                skills.clone(),
+                                permissions,
+                            ]),
                             ..HarnessSettings::default()
                         })),
                         // A cached NodeExecutionEnv per directory.
@@ -1531,11 +1701,17 @@ fn examples() -> Examples {
                     tools: Some(change),
                     ..AgentChange::default()
                 };
-                root.configure(tools(Some(ToolsChange::Remove(vec![edit_tool]))), &context())
-                    .await?;
+                root.configure(
+                    tools(Some(ToolsChange::Remove(vec![edit_tool]))),
+                    &context(),
+                )
+                .await?;
                 // Edit is offered again.
-                root.configure(tools(Some(ToolsChange::Remove(vec![bash_tool]))), &context())
-                    .await?;
+                root.configure(
+                    tools(Some(ToolsChange::Remove(vec![bash_tool]))),
+                    &context(),
+                )
+                .await?;
                 // Every tool of the selected extensions again.
                 root.configure(tools(None), &context()).await?;
 
@@ -1558,7 +1734,9 @@ fn examples() -> Examples {
                     root.as_ref(),
                     move |tx| {
                         async move {
-                            let state = tx.doc(&plan_mode_doc, DocArgs::owned(root_id), None).await?;
+                            let state = tx
+                                .doc(&plan_mode_doc, DocArgs::owned(root_id), None)
+                                .await?;
                             state.set("enabled", true).map_err(thrown)
                         }
                         .boxed()
@@ -1629,11 +1807,14 @@ fn examples() -> Examples {
             render(transcript.merge(&watch.value()));
             {
                 let transcript = transcript.clone();
-                watch.start(Arc::new(on_value(move |call: ValueCall<ConversationView>, _| {
-                    render(transcript.merge(&call.value));
-                    async { Ok(()) }
-                })))
-                .map_err(AbortReason::error)?;
+                watch
+                    .start(Arc::new(on_value(
+                        move |call: ValueCall<ConversationView>, _| {
+                            render(transcript.merge(&call.value));
+                            async { Ok(()) }
+                        },
+                    )))
+                    .map_err(AbortReason::error)?;
             }
             // A marker scrolled into view:
             render(transcript.load_earlier(&context()).await?);
@@ -1650,7 +1831,9 @@ fn examples() -> Examples {
                     tx_change(move |tx| {
                         async move {
                             let conversation = tx.conversation(conversation_id()).await?; // table read
-                            let live = tx.doc(&LIVE_DOC.erased(), DocArgs::owned(conversation_id()), None).await?;
+                            let live = tx
+                                .doc(&LIVE_DOC.erased(), DocArgs::owned(conversation_id()), None)
+                                .await?;
 
                             tx.append_entry(conversation_id(), message()).await?; // first table write
                             live.delete("generation").map_err(thrown)?; // document mutation remains valid
@@ -1677,8 +1860,11 @@ fn examples() -> Examples {
             let escaped = session()
                 .commit(
                     tx_change(|tx| {
-                        async move { tx.doc(&LIVE_DOC.erased(), DocArgs::owned(conversation_id()), None).await }
-                            .boxed()
+                        async move {
+                            tx.doc(&LIVE_DOC.erased(), DocArgs::owned(conversation_id()), None)
+                                .await
+                        }
+                        .boxed()
                     }),
                     &context(),
                     None,
@@ -1707,5 +1893,8 @@ fn compiles_the_spec_s_usage_examples() {
     let sequences = |examples: Examples| examples.sequences;
     let examples: fn() -> Examples = examples;
     let _ = (sequences, examples);
-    assert_eq!(std::mem::size_of::<fn() -> Examples>(), std::mem::size_of::<usize>());
+    assert_eq!(
+        std::mem::size_of::<fn() -> Examples>(),
+        std::mem::size_of::<usize>()
+    );
 }

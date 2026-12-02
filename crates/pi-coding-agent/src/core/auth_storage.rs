@@ -120,7 +120,9 @@ impl ErrnoException {
     /// `EISDIR: illegal operation on a directory, read`.
     pub fn from_io_syscall(error: &io::Error, syscall: &str) -> Self {
         match errno_name(error) {
-            Some((code, description)) => Self::new(format!("{code}: {description}, {syscall}"), Some(code)),
+            Some((code, description)) => {
+                Self::new(format!("{code}: {description}, {syscall}"), Some(code))
+            }
             None => Self::new(error.to_string(), None),
         }
     }

@@ -17,8 +17,16 @@ mod shared_checks {
 
     #[test]
     fn share_the_module_level_check_of_a_bare_type() {
-        let a = compile(&json!({ "type": "string", "description": "a" }), &CompileOptions::default()).unwrap();
-        let b = compile(&json!({ "type": "string", "title": "b" }), &CompileOptions::default()).unwrap();
+        let a = compile(
+            &json!({ "type": "string", "description": "a" }),
+            &CompileOptions::default(),
+        )
+        .unwrap();
+        let b = compile(
+            &json!({ "type": "string", "title": "b" }),
+            &CompileOptions::default(),
+        )
+        .unwrap();
         assert!(Arc::ptr_eq(&a.check, &b.check));
     }
 
@@ -28,11 +36,18 @@ mod shared_checks {
         let before = shared_regex_count_with_prefix(prefix);
         let validators: Vec<Validator> = (0..50)
             .map(|i| {
-                compile(&json!({ "type": "string", "pattern": format!("^unique-{i}$") }), &CompileOptions::default())
-                    .unwrap()
+                compile(
+                    &json!({ "type": "string", "pattern": format!("^unique-{i}$") }),
+                    &CompileOptions::default(),
+                )
+                .unwrap()
             })
             .collect();
-        let again = compile(&json!({ "type": "string", "pattern": "^unique-0$" }), &CompileOptions::default()).unwrap();
+        let again = compile(
+            &json!({ "type": "string", "pattern": "^unique-0$" }),
+            &CompileOptions::default(),
+        )
+        .unwrap();
         assert_eq!(shared_regex_count_with_prefix(prefix), before + 50);
         assert!(again.check(&json!("unique-0")));
         let check = Arc::downgrade(&validators[0].check);

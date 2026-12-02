@@ -14,7 +14,8 @@ fn is_valid_label_length(value: &str) -> bool {
     length > 0 && length <= 63
 }
 fn is_label(value: &str) -> bool {
-    is_valid_label_length(value) && (LabelPuny::is_puny_label(value) || LabelAscii::is_ascii_label(value))
+    is_valid_label_length(value)
+        && (LabelPuny::is_puny_label(value) || LabelAscii::is_ascii_label(value))
 }
 pub fn is_hostname(value: &str) -> bool {
     let length = utf16_len(value);

@@ -378,5 +378,4 @@ mod tests {
         }
         assert_eq!(text, "start");
     }
-
 }

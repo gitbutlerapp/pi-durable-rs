@@ -18,7 +18,9 @@ static IDN_EMAIL: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Returns true if the value is an IdnEmail (<https://datatracker.ietf.org/doc/html/rfc4952>).
 pub fn is_idn_email(value: &str) -> bool {
-    IDN_EMAIL.find(&icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(value)).is_some()
+    IDN_EMAIL
+        .find(&icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(value))
+        .is_some()
 }
 
 #[cfg(test)]
@@ -40,18 +42,46 @@ mod tests {
             true,
             "a non-ASCII local part with an ASCII domain is valid",
         ),
-        ("\"\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}\"@example.com", true, "a non-ASCII quoted local part is valid"),
-        ("user@cafe\u{301}.com", true, "a domain label that is not in Unicode NFC is valid"),
-        ("cafe\u{301}@example.com", true, "a local part that is not in Unicode NFC is valid"),
-        ("\u{85}@example.com", true, "a C1 control in the local part is valid"),
-        ("\u{ffff}@example.com", true, "a noncharacter in the local part is valid"),
+        (
+            "\"\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}\"@example.com",
+            true,
+            "a non-ASCII quoted local part is valid",
+        ),
+        (
+            "user@cafe\u{301}.com",
+            true,
+            "a domain label that is not in Unicode NFC is valid",
+        ),
+        (
+            "cafe\u{301}@example.com",
+            true,
+            "a local part that is not in Unicode NFC is valid",
+        ),
+        (
+            "\u{85}@example.com",
+            true,
+            "a C1 control in the local part is valid",
+        ),
+        (
+            "\u{ffff}@example.com",
+            true,
+            "a noncharacter in the local part is valid",
+        ),
         (
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com",
             true,
             "a local part at the 64-octet limit is valid",
         ),
-        ("user\u{ff20}example.com", false, "a fullwidth commercial at is not a local-part separator"),
-        ("\u{1d54f}@example.com", true, "a local part with a supplementary-plane character is valid"),
+        (
+            "user\u{ff20}example.com",
+            false,
+            "a fullwidth commercial at is not a local-part separator",
+        ),
+        (
+            "\u{1d54f}@example.com",
+            true,
+            "a local part with a supplementary-plane character is valid",
+        ),
         (
             "\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}@-example.com",
             false,
@@ -62,19 +92,34 @@ mod tests {
             false,
             "a domain label ending with a hyphen is not valid",
         ),
-        ("\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}@.example.com", false, "a domain starting with a dot is not valid"),
-        ("\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}@example.com.", false, "a domain ending with a dot is not valid"),
+        (
+            "\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}@.example.com",
+            false,
+            "a domain starting with a dot is not valid",
+        ),
+        (
+            "\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}@example.com.",
+            false,
+            "a domain ending with a dot is not valid",
+        ),
         (
             "\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}@example..com",
             false,
             "two subsequent dots inside the domain are not valid",
         ),
-        ("\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}@", false, "domain is required"),
+        (
+            "\u{3b4}\u{3bf}\u{3ba}\u{3b9}\u{3bc}\u{3ae}@",
+            false,
+            "domain is required",
+        ),
     ];
 
     #[test]
     fn json_schema_test_suite() {
-        let failures: Vec<_> = SUITE.iter().filter(|&&(value, valid, _)| is_idn_email(value) != valid).collect();
+        let failures: Vec<_> = SUITE
+            .iter()
+            .filter(|&&(value, valid, _)| is_idn_email(value) != valid)
+            .collect();
         assert!(failures.is_empty(), "{failures:#?}");
     }
 }

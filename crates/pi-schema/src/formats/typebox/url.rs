@@ -11,8 +11,9 @@ use std::sync::LazyLock;
 
 use url::{ParseError, Url};
 
-static ACE_PREFIX: LazyLock<regress::Regex> =
-    LazyLock::new(|| regress::Regex::with_flags(r"(?:x|%78)(n|%6e)(?:-|%2d){2}", "i").expect("valid pattern"));
+static ACE_PREFIX: LazyLock<regress::Regex> = LazyLock::new(|| {
+    regress::Regex::with_flags(r"(?:x|%78)(n|%6e)(?:-|%2d){2}", "i").expect("valid pattern")
+});
 
 /// `URL.canParse(value, base)` as Node computes it.
 ///
@@ -47,13 +48,22 @@ fn parse_ace_tolerant(value: &str, base: Option<&Url>) -> bool {
     match parse(value) {
         Ok(_) => true,
         Err(ParseError::IdnaError) => {
-            let value: String = value.chars().filter(|char| !matches!(char, '\t' | '\n' | '\r')).collect();
+            let value: String = value
+                .chars()
+                .filter(|char| !matches!(char, '\t' | '\n' | '\r'))
+                .collect();
             // The `n` of every `xn--`, also when written with percent escapes, becomes `x`.
             let narrowed = ACE_PREFIX.replace_all_with(&value, |found| {
                 let n = found.group(1).expect("group 1 always takes part");
-                format!("{}x{}", &value[found.start()..n.start], &value[n.end..found.end()])
+                format!(
+                    "{}x{}",
+                    &value[found.start()..n.start],
+                    &value[n.end..found.end()]
+                )
             });
-            narrowed != value && parse(&narrowed).is_ok() && parse(&hide_non_ascii(&narrowed)).is_ok()
+            narrowed != value
+                && parse(&narrowed).is_ok()
+                && parse(&hide_non_ascii(&narrowed)).is_ok()
         }
         Err(_) => false,
     }

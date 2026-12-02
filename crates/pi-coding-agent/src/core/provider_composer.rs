@@ -1644,7 +1644,8 @@ pub fn compose_model_provider(
                     let state = composition.clone();
                     // What the update threw: upstream's update throws, which rejects the publication. An update
                     // runs only for a current refresh, so a superseded or aborted one ends quietly.
-                    let thrown: Arc<parking_lot::Mutex<Option<ProviderComposeError>>> = Arc::default();
+                    let thrown: Arc<parking_lot::Mutex<Option<ProviderComposeError>>> =
+                        Arc::default();
                     let update_thrown = thrown.clone();
                     context
                         .publish(ModelsPublication {
@@ -1985,7 +1986,8 @@ mod tests {
     #[test]
     fn composed_models_throw_what_composition_throws() {
         let base = Arc::new(base_provider());
-        let provider = compose_model_provider("p", Some(base), &ModelConfig::default(), None).unwrap();
+        let provider =
+            compose_model_provider("p", Some(base), &ModelConfig::default(), None).unwrap();
         assert_eq!((provider.get_models)().unwrap().len(), 2);
         // A base catalog that throws later makes getModels() and getAllModels() throw, as upstream's do.
         let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -2005,8 +2007,14 @@ mod tests {
         let provider =
             compose_model_provider("p", Some(failing), &ModelConfig::default(), None).unwrap();
         broken.store(true, std::sync::atomic::Ordering::SeqCst);
-        assert_eq!((provider.get_models)().unwrap_err().to_string(), "catalog broke");
-        assert_eq!(provider.all_models().unwrap_err().to_string(), "catalog broke");
+        assert_eq!(
+            (provider.get_models)().unwrap_err().to_string(),
+            "catalog broke"
+        );
+        assert_eq!(
+            provider.all_models().unwrap_err().to_string(),
+            "catalog broke"
+        );
     }
 
     #[tokio::test]

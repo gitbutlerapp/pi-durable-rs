@@ -45,7 +45,11 @@ fn shift_right_one(delta: f64) -> f64 {
     f64::from(int32 >> 1)
 }
 fn adapt(delta: f64, num_points: f64, first_time: bool) -> f64 {
-    let mut delta = if first_time { (delta / PUNYCODE_DAMP).floor() } else { shift_right_one(delta) };
+    let mut delta = if first_time {
+        (delta / PUNYCODE_DAMP).floor()
+    } else {
+        shift_right_one(delta)
+    };
     delta += (delta / num_points).floor();
     let mut k = 0.0;
     // ((BASE - TMIN) * TMAX) >> 1 is 455.
@@ -126,7 +130,11 @@ pub fn decode(value: &str) -> Result<String, DontCare> {
 // DigitToChar
 // ------------------------------------------------------------------
 fn digit_to_char(digit: u64) -> char {
-    if digit < 26 { char::from(digit as u8 + 0x61) } else { char::from((digit - 26) as u8 + 0x30) }
+    if digit < 26 {
+        char::from(digit as u8 + 0x61)
+    } else {
+        char::from((digit - 26) as u8 + 0x30)
+    }
 }
 // ------------------------------------------------------------------
 // Encode
@@ -186,7 +194,11 @@ pub fn encode(input: &str) -> String {
                     k += base;
                 }
                 result.push(digit_to_char(q));
-                bias = adapt(delta as f64, (handled_cp_count + 1) as f64, handled_cp_count == basic_length) as u64;
+                bias = adapt(
+                    delta as f64,
+                    (handled_cp_count + 1) as f64,
+                    handled_cp_count == basic_length,
+                ) as u64;
                 delta = 0;
                 handled_cp_count += 1;
             }
@@ -213,7 +225,10 @@ mod tests {
         assert_eq!(decode("mnchen-3ya"), Ok("münchen".to_string()));
         assert_eq!(decode("bcher-kva"), Ok("bücher".to_string()));
         assert_eq!(decode("wgv71a119e"), Ok("日本語".to_string()));
-        assert_eq!(decode("ihqwcrb4cv8a8dqg056pqjye"), Ok("他们为什么不说中文".to_string()));
+        assert_eq!(
+            decode("ihqwcrb4cv8a8dqg056pqjye"),
+            Ok("他们为什么不说中文".to_string())
+        );
     }
 
     #[test]

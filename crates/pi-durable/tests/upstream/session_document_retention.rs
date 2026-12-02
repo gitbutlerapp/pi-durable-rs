@@ -25,8 +25,8 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use pi_ai::providers::faux::{
-    FauxAssistantMessageOptions, FauxToolCallOptions, RegisterFauxProviderOptions, faux_assistant_message,
-    faux_text, faux_tool_call,
+    FauxAssistantMessageOptions, FauxToolCallOptions, RegisterFauxProviderOptions,
+    faux_assistant_message, faux_text, faux_tool_call,
 };
 use pi_ai::types::StopReason;
 use pi_durable::documents::AnyDocToken;
@@ -34,15 +34,15 @@ use pi_durable::harness::harness::harness_impl;
 use pi_durable::harness::types::{
     CommitValue, OutputChunk, PartialProgressPolicy, SubmissionDraft, ToolReturn,
 };
-use pi_durable::session::session::{DocumentCacheSizes, SessionImpl, SessionOptions, set_default_document_retention};
-use pi_durable::timers::native_timer;
-use pi_durable::types::{
-    DocArgs, DocumentFork, DocumentHistory, DocumentSemantics, SetTimer,
+use pi_durable::session::session::{
+    DocumentCacheSizes, SessionImpl, SessionOptions, set_default_document_retention,
 };
+use pi_durable::timers::native_timer;
+use pi_durable::types::{DocArgs, DocumentFork, DocumentHistory, DocumentSemantics, SetTimer};
 use pi_durable::{
-    CommonDocDefinition, ConversationId, ConversationOwnership, DocDefinition, DocFamilyDefinition, EntryDraft,
-    DocumentObserver, DocumentReader, JsonObject, MemoryStorage, Session, StorageWrite, ToolExecutionResult, ToolRegistration, Tx,
-    define_doc, define_doc_family, define_tool,
+    CommonDocDefinition, ConversationId, ConversationOwnership, DocDefinition, DocFamilyDefinition,
+    DocumentObserver, DocumentReader, EntryDraft, JsonObject, MemoryStorage, Session, StorageWrite,
+    ToolExecutionResult, ToolRegistration, Tx, define_doc, define_doc_family, define_tool,
 };
 use pi_js::AbortReason;
 use pi_schema::builders::{Property, obj};
@@ -52,7 +52,8 @@ use crate::chat_support::{OpenedChat, chat_setup, open_chat};
 use crate::harness_support::add_tool;
 use crate::live_support::view_history;
 use crate::session_support::{
-    ControlledStorage, assert_throws, context, create_conversation, on_value, plain_error, tx_change,
+    ControlledStorage, assert_throws, context, create_conversation, on_value, plain_error,
+    tx_change,
 };
 use crate::task_support::{deferred, eventually};
 
@@ -82,11 +83,19 @@ fn conversation_doc(kind: &str, history: DocumentHistory, fork: DocumentFork) ->
 
 /// `type Counter = { count: number }`, a conversation document.
 fn counter_doc() -> AnyDocToken {
-    conversation_doc("test.retention.counter", DocumentHistory::Latest, DocumentFork::Initial)
+    conversation_doc(
+        "test.retention.counter",
+        DocumentHistory::Latest,
+        DocumentFork::Initial,
+    )
 }
 
 fn rewindable_doc() -> AnyDocToken {
-    conversation_doc("test.retention.rewindable", DocumentHistory::Rewindable, DocumentFork::AsOf)
+    conversation_doc(
+        "test.retention.rewindable",
+        DocumentHistory::Rewindable,
+        DocumentFork::AsOf,
+    )
 }
 
 /// A third-party conversation family: one member per event.
@@ -132,7 +141,8 @@ fn failing() -> AnyDocToken {
 
 /// The default retention of this run, as the setup file set it.
 fn default_for_run() -> f64 {
-    std::env::var("PI_DURABLE_DOCUMENT_RETENTION_MS").map_or(600_000.0, |value| pi_js::string_to_number(&value))
+    std::env::var("PI_DURABLE_DOCUMENT_RETENTION_MS")
+        .map_or(600_000.0, |value| pi_js::string_to_number(&value))
 }
 
 /// Sets the default retention as shipped and restores the run's default when dropped.
@@ -153,7 +163,11 @@ impl Drop for DefaultRetention {
 
 /// A conversation document any Harness test can read.
 fn test_doc() -> AnyDocToken {
-    conversation_doc("test.retention.harness", DocumentHistory::Latest, DocumentFork::Initial)
+    conversation_doc(
+        "test.retention.harness",
+        DocumentHistory::Latest,
+        DocumentFork::Initial,
+    )
 }
 
 /// A clock a test moves.
@@ -244,7 +258,9 @@ fn add(draft: &Draft, by: f64) -> Result<(), AbortReason> {
 async fn bump_by(session: &SessionImpl, conversation_id: ConversationId, by: f64) {
     commit(session, move |tx| {
         async move {
-            let draft = tx.doc(&counter_doc(), DocArgs::owned(conversation_id), None).await?;
+            let draft = tx
+                .doc(&counter_doc(), DocArgs::owned(conversation_id), None)
+                .await?;
             add(&draft, by)
         }
         .boxed()
@@ -266,7 +282,8 @@ async fn empty_commit(session: &SessionImpl) {
 async fn touch_session_counter(session: &SessionImpl) {
     commit(session, |tx| {
         async move {
-            tx.doc(&session_counter_doc(), DocArgs::session(), None).await?;
+            tx.doc(&session_counter_doc(), DocArgs::session(), None)
+                .await?;
             Ok(())
         }
         .boxed()
@@ -275,7 +292,11 @@ async fn touch_session_counter(session: &SessionImpl) {
     .unwrap();
 }
 
-async fn snapshot(session: &SessionImpl, token: &AnyDocToken, args: DocArgs) -> Option<serde_json::Value> {
+async fn snapshot(
+    session: &SessionImpl,
+    token: &AnyDocToken,
+    args: DocArgs,
+) -> Option<serde_json::Value> {
     session
         .snapshot(token, args, &context())
         .await
@@ -283,19 +304,26 @@ async fn snapshot(session: &SessionImpl, token: &AnyDocToken, args: DocArgs) -> 
         .map(|value| value.to_value())
 }
 
-async fn counter_of(session: &SessionImpl, conversation_id: ConversationId) -> Option<serde_json::Value> {
+async fn counter_of(
+    session: &SessionImpl,
+    conversation_id: ConversationId,
+) -> Option<serde_json::Value> {
     snapshot(session, &counter_doc(), DocArgs::owned(conversation_id)).await
 }
 
 fn count_of(value: &JsonObject) -> f64 {
-    value.get("count").and_then(Json::as_f64).unwrap_or(f64::NAN)
+    value
+        .get("count")
+        .and_then(Json::as_f64)
+        .unwrap_or(f64::NAN)
 }
 
 mod document_cache_retention {
     use super::*;
 
     #[tokio::test]
-    async fn evicts_an_unattached_document_once_its_retention_passed_and_loads_it_again_with_the_same_value() {
+    async fn evicts_an_unattached_document_once_its_retention_passed_and_loads_it_again_with_the_same_value()
+     {
         let opened = open(60_000.0);
         let (session, storage, clock) = (&opened.session, &opened.storage, &opened.clock);
         let conversation_id = create_conversation(session).await;
@@ -312,7 +340,10 @@ mod document_cache_retention {
         touch_session_counter(session).await;
         settle_line(session).await;
         let reads = storage.document_read_count.load(Ordering::SeqCst);
-        assert_eq!(counter_of(session, conversation_id).await, Some(json!({ "count": 3 })));
+        assert_eq!(
+            counter_of(session, conversation_id).await,
+            Some(json!({ "count": 3 }))
+        );
         assert!(storage.document_read_count.load(Ordering::SeqCst) > reads);
         session.close(&context()).await.unwrap();
     }
@@ -331,7 +362,10 @@ mod document_cache_retention {
             .boxed()
         })
         .await;
-        assert_eq!(counter_of(session, conversation_id).await, Some(json!({ "count": 1 })));
+        assert_eq!(
+            counter_of(session, conversation_id).await,
+            Some(json!({ "count": 1 }))
+        );
         session.close(&context()).await.unwrap();
     }
 
@@ -351,15 +385,18 @@ mod document_cache_retention {
             .await
             .unwrap()
             .unwrap();
-        kept.start(Arc::new(|_, _| async { Ok(()) }.boxed())).unwrap();
+        kept.start(Arc::new(|_, _| async { Ok(()) }.boxed()))
+            .unwrap();
         let seen: Arc<Mutex<Vec<f64>>> = Arc::default();
         {
             let seen = seen.clone();
             watch
-                .start(Arc::new(on_value(move |call: crate::session_support::ValueCall<JsonObject>, _| {
-                    seen.lock().push(count_of(&call.value));
-                    async { Ok(()) }
-                })))
+                .start(Arc::new(on_value(
+                    move |call: crate::session_support::ValueCall<JsonObject>, _| {
+                        seen.lock().push(count_of(&call.value));
+                        async { Ok(()) }
+                    },
+                )))
                 .unwrap();
         }
         clock.advance(1_000_000.0);
@@ -371,7 +408,10 @@ mod document_cache_retention {
         clock.advance(1_000_000.0);
         touch_session_counter(session).await;
         settle_line(session).await;
-        assert_eq!(counter_of(session, conversation_id).await, Some(json!({ "count": 2 })));
+        assert_eq!(
+            counter_of(session, conversation_id).await,
+            Some(json!({ "count": 2 }))
+        );
         assert_eq!(storage.document_read_count.load(Ordering::SeqCst), reads);
         watch.stop().await;
         clock.advance(1_000_000.0);
@@ -400,7 +440,9 @@ mod document_cache_retention {
             let (inside, release) = (inside.clone(), release.clone());
             commit(session, move |tx| {
                 async move {
-                    let draft = tx.doc(&counter_doc(), DocArgs::owned(conversation_id), None).await?;
+                    let draft = tx
+                        .doc(&counter_doc(), DocArgs::owned(conversation_id), None)
+                        .await?;
                     inside.resolve(());
                     release.promise.await?;
                     add(&draft, 10.0)
@@ -413,9 +455,15 @@ mod document_cache_retention {
         clock.advance(1_000_000.0);
         release.resolve(());
         committing.await.unwrap();
-        assert_eq!(counter_of(session, conversation_id).await, Some(json!({ "count": 11 })));
+        assert_eq!(
+            counter_of(session, conversation_id).await,
+            Some(json!({ "count": 11 }))
+        );
         bump(session, conversation_id).await;
-        assert_eq!(counter_of(session, conversation_id).await, Some(json!({ "count": 12 })));
+        assert_eq!(
+            counter_of(session, conversation_id).await,
+            Some(json!({ "count": 12 }))
+        );
         session.close(&context()).await.unwrap();
     }
 
@@ -429,7 +477,10 @@ mod document_cache_retention {
             bump(session, conversation_id).await;
             settle_line(session).await;
         }
-        assert_eq!(counter_of(session, conversation_id).await, Some(json!({ "count": 5 })));
+        assert_eq!(
+            counter_of(session, conversation_id).await,
+            Some(json!({ "count": 5 }))
+        );
         // Every bump after the first is a change of the same incarnation, never a second creation.
         let kind = counter_doc().definition.kind.clone();
         let creations = storage.commits.lock()[recorded..]
@@ -448,7 +499,10 @@ mod document_cache_retention {
                 ..SessionOptions::default()
             },
         );
-        assert_eq!(counter_of(&reopened, conversation_id).await, Some(json!({ "count": 5 })));
+        assert_eq!(
+            counter_of(&reopened, conversation_id).await,
+            Some(json!({ "count": 5 }))
+        );
         reopened.close(&context()).await.unwrap();
     }
 
@@ -460,7 +514,9 @@ mod document_cache_retention {
         let set_and_note = |count: f64| {
             commit(session, move |tx| {
                 async move {
-                    let draft = tx.doc(&rewindable_doc(), DocArgs::owned(conversation_id), None).await?;
+                    let draft = tx
+                        .doc(&rewindable_doc(), DocArgs::owned(conversation_id), None)
+                        .await?;
                     draft.set("count", count).map_err(type_error)?;
                     let mut note = EntryDraft::new("note");
                     note.data = Some(JsonValue::Null);
@@ -473,9 +529,22 @@ mod document_cache_retention {
         settle_line(session).await;
         let second = set_and_note(2.0).await.unwrap();
         settle_line(session).await;
-        let as_of = |at| session.snapshot_as_of(&rewindable_doc(), DocArgs::owned(conversation_id), at, &context());
-        assert_eq!(as_of(first).await.unwrap().map(|value| value.to_value()), Some(json!({ "count": 1 })));
-        assert_eq!(as_of(second).await.unwrap().map(|value| value.to_value()), Some(json!({ "count": 2 })));
+        let as_of = |at| {
+            session.snapshot_as_of(
+                &rewindable_doc(),
+                DocArgs::owned(conversation_id),
+                at,
+                &context(),
+            )
+        };
+        assert_eq!(
+            as_of(first).await.unwrap().map(|value| value.to_value()),
+            Some(json!({ "count": 1 }))
+        );
+        assert_eq!(
+            as_of(second).await.unwrap().map(|value| value.to_value()),
+            Some(json!({ "count": 2 }))
+        );
         let fork = commit(session, move |tx| {
             async move {
                 Ok(tx
@@ -529,7 +598,12 @@ mod document_cache_retention {
         })
         .await;
         assert_eq!(
-            snapshot(session, &event_doc(), DocArgs::owned_key(conversation_id, "123")).await,
+            snapshot(
+                session,
+                &event_doc(),
+                DocArgs::owned_key(conversation_id, "123")
+            )
+            .await,
             Some(json!({ "seq": 123 }))
         );
         session.close(&context()).await.unwrap();
@@ -575,7 +649,10 @@ mod document_cache_retention {
         fail.store(true, Ordering::SeqCst);
         bump_by(&session, conversation_id, 42.0).await;
         fail.store(false, Ordering::SeqCst);
-        assert_eq!(counter_of(&session, conversation_id).await, Some(json!({ "count": 42 })));
+        assert_eq!(
+            counter_of(&session, conversation_id).await,
+            Some(json!({ "count": 42 }))
+        );
         session.close(&context()).await.unwrap();
     }
 
@@ -648,7 +725,8 @@ mod document_cache_retention {
     }
 
     #[tokio::test]
-    async fn pins_only_what_is_at_the_address_a_watch_follows_nothing_while_retired_then_the_new_incarnation() {
+    async fn pins_only_what_is_at_the_address_a_watch_follows_nothing_while_retired_then_the_new_incarnation()
+     {
         let opened = open(0.0);
         let session = &opened.session;
         let conversation_id = create_conversation(session).await;
@@ -658,9 +736,15 @@ mod document_cache_retention {
             .await
             .unwrap()
             .unwrap();
-        watch.start(Arc::new(|_, _| async { Ok(()) }.boxed())).unwrap();
+        watch
+            .start(Arc::new(|_, _| async { Ok(()) }.boxed()))
+            .unwrap();
         commit(session, move |tx| {
-            async move { tx.retire_doc(&counter_doc(), DocArgs::owned(conversation_id)).await }.boxed()
+            async move {
+                tx.retire_doc(&counter_doc(), DocArgs::owned(conversation_id))
+                    .await
+            }
+            .boxed()
         })
         .await
         .unwrap();
@@ -705,7 +789,8 @@ mod document_cache_retention {
         })
         .await;
         let gate = storage.hold_find_document();
-        let attaching = session.watch_doc(&counter_doc(), DocArgs::owned(conversation_id), &context());
+        let attaching =
+            session.watch_doc(&counter_doc(), DocArgs::owned(conversation_id), &context());
         gate.entered().await;
         let closing = session.close(&context());
         gate.release();
@@ -759,7 +844,9 @@ mod document_cache_retention {
                 common: CommonDocDefinition {
                     migrate: Some(Arc::new(move |value, _from| {
                         migrations.fetch_add(1, Ordering::SeqCst);
-                        Ok(Json::from(json!({ "count": count_of(&value), "migrated": true })))
+                        Ok(Json::from(
+                            json!({ "count": count_of(&value), "migrated": true }),
+                        ))
                     })),
                     ..common("test.retention.migrating", 2)
                 },
@@ -797,7 +884,8 @@ mod document_cache_retention {
     }
 
     #[tokio::test]
-    async fn treats_a_retention_that_is_not_a_number_of_milliseconds_as_the_default_and_infinity_as_never() {
+    async fn treats_a_retention_that_is_not_a_number_of_milliseconds_as_the_default_and_infinity_as_never()
+     {
         // The default as shipped, also in the suite run that forces another.
         let _restore = DefaultRetention::shipped();
         for retention in [Some(f64::NAN), Some(-5.0), None] {
@@ -865,9 +953,10 @@ mod document_cache_retention {
     async fn follows_a_harness_settings_change_at_the_next_use() {
         let _restore = DefaultRetention::shipped();
         let setup = chat_setup(RegisterFauxProviderOptions::default());
-        let OpenedChat { harness, root } = open_chat(Arc::new(MemoryStorage::new()), &setup, Default::default())
-            .await
-            .unwrap();
+        let OpenedChat { harness, root } =
+            open_chat(Arc::new(MemoryStorage::new()), &setup, Default::default())
+                .await
+                .unwrap();
         let root_id = root.id();
         root.commit(
             Box::new(move |tx: &dyn Tx| {
@@ -884,7 +973,10 @@ mod document_cache_retention {
         .await
         .unwrap();
         // `harness as unknown as SessionImpl`: the Harness's Session, for its cache sizes and its line.
-        let session = harness_impl(harness.as_ref()).expect("a Harness").session().clone();
+        let session = harness_impl(harness.as_ref())
+            .expect("a Harness")
+            .session()
+            .clone();
         assert!(session.document_cache_sizes().cached > 0);
         setup.settings.lock().document_retention_ms = Some(0.0);
         harness
@@ -956,14 +1048,17 @@ mod document_cache_retention {
                 },
             )
             .into(),
-            faux_assistant_message(faux_text("done"), FauxAssistantMessageOptions::default()).into(),
+            faux_assistant_message(faux_text("done"), FauxAssistantMessageOptions::default())
+                .into(),
         ]);
-        let OpenedChat { harness, root } = open_chat(Arc::new(MemoryStorage::new()), &setup, Default::default())
-            .await
-            .unwrap();
+        let OpenedChat { harness, root } =
+            open_chat(Arc::new(MemoryStorage::new()), &setup, Default::default())
+                .await
+                .unwrap();
         let history = view_history(harness.as_ref(), root.id()).await.unwrap();
         let input: SubmissionDraft =
-            serde_json::from_value(json!({ "type": "input", "content": "go" })).expect("an input draft");
+            serde_json::from_value(json!({ "type": "input", "content": "go" }))
+                .expect("an input draft");
         root.submit(input, &context())
             .await
             .unwrap()
@@ -999,7 +1094,11 @@ mod document_cache_retention {
                             .collect()
                     })
                     .unwrap_or_default();
-                let kinds: Vec<&str> = view.entries.iter().map(|entry| entry.kind.as_str()).collect();
+                let kinds: Vec<&str> = view
+                    .entries
+                    .iter()
+                    .map(|entry| entry.kind.as_str())
+                    .collect();
                 format!(
                     "{} run:{} generation:{} {}",
                     kinds.join(","),
@@ -1017,7 +1116,8 @@ mod document_cache_retention {
     }
 
     #[tokio::test]
-    async fn keeps_a_reloaded_newer_version_cached_while_an_observer_of_the_older_one_is_attached() {
+    async fn keeps_a_reloaded_newer_version_cached_while_an_observer_of_the_older_one_is_attached()
+    {
         let v1 = define_doc(DocDefinition::<JsonObject> {
             common: common("test.retention.versioned", 1),
             semantics: DocumentSemantics::Session,
@@ -1116,4 +1216,3 @@ mod document_cache_retention {
         session.close(&context()).await.unwrap();
     }
 }
-

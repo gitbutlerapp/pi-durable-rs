@@ -115,7 +115,10 @@ pub type Slot = Arc<OnceLock<Weak<dyn Fn(&Value) -> bool + Send + Sync>>>;
 /// validator holds, so a strong reference would be a cycle that never drops.
 pub fn indirect(slot: Slot) -> Check {
     Arc::new(move |v| {
-        let check = slot.get().and_then(Weak::upgrade).expect("a recursive check outlives its root");
+        let check = slot
+            .get()
+            .and_then(Weak::upgrade)
+            .expect("a recursive check outlives its root");
         check(v)
     })
 }
@@ -128,7 +131,11 @@ pub fn scoped_check(scope: DynamicScope, uri: String, check: Check) -> Check {
 /// Any of the named types.
 pub fn type_check(types: &[Value]) -> Check {
     if types.len() == 1 {
-        return types[0].as_str().and_then(|t| TYPE_CHECKS.get(t)).cloned().unwrap_or_else(|| NEVER.clone());
+        return types[0]
+            .as_str()
+            .and_then(|t| TYPE_CHECKS.get(t))
+            .cloned()
+            .unwrap_or_else(|| NEVER.clone());
     }
     mask_check(type_mask(types.iter().filter_map(Value::as_str)))
 }
@@ -181,7 +188,11 @@ pub fn masked_any_check(mask: u32, checks: Vec<Check>) -> Check {
     if checks.is_empty() {
         return mask_check(mask);
     }
-    let rest = if checks.len() == 1 { checks[0].clone() } else { any_check(checks) };
+    let rest = if checks.len() == 1 {
+        checks[0].clone()
+    } else {
+        any_check(checks)
+    };
     Arc::new(move |v| type_bits(v) & mask != 0 || rest(v))
 }
 
@@ -222,10 +233,24 @@ pub type Bound = f64;
 
 /// The number keywords. `mode`: 0 passes other types, 1 requires a number, 2 an integer, 3 a bigint (which no JSON
 /// value is).
-pub fn number_check(mode: u8, min: Bound, max: Bound, xmin: Bound, xmax: Bound, multiple_of: Option<Bound>) -> Check {
-    let bounds = Bounds { min, max, xmin, xmax };
+pub fn number_check(
+    mode: u8,
+    min: Bound,
+    max: Bound,
+    xmin: Bound,
+    xmax: Bound,
+    multiple_of: Option<Bound>,
+) -> Check {
+    let bounds = Bounds {
+        min,
+        max,
+        xmin,
+        xmax,
+    };
     Arc::new(move |v| {
-        let Some(x) = v.as_f64() else { return mode == 0 };
+        let Some(x) = v.as_f64() else {
+            return mode == 0;
+        };
         if mode == 3 {
             return false;
         }
@@ -272,7 +297,9 @@ fn decimal(x: f64) -> (u128, i64) {
         Some((m, e)) => (m, e.trim_start_matches('+').parse::<i64>().unwrap_or(0)),
         None => (text.as_str(), 0),
     };
-    let fraction = mantissa.find('.').map_or(0, |point| mantissa.len() - point - 1) as i64;
+    let fraction = mantissa
+        .find('.')
+        .map_or(0, |point| mantissa.len() - point - 1) as i64;
     let digits: u128 = mantissa.replace('.', "").parse().unwrap_or(0);
     (digits, exponent - fraction)
 }
@@ -305,10 +332,17 @@ pub struct Entry {
 
 /// An object with declared properties: the value's own keys are each found among the declared names; `closed`
 /// rejects any other key.
-pub fn declared_object(entries: Vec<Entry>, required_count: usize, closed: bool, guard: Guard) -> Check {
+pub fn declared_object(
+    entries: Vec<Entry>,
+    required_count: usize,
+    closed: bool,
+    guard: Guard,
+) -> Check {
     let n = entries.len();
     Arc::new(move |v| {
-        let Value::Object(o) = v else { return guard == Guard::Loose || guard == Guard::None };
+        let Value::Object(o) = v else {
+            return guard == Guard::Loose || guard == Guard::None;
+        };
         let mut required = 0;
         let mut next = 0;
         for (k, x) in o {
@@ -351,7 +385,9 @@ pub fn open_object(
     let known: Option<HashSet<String>> =
         (!patterns.is_empty() || additional.is_some()).then(|| keys.into_iter().collect());
     Arc::new(move |v| {
-        let Value::Object(o) = v else { return guard == Guard::Loose || guard == Guard::None };
+        let Value::Object(o) = v else {
+            return guard == Guard::Loose || guard == Guard::None;
+        };
         for entry in &entries {
             let Some(x) = o.get(&entry.key) else {
                 if entry.required {
@@ -379,7 +415,10 @@ pub fn open_object(
                     }
                 }
             }
-            if !matched && let Some(additional) = &additional && !additional(x) {
+            if !matched
+                && let Some(additional) = &additional
+                && !additional(x)
+            {
                 return false;
             }
         }
@@ -438,7 +477,13 @@ pub fn js_string(v: &Value) -> String {
         Value::Null => "null".to_string(),
         Value::Array(items) => items
             .iter()
-            .map(|x| if x.is_null() { String::new() } else { js_string(x) })
+            .map(|x| {
+                if x.is_null() {
+                    String::new()
+                } else {
+                    js_string(x)
+                }
+            })
             .collect::<Vec<_>>()
             .join(","),
         Value::Object(_) => "[object Object]".to_string(),
@@ -449,14 +494,24 @@ pub fn js_string(v: &Value) -> String {
 pub fn dependent_schemas_check(entries: Vec<(String, Check)>) -> Check {
     Arc::new(move |v| {
         let Value::Object(o) = v else { return true };
-        entries.iter().all(|(k, check)| !o.contains_key(k) || check(v))
+        entries
+            .iter()
+            .all(|(k, check)| !o.contains_key(k) || check(v))
     })
 }
 
 /// The common array: guard, length bounds, prefix items and the items after them, in one closure.
-pub fn list_check(guard: Guard, min: f64, max: f64, prefix: Vec<Check>, rest: Option<Check>) -> Check {
+pub fn list_check(
+    guard: Guard,
+    min: f64,
+    max: f64,
+    prefix: Vec<Check>,
+    rest: Option<Check>,
+) -> Check {
     Arc::new(move |v| {
-        let Value::Array(list) = v else { return guard == Guard::Loose || guard == Guard::None };
+        let Value::Array(list) = v else {
+            return guard == Guard::Loose || guard == Guard::None;
+        };
         let length = list.len() as f64;
         if length < min || length > max {
             return false;
@@ -585,7 +640,9 @@ pub fn deep_equal(a: &Value, b: &Value) -> bool {
             x.len() == y.len() && x.iter().zip(y).all(|(x, y)| deep_equal(x, y))
         }
         (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len() && x.iter().all(|(k, xv)| y.get(k).is_some_and(|yv| deep_equal(xv, yv)))
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, xv)| y.get(k).is_some_and(|yv| deep_equal(xv, yv)))
         }
         _ => strict_equal(a, b),
     }
@@ -606,7 +663,10 @@ mod tests {
 
     #[test]
     fn deep_equal_ignores_key_order_and_number_form() {
-        assert!(deep_equal(&json!({ "a": 1, "b": [1.0] }), &json!({ "b": [1], "a": 1.0 })));
+        assert!(deep_equal(
+            &json!({ "a": 1, "b": [1.0] }),
+            &json!({ "b": [1], "a": 1.0 })
+        ));
         assert!(!deep_equal(&json!([1]), &json!({ "0": 1 })));
     }
 }

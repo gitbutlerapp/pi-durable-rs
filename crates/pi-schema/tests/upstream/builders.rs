@@ -8,8 +8,9 @@
 use std::any::TypeId;
 
 use pi_schema::{
-    CompileOptions, HasStatic, Schema, Static, ValidationError, arr, bigint, bool, bytes, compile, int, lit, map, nul,
-    nullable, num, obj, one_of, opt, recursive, str, tuple, union, unknown, unsafe_,
+    CompileOptions, HasStatic, Schema, Static, ValidationError, arr, bigint, bool, bytes, compile,
+    int, lit, map, nul, nullable, num, obj, one_of, opt, recursive, str, tuple, union, unknown,
+    unsafe_,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,7 +19,12 @@ fn assert_static<S: HasStatic, T: 'static>(_: &S)
 where
     Static<S>: 'static,
 {
-    assert_eq!(TypeId::of::<Static<S>>(), TypeId::of::<T>(), "{}", std::any::type_name::<Static<S>>());
+    assert_eq!(
+        TypeId::of::<Static<S>>(),
+        TypeId::of::<T>(),
+        "{}",
+        std::any::type_name::<Static<S>>()
+    );
 }
 
 fn options() -> CompileOptions {
@@ -26,7 +32,11 @@ fn options() -> CompileOptions {
 }
 
 fn error(path: &str, keyword: &str, message: &str) -> ValidationError {
-    ValidationError { path: path.into(), keyword: keyword.into(), message: message.into() }
+    ValidationError {
+        path: path.into(),
+        keyword: keyword.into(),
+        message: message.into(),
+    }
 }
 
 mod builders {
@@ -80,8 +90,14 @@ mod builders {
                 json!({ "type": "bytes", "maxLength": 8 }),
             ]
         );
-        assert_eq!(arr(str()).max_items(2), json!({ "type": "array", "items": { "type": "string" }, "maxItems": 2 }));
-        assert_eq!(map(num()), json!({ "type": "object", "additionalProperties": { "type": "number" } }));
+        assert_eq!(
+            arr(str()).max_items(2),
+            json!({ "type": "array", "items": { "type": "string" }, "maxItems": 2 })
+        );
+        assert_eq!(
+            map(num()),
+            json!({ "type": "object", "additionalProperties": { "type": "number" } })
+        );
         assert_eq!(
             tuple([str().into(), num().into()]),
             json!({
@@ -91,7 +107,10 @@ mod builders {
                 "minItems": 2,
             })
         );
-        assert_eq!(nullable(str()), json!({ "anyOf": [{ "type": "string" }, { "type": "null" }] }));
+        assert_eq!(
+            nullable(str()),
+            json!({ "anyOf": [{ "type": "string" }, { "type": "null" }] })
+        );
         assert_eq!(
             obj([("a", str().into())]).open(),
             json!({ "type": "object", "properties": { "a": { "type": "string" } }, "required": ["a"] })
@@ -108,20 +127,29 @@ mod builders {
         }
         let message = union([
             obj([("kind", lit("text").into()), ("text", str().into())]).into(),
-            obj([("kind", lit("image").into()), ("url", str().into()), ("alt", opt(str()).into())]).into(),
+            obj([
+                ("kind", lit("image").into()),
+                ("url", str().into()),
+                ("alt", opt(str()).into()),
+            ])
+            .into(),
         ])
         .typed::<Message>();
         assert_static::<_, Message>(&message);
         let check = compile(&message, &options()).unwrap();
-        for value in [json!({ "kind": "text", "text": "a" }), json!({ "kind": "image", "url": "u" })] {
+        for value in [
+            json!({ "kind": "text", "text": "a" }),
+            json!({ "kind": "image", "url": "u" }),
+        ] {
             assert!(check.check(&value));
             serde_json::from_value::<Message>(value).unwrap();
         }
         let pair = tuple([str().into(), arr(int()).into()]).typed::<(String, Vec<f64>)>();
         assert_static::<_, (String, Vec<f64>)>(&pair);
-        assert_eq!(serde_json::from_value::<(String, Vec<f64>)>(json!(["a", [1, 2]])).unwrap(), ("a".into(), vec![
-            1.0, 2.0
-        ]));
+        assert_eq!(
+            serde_json::from_value::<(String, Vec<f64>)>(json!(["a", [1, 2]])).unwrap(),
+            ("a".into(), vec![1.0, 2.0])
+        );
         assert_static::<_, Option<String>>(&nullable::<String>(str()));
         // A schema the builders did not make has no recorded type: its values are JSON values.
         assert_static::<_, Value>(&json!({ "type": "string" }));
@@ -136,7 +164,12 @@ mod builders {
             #[allow(dead_code)]
             label: Option<String>,
         }
-        let point = obj([("x", num().into()), ("y", num().into()), ("label", opt(str()).into())]).typed::<Point>();
+        let point = obj([
+            ("x", num().into()),
+            ("y", num().into()),
+            ("label", opt(str()).into()),
+        ])
+        .typed::<Point>();
         let value = json!({ "x": 1, "y": 2 });
         let validator = compile(&point, &options()).unwrap();
         assert!(validator.check(&value), "expected a point");
@@ -147,7 +180,10 @@ mod builders {
     #[test]
     fn build_a_bigint_with_bounds_typed_bigint() {
         let metric = nullable(bigint().minimum(0));
-        assert_eq!(metric, json!({ "anyOf": [{ "type": "bigint", "minimum": 0 }, { "type": "null" }] }));
+        assert_eq!(
+            metric,
+            json!({ "anyOf": [{ "type": "bigint", "minimum": 0 }, { "type": "null" }] })
+        );
         assert_static::<_, Option<i128>>(&metric);
         // Upstream also checks that `3n` passes and `-1n` fails: a bigint is no JSON value, so `serde_json::Value`
         // has none to check, and a JSON number is never a bigint.
@@ -181,15 +217,29 @@ mod builders {
         let level = unsafe_::<Level>(json!({ "type": "string", "enum": ["low", "high"] }));
         assert_eq!(usage, json!({}));
         assert_eq!(level, json!({ "type": "string", "enum": ["low", "high"] }));
-        let status = obj([("usage", nullable(usage.clone()).into()), ("level", level.clone().into())]).typed::<Status>();
+        let status = obj([
+            ("usage", nullable(usage.clone()).into()),
+            ("level", level.clone().into()),
+        ])
+        .typed::<Status>();
         assert_static::<_, Status>(&status);
         assert_static::<_, Option<Usage>>(&nullable(usage.clone()));
         let value = json!({ "usage": null, "level": "high" });
         assert!(compile(&status, &options()).unwrap().check(&value));
-        assert!(matches!(serde_json::from_value::<Status>(value).unwrap().level, Level::High));
-        assert!(matches!(serde_json::from_value::<Level>(json!("low")).unwrap(), Level::Low));
+        assert!(matches!(
+            serde_json::from_value::<Status>(value).unwrap().level,
+            Level::High
+        ));
+        assert!(matches!(
+            serde_json::from_value::<Level>(json!("low")).unwrap(),
+            Level::Low
+        ));
         // Nothing checks the given type: an unconstrained schema accepts any value.
-        assert!(compile(&usage, &options()).unwrap().check(&json!("not usage")));
+        assert!(
+            compile(&usage, &options())
+                .unwrap()
+                .check(&json!("not usage"))
+        );
         assert!(!compile(&level, &options()).unwrap().check(&json!("medium")));
     }
 
@@ -210,7 +260,9 @@ mod builders {
     }
 
     fn tree() -> Schema<Tree> {
-        recursive::<Tree, _>("Tree", |tree| obj([("name", str().into()), ("children", arr(tree).into())]))
+        recursive::<Tree, _>("Tree", |tree| {
+            obj([("name", str().into()), ("children", arr(tree).into())])
+        })
     }
 
     #[test]
@@ -228,13 +280,18 @@ mod builders {
         );
         assert_static::<_, Tree>(&tree);
         let validator = compile(&tree, &options()).unwrap();
-        assert!(validator.check(&json!({ "name": "a", "children": [{ "name": "b", "children": [] }] })));
+        assert!(
+            validator.check(&json!({ "name": "a", "children": [{ "name": "b", "children": [] }] }))
+        );
         let deep = json!({ "name": "a", "children": [{ "name": "b", "children": [{ "name": 1, "children": [] }] }] });
-        assert_eq!(validator.errors(&deep), vec![error(
-            "/children/0/children/0/name",
-            "type",
-            "expected string, got integer"
-        )]);
+        assert_eq!(
+            validator.errors(&deep),
+            vec![error(
+                "/children/0/children/0/name",
+                "type",
+                "expected string, got integer"
+            )]
+        );
     }
 
     #[test]
@@ -247,31 +304,42 @@ mod builders {
             list: Option<List>,
         }
         let tree = tree();
-        let list = recursive::<List, _>("List", |list| obj([("value", num().into()), ("next", nullable(list).into())]));
+        let list = recursive::<List, _>("List", |list| {
+            obj([("value", num().into()), ("next", nullable(list).into())])
+        });
         let both = obj([("tree", tree.into()), ("list", opt(list).into())]).typed::<Both>();
         assert_static::<_, Both>(&both);
         let validator = compile(&both, &options()).unwrap();
         let root = json!({ "name": "a", "children": [{ "name": "b", "children": [] }] });
-        let valid = json!({ "tree": root, "list": { "value": 1, "next": { "value": 2, "next": null } } });
+        let valid =
+            json!({ "tree": root, "list": { "value": 1, "next": { "value": 2, "next": null } } });
         assert!(validator.check(&valid));
         serde_json::from_value::<Both>(valid).unwrap();
-        assert!(!validator.check(&json!({ "tree": root, "list": { "value": 1, "next": { "value": "2", "next": null } } })));
+        assert!(!validator.check(
+            &json!({ "tree": root, "list": { "value": 1, "next": { "value": "2", "next": null } } })
+        ));
         assert!(!validator.check(&json!({ "tree": { "name": "a", "children": [{ "name": "b", "children": [{ "name": 3 }] }] } })));
     }
 
     #[test]
     fn compile_into_checks_with_the_declared_semantics() {
         let validator = compile(
-            &obj([("name", str().min_length(1).into()), ("tags", opt(arr(str()).unique_items(true)).into())]),
+            &obj([
+                ("name", str().min_length(1).into()),
+                ("tags", opt(arr(str()).unique_items(true)).into()),
+            ]),
             &options(),
         )
         .unwrap();
         assert!(validator.check(&json!({ "name": "a" })));
         assert!(validator.check(&json!({ "name": "a", "tags": ["x", "y"] })));
-        assert_eq!(validator.errors(&json!({ "name": "", "tags": ["x", "x"], "other": 1 })), vec![
-            error("/name", "minLength", "expected at least 1 characters"),
-            error("/tags", "uniqueItems", "expected unique items"),
-            error("/other", "additionalProperties", "unknown field"),
-        ]);
+        assert_eq!(
+            validator.errors(&json!({ "name": "", "tags": ["x", "x"], "other": 1 })),
+            vec![
+                error("/name", "minLength", "expected at least 1 characters"),
+                error("/tags", "uniqueItems", "expected unique items"),
+                error("/other", "additionalProperties", "unknown field"),
+            ]
+        );
     }
 }

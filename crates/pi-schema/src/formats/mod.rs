@@ -77,7 +77,10 @@ pub static FORMATS: LazyLock<HashMap<String, FormatCheck>> = LazyLock::new(|| {
         ("iri", Arc::new(is_iri)),
         ("iri-reference", Arc::new(is_iri_reference)),
         ("json-pointer", Arc::new(is_json_pointer)),
-        ("json-pointer-uri-fragment", Arc::new(is_json_pointer_uri_fragment)),
+        (
+            "json-pointer-uri-fragment",
+            Arc::new(is_json_pointer_uri_fragment),
+        ),
         ("regex", Arc::new(is_regex)),
         ("relative-json-pointer", Arc::new(is_relative_json_pointer)),
         ("time", Arc::new(|value: &str| is_time(value, true))),
@@ -87,7 +90,10 @@ pub static FORMATS: LazyLock<HashMap<String, FormatCheck>> = LazyLock::new(|| {
         ("url", Arc::new(is_url)),
         ("uuid", Arc::new(is_uuid)),
     ];
-    entries.into_iter().map(|(name, check)| (name.to_string(), check)).collect()
+    entries
+        .into_iter()
+        .map(|(name, check)| (name.to_string(), check))
+        .collect()
 });
 
 /// `RegExp.prototype.test` of a regular expression with the `i` flag and without `u`, whose pattern holds only ASCII.
@@ -103,7 +109,13 @@ pub(crate) fn test_ignore_case(re: &regress::Regex, value: &str) -> bool {
     }
     let value: String = value
         .chars()
-        .map(|char| if FOLDS_TO_ASCII.contains(&char) { char::REPLACEMENT_CHARACTER } else { char })
+        .map(|char| {
+            if FOLDS_TO_ASCII.contains(&char) {
+                char::REPLACEMENT_CHARACTER
+            } else {
+                char
+            }
+        })
         .collect();
     re.find(&value).is_some()
 }
@@ -129,7 +141,9 @@ mod tests {
     fn ignore_case_matches_no_non_ascii_character_against_an_ascii_letter() {
         let letter = regress::Regex::with_flags("^[a-z]$", "i").expect("valid pattern");
         let letters: Vec<regress::Regex> = ('a'..='z')
-            .map(|char| regress::Regex::with_flags(&format!("^{char}$"), "i").expect("valid pattern"))
+            .map(|char| {
+                regress::Regex::with_flags(&format!("^{char}$"), "i").expect("valid pattern")
+            })
             .collect();
         for char in (0x80..=0x10ffff).filter_map(char::from_u32) {
             let value = char.to_string();
@@ -153,8 +167,12 @@ mod tests {
 
     #[test]
     fn compile_asserts_formats_with_them() {
-        let options = crate::CompileOptions { formats: Some(FORMATS.clone()), ..Default::default() };
-        let validator = crate::compile(&serde_json::json!({ "format": "email" }), &options).expect("compiles");
+        let options = crate::CompileOptions {
+            formats: Some(FORMATS.clone()),
+            ..Default::default()
+        };
+        let validator =
+            crate::compile(&serde_json::json!({ "format": "email" }), &options).expect("compiles");
         assert!(validator.check(&serde_json::json!("joe.bloggs@example.com")));
         assert!(!validator.check(&serde_json::json!("2962")));
         assert!(validator.check(&serde_json::json!(12)));

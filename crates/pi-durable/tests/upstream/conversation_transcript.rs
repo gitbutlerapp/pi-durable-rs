@@ -24,9 +24,9 @@ use parking_lot::Mutex;
 use pi_ai::providers::faux::RegisterFauxProviderOptions;
 use pi_durable::harness::types::{CommitValue, Conversation, downcast_commit};
 use pi_durable::{
-    ConversationId, ConversationRecord, ConversationTranscript, ConversationTranscriptOptions, ConversationView,
-    ConversationWindow, Cursor, EntryDraft, EntryId, EntryLoader, EntryQuery, EntryRecord, JsonObject,
-    MemoryStorage, Page, ScanOrder, TranscriptItem, TranscriptView, Tx,
+    ConversationId, ConversationRecord, ConversationTranscript, ConversationTranscriptOptions,
+    ConversationView, ConversationWindow, Cursor, EntryDraft, EntryId, EntryLoader, EntryQuery,
+    EntryRecord, JsonObject, MemoryStorage, Page, ScanOrder, TranscriptItem, TranscriptView, Tx,
 };
 use pi_js::AbortReason;
 use serde_json::json;
@@ -69,7 +69,10 @@ fn page_of(entries: &[EntryRecord], query: &EntryQuery, limit: usize) -> Page<En
     }
     let next = (ordered.len() > limit).then(Cursor::new);
     ordered.truncate(limit);
-    Page { items: ordered, next }
+    Page {
+        items: ordered,
+        next,
+    }
 }
 
 /// A loader over `entries` with `Conversation.entries()` semantics, and the count of its calls.
@@ -99,7 +102,10 @@ fn window_with(
     last: usize,
     docs: IndexMap<String, JsonObject>,
 ) -> ConversationView {
-    let before = first.checked_sub(1).and_then(|index| all.get(index)).map(|entry| entry.id);
+    let before = first
+        .checked_sub(1)
+        .and_then(|index| all.get(index))
+        .map(|entry| entry.id);
     ConversationView {
         conversation: conversation(),
         entries: all[first..=last].to_vec(),
@@ -164,7 +170,10 @@ mod conversationtranscript {
     fn shows_a_first_window_under_an_earlier_marker_or_alone_when_it_starts_the_transcript() {
         let all = transcript(20);
         let later = new_transcript(loader(&all).0, None);
-        assert_eq!(shape(&later.merge(&window_of(&all, 15, 19))), earlier_then(ids_of(&all[15..])));
+        assert_eq!(
+            shape(&later.merge(&window_of(&all, 15, 19))),
+            earlier_then(ids_of(&all[15..]))
+        );
         assert_eq!(later.newest(), Some(all[19].id));
         let whole = new_transcript(loader(&all).0, None);
         assert_eq!(shape(&whole.merge(&window_of(&all, 0, 19))), ids_of(&all));
@@ -192,7 +201,8 @@ mod conversationtranscript {
     }
 
     #[tokio::test]
-    async fn opens_a_gap_when_a_window_does_not_continue_the_transcript_and_fills_it_page_by_page() {
+    async fn opens_a_gap_when_a_window_does_not_continue_the_transcript_and_fills_it_page_by_page()
+    {
         let all = transcript(200);
         let (load, calls) = loader(&all);
         let helper = new_transcript(load, Some(50.0));
@@ -274,7 +284,10 @@ mod conversationtranscript {
         let helper = new_transcript(load, None);
         helper.merge(&window_of(&all, 40, 49));
         let stalled = helper.merge(&window_of(&all, 90, 99));
-        let earlier = [helper.load_earlier(&context()), helper.load_earlier(&context())];
+        let earlier = [
+            helper.load_earlier(&context()),
+            helper.load_earlier(&context()),
+        ];
         let fills = [
             helper.fill_gap(&gap(&stalled), &context()),
             helper.fill_gap(&gap(&stalled), &context()),
@@ -282,12 +295,19 @@ mod conversationtranscript {
         gate.resolve(());
         let [earlier_a, earlier_b] = earlier;
         let [fill_a, fill_b] = fills;
-        let (earlier_a, earlier_b, fill_a, fill_b) = futures::join!(earlier_a, earlier_b, fill_a, fill_b);
+        let (earlier_a, earlier_b, fill_a, fill_b) =
+            futures::join!(earlier_a, earlier_b, fill_a, fill_b);
         // Each pair settled with one load's view.
-        assert!(Arc::ptr_eq(&earlier_a.unwrap().items, &earlier_b.unwrap().items));
+        assert!(Arc::ptr_eq(
+            &earlier_a.unwrap().items,
+            &earlier_b.unwrap().items
+        ));
         assert!(Arc::ptr_eq(&fill_a.unwrap().items, &fill_b.unwrap().items));
         assert_eq!(calls.load(Ordering::SeqCst), 2);
-        assert_eq!(shape(&helper.load_earlier(&context()).await.unwrap()), ids_of(&all));
+        assert_eq!(
+            shape(&helper.load_earlier(&context()).await.unwrap()),
+            ids_of(&all)
+        );
     }
 
     #[test]
@@ -307,7 +327,10 @@ mod conversationtranscript {
             before: Some(all[25].id),
             ..resumed
         });
-        assert_eq!(shape(&past).last(), Some(&gap_label(all[19].id, all[25].id.0 + 1)));
+        assert_eq!(
+            shape(&past).last(),
+            Some(&gap_label(all[19].id, all[25].id.0 + 1))
+        );
         assert_eq!(helper.newest(), Some(all[25].id));
         // The next window continues it.
         let next = shape(&helper.merge(&window_of(&all, 26, 27)));
@@ -336,7 +359,8 @@ mod conversationtranscript {
     }
 
     #[tokio::test]
-    async fn rejects_loadearlier_before_the_first_merge_and_returns_the_view_for_a_gap_that_is_gone() {
+    async fn rejects_loadearlier_before_the_first_merge_and_returns_the_view_for_a_gap_that_is_gone()
+     {
         let all = transcript(10);
         let helper = new_transcript(loader(&all).0, None);
         assert_throws(helper.load_earlier(&context()).await, "merge a view first");
@@ -375,12 +399,18 @@ mod conversationtranscript_loads {
         helper.merge(&window_of(&all, 40, 49));
         let stalled = helper.merge(&window_of(&all, 90, 99));
         assert_throws(helper.load_earlier(&context()).await, "temporarily offline");
-        assert_throws(helper.fill_gap(&gap(&stalled), &context()).await, "temporarily offline");
+        assert_throws(
+            helper.fill_gap(&gap(&stalled), &context()).await,
+            "temporarily offline",
+        );
         offline.store(false, Ordering::SeqCst);
         let mut expected = ids_of(&all[0..50]);
         expected.push(gap_label(all[49].id, all[90].id.0));
         expected.extend(ids_of(&all[90..]));
-        assert_eq!(shape(&helper.load_earlier(&context()).await.unwrap()), expected);
+        assert_eq!(
+            shape(&helper.load_earlier(&context()).await.unwrap()),
+            expected
+        );
         assert_eq!(
             shape(&helper.fill_gap(&gap(&stalled), &context()).await.unwrap()),
             ids_of(&all)
@@ -410,7 +440,10 @@ mod conversationtranscript_loads {
         helper.merge(&window_of(&all, 20, 29));
         assert_throws(helper.load_earlier(&context()).await, "timeout");
         fail.store(false, Ordering::SeqCst);
-        assert_eq!(shape(&helper.load_earlier(&context()).await.unwrap()), ids_of(&all));
+        assert_eq!(
+            shape(&helper.load_earlier(&context()).await.unwrap()),
+            ids_of(&all)
+        );
     }
 
     #[test]
@@ -458,7 +491,10 @@ mod conversationtranscript_loads {
         let current = gap(&helper.fill_gap(&stale, &context()).await.unwrap());
         assert_ne!(current, stale);
         let loads = calls.load(Ordering::SeqCst);
-        let (a, b) = (helper.fill_gap(&stale, &context()), helper.fill_gap(&current, &context()));
+        let (a, b) = (
+            helper.fill_gap(&stale, &context()),
+            helper.fill_gap(&current, &context()),
+        );
         let (a, b) = futures::join!(a, b);
         assert!(Arc::ptr_eq(&a.unwrap().items, &b.unwrap().items));
         assert_eq!(calls.load(Ordering::SeqCst), loads + 1);
@@ -493,7 +529,8 @@ mod conversationtranscript_loads {
     }
 
     #[test]
-    fn resumes_with_resume_undefined_before_a_merge_for_an_empty_transcript_from_after_the_newest() {
+    fn resumes_with_resume_undefined_before_a_merge_for_an_empty_transcript_from_after_the_newest()
+    {
         let all = transcript(30);
         let helper = new_transcript(loader(&all).0, None);
         assert_eq!(helper.resume(), None);
@@ -546,11 +583,13 @@ mod conversationtranscript_over_a_harness {
     }
 
     #[tokio::test]
-    async fn follows_the_walkthrough_live_appends_a_stall_fillgap_loadearlier_and_a_resume_with_from() {
+    async fn follows_the_walkthrough_live_appends_a_stall_fillgap_loadearlier_and_a_resume_with_from()
+     {
         let setup = chat_setup(RegisterFauxProviderOptions::default());
-        let OpenedChat { harness, root } = open_chat(Arc::new(MemoryStorage::new()), &setup, Default::default())
-            .await
-            .unwrap();
+        let OpenedChat { harness, root } =
+            open_chat(Arc::new(MemoryStorage::new()), &setup, Default::default())
+                .await
+                .unwrap();
         for _ in 0..120 {
             note(root.as_ref()).await;
         }
@@ -579,10 +618,12 @@ mod conversationtranscript_over_a_harness {
         {
             let (helper, view) = (helper.clone(), view.clone());
             watch
-                .start(Arc::new(on_value(move |call: crate::session_support::ValueCall<ConversationView>, _| {
-                    *view.lock() = helper.merge(&call.value);
-                    async { Ok(()) }
-                })))
+                .start(Arc::new(on_value(
+                    move |call: crate::session_support::ValueCall<ConversationView>, _| {
+                        *view.lock() = helper.merge(&call.value);
+                        async { Ok(()) }
+                    },
+                )))
                 .unwrap();
         }
         for _ in 0..15 {
@@ -628,7 +669,10 @@ mod conversationtranscript_over_a_harness {
                 _ => None,
             })
             .collect();
-        assert_eq!(entries, ids_of(&all_entries(root.as_ref(), None).await.unwrap()));
+        assert_eq!(
+            entries,
+            ids_of(&all_entries(root.as_ref(), None).await.unwrap())
+        );
         // A short drop resumes without a gap.
         for _ in 0..3 {
             note(root.as_ref()).await;

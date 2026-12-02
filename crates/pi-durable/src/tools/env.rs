@@ -387,7 +387,11 @@ pub(crate) mod testing {
                     skipped: None,
                 };
                 let callback_error = |cause: crate::env::ErrorCause| {
-                    ExecutionError::new(ExecutionErrorCode::CallbackError, cause.to_string(), Some(cause))
+                    ExecutionError::new(
+                        ExecutionErrorCode::CallbackError,
+                        cause.to_string(),
+                        Some(cause),
+                    )
                 };
                 on_output(&String::from_utf8_lossy(&output.stdout), context, &info)
                     .map_err(callback_error)?;

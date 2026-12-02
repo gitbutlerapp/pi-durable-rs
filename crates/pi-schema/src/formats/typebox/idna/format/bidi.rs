@@ -10,8 +10,9 @@ use super::puny as FormatPuny;
 // ------------------------------------------------------------------
 // LOCAL REGEX: Allowed Bidi classes per direction (RFC 5893)
 // ------------------------------------------------------------------
-static RE_RTL_ALLOWED: LazyLock<regress::Regex> =
-    LazyLock::new(|| regress::Regex::new(r"^(?:R|AL|AN|EN|ES|CS|ET|ON|BN|NSM)$").expect("valid pattern"));
+static RE_RTL_ALLOWED: LazyLock<regress::Regex> = LazyLock::new(|| {
+    regress::Regex::new(r"^(?:R|AL|AN|EN|ES|CS|ET|ON|BN|NSM)$").expect("valid pattern")
+});
 static RE_LTR_ALLOWED: LazyLock<regress::Regex> =
     LazyLock::new(|| regress::Regex::new(r"^(?:L|EN|ES|CS|ET|ON|BN|NSM)$").expect("valid pattern"));
 static RE_RTL_CLASSES: LazyLock<regress::Regex> =
@@ -63,7 +64,9 @@ fn get_bidi_class(char: char) -> &'static str {
 // the Bidi Rule applies to every label in the domain.
 // ------------------------------------------------------------------
 pub fn has_right_to_left_characters(value: &str) -> bool {
-    value.chars().any(|ch| RE_RTL_CLASSES.find(get_bidi_class(ch)).is_some())
+    value
+        .chars()
+        .any(|ch| RE_RTL_CLASSES.find(get_bidi_class(ch)).is_some())
 }
 // ------------------------------------------------------------------
 // SatisfiesBidiRule
@@ -83,7 +86,11 @@ pub fn satisfies_bidi_rule(value: &str) -> bool {
                 return false;
             }
             is_rtl = bidi_class == "R" || bidi_class == "AL";
-            allowed = if is_rtl { &RE_RTL_ALLOWED } else { &RE_LTR_ALLOWED };
+            allowed = if is_rtl {
+                &RE_RTL_ALLOWED
+            } else {
+                &RE_LTR_ALLOWED
+            };
             is_first = false;
         }
         // 2 / 5. Only characters in the allowed set for this direction may appear.

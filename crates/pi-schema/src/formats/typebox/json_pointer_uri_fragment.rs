@@ -11,7 +11,11 @@ use regress::Regex;
 use crate::formats::test_ignore_case;
 
 static JSON_POINTER_URI_FRAGMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::with_flags(r#"^#(?:\/(?:[a-z0-9_\-.!$&'()*+,;:=@]|%[0-9a-f]{2}|~0|~1)*)*$"#, "i").expect("valid pattern")
+    Regex::with_flags(
+        r#"^#(?:\/(?:[a-z0-9_\-.!$&'()*+,;:=@]|%[0-9a-f]{2}|~0|~1)*)*$"#,
+        "i",
+    )
+    .expect("valid pattern")
 });
 
 /// Returns true if the value is a json pointer uri fragment (<https://datatracker.ietf.org/doc/html/rfc6901>, after

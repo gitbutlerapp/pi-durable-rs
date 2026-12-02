@@ -767,7 +767,11 @@ impl Hooks for TimeoutOutput {
                 },
             )
             .map_err(|cause| {
-                ExecutionError::new(ExecutionErrorCode::CallbackError, cause.to_string(), Some(cause))
+                ExecutionError::new(
+                    ExecutionErrorCode::CallbackError,
+                    cause.to_string(),
+                    Some(cause),
+                )
             })?;
         }
         let timeout = options
@@ -1608,7 +1612,11 @@ mod durable_tools {
                         },
                     )
                     .map_err(|cause| {
-                        ExecutionError::new(ExecutionErrorCode::CallbackError, cause.to_string(), Some(cause))
+                        ExecutionError::new(
+                            ExecutionErrorCode::CallbackError,
+                            cause.to_string(),
+                            Some(cause),
+                        )
                     })?;
                 }
                 Ok(ShellExecResult {
@@ -1775,7 +1783,11 @@ mod durable_tools {
                         },
                     )
                     .map_err(|cause| {
-                        ExecutionError::new(ExecutionErrorCode::CallbackError, cause.to_string(), Some(cause))
+                        ExecutionError::new(
+                            ExecutionErrorCode::CallbackError,
+                            cause.to_string(),
+                            Some(cause),
+                        )
                     })?;
                 }
                 Ok(ShellExecResult {

@@ -41,13 +41,19 @@ pub struct Validator {
 
 impl std::fmt::Debug for Validator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Validator").field("schema", &self.schema).finish_non_exhaustive()
+        f.debug_struct("Validator")
+            .field("schema", &self.schema)
+            .finish_non_exhaustive()
     }
 }
 
 impl Validator {
     pub fn new(schema: JsonSchema, options: CompileOptions, check: Check) -> Self {
-        Validator { check, schema: Arc::new(schema), options: Arc::new(options) }
+        Validator {
+            check,
+            schema: Arc::new(schema),
+            options: Arc::new(options),
+        }
     }
 
     /// Whether `value` is valid.
@@ -72,9 +78,13 @@ impl Validator {
     /// steps change nothing for a valid value of a schema without defaults or extra properties).
     pub fn validate(&self, value: &Value) -> ParseResult<Value> {
         if self.check(value) {
-            ParseResult::Ok { value: value.clone() }
+            ParseResult::Ok {
+                value: value.clone(),
+            }
         } else {
-            ParseResult::Err { errors: self.errors(value) }
+            ParseResult::Err {
+                errors: self.errors(value),
+            }
         }
     }
 
@@ -91,7 +101,9 @@ impl Validator {
     /// The validator as a `CoercingValidator` when it was compiled with `coerce: true`, else `None` (upstream's
     /// validator then has no `coerce` or `parse`).
     pub fn into_coercing(self) -> Option<CoercingValidator> {
-        self.options.coerce.then_some(CoercingValidator { validator: self })
+        self.options
+            .coerce
+            .then_some(CoercingValidator { validator: self })
     }
 }
 
@@ -133,7 +145,10 @@ fn compile_check(schema: &JsonSchema, options: &CompileOptions) -> Result<Check,
 
 /// Most schemas compile without tracking the dynamic scope; one with a bookended `$dynamicRef` compiles again with
 /// it.
-pub fn compiler<'a>(schema: &'a JsonSchema, options: &'a CompileOptions) -> Result<Compiler<'a>, CompileError> {
+pub fn compiler<'a>(
+    schema: &'a JsonSchema,
+    options: &'a CompileOptions,
+) -> Result<Compiler<'a>, CompileError> {
     let mut plain = Compiler::new(schema, options, false);
     match plain.root() {
         Ok(_) => Ok(plain),
@@ -151,7 +166,10 @@ mod tests {
     fn validates_and_explains() {
         let validator = compile(&json!({ "type": "string" }), &CompileOptions::default()).unwrap();
         assert!(validator.check(&json!("a")));
-        assert_eq!(validator.validate(&json!("a")), ParseResult::Ok { value: json!("a") });
+        assert_eq!(
+            validator.validate(&json!("a")),
+            ParseResult::Ok { value: json!("a") }
+        );
         assert!(compile(&json!(1), &CompileOptions::default()).is_err());
     }
 }

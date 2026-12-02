@@ -142,7 +142,8 @@ mod tests {
         let json = crate::stringify(&serde_json::Value::String(utf16_slice("a😀", 0, Some(2))));
         assert_eq!(json, r#""a\ud83d""#);
         // JSON.stringify({ t: "a😀bé".substring(2, 4) }) is {"t":"\ude00b"}.
-        let json = crate::stringify(&serde_json::json!({ "t": utf16_substring("a😀bé", 2, Some(4)) }));
+        let json =
+            crate::stringify(&serde_json::json!({ "t": utf16_substring("a😀bé", 2, Some(4)) }));
         assert_eq!(json, r#"{"t":"\ude00b"}"#);
         // "a😀".slice(0, 2) + "a😀".slice(2) is "a😀".
         assert_eq!(

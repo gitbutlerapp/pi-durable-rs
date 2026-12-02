@@ -19,7 +19,11 @@ mod equal {
             (json!(1), json!(1), true),
             (json!("a"), json!("b"), false),
             (json!(null), json!(null), true),
-            (json!({ "a": 1, "b": [1, { "c": 2 }] }), json!({ "b": [1, { "c": 2 }], "a": 1 }), true),
+            (
+                json!({ "a": 1, "b": [1, { "c": 2 }] }),
+                json!({ "b": [1, { "c": 2 }], "a": 1 }),
+                true,
+            ),
             (json!({ "a": 1 }), json!({ "a": 1, "b": 2 }), false),
             (json!([1, 2]), json!([2, 1]), false),
             (json!([1]), json!({ "0": 1 }), false),

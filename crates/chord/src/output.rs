@@ -7,7 +7,7 @@
 //
 // Deviations from upstream:
 // - Rust strings hold no lone surrogates, so byte lengths are the strings' lengths and decoded slices are exact.
-// - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, the WHATWG UTF-8 decoder.
+// - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, a port of Node's UTF-8 decoder.
 // - The escape sequence and control character regular expressions of `sanitizeOutput` are hand-written scanners.
 // - `Progress` spawns its write on the current tokio runtime, as a promise's reaction runs on the event loop; its
 //   waiters are oneshot channels.

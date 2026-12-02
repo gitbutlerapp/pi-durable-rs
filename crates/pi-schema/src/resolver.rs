@@ -58,7 +58,11 @@ pub struct Resolver<'a> {
 impl<'a> Resolver<'a> {
     pub fn new(root: &'a JsonSchema, options: &'a CompileOptions) -> Self {
         Resolver {
-            draft: if options.draft == Some(Draft::Draft7) { Draft::Draft7 } else { Draft::Draft2020_12 },
+            draft: if options.draft == Some(Draft::Draft7) {
+                Draft::Draft7
+            } else {
+                Draft::Draft2020_12
+            },
             root_base: DEFAULT_BASE.to_string(),
             base_of: HashMap::new(),
             dynamic_anchors: IndexMap::new(),
@@ -79,7 +83,9 @@ impl<'a> Resolver<'a> {
         if let Some(indexed) = self.base_of.get(&node_key(node)) {
             return indexed.clone();
         }
-        let Some(id) = node.get("$id").and_then(Value::as_str) else { return base.to_string() };
+        let Some(id) = node.get("$id").and_then(Value::as_str) else {
+            return base.to_string();
+        };
         // Index before applying an `$id`: a caller's `base` may already include it, and the index applies it once.
         if !self.indexed {
             self.ensure_indexed();
@@ -87,7 +93,9 @@ impl<'a> Resolver<'a> {
                 return indexed.clone();
             }
         }
-        if self.draft == Draft::Draft7 && (node.get("$ref").is_some_and(Value::is_string) || id.starts_with('#')) {
+        if self.draft == Draft::Draft7
+            && (node.get("$ref").is_some_and(Value::is_string) || id.starts_with('#'))
+        {
             return base.to_string();
         }
         document_of(&resolve_uri(id, base)).to_string()
@@ -101,7 +109,10 @@ impl<'a> Resolver<'a> {
         self.indexed = true;
         if let Some(schemas) = &self.options.schemas {
             for (uri, schema) in schemas {
-                self.registry.insert(document_of(&resolve_uri(uri, DEFAULT_BASE)).to_string(), schema);
+                self.registry.insert(
+                    document_of(&resolve_uri(uri, DEFAULT_BASE)).to_string(),
+                    schema,
+                );
             }
         }
         self.resources.insert(DEFAULT_BASE.to_string(), self.root);
@@ -119,7 +130,10 @@ impl<'a> Resolver<'a> {
             Ok(resolved) => Ok(resolved),
             Err(_) => {
                 self.unresolved.insert(resolve_uri(r#ref, base));
-                Ok(Resolved { node: &FALSE, base: base.to_string() })
+                Ok(Resolved {
+                    node: &FALSE,
+                    base: base.to_string(),
+                })
             }
         }
     }
@@ -132,22 +146,33 @@ impl<'a> Resolver<'a> {
     fn find(&mut self, r#ref: &str, base: &str) -> Result<Resolved<'a>, CompileError> {
         let uri = resolve_uri(r#ref, base);
         let doc = document_of(&uri).to_string();
-        let fragment = if uri.len() > doc.len() { decode_uri_component(&uri[doc.len() + 1..])? } else { String::new() };
+        let fragment = if uri.len() > doc.len() {
+            decode_uri_component(&uri[doc.len() + 1..])?
+        } else {
+            String::new()
+        };
         let root = match self.resources.get(&doc) {
             Some(root) => Some(*root),
             None => self.load(&doc),
         };
         let Some(root) = root else {
-            return Err(CompileError::Invalid(format!("Unresolved $ref {ref} (no schema registered for {doc})")));
+            return Err(CompileError::Invalid(format!(
+                "Unresolved $ref {ref} (no schema registered for {doc})"
+            )));
         };
         if fragment.is_empty() {
-            return Ok(Resolved { node: root, base: doc });
+            return Ok(Resolved {
+                node: root,
+                base: doc,
+            });
         }
         if fragment.starts_with('/') {
             return self.pointer(root, &doc, &fragment);
         }
         let Some(target) = self.anchors.get(&format!("{doc}#{fragment}")).copied() else {
-            return Err(CompileError::Invalid(format!("Unresolved $ref {ref} (no anchor {fragment} in {doc})")));
+            return Err(CompileError::Invalid(format!(
+                "Unresolved $ref {ref} (no anchor {fragment} in {doc})"
+            )));
         };
         let base = self.base_of.get(&node_key(target)).cloned().unwrap_or(doc);
         Ok(Resolved { node: target, base })
@@ -156,7 +181,9 @@ impl<'a> Resolver<'a> {
     /// Whether `node` is the root of the schema resource at `base`.
     pub fn is_resource(&mut self, node: &Value, base: &str) -> bool {
         self.ensure_indexed();
-        self.resources.get(base).is_some_and(|r| std::ptr::eq(*r, node))
+        self.resources
+            .get(base)
+            .is_some_and(|r| std::ptr::eq(*r, node))
     }
 
     // Walks only keywords that hold subschemas: an `$id` inside `enum`, `const` or an unknown keyword names nothing.
@@ -170,7 +197,8 @@ impl<'a> Resolver<'a> {
         let ref_only = self.draft == Draft::Draft7 && o.get("$ref").is_some_and(Value::is_string);
         if !ref_only && let Some(id) = o.get("$id").and_then(Value::as_str) {
             if self.draft == Draft::Draft7 && id.starts_with('#') {
-                self.anchors.insert(format!("{}{id}", document_of(&b)), node);
+                self.anchors
+                    .insert(format!("{}{id}", document_of(&b)), node);
             } else {
                 let uri = resolve_uri(id, &b);
                 b = document_of(&uri).to_string();
@@ -221,7 +249,12 @@ impl<'a> Resolver<'a> {
         Some(schema)
     }
 
-    fn pointer(&self, root: &'a Value, base: &str, fragment: &str) -> Result<Resolved<'a>, CompileError> {
+    fn pointer(
+        &self,
+        root: &'a Value,
+        base: &str,
+        fragment: &str,
+    ) -> Result<Resolved<'a>, CompileError> {
         let mut node = root;
         let mut b = base.to_string();
         for raw in fragment.split('/').skip(1) {
@@ -233,7 +266,9 @@ impl<'a> Resolver<'a> {
                 _ => None,
             };
             let Some(next) = next else {
-                return Err(CompileError::Invalid(format!("Unresolved $ref #{fragment} in {base}")));
+                return Err(CompileError::Invalid(format!(
+                    "Unresolved $ref #{fragment} in {base}"
+                )));
             };
             node = next;
             if (node.is_object() || node.is_array())
@@ -255,9 +290,14 @@ fn array_index(key: &str) -> Option<usize> {
 // An array's `length` as a number with a 'static address: one leaked `Value` per distinct length, only for a
 // pointer into `length`, which no valid schema has.
 fn length_value(len: usize) -> &'static Value {
-    static LENGTHS: LazyLock<Mutex<HashMap<usize, &'static Value>>> = LazyLock::new(Default::default);
-    let mut lengths = LENGTHS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    lengths.entry(len).or_insert_with(|| Box::leak(Box::new(Value::from(len))))
+    static LENGTHS: LazyLock<Mutex<HashMap<usize, &'static Value>>> =
+        LazyLock::new(Default::default);
+    let mut lengths = LENGTHS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    lengths
+        .entry(len)
+        .or_insert_with(|| Box::leak(Box::new(Value::from(len))))
 }
 
 const SCHEMA_KEYWORDS: [&str; 12] = [
@@ -275,7 +315,14 @@ const SCHEMA_KEYWORDS: [&str; 12] = [
     "items",
 ];
 
-const MAP_KEYWORDS: [&str; 6] = ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"];
+const MAP_KEYWORDS: [&str; 6] = [
+    "properties",
+    "patternProperties",
+    "$defs",
+    "definitions",
+    "dependentSchemas",
+    "dependencies",
+];
 
 const ARRAY_KEYWORDS: [&str; 5] = ["allOf", "anyOf", "oneOf", "prefixItems", "items"];
 
@@ -324,7 +371,10 @@ fn decode_uri_component(s: &str) -> Result<String, CompileError> {
         // A run of escapes decodes as one UTF-8 sequence, as decodeURIComponent reads a lead byte's continuations.
         let mut run = Vec::new();
         while i < bytes.len() && bytes[i] == b'%' {
-            let hex = s.get(i + 1..i + 3).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit())).ok_or_else(malformed)?;
+            let hex = s
+                .get(i + 1..i + 3)
+                .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or_else(malformed)?;
             run.push(u8::from_str_radix(hex, 16).map_err(|_| malformed())?);
             i += 3;
         }
@@ -339,17 +389,40 @@ mod tests {
 
     #[test]
     fn resolves_against_the_default_base_and_urns() {
-        assert_eq!(resolve_uri("#/$defs/a", DEFAULT_BASE), "https://json-schema.invalid/root.json#/$defs/a");
-        assert_eq!(resolve_uri("other.json", DEFAULT_BASE), "https://json-schema.invalid/other.json");
+        assert_eq!(
+            resolve_uri("#/$defs/a", DEFAULT_BASE),
+            "https://json-schema.invalid/root.json#/$defs/a"
+        );
+        assert_eq!(
+            resolve_uri("other.json", DEFAULT_BASE),
+            "https://json-schema.invalid/other.json"
+        );
         assert_eq!(document_of("urn:x#y"), "urn:x");
     }
 
     #[test]
     fn decodes_uri_components_as_javascript_does() {
-        assert_eq!(decode_uri_component("/$defs/a%20b%C3%A9").unwrap(), "/$defs/a b\u{e9}");
+        assert_eq!(
+            decode_uri_component("/$defs/a%20b%C3%A9").unwrap(),
+            "/$defs/a b\u{e9}"
+        );
         assert_eq!(decode_uri_component("caf\u{e9}%2F").unwrap(), "caf\u{e9}/");
-        for malformed in ["a%", "a%2", "%zz", "%C3", "%C3x", "%C3%28", "%ED%A0%80", "%C0%AF", "%80"] {
-            assert_eq!(decode_uri_component(malformed).unwrap_err().to_string(), "URI malformed", "{malformed}");
+        for malformed in [
+            "a%",
+            "a%2",
+            "%zz",
+            "%C3",
+            "%C3x",
+            "%C3%28",
+            "%ED%A0%80",
+            "%C0%AF",
+            "%80",
+        ] {
+            assert_eq!(
+                decode_uri_component(malformed).unwrap_err().to_string(),
+                "URI malformed",
+                "{malformed}"
+            );
         }
     }
 }

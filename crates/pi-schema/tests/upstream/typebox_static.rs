@@ -52,7 +52,13 @@ mod static_of_typebox_schemas {
         let null = json!({ "~kind": "Null", "type": "null" });
         accepts(&null, &[json!(null)]);
         rejects(&null, &[json!(false)]);
-        let every = [json!(null), json!(1), json!("a"), json!([1]), json!({ "a": 1 })];
+        let every = [
+            json!(null),
+            json!(1),
+            json!("a"),
+            json!([1]),
+            json!({ "a": 1 }),
+        ];
         accepts(&json!({ "~kind": "Unknown" }), &every);
         accepts(&json!({ "~kind": "Any" }), &every);
         let literal = json!({ "~kind": "Literal", "const": "add" });
@@ -76,15 +82,21 @@ mod static_of_typebox_schemas {
             },
             "required": ["path", "id"],
         });
-        accepts(&schema, &[
-            json!({ "path": "p", "id": "i" }),
-            json!({ "path": "p", "offset": 1, "id": "i", "tag": "x" }),
-        ]);
-        rejects(&schema, &[
-            json!({ "path": "p" }),
-            json!({ "path": "p", "id": "i", "offset": "1" }),
-            json!({ "path": "p", "id": "i", "tag": "y" }),
-        ]);
+        accepts(
+            &schema,
+            &[
+                json!({ "path": "p", "id": "i" }),
+                json!({ "path": "p", "offset": 1, "id": "i", "tag": "x" }),
+            ],
+        );
+        rejects(
+            &schema,
+            &[
+                json!({ "path": "p" }),
+                json!({ "path": "p", "id": "i", "offset": "1" }),
+                json!({ "path": "p", "id": "i", "tag": "y" }),
+            ],
+        );
         // No properties is TypeScript's `object`: any object.
         let empty = json!({ "~kind": "Object", "type": "object", "properties": {} });
         accepts(&empty, &[json!({}), json!({ "a": 1 })]);
@@ -130,21 +142,27 @@ mod static_of_typebox_schemas {
             },
             "required": ["edits", "mode", "env", "counts"],
         });
-        accepts(&schema, &[
-            json!({ "edits": [], "mode": null, "env": {}, "counts": {} }),
-            json!({
-                "edits": [{ "oldText": "a", "newText": "b" }],
-                "mode": "binary",
-                "env": { "A": "1", "B": 2 },
-                "counts": { "1": true, "-2": false },
-            }),
-        ]);
-        rejects(&schema, &[
-            json!({ "edits": [{ "oldText": "a" }], "mode": null, "env": {}, "counts": {} }),
-            json!({ "edits": [], "mode": "other", "env": {}, "counts": {} }),
-            json!({ "edits": [], "mode": null, "env": { "A": true }, "counts": {} }),
-            json!({ "edits": [], "mode": null, "env": {}, "counts": { "1": 1 } }),
-        ]);
+        accepts(
+            &schema,
+            &[
+                json!({ "edits": [], "mode": null, "env": {}, "counts": {} }),
+                json!({
+                    "edits": [{ "oldText": "a", "newText": "b" }],
+                    "mode": "binary",
+                    "env": { "A": "1", "B": 2 },
+                    "counts": { "1": true, "-2": false },
+                }),
+            ],
+        );
+        rejects(
+            &schema,
+            &[
+                json!({ "edits": [{ "oldText": "a" }], "mode": null, "env": {}, "counts": {} }),
+                json!({ "edits": [], "mode": "other", "env": {}, "counts": {} }),
+                json!({ "edits": [], "mode": null, "env": { "A": true }, "counts": {} }),
+                json!({ "edits": [], "mode": null, "env": {}, "counts": { "1": 1 } }),
+            ],
+        );
     }
 
     #[test]
@@ -189,12 +207,25 @@ mod static_of_typebox_schemas {
     #[test]
     fn maps_bigint_and_undefined_as_typebox_does() {
         // A bigint and undefined are no JSON values: no `serde_json::Value` has either type.
-        let every = [json!(null), json!(0), json!(3), json!("3"), json!([]), json!({})];
-        rejects(&json!({ "~kind": "BigInt", "type": "bigint", "minimum": 0 }), &every);
+        let every = [
+            json!(null),
+            json!(0),
+            json!(3),
+            json!("3"),
+            json!([]),
+            json!({}),
+        ];
+        rejects(
+            &json!({ "~kind": "BigInt", "type": "bigint", "minimum": 0 }),
+            &every,
+        );
         let metric = json!({ "~kind": "Union", "anyOf": [{ "~kind": "BigInt", "type": "bigint" }, { "~kind": "Null", "type": "null" }] });
         accepts(&metric, &[json!(null)]);
         rejects(&metric, &[json!(3)]);
-        rejects(&json!({ "~kind": "Undefined", "type": "undefined" }), &every);
+        rejects(
+            &json!({ "~kind": "Undefined", "type": "undefined" }),
+            &every,
+        );
     }
 
     #[test]
@@ -212,8 +243,14 @@ mod static_of_typebox_schemas {
             "properties": { "both": intersect, "name": string() },
             "required": ["both", "name"],
         });
-        accepts(&object, &[json!({ "both": { "a": "x", "b": "y" }, "name": "n" })]);
-        rejects(&object, &[json!({ "both": { "a": "x", "b": "y" }, "name": 1 })]);
+        accepts(
+            &object,
+            &[json!({ "both": { "a": "x", "b": "y" }, "name": "n" })],
+        );
+        rejects(
+            &object,
+            &[json!({ "both": { "a": "x", "b": "y" }, "name": 1 })],
+        );
     }
 
     // skip: types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value)

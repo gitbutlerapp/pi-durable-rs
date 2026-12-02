@@ -17,11 +17,17 @@ fn compiled(schema: &Value) -> Validator {
 }
 
 fn with_formats() -> CompileOptions {
-    CompileOptions { formats: Some(FORMATS.clone()), ..CompileOptions::default() }
+    CompileOptions {
+        formats: Some(FORMATS.clone()),
+        ..CompileOptions::default()
+    }
 }
 
 fn rejecting() -> CompileOptions {
-    CompileOptions { unresolved_refs: Some(UnresolvedRefs::Reject), ..CompileOptions::default() }
+    CompileOptions {
+        unresolved_refs: Some(UnresolvedRefs::Reject),
+        ..CompileOptions::default()
+    }
 }
 
 fn compile_error(schema: &Value) -> String {
@@ -32,7 +38,11 @@ fn compile_error(schema: &Value) -> String {
 }
 
 fn error(path: &str, keyword: &str, message: &str) -> ValidationError {
-    ValidationError { path: path.into(), keyword: keyword.into(), message: message.into() }
+    ValidationError {
+        path: path.into(),
+        keyword: keyword.into(),
+        message: message.into(),
+    }
 }
 
 fn read() -> Value {
@@ -87,18 +97,25 @@ mod errors {
     fn reports_the_branch_a_tagged_union_s_tag_selects() {
         let validator = compiled(&json!({ "type": "array", "items": block() }));
         assert_eq!(
-            validator.errors(&json!([{ "kind": "text", "text": "a" }, { "kind": "image", "width": -1 }])),
+            validator.errors(
+                &json!([{ "kind": "text", "text": "a" }, { "kind": "image", "width": -1 }])
+            ),
             vec![error("/1/width", "minimum", "expected >= 0")]
         );
         assert_eq!(
             validator.errors(&json!([{ "kind": "video" }])),
-            vec![error("/0/kind", "anyOf", r#"expected one of ["text","image"]"#)]
+            vec![error(
+                "/0/kind",
+                "anyOf",
+                r#"expected one of ["text","image"]"#
+            )]
         );
     }
 
     #[test]
     fn escapes_and_in_paths_as_json_pointer_does() {
-        let validator = compiled(&json!({ "type": "object", "properties": { "a/b~c": { "type": "string" } } }));
+        let validator =
+            compiled(&json!({ "type": "object", "properties": { "a/b~c": { "type": "string" } } }));
         assert_eq!(
             validator.errors(&json!({ "a/b~c": 1 })),
             vec![error("/a~1b~0c", "type", "expected string, got integer")]
@@ -112,7 +129,10 @@ mod errors {
             "type": "array",
             "items": { "$ref": "#/$defs/point" },
         }));
-        assert_eq!(validator.errors(&json!([{ "x": 1 }, {}])), vec![error("/1/x", "required", "missing")]);
+        assert_eq!(
+            validator.errors(&json!([{ "x": 1 }, {}])),
+            vec![error("/1/x", "required", "missing")]
+        );
     }
 }
 
@@ -130,7 +150,9 @@ mod values {
     #[test]
     fn checks_bytes_as_uint8array_with_length_bounds() {
         // No serde_json::Value is a Uint8Array, so only the assertion on an array remains.
-        let validator = compiled(&json!({ "type": "object", "properties": { "data": { "type": "bytes", "maxLength": 4 } } }));
+        let validator = compiled(
+            &json!({ "type": "object", "properties": { "data": { "type": "bytes", "maxLength": 4 } } }),
+        );
         assert!(!validator.check(&json!({ "data": [1, 2] })));
     }
 
@@ -172,32 +194,54 @@ mod options {
     fn treats_format_as_an_annotation_unless_formats_are_given() {
         let schema = json!({ "type": "string", "format": "email" });
         assert!(compiled(&schema).check(&json!("not an email")));
-        assert!(!compile(&schema, &with_formats()).unwrap().check(&json!("not an email")));
-        assert!(compile(&schema, &with_formats()).unwrap().check(&json!("a@example.com")));
+        assert!(
+            !compile(&schema, &with_formats())
+                .unwrap()
+                .check(&json!("not an email"))
+        );
+        assert!(
+            compile(&schema, &with_formats())
+                .unwrap()
+                .check(&json!("a@example.com"))
+        );
     }
 
     #[test]
     fn resolves_ref_to_registered_documents() {
         let point = json!({ "type": "object", "properties": { "x": { "type": "number" } }, "required": ["x"] });
         let options = CompileOptions {
-            schemas: Some([("https://example.com/point.json".to_string(), point)].into_iter().collect()),
+            schemas: Some(
+                [("https://example.com/point.json".to_string(), point)]
+                    .into_iter()
+                    .collect(),
+            ),
             ..CompileOptions::default()
         };
-        let validator = compile(&json!({ "$ref": "https://example.com/point.json" }), &options).unwrap();
+        let validator = compile(
+            &json!({ "$ref": "https://example.com/point.json" }),
+            &options,
+        )
+        .unwrap();
         assert!(validator.check(&json!({ "x": 1 })));
         assert!(!validator.check(&json!({})));
     }
 
     #[test]
     fn throws_for_a_ref_that_names_nothing() {
-        assert!(compile_error(&json!({ "$ref": "https://example.com/missing.json" })).contains("Unresolved $ref"));
+        assert!(
+            compile_error(&json!({ "$ref": "https://example.com/missing.json" }))
+                .contains("Unresolved $ref")
+        );
         assert!(compile_error(&json!({ "$ref": "#/$defs/missing" })).contains("Unresolved $ref"));
     }
 
     #[test]
     fn applies_draft_7_semantics_ref_overrides_its_siblings() {
         let schema = json!({ "definitions": { "s": { "type": "string" } }, "$ref": "#/definitions/s", "maxLength": 1 });
-        let draft7 = CompileOptions { draft: Some(Draft::Draft7), ..CompileOptions::default() };
+        let draft7 = CompileOptions {
+            draft: Some(Draft::Draft7),
+            ..CompileOptions::default()
+        };
         assert!(compile(&schema, &draft7).unwrap().check(&json!("ab")));
         assert!(!compiled(&schema).check(&json!("ab")));
     }
@@ -229,7 +273,12 @@ mod schemas {
         let before = pi_js::stringify(&schema);
         let validator = compiled(&schema);
         assert!(validator.check(&json!({ "kind": "text", "text": "x" })));
-        assert_eq!(validator.errors(&json!({ "kind": "image", "width": -1 })).len(), 1);
+        assert_eq!(
+            validator
+                .errors(&json!({ "kind": "image", "width": -1 }))
+                .len(),
+            1
+        );
         assert_eq!(pi_js::stringify(&schema), before);
     }
 
@@ -241,9 +290,12 @@ mod schemas {
             "required": ["value"],
         });
         let validator = compiled(&tree);
-        assert!(validator.check(&json!({ "value": 1, "children": [{ "value": 2, "children": [{ "value": 3 }] }] })));
+        assert!(validator.check(
+            &json!({ "value": 1, "children": [{ "value": 2, "children": [{ "value": 3 }] }] })
+        ));
         assert_eq!(
-            validator.errors(&json!({ "value": 1, "children": [{ "value": 2, "children": [{}] }] })),
+            validator
+                .errors(&json!({ "value": 1, "children": [{ "value": 2, "children": [{}] }] })),
             vec![error("/children/0/children/0/value", "required", "missing")]
         );
     }
@@ -265,10 +317,19 @@ mod schemas {
             validator.errors(&json!({ "count": "a" })),
             vec![error("/count", "type", "expected integer, got string")]
         );
-        let coercing = CompileOptions { coerce: true, ..CompileOptions::default() };
+        let coercing = CompileOptions {
+            coerce: true,
+            ..CompileOptions::default()
+        };
         assert_eq!(
-            compile(&schema, &coercing).unwrap().into_coercing().unwrap().parse(&json!({ "count": "2" })),
-            ParseResult::Ok { value: json!({ "count": 2 }) }
+            compile(&schema, &coercing)
+                .unwrap()
+                .into_coercing()
+                .unwrap()
+                .parse(&json!({ "count": "2" })),
+            ParseResult::Ok {
+                value: json!({ "count": 2 })
+            }
         );
     }
 
@@ -323,12 +384,18 @@ mod schemas {
                 { "type": "boolean" },
             ],
         });
-        assert_eq!(compiled(&branch).errors(&json!({})), vec![error("", "type", "expected integer, got object")]);
+        assert_eq!(
+            compiled(&branch).errors(&json!({})),
+            vec![error("", "type", "expected integer, got object")]
+        );
     }
 
     #[test]
     fn throws_for_a_malformed_schema() {
-        assert!(compile_error(&json!({ "properties": { "a": 1 } })).contains("must be an object or a boolean"));
+        assert!(
+            compile_error(&json!({ "properties": { "a": 1 } }))
+                .contains("must be an object or a boolean")
+        );
     }
 }
 
@@ -346,7 +413,10 @@ mod unresolved_references {
     #[test]
     fn throw_when_the_schema_compiles_by_default() {
         assert!(compile_error(&dangling()).contains("Unresolved $ref #/definitions/Missing"));
-        assert!(compile_error(&external()).contains("Unresolved $ref https://example.com/schemas/t.json"));
+        assert!(
+            compile_error(&external())
+                .contains("Unresolved $ref https://example.com/schemas/t.json")
+        );
     }
 
     #[test]
@@ -357,25 +427,44 @@ mod unresolved_references {
             assert!(!validator.check(&json!({ "t": 1 })));
         }
         assert_eq!(
-            compile(&dangling(), &rejecting()).unwrap().errors(&json!({ "t": 1 })),
-            vec![error("/t", "$ref", "unresolved reference #/definitions/Missing")]
+            compile(&dangling(), &rejecting())
+                .unwrap()
+                .errors(&json!({ "t": 1 })),
+            vec![error(
+                "/t",
+                "$ref",
+                "unresolved reference #/definitions/Missing"
+            )]
         );
     }
 
     #[test]
     fn leave_values_at_their_place_uncoerced() {
-        let options = CompileOptions { coerce: true, ..rejecting() };
-        let validator = compile(&dangling(), &options).unwrap().into_coercing().unwrap();
+        let options = CompileOptions {
+            coerce: true,
+            ..rejecting()
+        };
+        let validator = compile(&dangling(), &options)
+            .unwrap()
+            .into_coercing()
+            .unwrap();
         assert_eq!(
             validator.parse(&json!({ "t": "1" })),
-            ParseResult::Err { errors: vec![error("/t", "$ref", "unresolved reference #/definitions/Missing")] }
+            ParseResult::Err {
+                errors: vec![error(
+                    "/t",
+                    "$ref",
+                    "unresolved reference #/definitions/Missing"
+                )]
+            }
         );
     }
 
     #[test]
     fn reject_a_typebox_ref_without_its_definition() {
         // Type.Object({ a: Type.Ref("A") })
-        let schema = json!({ "type": "object", "required": ["a"], "properties": { "a": { "$ref": "A" } } });
+        let schema =
+            json!({ "type": "object", "required": ["a"], "properties": { "a": { "$ref": "A" } } });
         let validator = compile(&schema, &rejecting()).unwrap();
         assert_eq!(
             validator.errors(&json!({ "a": { "x": "1" } })),
@@ -390,36 +479,87 @@ mod leaf_checks_inlined_by_object_and_array_loops {
     // `new Uint8Array(1)` has no serde_json::Value and is left out of the values.
     fn leaves() -> Vec<(Value, Vec<Value>)> {
         vec![
-            (json!({ "const": "a" }), vec![json!("a"), json!("b"), json!(1), json!(null)]),
-            (json!({ "const": null }), vec![json!(null), json!(0), json!(false), json!("null")]),
+            (
+                json!({ "const": "a" }),
+                vec![json!("a"), json!("b"), json!(1), json!(null)],
+            ),
+            (
+                json!({ "const": null }),
+                vec![json!(null), json!(0), json!(false), json!("null")],
+            ),
             (
                 json!({ "enum": ["a", 1, null] }),
-                vec![json!("a"), json!(1), json!(null), json!("b"), json!(2), json!(true)],
+                vec![
+                    json!("a"),
+                    json!(1),
+                    json!(null),
+                    json!("b"),
+                    json!(2),
+                    json!(true),
+                ],
             ),
-            (json!({ "type": ["string", "null"] }), vec![json!("a"), json!(null), json!(1), json!({}), json!([])]),
-            (json!({ "type": ["integer", "boolean"] }), vec![json!(1), json!(1.5), json!(true), json!("1")]),
-            (json!({ "type": ["number", "array"] }), vec![json!(1.5), json!(2), json!([]), json!({})]),
-            (json!({ "type": ["object", "bytes"] }), vec![json!({}), json!([]), json!(null)]),
-            (json!({ "anyOf": [{ "type": "string" }, { "type": "null" }] }), vec![json!("a"), json!(null), json!(1)]),
+            (
+                json!({ "type": ["string", "null"] }),
+                vec![json!("a"), json!(null), json!(1), json!({}), json!([])],
+            ),
+            (
+                json!({ "type": ["integer", "boolean"] }),
+                vec![json!(1), json!(1.5), json!(true), json!("1")],
+            ),
+            (
+                json!({ "type": ["number", "array"] }),
+                vec![json!(1.5), json!(2), json!([]), json!({})],
+            ),
+            (
+                json!({ "type": ["object", "bytes"] }),
+                vec![json!({}), json!([]), json!(null)],
+            ),
+            (
+                json!({ "anyOf": [{ "type": "string" }, { "type": "null" }] }),
+                vec![json!("a"), json!(null), json!(1)],
+            ),
             (
                 json!({ "anyOf": [{ "type": "integer" }, { "type": "string", "minLength": 2 }] }),
                 vec![json!(1), json!(1.5), json!("ab"), json!("a")],
             ),
             (
                 json!({ "type": "integer", "minimum": 1, "exclusiveMaximum": 5 }),
-                vec![json!(1), json!(4), json!(5), json!(0), json!(2.5), json!("2")],
+                vec![
+                    json!(1),
+                    json!(4),
+                    json!(5),
+                    json!(0),
+                    json!(2.5),
+                    json!("2"),
+                ],
             ),
             (
                 json!({ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }),
                 vec![json!(0.5), json!(1), json!(0), json!(1.5), json!("0.5")],
             ),
-            (json!({ "type": "integer", "multipleOf": 2 }), vec![json!(2), json!(3), json!(2.5)]),
+            (
+                json!({ "type": "integer", "multipleOf": 2 }),
+                vec![json!(2), json!(3), json!(2.5)],
+            ),
             (
                 json!({ "type": "string", "minLength": 2, "maxLength": 3 }),
-                vec![json!("ab"), json!("abc"), json!("a"), json!("abcd"), json!("😀😀"), json!(12)],
+                vec![
+                    json!("ab"),
+                    json!("abc"),
+                    json!("a"),
+                    json!("abcd"),
+                    json!("😀😀"),
+                    json!(12),
+                ],
             ),
-            (json!({ "type": "string", "pattern": "^a+$" }), vec![json!("aa"), json!("ab"), json!(1)]),
-            (json!({ "minimum": 1 }), vec![json!(1), json!(0), json!("x"), json!(null)]),
+            (
+                json!({ "type": "string", "pattern": "^a+$" }),
+                vec![json!("aa"), json!("ab"), json!(1)],
+            ),
+            (
+                json!({ "minimum": 1 }),
+                vec![json!(1), json!(0), json!("x"), json!(null)],
+            ),
         ]
     }
 
@@ -433,12 +573,19 @@ mod leaf_checks_inlined_by_object_and_array_loops {
                 "additionalProperties": false,
             }))
             .check;
-            let open = compiled(&json!({ "type": "object", "properties": { "p": schema }, "required": ["q"] })).check;
+            let open = compiled(
+                &json!({ "type": "object", "properties": { "p": schema }, "required": ["q"] }),
+            )
+            .check;
             let items = compiled(&json!({ "type": "array", "items": schema })).check;
             for v in values {
                 let expected = alone(&v);
                 assert_eq!(
-                    [closed(&json!({ "p": v })), open(&json!({ "p": v, "q": 1 })), items(&json!([v]))],
+                    [
+                        closed(&json!({ "p": v })),
+                        open(&json!({ "p": v, "q": 1 })),
+                        items(&json!([v]))
+                    ],
                     [expected, expected, expected],
                     "{}",
                     json!({ "schema": schema, "v": v })
@@ -489,11 +636,19 @@ mod error_messages {
     #[test]
     fn list_at_most_20_enum_values() {
         let values: Vec<Value> = (0..5000).map(|i| json!(format!("v{i}"))).collect();
-        let validator = compiled(&json!({ "type": "object", "properties": { "e": { "type": "string", "enum": values } } }));
+        let validator = compiled(
+            &json!({ "type": "object", "properties": { "e": { "type": "string", "enum": values } } }),
+        );
         assert!(validator.check(&json!({ "e": "v4999" })));
         let errors = validator.errors(&json!({ "e": "v5000" }));
         let first: String = pi_js::stringify(&Value::Array(values[..20].to_vec()));
-        assert_eq!(errors[0].message, format!("expected one of {}, ... and 4980 more]", &first[..first.len() - 1]));
+        assert_eq!(
+            errors[0].message,
+            format!(
+                "expected one of {}, ... and 4980 more]",
+                &first[..first.len() - 1]
+            )
+        );
         assert_eq!(
             compiled(&json!({ "enum": ["a", "b"] })).errors(&json!("c")),
             vec![error("", "enum", r#"expected one of ["a","b"]"#)]
@@ -513,19 +668,27 @@ mod error_messages {
             for (key, value) in schema.as_object().unwrap() {
                 full[key] = value.clone();
             }
-            compiled(&full).errors(&json!(["a"])).first().map(|e| e.message.clone())
+            compiled(&full)
+                .errors(&json!(["a"]))
+                .first()
+                .map(|e| e.message.clone())
         };
-        assert_eq!(at(json!({ "contains": { "type": "number" } })).as_deref(), Some("expected at least 1 matching item"));
+        assert_eq!(
+            at(json!({ "contains": { "type": "number" } })).as_deref(),
+            Some("expected at least 1 matching item")
+        );
         assert_eq!(
             at(json!({ "contains": { "type": "number" }, "minContains": 2 })).as_deref(),
             Some("expected at least 2 matching items")
         );
         assert_eq!(
-            at(json!({ "contains": { "type": "string" }, "maxContains": 0, "minContains": 0 })).as_deref(),
+            at(json!({ "contains": { "type": "string" }, "maxContains": 0, "minContains": 0 }))
+                .as_deref(),
             Some("expected at most 0 matching items")
         );
         assert_eq!(
-            at(json!({ "contains": { "type": "number" }, "minContains": 1, "maxContains": 3 })).as_deref(),
+            at(json!({ "contains": { "type": "number" }, "minContains": 1, "maxContains": 3 }))
+                .as_deref(),
             Some("expected between 1 and 3 matching items")
         );
     }
@@ -555,7 +718,8 @@ mod error_messages {
             },
         });
         assert_eq!(
-            compiled(&filter).errors(&json!({ "where": { "and": [{ "field": "a", "eq": 1, "x": 2 }] } })),
+            compiled(&filter)
+                .errors(&json!({ "where": { "and": [{ "field": "a", "eq": 1, "x": 2 }] } })),
             vec![
                 error("/where/and/0/eq", "type", "expected string, got integer"),
                 error("/where/and/0/x", "additionalProperties", "unknown field"),
@@ -586,11 +750,18 @@ mod typebox_s_extra_formats {
 
     #[test]
     fn check_url_and_json_pointer_uri_fragment() {
-        let url = compile(&json!({ "type": "string", "format": "url" }), &with_formats()).unwrap();
+        let url = compile(
+            &json!({ "type": "string", "format": "url" }),
+            &with_formats(),
+        )
+        .unwrap();
         assert!(url.check(&json!("https://example.com/a?b=1")));
         assert!(!url.check(&json!("not a url")));
-        let fragment =
-            compile(&json!({ "type": "string", "format": "json-pointer-uri-fragment" }), &with_formats()).unwrap();
+        let fragment = compile(
+            &json!({ "type": "string", "format": "json-pointer-uri-fragment" }),
+            &with_formats(),
+        )
+        .unwrap();
         assert!(fragment.check(&json!("#/a/b~1c")));
         assert!(!fragment.check(&json!("#/a b")));
         assert!(!fragment.check(&json!("/a")));
@@ -604,7 +775,8 @@ mod typebox_s_javascript_types {
     fn check_type_bigint_with_its_bounds_as_typebox_does() {
         // Type.Union([Type.BigInt({ minimum: 0n }), Type.Null()]). No serde_json::Value is a bigint, so only the
         // assertions on other values remain.
-        let validator = compiled(&json!({ "anyOf": [{ "type": "bigint", "minimum": 0 }, { "type": "null" }] }));
+        let validator =
+            compiled(&json!({ "anyOf": [{ "type": "bigint", "minimum": 0 }, { "type": "null" }] }));
         assert!(validator.check(&json!(null)));
         for value in [json!(5), json!("5")] {
             assert!(!validator.check(&value));
@@ -635,7 +807,11 @@ mod typebox_s_javascript_types {
         );
         assert_eq!(
             validator.errors(&json!({ "selection": "average", "principalId": "x" })),
-            vec![error("/principalId", "type", "expected undefined, got string")]
+            vec![error(
+                "/principalId",
+                "type",
+                "expected undefined, got string"
+            )]
         );
     }
 
@@ -643,9 +819,14 @@ mod typebox_s_javascript_types {
     fn check_a_required_property_set_to_undefined_by_its_schema_as_typebox_does() {
         // A property set to undefined is an absent property in Rust, so the assertions that one is valid are left
         // out; an absent required property stays missing.
-        for property in [json!({ "anyOf": [{ "type": "string" }, { "type": "undefined" }] }), json!({}), json!({})] {
+        for property in [
+            json!({ "anyOf": [{ "type": "string" }, { "type": "undefined" }] }),
+            json!({}),
+            json!({}),
+        ] {
             for closed in [false, true] {
-                let mut schema = json!({ "type": "object", "required": ["a"], "properties": { "a": property } });
+                let mut schema =
+                    json!({ "type": "object", "required": ["a"], "properties": { "a": property } });
                 if closed {
                     schema["additionalProperties"] = json!(false);
                 }
@@ -653,11 +834,19 @@ mod typebox_s_javascript_types {
             }
         }
         // A required property whose schema does not take undefined stays missing when set to undefined.
-        let name = compiled(&json!({ "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }));
+        let name = compiled(
+            &json!({ "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }),
+        );
         assert!(!name.check(&json!({})));
-        assert_eq!(name.errors(&json!({})), vec![error("/name", "required", "missing")]);
+        assert_eq!(
+            name.errors(&json!({})),
+            vec![error("/name", "required", "missing")]
+        );
         // An optional property set to undefined still counts as absent.
-        assert!(compiled(&json!({ "type": "object", "properties": { "name": { "type": "string" } } })).check(&json!({})));
+        assert!(
+            compiled(&json!({ "type": "object", "properties": { "name": { "type": "string" } } }))
+                .check(&json!({}))
+        );
     }
 
     // skip: check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check

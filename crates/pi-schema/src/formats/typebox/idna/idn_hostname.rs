@@ -20,7 +20,8 @@ fn is_valid_label_length(value: &str) -> bool {
     length > 0 && length <= 63
 }
 fn is_label(value: &str) -> bool {
-    is_valid_label_length(value) && (LabelPuny::is_puny_label(value) || LabelUnicode::is_unicode_label(value))
+    is_valid_label_length(value)
+        && (LabelPuny::is_puny_label(value) || LabelUnicode::is_unicode_label(value))
 }
 // ------------------------------------------------------------------
 // NormalizeHostname
@@ -76,7 +77,9 @@ pub fn is_idn_hostname(value: &str) -> bool {
     }
     let labels: Vec<&str> = normalized.split('.').collect();
     let has_bidi_chars = labels.iter().any(|label| FormatBidi::has_bidi_chars(label));
-    labels.iter().all(|label| is_label(label) && (!has_bidi_chars || FormatBidi::satisfies_bidi_rule(label)))
+    labels
+        .iter()
+        .all(|label| is_label(label) && (!has_bidi_chars || FormatBidi::satisfies_bidi_rule(label)))
 }
 
 #[cfg(test)]
