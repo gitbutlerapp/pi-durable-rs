@@ -692,9 +692,12 @@ impl SqliteStorage {
         &self,
         read: impl Future<Output = Result<T, AbortReason>>,
     ) -> Result<T, AbortReason> {
-        self.assert_open()?;
+        // Count the read before checking `closed`: `close()` sets `closed` before it reads the count, so either it
+        // sees this read and waits for it, or this check sees `closed`. Checking first left a gap in which close saw
+        // a count of 0 and closed the database under an admitted read.
         self.admitted_reads.fetch_add(1, Ordering::SeqCst);
         let _admitted = AdmittedRead { storage: self };
+        self.assert_open()?;
         read.await
     }
 

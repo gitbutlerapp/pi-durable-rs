@@ -329,7 +329,7 @@ mod sqlitestorage {
                     let created = create_sqlite_storage(Default::default()).await;
                     let storage: Arc<dyn Storage> = Arc::new(created.storage);
                     let result = use_storage(storage.clone()).await;
-                    drop(storage.close(context()).await);
+                    storage.close(context()).await?;
                     result
                 })
             }),
