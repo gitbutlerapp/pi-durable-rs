@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:33:00+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:33:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 121 done, 0 failed, 0 deferred, 4 running, 43 todo, of 168.
+Tasks: 121 done, 0 failed, 0 deferred, 4 running, 44 todo, of 169.
 - Phase 0: 4 of 4 done
-- Phase 1: 24 of 31 done
+- Phase 1: 24 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 28 of 35 done
 - Phase 4: 32 of 53 done
@@ -16,7 +16,7 @@ Tasks: 121 done, 0 failed, 0 deferred, 4 running, 43 todo, of 168.
 
 ## Next
 
-Ready: fix-ai-anthropic-tests-1-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
+Ready: fix-chord-delta-tracker-1, fix-ai-anthropic-tests-1-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
 Running: ai-codex-tests-1 (agent 2536, slot 2), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4).
 
 ## For David
@@ -212,7 +212,7 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | ca-model-runtime-src | done | 6 findings, fix task fix-ca-model-runtime-src-1 | .port/audits/ca-model-runtime-src.md |
-| chord-delta-tracker | running |  |  |
+| chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
@@ -382,9 +382,6 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 
 ## Last events
 
-- 2026-12-02T05:16:05+01:00 finished task=chord-delta-pending, state=done, outcome=DONE
-- 2026-12-02T05:16:05+01:00 claim task=fix-chord-delta-diff-1, slot=4, attempt=1
-- 2026-12-02T05:16:05+01:00 started task=fix-chord-delta-diff-1, agent=2532
 - 2026-12-02T05:19:50+01:00 done task=fix-chord-delta-diff-1, commit=43da06a7ba3d0380951f49d7719cf1b53555b037
 - 2026-12-02T05:19:50+01:00 finished task=fix-chord-delta-diff-1, state=done, outcome=DONE
 - 2026-12-02T05:19:50+01:00 claim task=ai-anthropic-tests-1, slot=4, attempt=1
@@ -412,3 +409,6 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 - 2026-12-02T05:32:45+01:00 claim task=fix-chord-delta-core-1, slot=4, attempt=1
 - 2026-12-02T05:32:46+01:00 started task=fix-chord-delta-core-1, agent=2538
 - 2026-12-02T05:32:52+01:00 fix-added task=fix-ai-anthropic-tests-1-1, source=ai-anthropic-tests-1, findings=1
+- 2026-12-02T05:33:47+01:00 fix-added task=fix-chord-delta-tracker-1, source=chord-delta-tracker, findings=1
+- 2026-12-02T05:33:47+01:00 audit-done task=chord-delta-tracker, findings=1, fix=fix-chord-delta-tracker-1
+- 2026-12-02T05:33:47+01:00 finished task=audit:chord-delta-tracker, state=done, outcome=AUDITED

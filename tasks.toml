@@ -7773,3 +7773,36 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-chord-delta-tracker-1"
+title = "Fix audit findings in chord-delta-tracker"
+phase = 1
+kind = "fix"
+crate = "chord"
+depends_on = []
+upstream_src = [
+  "packages/chord/src/delta/tracker.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/chord/src/delta/tracker.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 2320
+test_lines = 0
+priority = 70
+audit = false
+skip_limit = 10
+check = "cargo test -p chord --lib -- delta::tracker::"
+done = "python3 scripts/check-task.py fix-chord-delta-tracker-1"
+notes = "Fix the findings of the audit of chord-delta-tracker (.port/audits/chord-delta-tracker.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-durable/tests/upstream/session_documents.rs:529: upstream \"copies assigned values per placement\" asserts `expect(snapshot.copy).not.toBe(snapshot.other)`; Rust never checks that the two placements are distinct (no `!get(&snapshot, \"copy\").same(get(&snapshot, \"other\"))`). The module doc at line 18 says \"two placements of one value share it\", but since this commit `set_property` copies every placement through `clone_placement`, so the reason no longer holds: restore the assertion and drop that doc bullet."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
