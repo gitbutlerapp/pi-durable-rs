@@ -362,5 +362,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "1 findings, fix task fix-durable-session-tests-3-1"
+ },
+ "durable-session-tests-4": {
+  "status": "todo",
+  "commit": "9996ca506a8250e50e1f7b358e36692995d274ef",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

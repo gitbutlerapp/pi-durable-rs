@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:53:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:53:35+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 154 done, 0 failed, 0 deferred, 4 running, 25 todo, of 183.
+Tasks: 155 done, 0 failed, 0 deferred, 3 running, 25 todo, of 183.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
-- Phase 2: 30 of 33 done
+- Phase 2: 31 of 33 done
 - Phase 3: 32 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 15 of 18 done
@@ -17,7 +17,7 @@ Tasks: 154 done, 0 failed, 0 deferred, 4 running, 25 todo, of 183.
 ## Next
 
 Ready: ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction.
-Running: durable-session-tests-4 (agent 2578, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1), fix-durable-session-tests-3-1 (agent 2582, slot 3).
+Running: fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1), fix-durable-session-tests-3-1 (agent 2582, slot 3).
 
 ## For David
 
@@ -92,6 +92,7 @@ Found during the port:
 - 2026-12-02 compat-golden-read: Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust.
 - 2026-12-02 fix-fix-ca-skills-1-1: Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the supervisor decided. It is the same open question as the existing lone-surrogate item: matching it needs a string type that can hold lone surrogates. It is now a row in PORTING.md's deviation table.
 - 2026-12-02 ai-anthropic-tests-2: 3 cases are ignored with credentials: ANTHROPIC_API_KEY: anthropic_thinking_disable E2E and the two cache_retention cases that upstream skips without the key. They run once David provides the key.
+- 2026-12-02 durable-session-tests-4: none. The one ignored case, "publishes a JSONL commit once the storage reclaimed its sidecar and resolved", is `#[ignore = "phase 7: JSONL storage"]`. JSONL storage is a phase 7 item in sync/paths.toml, so it needs no decision from David.
 
 ## Score
 
@@ -195,6 +196,7 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 | schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | ignore `should_convert_8` | upstream-skips: the schema or the value has no JSON form (a symbol) |
 | schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | ignore `should_convert_18` | upstream-skips: the schema or the value has no JSON form (a symbol) |
 | durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
+| durable-session-tests-4 | crates/pi-durable/tests/upstream/session_adoption.rs | ignore `publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved` | phase 7: JSONL storage |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `openai_exposes_chatgpt_oauth_alongside_api_key_auth` | phase 7: providers/openai.ts and the openai-chatgpt OAuth flow |
@@ -326,6 +328,7 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
 | durable-session-tests-2 | done | 3 findings, fix task fix-durable-session-tests-2-1 | .port/audits/durable-session-tests-2.md |
 | durable-session-tests-3 | done | 1 findings, fix task fix-durable-session-tests-3-1 | .port/audits/durable-session-tests-3.md |
+| durable-session-tests-4 | todo |  |  |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -395,6 +398,7 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 | compat-golden-read | 2026-12-02T07:27 | 1 | 3d5b6f93d |
 | durable-session-tests-2 | 2026-12-02T07:18 | 1 | a374f98cc |
 | durable-session-tests-3 | 2026-12-02T07:33 | 1 | c4d9ef859 |
+| durable-session-tests-4 | 2026-12-02T07:53 | 1 | 9996ca506 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
@@ -512,9 +516,6 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 
 ## Last events
 
-- 2026-12-02T07:30:30+01:00 finished task=fix-fix-ca-skills-1-1, state=done, outcome=DONE
-- 2026-12-02T07:30:30+01:00 claim task=fix-ai-types-3, slot=3, attempt=1
-- 2026-12-02T07:30:30+01:00 started task=fix-ai-types-3, agent=2577
 - 2026-12-02T07:33:34+01:00 done task=durable-session-tests-3, commit=c4d9ef859df736ef739a261ecfc8b3c4169edb1b
 - 2026-12-02T07:33:34+01:00 finished task=durable-session-tests-3, state=done, outcome=DONE
 - 2026-12-02T07:33:34+01:00 claim task=durable-session-tests-4, slot=2, attempt=1
@@ -542,3 +543,6 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 - 2026-12-02T07:50:49+01:00 finished task=ai-anthropic-tests-2, state=done, outcome=DONE
 - 2026-12-02T07:50:50+01:00 claim task=fix-compat-golden-read-1, slot=1, attempt=1
 - 2026-12-02T07:53:15+01:00 started task=fix-compat-golden-read-1, agent=2583
+- 2026-12-02T07:53:35+01:00 done task=durable-session-tests-4, commit=9996ca506a8250e50e1f7b358e36692995d274ef
+- 2026-12-02T07:53:35+01:00 for-david task=durable-session-tests-4, item=none. The one ignored case, "publishes a JSONL commit once the storage reclaimed its sidecar and resolved", is `#[ignore = "phase 7: JSONL storage"]`. JSONL storage is a phase 7 item in sync/paths.toml, so it needs no decision from David.
+- 2026-12-02T07:53:35+01:00 finished task=durable-session-tests-4, state=done, outcome=DONE
