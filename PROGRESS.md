@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:28:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:29:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 194 done, 0 failed, 1 deferred, 4 running, 8 todo, of 207.
+Tasks: 194 done, 0 failed, 1 deferred, 4 running, 9 todo, of 208.
 - Phase 0: 10 of 10 done
-- Phase 1: 38 of 38 done
+- Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
 - Phase 4: 57 of 66 done
@@ -16,7 +16,7 @@ Tasks: 194 done, 0 failed, 1 deferred, 4 running, 8 todo, of 207.
 
 ## Next
 
-Ready: durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Ready: fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
 Running: durable-harness-tests-scheduler (agent 2692, slot 2), durable-harness-tests-signals (agent 2695, slot 4), fix-durable-harness-tests-ownership-2 (agent 2694, slot 3), fix-durable-env-node-tests-1 (agent 2691, slot 1).
 
 ## For David
@@ -648,7 +648,6 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T13:03:36+01:00 fix-added task=fix-durable-harness-tests-recovery-1, source=durable-harness-tests-recovery, findings=1
 - 2026-12-02T13:03:36+01:00 audit-done task=durable-harness-tests-recovery, findings=1, fix=fix-durable-harness-tests-recovery-1
 - 2026-12-02T13:03:36+01:00 finished task=audit:durable-harness-tests-recovery, state=done, outcome=AUDITED
 - 2026-12-02T13:03:45+01:00 notes-added task=fix-durable-harness-tests-recovery-1, text=sweep ignored close results across tests
@@ -678,3 +677,4 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 - 2026-12-02T13:28:34+01:00 notes-added task=durable-harness-tests-context, text=supervisor: audit claim lost at 10:23 (loop.js JSON parse break); back to todo
 - 2026-12-02T13:28:37+01:00 audit-claim task=durable-harness-tests-context, attempt=1
 - 2026-12-02T13:28:37+01:00 started task=audit:durable-harness-tests-context, agent=2696
+- 2026-12-02T13:29:01+01:00 fix-added task=fix-codemode-vm-1, source=codemode-vm, findings=1
