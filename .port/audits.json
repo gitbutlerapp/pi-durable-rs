@@ -539,10 +539,10 @@
   "result": "1 findings, fix task fix-durable-harness-tests-tasks-1"
  },
  "fix-fix-ca-skills-1-2": {
-  "status": "running",
+  "status": "done",
   "commit": "1e792cad3c129f84ba576d2b3e3af1a4fc7c56f4",
-  "agent": 2747,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  }
 }

@@ -437,7 +437,7 @@ After fix-durable-harness-tests-structured-1 at 2026-12-02T15:53:22+01:00:
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
-| fix-fix-ca-skills-1-2 | running |  |  |
+| fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
@@ -672,8 +672,6 @@ After fix-durable-harness-tests-structured-1 at 2026-12-02T15:53:22+01:00:
 
 ## Last events
 
-- 2026-12-02T15:16:01+01:00 audit-claim task=durable-harness-tests-structured, attempt=1
-- 2026-12-02T15:36:02+01:00 started task=fix-fix-ca-skills-1-2, agent=2740
 - 2026-12-02T15:36:02+01:00 started task=audit:durable-harness-tests-structured, agent=2741
 - 2026-12-02T15:43:53+01:00 done task=fix-durable-harness-tests-scheduler-2, commit=2062322d340723dd4def054df9cc6d275c23b5d6
 - 2026-12-02T15:43:53+01:00 finished task=fix-durable-harness-tests-scheduler-2, state=done, outcome=DONE
@@ -702,3 +700,5 @@ After fix-durable-harness-tests-structured-1 at 2026-12-02T15:53:22+01:00:
 - 2026-12-02T15:50:43+01:00 notes-added task=fix-durable-harness-tests-tasks-1, text=sweep ungated doc(hidden) test hooks across crates
 - 2026-12-02T15:53:32+01:00 done task=fix-durable-harness-tests-structured-1, commit=ef80a6e3611fd7188c82376c8d02e98f2ca7f57d
 - 2026-12-02T15:53:32+01:00 finished task=fix-durable-harness-tests-structured-1, state=done, outcome=DONE
+- 2026-12-02T15:53:32+01:00 audit-done task=fix-fix-ca-skills-1-2, findings=0, fix=
+- 2026-12-02T15:53:32+01:00 finished task=audit:fix-fix-ca-skills-1-2, state=done, outcome=AUDITED
