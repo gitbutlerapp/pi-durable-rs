@@ -1172,3 +1172,6 @@
 {"time": "2026-12-02T09:12:48+01:00", "event": "claim", "task": "durable-env-node-tests", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T09:12:48+01:00", "event": "claim", "task": "durable-harness-tests-compaction", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T09:12:48+01:00", "event": "audit-claim", "task": "diff-harness-crash", "attempt": 1}
+{"time": "2026-12-02T09:12:48+01:00", "event": "started", "task": "durable-env-node-tests", "agent": 2605}
+{"time": "2026-12-02T09:12:48+01:00", "event": "started", "task": "durable-harness-tests-compaction", "agent": 2606}
+{"time": "2026-12-02T09:12:48+01:00", "event": "started", "task": "audit:diff-harness-crash", "agent": 2607}
