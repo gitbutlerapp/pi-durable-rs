@@ -968,3 +968,4 @@
 {"time": "2026-12-02T06:58:30+01:00", "event": "finished", "task": "fix-ca-skills-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:58:31+01:00", "event": "claim", "task": "compat-golden-read", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T06:59:36+01:00", "event": "started", "task": "compat-golden-read", "agent": 2566}
+{"time": "2026-12-02T06:59:40+01:00", "event": "audit-queued", "task": "fix-ca-skills-1", "text": "supervisor: new pi-yaml crate parsing user files"}

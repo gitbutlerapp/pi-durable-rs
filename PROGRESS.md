@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:59:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:59:40+01:00; do not edit.
 
 ## Status
 
@@ -302,6 +302,7 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
+| fix-ca-skills-1 | todo |  |  |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
@@ -467,7 +468,6 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:45:29+01:00 for-david task=diff-chord-delta, item=A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs.
 - 2026-12-02T06:45:29+01:00 finished task=diff-chord-delta, state=done, outcome=DONE
 - 2026-12-02T06:45:30+01:00 claim task=schema-coerce-typebox, slot=4, attempt=1
 - 2026-12-02T06:45:30+01:00 audit-claim task=diff-chord-delta, attempt=1
@@ -497,3 +497,4 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 - 2026-12-02T06:58:30+01:00 finished task=fix-ca-skills-1, state=done, outcome=DONE
 - 2026-12-02T06:58:31+01:00 claim task=compat-golden-read, slot=1, attempt=1
 - 2026-12-02T06:59:36+01:00 started task=compat-golden-read, agent=2566
+- 2026-12-02T06:59:40+01:00 audit-queued task=fix-ca-skills-1, text=supervisor: new pi-yaml crate parsing user files
