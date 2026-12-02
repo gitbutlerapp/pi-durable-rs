@@ -940,3 +940,5 @@
 {"time": "2026-12-02T06:45:29+01:00", "event": "done", "task": "diff-chord-delta", "commit": "2190cfb359fe94c89d9264cf26c1dbc5cf8826ee", "tests": ["(no upstream test file; tool task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); chord_diff: 11 of 11 differential"]}
 {"time": "2026-12-02T06:45:29+01:00", "event": "for-david", "task": "diff-chord-delta", "item": "A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs."}
 {"time": "2026-12-02T06:45:29+01:00", "event": "finished", "task": "diff-chord-delta", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T06:45:30+01:00", "event": "claim", "task": "schema-coerce-typebox", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T06:45:30+01:00", "event": "audit-claim", "task": "diff-chord-delta", "attempt": 1}
