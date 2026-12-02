@@ -413,3 +413,5 @@
 {"time": "2026-12-02T02:15:53+01:00", "event": "finished", "task": "durable-harness-docs", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:15:53+01:00", "event": "claim", "task": "fix-ai-types-2", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T02:15:53+01:00", "event": "audit-claim", "task": "durable-harness-docs", "attempt": 1}
+{"time": "2026-12-02T02:15:54+01:00", "event": "started", "task": "fix-ai-types-2", "agent": 2457}
+{"time": "2026-12-02T02:15:54+01:00", "event": "started", "task": "audit:durable-harness-docs", "agent": 2458}

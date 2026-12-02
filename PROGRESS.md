@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:15:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:15:54+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 62 done, 0 failed, 0 deferred, 3 running, 73 todo, of 138.
+Tasks: 62 done, 0 failed, 0 deferred, 4 running, 72 todo, of 138.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
@@ -16,8 +16,8 @@ Tasks: 62 done, 0 failed, 0 deferred, 3 running, 73 todo, of 138.
 
 ## Next
 
-Ready: fix-ai-types-2, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared.
-Running: durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3).
+Ready: durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce.
+Running: durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3), fix-ai-types-2 (agent 2457, slot 1).
 
 ## For David
 
@@ -193,7 +193,7 @@ After durable-harness-docs at 2026-12-02T02:15:36+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | running |  |  |
-| durable-harness-docs | todo |  |  |
+| durable-harness-docs | running |  |  |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
@@ -284,10 +284,6 @@ After durable-harness-docs at 2026-12-02T02:15:36+01:00:
 
 ## Last events
 
-- 2026-12-02T02:00:16+01:00 started task=durable-harness-docs, agent=2451
-- 2026-12-02T02:02:32+01:00 fix-added task=fix-durable-sqlite-storage-1, source=durable-sqlite-storage, findings=2
-- 2026-12-02T02:02:32+01:00 audit-done task=durable-sqlite-storage, findings=2, fix=fix-durable-sqlite-storage-1
-- 2026-12-02T02:02:32+01:00 finished task=audit:durable-sqlite-storage, state=done, outcome=AUDITED
 - 2026-12-02T02:04:09+01:00 done task=fix-durable-session-core-3, commit=82c6854476bb8c00c54a842bdfee9ae74c1e892f
 - 2026-12-02T02:04:09+01:00 finished task=fix-durable-session-core-3, state=done, outcome=DONE
 - 2026-12-02T02:04:09+01:00 claim task=fix-durable-sqlite-storage-1, slot=2, attempt=1
@@ -314,3 +310,7 @@ After durable-harness-docs at 2026-12-02T02:15:36+01:00:
 - 2026-12-02T02:15:45+01:00 notes-added task=durable-harness-scheduler-2, text=conversation_views lookup of the Harness
 - 2026-12-02T02:15:53+01:00 done task=durable-harness-docs, commit=818d9245ace5c5e6fbcb69e212da685c09eabc83
 - 2026-12-02T02:15:53+01:00 finished task=durable-harness-docs, state=done, outcome=DONE
+- 2026-12-02T02:15:53+01:00 claim task=fix-ai-types-2, slot=1, attempt=1
+- 2026-12-02T02:15:53+01:00 audit-claim task=durable-harness-docs, attempt=1
+- 2026-12-02T02:15:54+01:00 started task=fix-ai-types-2, agent=2457
+- 2026-12-02T02:15:54+01:00 started task=audit:durable-harness-docs, agent=2458
