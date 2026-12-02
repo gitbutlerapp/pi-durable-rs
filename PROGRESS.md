@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 219 done, 0 failed, 1 deferred, 1 running, 6 todo, of 227.
+Tasks: 219 done, 0 failed, 1 deferred, 2 running, 5 todo, of 227.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 219 done, 0 failed, 1 deferred, 1 running, 6 todo, of 227.
 
 ## Next
 
-Ready: fix-fix-ai-auth-1-1.
-Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: none.
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-ai-auth-1-1 (agent 2790, slot 1).
 
 ## For David
 
@@ -866,8 +866,6 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 
 ## Last events
 
-- 2026-12-02T16:33:22+01:00 started task=audit:mcp-oauth-2, agent=2779
-- 2026-12-02T16:37:12+01:00 fix-added task=fix-mcp-oauth-2-1, source=mcp-oauth-2, findings=3
 - 2026-12-02T16:37:12+01:00 audit-done task=mcp-oauth-2, findings=3, fix=fix-mcp-oauth-2-1
 - 2026-12-02T16:37:12+01:00 finished task=audit:mcp-oauth-2, state=done, outcome=AUDITED
 - 2026-12-02T16:37:13+01:00 claim task=fix-mcp-oauth-2-1, slot=2, attempt=1
@@ -896,3 +894,5 @@ After fix-ai-auth-1 at 2026-12-02T16:59:40+01:00:
 - 2026-12-02T17:00:10+01:00 notes-added task=fix-fix-ai-auth-1-1, text=dependency on -ownership-4 removed: that branch does not touch util.rs, pi-mcp or pi-codemode
 - 2026-12-02T17:00:11+01:00 done task=fix-ai-auth-1, commit=19f5554286906b621885e52fa7a0b0c7ce5b9f37
 - 2026-12-02T17:00:11+01:00 finished task=fix-ai-auth-1, state=done, outcome=DONE
+- 2026-12-02T17:00:11+01:00 claim task=fix-fix-ai-auth-1-1, slot=1, attempt=1
+- 2026-12-02T17:00:11+01:00 started task=fix-fix-ai-auth-1-1, agent=2790

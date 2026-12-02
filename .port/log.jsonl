@@ -1572,3 +1572,4 @@
 {"time": "2026-12-02T17:00:11+01:00", "event": "done", "task": "fix-ai-auth-1", "commit": "19f5554286906b621885e52fa7a0b0c7ce5b9f37", "tests": ["packages/ai/test/oauth-auth.test.ts: 13 of 13 cases ported, 5 passing, 0 skipped, 8 ignored", "packages/ai/test/oauth-callback-server.test.ts: 12 of 12 cases ported, 12 passing, 0 skipped, 0 ignored", "packages/ai/test/oauth-device-code.test.ts: 5 of 5 cases ported, 5 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_ai_diff: 55 of 55 differential"]}
 {"time": "2026-12-02T17:00:11+01:00", "event": "finished", "task": "fix-ai-auth-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T17:00:11+01:00", "event": "claim", "task": "fix-fix-ai-auth-1-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T17:00:11+01:00", "event": "started", "task": "fix-fix-ai-auth-1-1", "agent": 2790}
