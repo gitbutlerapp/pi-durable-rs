@@ -113,12 +113,14 @@ fn parse_options(directive: &str) -> Result<CodemodeSourceOptions, CodemodeSourc
             "@options must be valid JSON with supported fields {SUPPORTED_FIELDS_TEXT}: {error}"
         ))
     })?;
-    let Value::Object(fields) = value else {
+    // The script's JSON nests as deep as `JSON.parse` reads; a `DropDeep` drops it without recursion.
+    let value = pi_js::DropDeep(value);
+    let Value::Object(fields) = &*value else {
         return Err(CodemodeSourceError::new(format!(
             "@options must be a JSON object with supported fields {SUPPORTED_FIELDS_TEXT}"
         )));
     };
-    for key in object_keys(&fields) {
+    for key in object_keys(fields) {
         if !SUPPORTED_FIELDS.contains(&key) {
             return Err(CodemodeSourceError::new(format!(
                 "@options only supports {SUPPORTED_FIELDS_TEXT}; got `{key}`"

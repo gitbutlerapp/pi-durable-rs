@@ -39,8 +39,10 @@ pub struct AssistantMessageDiagnostic {
     pub timestamp: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<DiagnosticErrorInfo>,
+    /// What the provider reported, such as the input transformations a response lists, which nests as deep as
+    /// `JSON.parse` reads, so it is held in a `DropDeep`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub details: Option<JsonObject>,
+    pub details: Option<pi_js::DropDeep<JsonObject>>,
 }
 
 /// `error.name` of a thrown error.
@@ -99,7 +101,7 @@ pub fn create_assistant_message_diagnostic(
         r#type: r#type.to_owned(),
         timestamp: now_ms(),
         error: Some(extract_diagnostic_error(error)),
-        details,
+        details: details.map(pi_js::DropDeep),
     }
 }
 

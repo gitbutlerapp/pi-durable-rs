@@ -137,7 +137,7 @@ pub async fn create_server() -> (Arc<InMemoryTransport>, TestServer) {
                 Err(error) => {
                     let mut error_object = json!({ "code": error.code, "message": error.message });
                     if let Some(data) = error.data {
-                        error_object["data"] = data;
+                        error_object["data"] = data.into_inner();
                     }
                     json!({ "jsonrpc": "2.0", "id": id, "error": error_object })
                 }
@@ -403,7 +403,10 @@ mod mcpclient {
         };
         assert_eq!(error.code, 1234);
         assert_eq!(error.message, "tool failed");
-        assert_eq!(error.data, Some(json!({ "retryable": false })));
+        assert_eq!(
+            error.data,
+            Some(pi_js::DropDeep(json!({ "retryable": false })))
+        );
         client.close().await;
     }
 
@@ -670,7 +673,7 @@ mod mcpclient {
         let sink = changed.clone();
         let _ = client.on_notification(
             "notifications/tools/list_changed",
-            Arc::new(move |params| sink.lock().push(params)),
+            Arc::new(move |params| sink.lock().push(params.map(pi_js::DropDeep::into_inner))),
         );
         send(
             &server.transport,
@@ -1273,7 +1276,7 @@ mod mcpclient_on_the_stateless_revision_2026_07_28 {
                 Some(object(args.clone())),
                 McpRequestOptions {
                     on_extension_result: Some(Arc::new(move |result, _| {
-                        sink.lock().push(Value::Object(result));
+                        sink.lock().push(Value::Object(result.into_inner()));
                         async {
                             Ok(McpExtensionResultAnswer {
                                 request_state: "uploaded".to_string(),
@@ -1631,7 +1634,7 @@ mod mcpclient_subscriptions_2026_07_28 {
         let sink = changed.clone();
         let _ = client.on_notification(
             "notifications/tools/list_changed",
-            Arc::new(move |params| sink.lock().push(params)),
+            Arc::new(move |params| sink.lock().push(params.map(pi_js::DropDeep::into_inner))),
         );
         let subscription = client
             .listen(

@@ -712,7 +712,7 @@ async fn send_thread_request(
                 message: api_error.message.clone(),
                 ..DiagnosticErrorInfo::default()
             }),
-            details: Some(object(json!({ "reason": reason }))),
+            details: Some(pi_js::DropDeep(object(json!({ "reason": reason })))),
         },
     );
     if start_new_thread {
@@ -1308,7 +1308,8 @@ async fn run_stream(
 ) -> Result<(), ProviderError> {
     let signal = options.and_then(|options| options.signal.as_ref());
     let mut usage_model = model.clone();
-    let mut input_transformations: Option<Vec<Value>> = None;
+    // The transformations the response lists, which nest as deep as `JSON.parse` reads.
+    let mut input_transformations: Option<pi_js::DropDeep> = None;
     let cache_retention = resolve_cache_retention(
         options.and_then(|options| options.cache_retention),
         options.and_then(|options| options.env.as_ref()),
@@ -1447,7 +1448,9 @@ async fn run_stream(
                             message: downgrade,
                             ..DiagnosticErrorInfo::default()
                         }),
-                        details: Some(object(json!({ "reason": "strict_tool_limits_exceeded" }))),
+                        details: Some(pi_js::DropDeep(object(
+                            json!({ "reason": "strict_tool_limits_exceeded" }),
+                        ))),
                     },
                 );
             }
@@ -1486,7 +1489,12 @@ async fn run_stream(
                 output.response_id = string_field(message, "id");
                 keys.set(output, "responseId");
                 if let Some(transformations) = message["input_transformations"].as_array() {
-                    input_transformations = Some(transformations.clone());
+                    input_transformations = Some(pi_js::DropDeep(Value::Array(
+                        transformations
+                            .iter()
+                            .map(pi_js::depth::clone_value)
+                            .collect(),
+                    )));
                 }
                 let response_model = string_field(message, "model");
                 if response_model.as_deref() != Some(model.id.as_str()) {
@@ -1748,7 +1756,12 @@ async fn run_stream(
             }
             Some("message_delta") => {
                 if let Some(transformations) = event["input_transformations"].as_array() {
-                    input_transformations = Some(transformations.clone());
+                    input_transformations = Some(pi_js::DropDeep(Value::Array(
+                        transformations
+                            .iter()
+                            .map(pi_js::depth::clone_value)
+                            .collect(),
+                    )));
                 }
                 let delta = &event["delta"];
                 if let Some(stop_reason) = delta.get("stop_reason").filter(|value| truthy(value)) {
@@ -1840,7 +1853,11 @@ async fn run_stream(
             compat.allow_empty_signature,
         )?;
     }
-    if let Some(input_transformations) = input_transformations.filter(|list| !list.is_empty()) {
+    if let Some(input_transformations) = input_transformations
+        .as_ref()
+        .and_then(|list| list.as_array())
+        .filter(|list| !list.is_empty())
+    {
         let transformations: Vec<Value> = input_transformations
             .iter()
             .map(|transformation| {
@@ -1848,12 +1865,14 @@ async fn run_stream(
                 let mut entry = Map::new();
                 for key in ["type", "path", "reason"] {
                     if let Some(value) = transformation.get(key).filter(|value| !value.is_null()) {
-                        entry.insert(key.to_owned(), value.clone());
+                        entry.insert(key.to_owned(), pi_js::depth::clone_value(value));
                     }
                 }
                 Value::Object(entry)
             })
             .collect();
+        let mut details = JsonObject::new();
+        details.insert("transformations".to_owned(), Value::Array(transformations));
         append_diagnostic(
             output,
             keys,
@@ -1861,7 +1880,7 @@ async fn run_stream(
                 r#type: "anthropic_input_transformations".to_owned(),
                 timestamp: now_ms(),
                 error: None,
-                details: Some(object(json!({ "transformations": transformations }))),
+                details: Some(pi_js::DropDeep(details)),
             },
         );
     }
@@ -3116,8 +3135,8 @@ pub struct AnthropicApiError {
     pub message: String,
     pub status: Option<f64>,
     pub headers: Option<http::HeaderMap>,
-    /// The JSON body of the response.
-    pub error: Option<Value>,
+    /// The JSON body of the response, which nests as deep as `JSON.parse` reads, so it is held in a `DropDeep`.
+    pub error: Option<pi_js::DropDeep>,
     /// The `error.type` from the API response body, e.g. `"rate_limit_error"`.
     pub r#type: Option<String>,
 }
@@ -3160,7 +3179,7 @@ impl AnthropicApiError {
             message: make_message(Some(status), error.as_ref(), message.as_deref()),
             status: Some(status),
             headers: Some(headers),
-            error,
+            error: error.map(pi_js::DropDeep),
             r#type,
         }
     }
@@ -4006,6 +4025,54 @@ mod tests {
                 .unwrap()
                 .contains(r#""arguments":{"a":1}"#)
         );
+    }
+
+    /// A content block of a type upstream does not know, nested 100,000 levels deep in its `content_block_start`,
+    /// and in a delta for it, before a text block, read on a thread with a 2 MiB stack with a hook that is passed
+    /// every event.
+    #[test]
+    fn an_unknown_content_block_nested_100_000_levels_deep_streams_as_upstream() {
+        let deep = format!("{}{}", "[".repeat(99_999), "]".repeat(99_999));
+        let mut chunks = sse(&[
+            message_start("msg_unknown"),
+            json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "mystery" } }),
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "mystery_delta" } }),
+            json!({ "type": "content_block_stop", "index": 0 }),
+            json!({ "type": "content_block_start", "index": 1, "content_block": { "type": "text", "text": "" } }),
+            json!({ "type": "content_block_delta", "index": 1, "delta": { "type": "text_delta", "text": "Hello" } }),
+            json!({ "type": "content_block_stop", "index": 1 }),
+            message_delta("end_turn"),
+            json!({ "type": "message_stop" }),
+        ]);
+        chunks[1] = format!(
+            "event: content_block_start\ndata: {{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{{\"type\":\"mystery\",\"payload\":{deep}}}}}\n\n"
+        );
+        chunks[2] = format!(
+            "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"mystery_delta\",\"payload\":{deep}}}}}\n\n"
+        );
+        let scenarios = [scenario(
+            json!({ "apiKey": "sk-ant-api" }),
+            vec![CannedResponse {
+                status: 200,
+                chunks,
+            }],
+        )];
+        let expected = run_upstream(&scenarios);
+        let actual = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(run_rust(&scenarios))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(actual[0]["events"], expected[0]["events"]);
+        assert_eq!(actual[0]["message"], expected[0]["message"]);
+        assert!(actual[0]["message"].as_str().unwrap().contains("Hello"));
     }
 
     #[tokio::test]

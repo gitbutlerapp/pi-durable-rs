@@ -59,6 +59,9 @@ pub fn from_str<T: DeserializeOwned>(text: &str) -> serde_json::Result<T> {
 }
 
 /// [`from_str`] of UTF-8 bytes, as `JSON.parse` of a decoded response body.
+///
+/// A text nested more than [`crate::depth::MAX_READ_DEPTH`] levels deep fails with "Maximum call stack size
+/// exceeded".
 pub fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
     crate::depth::on_stack_for(text_depth(bytes), || {
         let mut deserializer = serde_json::Deserializer::from_slice(bytes);
@@ -67,6 +70,7 @@ pub fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
         deserializer.end()?;
         Ok(value)
     })
+    .unwrap_or_else(|overflow| Err(serde::de::Error::custom(overflow)))
 }
 
 /// How many arrays and objects a JSON text opens inside one another at most, found without parsing it: brackets

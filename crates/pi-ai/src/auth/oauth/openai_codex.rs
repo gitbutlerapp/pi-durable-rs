@@ -170,13 +170,14 @@ fn atob(value: &str) -> Option<String> {
     Some(bytes.into_iter().map(char::from).collect())
 }
 
-fn decode_jwt(token: &str) -> Option<Value> {
+/// The payload nests as deep as `JSON.parse` reads, so it is held in a `DropDeep`.
+fn decode_jwt(token: &str) -> Option<pi_js::DropDeep> {
     let parts: Vec<&str> = token.split('.').collect();
     if parts.len() != 3 {
         return None;
     }
     let decoded = atob(parts[1])?;
-    pi_js::json_parse(&decoded).ok()
+    pi_js::json_parse(&decoded).ok().map(pi_js::DropDeep)
 }
 
 /// A response with its body read: what the flow uses of a `Response`.
@@ -453,6 +454,7 @@ async fn poll_openai_codex_device_auth(
                 let response_body = response_text(&response);
                 let error_code = pi_js::json_parse(&response_body)
                     .ok()
+                    .map(pi_js::DropDeep)
                     .and_then(|json| match json.get("error") {
                         Some(Value::Object(error)) => {
                             error.get("code").and_then(Value::as_str).map(str::to_owned)

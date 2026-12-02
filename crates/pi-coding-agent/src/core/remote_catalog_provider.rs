@@ -161,6 +161,13 @@ async fn read_catalog(
     let etag = header("etag");
     let body = response.text().await?;
     let value = pi_js::json_parse(&body)?;
+    // Rust-only: the catalog is kept and stored as `Value`s, whose recursive drop, copy and JSON text overflow the
+    // stack for a model nested thousands of levels deep, where upstream's copies and `JSON.stringify` of it throw a
+    // RangeError. A catalog nested more than `pi_js::MAX_DEPTH` levels deep fails with that error.
+    if let Err(overflow) = pi_js::depth::check_depth(&value) {
+        pi_js::drop_deep(value);
+        return Err(overflow.into());
+    }
     Ok(Catalog {
         models: parse_catalog(provider_id, value)?,
         last_modified: last_modified.unwrap_or(0.0),

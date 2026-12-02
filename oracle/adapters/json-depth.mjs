@@ -84,8 +84,8 @@ export async function readStoredCredential(providerId, authPath) {
 /**
  * packages/mcp's McpClient over a PipeTransport whose program answers each request with the JSON text `results`
  * holds for its method (a JSON-RPC error for other methods): connects, lists the tools and calls the first one.
- * Reports {tools: [{name, depth of inputSchema}], call: {content, depth of structuredContent}}, or {error} for a
- * step that throws.
+ * Reports {server: {depth of capabilities, depth of serverInfo, instructions}, tools: [{name, depth of inputSchema}],
+ * call: {content, depth of structuredContent}}, or {error} for a step that throws.
  */
 export async function mcpClient(results) {
 	const { McpClient } = await import(pathToFileURL(join(cache, "packages/mcp/dist/client.js")).href);
@@ -121,6 +121,11 @@ export async function mcpClient(results) {
 	const report = {};
 	try {
 		await client.connect(transport);
+		report.server = {
+			capabilities: depth(client.serverCapabilities),
+			info: depth(client.serverInfo),
+			instructions: client.instructions ?? null,
+		};
 		const tools = await client.listTools();
 		report.tools = tools.map((tool) => ({ name: tool.name, depth: depth(tool.inputSchema) }));
 		const result = await client.callTool(tools[0].name, {});

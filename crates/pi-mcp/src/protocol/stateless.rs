@@ -74,11 +74,12 @@ fn to_value(value: &impl serde::Serialize) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-/// A result of a stateless request, by `resultType`.
+/// A result of a stateless request, by `resultType`. The results are the server's, which nest as deep as
+/// `JSON.parse` reads, so they are held in a `DropDeep`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum StatelessResult {
     Complete {
-        result: Value,
+        result: pi_js::DropDeep,
     },
     InputRequired {
         input_requests: IndexMap<String, InputRequest>,
@@ -87,7 +88,7 @@ pub enum StatelessResult {
     /// A result type an MCP extension defines (`upload_required`, say); the whole result, unchecked.
     Extension {
         result_type: String,
-        result: Map<String, Value>,
+        result: pi_js::DropDeep<Map<String, Value>>,
     },
 }
 
@@ -103,12 +104,12 @@ pub fn read_stateless_result(method: &str, value: &Value) -> Result<StatelessRes
     let result_type = match result_type {
         None => {
             return Ok(StatelessResult::Complete {
-                result: pi_js::depth::clone_value(value),
+                result: pi_js::DropDeep(pi_js::depth::clone_value(value)),
             });
         }
         Some(Value::String(result_type)) if result_type == "complete" => {
             return Ok(StatelessResult::Complete {
-                result: pi_js::depth::clone_value(value),
+                result: pi_js::DropDeep(pi_js::depth::clone_value(value)),
             });
         }
         Some(Value::String(result_type)) => result_type,
@@ -122,7 +123,7 @@ pub fn read_stateless_result(method: &str, value: &Value) -> Result<StatelessRes
     if result_type != "input_required" {
         return Ok(StatelessResult::Extension {
             result_type: result_type.clone(),
-            result: pi_js::depth::clone_object(object),
+            result: pi_js::DropDeep(pi_js::depth::clone_object(object)),
         });
     }
     let input_requests = match input_requests {
@@ -164,7 +165,9 @@ fn read_input_requests(value: &Value) -> Option<IndexMap<String, InputRequest>> 
         let method = request.get("method")?.as_str()?.to_string();
         let params = match request.get("params") {
             None => None,
-            Some(params) => Some(pi_js::depth::clone_object(is_object(params)?)),
+            Some(params) => Some(pi_js::DropDeep(pi_js::depth::clone_object(is_object(
+                params,
+            )?))),
         };
         requests.insert(key.clone(), InputRequest { method, params });
     }
@@ -206,9 +209,11 @@ pub fn validate_discover_result(value: &Value) -> Result<ValidatedDiscoverResult
     };
     let result = DiscoverResult {
         supported_versions,
-        capabilities: ServerCapabilities(pi_js::depth::clone_object(capabilities)),
+        capabilities: ServerCapabilities(pi_js::DropDeep(pi_js::depth::clone_object(capabilities))),
         instructions,
-        meta: object.get("_meta").map(pi_js::depth::clone_value),
+        meta: object
+            .get("_meta")
+            .map(|meta| pi_js::DropDeep(pi_js::depth::clone_value(meta))),
     };
     // Servers SHOULD name themselves, but need not.
     let info = object

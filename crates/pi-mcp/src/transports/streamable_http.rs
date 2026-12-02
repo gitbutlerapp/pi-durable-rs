@@ -635,7 +635,8 @@ fn describe_http_failure(status: u16, body: &str) -> String {
 
 /// The JSON-RPC error in an HTTP error body, which servers on the stateless revision send with 4xx statuses.
 pub fn json_rpc_error_in(body: &str) -> Option<JsonRpcErrorObject> {
-    let parsed = pi_js::json_parse(body).ok()?;
+    // The body nests as deep as `JSON.parse` reads; a `DropDeep` drops it without recursion.
+    let parsed = pi_js::DropDeep(pi_js::json_parse(body).ok()?);
     let parsed = is_object(&parsed)?;
     if parsed.get("jsonrpc") != Some(&Value::String("2.0".to_string())) {
         return None;
@@ -646,7 +647,9 @@ pub fn json_rpc_error_in(body: &str) -> Option<JsonRpcErrorObject> {
     Some(JsonRpcErrorObject {
         code: code as i64,
         message: message.to_string(),
-        data: error.get("data").cloned(),
+        data: error
+            .get("data")
+            .map(|data| pi_js::DropDeep(pi_js::depth::clone_value(data))),
     })
 }
 
@@ -820,7 +823,7 @@ impl Inner {
             request_headers.extend(headers.unwrap_or_default());
             request_headers.extend(standard_request_headers(
                 &request.method,
-                request.params.as_ref(),
+                request.params.as_deref(),
             ));
         }
         let body = pi_js::to_string(message).map_err(McpTransportError::other)?;
@@ -905,11 +908,18 @@ impl Inner {
                 Value::Array(items) => items,
                 body => vec![body],
             };
-            for item in items {
+            let mut items = items.into_iter();
+            while let Some(item) = items.next() {
                 let message = parse_json_rpc_message(&item);
                 // The body may nest deeper than `Value`'s recursive drop fits on the stack.
                 pi_js::drop_deep(item);
-                self.events.emit_message(message?);
+                match message {
+                    Ok(message) => self.events.emit_message(message),
+                    Err(error) => {
+                        items.for_each(pi_js::drop_deep);
+                        return Err(error.into());
+                    }
+                }
             }
             return Ok(());
         }

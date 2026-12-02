@@ -109,7 +109,8 @@ impl fmt::Display for ClientState {
     }
 }
 
-pub type NotificationListener = Arc<dyn Fn(Option<Value>) + Send + Sync>;
+/// Gets the notification's params, which nest as deep as `JSON.parse` reads, in a `DropDeep`.
+pub type NotificationListener = Arc<dyn Fn(Option<DropDeep>) + Send + Sync>;
 pub type ErrorListener = Arc<dyn Fn(McpTransportError) + Send + Sync>;
 pub type CloseListener = Arc<dyn Fn() + Send + Sync>;
 pub type ProgressListener = Arc<dyn Fn(ProgressNotification) + Send + Sync>;
@@ -121,9 +122,11 @@ pub struct McpHandlerContext {
 }
 
 /// `(params, { signal }) => unknown`: the result, where `None` (upstream's `undefined`) answers `{}`.
+///
+/// The params come from the server and nest as deep as `JSON.parse` reads, so they come in a `DropDeep`.
 pub type RequestHandler = Arc<
     dyn Fn(
-            Option<Value>,
+            Option<DropDeep>,
             McpHandlerContext,
         ) -> BoxFuture<'static, Result<Option<Value>, McpTransportError>>
         + Send
@@ -194,7 +197,7 @@ pub struct McpExtensionResultAnswer {
 /// Its first argument is the whole result, including `resultType`, as the server sent it (unchecked).
 pub type McpExtensionResultHandler = Arc<
     dyn Fn(
-            Map<String, Value>,
+            DropDeep<Map<String, Value>>,
             McpHandlerContext,
         ) -> BoxFuture<'static, Result<McpExtensionResultAnswer, McpTransportError>>
         + Send
@@ -1383,7 +1386,7 @@ impl ClientInner {
             loop {
                 let result = read_stateless_result(&method, &response)?;
                 if let StatelessResult::Complete { result } = result {
-                    return Ok(result);
+                    return Ok(result.into_inner());
                 }
                 if round + 1 >= MAX_INPUT_ROUNDS {
                     return Err(McpTransportError::message(format!(
@@ -1479,7 +1482,9 @@ impl ClientInner {
                 )));
             };
             let response = handler(
-                request.params.map(Value::Object),
+                request
+                    .params
+                    .map(|params| DropDeep(Value::Object(params.into_inner()))),
                 McpHandlerContext {
                     signal: signal.clone(),
                 },
@@ -1594,7 +1599,7 @@ impl ClientInner {
             jsonrpc: JsonRpcVersion::V2,
             id: JsonRpcId::from(id),
             method: method.to_string(),
-            params: request_params.map(Value::Object),
+            params: request_params.map(|params| DropDeep(Value::Object(params))),
         });
         self.arm_timeout(id);
         let this = self.this.clone();
@@ -1652,7 +1657,7 @@ impl ClientInner {
         let message = JsonRpcMessage::Notification(JsonRpcNotification {
             jsonrpc: JsonRpcVersion::V2,
             method: method.to_string(),
-            params: params.map(Value::Object),
+            params: params.map(|params| DropDeep(Value::Object(params))),
         });
         let send = async move {
             transport
@@ -1698,10 +1703,17 @@ impl ClientInner {
 
     fn handle_response(&self, message: JsonRpcResponse) {
         let (id, outcome) = match message {
-            JsonRpcResponse::Success(JsonRpcSuccessResponse { id, result, .. }) => (id, Ok(result)),
+            JsonRpcResponse::Success(JsonRpcSuccessResponse { id, result, .. }) => {
+                (id, Ok(result.into_inner()))
+            }
             JsonRpcResponse::Error(JsonRpcErrorResponse { id, error, .. }) => (
                 id,
-                Err(McpError::new(error.code, error.message, error.data).into()),
+                Err(McpError {
+                    code: error.code,
+                    message: error.message,
+                    data: error.data,
+                }
+                .into()),
             ),
         };
         let entry = own_id(&id).and_then(|own| self.remove_pending(own));
@@ -1720,7 +1732,7 @@ impl ClientInner {
 
     async fn handle_request(&self, mut message: JsonRpcRequest) {
         // The params may nest as deep as `JSON.parse` reads; dropped without recursion on every path out.
-        let mut params = message.params.take().map(DropDeep);
+        let mut params = message.params.take();
         let handler = self
             .listeners
             .lock()
@@ -1761,7 +1773,7 @@ impl ClientInner {
         };
         let answered = async {
             let result = handler(
-                params.as_mut().map(|params| std::mem::take(&mut **params)),
+                params.take(),
                 McpHandlerContext {
                     signal: controller.signal().clone(),
                 },
@@ -1771,7 +1783,7 @@ impl ClientInner {
                 JsonRpcMessage::Response(JsonRpcResponse::Success(JsonRpcSuccessResponse {
                     jsonrpc: JsonRpcVersion::V2,
                     id: message.id.clone(),
-                    result: response_or_empty(result),
+                    result: DropDeep(response_or_empty(result)),
                 }));
             transport
                 .send(&response, McpTransportSendOptions::default())
@@ -1807,13 +1819,13 @@ impl ClientInner {
             .retain(|(id, _)| *id != message.id);
     }
 
-    fn handle_notification(&self, method: &str, params: Option<Value>) {
+    fn handle_notification(&self, method: &str, params: Option<DropDeep>) {
         if method == "notifications/progress" {
-            self.handle_progress(params.as_ref());
+            self.handle_progress(params.as_deref());
         } else if method == "notifications/cancelled" {
-            self.handle_cancelled(params.as_ref());
+            self.handle_cancelled(params.as_deref());
         } else if method == "notifications/subscriptions/acknowledged" {
-            let acknowledge = self.subscription_of(params.as_ref()).and_then(|id| {
+            let acknowledge = self.subscription_of(params.as_deref()).and_then(|id| {
                 self.fields
                     .lock()
                     .subscriptions
@@ -1821,7 +1833,7 @@ impl ClientInner {
                     .and_then(|entry| entry.acknowledge.take())
             });
             if let Some(acknowledge) = acknowledge {
-                let _ = acknowledge.send(read_subscription_filter(params.as_ref()));
+                let _ = acknowledge.send(read_subscription_filter(params.as_deref()));
             }
         }
         let listeners: Vec<NotificationListener> = self
@@ -1837,10 +1849,7 @@ impl ClientInner {
             })
             .unwrap_or_default();
         for listener in listeners {
-            listener(params.as_ref().map(pi_js::depth::clone_value));
-        }
-        if let Some(params) = params {
-            pi_js::drop_deep(params);
+            listener(params.clone());
         }
     }
 
@@ -1986,7 +1995,7 @@ impl ClientInner {
         let message = JsonRpcMessage::Notification(JsonRpcNotification {
             jsonrpc: JsonRpcVersion::V2,
             method: "notifications/cancelled".to_string(),
-            params: Some(Value::Object(params)),
+            params: Some(DropDeep(Value::Object(params))),
         });
         let this = self.this.clone();
         let _detached = start_now(&runtime, async move {
@@ -2146,7 +2155,7 @@ mod tests {
         )
         .await;
         assert_eq!(
-            initialized.server_capabilities().unwrap().0,
+            *initialized.server_capabilities().unwrap().0,
             *capabilities.as_object().unwrap()
         );
         initialized.close().await;
@@ -2258,6 +2267,22 @@ mod tests {
         let mut report = serde_json::Map::new();
         let steps = async {
             client.connect(Arc::new(transport)).await?;
+            let capabilities = pi_js::DropDeep(Value::Object(
+                client
+                    .server_capabilities()
+                    .unwrap_or_default()
+                    .0
+                    .into_inner(),
+            ));
+            let info = pi_js::DropDeep(Value::from(client.server_info().unwrap_or_default()));
+            report.insert(
+                "server".to_owned(),
+                json!({
+                    "capabilities": pi_js::depth::depth_of(&capabilities),
+                    "info": pi_js::depth::depth_of(&info),
+                    "instructions": client.instructions(),
+                }),
+            );
             let tools = client.list_tools(Default::default()).await?;
             report.insert(
                 "tools".to_owned(),
@@ -2297,8 +2322,9 @@ mod tests {
         Value::Object(report)
     }
 
-    /// Tools whose input schema nests 1,000 and 100,000 levels deep and a call whose structured content does, read
-    /// by a client on a thread with a 2 MiB stack, as upstream's client reads them.
+    /// An `initialize` result whose capabilities and server info nest 1,000 and 100,000 levels deep, tools whose
+    /// input schema does and a call whose structured content does, read by a client on a thread with a 2 MiB stack,
+    /// as upstream's client reads them.
     #[test]
     fn results_nested_1_000_and_100_000_levels_deep_arrive_as_upstream_delivers_them() {
         for depth in [1_000, 100_000] {
@@ -2306,7 +2332,9 @@ mod tests {
             let results: std::collections::HashMap<String, String> = [
                 (
                     "initialize",
-                    r#"{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}"#.to_owned(),
+                    format!(
+                        r#"{{"protocolVersion":"2025-06-18","capabilities":{{"tools":{{}},"x":{deep}}},"serverInfo":{{"name":"s","version":"1","x":{deep}}},"instructions":"i","x":{deep}}}"#
+                    ),
                 ),
                 (
                     "tools/list",
@@ -2344,6 +2372,7 @@ mod tests {
                 .join()
                 .unwrap();
             assert_eq!(actual["call"]["depth"], json!(depth - 1), "{depth}");
+            assert_eq!(actual["server"]["capabilities"], json!(depth), "{depth}");
             assert_eq!(actual, expected, "{depth}");
         }
     }

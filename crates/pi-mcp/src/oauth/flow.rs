@@ -512,7 +512,8 @@ async fn token_request(
     let response = fetch_with_signal(&fetch, request, signal).await?;
     let status = response.status();
     let text = response_text(response, signal).await?;
-    let value = pi_js::json_parse(&text).unwrap_or(Value::Null);
+    // The server's JSON nests as deep as `JSON.parse` reads; dropped without recursion.
+    let value = pi_js::DropDeep(pi_js::json_parse(&text).unwrap_or(Value::Null));
     // Servers may report OAuth errors with any status, so check the body before the status.
     if let Some(object) = is_object(&value)
         && let Some(Value::String(error)) = object.get("error")
@@ -594,7 +595,7 @@ pub async fn register_client(
             OAuthRegistrationError::new(status, response_text(response, signal).await?).into(),
         );
     }
-    parse_client_information(&response_json(response, signal).await?)
+    parse_client_information(&*response_json(response, signal).await?)
 }
 
 pub struct ExchangeAuthorizationCodeOptions {

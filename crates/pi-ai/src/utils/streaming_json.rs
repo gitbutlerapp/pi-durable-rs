@@ -336,23 +336,70 @@ fn build_value(root: Visit<'_>) -> Value {
 }
 
 impl PartialEq for SharedJson {
-    /// Deep equality as `toEqual` checks it.
+    /// Deep equality as `toEqual` checks it, found without recursion: a value nests as deep as the text it was read
+    /// from.
     fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Null, Self::Null) => true,
-            (Self::Bool(left), Self::Bool(right)) => left == right,
-            (Self::Number(left), Self::Number(right)) => left == right,
-            (Self::String(left), Self::String(right)) => left == right,
-            (Self::Array(left), Self::Array(right)) => Arc::ptr_eq(left, right) || left == right,
-            (Self::Object(left), Self::Object(right)) => Arc::ptr_eq(left, right) || left == right,
-            _ => false,
+        let mut pending = vec![(self, other)];
+        while let Some(pair) = pending.pop() {
+            let equal = match pair {
+                (Self::Null, Self::Null) => true,
+                (Self::Bool(left), Self::Bool(right)) => left == right,
+                (Self::Number(left), Self::Number(right)) => left == right,
+                (Self::String(left), Self::String(right)) => left == right,
+                (Self::Array(left), Self::Array(right)) => {
+                    if !Arc::ptr_eq(left, right) {
+                        if left.len() != right.len() {
+                            return false;
+                        }
+                        pending.extend(left.iter().zip(right.iter()));
+                    }
+                    true
+                }
+                (Self::Object(left), Self::Object(right)) => {
+                    Arc::ptr_eq(left, right) || push_members(left, right, &mut pending)
+                }
+                _ => false,
+            };
+            if !equal {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// Whether two objects have the same keys, whatever their order, with each pair of members pushed onto `pending` to
+/// compare.
+fn push_members<'v>(
+    left: &'v SharedObject,
+    right: &'v SharedObject,
+    pending: &mut Vec<(&'v SharedJson, &'v SharedJson)>,
+) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    for (key, member) in left {
+        match right.get(key) {
+            Some(other) => pending.push((member, other)),
+            None => return false,
         }
     }
+    true
+}
+
+/// Deep equality of two objects as `toEqual` checks it, found without recursion.
+pub fn shared_objects_equal(left: &SharedObject, right: &SharedObject) -> bool {
+    let mut pending = Vec::new();
+    push_members(left, right, &mut pending)
+        && pending.into_iter().all(|(member, other)| member == other)
 }
 
 impl fmt::Debug for SharedJson {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&pi_js::stringify(&self.to_value()))
+        let value = self.to_value();
+        let text = pi_js::stringify(&value);
+        drop_deep(value);
+        f.write_str(&text)
     }
 }
 

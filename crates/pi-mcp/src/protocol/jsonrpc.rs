@@ -10,6 +10,7 @@
 //! - `toError` is not ported: Rust errors are typed values, so there is no thrown `unknown` to convert.
 //!   `js_string` is `String(value)` for wire JSON, which upstream's callers of `String` need.
 
+use pi_js::DropDeep;
 use serde::de::Deserializer;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -101,21 +102,25 @@ fn is_decimal_integer(text: &str) -> bool {
     }
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+// The members a message carries come from the wire and nest as deep as `JSON.parse` reads, deeper than `Value`'s
+// recursive drop, clone, comparison and `Debug` fit on the stack, so they are held in a `pi_js::DropDeep`, which does
+// each without recursion and formats a depth-limited form.
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct JsonRpcRequest {
     pub jsonrpc: JsonRpcVersion,
     pub id: JsonRpcId,
     pub method: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub params: Option<Value>,
+    pub params: Option<DropDeep>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct JsonRpcNotification {
     pub jsonrpc: JsonRpcVersion,
     pub method: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub params: Option<Value>,
+    pub params: Option<DropDeep>,
 }
 
 /// The `jsonrpc: "2.0"` member.
@@ -126,19 +131,19 @@ pub enum JsonRpcVersion {
     V2,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct JsonRpcErrorObject {
     pub code: i64,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<Value>,
+    pub data: Option<DropDeep>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct JsonRpcSuccessResponse {
     pub jsonrpc: JsonRpcVersion,
     pub id: JsonRpcId,
-    pub result: Value,
+    pub result: DropDeep,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -163,66 +168,6 @@ pub enum JsonRpcMessage {
     Response(JsonRpcResponse),
 }
 
-// The members a message carries may nest as deep as `JSON.parse` reads, deeper than `Value`'s recursive clone fits
-// on the stack, so the messages copy them with `pi_js::depth::clone_value`.
-
-impl Clone for JsonRpcRequest {
-    fn clone(&self) -> JsonRpcRequest {
-        JsonRpcRequest {
-            jsonrpc: self.jsonrpc,
-            id: self.id.clone(),
-            method: self.method.clone(),
-            params: self.params.as_ref().map(pi_js::depth::clone_value),
-        }
-    }
-}
-
-impl Clone for JsonRpcNotification {
-    fn clone(&self) -> JsonRpcNotification {
-        JsonRpcNotification {
-            jsonrpc: self.jsonrpc,
-            method: self.method.clone(),
-            params: self.params.as_ref().map(pi_js::depth::clone_value),
-        }
-    }
-}
-
-impl Clone for JsonRpcSuccessResponse {
-    fn clone(&self) -> JsonRpcSuccessResponse {
-        JsonRpcSuccessResponse {
-            jsonrpc: self.jsonrpc,
-            id: self.id.clone(),
-            result: pi_js::depth::clone_value(&self.result),
-        }
-    }
-}
-
-impl Clone for JsonRpcErrorObject {
-    fn clone(&self) -> JsonRpcErrorObject {
-        JsonRpcErrorObject {
-            code: self.code,
-            message: self.message.clone(),
-            data: self.data.as_ref().map(pi_js::depth::clone_value),
-        }
-    }
-}
-
-impl JsonRpcMessage {
-    /// Drops the message with `pi_js::drop_deep`, where a member nested thousands of levels deep would overflow
-    /// the stack in `Value`'s own drop.
-    pub fn drop_deep(self) {
-        let value = match self {
-            JsonRpcMessage::Request(JsonRpcRequest { params, .. })
-            | JsonRpcMessage::Notification(JsonRpcNotification { params, .. }) => params,
-            JsonRpcMessage::Response(JsonRpcResponse::Success(response)) => Some(response.result),
-            JsonRpcMessage::Response(JsonRpcResponse::Error(response)) => response.error.data,
-        };
-        if let Some(value) = value {
-            pi_js::drop_deep(value);
-        }
-    }
-}
-
 /// `JSON_RPC_ERROR_CODES`.
 pub struct JsonRpcErrorCodes {
     pub parse_error: i64,
@@ -240,12 +185,13 @@ pub const JSON_RPC_ERROR_CODES: JsonRpcErrorCodes = JsonRpcErrorCodes {
     internal_error: -32603,
 };
 
+/// `data` is what the server sent, which nests as deep as `JSON.parse` reads, so it is held in a `DropDeep`.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{message}")]
 pub struct McpError {
     pub code: i64,
     pub message: String,
-    pub data: Option<Value>,
+    pub data: Option<pi_js::DropDeep>,
 }
 
 impl McpError {
@@ -253,7 +199,7 @@ impl McpError {
         McpError {
             code,
             message: message.into(),
-            data,
+            data: data.map(pi_js::DropDeep),
         }
     }
 
@@ -409,14 +355,18 @@ pub fn parse_json_rpc_message(value: &Value) -> Result<JsonRpcMessage, McpError>
                 jsonrpc: JsonRpcVersion::V2,
                 id: message_id(message)?,
                 method: message_method(message),
-                params: message.get("params").map(pi_js::depth::clone_value),
+                params: message
+                    .get("params")
+                    .map(|params| DropDeep(pi_js::depth::clone_value(params))),
             }))
         }
         (value, Some(message)) if is_json_rpc_notification(value) => {
             Ok(JsonRpcMessage::Notification(JsonRpcNotification {
                 jsonrpc: JsonRpcVersion::V2,
                 method: message_method(message),
-                params: message.get("params").map(pi_js::depth::clone_value),
+                params: message
+                    .get("params")
+                    .map(|params| DropDeep(pi_js::depth::clone_value(params))),
             }))
         }
         (value, Some(message)) if is_json_rpc_response(value) => {
@@ -426,7 +376,7 @@ pub fn parse_json_rpc_message(value: &Value) -> Result<JsonRpcMessage, McpError>
                     JsonRpcSuccessResponse {
                         jsonrpc: JsonRpcVersion::V2,
                         id,
-                        result: pi_js::depth::clone_value(result),
+                        result: DropDeep(pi_js::depth::clone_value(result)),
                     },
                 )));
             }
@@ -448,7 +398,9 @@ pub fn parse_json_rpc_message(value: &Value) -> Result<JsonRpcMessage, McpError>
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_string(),
-                        data: error.get("data").map(pi_js::depth::clone_value),
+                        data: error
+                            .get("data")
+                            .map(|data| DropDeep(pi_js::depth::clone_value(data))),
                     },
                 },
             )))
@@ -485,9 +437,48 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        JsonRpcId, JsonRpcMessage, JsonRpcResponse, normalize_own_request_id,
+        JsonRpcId, JsonRpcMessage, JsonRpcResponse, McpError, normalize_own_request_id,
         parse_json_rpc_message,
     };
+
+    /// Messages and an error whose members nest 100,000 levels deep, as `JSON.parse` reads them from the wire, on a
+    /// thread with a 2 MiB stack: they are copied, compared, formatted and dropped without overflowing the stack.
+    #[test]
+    fn messages_and_errors_nested_100_000_levels_deep_compare_format_and_drop() {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+                let texts = [
+                    format!(r#"{{"jsonrpc":"2.0","id":1,"method":"m","params":{{"x":{deep}}}}}"#),
+                    format!(r#"{{"jsonrpc":"2.0","method":"m","params":{{"x":{deep}}}}}"#),
+                    format!(r#"{{"jsonrpc":"2.0","id":1,"result":{{"x":{deep}}}}}"#),
+                    format!(
+                        r#"{{"jsonrpc":"2.0","id":1,"error":{{"code":1,"message":"no","data":{deep}}}}}"#
+                    ),
+                ];
+                for text in texts {
+                    let value = pi_js::json_parse(&text).unwrap();
+                    let message = parse_json_rpc_message(&value).unwrap();
+                    pi_js::drop_deep(value);
+                    let copy = message.clone();
+                    assert_eq!(copy, message);
+                    assert!(format!("{message:?}").contains("[..]"));
+                    if let JsonRpcMessage::Response(JsonRpcResponse::Error(response)) = &message {
+                        let error = McpError::new(
+                            response.error.code,
+                            response.error.message.clone(),
+                            response.error.data.as_deref().map(pi_js::depth::clone_value),
+                        );
+                        assert_eq!(error.clone(), error);
+                        assert!(format!("{error:?}").contains("[..]"));
+                    }
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 
     #[test]
     fn normalizes_decimal_string_ids() {

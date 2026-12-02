@@ -66,6 +66,7 @@ fn copy<T: Serialize + ?Sized>(
     value
         .serialize(Copier {
             omit_undefined_properties,
+            depth: 0,
         })
         .map_err(Failure::into_type_error)
 }
@@ -111,19 +112,38 @@ impl ser::Error for Failure {
 #[derive(Clone, Copy)]
 struct Copier {
     omit_undefined_properties: bool,
+    /// How many arrays and objects the value being copied sits in.
+    depth: usize,
 }
 
+/// The message of the `RangeError` upstream's recursive `copy` throws past V8's stack.
+const STACK_OVERFLOW: &str = "Maximum call stack size exceeded";
+
 impl Copier {
+    /// The copier for the members of an array or object. Upstream's `copy` recurses once per level and throws a
+    /// `RangeError` when V8's stack runs out; serde's recursion here would abort the process instead, so a value
+    /// nested more than `pi_js::MAX_DEPTH` levels deep fails with that error's message.
+    fn nested(self) -> Result<Copier, Failure> {
+        if self.depth >= pi_js::MAX_DEPTH {
+            return Err(Failure::type_error(STACK_OVERFLOW));
+        }
+        Ok(Copier {
+            depth: self.depth + 1,
+            ..self
+        })
+    }
+
     /// An array element: `undefined` is no element of strict JSON, whatever the options say.
+    /// Each member is copied on a stack with room for it (`pi_js::depth::grow`): serde's recursion takes several KiB
+    /// per level.
     fn element<T: Serialize + ?Sized>(self, value: &T) -> Result<JsonValue, Failure> {
-        value
-            .serialize(self)
+        pi_js::depth::grow(|| value.serialize(self))
             .map_err(|failure| Failure::Type(failure.into_type_error()))
     }
 
     /// An object property: `None` when it is `undefined` and the options omit those.
     fn property<T: Serialize + ?Sized>(self, value: &T) -> Result<Option<JsonValue>, Failure> {
-        match value.serialize(self) {
+        match pi_js::depth::grow(|| value.serialize(self)) {
             Ok(value) => Ok(Some(value)),
             Err(Failure::Undefined) if self.omit_undefined_properties => Ok(None),
             Err(failure) => Err(Failure::Type(failure.into_type_error())),
@@ -275,7 +295,7 @@ impl ser::Serializer for Copier {
 
     fn serialize_seq(self, len: Option<usize>) -> Result<CopyArray, Failure> {
         Ok(CopyArray {
-            copy: self,
+            copy: self.nested()?,
             variant: None,
             items: Vec::with_capacity(len.unwrap_or(0)),
         })
@@ -297,7 +317,7 @@ impl ser::Serializer for Copier {
         len: usize,
     ) -> Result<CopyArray, Failure> {
         Ok(CopyArray {
-            copy: self,
+            copy: self.nested()?,
             variant: Some(variant),
             items: Vec::with_capacity(len),
         })
@@ -305,7 +325,7 @@ impl ser::Serializer for Copier {
 
     fn serialize_map(self, _len: Option<usize>) -> Result<CopyObject, Failure> {
         Ok(CopyObject {
-            copy: self,
+            copy: self.nested()?,
             variant: None,
             object: Map::new(),
             next_key: None,
@@ -324,7 +344,7 @@ impl ser::Serializer for Copier {
         _len: usize,
     ) -> Result<CopyObject, Failure> {
         Ok(CopyObject {
-            copy: self,
+            copy: self.nested()?,
             variant: Some(variant),
             object: Map::new(),
             next_key: None,
@@ -672,4 +692,37 @@ pub fn is_json_value<T: Serialize + ?Sized>(value: &T) -> bool {
 /// Upstream's `check` applies `copy`'s rules without `omitUndefinedProperties` and builds nothing; Rust runs the copy.
 fn check<T: Serialize + ?Sized>(value: &T) -> bool {
     copy(value, false).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A value nested 100,000 levels deep, as `JSON.parse` reads one from the wire, fails the copy with the message
+    /// of upstream's RangeError on a thread with a 2 MiB stack; one nested `pi_js::MAX_DEPTH` levels copies.
+    #[test]
+    fn a_value_nested_past_the_depth_limit_fails_the_copy_without_overflowing() {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                let nested = |depth: usize| {
+                    let mut value = JsonValue::Array(Vec::new());
+                    for _ in 1..depth {
+                        value = JsonValue::Array(vec![value]);
+                    }
+                    value
+                };
+                let deep = nested(100_000);
+                let error = copy_json(&deep, None).unwrap_err();
+                assert_eq!(error.message, STACK_OVERFLOW);
+                pi_js::drop_deep(deep);
+                let limit = nested(pi_js::MAX_DEPTH);
+                let copy = copy_json(&limit, None).unwrap();
+                assert_eq!(pi_js::depth::depth_of(&copy), pi_js::MAX_DEPTH);
+                assert!(copy_json(&JsonValue::Array(vec![limit]), None).is_err());
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 }

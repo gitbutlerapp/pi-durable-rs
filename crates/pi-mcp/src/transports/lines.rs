@@ -260,14 +260,13 @@ mod tests {
                         unreachable!("no error responses here")
                     }
                 };
-                let payload = payload.unwrap_or(Value::Null);
+                let payload = payload.unwrap_or_default();
                 messages.lock().push(json!({
                     "kind": kind,
                     "id": id,
                     "method": method,
                     "depth": depth_of(&payload),
                 }));
-                pi_js::drop_deep(payload);
             }),
             on_error: Box::new(move |error| {
                 errors.lock().push(json!({ "error": error.to_string() }))

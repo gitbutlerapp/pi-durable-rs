@@ -13,7 +13,6 @@
 use std::sync::Arc;
 
 use pi_js::AbortSignal;
-use serde_json::Value;
 use url::Url;
 
 use crate::auth_provider::McpFetch;
@@ -92,13 +91,19 @@ pub(crate) async fn response_text(
     }
 }
 
-/// `response.json()`.
+/// `response.json()`, held in a `DropDeep`: the server's JSON nests as deep as `JSON.parse` reads.
+///
+/// Rust-only: the metadata and client information read from it keep its members as `Value`s, which are copied and
+/// stored as JSON text. Upstream's `JSON.stringify` of a member nested deeper than the stack holds throws a
+/// RangeError; here a body nested more than `pi_js::MAX_DEPTH` levels deep fails with that error at once.
 pub(crate) async fn response_json(
     response: reqwest::Response,
     signal: Option<&AbortSignal>,
-) -> Result<Value, McpOAuthError> {
+) -> Result<pi_js::DropDeep, McpOAuthError> {
     let text = response_text(response, signal).await?;
-    pi_js::json_parse(&text).map_err(McpOAuthError::Syntax)
+    let value = pi_js::DropDeep(pi_js::json_parse(&text).map_err(McpOAuthError::Syntax)?);
+    pi_js::depth::check_depth(&value).map_err(McpOAuthError::other)?;
+    Ok(value)
 }
 
 /// Drops the response, which cancels its body.
@@ -241,7 +246,7 @@ pub async fn discover_protected_resource_metadata(
             "HTTP {status} loading OAuth protected resource metadata"
         )));
     }
-    parse_protected_resource_metadata(&response_json(response, signal).await?)
+    parse_protected_resource_metadata(&*response_json(response, signal).await?)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -328,7 +333,7 @@ pub async fn discover_authorization_server_metadata(
             )));
         }
         let metadata =
-            parse_authorization_server_metadata(&response_json(response, signal).await?)?;
+            parse_authorization_server_metadata(&*response_json(response, signal).await?)?;
         if !options.skip_issuer_validation {
             let expected = authorization_server_url;
             // URL parsing adds a trailing slash to bare origins, so compare without one on either side.
@@ -392,7 +397,7 @@ pub async fn discover_oauth_server_info(
             )));
         }
         let metadata =
-            parse_authorization_server_metadata(&response_json(response, signal).await?)?;
+            parse_authorization_server_metadata(&*response_json(response, signal).await?)?;
         return Ok(OAuthServerInfo {
             authorization_server_url: metadata.issuer.clone(),
             authorization_server_metadata: Some(metadata),

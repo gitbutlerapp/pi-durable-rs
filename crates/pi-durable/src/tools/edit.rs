@@ -86,14 +86,21 @@ fn is_single_edit_input(value: &JsonValue) -> bool {
 
 /// Repair shapes models commonly send: `edits` as a JSON string or as a single edit object, and a top-level
 /// `oldText`/`newText` pair. Works on a copy; the call's arguments stay unchanged.
-fn prepare_edit_arguments(input: &JsonValue) -> JsonValue {
+fn prepare_edit_arguments(input: &JsonValue) -> Result<JsonValue, AbortReason> {
     let Some(input) = input.as_object() else {
-        return input.clone();
+        return Ok(input.clone());
     };
     let mut args = input.clone();
     match args.get("edits") {
         Some(JsonValue::String(edits)) => {
             if let Ok(parsed) = pi_js::json_parse(edits) {
+                // Rust-only: the parsed edits nest as deep as the model's text. Past `MAX_DEPTH` levels the repaired
+                // arguments are dropped without recursion and the repair fails with the RangeError upstream's
+                // copies and `JSON.stringify` of them throw, which makes the arguments invalid.
+                if let Err(overflow) = pi_js::depth::check_depth(&parsed) {
+                    pi_js::drop_deep(parsed);
+                    return Err(AbortReason::error(overflow));
+                }
                 if parsed.is_array() {
                     args.insert("edits".to_owned(), parsed);
                 } else if is_single_edit_input(&parsed) {
@@ -111,7 +118,7 @@ fn prepare_edit_arguments(input: &JsonValue) -> JsonValue {
     let (Some(JsonValue::String(old_text)), Some(JsonValue::String(new_text))) =
         (args.get("oldText"), args.get("newText"))
     else {
-        return JsonValue::Object(args);
+        return Ok(JsonValue::Object(args));
     };
     let mut edits = match args.get("edits") {
         Some(JsonValue::Array(edits)) => edits.clone(),
@@ -125,7 +132,7 @@ fn prepare_edit_arguments(input: &JsonValue) -> JsonValue {
     rest.shift_remove("oldText");
     rest.shift_remove("newText");
     rest.insert("edits".to_owned(), JsonValue::Array(edits));
-    JsonValue::Object(rest)
+    Ok(JsonValue::Object(rest))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -257,7 +264,7 @@ pub fn create_edit_tool() -> ToolRegistration {
         constrained_sampling: None,
         replay: None,
         execution_mode: None,
-        prepare_arguments: Some(Arc::new(|input| Ok(prepare_edit_arguments(input)))),
+        prepare_arguments: Some(Arc::new(prepare_edit_arguments)),
         structured_output_schema: None,
         callers: None,
         deferred: false,
@@ -290,24 +297,42 @@ mod tests {
         let edit = json!({ "oldText": "a", "newText": "b" });
         let as_string = json!({ "path": "f", "edits": edit.to_string() });
         assert_eq!(
-            prepare_edit_arguments(&as_string),
+            prepare_edit_arguments(&as_string).unwrap(),
             json!({ "path": "f", "edits": [edit] })
         );
         assert_eq!(as_string["edits"], json!(edit.to_string()));
         assert_eq!(
-            prepare_edit_arguments(&json!({ "path": "f", "edits": edit })),
+            prepare_edit_arguments(&json!({ "path": "f", "edits": edit })).unwrap(),
             json!({ "path": "f", "edits": [edit] })
         );
         assert_eq!(
             prepare_edit_arguments(
                 &json!({ "path": "f", "edits": [edit], "oldText": "c", "newText": "d" })
-            ),
+            )
+            .unwrap(),
             json!({ "path": "f", "edits": [edit, { "oldText": "c", "newText": "d" }] })
         );
         assert_eq!(
-            prepare_edit_arguments(&json!({ "path": "f", "edits": "not json" })),
+            prepare_edit_arguments(&json!({ "path": "f", "edits": "not json" })).unwrap(),
             json!({ "path": "f", "edits": "not json" })
         );
+    }
+
+    /// Edits sent as a JSON string nested 100,000 levels deep fail the repair with the RangeError upstream's copies
+    /// of them throw, on a thread with a 2 MiB stack.
+    #[test]
+    fn edits_sent_as_a_json_string_nested_100_000_levels_deep_fail_the_repair() {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+                let error =
+                    prepare_edit_arguments(&json!({ "path": "f", "edits": deep })).unwrap_err();
+                assert_eq!(error.to_string(), "Maximum call stack size exceeded");
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[tokio::test]

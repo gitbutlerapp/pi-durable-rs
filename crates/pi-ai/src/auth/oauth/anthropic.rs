@@ -199,12 +199,13 @@ async fn exchange_authorization_code(
         ))
     })?;
 
-    let token_data: Value = pi_js::json_parse(&response_body).map_err(|error| {
+    // The server's JSON nests as deep as `JSON.parse` reads; dropped without recursion.
+    let token_data = pi_js::DropDeep(pi_js::json_parse(&response_body).map_err(|error| {
         auth_error(format!(
             "Token exchange returned invalid JSON. url={TOKEN_URL}; body={response_body}; details={}",
             format_error_details(&error)
         ))
-    })?;
+    })?);
 
     Ok(credential_from_token_response(&token_data))
 }
@@ -372,12 +373,12 @@ async fn refresh_anthropic_token(
         ))
     })?;
 
-    let data: Value = pi_js::json_parse(&response_body).map_err(|error| {
+    let data = pi_js::DropDeep(pi_js::json_parse(&response_body).map_err(|error| {
         auth_error(format!(
             "Anthropic token refresh returned invalid JSON. url={TOKEN_URL}; body={response_body}; details={}",
             format_error_details(&error)
         ))
-    })?;
+    })?);
 
     Ok(credential_from_token_response(&data))
 }

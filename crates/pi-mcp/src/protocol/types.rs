@@ -12,6 +12,7 @@
 //! - `SupportedProtocolVersion` is `&'static str`, one of `SUPPORTED_PROTOCOL_VERSIONS`.
 
 use indexmap::IndexMap;
+use pi_js::DropDeep;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -26,13 +27,14 @@ pub struct InvalidObject(pub &'static str);
 /// Defines a type that keeps a wire object as it was sent: `$check` decides which objects are one, as
 /// upstream's checks before its casts do. Serializing writes the object back unchanged.
 ///
-/// The object may nest as deep as `JSON.parse` reads, deeper than `Value`'s recursive clone and drop fit on the
-/// stack, so the type copies it with `pi_js::depth::clone_object` and drops it with `pi_js::drop_deep`, as does
-/// `try_from` an object that fails `$check`.
+/// The object may nest as deep as `JSON.parse` reads, deeper than `Value`'s recursive clone, drop, comparison and
+/// `Debug` fit on the stack, so the type copies it with `pi_js::depth::clone_object`, drops it with
+/// `pi_js::drop_deep`, as does `try_from` an object that fails `$check`, compares it with `pi_js::depth::eq_object`
+/// and formats it with `pi_js::depth::DebugObject`.
 macro_rules! json_object {
     ($(#[$attr:meta])* $name:ident, $check:expr) => {
         $(#[$attr])*
-        #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[derive(serde::Serialize, serde::Deserialize)]
         #[serde(
             try_from = "serde_json::Map<String, serde_json::Value>",
             into = "serde_json::Map<String, serde_json::Value>"
@@ -53,6 +55,20 @@ macro_rules! json_object {
         impl Clone for $name {
             fn clone(&self) -> $name {
                 $name(pi_js::depth::clone_object(&self.0))
+            }
+        }
+
+        impl PartialEq for $name {
+            fn eq(&self, other: &$name) -> bool {
+                pi_js::depth::eq_object(&self.0, &other.0)
+            }
+        }
+
+        impl std::fmt::Debug for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.debug_tuple(stringify!($name))
+                    .field(&pi_js::depth::DebugObject(&self.0))
+                    .finish()
             }
         }
 
@@ -269,9 +285,12 @@ pub struct ClientCapabilities {
 /// members keep whatever JSON they have; the accessors name upstream's fields: `experimental`, `extensions`,
 /// `logging`, `prompts` (`{ listChanged?: boolean }`), `resources` (`{ subscribe?: boolean; listChanged?:
 /// boolean }`), `tools` (`{ listChanged?: boolean }`) and `completions`.
+///
+/// The object may nest as deep as `JSON.parse` reads, so it is held in a `DropDeep`, which drops, copies, compares
+/// and formats it without recursion.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct ServerCapabilities(pub Map<String, Value>);
+pub struct ServerCapabilities(pub DropDeep<Map<String, Value>>);
 
 impl ServerCapabilities {
     pub fn experimental(&self) -> Option<&Value> {
@@ -337,7 +356,10 @@ impl InitializeResult {
             "protocolVersion".to_string(),
             Value::String(protocol_version.into()),
         );
-        object.insert("capabilities".to_string(), Value::Object(capabilities.0));
+        object.insert(
+            "capabilities".to_string(),
+            Value::Object(capabilities.0.into_inner()),
+        );
         object.insert("serverInfo".to_string(), server_info.into());
         if let Some(instructions) = instructions {
             object.insert("instructions".to_string(), Value::String(instructions));
@@ -350,11 +372,11 @@ impl InitializeResult {
     }
 
     pub fn capabilities(&self) -> ServerCapabilities {
-        ServerCapabilities(
+        ServerCapabilities(DropDeep(
             object_member(&self.0, "capabilities")
                 .map(pi_js::depth::clone_object)
                 .unwrap_or_default(),
-        )
+        ))
     }
 
     pub fn server_info(&self) -> Implementation {
@@ -383,7 +405,7 @@ pub struct DiscoverResult {
     pub instructions: Option<String>,
     /// Unchecked, as upstream leaves it.
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Value>,
+    pub meta: Option<DropDeep>,
 }
 
 /// Notification types a `subscriptions/listen` stream delivers (MCP 2026-07-28).
@@ -405,7 +427,7 @@ pub struct SubscriptionFilter {
 pub struct InputRequest {
     pub method: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub params: Option<Map<String, Value>>,
+    pub params: Option<DropDeep<Map<String, Value>>>,
 }
 
 json_object!(
@@ -554,7 +576,7 @@ pub struct ListToolsResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 json_object!(
@@ -662,7 +684,7 @@ pub struct ListResourcesResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -672,7 +694,7 @@ pub struct ListResourceTemplatesResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 json_object!(

@@ -11,6 +11,7 @@
 //! - `CallToolResult` keeps the server's object as sent (`json_object!` in types.rs); its accessors read
 //!   `content`, `structuredContent`, `isError` and `_meta`.
 
+use pi_js::DropDeep;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -55,7 +56,7 @@ pub struct TextContent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations: Option<ContentAnnotations>,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -66,7 +67,7 @@ pub struct ImageContent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations: Option<ContentAnnotations>,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -77,7 +78,7 @@ pub struct AudioContent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations: Option<ContentAnnotations>,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -96,7 +97,7 @@ pub struct ResourceLinkContent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations: Option<ContentAnnotations>,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -107,7 +108,7 @@ pub struct TextResourceContents {
     pub mime_type: Option<String>,
     pub text: String,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -118,7 +119,7 @@ pub struct BlobResourceContents {
     pub mime_type: Option<String>,
     pub blob: String,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 /// `TextResourceContents | BlobResourceContents`.
@@ -135,7 +136,9 @@ impl ResourceContents {
     pub fn read(object: &Map<String, Value>) -> Option<ResourceContents> {
         let uri = str_member(object, "uri")?.to_string();
         let mime_type = str_member(object, "mimeType").map(str::to_string);
-        let meta = object_member(object, "_meta").map(pi_js::depth::clone_object);
+        let meta = object_member(object, "_meta")
+            .map(pi_js::depth::clone_object)
+            .map(DropDeep);
         if let Some(text) = str_member(object, "text") {
             return Some(ResourceContents::Text(TextResourceContents {
                 uri,
@@ -159,7 +162,7 @@ pub struct EmbeddedResourceContent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations: Option<ContentAnnotations>,
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    pub meta: Option<DropDeep<Map<String, Value>>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -175,9 +178,10 @@ pub enum ContentBlock {
     ResourceLink(ResourceLinkContent),
     #[serde(rename = "resource")]
     Resource(EmbeddedResourceContent),
-    /// A block this client does not know (wire input), as it was sent.
+    /// A block this client does not know (wire input), as it was sent. It nests as deep as `JSON.parse` reads, so
+    /// it is held in a `DropDeep`.
     #[serde(untagged)]
-    Unsupported(Value),
+    Unsupported(DropDeep),
 }
 
 json_object!(
@@ -222,7 +226,7 @@ impl CallToolResult {
                     .iter()
                     .map(|block| {
                         pi_js::from_value(pi_js::depth::clone_value(block)).unwrap_or_else(|_| {
-                            ContentBlock::Unsupported(pi_js::depth::clone_value(block))
+                            ContentBlock::Unsupported(DropDeep(pi_js::depth::clone_value(block)))
                         })
                     })
                     .collect()

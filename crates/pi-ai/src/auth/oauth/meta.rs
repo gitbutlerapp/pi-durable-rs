@@ -67,10 +67,11 @@ fn request_signal(signal: &AbortSignal) -> AbortSignal {
 }
 
 /// A response's status and its JSON object body, or `None` when the body is not a JSON object.
+/// `json` is the server's, which nests as deep as `JSON.parse` reads, so it is held in a `DropDeep`.
 struct JsonResponse {
     status: u16,
     ok: bool,
-    json: Option<Map<String, Value>>,
+    json: Option<pi_js::DropDeep<Map<String, Value>>>,
 }
 
 async fn post(
@@ -104,11 +105,14 @@ async fn post(
     .await
 }
 
-async fn read_json(response: reqwest::Response) -> Option<Map<String, Value>> {
+async fn read_json(response: reqwest::Response) -> Option<pi_js::DropDeep<Map<String, Value>>> {
     let text = response.text().await.ok()?;
     match pi_js::json_parse(&text).ok()? {
-        Value::Object(json) => Some(json),
-        _ => None,
+        Value::Object(json) => Some(pi_js::DropDeep(json)),
+        other => {
+            pi_js::drop_deep(other);
+            None
+        }
     }
 }
 
@@ -142,9 +146,14 @@ fn non_empty_string(value: Option<&Value>) -> Option<String> {
     }
 }
 
-fn json_text(json: &Option<Map<String, Value>>) -> String {
+fn json_text(json: &Option<pi_js::DropDeep<Map<String, Value>>>) -> String {
     match json {
-        Some(json) => pi_js::stringify(&Value::Object(json.clone())),
+        Some(json) => {
+            let value = Value::Object(pi_js::depth::clone_object(json));
+            let text = pi_js::stringify(&value);
+            pi_js::drop_deep(value);
+            text
+        }
         None => "null".into(),
     }
 }
@@ -166,7 +175,7 @@ async fn start_device_authorization(
         signal,
     )
     .await?;
-    let json = response.json.as_ref();
+    let json = response.json.as_deref();
     if !response.ok {
         return Err(auth_error(format!(
             "Meta device authorization failed with status {}{}",
@@ -222,7 +231,7 @@ async fn poll_for_identity_token(
                     &signal,
                 )
                 .await?;
-                let json = response.json.as_ref();
+                let json = response.json.as_deref();
                 if response.ok
                     && let Some(access_token) =
                         non_empty_string(json.and_then(|json| json.get("access_token")))
@@ -279,7 +288,7 @@ async fn mint_api_key(
         signal,
     )
     .await?;
-    let json = response.json.as_ref();
+    let json = response.json.as_deref();
     if response.status == 401 || response.status == 403 {
         // Identity token is not renewable (see file header); only a fresh device flow helps.
         return Err(auth_error(format!(

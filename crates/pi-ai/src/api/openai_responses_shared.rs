@@ -160,7 +160,8 @@ fn parse_text_signature(signature: Option<&str>) -> Option<ParsedTextSignature> 
     let signature = signature.filter(|signature| !signature.is_empty())?;
     if signature.starts_with('{') {
         // Fall through to legacy plain-string handling when the text is not JSON.
-        if let Ok(parsed) = json_parse(signature)
+        // The signature nests as deep as `JSON.parse` reads; a `DropDeep` drops it without recursion.
+        if let Ok(parsed) = json_parse(signature).map(pi_js::DropDeep)
             && parsed.get("v").and_then(Value::as_f64) == Some(1.0)
             && let Some(id) = parsed.get("id").and_then(Value::as_str)
         {
@@ -702,6 +703,14 @@ fn render_responses_transcript(
                                 .filter(|signature| !signature.is_empty())
                             {
                                 let reasoning_item = json_parse(signature)?;
+                                // Rust-only: the request body is copied and written as JSON text, which upstream's
+                                // `JSON.stringify` fails with a RangeError for an item nested deeper than the
+                                // stack holds. Past `MAX_DEPTH` levels the item fails the request here, dropped
+                                // without recursion.
+                                if let Err(overflow) = pi_js::depth::check_depth(&reasoning_item) {
+                                    pi_js::drop_deep(reasoning_item);
+                                    return Err(overflow.into());
+                                }
                                 output.push(reasoning_item);
                             }
                         }
@@ -1731,7 +1740,7 @@ fn append_reasoning_removals(output: &mut AssistantMessage, transformations: Opt
             let mut picked = Map::new();
             for key in ["type", "id", "action", "reason"] {
                 if let Some(value) = removal.get(key) {
-                    picked.insert(key.to_owned(), value.clone());
+                    picked.insert(key.to_owned(), pi_js::depth::clone_value(value));
                 }
             }
             Value::Object(picked)
@@ -1745,7 +1754,7 @@ fn append_reasoning_removals(output: &mut AssistantMessage, transformations: Opt
             r#type: "openai_input_transformations".to_owned(),
             timestamp: now_ms(),
             error: None,
-            details: Some(details),
+            details: Some(pi_js::DropDeep(details)),
         },
     );
 }

@@ -204,14 +204,18 @@ fn assert_successful_output(output: &AssistantMessage) -> Result<(), CodexError>
 pub enum CodexError {
     /// `new Error(message)`.
     Error(String),
-    /// `CodexApiError`.
+    /// `CodexApiError`. `payload` is the event from the wire, which nests as deep as `JSON.parse` reads, so it is
+    /// held in a `DropDeep`.
     Api {
         message: String,
         code: Option<String>,
-        payload: Value,
+        payload: pi_js::DropDeep,
     },
     /// `CodexProtocolError`; `payload` is the text that failed to parse.
-    Protocol { message: String, payload: Value },
+    Protocol {
+        message: String,
+        payload: pi_js::DropDeep,
+    },
     /// `WebSocketCloseError`.
     WebSocketClose {
         message: String,
@@ -1406,7 +1410,7 @@ fn map_codex_events(
                     let error = CodexError::Api {
                         message: format!("Codex error: {text}"),
                         code,
-                        payload: event,
+                        payload: pi_js::DropDeep(event),
                     };
                     return Some((Err(Box::new(error) as ProviderError), None));
                 }
@@ -1428,7 +1432,7 @@ fn map_codex_events(
                     let error = CodexError::Api {
                         message,
                         code,
-                        payload: event,
+                        payload: pi_js::DropDeep(event),
                     };
                     return Some((Err(Box::new(error) as ProviderError), None));
                 }
@@ -1498,7 +1502,7 @@ fn parse_sse(response: reqwest::Response, signal: Option<AbortSignal>) -> EventS
                     Err(cause) => (
                         Err(Box::new(CodexError::Protocol {
                             message: format!("Invalid Codex SSE JSON: {cause}"),
-                            payload: Value::String(data),
+                            payload: pi_js::DropDeep(Value::String(data)),
                         }) as ProviderError),
                         None,
                     ),
@@ -2243,7 +2247,7 @@ fn parse_websocket(
                             Err(cause) => {
                                 return fail(CodexError::Protocol {
                                     message: format!("Invalid Codex WebSocket JSON: {cause}"),
-                                    payload: Value::String(text),
+                                    payload: pi_js::DropDeep(Value::String(text)),
                                 });
                             }
                         };
@@ -3146,6 +3150,56 @@ mod tests {
         }
     }
 
+    /// An output item of a type upstream does not know and a message part of one, each nested 100,000 levels deep,
+    /// around a text message, read on a thread with a 2 MiB stack.
+    #[test]
+    fn unknown_output_items_and_parts_nested_100_000_levels_deep_stream_as_upstream() {
+        let deep = format!("{}{}", "[".repeat(99_999), "]".repeat(99_999));
+        let mut events = text_events();
+        events.insert(
+            1,
+            json!({ "type": "response.output_item.added", "output_index": 1,
+                "item": { "type": "mystery", "id": "my_1", "payload": "__DEEP__" } }),
+        );
+        events.insert(
+            2,
+            json!({ "type": "response.output_item.done", "output_index": 1,
+                "item": { "type": "mystery", "id": "my_1", "payload": "__DEEP__" } }),
+        );
+        for event in &mut events {
+            if event["type"] == "response.output_item.done" && event["item"]["type"] == "message" {
+                event["item"]["content"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({ "type": "mystery_part", "payload": "__DEEP__" }));
+            }
+        }
+        let body: String = events
+            .iter()
+            .map(|event| {
+                format!("data: {}\n\n", pi_js::stringify(event)).replace("\"__DEEP__\"", &deep)
+            })
+            .collect();
+        let cases = [("deep_unknown", json!({ "body": body, "options": {} }))];
+        let expected = upstream_results(&cases);
+        let case = cases[0].1.clone();
+        let actual = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(rust_result(&case))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(actual["events"], expected[0]["events"]);
+        assert_eq!(actual["message"], expected[0]["message"]);
+        assert!(actual["message"].as_str().unwrap().contains("Hello"));
+    }
+
     /// The payload, request headers, events and final message JSON text equal upstream's for every SSE case: text,
     /// tool calls, API errors, HTTP errors, aborts, incomplete responses, protocol errors and an unknown content block.
     #[tokio::test]
@@ -3438,7 +3492,9 @@ mod tests {
         assert_eq!(error.name.as_deref(), Some("CodexApiError"));
         assert_eq!(error.message, "Codex error: Too many");
         assert_eq!(
-            pi_js::stringify(&Value::Object(diagnostics[0].details.clone().unwrap())),
+            pi_js::stringify(&Value::Object(
+                diagnostics[0].details.clone().unwrap().into_inner()
+            )),
             pi_js::stringify(&json!({
                 "configuredTransport": "auto", "fallbackTransport": "sse", "eventsEmitted": false,
                 "phase": "before_message_stream_start",

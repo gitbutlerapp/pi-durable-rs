@@ -159,8 +159,8 @@ pub struct InMemoryTransportPair {
 /// the message itself as one level.
 fn message_deeper_than_max(message: &JsonRpcMessage) -> bool {
     let member: Option<&Value> = match message {
-        JsonRpcMessage::Request(request) => request.params.as_ref(),
-        JsonRpcMessage::Notification(notification) => notification.params.as_ref(),
+        JsonRpcMessage::Request(request) => request.params.as_deref(),
+        JsonRpcMessage::Notification(notification) => notification.params.as_deref(),
         JsonRpcMessage::Response(JsonRpcResponse::Success(response)) => Some(&response.result),
         JsonRpcMessage::Response(JsonRpcResponse::Error(response)) => {
             // The data sits in the error object, one level further in.
@@ -282,23 +282,25 @@ mod tests {
                 .client
                 .send(&message, McpTransportSendOptions::default())
                 .await;
-            message.drop_deep();
+            drop(message);
             reports.push(match sent {
                 Ok(()) => {
                     tokio::task::yield_now().await;
                     let delivered = delivered.lock().remove(0);
                     let payload = match &delivered {
                         JsonRpcMessage::Response(JsonRpcResponse::Success(response)) => {
-                            Some(&response.result)
+                            Some(&*response.result)
                         }
                         JsonRpcMessage::Response(JsonRpcResponse::Error(response)) => {
-                            response.error.data.as_ref()
+                            response.error.data.as_deref()
                         }
-                        JsonRpcMessage::Request(request) => request.params.as_ref(),
-                        JsonRpcMessage::Notification(notification) => notification.params.as_ref(),
+                        JsonRpcMessage::Request(request) => request.params.as_deref(),
+                        JsonRpcMessage::Notification(notification) => {
+                            notification.params.as_deref()
+                        }
                     };
                     let depth = payload.map_or(0, pi_js::depth::depth_of);
-                    delivered.drop_deep();
+                    drop(delivered);
                     json!({ "ok": depth })
                 }
                 Err(error) => {

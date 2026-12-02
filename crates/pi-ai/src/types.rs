@@ -169,7 +169,7 @@ macro_rules! tagged_union {
                 let value = Value::deserialize(deserializer)?;
                 match value.get($tag).and_then(Value::as_str) {
                     $(Some($value) => pi_js::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
-                    _ => Ok(Self::Unknown(value)),
+                    _ => Ok(Self::Unknown(pi_js::DropDeep(value))),
                 }
             }
         }
@@ -925,8 +925,16 @@ impl ToolCall {
 /// ([`SharedJson`](crate::utils::streaming_json::SharedJson)), so a partial message
 /// shares the arguments a tool call streams, the growing string included, as upstream's events share one object
 /// (crate docs, deviations). Code that needs a `JsonObject` converts with [`ToolCallArguments::to_object`].
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Default)]
 pub struct ToolCallArguments(Arc<SharedObject>);
+
+impl PartialEq for ToolCallArguments {
+    /// Deep equality as `toEqual` checks it, found without recursion: the arguments nest as deep as the model's text.
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+            || crate::utils::streaming_json::shared_objects_equal(&self.0, &other.0)
+    }
+}
 
 impl ToolCallArguments {
     pub fn new() -> Self {
@@ -1030,13 +1038,20 @@ impl From<&JsonObject> for ToolCallArguments {
 
 impl PartialEq<JsonObject> for ToolCallArguments {
     fn eq(&self, other: &JsonObject) -> bool {
-        self.to_object() == *other
+        let object = self.to_object();
+        let equal = pi_js::depth::eq_object(&object, other);
+        pi_js::drop_deep(Value::Object(object));
+        equal
     }
 }
 
 impl std::fmt::Debug for ToolCallArguments {
+    /// The arguments as `JsonObject`'s `Debug` writes them, to the depth `pi_js::depth::DebugObject` prints.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(&self.to_object(), f)
+        let object = self.to_object();
+        let written = std::fmt::Debug::fmt(&pi_js::depth::DebugObject(&object), f);
+        pi_js::drop_deep(Value::Object(object));
+        written
     }
 }
 
@@ -1067,8 +1082,9 @@ pub enum TextOrImageContent {
     Text(TextContent),
     Image(ImageContent),
     /// A block of a type this union does not have, such as the agent app's `{ type: "file", ... }` attachments, as
-    /// the JSON it was read from (crate docs, deviations).
-    Unknown(JsonValue),
+    /// the JSON it was read from (crate docs, deviations). It nests as deep as `JSON.parse` reads, so it is held in a
+    /// `DropDeep`, which drops, copies, compares and formats it without recursion.
+    Unknown(pi_js::DropDeep),
 }
 
 tagged_union!(TextOrImageContent, "type", { "text" => Text, "image" => Image }, Unknown);
@@ -1079,8 +1095,9 @@ pub enum AssistantContent {
     Text(TextContent),
     Thinking(ThinkingContent),
     ToolCall(ToolCall),
-    /// A block of a type this union does not have, as the JSON it was read from (crate docs, deviations).
-    Unknown(JsonValue),
+    /// A block of a type this union does not have, as the JSON it was read from (crate docs, deviations), held in
+    /// a `DropDeep` as `TextOrImageContent::Unknown` is.
+    Unknown(pi_js::DropDeep),
 }
 
 tagged_union!(AssistantContent, "type", {
@@ -1453,11 +1470,12 @@ const ASSISTANT_MESSAGE_KEYS: [&str; 18] = [
 #[derive(Clone, Debug, Default)]
 pub struct MessageJson(Option<Arc<ReadJson>>);
 
-/// The record a [`MessageJson`] holds for a message or block read from JSON.
+/// The record a [`MessageJson`] holds for a message or block read from JSON. The unmodeled values nest as deep as
+/// `JSON.parse` reads, so they are held in a `DropDeep`.
 #[derive(Clone, Debug)]
 struct ReadJson {
     keys: Box<[String]>,
-    unmodeled: JsonObject,
+    unmodeled: pi_js::DropDeep<JsonObject>,
 }
 
 impl MessageJson {
@@ -1472,7 +1490,10 @@ impl MessageJson {
             unmodeled.insert(key.clone(), value.take());
             false
         });
-        Self(Some(Arc::new(ReadJson { keys, unmodeled })))
+        Self(Some(Arc::new(ReadJson {
+            keys,
+            unmodeled: pi_js::DropDeep(unmodeled),
+        })))
     }
 
     /// The record of a message built in Rust whose JavaScript object got its keys in `keys` order: it writes them in
@@ -1481,7 +1502,7 @@ impl MessageJson {
     pub fn with_key_order<'a>(keys: impl IntoIterator<Item = &'a str>) -> Self {
         Self(Some(Arc::new(ReadJson {
             keys: keys.into_iter().map(str::to_owned).collect(),
-            unmodeled: JsonObject::new(),
+            unmodeled: pi_js::DropDeep::default(),
         })))
     }
 
@@ -1495,7 +1516,7 @@ impl MessageJson {
     pub fn with_keys(keys: &[&str]) -> Self {
         Self(Some(Arc::new(ReadJson {
             keys: keys.iter().map(|key| (*key).to_owned()).collect(),
-            unmodeled: JsonObject::new(),
+            unmodeled: pi_js::DropDeep::default(),
         })))
     }
 
@@ -1534,7 +1555,11 @@ impl MessageJson {
         let Some(read) = &self.0 else {
             return fields.serialize(serializer);
         };
-        for (key, value) in &read.unmodeled {
+        // `JSON.stringify` of the message throws for a member nested deeper than the stack holds.
+        if pi_js::depth::DeepJson::deeper_than(&*read.unmodeled, pi_js::MAX_DEPTH) {
+            return Err(serde::ser::Error::custom(pi_js::StackOverflow));
+        }
+        for (key, value) in read.unmodeled.iter() {
             fields.entry(key.clone()).or_insert_with(|| value.clone());
         }
         let mut map = serializer.serialize_map(Some(fields.len()))?;
@@ -1553,14 +1578,17 @@ impl MessageJson {
     fn unmodeled(&self) -> Option<&JsonObject> {
         self.0
             .as_deref()
-            .map(|read| &read.unmodeled)
+            .map(|read| &*read.unmodeled)
             .filter(|unmodeled| !unmodeled.is_empty())
     }
 }
 
 impl PartialEq for MessageJson {
     fn eq(&self, other: &Self) -> bool {
-        self.unmodeled() == other.unmodeled()
+        match (self.unmodeled(), other.unmodeled()) {
+            (Some(a), Some(b)) => pi_js::depth::eq_object(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        }
     }
 }
 
@@ -2473,6 +2501,38 @@ mod tests {
         assert_eq!(read, built);
     }
 
+    /// An assistant message read from text whose unknown content block, unmodeled key and tool call arguments nest
+    /// 100,000 levels deep, on a thread with a 2 MiB stack: it is copied, compared, formatted and dropped without
+    /// overflowing the stack, and writing it fails with the RangeError upstream's `JSON.stringify` throws.
+    #[test]
+    fn a_message_with_members_nested_100_000_levels_deep_is_copied_compared_formatted_and_dropped()
+    {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+                let text = format!(
+                    r#"{{"role":"assistant","content":[{{"type":"mystery","payload":{deep}}},{{"type":"text","text":"a","extra":{deep}}},{{"type":"toolCall","id":"c","name":"t","arguments":{{"x":{deep}}}}}],"api":"x","provider":"x","model":"x","usage":{{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}}},"stopReason":"stop","timestamp":1,"deep":{deep}}}"#
+                );
+                let message: AssistantMessage = pi_js::from_str(&text).unwrap();
+                assert!(matches!(message.content[0], AssistantContent::Unknown(_)));
+                let copy = message.clone();
+                assert_eq!(copy, message);
+                let other: AssistantMessage =
+                    pi_js::from_str(&text.replacen("\"a\"", "\"b\"", 1)).unwrap();
+                assert_ne!(other, message);
+                let printed = format!("{message:?}");
+                assert!(printed.contains("Array [..]"), "{}", &printed[..200]);
+                let error = pi_js::to_string(&message).unwrap_err();
+                assert_eq!(error.to_string(), "Maximum call stack size exceeded");
+                let assertion = std::panic::catch_unwind(|| assert_eq!(other, message));
+                assert!(assertion.is_err());
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
     /// Content blocks read from JSON write their keys in the order they read them, with the keys they do not model;
     /// equality ignores the order. Blocks built in Rust write declaration order.
     #[test]
@@ -2518,7 +2578,7 @@ mod tests {
         };
         assert_eq!(
             blocks[1],
-            TextOrImageContent::Unknown(serde_json::from_str(file).unwrap())
+            TextOrImageContent::Unknown(pi_js::DropDeep(serde_json::from_str(file).unwrap()))
         );
         assert_eq!(pi_js::to_string(&message).unwrap(), user);
 
