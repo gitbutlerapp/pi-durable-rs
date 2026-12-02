@@ -537,16 +537,17 @@ impl Tx for Wrapped<'_> {
         self.tx.place_submission(id, entry);
     }
 
-    async fn signal(
+    fn signal(
         &self,
         task_id: TaskId,
         token: &SignalToken,
         key: &str,
         value: JsonValue,
-    ) -> Result<SignalResult, AbortReason> {
-        self.method("signal")?
-            .signal(task_id, token, key, value)
-            .await
+    ) -> BoxFuture<'static, Result<SignalResult, AbortReason>> {
+        match self.method("signal") {
+            Ok(tx) => tx.signal(task_id, token, key, value),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
     async fn doc(

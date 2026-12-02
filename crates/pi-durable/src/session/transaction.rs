@@ -1141,17 +1141,18 @@ impl Transaction {
     }
 
     /// Deliver a signal to a task (spec suspendable §3.2): a read of the task, then a write of it when the key
-    /// changes.
-    pub async fn signal<T: Serialize + Send + Sync + 'static>(
+    /// changes. The read check and the read's place in the transaction happen at the call, as upstream's
+    /// `#read()` does before its first `await`, so deliveries started together are all reads.
+    pub fn signal<T: Serialize + Send + Sync + 'static>(
         &self,
         task_id: TaskId,
         token: &SignalToken<T>,
         key: &str,
         value: T,
-    ) -> Result<SignalResult, AbortReason> {
+    ) -> BoxFuture<'static, Result<SignalResult, AbortReason>> {
         let token = token.clone();
         let key = key.to_owned();
-        self.read("signal", |tx| {
+        let tracked = self.read("signal", |tx| {
             async move {
                 let committed = tx.committed_task(task_id).await?;
                 // Read after the await: a delivery started alongside, in `join!`, may have staged the key since.
@@ -1164,8 +1165,11 @@ impl Transaction {
                 Ok(delivered.result)
             }
             .boxed()
-        })?
-        .await
+        });
+        match tracked {
+            Ok(tracked) => tracked.boxed(),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
     /// Internal: replace one task record. Tasks change their own state through their runtime. A live replacement keeps
@@ -2492,14 +2496,14 @@ impl Tx for Transaction {
         Transaction::place_submission(self, id, entry).expect("Transaction has settled");
     }
 
-    async fn signal(
+    fn signal(
         &self,
         task_id: TaskId,
         token: &SignalToken,
         key: &str,
         value: JsonValue,
-    ) -> Result<SignalResult, AbortReason> {
-        Transaction::signal(self, task_id, token, key, value).await
+    ) -> BoxFuture<'static, Result<SignalResult, AbortReason>> {
+        Transaction::signal(self, task_id, token, key, value)
     }
 
     async fn doc(

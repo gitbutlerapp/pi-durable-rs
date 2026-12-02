@@ -2187,13 +2187,15 @@ pub trait Tx: Send + Sync {
     /// Deliver `value` to task `task_id` under `key`: stored in the task until a sleep on the key wakes on it, also
     /// when the task does not sleep on it yet. Reads the task, so it fails with `ReadAfterWrite` after the commit's
     /// first table write; the result is provisional until the commit is stored. Checks nothing about the caller.
-    async fn signal(
+    /// The check runs at the call, as upstream's before its first `await`: deliveries started together, as in
+    /// `Promise.all()`, are all reads, each deciding against the keys the others staged.
+    fn signal(
         &self,
         task_id: TaskId,
         token: &SignalToken,
         key: &str,
         value: JsonValue,
-    ) -> Result<SignalResult, AbortReason>;
+    ) -> BoxFuture<'static, Result<SignalResult, AbortReason>>;
 
     /// The document at the token's address, created from `seed` (families) or `initial()` when absent.
     async fn doc(
