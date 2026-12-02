@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 106 done, 0 failed, 0 deferred, 3 running, 51 todo, of 160.
+Tasks: 106 done, 0 failed, 0 deferred, 4 running, 50 todo, of 160.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 106 done, 0 failed, 0 deferred, 3 running, 51 todo, of 160.
 
 ## Next
 
-Ready: fix-ai-codex-src-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-images-2 (agent 2518, slot 3).
+Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-ai-codex-src-1 (agent 2520, slot 2), fix-durable-images-2 (agent 2518, slot 3).
 
 ## For David
 
@@ -358,8 +358,6 @@ After fix-scenarios-provider-1 at 2026-12-02T04:48:42+01:00:
 
 ## Last events
 
-- 2026-12-02T04:40:51+01:00 fix-added task=fix-durable-images-1, source=durable-images, findings=1
-- 2026-12-02T04:40:55+01:00 notes-added task=fix-durable-images-1, text=pi-images as wasm under wasmtime
 - 2026-12-02T04:41:29+01:00 fix-added task=fix-scenarios-provider-1, source=scenarios-provider, findings=1
 - 2026-12-02T04:41:29+01:00 audit-done task=scenarios-provider, findings=1, fix=fix-scenarios-provider-1
 - 2026-12-02T04:41:29+01:00 finished task=audit:scenarios-provider, state=done, outcome=AUDITED
@@ -388,3 +386,5 @@ After fix-scenarios-provider-1 at 2026-12-02T04:48:42+01:00:
 - 2026-12-02T04:46:48+01:00 started task=audit:fix-durable-harness-tests-lifecycle-1, agent=2519
 - 2026-12-02T04:48:51+01:00 done task=fix-scenarios-provider-1, commit=bead1c563fb26034f30140b3b71358470461ad4f
 - 2026-12-02T04:48:51+01:00 finished task=fix-scenarios-provider-1, state=done, outcome=DONE
+- 2026-12-02T04:48:51+01:00 claim task=fix-ai-codex-src-1, slot=2, attempt=1
+- 2026-12-02T04:48:51+01:00 started task=fix-ai-codex-src-1, agent=2520
