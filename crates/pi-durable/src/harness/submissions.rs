@@ -386,8 +386,11 @@ impl Submissions {
             let found: BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>> =
                 found.await?;
             let settled = found.await;
-            // Upstream's async `wait` returns `found.promise`, and its own promise adopts it two microtasks after it
-            // settles: work its settling queued, such as the reconcile pass the same publication schedules, runs first.
+            // Upstream's async `wait` returns `found.promise`. Its caller resumes 2 microtasks after a pending waiter
+            // settles, or 3 through a bound handle, whose async wrapper (harness.ts:571-576) adopts once more; for a
+            // record already settled, 3 microtasks after the line read, or 4 through a bound handle. Rust yields 2 here
+            // on every path: a caller resumes 3 microtasks after a waiter settles and 2 after the line read, whatever
+            // its handle. No test observes the difference (PORTING.md, "Microtask offsets no test observes").
             for _ in 0..2 {
                 crate::session::core_thread::microtask().await;
             }

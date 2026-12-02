@@ -1873,16 +1873,34 @@ mod the_restart_limit_on_the_normal_path_11139 {
 
     /// Whether the settings source was called by the Session's read of one field (`SessionImpl::retention`,
     /// `SessionImpl::persist_within_ms`), not by a resolution of the settings. Told by the caller's frame, which test
-    /// builds keep.
+    /// builds keep. A frame's name has one of two forms: the debug info's short name (`retention`), or, where the
+    /// debug info cannot be read, such as a test binary whose object files a later build replaced, the symbol's path
+    /// (`<pi_durable::session::session::SessionImpl>::retention`, or `...SessionImpl::retention::h0123456789abcdef`
+    /// with legacy mangling). Both count, so the result does not depend on the debug info being there.
     fn from_session_field_read() -> bool {
         let stack = std::backtrace::Backtrace::force_capture().to_string();
         stack.lines().any(|line| {
             line.trim().split_once(": ").is_some_and(|(_, name)| {
-                ["retention", "persist_within_ms"]
-                    .iter()
-                    .any(|field| name == *field || name.ends_with(&format!("SessionImpl::{field}")))
+                let name = without_symbol_hash(name);
+                ["retention", "persist_within_ms"].iter().any(|field| {
+                    name == *field
+                        || name.ends_with(&format!("SessionImpl::{field}"))
+                        || name.ends_with(&format!("SessionImpl>::{field}"))
+                })
             })
         })
+    }
+
+    /// `name` without the `::h` and 16 hex digits that legacy symbol mangling appends.
+    fn without_symbol_hash(name: &str) -> &str {
+        match name.rsplit_once("::h") {
+            Some((path, hash))
+                if hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit()) =>
+            {
+                path
+            }
+            _ => name,
+        }
     }
 
     #[tokio::test]

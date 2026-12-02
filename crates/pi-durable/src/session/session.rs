@@ -316,7 +316,10 @@ fn spawn_job<R: Send + 'static>(
 /// The microtasks between a line job's end and the start of the job after it, which waited, in upstream's
 /// `#enqueue()`: `#onLine`'s `await work(...)` resumes (1), the async callback that returned `#onLine`'s promise
 /// adopts it (2), and `#tail = ran.then(ignore, ignore)` settles (1); the next callback is then queued. The Rust job
-/// hands over as its work returns, so the next job yields the 4 itself.
+/// hands over as its work returns, so the next job yields the 4 itself. Two known differences, which no test observes
+/// (PORTING.md, "Microtask offsets no test observes"): after a `#maintain()` job, whose plain arrow adopts nothing
+/// (session.ts:1671), upstream's count is 3, and the tail settles as the work returns, where upstream's `#tail`
+/// settles 4 microtasks later (3 after `#maintain()`), so a job enqueued in between starts without waiting.
 const LINE_HANDOFF_TICKS: usize = 4;
 
 /// The end of the line: settles once the last job enqueued is through its line part, and then starts what waits for

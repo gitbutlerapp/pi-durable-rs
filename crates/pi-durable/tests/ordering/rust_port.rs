@@ -13,8 +13,10 @@ use chord::watch::WatchEnd;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use pi_durable::session::core_thread::running_cores;
-use pi_durable::session::session::{SessionImpl, SessionOptions};
-use pi_durable::types::{CommitObserver, CommitPublication, ObserverAdvance, Session};
+use pi_durable::session::session::{SessionClock, SessionImpl, SessionOptions};
+use pi_durable::types::{
+    CommitObserver, CommitPublication, Disarm, ObserverAdvance, Session, SetTimer, TimerCallback,
+};
 use pi_js::AbortReason;
 
 use parking_lot::Mutex;
@@ -630,21 +632,90 @@ async fn settles<T>(what: &str, future: impl Future<Output = T>) -> T {
         .unwrap_or_else(|_| panic!("{what} settles while the opener's runtime is idle"))
 }
 
+/// A Session clock and `setTimer` that move only when the test advances them: a timer fires once the clock reaches its
+/// due time, so no deadline or retention passes between two of the test's checks however slow the machine is.
+#[derive(Clone, Default)]
+struct ManualClock(Arc<Mutex<ManualClockState>>);
+
+#[derive(Default)]
+struct ManualClockState {
+    now: f64,
+    next_id: u64,
+    /// The armed timers: due time, ID and callback.
+    timers: Vec<(f64, u64, TimerCallback)>,
+}
+
+impl ManualClock {
+    fn now(&self) -> SessionClock {
+        let clock = self.clone();
+        Arc::new(move || Ok(clock.0.lock().now))
+    }
+
+    fn set_timer(&self) -> SetTimer {
+        let clock = self.clone();
+        Arc::new(move |callback, delay_ms, _options| {
+            let mut state = clock.0.lock();
+            let id = state.next_id;
+            state.next_id += 1;
+            let due = state.now + delay_ms.max(0.0);
+            state.timers.push((due, id, callback));
+            let disarmed = clock.clone();
+            Ok(Some(Box::new(move || {
+                disarmed
+                    .0
+                    .lock()
+                    .timers
+                    .retain(|(_, armed, _)| *armed != id);
+            }) as Disarm))
+        })
+    }
+
+    /// Move the clock to `at` if it is behind it, then fire every timer due by then, earliest first, outside the lock.
+    fn advance_to(&self, at: f64) {
+        loop {
+            let callback = {
+                let mut state = self.0.lock();
+                state.now = state.now.max(at);
+                let now = state.now;
+                let due = state
+                    .timers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (due, _, _))| *due <= now)
+                    .min_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+                    .map(|(index, _)| index);
+                match due {
+                    Some(index) => state.timers.remove(index).2,
+                    None => return,
+                }
+            };
+            callback();
+        }
+    }
+}
+
 /// core_thread.rs, "Nothing a Session needs runs on the runtime it was opened on": a Session opened inside `block_on`
 /// on a current-thread runtime, which stays alive and is never driven again, goes on with what the test's own runtime
 /// asks of it. Two commits that one storage call stores, published in two parts a macrotask apart; a commit held in
 /// memory, stored by its deadline's timer; a sweep that evicts the idle documents once their retention passed; and a
-/// commit the storage refuses. Each settles.
+/// commit the storage refuses. Each settles. The Session's clock and timers are a [`ManualClock`], so the deadline and
+/// the retention pass only where the test advances it; the timers call back on the core as any host timer does. The
+/// native timers on the core's runtime are
+/// `a_harness_whose_opener_keeps_its_current_thread_runtime_idle_wakes_a_sleeping_task`'s.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_session_whose_opener_keeps_its_current_thread_runtime_idle_goes_on() {
     let storage = TestStorage::new();
+    let clock = ManualClock::default();
     let (session, opener) = opened_on_an_idle_runtime({
         let storage = storage.clone();
+        let clock = clock.clone();
         move || {
             async move {
                 SessionImpl::new(
                     storage,
                     SessionOptions {
+                        now: Some(clock.now()),
+                        set_timer: Some(clock.set_timer()),
                         document_retention_ms: Some(Arc::new(|| Ok(Some(20.0)))),
                         ..SessionOptions::default()
                     },
@@ -689,17 +760,24 @@ async fn a_session_whose_opener_keeps_its_current_thread_runtime_idle_goes_on() 
     .await
     .unwrap();
     assert_eq!(session.document_cache_sizes().held, 1);
+    // The clock reaches the deadline, 20 ms after the hold at 0.
     settles(
         "the store at the deadline",
-        eventually(|| session.document_cache_sizes().held == 0),
+        eventually(|| {
+            clock.advance_to(20.0);
+            session.document_cache_sizes().held == 0
+        }),
     )
     .await;
 
-    // Every document is idle now; the sweep evicts them once 20 ms passed.
+    // Every document is idle now, the held one since its store at 20; the sweep evicts them once 20 ms passed.
     assert!(session.document_cache_sizes().cached > 0);
     settles(
         "the document sweep",
-        eventually(|| session.document_cache_sizes().cached == 0),
+        eventually(|| {
+            clock.advance_to(40.0);
+            session.document_cache_sizes().cached == 0
+        }),
     )
     .await;
 

@@ -275,6 +275,20 @@ Not tested:
 | An observer attached between a publication and its dispatch gets the commit only when one was attached at the publication. | `docs/spec.md:1953-1956` | none: the window is one core task, which a host thread cannot target |
 | No order between host listeners, watch listeners and `onWake`. | `docs/spec.md:1917-1920`, `src/session/session.ts:208-209`, `src/harness/scheduler.ts:1830-1831` | none: states that there is no order |
 
+### Microtask offsets no test observes
+
+David's rule, 2026-12-02: Rust copies upstream's microtask counts only where an upstream test, an ordering test or a
+differential scenario observes them, and names that test above. The offsets below are known differences that no test
+observes. They are not fixed and have no oracle test. With upstream's counts in place of Rust's, every pi-durable
+test passed as before (lib 440, ordering 50, compat 76, diff 46, scenarios 220, upstream 1781 with the settings
+count of 35 per round), so none of them decides an outcome a test checks.
+
+| Upstream | Rust | Where |
+| --- | --- | --- |
+| After a `#maintain()` job (`this.#tail.then(() => this.#onLine(job, work))`, `src/session/session.ts:1671`), the next job's callback runs 4 microtasks after the job's work settles; after an `#enqueue()` job, whose async callback adopts once more (`src/session/session.ts:1598`), 5. | The next job yields `LINE_HANDOFF_TICKS` (4) after either kind, so a job after upkeep (close, `write_at_close`, `unload_documents`, the document sweep, the hold timer's store) starts one microtask later. | `session::spawn_job` |
+| `#tail = ran.then(ignore, ignore)` settles 4 microtasks after the job's work settles (3 after a `#maintain()` job), so a job enqueued in between waits for it. | `LineTail` settles as the job's work returns, so a job enqueued in that window starts without waiting. | `SessionImpl::enqueue`, `SessionImpl::maintain` |
+| `Submissions.wait()` returns `found.promise` from an async function (`src/harness/submissions.ts:134-145`): a caller resumes 2 microtasks after a pending waiter settles and 3 after the line read for a record already settled; a bound handle's async wrapper (`src/harness/harness.ts:571-576`) adds 1 to each. | 2 yields after either: a caller resumes 3 microtasks after a waiter settles and 2 after the line read, through a root or a bound handle. | `Submissions::wait`, the bound handle's `wait` (harness.rs) |
+
 ## Streaming partials
 
 Upstream's providers mutate one `AssistantMessage` and put that same object in every event as `partial`. Rust events
