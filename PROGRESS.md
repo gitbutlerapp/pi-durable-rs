@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:33:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:36:24+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 121 done, 0 failed, 0 deferred, 4 running, 44 todo, of 169.
+Tasks: 122 done, 0 failed, 0 deferred, 3 running, 44 todo, of 169.
 - Phase 0: 4 of 4 done
 - Phase 1: 24 of 32 done
 - Phase 2: 26 of 30 done
-- Phase 3: 28 of 35 done
+- Phase 3: 29 of 35 done
 - Phase 4: 32 of 53 done
 - Phase 5: 7 of 15 done
 
 ## Next
 
 Ready: fix-chord-delta-tracker-1, fix-ai-anthropic-tests-1-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
-Running: ai-codex-tests-1 (agent 2536, slot 2), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4).
+Running: fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4).
 
 ## For David
 
@@ -82,16 +82,16 @@ Found during the port:
 
 ## Score
 
-After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
+After ai-codex-tests-1 at 2026-12-02T05:36:13+01:00:
 
-- Upstream cases: 1266 of 3388 passing; 1308 ported, 18 skipped, 42 ignored.
+- Upstream cases: 1294 of 3388 passing; 1336 ported, 18 skipped, 42 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1266 | 0 to 76 | 0 to 82 | 105 |
+| 2026-12-02 | 178 to 1294 | 0 to 76 | 0 to 82 | 106 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -100,7 +100,7 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 197 | 196 | 1 | 1 | 0/0 |
-| pi-ai | 649 | 431 | 393 | 2 | 38 | 0/0 |
+| pi-ai | 649 | 459 | 421 | 2 | 38 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 317 | 314 | 0 | 3 | 76/76 |
@@ -113,7 +113,7 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 206 | 1 | 205 | 0 | 1 | 34 |
-| pi-ai | 649 | 516 | 2 | 748 | 0 | 45 | 181 |
+| pi-ai | 649 | 545 | 2 | 777 | 0 | 45 | 181 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
 | pi-durable | 1523 | 361 | 0 | 452 | 0 | 3 | 450 |
@@ -305,6 +305,7 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 | ai-codex-src | 2026-12-02T04:39 | 1 | 6cc4a3286 |
 | scenarios-provider | 2026-12-02T04:35 | 1 | f7f4a31be |
 | ai-anthropic-tests-1 | 2026-12-02T05:32 | 1 | 61d5d567d |
+| ai-codex-tests-1 | 2026-12-02T05:36 | 1 | 6b338d32e |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -382,8 +383,6 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 
 ## Last events
 
-- 2026-12-02T05:19:50+01:00 done task=fix-chord-delta-diff-1, commit=43da06a7ba3d0380951f49d7719cf1b53555b037
-- 2026-12-02T05:19:50+01:00 finished task=fix-chord-delta-diff-1, state=done, outcome=DONE
 - 2026-12-02T05:19:50+01:00 claim task=ai-anthropic-tests-1, slot=4, attempt=1
 - 2026-12-02T05:21:15+01:00 started task=ai-anthropic-tests-1, agent=2533
 - 2026-12-02T05:21:34+01:00 done task=fix-durable-api-1, commit=6a2458c35079bda6359e6e35d9dbdc0f10d7bbf2
@@ -412,3 +411,5 @@ After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 - 2026-12-02T05:33:47+01:00 fix-added task=fix-chord-delta-tracker-1, source=chord-delta-tracker, findings=1
 - 2026-12-02T05:33:47+01:00 audit-done task=chord-delta-tracker, findings=1, fix=fix-chord-delta-tracker-1
 - 2026-12-02T05:33:47+01:00 finished task=audit:chord-delta-tracker, state=done, outcome=AUDITED
+- 2026-12-02T05:36:24+01:00 done task=ai-codex-tests-1, commit=6b338d32ef92b030f0510c070089ff144a85354c
+- 2026-12-02T05:36:24+01:00 finished task=ai-codex-tests-1, state=done, outcome=DONE
