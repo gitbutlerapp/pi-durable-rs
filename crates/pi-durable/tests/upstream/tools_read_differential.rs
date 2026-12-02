@@ -60,7 +60,7 @@ fn reference_read(
         let block = ImageContent::new(to_base64(bytes), mime_type);
         return Ok(ToolExecutionResult {
             structured_output: Some(serde_json::to_value(&block).unwrap()),
-            output: Some(vec![TextOrImageContent::Image(block)]),
+            output: Some(vec![TextOrImageContent::Image(block)].into()),
             diagnostics: Some(vec![ToolDiagnostic {
                 severity: ToolDiagnosticSeverity::Info,
                 code: Some("image".to_owned()),
@@ -171,11 +171,12 @@ fn reference_read(
     }
     Ok(ToolExecutionResult {
         output: Some(if output_text.is_empty() {
-            Vec::new()
+            Vec::new().into()
         } else {
             vec![TextOrImageContent::Text(TextContent::new(
                 output_text.clone(),
             ))]
+            .into()
         }),
         structured_output: Some(json!(output_text)),
         details,

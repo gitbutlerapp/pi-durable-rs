@@ -47,9 +47,12 @@ fn tool(name: &str) -> ToolRegistration {
             let text = text.clone();
             async move {
                 Ok(ToolReturn::Result(ToolExecutionResult {
-                    output: Some(vec![TextOrImageContent::Text(
-                        pi_ai::types::TextContent::new(text),
-                    )]),
+                    output: Some(
+                        vec![TextOrImageContent::Text(pi_ai::types::TextContent::new(
+                            text,
+                        ))]
+                        .into(),
+                    ),
                     ..Default::default()
                 }))
             }
@@ -372,7 +375,7 @@ mod who_may_call_a_tool {
         grow.execute = Arc::new(|_, _, _| {
             async {
                 Ok(ToolReturn::Result(ToolExecutionResult {
-                    output: Some(Vec::new()),
+                    output: Some(Vec::new().into()),
                     control: Some(ToolControl {
                         add_tools: Some(vec!["extra".to_owned()]),
                         ..Default::default()

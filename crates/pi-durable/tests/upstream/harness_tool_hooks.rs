@@ -537,10 +537,10 @@ async fn task_json(harness: &dyn Harness, id: TaskId) -> JsonValue {
     serde_json::to_value(harness.get_task(id, &context()).await.unwrap()).unwrap()
 }
 
-fn text_output(text: &str) -> Option<Vec<TextOrImageContent>> {
-    Some(vec![TextOrImageContent::Text(TextContent::new(
+fn text_output(text: &str) -> Option<Arc<Vec<TextOrImageContent>>> {
+    Some(Arc::new(vec![TextOrImageContent::Text(TextContent::new(
         text.to_owned(),
-    ))])
+    ))]))
 }
 
 fn tools(change: Option<ToolsChange>) -> AgentChange {
@@ -1470,7 +1470,13 @@ mod aftertool_on_results_rebuilt_from_the_slot {
             &json!({ "details": { "run": 1 } }),
         );
         assert_eq!(
-            text_items(seen[0].result.output.as_deref().unwrap_or_default()),
+            text_items(
+                seen[0]
+                    .result
+                    .output
+                    .as_deref()
+                    .map_or(&[][..], Vec::as_slice)
+            ),
             format!("work {}\n", "o".repeat(40))
         );
         opened.harness.close(&context()).await.unwrap();
@@ -1757,7 +1763,7 @@ mod calls_to_tools_the_request_did_not_offer {
                         order.lock().push(name.to_owned());
                         async {
                             Ok(ToolReturn::Result(ToolExecutionResult {
-                                output: Some(Vec::new()),
+                                output: Some(Vec::new().into()),
                                 ..Default::default()
                             }))
                         }
@@ -1889,7 +1895,7 @@ mod calls_to_tools_the_request_did_not_offer {
                         async move {
                             if runs > 1 {
                                 return Ok(ToolReturn::Result(ToolExecutionResult {
-                                    output: Some(Vec::new()),
+                                    output: Some(Vec::new().into()),
                                     ..Default::default()
                                 }));
                             }

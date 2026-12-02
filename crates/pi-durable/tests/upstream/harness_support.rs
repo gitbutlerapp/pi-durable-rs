@@ -46,7 +46,7 @@ pub fn tool(name: &str, description: Option<&str>) -> ToolRegistration {
             async {
                 Ok(ToolReturn::Result(
                     pi_durable::harness::types::ToolExecutionResult {
-                        output: Some(Vec::new()),
+                        output: Some(Vec::new().into()),
                         ..Default::default()
                     },
                 ))

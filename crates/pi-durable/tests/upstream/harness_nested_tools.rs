@@ -122,9 +122,7 @@ fn empty() -> Result<ToolReturn, AbortReason> {
 /// `{ output: [{ type: "text", text }] }`.
 fn text_output(text: impl Into<String>) -> Result<ToolReturn, AbortReason> {
     Ok(ToolReturn::Result(ToolExecutionResult {
-        output: Some(vec![TextOrImageContent::Text(TextContent::new(
-            text.into(),
-        ))]),
+        output: Some(vec![TextOrImageContent::Text(TextContent::new(text.into()))].into()),
         ..ToolExecutionResult::default()
     }))
 }
@@ -928,9 +926,10 @@ mod nested_tool_calls {
                                 return Ok(None);
                             }
                             Ok(Some(ToolExecutionResult {
-                                output: Some(vec![TextOrImageContent::Text(TextContent::new(
-                                    "rewritten",
-                                ))]),
+                                output: Some(
+                                    vec![TextOrImageContent::Text(TextContent::new("rewritten"))]
+                                        .into(),
+                                ),
                                 ..result
                             }))
                         }

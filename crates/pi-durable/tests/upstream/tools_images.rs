@@ -241,7 +241,7 @@ fn image_output(data: String, mime_type: &str) -> Vec<TextOrImageContent> {
 }
 
 fn is_error_without_output(result: &ToolExecutionResult) -> bool {
-    result.output.as_deref() == Some(&[]) && result.is_error == Some(true)
+    result.output.as_deref().is_some_and(Vec::is_empty) && result.is_error == Some(true)
 }
 
 fn decoded_size(data: &str) -> (u32, u32) {
@@ -261,7 +261,7 @@ mod read_of_images_without_an_image_processor {
             .unwrap();
         assert_eq!(
             result.output,
-            Some(image_output(to_base64(&png), "image/png"))
+            Some(image_output(to_base64(&png), "image/png").into())
         );
         assert_eq!(messages(&result), ["Read image file [image/png]."]);
         let tiny = read(&directory, "a.gif", &tiny_gif(), ReadOptions::default())
@@ -538,7 +538,7 @@ mod read_of_images_with_the_pi_images_image_processor {
         .unwrap();
         assert_eq!(
             result.output,
-            Some(image_output(to_base64(&png), "image/png"))
+            Some(image_output(to_base64(&png), "image/png").into())
         );
         let tiny = read(
             &directory,

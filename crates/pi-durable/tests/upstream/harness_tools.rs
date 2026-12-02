@@ -259,15 +259,15 @@ fn result_text(message: &ToolResultMessage) -> String {
         .join("|")
 }
 
-fn text_output(text: &str) -> Option<Vec<TextOrImageContent>> {
-    Some(vec![TextOrImageContent::Text(TextContent::new(
+fn text_output(text: &str) -> Option<Arc<Vec<TextOrImageContent>>> {
+    Some(Arc::new(vec![TextOrImageContent::Text(TextContent::new(
         text.to_owned(),
-    ))])
+    ))]))
 }
 
 fn empty_result() -> ToolReturn {
     ToolReturn::Result(ToolExecutionResult {
-        output: Some(Vec::new()),
+        output: Some(Vec::new().into()),
         ..Default::default()
     })
 }
@@ -1459,7 +1459,7 @@ mod tool_results {
                     let replaced = result
                         .output
                         .as_deref()
-                        .unwrap_or_default()
+                        .map_or(&[][..], Vec::as_slice)
                         .iter()
                         .map(|item| match item {
                             TextOrImageContent::Text(text) => text.text.to_string(),
@@ -1507,6 +1507,66 @@ mod tool_results {
             observed.lock().clone(),
             [json!(entries[2].id), json!([result_entry.id])]
         );
+        harness.close(&context()).await.unwrap();
+    }
+
+    /// Not an upstream case: upstream adds the retained output's truncation diagnostic only while `afterTool` returned
+    /// the same output array (`final.output === output`), so a hook that builds an equal array drops it, and one that
+    /// spreads the result keeps it.
+    #[tokio::test]
+    async fn an_aftertool_hook_that_rebuilds_an_equal_output_drops_the_retained_output_s_truncation()
+     {
+        let setup = setup();
+        for name in ["kept", "rebuilt"] {
+            add_tool(
+                &setup.registry,
+                tool(
+                    name,
+                    execute(|_, api, _| async move {
+                        api.output(OutputChunk::Text("a\nb\nc\n"), None)?;
+                        ret(json!({}))
+                    }),
+                    limits(ToolOutputLimits {
+                        max_lines: Some(1.0),
+                        retain: Some(OutputRetain::Tail),
+                        ..Default::default()
+                    }),
+                ),
+                None,
+            );
+        }
+        add_hooks(
+            &setup.registry,
+            &TOOL_TASK,
+            ToolHooks {
+                after_tool: after_tool(|call, result, _, _| async move {
+                    let output = if call.call.name == "rebuilt" {
+                        result.output.as_deref().cloned().map(Arc::new)
+                    } else {
+                        result.output.clone()
+                    };
+                    Ok(Some(ToolExecutionResult { output, ..result }))
+                }),
+                ..ToolHooks::default()
+            },
+            None,
+        );
+        let Ran {
+            harness, entries, ..
+        } = run_simple(
+            &setup,
+            vec![
+                calls(&[("kept", json!({}), "c1"), ("rebuilt", json!({}), "c2")]),
+                DONE(),
+            ],
+        )
+        .await;
+        let results = by_id(&entries);
+        assert_eq!(
+            result_text(&results["c1"]),
+            "c\n|<harness>\n[warn] Output truncated to its end: 2 lines, 4 bytes dropped\n</harness>"
+        );
+        assert_eq!(result_text(&results["c2"]), "c\n");
         harness.close(&context()).await.unwrap();
     }
 
@@ -2818,7 +2878,7 @@ mod tool_progress_and_lifetime {
                 "grow",
                 execute(|_, _, _| async {
                     Ok(ToolReturn::Result(ToolExecutionResult {
-                        output: Some(Vec::new()),
+                        output: Some(Vec::new().into()),
                         control: Some(ToolControl {
                             add_tools: Some(vec!["extra".to_owned()]),
                             terminate: None,

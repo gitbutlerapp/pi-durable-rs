@@ -588,9 +588,7 @@ fn text_of(value: Option<&JsonValue>) -> String {
 
 fn error_result(message: impl Into<String>) -> ToolExecutionResult {
     ToolExecutionResult {
-        output: Some(vec![TextOrImageContent::Text(TextContent::new(
-            message.into(),
-        ))]),
+        output: Some(vec![TextOrImageContent::Text(TextContent::new(message.into()))].into()),
         is_error: Some(true),
         ..ToolExecutionResult::default()
     }
@@ -1452,7 +1450,7 @@ impl CodemodeCall {
             full_output_path: formatted.full_output_path,
         };
         let tool = ToolExecutionResult {
-            output: Some(formatted.content),
+            output: Some(formatted.content.into()),
             is_error: Some(!result.ok()),
             diagnostics: (!diagnostics.is_empty()).then_some(diagnostics),
             details: Some(serde_json::to_value(&details).map_err(json_error)?),
@@ -2633,7 +2631,7 @@ mod tests {
                 async move {
                     let text = args["text"].as_str().unwrap_or_default().to_owned();
                     Ok(ToolReturn::Result(ToolExecutionResult {
-                        output: Some(vec![TextOrImageContent::Text(TextContent::new(text))]),
+                        output: Some(vec![TextOrImageContent::Text(TextContent::new(text))].into()),
                         ..ToolExecutionResult::default()
                     }))
                 }
@@ -2897,7 +2895,7 @@ mod tests {
             execute: Arc::new(|_args, _api, _context| {
                 async move {
                     Ok(ToolReturn::Result(ToolExecutionResult {
-                        output: Some(vec![TextOrImageContent::Text(TextContent::new("x"))]),
+                        output: Some(vec![TextOrImageContent::Text(TextContent::new("x"))].into()),
                         ..ToolExecutionResult::default()
                     }))
                 }

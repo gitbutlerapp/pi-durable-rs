@@ -2117,7 +2117,7 @@ async fn execute(
         serde_json::from_value(json!({ "type": "text", "text": lines.join("\n") }))
             .map_err(|error| thrown(error.to_string()))?;
     Ok(ToolReturn::Result(ToolExecutionResult {
-        output: Some(vec![text]),
+        output: Some(vec![text].into()),
         ..ToolExecutionResult::default()
     }))
 }

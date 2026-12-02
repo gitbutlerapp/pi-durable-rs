@@ -287,8 +287,10 @@ fn draft(value: JsonValue) -> SubmissionDraft {
     serde_json::from_value(value).expect("a submission draft")
 }
 
-fn text(text: String) -> Option<Vec<TextOrImageContent>> {
-    Some(vec![TextOrImageContent::Text(TextContent::new(text))])
+fn text(text: String) -> Option<Arc<Vec<TextOrImageContent>>> {
+    Some(Arc::new(vec![TextOrImageContent::Text(TextContent::new(
+        text,
+    ))]))
 }
 
 /// `String(value)` of a nested result's `structuredOutput`.

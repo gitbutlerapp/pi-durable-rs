@@ -206,7 +206,7 @@ pub fn create_tool_search_tool() -> ToolRegistration {
                     loaded: loaded.clone(),
                 };
                 Ok(ToolReturn::Result(ToolExecutionResult {
-                    output: Some(vec![TextOrImageContent::Text(TextContent::new(text))]),
+                    output: Some(vec![TextOrImageContent::Text(TextContent::new(text))].into()),
                     details: Some(serde_json::to_value(details).map_err(AbortReason::error)?),
                     control: (!loaded.is_empty()).then(|| ToolControl {
                         add_tools: Some(loaded),

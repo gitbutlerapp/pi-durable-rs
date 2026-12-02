@@ -665,7 +665,7 @@ mod tool_recovery {
                     counted.fetch_add(1, Ordering::SeqCst);
                     async {
                         Ok(ToolReturn::Result(ToolExecutionResult {
-                            output: Some(Vec::new()),
+                            output: Some(Vec::new().into()),
                             ..Default::default()
                         }))
                     }
@@ -743,7 +743,7 @@ mod tool_recovery {
                 Arc::new(|_args, _api, _call_context| {
                     async {
                         Ok(ToolReturn::Result(ToolExecutionResult {
-                            output: Some(Vec::new()),
+                            output: Some(Vec::new().into()),
                             ..Default::default()
                         }))
                     }
@@ -871,7 +871,7 @@ mod tool_recovery {
                             deep = json!([deep]);
                         }
                         Ok(ToolReturn::Result(ToolExecutionResult {
-                            output: Some(Vec::new()),
+                            output: Some(Vec::new().into()),
                             details: Some(json!({ "fn": deep })),
                             ..Default::default()
                         }))

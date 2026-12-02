@@ -174,9 +174,12 @@ fn bash_tool(runs: Arc<AtomicUsize>) -> ToolRegistration {
                 runs.fetch_add(1, Ordering::SeqCst);
                 let command = args["command"].as_str().unwrap_or("").to_owned();
                 Ok(ToolReturn::Result(ToolExecutionResult {
-                    output: Some(vec![TextOrImageContent::Text(TextContent::new(format!(
-                        "ran {command}"
-                    )))]),
+                    output: Some(
+                        vec![TextOrImageContent::Text(TextContent::new(format!(
+                            "ran {command}"
+                        )))]
+                        .into(),
+                    ),
                     ..ToolExecutionResult::default()
                 }))
             }
@@ -695,7 +698,7 @@ mod registry_changes_and_opens {
                             })
                         } else {
                             ToolReturn::Result(ToolExecutionResult {
-                                output: Some(Vec::new()),
+                                output: Some(Vec::new().into()),
                                 ..ToolExecutionResult::default()
                             })
                         };

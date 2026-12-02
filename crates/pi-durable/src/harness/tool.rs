@@ -8,8 +8,7 @@
 //!   `createTask` refuse, where upstream spreads the api with throwing replacements.
 //! - `createTask` takes the task as `&dyn CreatableTask`, which a commit callback cannot keep: its first checkpoint
 //!   is computed before the commit, and the commit creates the task from that.
-//! - Details changes are told apart by a counter of `details()` calls instead of object identity, and whether
-//!   `afterTool` kept an output by equality instead of identity.
+//! - Details changes are told apart by a counter of `details()` calls instead of object identity.
 //! - Nested call admissions are spawned on the current runtime, as a promise runs whether or not it is awaited.
 //! - `copyJson` of values that are already serde values is a clone; `undefined` members do not exist.
 //! - The structured output validators are compiled per check instead of cached per schema object.
@@ -17,9 +16,10 @@
 //! - Values nested more than `pi_js::depth::MAX_DEPTH` levels deep fail with `pi_js::StackOverflow` ("Maximum call
 //!   stack size exceeded") where upstream's `copyJson` or `JSON.stringify` of them throws a RangeError: `details()`,
 //!   the arguments of `executeTool()`, and the details, structured output or park checkpoint a tool returns. Rust
-//!   finds the last ones as soon as `execute()` returns, drops them without recursion and fails the attempt as
-//!   upstream's settling commit fails, so the task faults; `afterTool` hooks and the structured output check that
-//!   upstream runs before that commit do not see them.
+//!   finds the last ones as soon as `execute()` returns and drops them without recursion. Details or structured output
+//!   fail the attempt as upstream's settling commit fails, so the task faults; `afterTool` hooks and the structured
+//!   output check that upstream runs before that commit do not see them. A checkpoint refuses the park's commit as
+//!   upstream's copy of it does, after the park's own checks, so the call ends with an `invalid_park` result.
 //! - A nested call's `ToolTaskInput.call` is a [`NestedCallInput`]: a `ToolCall` whose `arguments` may be any JSON
 //!   value, as upstream stores what `executeTool()` got without checking it is an object. Validation refuses one that
 //!   is not; until then hooks and the rest of the task see the call as a `ToolCall` with arguments `{}` in its place.
@@ -1257,7 +1257,9 @@ async fn run(
     // harness_park_children's `park_on_their_handles_with_policy_any_and_collect_the_results_by_key_across_wakes`).
     crate::session::core_thread::microtask().await;
     let settled: Result<bool, AbortReason> = async {
-        if let Err(overflow) = overflow {
+        // A result fails as upstream's settling commit does; a park hands its overflow to `park()`, which checks the
+        // park first, as upstream's park commit copies the checkpoint after those checks.
+        if let (ToolReturn::Result(_), Err(overflow)) = (&returned, overflow) {
             return Err(AbortReason::error(overflow));
         }
         if let ToolReturn::Park(park_value) = &returned {
@@ -1269,6 +1271,7 @@ async fn run(
                 &args,
                 park_value.clone(),
                 &attempt,
+                overflow,
                 context,
             )
             .await?;
@@ -1954,6 +1957,11 @@ fn streams(input: &ToolTaskInput) -> bool {
 /// the call's live nested calls keep running. Returns why the park is invalid instead, when it is. When the commit is
 /// refused because the call was abort-marked meanwhile, `cancel` cleans up what the run started before the error ends
 /// the run.
+///
+/// Rust-only: `too_deep` is `Err` when `take_too_deep` took the park's checkpoint out for nesting too deep. Upstream's
+/// commit throws a RangeError copying such a checkpoint (`copyJson` in the transaction's `setTask`), after the checks
+/// above it, so the commit is refused with that error here, after the same checks and without running it. The commit's
+/// own rules (a deadline, a wait cycle) are not checked first, and a cleanup `cancel` gets no checkpoint.
 #[allow(clippy::too_many_arguments, reason = "upstream's parameters")]
 async fn park(
     runtime: &Runtime,
@@ -1963,6 +1971,7 @@ async fn park(
     args: &JsonMap,
     returned: Arc<ToolPark>,
     attempt: &Arc<Api>,
+    too_deep: Result<(), pi_js::StackOverflow>,
     context: &Context,
 ) -> Result<Option<String>, AbortReason> {
     if let Some(shape) = park_error(tool, &returned, &**attempt) {
@@ -1998,47 +2007,57 @@ async fn park(
     };
     let task_id = runtime.task_id();
     let conversation_id = runtime.conversation_id();
-    let committed = runtime
-        .commit(
-            Box::new(move |tx, _| {
-                async move {
-                    let live = live_doc(tx, conversation_id).await?;
-                    let sleeping = matches!(returned, ToolPark::Sleep { .. });
-                    if let Some(slot) = tool_slot(&live, task_id)? {
-                        if streams && let Some(details) = &details {
-                            assign_json(&slot, "details", &Json::from(details.clone()), None)
+    let committed = match too_deep {
+        Err(overflow) => Err(AbortReason::error(overflow)),
+        Ok(()) => {
+            runtime
+                .commit(
+                    Box::new(move |tx, _| {
+                        async move {
+                            let live = live_doc(tx, conversation_id).await?;
+                            let sleeping = matches!(returned, ToolPark::Sleep { .. });
+                            if let Some(slot) = tool_slot(&live, task_id)? {
+                                if streams && let Some(details) = &details {
+                                    assign_json(
+                                        &slot,
+                                        "details",
+                                        &Json::from(details.clone()),
+                                        None,
+                                    )
+                                    .map_err(draft_error)?;
+                                }
+                                if streams && !diagnostics.is_empty() {
+                                    assign_json(&slot, "diagnostics", &to_json(&diagnostics), None)
+                                        .map_err(draft_error)?;
+                                }
+                                clear_output(&slot)?;
+                                slot.set(
+                                    "status",
+                                    Json::from(if sleeping { "sleeping" } else { "waiting" }),
+                                )
                                 .map_err(draft_error)?;
+                            }
+                            Ok(Some(match returned {
+                                ToolPark::Sleep { until, signals, .. } => NextTaskState::Sleeping {
+                                    checkpoint: parked,
+                                    until,
+                                    signals,
+                                },
+                                ToolPark::Wait { on, policy, .. } => NextTaskState::Waiting {
+                                    checkpoint: parked,
+                                    on,
+                                    policy,
+                                },
+                            }))
                         }
-                        if streams && !diagnostics.is_empty() {
-                            assign_json(&slot, "diagnostics", &to_json(&diagnostics), None)
-                                .map_err(draft_error)?;
-                        }
-                        clear_output(&slot)?;
-                        slot.set(
-                            "status",
-                            Json::from(if sleeping { "sleeping" } else { "waiting" }),
-                        )
-                        .map_err(draft_error)?;
-                    }
-                    Ok(Some(match returned {
-                        ToolPark::Sleep { until, signals, .. } => NextTaskState::Sleeping {
-                            checkpoint: parked,
-                            until,
-                            signals,
-                        },
-                        ToolPark::Wait { on, policy, .. } => NextTaskState::Waiting {
-                            checkpoint: parked,
-                            on,
-                            policy,
-                        },
-                    }))
-                }
-                .boxed()
-            }),
-            context,
-            None,
-        )
-        .await;
+                        .boxed()
+                    }),
+                    context,
+                    None,
+                )
+                .await
+        }
+    };
     let Err(error) = committed else {
         return Ok(None);
     };
@@ -2301,15 +2320,15 @@ async fn final_result(
             reported.diagnostics.clone(),
         )
     };
-    let output: Content = match &retained {
+    let output: Arc<Content> = match &retained {
         None => result.output.clone().unwrap_or_default(),
-        Some(retained) if retained.text.is_empty() => Vec::new(),
-        Some(retained) => vec![text_content(&retained.text)],
+        Some(retained) if retained.text.is_empty() => Arc::default(),
+        Some(retained) => Arc::new(vec![text_content(&retained.text)]),
     };
     let mut diagnostics = reported_diagnostics;
     diagnostics.extend(result.diagnostics.clone().unwrap_or_default());
     let mut final_ = ToolExecutionResult {
-        output: Some(output.clone()),
+        output: Some(Arc::clone(&output)),
         details: if result.details.is_none() {
             reported_details
         } else {
@@ -2322,7 +2341,10 @@ async fn final_result(
     // The retained output's truncation applies only while afterTool kept that output.
     if let Some(retained) = &retained
         && retained.dropped_bytes > 0
-        && final_.output.as_ref() == Some(&output)
+        && final_
+            .output
+            .as_ref()
+            .is_some_and(|kept| Arc::ptr_eq(kept, &output))
     {
         harness.push(truncated(
             retained.dropped_lines,
@@ -2330,7 +2352,10 @@ async fn final_result(
             Some(limits.retain),
         ));
     }
-    let bounded = bound_content(final_.output.clone().unwrap_or_default(), &limits);
+    let bounded = bound_content(
+        final_.output.as_deref().cloned().unwrap_or_default(),
+        &limits,
+    );
     if bounded.dropped_bytes > 0 {
         harness.push(truncated(
             bounded.dropped_lines,
@@ -2374,7 +2399,7 @@ async fn final_result(
     let mut diagnostics = final_.diagnostics.take().unwrap_or_default();
     diagnostics.extend(harness);
     Ok(ToolExecutionResult {
-        output: Some(bounded.content),
+        output: Some(bounded.content.into()),
         diagnostics: Some(diagnostics),
         ..final_
     })
@@ -2421,6 +2446,19 @@ async fn run_after_tool(
     Ok(result)
 }
 
+/// Whether `afterTool` kept the output it was given, as upstream's `final.output === result.output`: the same array,
+/// or both absent. An equal array the hook built is a different output.
+fn same_output(
+    output: Option<&Arc<Vec<TextOrImageContent>>>,
+    original: Option<&Arc<Vec<TextOrImageContent>>>,
+) -> bool {
+    match (output, original) {
+        (Some(output), Some(original)) => Arc::ptr_eq(output, original),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// Report a failure of the tool's code as an `extension_error`, naming its extension when the agent resolves.
 async fn report_tool_error(
     runtime: &Runtime,
@@ -2461,12 +2499,15 @@ async fn after_harness_result(
     let final_ = run_after_tool(runtime, call, result, context).await?;
     let mut harness: Vec<ToolDiagnostic> = Vec::new();
     if let Some(truncation) = truncation
-        && final_.output == original_output
+        && same_output(final_.output.as_ref(), original_output.as_ref())
     {
         harness.push(truncation);
     }
     let limits = output_limits(tool);
-    let bounded = bound_content(final_.output.clone().unwrap_or_default(), &limits);
+    let bounded = bound_content(
+        final_.output.as_deref().cloned().unwrap_or_default(),
+        &limits,
+    );
     if bounded.dropped_bytes > 0 {
         harness.push(truncated(
             bounded.dropped_lines,
@@ -2482,7 +2523,7 @@ async fn after_harness_result(
     diagnostics.extend(harness);
     Ok(ToolExecutionResult {
         structured_output,
-        output: Some(bounded.content),
+        output: Some(bounded.content.into()),
         diagnostics: Some(diagnostics),
         ..final_
     })
@@ -2621,8 +2662,10 @@ async fn settle(
                             state.set("result", to_json(&nested)).map_err(draft_error)?;
                             if let Some(FoundSlot::Nested { slot }) = &found {
                                 finish_slot(slot)?;
-                                let summary =
-                                    summary_of(&nested, result.output.as_deref().unwrap_or(&[]));
+                                let summary = summary_of(
+                                    &nested,
+                                    result.output.as_deref().map_or(&[], Vec::as_slice),
+                                );
                                 slot.set("summary", to_json(&summary))
                                     .map_err(draft_error)?;
                             }
@@ -2913,7 +2956,7 @@ fn from_slot(slot: Option<&SlotProgress>, code: &str, message: &str) -> FromSlot
         .unwrap_or_default();
     diagnostics.push(tool_diagnostic(code, message));
     let result = ToolExecutionResult {
-        output: Some(output),
+        output: Some(output.into()),
         is_error: Some(true),
         details: slot.and_then(|slot| slot.details.clone()),
         diagnostics: Some(diagnostics),
@@ -2939,7 +2982,7 @@ fn from_slot(slot: Option<&SlotProgress>, code: &str, message: &str) -> FromSlot
 /// An error result the Harness writes itself: no content and one `error` diagnostic with `code`.
 pub fn harness_error(code: &str, message: &str) -> ToolExecutionResult {
     ToolExecutionResult {
-        output: Some(Vec::new()),
+        output: Some(Vec::new().into()),
         is_error: Some(true),
         diagnostics: Some(vec![tool_diagnostic(code, message)]),
         ..ToolExecutionResult::default()
@@ -3043,7 +3086,7 @@ pub async fn append_tool_result(
         duration_ms,
     } = meta;
     let diagnostics = result.diagnostics.clone().unwrap_or_default();
-    let mut content: Content = result.output.clone().unwrap_or_default();
+    let mut content: Content = result.output.as_deref().cloned().unwrap_or_default();
     if !diagnostics.is_empty() {
         content.push(text_content(&render_diagnostics(&diagnostics)));
     }
@@ -3288,6 +3331,27 @@ mod tests {
     }
 
     #[test]
+    fn an_output_is_kept_only_as_the_same_array() {
+        let output = Arc::new(vec![text("a")]);
+        let kept = ToolExecutionResult {
+            output: Some(output.clone()),
+            ..ToolExecutionResult::default()
+        }
+        .clone();
+        assert!(same_output(kept.output.as_ref(), Some(&output)));
+        let equal = Arc::new(vec![text("a")]);
+        assert!(!same_output(Some(&equal), Some(&output)));
+        assert!(!same_output(None, Some(&output)));
+        assert!(!same_output(Some(&output), None));
+        assert!(same_output(None, None));
+        // Serialization does not see the identity.
+        assert_eq!(
+            serde_json::to_value(&kept).unwrap(),
+            json!({ "output": [{ "type": "text", "text": "a" }] })
+        );
+    }
+
+    #[test]
     fn tool_task_results_read_a_version_1_result_as_a_model_issued_calls() {
         let v1: ToolTaskResult =
             pi_js::from_value(json!({ "entryId": 4, "control": { "terminate": true } })).unwrap();
@@ -3525,7 +3589,7 @@ mod tests {
         Arc::new(|args, _, _| {
             async move {
                 Ok(ToolReturn::Result(ToolExecutionResult {
-                    output: Some(vec![text(&format!("read {}", pi_js::stringify(&args)))]),
+                    output: Some(vec![text(&format!("read {}", pi_js::stringify(&args)))].into()),
                     ..ToolExecutionResult::default()
                 }))
             }
@@ -3614,7 +3678,7 @@ mod tests {
         let session = session_with_root().await;
         let call = ToolCall::new("call-1", "read", JsonMap::new());
         let result = ToolExecutionResult {
-            output: Some(vec![text("read {\"path\":\"a.txt\"}")]),
+            output: Some(vec![text("read {\"path\":\"a.txt\"}")].into()),
             ..ToolExecutionResult::default()
         };
         let entry = session
@@ -4271,7 +4335,7 @@ mod tests {
             after_tool: Some(Arc::new(|_, result, _, _| {
                 async move {
                     Ok(Some(ToolExecutionResult {
-                        output: Some(vec![text("replaced")]),
+                        output: Some(vec![text("replaced")].into()),
                         ..result
                     }))
                 }
@@ -4498,7 +4562,7 @@ mod tests {
 
         fn result(output: &str) -> ToolReturn {
             ToolReturn::Result(ToolExecutionResult {
-                output: Some(vec![text(output)]),
+                output: Some(vec![text(output)].into()),
                 ..ToolExecutionResult::default()
             })
         }
@@ -4900,7 +4964,7 @@ mod tests {
             Opened, entries_text, faux_agent, input, open_harness_on,
         };
         use crate::harness::types::{
-            RootOptions, ToolExecute, ToolExecutionResult, ToolRegistration, ToolReturn,
+            RootOptions, ToolExecute, ToolExecutionResult, ToolPark, ToolRegistration, ToolReturn,
         };
         use crate::storage::memory::MemoryStorage;
         use crate::types::{Storage, TaskQuery};
@@ -5077,9 +5141,12 @@ mod tests {
                 let details = details.clone();
                 async move {
                     Ok(ToolReturn::Result(ToolExecutionResult {
-                        output: Some(vec![TextOrImageContent::Text(
-                            pi_ai::types::TextContent::new(output),
-                        )]),
+                        output: Some(
+                            vec![TextOrImageContent::Text(pi_ai::types::TextContent::new(
+                                output,
+                            ))]
+                            .into(),
+                        ),
                         details: Some(details()),
                         ..ToolExecutionResult::default()
                     }))
@@ -5141,6 +5208,75 @@ mod tests {
                 ran.entries.last().unwrap()["model"][0]["content"][0]["text"],
                 json!("The file says line one.")
             );
+        }
+
+        /// What upstream stores for a call whose park is invalid with `why`: a failed task and an `invalid_park`
+        /// result.
+        fn invalid_park_upstream(name: &str, why: &str) -> [String; 2] {
+            [
+                format!(
+                    r#"{{"input":{{"kind":"model","assistant":11,"callId":"call-1"}},"state":{{"status":"terminal","outcome":{{"status":"failed","error":{{"message":"Tool {name} returned an invalid park"}},"result":{{"kind":"model","entryId":13}}}}}}}}"#
+                ),
+                format!(
+                    r#"{{"model":[{{"role":"toolResult","toolCallId":"call-1","toolName":"{name}","content":[{{"type":"text","text":"<harness>\n[error] Tool {name} returned an invalid park: {why}\n</harness>"}}],"isError":true}}],"data":{{"diagnostics":[{{"severity":"error","code":"invalid_park","message":"Tool {name} returned an invalid park: {why}"}}]}},"kind":"pi.tool-result"}}"#
+                ),
+            ]
+        }
+
+        fn parks(name: &str, park: fn() -> ToolPark) -> ToolRegistration {
+            tool(
+                name,
+                Arc::new(move |_args, _api, _context| {
+                    async move { Ok(ToolReturn::park(park())) }.boxed()
+                }),
+            )
+        }
+
+        #[tokio::test]
+        async fn a_park_whose_checkpoint_nests_100_000_levels_ends_the_call_with_an_invalid_park() {
+            // Upstream's park commit throws in `copyJson` of the checkpoint, and the park turns the refused commit into
+            // an invalid park.
+            let sleeper = parks("sleeper", || ToolPark::Sleep {
+                checkpoint: Some(deep()),
+                until: Some(1e15),
+                signals: None,
+            });
+            let ran = run(
+                vec![sleeper],
+                vec![
+                    call("sleeper", Map::new()),
+                    answer("done", StopReason::Stop),
+                ],
+            )
+            .await;
+            let [task, result] =
+                invalid_park_upstream("sleeper", "Maximum call stack size exceeded");
+            assert_eq!(ran.tool_tasks, [task]);
+            assert_eq!(ran.tool_results, [result]);
+            assert_eq!(ran.reports, Vec::<String>::new());
+        }
+
+        #[tokio::test]
+        async fn an_invalid_park_whose_checkpoint_nests_100_000_levels_says_why_it_is_invalid() {
+            // Upstream checks the park before its commit copies the checkpoint.
+            let unowned = parks("unowned", || ToolPark::Wait {
+                checkpoint: Some(deep()),
+                on: vec![crate::types::TaskId(999)],
+                policy: crate::types::JoinPolicy::Any,
+            });
+            let ran = run(
+                vec![unowned],
+                vec![
+                    call("unowned", Map::new()),
+                    answer("done", StopReason::Stop),
+                ],
+            )
+            .await;
+            let [task, result] =
+                invalid_park_upstream("unowned", "task 999 is not owned by the call");
+            assert_eq!(ran.tool_tasks, [task]);
+            assert_eq!(ran.tool_results, [result]);
+            assert_eq!(ran.reports, Vec::<String>::new());
         }
 
         /// Upstream's result of a call whose tool threw "Maximum call stack size exceeded".

@@ -339,18 +339,21 @@ mod with_the_pi_images_processor {
                     async move {
                         if api.call_id() == "small" {
                             return Ok(ToolReturn::Result(ToolExecutionResult {
-                                output: Some(vec![TextOrImageContent::Image(small)]),
+                                output: Some(vec![TextOrImageContent::Image(small)].into()),
                                 ..ToolExecutionResult::default()
                             }));
                         }
                         Ok(ToolReturn::Result(ToolExecutionResult {
-                            output: Some(vec![
-                                text("here"),
-                                TextOrImageContent::Image(image(
-                                    &encode(400, 100, Format::Png),
-                                    "image/png",
-                                )),
-                            ]),
+                            output: Some(
+                                vec![
+                                    text("here"),
+                                    TextOrImageContent::Image(image(
+                                        &encode(400, 100, Format::Png),
+                                        "image/png",
+                                    )),
+                                ]
+                                .into(),
+                            ),
                             diagnostics: Some(vec![ToolDiagnostic {
                                 severity: ToolDiagnosticSeverity::Info,
                                 code: None,
@@ -471,10 +474,13 @@ mod with_the_pi_images_processor {
                 .unwrap();
             let after_tool = handlers.after_tool.clone().unwrap();
             let result = ToolExecutionResult {
-                output: Some(vec![TextOrImageContent::Image(image(
-                    &encode(4000, 10, Format::Png),
-                    "image/png",
-                ))]),
+                output: Some(
+                    vec![TextOrImageContent::Image(image(
+                        &encode(4000, 10, Format::Png),
+                        "image/png",
+                    ))]
+                    .into(),
+                ),
                 ..ToolExecutionResult::default()
             };
             let call: ToolHookCall = serde_json::from_value(json!({

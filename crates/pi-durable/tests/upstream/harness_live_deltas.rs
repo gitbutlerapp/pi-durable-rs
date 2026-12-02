@@ -236,7 +236,7 @@ fn noop() -> ToolRegistration {
         Arc::new(|_args, _api, _call_context| {
             async {
                 Ok(ToolReturn::Result(ToolExecutionResult {
-                    output: Some(Vec::new()),
+                    output: Some(Vec::new().into()),
                     ..ToolExecutionResult::default()
                 }))
             }
@@ -1110,7 +1110,7 @@ mod pi_live_deltas {
                             deep = json!([deep]);
                         }
                         Ok(ToolReturn::Result(ToolExecutionResult {
-                            output: Some(Vec::new()),
+                            output: Some(Vec::new().into()),
                             details: Some(json!({ "fn": deep })),
                             ..ToolExecutionResult::default()
                         }))

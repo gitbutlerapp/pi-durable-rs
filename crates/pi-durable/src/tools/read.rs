@@ -434,7 +434,7 @@ async fn read_image(
     let block = ImageContent::new(data, image_mime_type);
     let structured_output = serde_json::to_value(&block).expect("an image block is JSON");
     Ok(ToolExecutionResult {
-        output: Some(vec![TextOrImageContent::Image(block)]),
+        output: Some(vec![TextOrImageContent::Image(block)].into()),
         structured_output: Some(structured_output),
         details: image_unsupported_by_model.map(|image_unsupported_by_model| {
             ReadToolDetails {
@@ -476,7 +476,7 @@ async fn image_model(
 
 fn image_error(message: String) -> ToolExecutionResult {
     ToolExecutionResult {
-        output: Some(Vec::new()),
+        output: Some(Vec::new().into()),
         is_error: Some(true),
         diagnostics: Some(vec![ToolDiagnostic {
             severity: ToolDiagnosticSeverity::Error,
@@ -676,11 +676,12 @@ async fn read_text(
 
     Ok(ToolExecutionResult {
         output: Some(if output_text.is_empty() {
-            Vec::new()
+            Vec::new().into()
         } else {
             vec![TextOrImageContent::Text(TextContent::new(
                 output_text.clone(),
             ))]
+            .into()
         }),
         structured_output: Some(JsonValue::String(output_text)),
         details: details.as_ref().map(ReadToolDetails::to_json),

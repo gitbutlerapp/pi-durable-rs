@@ -475,8 +475,11 @@ pub enum ToolDiagnosticSeverity {
 #[serde(rename_all = "camelCase")]
 pub struct ToolExecutionResult {
     /// For the model. Omitted: the retained `output()` text.
+    ///
+    /// In an `Arc` so the Harness can tell, as upstream does with `===`, whether an `afterTool` hook kept the array it
+    /// was given (`Arc::ptr_eq`) or built a new one, even an equal one. Cloning the result keeps the identity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output: Option<Vec<TextOrImageContent>>,
+    pub output: Option<Arc<Vec<TextOrImageContent>>>,
     /// For programs. Required unless `isError` when the tool declares `structuredOutputSchema`, and validated against
     /// it; not allowed without one, where programs get the output itself (`NestedToolExecutionResult.structuredOutput`).
     #[serde(

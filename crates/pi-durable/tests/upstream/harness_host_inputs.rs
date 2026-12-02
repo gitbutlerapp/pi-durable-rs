@@ -204,7 +204,7 @@ mod harnessoptions_models_and_settings_as_functions {
                 record.lock().push(api.models());
                 async {
                     Ok(ToolReturn::Result(ToolExecutionResult {
-                        output: Some(Vec::new()),
+                        output: Some(Vec::new().into()),
                         ..Default::default()
                     }))
                 }

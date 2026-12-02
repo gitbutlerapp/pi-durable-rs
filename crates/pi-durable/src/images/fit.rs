@@ -197,14 +197,14 @@ async fn fit_result(
         api.models()
             .get_model(&reference.provider, &reference.model_id)
     });
-    let output = result.output.as_deref().unwrap_or_default();
+    let output = result.output.as_deref().map_or(&[][..], Vec::as_slice);
     let fitted = fit_images(output, image_limits(model.as_ref()), &*processor).await;
     let FittedImages::Fitted { content, notes } = fitted else {
         return Ok(None);
     };
     if notes.is_empty() {
         return Ok(Some(ToolExecutionResult {
-            output: Some(content),
+            output: Some(content.into()),
             ..result
         }));
     }
@@ -217,7 +217,7 @@ async fn fit_result(
     let mut diagnostics = result.diagnostics.clone().unwrap_or_default();
     diagnostics.push(note);
     Ok(Some(ToolExecutionResult {
-        output: Some(content),
+        output: Some(content.into()),
         diagnostics: Some(diagnostics),
         ..result
     }))

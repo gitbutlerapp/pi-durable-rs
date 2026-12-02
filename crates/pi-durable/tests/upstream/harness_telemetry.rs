@@ -266,9 +266,7 @@ fn no_parameters() -> JsonValue {
 /// `{ output: [{ type: "text", text }] }`.
 fn text_output(text: &str) -> Result<ToolReturn, AbortReason> {
     Ok(ToolReturn::Result(ToolExecutionResult {
-        output: Some(vec![TextOrImageContent::Text(TextContent::new(
-            text.to_owned(),
-        ))]),
+        output: Some(vec![TextOrImageContent::Text(TextContent::new(text.to_owned()))].into()),
         ..ToolExecutionResult::default()
     }))
 }
@@ -276,7 +274,7 @@ fn text_output(text: &str) -> Result<ToolReturn, AbortReason> {
 /// `{ output: [] }`.
 fn empty_output() -> Result<ToolReturn, AbortReason> {
     Ok(ToolReturn::Result(ToolExecutionResult {
-        output: Some(Vec::new()),
+        output: Some(Vec::new().into()),
         ..ToolExecutionResult::default()
     }))
 }

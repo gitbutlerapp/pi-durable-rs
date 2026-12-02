@@ -467,7 +467,7 @@ fn model_result(
         format!("{label} {stop_reason}: {}", error_message.unwrap_or(""))
     };
     ToolReturn::Result(ToolExecutionResult {
-        output: Some(vec![TextOrImageContent::Text(TextContent::new(text))]),
+        output: Some(vec![TextOrImageContent::Text(TextContent::new(text))].into()),
         structured_output: Some(value),
         is_error: (!ok).then_some(true),
         usage,

@@ -48,7 +48,7 @@ fn tool(name: &str, description: &str, extra: Extra) -> ToolRegistration {
         execute: Arc::new(|_, _, _| {
             async {
                 Ok(ToolReturn::Result(ToolExecutionResult {
-                    output: Some(Vec::new()),
+                    output: Some(Vec::new().into()),
                     ..ToolExecutionResult::default()
                 }))
             }

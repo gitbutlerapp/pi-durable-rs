@@ -91,7 +91,7 @@ where
         async move {
             before.await?;
             Ok(ToolReturn::Result(ToolExecutionResult {
-                output: Some(Vec::new()),
+                output: Some(Vec::new().into()),
                 ..Default::default()
             }))
         }
@@ -913,7 +913,7 @@ mod turn_limit {
                         *spawned_id.lock() =
                             Some(downcast_commit::<ConversationId>(value).expect("an ID"));
                         Ok(ToolReturn::Result(ToolExecutionResult {
-                            output: Some(Vec::new()),
+                            output: Some(Vec::new().into()),
                             ..Default::default()
                         }))
                     }
@@ -1011,7 +1011,7 @@ mod turn_limit {
                         return aborted(call_context.abort_signal().unwrap().clone()).await;
                     }
                     Ok(ToolReturn::Result(ToolExecutionResult {
-                        output: Some(Vec::new()),
+                        output: Some(Vec::new().into()),
                         ..Default::default()
                     }))
                 }

@@ -347,7 +347,7 @@ fn text_output(result: &ToolExecutionResult) -> String {
     result
         .output
         .iter()
-        .flatten()
+        .flat_map(|output| output.iter())
         .filter_map(|part| match part {
             TextOrImageContent::Text(text) => Some(text.text.clone()),
             _ => None,
@@ -1109,10 +1109,13 @@ mod durable_tools {
             .unwrap();
             assert_eq!(
                 ran.result.output,
-                Some(vec![TextOrImageContent::Image(ImageContent::new(
-                    data,
-                    "image/png"
-                ))])
+                Some(
+                    vec![TextOrImageContent::Image(ImageContent::new(
+                        data,
+                        "image/png"
+                    ))]
+                    .into()
+                )
             );
             assert_eq!(ran.result.is_error, None);
             assert_eq!(diagnostic_text(&ran.result), "Read image file [image/png].");

@@ -544,7 +544,7 @@ fn text_tool(name: &str, output: &'static str) -> ToolRegistration {
     registration.execute = Arc::new(move |_, _, _| {
         async move {
             Ok(ToolReturn::Result(ToolExecutionResult {
-                output: Some(vec![TextOrImageContent::Text(faux_text(output))]),
+                output: Some(vec![TextOrImageContent::Text(faux_text(output))].into()),
                 ..ToolExecutionResult::default()
             }))
         }
@@ -2782,9 +2782,9 @@ mod compaction_estimates_and_interactions {
                     tool_reached.resolve(());
                     tool_gate.promise.clone().await?;
                     Ok(ToolReturn::Result(ToolExecutionResult {
-                        output: Some(vec![TextOrImageContent::Text(faux_text(text(
-                            "result", 200,
-                        )))]),
+                        output: Some(
+                            vec![TextOrImageContent::Text(faux_text(text("result", 200)))].into(),
+                        ),
                         ..ToolExecutionResult::default()
                     }))
                 }

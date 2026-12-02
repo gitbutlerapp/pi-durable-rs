@@ -719,7 +719,7 @@ mod harness_close {
                                 stubborn().await;
                             }
                             Ok(ToolReturn::Result(ToolExecutionResult {
-                                output: Some(Vec::new()),
+                                output: Some(Vec::new().into()),
                                 ..Default::default()
                             }))
                         }

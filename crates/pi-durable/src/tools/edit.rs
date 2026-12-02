@@ -248,10 +248,13 @@ async fn execute(
                 first_changed_line: diff_result.first_changed_line,
             };
             Ok(ToolReturn::Result(ToolExecutionResult {
-                output: Some(vec![TextOrImageContent::Text(TextContent::new(format!(
-                    "Successfully replaced {} block(s) in {path}.",
-                    edits.len()
-                )))]),
+                output: Some(
+                    vec![TextOrImageContent::Text(TextContent::new(format!(
+                        "Successfully replaced {} block(s) in {path}.",
+                        edits.len()
+                    )))]
+                    .into(),
+                ),
                 details: Some(serde_json::to_value(details).expect("edit details are JSON")),
                 ..ToolExecutionResult::default()
             }))

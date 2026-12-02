@@ -45,7 +45,7 @@ fn tool(name: &str, description: &str, deferred: bool) -> ToolRegistration {
             let text = text.clone();
             async move {
                 Ok(ToolReturn::Result(ToolExecutionResult {
-                    output: Some(vec![TextOrImageContent::Text(TextContent::new(text))]),
+                    output: Some(vec![TextOrImageContent::Text(TextContent::new(text))].into()),
                     ..ToolExecutionResult::default()
                 }))
             }
@@ -334,7 +334,7 @@ mod deferred_tools_and_tool_search {
             execute: Arc::new(|_, _, _| {
                 async move {
                     Ok(ToolReturn::Result(ToolExecutionResult {
-                        output: Some(Vec::new()),
+                        output: Some(Vec::new().into()),
                         control: Some(ToolControl {
                             add_tools: Some(vec![
                                 "github_get_issue".to_owned(),

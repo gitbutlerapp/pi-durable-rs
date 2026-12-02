@@ -101,9 +101,7 @@ fn tool(name: &str, execute: Execute, replay: ToolReplay) -> ToolRegistration {
 /// A result with one text item.
 fn text_result(text: impl Into<String>) -> ToolExecutionResult {
     ToolExecutionResult {
-        output: Some(vec![TextOrImageContent::Text(TextContent::new(
-            text.into(),
-        ))]),
+        output: Some(vec![TextOrImageContent::Text(TextContent::new(text.into()))].into()),
         ..ToolExecutionResult::default()
     }
 }
@@ -2453,7 +2451,7 @@ mod durable_code_mode_output_and_tool_search {
         github.tools = Some(vec![tool(
             "list_issues",
             returning(ToolExecutionResult {
-                output: Some(Vec::new()),
+                output: Some(Vec::new().into()),
                 ..ToolExecutionResult::default()
             }),
             ToolReplay::Unsafe,

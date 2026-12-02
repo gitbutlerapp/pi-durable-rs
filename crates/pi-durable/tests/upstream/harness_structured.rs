@@ -3912,7 +3912,7 @@ mod tool_rounds_as_the_view_shows_them {
                         }
                         Ok(ToolReturn::Result(
                             pi_durable::harness::types::ToolExecutionResult {
-                                output: Some(Vec::new()),
+                                output: Some(Vec::new().into()),
                                 details: Some(json!({ "fn": deep })),
                                 ..Default::default()
                             },

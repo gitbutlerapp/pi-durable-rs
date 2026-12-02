@@ -71,9 +71,12 @@ async fn execute(
                 return Err(ToolError::new("Operation aborted").into());
             }
             Ok(ToolReturn::Result(ToolExecutionResult {
-                output: Some(vec![TextOrImageContent::Text(TextContent::new(format!(
-                    "Successfully wrote to {path}"
-                )))]),
+                output: Some(
+                    vec![TextOrImageContent::Text(TextContent::new(format!(
+                        "Successfully wrote to {path}"
+                    )))]
+                    .into(),
+                ),
                 ..ToolExecutionResult::default()
             }))
         },
@@ -132,9 +135,12 @@ mod tests {
         };
         assert_eq!(
             result.output,
-            Some(vec![TextOrImageContent::Text(TextContent::new(
-                "Successfully wrote to nested/dir/file.txt"
-            ))])
+            Some(
+                vec![TextOrImageContent::Text(TextContent::new(
+                    "Successfully wrote to nested/dir/file.txt"
+                ))]
+                .into()
+            )
         );
         assert_eq!(
             std::fs::read_to_string(dir.path().join("nested/dir/file.txt")).unwrap(),

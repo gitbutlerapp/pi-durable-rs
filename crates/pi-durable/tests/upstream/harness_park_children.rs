@@ -188,9 +188,7 @@ fn text(message: Option<&ToolResultMessage>) -> String {
 /// `{ output: [{ type: "text", text }] }`.
 fn text_output(text: impl Into<String>) -> Result<ToolReturn, AbortReason> {
     Ok(ToolReturn::Result(ToolExecutionResult {
-        output: Some(vec![TextOrImageContent::Text(TextContent::new(
-            text.into(),
-        ))]),
+        output: Some(vec![TextOrImageContent::Text(TextContent::new(text.into()))].into()),
         ..ToolExecutionResult::default()
     }))
 }
@@ -198,7 +196,7 @@ fn text_output(text: impl Into<String>) -> Result<ToolReturn, AbortReason> {
 /// `{ output: [] }`.
 fn no_output() -> Result<ToolReturn, AbortReason> {
     Ok(ToolReturn::Result(ToolExecutionResult {
-        output: Some(Vec::new()),
+        output: Some(Vec::new().into()),
         ..ToolExecutionResult::default()
     }))
 }
