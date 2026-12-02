@@ -1237,3 +1237,5 @@
 {"time": "2026-12-02T11:17:49+01:00", "event": "finished", "task": "durable-harness-tests-nested", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T11:17:49+01:00", "event": "claim", "task": "fix-setup-js-compat-5", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T11:17:49+01:00", "event": "audit-claim", "task": "durable-harness-tests-nested", "attempt": 1}
+{"time": "2026-12-02T11:25:05+01:00", "event": "started", "task": "fix-setup-js-compat-5", "agent": 2648}
+{"time": "2026-12-02T11:25:05+01:00", "event": "started", "task": "audit:durable-harness-tests-nested", "agent": 2649}
