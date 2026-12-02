@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:27:06+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:27:14+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 148 done, 0 failed, 0 deferred, 4 running, 28 todo, of 180.
+Tasks: 148 done, 0 failed, 0 deferred, 4 running, 29 todo, of 181.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
 - Phase 2: 28 of 31 done
-- Phase 3: 30 of 35 done
+- Phase 3: 30 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 14 of 18 done
 
 ## Next
 
-Ready: durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash.
+Ready: fix-ai-types-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
 Running: durable-session-tests-3 (agent 2574, slot 2), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-diff-schema-1 (agent 2572, slot 4), fix-durable-session-tests-2-1 (agent 2575, slot 1).
 
 ## For David
@@ -481,7 +481,6 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 
 ## Last events
 
-- 2026-12-02T07:14:44+01:00 claim task=fix-telemetry-memory-1, slot=2, attempt=1
 - 2026-12-02T07:14:44+01:00 audit-claim task=diff-schema, attempt=1
 - 2026-12-02T07:14:44+01:00 started task=fix-telemetry-memory-1, agent=2570
 - 2026-12-02T07:14:44+01:00 started task=audit:diff-schema, agent=2571
@@ -511,3 +510,4 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 - 2026-12-02T07:27:06+01:00 audit-claim task=compat-golden-read, attempt=1
 - 2026-12-02T07:27:06+01:00 started task=fix-durable-session-tests-2-1, agent=2575
 - 2026-12-02T07:27:06+01:00 started task=audit:compat-golden-read, agent=2576
+- 2026-12-02T07:27:14+01:00 fix-added task=fix-ai-types-3, source=ai-types, findings=1
