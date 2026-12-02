@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:01:14+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:01:17+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 108 done, 0 failed, 0 deferred, 4 running, 50 todo, of 162.
+Tasks: 109 done, 0 failed, 0 deferred, 3 running, 50 todo, of 162.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 26 of 34 done
-- Phase 4: 28 of 51 done
+- Phase 4: 29 of 51 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: fix-ai-oauth-providers-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3).
+Ready: fix-ai-oauth-providers-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios.
+Running: ca-model-runtime-src (agent 2511, slot 4), mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3).
 
 ## For David
 
@@ -307,6 +307,7 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 | durable-codemode-src | 2026-12-02T04:05 | 1 | 02677420e |
 | durable-images | 2026-12-02T04:39 | 1 | c534763f6 |
 | durable-tool-search | 2026-12-02T04:24 | 1 | 9dc3d0c52 |
+| durable-api | 2026-12-02T05:01 | 1 | f07729faa |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -361,8 +362,6 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 
 ## Last events
 
-- 2026-12-02T04:45:55+01:00 notes-added task=fix-ai-codex-src-1, text=check-then-act across pi-ai; shared terminated error
-- 2026-12-02T04:46:06+01:00 done task=fix-durable-harness-tests-lifecycle-1, commit=c962e95520006199b604bfdbe5158c3c2d994085
 - 2026-12-02T04:46:06+01:00 finished task=fix-durable-harness-tests-lifecycle-1, state=done, outcome=DONE
 - 2026-12-02T04:46:06+01:00 fix-added task=fix-durable-images-2, source=durable-images, findings=2
 - 2026-12-02T04:46:06+01:00 audit-done task=durable-images, findings=2, fix=fix-durable-images-2
@@ -391,3 +390,5 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 - 2026-12-02T04:58:22+01:00 fix-added task=fix-ai-oauth-providers-1, source=ai-oauth-providers, findings=1
 - 2026-12-02T05:01:14+01:00 fix-added task=fix-durable-api-1, source=durable-api, findings=1
 - 2026-12-02T05:01:14+01:00 audit-queued task=durable-api, text=supervisor: the public API the app will use
+- 2026-12-02T05:01:17+01:00 done task=durable-api, commit=f07729faa2f3abca6be8aa0bd5540f177e2dec74
+- 2026-12-02T05:01:17+01:00 finished task=durable-api, state=done, outcome=DONE
