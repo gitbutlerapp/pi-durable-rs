@@ -1690,3 +1690,4 @@
 {"time": "2026-12-02T21:10:52+01:00", "event": "fix-added", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "source": "fix-fix-durable-harness-tests-signals-1-1", "findings": 5}
 {"time": "2026-12-02T21:10:52+01:00", "event": "audit-done", "task": "fix-fix-durable-harness-tests-signals-1-1", "findings": 6, "fix": "fix-fix-fix-durable-harness-tests-signals-1-1-1"}
 {"time": "2026-12-02T21:10:52+01:00", "event": "finished", "task": "audit:fix-fix-durable-harness-tests-signals-1-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T21:10:53+01:00", "event": "claim", "task": "fix-fix-fix-durable-harness-tests-signals-1-1-1", "slot": 1, "attempt": 1}
