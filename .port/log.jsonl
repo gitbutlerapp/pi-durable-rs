@@ -1218,3 +1218,8 @@
 {"time": "2026-12-02T10:34:59+01:00", "event": "finished", "task": "durable-harness-tests-generation", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T10:35:00+01:00", "event": "done", "task": "fix-setup-js-compat-3", "commit": "720ad2ef0e784d88f2de0e97339690a935442d1e", "tests": ["pi-js: no upstream test files (check command `cargo test -p pi-js`, passing)", "scenarios: 131/132 checks (main: 131/132); differential 196 of 201 workspace-wide"]}
 {"time": "2026-12-02T10:35:00+01:00", "event": "finished", "task": "fix-setup-js-compat-3", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T10:35:00+01:00", "event": "claim", "task": "fix-diff-harness-crash-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T10:35:00+01:00", "event": "claim", "task": "durable-harness-tests-hooks", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T10:35:00+01:00", "event": "claim", "task": "durable-harness-tests-inbox", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T10:35:00+01:00", "event": "claim", "task": "durable-harness-tests-nested", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T10:35:00+01:00", "event": "audit-claim", "task": "durable-harness-tests-generation", "attempt": 1}
