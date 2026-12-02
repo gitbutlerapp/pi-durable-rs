@@ -1166,3 +1166,4 @@
 {"time": "2026-12-02T09:06:48+01:00", "event": "done", "task": "fix-ai-streaming-json-2", "commit": "e1205bfca4d17b66c6bdc99b8156bb8cbae26c5e", "tests": ["packages/ai/test/streaming-json.test.ts: 31 of 31 cases ported, 31 passing, 0 skipped, 0 ignored", "packages/ai/test/context-estimate.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks in the slot run (main: 131/132; the land run on the rebased tree scored 131/132); pi_ai_diff: 55 of 55 differential"]}
 {"time": "2026-12-02T09:06:48+01:00", "event": "finished", "task": "fix-ai-streaming-json-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T09:06:49+01:00", "event": "claim", "task": "durable-env-node-tests", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T09:12:29+01:00", "event": "notes-added", "task": "durable-env-node-tests", "text": "supervisor: claim lost (loop killed while waiting for the land lock before start_agent); back to todo"}

@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:12:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:12:29+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 171 done, 0 failed, 0 deferred, 4 running, 18 todo, of 193.
+Tasks: 171 done, 0 failed, 0 deferred, 3 running, 19 todo, of 193.
 - Phase 0: 4 of 5 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 171 done, 0 failed, 0 deferred, 4 running, 18 todo, of 193.
 
 ## Next
 
-Ready: durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery.
-Running: diff-harness-crash (agent 2599, slot 1), durable-env-node-tests (agent 0, slot 3), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
+Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
+Running: diff-harness-crash (agent 2599, slot 1), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
 
 ## For David
 
@@ -602,7 +602,6 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 
 ## Last events
 
-- 2026-12-02T08:42:30+01:00 started task=diff-harness-crash, agent=2599
 - 2026-12-02T08:42:38+01:00 fix-added task=fix-durable-harness-scheduler-1-1, source=durable-harness-scheduler-1, findings=1
 - 2026-12-02T08:49:21+01:00 done task=diff-codemode-journal, commit=de14f84311bf524c8304ccfa50f8dfafddafb53f
 - 2026-12-02T08:49:21+01:00 finished task=diff-codemode-journal, state=done, outcome=DONE
@@ -632,3 +631,4 @@ After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 - 2026-12-02T09:06:48+01:00 done task=fix-ai-streaming-json-2, commit=e1205bfca4d17b66c6bdc99b8156bb8cbae26c5e
 - 2026-12-02T09:06:48+01:00 finished task=fix-ai-streaming-json-2, state=done, outcome=DONE
 - 2026-12-02T09:06:49+01:00 claim task=durable-env-node-tests, slot=3, attempt=1
+- 2026-12-02T09:12:29+01:00 notes-added task=durable-env-node-tests, text=supervisor: claim lost (loop killed while waiting for the land lock before start_agent); back to todo
