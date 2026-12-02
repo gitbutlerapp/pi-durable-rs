@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:26:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:27:58+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 134 done, 0 failed, 0 deferred, 4 running, 35 todo, of 173.
+Tasks: 135 done, 0 failed, 0 deferred, 3 running, 35 todo, of 173.
 - Phase 0: 4 of 4 done
-- Phase 1: 27 of 33 done
+- Phase 1: 28 of 33 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 36 of 55 done
@@ -17,7 +17,7 @@ Tasks: 134 done, 0 failed, 0 deferred, 4 running, 35 todo, of 173.
 ## Next
 
 Ready: fix-chord-delta-core-2, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
-Running: chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2).
+Running: mcp-client (agent 2547, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2).
 
 ## For David
 
@@ -83,16 +83,16 @@ Found during the port:
 
 ## Score
 
-After chord-output at 2026-12-02T06:26:19+01:00:
+After mcp-client at 2026-12-02T06:27:46+01:00:
 
-- Upstream cases: 1530 of 3388 passing; 1579 ported, 26 skipped, 49 ignored.
+- Upstream cases: 1565 of 3388 passing; 1614 ported, 26 skipped, 49 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1530 | 0 to 76 | 0 to 123 | 119 |
+| 2026-12-02 | 178 to 1565 | 0 to 76 | 0 to 123 | 120 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -105,7 +105,7 @@ After chord-output at 2026-12-02T06:26:19+01:00:
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 378 | 375 | 0 | 3 | 76/76 |
-| pi-mcp | 177 | 110 | 110 | 0 | 0 | 0/0 |
+| pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 100 | 100 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
@@ -118,7 +118,7 @@ After chord-output at 2026-12-02T06:26:19+01:00:
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 104 |
 | pi-durable | 1523 | 422 | 0 | 513 | 0 | 3 | 452 |
-| pi-mcp | 177 | 132 | 0 | 131 | 0 | 0 | 25 |
+| pi-mcp | 177 | 168 | 0 | 166 | 0 | 0 | 27 |
 | pi-schema | 329 | 102 | 8 | 245 | 0 | 0 | 71 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
@@ -299,6 +299,7 @@ After chord-output at 2026-12-02T06:26:19+01:00:
 | chord-delta-tracker | 2026-12-02T05:28 | 1 | 2e50ebf5c |
 | schema-conformance | 2026-12-02T05:23 | 1 | 740f085f2 |
 | chord-delta-tracker-tests | 2026-12-02T06:25 | 1 | 0cde2476e |
+| chord-output | 2026-12-02T06:27 | 1 | 7a7f50bd3 |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -419,8 +420,6 @@ After chord-output at 2026-12-02T06:26:19+01:00:
 
 ## Last events
 
-- 2026-12-02T06:13:25+01:00 claim task=chord-delta-tracker-tests, slot=2, attempt=1
-- 2026-12-02T06:13:25+01:00 started task=chord-delta-tracker-tests, agent=2549
 - 2026-12-02T06:13:29+01:00 audit-queued task=ca-skills, text=supervisor: YAML parser replaced (granit-parser for the yaml package)
 - 2026-12-02T06:13:32+01:00 audit-claim task=ca-skills, attempt=1
 - 2026-12-02T06:13:33+01:00 started task=audit:ca-skills, agent=2550
@@ -449,3 +448,5 @@ After chord-output at 2026-12-02T06:26:19+01:00:
 - 2026-12-02T06:25:35+01:00 claim task=fix-diff-harness-scenarios-1, slot=2, attempt=1
 - 2026-12-02T06:26:20+01:00 started task=fix-diff-harness-scenarios-1, agent=2555
 - 2026-12-02T06:26:40+01:00 fix-added task=fix-chord-delta-core-2, source=chord-delta-core, findings=1
+- 2026-12-02T06:27:58+01:00 done task=chord-output, commit=7a7f50bd3e99a1b5395540769a986efd59e92bb3
+- 2026-12-02T06:27:58+01:00 finished task=chord-output, state=done, outcome=DONE

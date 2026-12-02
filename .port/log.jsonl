@@ -913,3 +913,5 @@
 {"time": "2026-12-02T06:25:35+01:00", "event": "claim", "task": "fix-diff-harness-scenarios-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T06:26:20+01:00", "event": "started", "task": "fix-diff-harness-scenarios-1", "agent": 2555}
 {"time": "2026-12-02T06:26:40+01:00", "event": "fix-added", "task": "fix-chord-delta-core-2", "source": "chord-delta-core", "findings": 1}
+{"time": "2026-12-02T06:27:58+01:00", "event": "done", "task": "chord-output", "commit": "7a7f50bd3e99a1b5395540769a986efd59e92bb3", "tests": ["packages/chord/test/output.test.ts: 22 of 22 cases ported, 22 passing, 0 skipped, 0 ignored", "packages/chord/test/output-skip.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); chord_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T06:27:58+01:00", "event": "finished", "task": "chord-output", "state": "done", "outcome": "DONE"}
