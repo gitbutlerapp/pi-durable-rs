@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:30:23+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:32:37+01:00; do not edit.
 
 ## Status
 
@@ -631,7 +631,6 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 
 ## Last events
 
-- 2026-12-02T12:09:47+01:00 started task=fix-durable-harness-tests-hooks-1, agent=2658
 - 2026-12-02T12:09:47+01:00 started task=fix-setup-js-compat-5, agent=2659
 - 2026-12-02T12:09:59+01:00 requeue task=fix-diff-harness-crash-1, reason=the main checkout was dirty when it tried to land, text=4: the crash lost the model request. Upstream retries it after a 2000 ms backoff, which is past `advance: 0`, so the signal step finds no tool task.
 - tool-signal 7: the `ask` tool is unsafe to replay, so upstream fails it as interrupted and no task is left to signal.
@@ -664,3 +663,4 @@ The disk was full, which broke one test run. Each slot's target directory holds 
 - 2026-12-02T12:29:10+01:00 claim task=durable-harness-tests-runs, slot=2, attempt=1
 - 2026-12-02T12:29:10+01:00 started task=durable-harness-tests-runs, agent=2668
 - 2026-12-02T12:30:23+01:00 fix-added task=fix-durable-harness-tests-ownership-1, source=durable-harness-tests-ownership, findings=2
+- 2026-12-02T12:32:36+01:00 notes-added task=fix-durable-harness-tests-ownership-1, text=audited (scheduler ordering)

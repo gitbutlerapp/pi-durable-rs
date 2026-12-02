@@ -1292,3 +1292,4 @@
 {"time": "2026-12-02T12:29:10+01:00", "event": "claim", "task": "durable-harness-tests-runs", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T12:29:10+01:00", "event": "started", "task": "durable-harness-tests-runs", "agent": 2668}
 {"time": "2026-12-02T12:30:23+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-ownership-1", "source": "durable-harness-tests-ownership", "findings": 2}
+{"time": "2026-12-02T12:32:36+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-ownership-1", "text": "audited (scheduler ordering)"}
