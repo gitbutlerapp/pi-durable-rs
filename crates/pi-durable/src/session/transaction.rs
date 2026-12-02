@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use async_trait::async_trait;
 use chord::context::{BACKGROUND_CONTEXT, Context};
 use chord::delta::{
-    Change, Draft, Op, PendingOps, PendingTake, Prepared, Tracker, TrackerError, track,
+    Change, Draft, Json, Op, PendingOps, PendingTake, Prepared, Tracker, TrackerError, track,
 };
 use chord::json::{JsonValue, TypeError};
 use chord::watch::PlainError;
@@ -1357,7 +1357,7 @@ impl Transaction {
             DocumentScope::Session => {}
         }
         self.assert_open()?;
-        let value = definition.initial(seed.as_ref())?;
+        let value = strict_json(definition.initial(seed.as_ref())?)?;
         let id: DocumentId = id_from_number(self.storage().mint_id().await?);
         self.assert_open()?;
         let tracker = Arc::new(track(value));
@@ -2741,6 +2741,23 @@ fn type_error(message: impl Into<String>) -> AbortReason {
     AbortReason::error(TypeError {
         message: message.into(),
     })
+}
+
+/// `copyJson(value)` of a document's initial value: a [`Json`] is immutable, so nothing is copied, but it must be
+/// strict JSON, which a [`Json`] breaks only with a non-finite number.
+fn strict_json(value: JsonObject) -> Result<JsonObject, AbortReason> {
+    fn check(value: &Json) -> Result<(), AbortReason> {
+        match value {
+            Json::Number(number) if !number.is_finite() => Err(type_error(
+                "Value contains a non-finite number and is not strict JSON",
+            )),
+            Json::Array(items) => items.iter().try_for_each(check),
+            Json::Object(members) => members.values().try_for_each(check),
+            _ => Ok(()),
+        }
+    }
+    check(&value)?;
+    Ok(value)
 }
 
 /// What `materializeDocumentValue` and `checkRecordVersion` throw.
