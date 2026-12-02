@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:53:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:57:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 155 done, 0 failed, 0 deferred, 4 running, 24 todo, of 183.
+Tasks: 156 done, 0 failed, 0 deferred, 3 running, 25 todo, of 184.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
-- Phase 2: 31 of 33 done
+- Phase 2: 32 of 34 done
 - Phase 3: 32 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context.
-Running: ai-codex-tests-2 (agent 2584, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1), fix-durable-session-tests-3-1 (agent 2582, slot 3).
+Ready: fix-durable-session-tests-4-1, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction.
+Running: ai-codex-tests-2 (agent 2584, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1).
 
 ## For David
 
@@ -96,7 +96,7 @@ Found during the port:
 
 ## Score
 
-After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
+After fix-durable-session-tests-3-1 at 2026-12-02T07:57:34+01:00:
 
 - Upstream cases: 1984 of 3388 passing; 2051 ported, 56 skipped, 67 ignored.
 - Differential tests: 99 of 99 passing.
@@ -105,7 +105,7 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1984 | 0 to 99 | 0 to 123 | 139 |
+| 2026-12-02 | 178 to 1984 | 0 to 99 | 0 to 123 | 140 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -127,11 +127,11 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 320 | 5 | 320 | 0 | 0 | 46 |
+| chord | 299 | 320 | 5 | 320 | 0 | 0 | 49 |
 | pi-ai | 649 | 649 | 2 | 861 | 0 | 65 | 182 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
-| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 452 |
+| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 457 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 80 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -328,7 +328,7 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
 | durable-session-tests-2 | done | 3 findings, fix task fix-durable-session-tests-2-1 | .port/audits/durable-session-tests-2.md |
 | durable-session-tests-3 | done | 1 findings, fix task fix-durable-session-tests-3-1 | .port/audits/durable-session-tests-3.md |
-| durable-session-tests-4 | running |  |  |
+| durable-session-tests-4 | done | 2 findings, fix task fix-durable-session-tests-4-1 | .port/audits/durable-session-tests-4.md |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -508,6 +508,7 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 | fix-diff-schema-1 | 2026-12-02T07:37 | 1 | e9e92caec |
 | fix-durable-session-tests-2-1 | 2026-12-02T07:35 | 1 | e4740394d |
 | fix-ai-types-3 | 2026-12-02T07:39 | 1 | d118f5a50 |
+| fix-durable-session-tests-3-1 | 2026-12-02T07:57 | 1 | d273e764a |
 
 ## Failed and deferred
 
@@ -516,11 +517,6 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 
 ## Last events
 
-- 2026-12-02T07:34:54+01:00 started task=durable-session-tests-4, agent=2578
-- 2026-12-02T07:34:54+01:00 started task=audit:durable-session-tests-3, agent=2579
-- 2026-12-02T07:35:12+01:00 done task=fix-durable-session-tests-2-1, commit=e4740394d6cef8f9bc6b1cada789f6c7db3281cf
-- 2026-12-02T07:35:12+01:00 finished task=fix-durable-session-tests-2-1, state=done, outcome=DONE
-- 2026-12-02T07:35:12+01:00 claim task=ai-anthropic-tests-2, slot=1, attempt=1
 - 2026-12-02T07:37:12+01:00 started task=ai-anthropic-tests-2, agent=2580
 - 2026-12-02T07:37:20+01:00 done task=fix-diff-schema-1, commit=e9e92caecc2e8982514a9b4528afd68c2ec8ce83
 - 2026-12-02T07:37:20+01:00 finished task=fix-diff-schema-1, state=done, outcome=DONE
@@ -546,3 +542,8 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 - 2026-12-02T07:53:35+01:00 audit-claim task=durable-session-tests-4, attempt=1
 - 2026-12-02T07:53:36+01:00 started task=ai-codex-tests-2, agent=2584
 - 2026-12-02T07:53:36+01:00 started task=audit:durable-session-tests-4, agent=2585
+- 2026-12-02T07:57:03+01:00 fix-added task=fix-durable-session-tests-4-1, source=durable-session-tests-4, findings=2
+- 2026-12-02T07:57:03+01:00 audit-done task=durable-session-tests-4, findings=2, fix=fix-durable-session-tests-4-1
+- 2026-12-02T07:57:03+01:00 finished task=audit:durable-session-tests-4, state=done, outcome=AUDITED
+- 2026-12-02T07:57:52+01:00 done task=fix-durable-session-tests-3-1, commit=d273e764ab19f5207cad6f73165ad7fd830fad0c
+- 2026-12-02T07:57:52+01:00 finished task=fix-durable-session-tests-3-1, state=done, outcome=DONE
