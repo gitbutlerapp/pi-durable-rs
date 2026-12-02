@@ -3965,10 +3965,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- codemode:: codemode_checkpoints:: codemode_describe:: codemode_models::"
 done = "python3 scripts/check-task.py durable-codemode-tests"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2543
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
