@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 94 done, 0 failed, 0 deferred, 3 running, 56 todo, of 153.
+Tasks: 94 done, 0 failed, 0 deferred, 4 running, 55 todo, of 153.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 24 of 29 done
@@ -16,8 +16,8 @@ Tasks: 94 done, 0 failed, 0 deferred, 3 running, 56 todo, of 153.
 
 ## Next
 
-Ready: fix-durable-codemode-src-1, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: compat-cross-writer (agent 2496, slot 3), ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1).
+Ready: ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
+Running: compat-cross-writer (agent 2496, slot 3), ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2).
 
 ## For David
 
@@ -231,7 +231,7 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
-| scenarios-storage | todo |  |  |
+| scenarios-storage | running |  |  |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
@@ -343,10 +343,6 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 
 ## Last events
 
-- 2026-12-02T03:49:54+01:00 started task=audit:fix-ai-responses-shared-1, agent=2493
-- 2026-12-02T03:52:19+01:00 audit-done task=fix-ai-responses-shared-1, findings=0, fix=
-- 2026-12-02T03:52:19+01:00 finished task=audit:fix-ai-responses-shared-1, state=done, outcome=AUDITED
-- 2026-12-02T03:52:34+01:00 done task=durable-harness-support, commit=811bd0396a2cfd1e8d5d1cb25698608ec08d6393
 - 2026-12-02T03:52:34+01:00 finished task=durable-harness-support, state=done, outcome=DONE
 - 2026-12-02T03:52:34+01:00 claim task=durable-harness-tests-lifecycle, slot=1, attempt=1
 - 2026-12-02T03:52:34+01:00 audit-claim task=durable-harness-support, attempt=1
@@ -373,3 +369,7 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 - 2026-12-02T04:07:09+01:00 fix-added task=fix-durable-codemode-src-1, source=durable-codemode-src, findings=1
 - 2026-12-02T04:07:18+01:00 done task=scenarios-storage, commit=c504eb8e5b5fb60980166703004b2c3ed1f25c1d
 - 2026-12-02T04:07:18+01:00 finished task=scenarios-storage, state=done, outcome=DONE
+- 2026-12-02T04:07:18+01:00 claim task=fix-durable-codemode-src-1, slot=2, attempt=1
+- 2026-12-02T04:07:18+01:00 audit-claim task=scenarios-storage, attempt=1
+- 2026-12-02T04:07:18+01:00 started task=fix-durable-codemode-src-1, agent=2499
+- 2026-12-02T04:07:18+01:00 started task=audit:scenarios-storage, agent=2500
