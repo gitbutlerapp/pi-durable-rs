@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:35:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:35:36+01:00; do not edit.
 
 ## Status
 
@@ -618,7 +618,6 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 
 ## Last events
 
-- 2026-12-02T10:01:41+01:00 for-david task=fix-durable-sqlite-storage-2, item=How to make the order of concurrent Harness tasks match TypeScript. Matching upstream's turns only in the SQLite storage does not do it, and it costs 7 times as much per commit. Three ways forward: (a) a single-thread executor with a cheap FIFO microtask queue, plus a port of every upstream await in Session and Harness, which is a large task of its own; (b) compare the scenario and crash events of independent concurrent tasks without their relative order; (c) keep the SQLite thread.
 - 2026-12-02T10:01:41+01:00 finished task=fix-durable-sqlite-storage-2, state=done, outcome=DEFERRED
 - 2026-12-02T10:01:41+01:00 claim task=fix-durable-harness-tests-compaction-1, slot=2, attempt=1
 - 2026-12-02T10:01:41+01:00 started task=fix-durable-harness-tests-compaction-1, agent=2621
@@ -648,3 +647,4 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 - 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-nested, agent=2637
 - 2026-12-02T10:35:01+01:00 started task=audit:durable-harness-tests-generation, agent=2638
 - 2026-12-02T10:35:32+01:00 fix-added task=fix-setup-js-compat-4, source=setup-js-compat, findings=1
+- 2026-12-02T10:35:36+01:00 notes-added task=fix-setup-js-compat-4, text=select! cancel-safety sweep; audited

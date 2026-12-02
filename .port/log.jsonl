@@ -1229,3 +1229,4 @@
 {"time": "2026-12-02T10:35:01+01:00", "event": "started", "task": "durable-harness-tests-nested", "agent": 2637}
 {"time": "2026-12-02T10:35:01+01:00", "event": "started", "task": "audit:durable-harness-tests-generation", "agent": 2638}
 {"time": "2026-12-02T10:35:32+01:00", "event": "fix-added", "task": "fix-setup-js-compat-4", "source": "setup-js-compat", "findings": 1}
+{"time": "2026-12-02T10:35:36+01:00", "event": "notes-added", "task": "fix-setup-js-compat-4", "text": "select! cancel-safety sweep; audited"}
