@@ -1,9 +1,9 @@
 //! Port of packages/durable/test/session-cached-storage.test.ts at upstream 0b251093e.
 //!
 //! Deviations from upstream:
-//! - `CountingStorage extends MemoryStorage` wraps a [`MemoryStorage`] and delegates. Its task read yields to the
-//!   runtime once before it reads, as a JavaScript `await` of the backend does, so a read can be in flight while a
-//!   commit is published.
+//! - `CountingStorage extends MemoryStorage` wraps a [`MemoryStorage`] and delegates. Its task read reads the record
+//!   at once, as upstream's MemoryStorage does when called, then yields to the runtime once, as a JavaScript `await`
+//!   of the backend does, so a read holding the old record can be in flight while a commit is published.
 //! - A read upstream starts without awaiting is polled once, which puts it in flight.
 //! - The cache keeps copies of written records (cached_storage.rs), so the last case checks that the read returns the
 //!   written record without a backend read, where upstream checks identity and `Object.isFrozen`.
@@ -185,8 +185,10 @@ impl Storage for CountingStorage {
 
     async fn task(&self, id: TaskId, context: &Context) -> Result<Option<TaskRecord>, AbortReason> {
         self.task_reads.fetch_add(1, Ordering::SeqCst);
+        // MemoryStorage reads when called; the await of the result comes after.
+        let record = self.memory.task(id, context).await;
         tokio::task::yield_now().await;
-        self.memory.task(id, context).await
+        record
     }
 
     async fn scan_tasks(

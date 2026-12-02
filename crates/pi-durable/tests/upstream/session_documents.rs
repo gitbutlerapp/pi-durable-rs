@@ -17,7 +17,7 @@
 //!   crates/chord/src/delta/tracker.rs diffs the working value against the base, so its ops differ in shape from the
 //!   ops upstream records, and a structural no-op (shift then unshift) leaves no ops.
 //! - An unloaded document reloads with the same content; MemoryStorage's values share their containers, so the case
-//!   does not check that the reload is a new value.
+//!   checks that the reload read storage, where upstream checks that the reload is a new value.
 //! - Assigning a `Json` places that immutable value: two placements of one value share it, and a later change of the
 //!   caller's copy cannot reach either.
 
@@ -1458,19 +1458,27 @@ mod session_document_transactions {
 
     #[tokio::test]
     async fn reloads_an_unloaded_document_from_storage() {
-        let (TestSession { session, .. }, conversation_id) = setup_live().await;
+        let (
+            TestSession {
+                session, storage, ..
+            },
+            conversation_id,
+        ) = setup_live().await;
+        let reads = || storage.document_read_count.load(Ordering::SeqCst);
         let loaded = snapshot(&session, &live_doc(), conv(conversation_id))
             .await
             .unwrap()
             .unwrap();
+        let before = reads();
         session.unload_documents().await.unwrap();
         let reloaded = snapshot(&session, &live_doc(), conv(conversation_id))
             .await
             .unwrap()
             .unwrap();
         // Upstream's reload is a new object (`not.toBe`). MemoryStorage keeps document values as persistent `Json`
-        // whose clones share their containers (memory.rs), so the reload may be the stored value itself; what this
-        // checks is that the Session read it back from storage with the same content.
+        // whose clones share their containers (memory.rs), so the reload may share the stored value; the read count
+        // shows that unloading dropped the document and the snapshot read it back from storage.
+        assert!(reads() > before);
         assert_eq!(reloaded, loaded);
         commit(&session, move |tx| {
             async move {
@@ -1483,6 +1491,7 @@ mod session_document_transactions {
         })
         .await
         .unwrap();
+        let before = reads();
         session.unload_documents().await.unwrap();
         assert_eq!(
             *get(
@@ -1494,6 +1503,7 @@ mod session_document_transactions {
             ),
             Json::from(json!(["a", "b", "c"]))
         );
+        assert!(reads() > before);
     }
 
     /// Records the context of the last publication it got.
