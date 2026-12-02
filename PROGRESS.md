@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:30+01:00; do not edit.
 
 ## Status
 
@@ -344,7 +344,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:18:50+01:00 claim task=ai-codex-src, slot=2, attempt=1
 - 2026-12-02T04:18:50+01:00 started task=ai-codex-src, agent=2506
 - 2026-12-02T04:19:16+01:00 fix-added task=fix-durable-harness-tests-lifecycle-1, source=durable-harness-tests-lifecycle, findings=7
 - 2026-12-02T04:19:16+01:00 audit-done task=durable-harness-tests-lifecycle, findings=7, fix=fix-durable-harness-tests-lifecycle-1
@@ -374,3 +373,4 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:35:28+01:00 audit-claim task=scenarios-provider, attempt=1
 - 2026-12-02T04:39:24+01:00 started task=ca-model-runtime-src, agent=2511
 - 2026-12-02T04:39:24+01:00 started task=audit:scenarios-provider, agent=2512
+- 2026-12-02T04:39:30+01:00 notes-added task=diff-harness-scenarios, text=virtual clock and mulberry32

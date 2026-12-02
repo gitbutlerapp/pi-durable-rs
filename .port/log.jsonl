@@ -691,3 +691,4 @@
 {"time": "2026-12-02T04:35:28+01:00", "event": "audit-claim", "task": "scenarios-provider", "attempt": 1}
 {"time": "2026-12-02T04:39:24+01:00", "event": "started", "task": "ca-model-runtime-src", "agent": 2511}
 {"time": "2026-12-02T04:39:24+01:00", "event": "started", "task": "audit:scenarios-provider", "agent": 2512}
+{"time": "2026-12-02T04:39:30+01:00", "event": "notes-added", "task": "diff-harness-scenarios", "text": "virtual clock and mulberry32"}
