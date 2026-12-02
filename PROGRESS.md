@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:12:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:14:22+01:00; do not edit.
 
 ## Status
 
@@ -63,7 +63,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
+After fix-durable-session-tests-1-2 at 2026-12-02T03:14:04+01:00:
 
 - Upstream cases: 838 of 3388 passing; 890 ported, 13 skipped, 52 ignored.
 - Differential tests: 7 of 7 passing.
@@ -72,7 +72,7 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 838 | 0 to 7 | 0 to 0 | 63 |
+| 2026-12-02 | 178 to 838 | 0 to 7 | 0 to 0 | 64 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -320,7 +320,6 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 
 ## Last events
 
-- 2026-12-02T02:57:43+01:00 started task=fix-durable-harness-tool-1, agent=2475
 - 2026-12-02T03:01:23+01:00 done task=fix-durable-harness-generation-1, commit=281b9ea6fc8fb5e0a730fc44ecbc2c8daa0a1bae
 - 2026-12-02T03:01:23+01:00 finished task=fix-durable-harness-generation-1, state=done, outcome=DONE
 - 2026-12-02T03:01:23+01:00 claim task=fix-durable-session-tests-1-1, slot=4, attempt=1
@@ -350,3 +349,4 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 - 2026-12-02T03:11:50+01:00 claim task=fix-compat-fixture-dbs-1, slot=4, attempt=1
 - 2026-12-02T03:11:50+01:00 started task=fix-compat-fixture-dbs-1, agent=2481
 - 2026-12-02T03:12:59+01:00 fix-added task=fix-durable-harness-generation-3, source=durable-harness-generation, findings=1
+- 2026-12-02T03:14:22+01:00 notes-added task=compat-golden-read, text=typed round trip of every record
