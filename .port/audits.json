@@ -348,5 +348,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "3 findings, fix task fix-durable-session-tests-2-1"
+ },
+ "compat-golden-read": {
+  "status": "todo",
+  "commit": "3d5b6f93d3ee79fbe9aa2d0f78cab374ec65e638",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

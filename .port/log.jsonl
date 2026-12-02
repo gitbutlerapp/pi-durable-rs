@@ -1013,3 +1013,5 @@
 {"time": "2026-12-02T07:21:53+01:00", "event": "audit-done", "task": "durable-session-tests-2", "findings": 3, "fix": "fix-durable-session-tests-2-1"}
 {"time": "2026-12-02T07:21:53+01:00", "event": "finished", "task": "audit:durable-session-tests-2", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T07:22:06+01:00", "event": "notes-added", "task": "fix-durable-session-tests-2-1", "text": "test-hooks cargo feature for spy hooks and chord item_reads"}
+{"time": "2026-12-02T07:27:05+01:00", "event": "done", "task": "compat-golden-read", "commit": "3d5b6f93d3ee79fbe9aa2d0f78cab374ec65e638", "tests": ["(no upstream test file: this is a tool task, and its check is scripts/golden-read.sh, which passes on today's copy of the app database)", "scenarios: 123/123 checks (main: 123/123); pi-durable: no differential tests of its own in this task (workspace differential tests 97 of 97 at landing)"]}
+{"time": "2026-12-02T07:27:05+01:00", "event": "finished", "task": "compat-golden-read", "state": "done", "outcome": "DONE"}

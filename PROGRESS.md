@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:26:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:27:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 147 done, 0 failed, 0 deferred, 4 running, 29 todo, of 180.
+Tasks: 148 done, 0 failed, 0 deferred, 3 running, 29 todo, of 180.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
-- Phase 2: 27 of 31 done
+- Phase 2: 28 of 31 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
 - Phase 5: 14 of 18 done
@@ -17,7 +17,7 @@ Tasks: 147 done, 0 failed, 0 deferred, 4 running, 29 todo, of 180.
 ## Next
 
 Ready: fix-durable-session-tests-2-1, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
-Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-3 (agent 2574, slot 2), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-diff-schema-1 (agent 2572, slot 4).
+Running: durable-session-tests-3 (agent 2574, slot 2), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-diff-schema-1 (agent 2572, slot 4).
 
 ## For David
 
@@ -279,6 +279,7 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
+| compat-golden-read | todo |  |  |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
@@ -366,6 +367,7 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 | compat-fixture-dbs | 2026-12-02T03:07 | 1 | c8e6608b2 |
 | compat-cross-writer | 2026-12-02T04:10 | 1 | c3fa338fb |
 | scenarios-storage | 2026-12-02T04:07 | 1 | c504eb8e5 |
+| compat-golden-read | 2026-12-02T07:27 | 1 | 3d5b6f93d |
 | durable-session-tests-2 | 2026-12-02T07:18 | 1 | a374f98cc |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
@@ -479,8 +481,6 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 
 ## Last events
 
-- 2026-12-02T07:09:03+01:00 claim task=fix-fix-ca-skills-1-1, slot=3, attempt=1
-- 2026-12-02T07:09:03+01:00 started task=fix-fix-ca-skills-1-1, agent=2569
 - 2026-12-02T07:09:09+01:00 fix-added task=fix-telemetry-memory-1, source=telemetry-memory, findings=2
 - 2026-12-02T07:14:44+01:00 done task=diff-schema, commit=3262af2b30f04448f94d3efa3208afa5af9c734f
 - 2026-12-02T07:14:44+01:00 for-david task=diff-schema, item=A `$ref` cycle that consumes nothing, such as `{"$ref": "#"}`, overflows the stack in Rust's check() and aborts the process. Upstream throws RangeError "Maximum call stack size exceeded" from check() instead. A `Check` is `Fn(&Value) -> bool`, so Rust cannot throw there. Matching upstream needs a depth limit, or a fallible check, in pi-schema. The generator avoids these schemas.
@@ -509,3 +509,5 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 - 2026-12-02T07:21:53+01:00 audit-done task=durable-session-tests-2, findings=3, fix=fix-durable-session-tests-2-1
 - 2026-12-02T07:21:53+01:00 finished task=audit:durable-session-tests-2, state=done, outcome=AUDITED
 - 2026-12-02T07:22:06+01:00 notes-added task=fix-durable-session-tests-2-1, text=test-hooks cargo feature for spy hooks and chord item_reads
+- 2026-12-02T07:27:05+01:00 done task=compat-golden-read, commit=3d5b6f93d3ee79fbe9aa2d0f78cab374ec65e638
+- 2026-12-02T07:27:05+01:00 finished task=compat-golden-read, state=done, outcome=DONE

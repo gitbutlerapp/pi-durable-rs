@@ -1902,10 +1902,10 @@ skip_limit = 10
 check = "scripts/golden-read.sh"
 done = "python3 scripts/check-task.py compat-golden-read"
 notes = "scripts/golden-read.sh: copy the app database ONLY with `sqlite3 \"file:$HOME/Library/Application Support/Agent/instances/main/server/agent.sqlite?mode=ro\" \".backup <main>/.cache/agent-copy.sqlite\"` (skip the copy if one from today exists), then make two copies of the copy. TypeScript at the pin opens one (migrating it to v3) and dumps conversations, entries, tasks, submissions and documents at 50 sampled seq points as JSON lines; Rust opens the other and dumps the same. The script diffs them and exits non-zero on a difference. Not part of the land gate (too slow, needs the app database). Never open the original file any other way. Unexpected data (unknown kinds, lone surrogates) is a storage format surprise: report it.\nNote from the supervisor: storage reads compare raw JSON, so they miss failures in typed reads above storage. The app database holds content blocks the port may not model (3 user blocks of type \"file\" that the agent app writes for attachments; see fix-durable-harness-generation-3). Also read every entry's record into pi-durable's typed EntryRecord (pi_ai messages and blocks included), every task record and every built-in document value into their Rust types, write each back, and check the JSON text equals the stored text byte for byte. Report every record that fails to read or writes back differently, grouped by kind and cause.\n\nFrom fix-compat-fixture-dbs-1 (7b60960): the fixture databases have no document with deltas, so no Rust delta replay at an earlier point is checked against TypeScript. The app database has 4,080 delta revisions: include reads of rewindable documents that have deltas at several points between their base and their latest revision (not only at the sampled seq points), so replay is compared.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2566
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
