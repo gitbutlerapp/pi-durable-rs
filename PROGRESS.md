@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:49:21+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:49:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 168 done, 0 failed, 0 deferred, 3 running, 20 todo, of 191.
+Tasks: 168 done, 0 failed, 0 deferred, 4 running, 19 todo, of 191.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 35 done
@@ -16,8 +16,8 @@ Tasks: 168 done, 0 failed, 0 deferred, 3 running, 20 todo, of 191.
 
 ## Next
 
-Ready: fix-durable-harness-scheduler-1-1, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
-Running: diff-harness-crash (agent 2599, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3).
+Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
+Running: diff-harness-crash (agent 2599, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3), fix-durable-harness-scheduler-1-1 (agent 2600, slot 4).
 
 ## For David
 
@@ -373,7 +373,7 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
-| diff-codemode-journal | todo |  |  |
+| diff-codemode-journal | running |  |  |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | diff-schema | done | 2 findings, fix task fix-diff-schema-1 | .port/audits/diff-schema.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
@@ -597,10 +597,6 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 
 ## Last events
 
-- 2026-12-02T08:25:18+01:00 fix-added task=fix-ai-provider-tests-1, source=ai-provider-tests, findings=1
-- 2026-12-02T08:25:25+01:00 done task=fix-ai-codex-tests-2-1, commit=d08f935c72872473ea4b2a1d00cecbb96057973c
-- 2026-12-02T08:25:25+01:00 finished task=fix-ai-codex-tests-2-1, state=done, outcome=DONE
-- 2026-12-02T08:25:26+01:00 claim task=fix-ai-provider-tests-1, slot=3, attempt=1
 - 2026-12-02T08:28:06+01:00 started task=fix-ai-provider-tests-1, agent=2594
 - 2026-12-02T08:30:20+01:00 done task=diff-ai-streams, commit=815bdc2cbc8ae334279d9377252fa96058b66e8d
 - 2026-12-02T08:30:20+01:00 for-david task=diff-ai-streams, item=Streams recorded from real Anthropic and Codex traffic need credentials, so none are here yet. Every fixture is synthetic.
@@ -627,3 +623,7 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 - 2026-12-02T08:42:38+01:00 fix-added task=fix-durable-harness-scheduler-1-1, source=durable-harness-scheduler-1, findings=1
 - 2026-12-02T08:49:21+01:00 done task=diff-codemode-journal, commit=de14f84311bf524c8304ccfa50f8dfafddafb53f
 - 2026-12-02T08:49:21+01:00 finished task=diff-codemode-journal, state=done, outcome=DONE
+- 2026-12-02T08:49:22+01:00 claim task=fix-durable-harness-scheduler-1-1, slot=4, attempt=1
+- 2026-12-02T08:49:22+01:00 audit-claim task=diff-codemode-journal, attempt=1
+- 2026-12-02T08:49:22+01:00 started task=fix-durable-harness-scheduler-1-1, agent=2600
+- 2026-12-02T08:49:22+01:00 started task=audit:diff-codemode-journal, agent=2601
