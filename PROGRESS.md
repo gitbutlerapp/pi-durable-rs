@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:28:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:33:43+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 234 done, 0 failed, 1 deferred, 1 running, 0 todo, of 236.
+Tasks: 234 done, 0 failed, 1 deferred, 1 running, 1 todo, of 237.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 87 of 88 done
+- Phase 4: 87 of 89 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
-Ready: none.
+Ready: fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1.
 Running: fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2879, slot 1).
 
 ## For David
@@ -645,7 +645,7 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 | fix-fix-durable-harness-tests-signals-1-1 | done | 6 findings, fix task fix-fix-fix-durable-harness-tests-signals-1-1-1 | .port/audits/fix-fix-durable-harness-tests-signals-1-1.md |
 | fix-fix-durable-harness-tests-telemetry-1-1 | done | 0 findings | .port/audits/fix-fix-durable-harness-tests-telemetry-1-1.md |
 | fix-fix-fix-durable-harness-tests-ownership-4-1-1 | done | 5 findings, fix task fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | .port/audits/fix-fix-fix-durable-harness-tests-ownership-4-1-1.md |
-| fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | running |  |  |
+| fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | done | 5 findings, fix task fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | .port/audits/fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -906,9 +906,6 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 
 ## Last events
 
-- 2026-12-02T21:03:01+01:00 audit-claim task=fix-fix-durable-harness-tests-signals-1-1, attempt=1
-- 2026-12-02T21:03:01+01:00 started task=audit:fix-fix-durable-harness-tests-signals-1-1, agent=2850
-- 2026-12-02T21:10:52+01:00 for-david task=fix-fix-durable-harness-tests-signals-1-1, item=audit finding [other] crates/pi-durable/src/harness/tool.rs:4834: for the nested-call tool-result stamp (189 where the oracle gives 170), the causes above account for +20 against an actual +19. The +1 in `root()` and the +5 before `pi.system` are exact. After `pi.system` there are 13 observe reads plus 1 context read against an actual +13, so Rust makes one fewer read somewhere in that window. I could not find it without a Rust clock trace of this test, since no cargo runs were allowed. The test fixtures match upstream's here: same `app.steps` phases, same tools, same counter clock. None of the gaps comes from a fixture difference.
 - 2026-12-02T21:10:52+01:00 fix-added task=fix-fix-fix-durable-harness-tests-signals-1-1-1, source=fix-fix-durable-harness-tests-signals-1-1, findings=5
 - 2026-12-02T21:10:52+01:00 audit-done task=fix-fix-durable-harness-tests-signals-1-1, findings=6, fix=fix-fix-fix-durable-harness-tests-signals-1-1-1
 - 2026-12-02T21:10:52+01:00 finished task=audit:fix-fix-durable-harness-tests-signals-1-1, state=done, outcome=AUDITED
@@ -936,3 +933,6 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 - 2026-12-02T23:28:05+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, state=done, outcome=DONE
 - 2026-12-02T23:28:06+01:00 audit-claim task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, attempt=1
 - 2026-12-02T23:28:06+01:00 started task=audit:fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, agent=2880
+- 2026-12-02T23:33:43+01:00 fix-added task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, source=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, findings=5
+- 2026-12-02T23:33:43+01:00 audit-done task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, findings=5, fix=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1
+- 2026-12-02T23:33:43+01:00 finished task=audit:fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, state=done, outcome=AUDITED
