@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:15:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:24:43+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 190 done, 0 failed, 1 deferred, 4 running, 12 todo, of 207.
+Tasks: 192 done, 0 failed, 1 deferred, 2 running, 12 todo, of 207.
 - Phase 0: 10 of 10 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 53 of 66 done
+- Phase 4: 55 of 66 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context.
-Running: durable-harness-tests-runs (agent 2668, slot 2), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3), fix-fix-diff-harness-crash-1-1 (agent 2673, slot 1), fix-durable-harness-tests-recovery-1 (agent 2678, slot 4).
+Ready: fix-durable-env-node-tests-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
+Running: fix-durable-harness-tests-ownership-1 (agent 2671, slot 3), fix-durable-harness-tests-recovery-1 (agent 2678, slot 4).
 
 ## For David
 
@@ -109,7 +109,7 @@ Decided:
 
 ## Score
 
-After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
+After fix-durable-harness-tests-ownership-1 at 2026-12-02T13:24:30+01:00:
 
 - Upstream cases: 2704 of 3388 passing; 2788 ported, 57 skipped, 84 ignored.
 - Differential tests: 197 of 197 passing.
@@ -118,7 +118,7 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2704 | 0 to 197 | 0 to 132 | 175 |
+| 2026-12-02 | 178 to 2704 | 0 to 197 | 0 to 132 | 177 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -404,6 +404,7 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
 | durable-harness-tests-ownership | done | 2 findings, fix task fix-durable-harness-tests-ownership-2 | .port/audits/durable-harness-tests-ownership.md |
 | durable-harness-tests-recovery | done | 1 findings, fix task fix-durable-harness-tests-recovery-1 | .port/audits/durable-harness-tests-recovery.md |
+| durable-harness-tests-runs | todo |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -426,6 +427,7 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
+| fix-fix-diff-harness-crash-1-1 | todo |  |  |
 | fix-fix-setup-js-compat-5-1 | todo |  |  |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -539,6 +541,7 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 | durable-harness-tests-nested | 2026-12-02T11:17 | 1 | 25be26903 |
 | durable-harness-tests-ownership | 2026-12-02T12:29 | 1 | 2c747faa1 |
 | durable-harness-tests-recovery | 2026-12-02T12:59 | 1 | b6ce2ea97 |
+| durable-harness-tests-runs | 2026-12-02T13:24 | 1 | 58bce7f49 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -632,6 +635,7 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 | fix-durable-harness-tests-hooks-1 | 2026-12-02T12:23 | 1 | 46c683081 |
 | fix-setup-js-compat-6 | 2026-12-02T12:53 | 1 | dc9d4ff7b |
 | fix-fix-setup-js-compat-5-1 | 2026-12-02T13:09 | 1 | 9985dfe7c |
+| fix-fix-diff-harness-crash-1-1 | 2026-12-02T13:24 | 1 | 31330ee60 |
 
 ## Failed and deferred
 
@@ -641,10 +645,6 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 
 ## Last events
 
-- 2026-12-02T12:44:32+01:00 audit-done task=fix-setup-js-compat-5, findings=3, fix=fix-fix-setup-js-compat-5-1
-- 2026-12-02T12:44:32+01:00 finished task=audit:fix-setup-js-compat-5, state=done, outcome=AUDITED
-- 2026-12-02T12:44:32+01:00 audit-claim task=fix-diff-harness-crash-1, attempt=1
-- 2026-12-02T12:44:32+01:00 started task=audit:fix-diff-harness-crash-1, agent=2672
 - 2026-12-02T12:47:47+01:00 fix-added task=fix-fix-diff-harness-crash-1-1, source=fix-diff-harness-crash-1, findings=2
 - 2026-12-02T12:47:47+01:00 audit-done task=fix-diff-harness-crash-1, findings=2, fix=fix-fix-diff-harness-crash-1-1
 - 2026-12-02T12:47:47+01:00 finished task=audit:fix-diff-harness-crash-1, state=done, outcome=AUDITED
@@ -671,3 +671,7 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 - 2026-12-02T13:09:03+01:00 claim task=fix-durable-harness-tests-recovery-1, slot=4, attempt=1
 - 2026-12-02T13:15:29+01:00 started task=fix-durable-harness-tests-recovery-1, agent=2678
 - 2026-12-02T13:15:34+01:00 audit-queued task=fix-fix-setup-js-compat-5-1, text=MCP content block reader rewritten by hand; check every block type and member against upstream blockToLlmContent and the MCP SDK's schema parse
+- 2026-12-02T13:24:43+01:00 done task=durable-harness-tests-runs, commit=58bce7f494ef035c6fe20c6780b62ad05d7d6d19
+- 2026-12-02T13:24:43+01:00 finished task=durable-harness-tests-runs, state=done, outcome=DONE
+- 2026-12-02T13:24:43+01:00 done task=fix-fix-diff-harness-crash-1-1, commit=31330ee609ebd033d6f809681d1607454cea2b86
+- 2026-12-02T13:24:43+01:00 finished task=fix-fix-diff-harness-crash-1-1, state=done, outcome=DONE

@@ -4481,10 +4481,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_after_run:: harness_continue:: harness_run_failure:: harness_cancellation_barrier::"
 done = "python3 scripts/check-task.py durable-harness-tests-runs"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files.\nFrom the audit of fix-durable-harness-tests-lifecycle-1 (c962e95): harness methods now do their synchronous part at the call and return a BoxFuture (see harness::tests::call_time). Two call-time tests are missing; add them to that module: (1) the bound ConversationHandle and Submission methods, Harness::open, resolve_agent and build_env, each tested like the others there; (2) submission_wait_resumes_and_registers_at_the_call checks only the resume, so also check that the wait's read is on the Session line at the call (a wait registered at first poll must fail it). Call the methods directly in the ported tests, never through a spawn-and-flush helper.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2668
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -4527,10 +4527,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_group_commit:: harness_observers:: harness_scheduler_indexes:: harness_scheduler_retention::"
 done = "python3 scripts/check-task.py durable-harness-tests-scheduler"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
@@ -9226,10 +9226,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
 done = "python3 scripts/check-task.py fix-fix-diff-harness-crash-1-1"
 notes = "Fix the findings of the audit of fix-diff-harness-crash-1 (.port/audits/fix-diff-harness-crash-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/diff/crash.rs:211: In upstream a compaction's summary request uses up a queued faux response, just as a turn does. compaction-then-turn's recorded run serves \"Paris.\", then the summary, then \"Rome.\". `stored_answers` counts only stored assistant messages, and `resume_spec` (line 259) drops that many responses from the front of the queue. At compaction-then-turn crash points 9 to 12 the pi.compaction entry is stored but \"Rome.\" is not, so the resume queue becomes [\"Summary: the user asked for the capital of France.\", \"Rome.\"]. The resumed \"And Italy?\" turn then answers with the summary text, on both sides, and the point passes while comparing a resume the uninterrupted run would never produce. A count from the front cannot fix this. In compaction-threshold the compaction ends (commit 11) before \"Second answer.\" is stored, so the used responses are not a prefix of the queue. The resume has to remove exactly the responses that stored outputs used up: assistant messages, compaction summaries, and the result of a compaction task that has finished.\n- [bug] crates/pi-durable/tests/diff/crash.rs:36: Upstream can resume tool-signal at crash point 4. The new process retries the lost model request after its 2000 ms backoff, and the `ask` tool then starts and parks waiting for the signal. The resume steps the test builds (`resume`, `advance: 0`, `signal`) send the signal before that backoff ends. So TypeScript's `findToolTask` throws \"no live tool task for call call-1\", Rust fails the same way, and the point compares only error text. The module doc counts this as a failure upstream shares, but it comes from how the test built the resume. The task asked to fix the test in that case. One fix is to let the resumed `signal` step wait, firing timers, until the tool task is live, as `release` already does for recovered work. Another is to have the resume wait for the recovered tool to park first.\nSupervisor: for the second finding prefer letting the resumed `signal` step fire timers until the tool task is live (as `release` does), in both runners, so the resume does what a host would do. After both fixes, list the crash points whose result changed and confirm no point passes by comparing a resume the uninterrupted run would not produce.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2673
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -9279,10 +9279,10 @@ skip_limit = 50
 check = "cargo test -p pi-durable --test pi_durable_upstream -- env_node:: env_node_conformance:: env_node_list_race:: env_node_spill:: env_truncate::"
 done = "python3 scripts/check-task.py fix-durable-env-node-tests-1"
 notes = "Fix the findings of the audit of durable-env-node-tests (.port/manual/durable-env-node-tests-137.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/testing/env_conformance.rs:1043 (\"windowed exec keeps the exact tail and counts what it skips\", run by crates/pi-durable/tests/upstream/env_node_conformance.rs): under load (land.sh's full workspace test run for fix-setup-js-compat-6) the exec returned exit code 137, so the shell was killed with SIGKILL; it passed alone and on the next land run. The command only echoes 2,000 lines and the window allows 1e9 bytes per second, so nothing in the test asks for a kill. Find what sends SIGKILL in crates/pi-durable/src/env/node.rs (a wall-clock deadline or default timeout, the output window's rate limit or backpressure, an abort, or a kill of the process group when the output loop ends early) and compare with upstream's env/node.ts exec: upstream must not kill this command under load either. Fix the root cause in node.rs if Rust kills where upstream would not (for example a deadline measured from an earlier point than upstream's, or a rate check that treats a slow reader as a flood). If upstream has the same timeout and Rust's value matches, make the case robust only the way upstream's test is (no sleep). Reproduce under load first (run env_node_conformance in a loop next to a CPU hog), and show 50 runs under load without a failure.\n- [bug] fixtures/scenarios/nested-tools-park.json, the harness check: in fix-setup-js-compat-6's slot, check-task showed nested-tools-park::harness differing (131/132), and main's own code differed the same way when run in that slot, while the land run scored 132/132. The scenario was gated in fix-diff-harness-crash-1 (3a2aac1) to remove its races, so a remaining difference that comes and goes means a race the gates did not cover. Run the scenario's harness check 50 times under load, capture a differing run's output next to the expected file, find the event whose order varies, and gate it (or fix the Rust side if Rust orders it differently from upstream for a reason other than concurrent task order)."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]

@@ -481,5 +481,19 @@
   "agent": 0,
   "attempts": 0,
   "result": ""
+ },
+ "durable-harness-tests-runs": {
+  "status": "running",
+  "commit": "58bce7f494ef035c6fe20c6780b62ad05d7d6d19",
+  "agent": 0,
+  "attempts": 1,
+  "result": ""
+ },
+ "fix-fix-diff-harness-crash-1-1": {
+  "status": "todo",
+  "commit": "31330ee609ebd033d6f809681d1607454cea2b86",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
