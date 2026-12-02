@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:49:43+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:49:54+01:00; do not edit.
 
 ## Status
 
@@ -225,7 +225,7 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
-| fix-ai-responses-shared-1 | todo |  |  |
+| fix-ai-responses-shared-1 | running |  |  |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
@@ -333,8 +333,6 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 
 ## Last events
 
-- 2026-12-02T03:37:36+01:00 finished task=mcp-transports, state=done, outcome=DONE
-- 2026-12-02T03:37:37+01:00 claim task=schema-coerce, slot=3, attempt=1
 - 2026-12-02T03:40:32+01:00 started task=schema-coerce, agent=2487
 - 2026-12-02T03:40:38+01:00 notes-added task=mcp-client, text=replace StandInClient with McpClient
 - 2026-12-02T03:40:45+01:00 done task=durable-harness-scheduler-2, commit=43f57eb463b2e7ccde2c2d30402ff39158844f72
@@ -363,3 +361,5 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 - 2026-12-02T03:49:34+01:00 claim task=fix-durable-harness-scheduler-2-1, slot=2, attempt=1
 - 2026-12-02T03:49:34+01:00 started task=fix-durable-harness-scheduler-2-1, agent=2492
 - 2026-12-02T03:49:43+01:00 audit-queued task=fix-ai-responses-shared-1, text=supervisor: unsafe SharedText in pi-ai core types
+- 2026-12-02T03:49:54+01:00 audit-claim task=fix-ai-responses-shared-1, attempt=1
+- 2026-12-02T03:49:54+01:00 started task=audit:fix-ai-responses-shared-1, agent=2493
