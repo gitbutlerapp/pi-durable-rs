@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 129 done, 0 failed, 0 deferred, 2 running, 39 todo, of 170.
+Tasks: 129 done, 0 failed, 0 deferred, 4 running, 37 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 129 done, 0 failed, 0 deferred, 2 running, 39 todo, of 170.
 
 ## Next
 
-Ready: ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox.
-Running: diff-harness-scenarios (agent 2541, slot 3), fix-durable-api-4 (agent 2542, slot 1).
+Ready: mcp-oauth-1, chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read.
+Running: diff-harness-scenarios (agent 2541, slot 3), ca-skills (agent 2546, slot 2), mcp-client (agent 2547, slot 4), fix-durable-api-4 (agent 2542, slot 1).
 
 ## For David
 
@@ -404,10 +404,6 @@ After fix-durable-api-4 at 2026-12-02T06:01:32+01:00:
 
 ## Last events
 
-- 2026-12-02T05:38:11+01:00 finished task=fix-chord-delta-tracker-1, state=done, outcome=DONE
-- 2026-12-02T05:38:11+01:00 claim task=fix-ai-anthropic-tests-1-1, slot=2, attempt=1
-- 2026-12-02T05:38:11+01:00 started task=fix-ai-anthropic-tests-1-1, agent=2540
-- 2026-12-02T05:40:45+01:00 done task=fix-durable-api-3, commit=831f5dc1a11c682f71544094bd0a4b96d77f90e3
 - 2026-12-02T05:40:45+01:00 finished task=fix-durable-api-3, state=done, outcome=DONE
 - 2026-12-02T05:40:45+01:00 claim task=diff-harness-scenarios, slot=3, attempt=1
 - 2026-12-02T05:42:05+01:00 started task=diff-harness-scenarios, agent=2541
@@ -434,3 +430,7 @@ After fix-durable-api-4 at 2026-12-02T06:01:32+01:00:
 - 2026-12-02T06:01:39+01:00 finished task=durable-codemode-tests, state=done, outcome=DONE
 - 2026-12-02T06:01:39+01:00 done task=ca-model-runtime-tests-1, commit=7d66f42a18e3f5e8d6841c43fdda5835f66faedd
 - 2026-12-02T06:01:39+01:00 finished task=ca-model-runtime-tests-1, state=done, outcome=DONE
+- 2026-12-02T06:01:39+01:00 claim task=ca-skills, slot=2, attempt=1
+- 2026-12-02T06:01:39+01:00 claim task=mcp-client, slot=4, attempt=1
+- 2026-12-02T06:01:39+01:00 started task=ca-skills, agent=2546
+- 2026-12-02T06:01:39+01:00 started task=mcp-client, agent=2547
