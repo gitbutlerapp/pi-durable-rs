@@ -2877,10 +2877,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- anthropic_sse_parsing:: anthropic_message_threads:: anthropic_strict_tool_fallback:: anthropic_strict_tool_schema:: anthropic_tool_name_normalization::"
 done = "python3 scripts/check-task.py ai-anthropic-tests-1"
 notes = "\nAlso from ai-transcript (2523dec): crates/pi-ai/tests/upstream/transcript_tool_changes.rs has 6 Anthropic Messages cases ignored with class \"phase 7\", which is wrong: they need only Anthropic Messages and the Rust stream entry point, which exist once ai-anthropic-src (and ai-models-src) landed. Give the helpers capture_payload and get_model at the top of that file real bodies for the Anthropic API (they panic today), remove those 6 ignores, and add `transcript_tool_changes::` to the cases you run; they must pass. The 17 OpenAI cases there stay ignored as phase 7.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
@@ -7617,9 +7617,9 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- delta_diff::"
 done = "python3 scripts/check-task.py fix-chord-delta-diff-1"
 notes = "Fix the findings of the audit of chord-delta-diff (.port/manual/chord-delta-diff.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/chord/tests/upstream/delta_diff.rs (\"reads a shifted window's items about twice, not eight times\"): upstream counts item reads through a Proxy and bounds them; the Rust test only checks the two splices, so a diff that reads each item eight times (the cost upstream guards against) passes. Count item reads in Rust the way Chord's cost rules ask (AGENTS.md \"Chord v2 Code Style\": the function doing counted work counts it through its context; cost guards through the in-memory telemetry adapter), or, if diff.rs has no context to count through, read items through one accessor that a test can count. Assert upstream's bound exactly, and check the test fails when the shifted-window path reads every item eight times."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2532
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 

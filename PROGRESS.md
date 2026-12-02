@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:16:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:19:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 116 done, 0 failed, 0 deferred, 4 running, 45 todo, of 165.
+Tasks: 117 done, 0 failed, 0 deferred, 3 running, 45 todo, of 165.
 - Phase 0: 4 of 4 done
-- Phase 1: 21 of 30 done
+- Phase 1: 22 of 30 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
 - Phase 4: 31 of 52 done
@@ -17,7 +17,7 @@ Tasks: 116 done, 0 failed, 0 deferred, 4 running, 45 todo, of 165.
 ## Next
 
 Ready: ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
-Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), fix-durable-api-1 (agent 2526, slot 1), fix-chord-delta-diff-1 (agent 2532, slot 4).
+Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
 
@@ -81,7 +81,7 @@ Found during the port:
 
 ## Score
 
-After chord-delta-pending at 2026-12-02T05:15:49+01:00:
+After fix-chord-delta-diff-1 at 2026-12-02T05:19:42+01:00:
 
 - Upstream cases: 1214 of 3388 passing; 1253 ported, 18 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
@@ -90,7 +90,7 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1214 | 0 to 76 | 0 to 82 | 100 |
+| 2026-12-02 | 178 to 1214 | 0 to 76 | 0 to 82 | 101 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -368,6 +368,7 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 | fix-durable-images-2 | 2026-12-02T04:50 | 1 | 1492530cb |
 | fix-ai-oauth-providers-1 | 2026-12-02T05:08 | 1 | 43028f1dd |
 | fix-durable-api-2 | 2026-12-02T05:08 | 1 | 676793fe1 |
+| fix-chord-delta-diff-1 | 2026-12-02T05:19 | 1 | 43da06a7b |
 
 ## Failed and deferred
 
@@ -376,8 +377,6 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 
 ## Last events
 
-- 2026-12-02T05:08:40+01:00 finished task=fix-ai-oauth-providers-1, state=done, outcome=DONE
-- 2026-12-02T05:08:40+01:00 done task=fix-durable-api-2, commit=676793fe1e53813ea2723c62afa388723d366ea3
 - 2026-12-02T05:08:40+01:00 finished task=fix-durable-api-2, state=done, outcome=DONE
 - 2026-12-02T05:08:40+01:00 claim task=fix-durable-api-1, slot=1, attempt=1
 - 2026-12-02T05:08:40+01:00 claim task=chord-delta-diff, slot=3, attempt=1
@@ -406,3 +405,5 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 - 2026-12-02T05:16:05+01:00 finished task=chord-delta-pending, state=done, outcome=DONE
 - 2026-12-02T05:16:05+01:00 claim task=fix-chord-delta-diff-1, slot=4, attempt=1
 - 2026-12-02T05:16:05+01:00 started task=fix-chord-delta-diff-1, agent=2532
+- 2026-12-02T05:19:50+01:00 done task=fix-chord-delta-diff-1, commit=43da06a7ba3d0380951f49d7719cf1b53555b037
+- 2026-12-02T05:19:50+01:00 finished task=fix-chord-delta-diff-1, state=done, outcome=DONE
