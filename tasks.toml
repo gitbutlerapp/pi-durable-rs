@@ -3788,10 +3788,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- images_encode:: images_fit:: images_pi_images:: tools_images::"
 done = "python3 scripts/check-task.py durable-images"
 notes = "Add `pi-images = { git = \"https://github.com/earendil-works/pi-images\", tag = \"v0.1.1\" }` to [workspace.dependencies] (this task's one edit of the workspace Cargo.toml). pi-images/node.ts's worker thread becomes spawn_blocking. Output bytes must equal upstream's for the fixtures.\nFrom durable-tools-2 (ffc9113): implement pi_durable::tools::image_processor::ImageProcessor (async prepare(bytes: Vec<u8>, mime_type, limits) -> Result<Option<PreparedImage>, AbortReason>, Err standing for upstream's rejected promise that images/fit.ts catches) for the Node image processor.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2503
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

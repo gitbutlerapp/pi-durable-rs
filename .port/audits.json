@@ -257,5 +257,12 @@
   "agent": 0,
   "attempts": 0,
   "result": ""
+ },
+ "durable-images": {
+  "status": "todo",
+  "commit": "c534763f6c553d0ed06174b5b78e6dd88da2254c",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

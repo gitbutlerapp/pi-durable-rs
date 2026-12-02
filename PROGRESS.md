@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:39:55+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 102 done, 0 failed, 0 deferred, 4 running, 50 todo, of 156.
+Tasks: 103 done, 0 failed, 0 deferred, 3 running, 50 todo, of 156.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 23 of 31 done
-- Phase 4: 25 of 48 done
+- Phase 4: 26 of 48 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
-Running: durable-images (agent 2503, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-ai-anthropic-src-1 (agent 2513, slot 2).
+Ready: durable-api, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
+Running: ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-ai-anthropic-src-1 (agent 2513, slot 2).
 
 ## For David
 
@@ -69,6 +69,9 @@ Found during the port:
 - 2026-12-02 ai-anthropic-src: `options.client` (a prebuilt SDK client such as AnthropicVertex) does not exist, because the port has no SDK.
 - 2026-12-02 ai-anthropic-src: My file holds minimal copies of github-copilot-headers.ts (hasCopilotVisionInput, buildCopilotDynamicHeaders) and utils/openrouter-cost.ts (isOpenRouterModel, applyOpenRouterReportedCost), with comments naming the source. Both upstream files are phase 7 and have no task yet. Their tasks should replace these copies.
 - 2026-12-02 ai-anthropic-src: audit finding [other] crates/pi-ai/src/api/anthropic_messages.rs:3358: Upstream resolves workload identity federation, and the SDK exchanges and caches the OIDC token. Rust resolves the same config but fails every such request with FEDERATION_NOT_PORTED. The file header records this, but the PORTING.md deviations table does not. David needs to decide whether to port the token exchange or keep the gap.
+- 2026-12-02 durable-images: The native pi-images library has no memory ceiling of its own. The 512 MiB trap is emulated from the decoded size, so it only covers formats that decode whole (GIF, BMP). The streamed PNG and scaled JPEG paths are never trapped.
+- 2026-12-02 durable-images: A panic inside the pi-images library aborts the process, because its exports are extern "C". Upstream's wasm instance would trap and only that instance would be lost.
+- 2026-12-02 durable-images: Photon's processor is not ported. The "same sizes as Photon's processor" tests compare against the shared policy's fitted_size and the format Photon returned, not against Photon's own output.
 
 ## Score
 
@@ -213,6 +216,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
+| durable-images | todo |  |  |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
@@ -297,6 +301,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | durable-harness-tests-lifecycle | 2026-12-02T04:15 | 1 | 0b65d64bd |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
 | durable-codemode-src | 2026-12-02T04:05 | 1 | 02677420e |
+| durable-images | 2026-12-02T04:39 | 1 | c534763f6 |
 | durable-tool-search | 2026-12-02T04:24 | 1 | 9dc3d0c52 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
@@ -347,11 +352,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:24:15+01:00 started task=fix-durable-harness-tests-lifecycle-1, agent=2507
-- 2026-12-02T04:24:15+01:00 started task=audit:durable-tool-search, agent=2508
-- 2026-12-02T04:25:17+01:00 audit-done task=durable-tool-search, findings=0, fix=
-- 2026-12-02T04:25:17+01:00 finished task=audit:durable-tool-search, state=done, outcome=AUDITED
-- 2026-12-02T04:30:01+01:00 done task=ai-anthropic-src, commit=170495dc7a7735ea4bd8931acf3c43653653e832
 - 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=Workload identity federation (ANTHROPIC_FEDERATION_RULE_ID and the related variables) is resolved as upstream does, but the SDK's token exchange is not ported. Such a request fails with FEDERATION_NOT_PORTED.
 - 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=`options.client` (a prebuilt SDK client such as AnthropicVertex) does not exist, because the port has no SDK.
 - 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=My file holds minimal copies of github-copilot-headers.ts (hasCopilotVisionInput, buildCopilotDynamicHeaders) and utils/openrouter-cost.ts (isOpenRouterModel, applyOpenRouterReportedCost), with comments naming the source. Both upstream files are phase 7 and have no task yet. Their tasks should replace these copies.
@@ -377,3 +377,8 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:39:38+01:00 claim task=fix-ai-anthropic-src-1, slot=2, attempt=1
 - 2026-12-02T04:39:38+01:00 started task=fix-ai-anthropic-src-1, agent=2513
 - 2026-12-02T04:39:44+01:00 audit-queued task=ai-codex-src, text=supervisor: the app's second provider
+- 2026-12-02T04:39:55+01:00 done task=durable-images, commit=c534763f6c553d0ed06174b5b78e6dd88da2254c
+- 2026-12-02T04:39:55+01:00 for-david task=durable-images, item=The native pi-images library has no memory ceiling of its own. The 512 MiB trap is emulated from the decoded size, so it only covers formats that decode whole (GIF, BMP). The streamed PNG and scaled JPEG paths are never trapped.
+- 2026-12-02T04:39:55+01:00 for-david task=durable-images, item=A panic inside the pi-images library aborts the process, because its exports are extern "C". Upstream's wasm instance would trap and only that instance would be lost.
+- 2026-12-02T04:39:55+01:00 for-david task=durable-images, item=Photon's processor is not ported. The "same sizes as Photon's processor" tests compare against the shared policy's fitted_size and the format Photon returned, not against Photon's own output.
+- 2026-12-02T04:39:55+01:00 finished task=durable-images, state=done, outcome=DONE
