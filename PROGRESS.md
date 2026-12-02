@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:20:04+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:23:55+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 182 done, 0 failed, 1 deferred, 4 running, 13 todo, of 200.
-- Phase 0: 6 of 9 done
+Tasks: 185 done, 0 failed, 1 deferred, 1 running, 13 todo, of 200.
+- Phase 0: 8 of 9 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 49 of 60 done
+- Phase 4: 50 of 60 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-setup-js-compat-6, fix-diff-harness-crash-1, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks.
-Running: durable-harness-tests-ownership (agent 2653, slot 2), fix-setup-js-compat-4 (agent 2660, slot 1), fix-setup-js-compat-5 (agent 2659, slot 4), fix-durable-harness-tests-hooks-1 (agent 2658, slot 3).
+Running: durable-harness-tests-ownership (agent 2653, slot 2).
 
 ## For David
 
@@ -106,7 +106,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-harness-tests-hooks-1 at 2026-12-02T12:19:49+01:00:
+After fix-setup-js-compat-4 at 2026-12-02T12:23:42+01:00:
 
 - Upstream cases: 2525 of 3388 passing; 2609 ported, 57 skipped, 84 ignored.
 - Differential tests: 196 of 201 passing.
@@ -115,7 +115,7 @@ After fix-durable-harness-tests-hooks-1 at 2026-12-02T12:19:49+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2525 | 0 to 196 | 0 to 131 | 168 |
+| 2026-12-02 | 178 to 2525 | 0 to 196 | 0 to 131 | 169 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -139,7 +139,7 @@ After fix-durable-harness-tests-hooks-1 at 2026-12-02T12:19:49+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 50 |
-| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 249 |
+| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 255 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 110 |
 | pi-durable | 1523 | 1057 | 1 | 1193 | 0 | 5 | 515 |
@@ -420,6 +420,8 @@ After fix-durable-harness-tests-hooks-1 at 2026-12-02T12:19:49+01:00:
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
+| fix-setup-js-compat-4 | todo |  |  |
+| fix-setup-js-compat-5 | todo |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -615,6 +617,9 @@ After fix-durable-harness-tests-hooks-1 at 2026-12-02T12:19:49+01:00:
 | fix-setup-js-compat-2 | 2026-12-02T09:33 | 1 | 9b1e31c2a |
 | fix-setup-js-compat-3 | 2026-12-02T10:35 | 1 | 720ad2ef0 |
 | fix-durable-harness-tests-compaction-1 | 2026-12-02T10:13 | 1 | 0cc0b6ea9 |
+| fix-setup-js-compat-4 | 2026-12-02T12:23 | 1 | b0b467149 |
+| fix-setup-js-compat-5 | 2026-12-02T12:23 | 1 | 2fb00edf3 |
+| fix-durable-harness-tests-hooks-1 | 2026-12-02T12:23 | 1 | 46c683081 |
 
 ## Failed and deferred
 
@@ -624,12 +629,6 @@ After fix-durable-harness-tests-hooks-1 at 2026-12-02T12:19:49+01:00:
 
 ## Last events
 
-- 2026-12-02T11:29:31+01:00 done task=durable-harness-tests-hooks, commit=4f60ef3550221f676e2f002b66062d1ea32ac597
-- 2026-12-02T11:29:31+01:00 finished task=durable-harness-tests-hooks, state=done, outcome=DONE
-- 2026-12-02T11:29:31+01:00 audit-done task=durable-harness-tests-nested, findings=0, fix=
-- 2026-12-02T11:29:31+01:00 finished task=audit:durable-harness-tests-nested, state=done, outcome=AUDITED
-- 2026-12-02T11:29:32+01:00 claim task=durable-harness-tests-ownership, slot=2, attempt=1
-- 2026-12-02T11:29:32+01:00 audit-claim task=durable-harness-tests-hooks, attempt=1
 - 2026-12-02T11:49:33+01:00 started task=durable-harness-tests-ownership, agent=2653
 - 2026-12-02T11:49:33+01:00 started task=audit:durable-harness-tests-hooks, agent=2654
 - 2026-12-02T12:09:33+01:00 fix-added task=fix-durable-harness-tests-hooks-1, source=durable-harness-tests-hooks, findings=1
@@ -666,3 +665,9 @@ The disk was full, which broke one test run. Each slot's target directory holds 
 - 2026-12-02T12:11:16+01:00 finished task=audit:durable-harness-tests-inbox, state=done, outcome=AUDITED
 - 2026-12-02T12:11:19+01:00 notes-added task=fix-setup-js-compat-5, text=audited (broad DropDeep refactor across crates)
 - 2026-12-02T12:20:04+01:00 fix-added task=fix-setup-js-compat-6, source=setup-js-compat, findings=2
+- 2026-12-02T12:23:55+01:00 done task=fix-setup-js-compat-4, commit=b0b46714900ebf1eed0f563a86767e00f4d429ce
+- 2026-12-02T12:23:55+01:00 finished task=fix-setup-js-compat-4, state=done, outcome=DONE
+- 2026-12-02T12:23:55+01:00 done task=fix-setup-js-compat-5, commit=2fb00edf34c08aacdc9153eae210ce83567a1bf2
+- 2026-12-02T12:23:55+01:00 finished task=fix-setup-js-compat-5, state=done, outcome=DONE
+- 2026-12-02T12:23:55+01:00 done task=fix-durable-harness-tests-hooks-1, commit=46c68308142f58f98085ca5bdb08394e75323de5
+- 2026-12-02T12:23:55+01:00 finished task=fix-durable-harness-tests-hooks-1, state=done, outcome=DONE
