@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:28:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:28:34+01:00; do not edit.
 
 ## Status
 
@@ -396,7 +396,7 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 | durable-harness-support | done | 0 findings | .port/audits/durable-harness-support.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tests-compaction | done | 2 findings, fix task fix-durable-harness-tests-compaction-1 | .port/audits/durable-harness-tests-compaction.md |
-| durable-harness-tests-context | running |  |  |
+| durable-harness-tests-context | todo |  |  |
 | durable-harness-tests-generation | done | 0 findings | .port/audits/durable-harness-tests-generation.md |
 | durable-harness-tests-hooks | done | 1 findings, fix task fix-durable-harness-tests-hooks-1 | .port/audits/durable-harness-tests-hooks.md |
 | durable-harness-tests-inbox | done | 0 findings | .port/audits/durable-harness-tests-inbox.md |
@@ -648,7 +648,6 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T12:59:55+01:00 audit-claim task=durable-harness-tests-recovery, attempt=1
 - 2026-12-02T12:59:55+01:00 started task=fix-fix-setup-js-compat-5-1, agent=2675
 - 2026-12-02T12:59:55+01:00 started task=audit:durable-harness-tests-recovery, agent=2676
 - 2026-12-02T13:03:36+01:00 fix-added task=fix-durable-harness-tests-recovery-1, source=durable-harness-tests-recovery, findings=1
@@ -678,3 +677,4 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 - 2026-12-02T13:27:38+01:00 claim task=durable-harness-tests-signals, slot=4, attempt=1
 - 2026-12-02T13:27:38+01:00 started task=fix-durable-harness-tests-ownership-2, agent=2694
 - 2026-12-02T13:27:38+01:00 started task=durable-harness-tests-signals, agent=2695
+- 2026-12-02T13:28:34+01:00 notes-added task=durable-harness-tests-context, text=supervisor: audit claim lost at 10:23 (loop.js JSON parse break); back to todo
