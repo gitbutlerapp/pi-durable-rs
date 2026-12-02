@@ -89,6 +89,49 @@ struct Inbox {
     /// Calls that entered from other threads so far ([`hop`]).
     entered: AtomicU64,
     next_hold: AtomicU64,
+    /// What [`flush`] reads to tell whether the core has run everything it can.
+    #[cfg(feature = "test-hooks")]
+    progress: Progress,
+}
+
+/// How far a core got, for [`flush`].
+#[cfg(feature = "test-hooks")]
+#[derive(Default)]
+struct Progress {
+    /// Polls of the core's tasks and messages it took from the inbox.
+    steps: AtomicU64,
+    /// Messages posted to the inbox and not taken yet.
+    queued: AtomicU64,
+    /// Requests the core sent to SQLite connection threads and has not taken the answer of
+    /// (`chord::sqlite::node::track_requests`).
+    requests: Arc<std::sync::atomic::AtomicUsize>,
+    /// Cleared when the core thread stops.
+    running: AtomicBool,
+}
+
+#[cfg(feature = "test-hooks")]
+impl Progress {
+    fn step(&self) {
+        self.steps.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn took(&self) {
+        self.queued.fetch_sub(1, Ordering::SeqCst);
+        self.step();
+    }
+
+    /// Whether nothing waits in the inbox or at a SQLite thread.
+    fn settled(&self) -> bool {
+        self.queued.load(Ordering::SeqCst) == 0 && self.requests.load(Ordering::SeqCst) == 0
+    }
+}
+
+/// Count a message taken from the inbox, for [`flush`].
+fn took(inbox: &Inbox) {
+    #[cfg(feature = "test-hooks")]
+    inbox.progress.took();
+    #[cfg(not(feature = "test-hooks"))]
+    let _ = inbox;
 }
 
 enum Message {
@@ -106,8 +149,13 @@ type Entry = Box<dyn FnOnce() + Send>;
 
 impl Inbox {
     fn post(&self, message: Message) {
+        #[cfg(feature = "test-hooks")]
+        self.progress.queued.fetch_add(1, Ordering::SeqCst);
         // A core that stopped dropped the receiver; the caller finds that out.
-        let _ = self.sender.lock().send(message);
+        if self.sender.lock().send(message).is_err() {
+            #[cfg(feature = "test-hooks")]
+            self.progress.queued.fetch_sub(1, Ordering::SeqCst);
+        }
         self.posted.notify_one();
     }
 
@@ -124,9 +172,10 @@ async fn pump(inbox: Arc<Inbox>) {
             continue;
         };
         while let Ok(message) = receiver.try_recv() {
+            took(&inbox);
             match message {
                 Message::Entry(entry) => entry(),
-                Message::Hold(id) => hold_with(&receiver, id),
+                Message::Hold(id) => hold_with(&inbox, &receiver, id),
                 Message::Release(_) => {}
                 Message::Wake(waker) => waker.wake(),
             }
@@ -139,14 +188,18 @@ async fn pump(inbox: Arc<Inbox>) {
 fn hold(inbox: &Inbox, id: u64) {
     // A hold begun inside a call run by a hold is part of that hold.
     if let Some(receiver) = inbox.receiver.try_lock() {
-        hold_with(&receiver, id);
+        hold_with(inbox, &receiver, id);
     }
 }
 
-fn hold_with(receiver: &Receiver<Message>, id: u64) {
+fn hold_with(inbox: &Inbox, receiver: &Receiver<Message>, id: u64) {
     let mut open = vec![id];
     while !open.is_empty() {
-        match receiver.recv_timeout(HOLD_LIMIT) {
+        let message = receiver.recv_timeout(HOLD_LIMIT);
+        if message.is_ok() {
+            took(inbox);
+        }
+        match message {
             Ok(Message::Entry(entry)) => entry(),
             Ok(Message::Hold(id)) => open.push(id),
             Ok(Message::Release(id)) => open.retain(|open| *open != id),
@@ -204,6 +257,11 @@ impl Core {
             posted: tokio::sync::Notify::new(),
             entered: AtomicU64::new(0),
             next_hold: AtomicU64::new(0),
+            #[cfg(feature = "test-hooks")]
+            progress: Progress {
+                running: AtomicBool::new(true),
+                ..Progress::default()
+            },
         });
         let handle_shared = shared.clone();
         let handle_inbox = inbox.clone();
@@ -225,6 +283,8 @@ impl Core {
                     inbox: handle_inbox,
                 };
                 CURRENT.with(|current| *current.borrow_mut() = Some(handle.clone()));
+                #[cfg(feature = "test-hooks")]
+                chord::sqlite::node::track_requests(Some(handle.inbox.progress.requests.clone()));
                 let _ = ready.send((handle.runtime.clone(), handle.thread));
                 // Not proxied: the inbox wakes it.
                 runtime.spawn(tokio::task::unconstrained(pump(handle.inbox.clone())));
@@ -233,10 +293,18 @@ impl Core {
                 });
                 // Dropping the runtime drops the core's tasks, on this thread, with `CURRENT` still set.
                 drop(runtime);
+                #[cfg(feature = "test-hooks")]
+                handle.inbox.progress.running.store(false, Ordering::SeqCst);
                 CURRENT.with(|current| current.borrow_mut().take());
             })
             .expect("the core thread starts");
         let (runtime, thread) = started.recv().expect("the core thread starts");
+        #[cfg(feature = "test-hooks")]
+        if let Some(shared) = &shared {
+            CORES
+                .lock()
+                .push((shared.id(), runtime.clone(), Arc::downgrade(&inbox)));
+        }
         if let Some(shared) = &shared {
             shared.spawn(async move {
                 let _guard = guard;
@@ -612,6 +680,8 @@ impl<F: Future> Future for Proxied<F> {
                 proxied
             }
         };
+        #[cfg(feature = "test-hooks")]
+        this.inbox.progress.step();
         let mut proxied_context = Context::from_waker(&proxied);
         unsafe { Pin::new_unchecked(&mut this.future) }.poll(&mut proxied_context)
     }
@@ -758,6 +828,99 @@ macro_rules! off_core_sync {
             return core.call_sync(move || $call);
         }
     };
+}
+
+/// The cores started so far: the id of the runtime each Session was opened on, the core's runtime and its inbox, for
+/// [`flush`].
+#[cfg(feature = "test-hooks")]
+#[allow(clippy::type_complexity)]
+static CORES: Mutex<Vec<(tokio::runtime::Id, Handle, std::sync::Weak<Inbox>)>> =
+    Mutex::new(Vec::new());
+
+/// Rounds of [`flush`] in a row in which no core made progress, after which it resolves.
+#[cfg(feature = "test-hooks")]
+const FLUSH_QUIET_ROUNDS: usize = 3;
+
+/// Rounds of [`flush`] at most, so a core that never runs out of work fails the test instead of hanging it.
+#[cfg(feature = "test-hooks")]
+const FLUSH_ROUNDS: usize = 100_000;
+
+/// Upstream tests' `flush()` (`setTimeout(resolve, 0)`), for tests: resolve once the cores of the Sessions opened on
+/// the caller's runtime have run everything they can, and the caller's runtime what they handed it. Each round waits
+/// until every such core is idle ([`idle`]), then lets the caller's runtime run what is ready (`yield_now`); the flush
+/// resolves after [`FLUSH_QUIET_ROUNDS`] rounds in a row in which no core polled a task or took a message. What waits
+/// on the test, on a timer that is not due, or on I/O other than SQLite stays pending, as it does across upstream's
+/// flush. SQLite requests count as work, as node:sqlite answers them synchronously upstream. The caller's runtime
+/// keeps running meanwhile, so a paused clock does not advance. No sleep: the result does not depend on timing.
+#[cfg(feature = "test-hooks")]
+pub async fn flush() {
+    let runtime = Handle::try_current().ok().map(|handle| handle.id());
+    let mut quiet = 0;
+    for _ in 0..FLUSH_ROUNDS {
+        let cores = runtime.map(cores_of).unwrap_or_default();
+        for (core, inbox) in &cores {
+            idle(core, inbox).await;
+        }
+        let steps = steps_of(&cores);
+        tokio::task::yield_now().await;
+        if steps_of(&cores) == steps && cores.iter().all(|(_, inbox)| inbox.progress.settled()) {
+            quiet += 1;
+            if quiet == FLUSH_QUIET_ROUNDS {
+                return;
+            }
+        } else {
+            quiet = 0;
+        }
+    }
+    panic!("flush: a Session core never ran out of work");
+}
+
+/// The running cores of the Sessions opened on runtime `id`.
+#[cfg(feature = "test-hooks")]
+fn cores_of(id: tokio::runtime::Id) -> Vec<(Handle, Arc<Inbox>)> {
+    let mut cores = CORES.lock();
+    cores.retain(|(_, _, inbox)| {
+        inbox
+            .upgrade()
+            .is_some_and(|inbox| inbox.progress.running.load(Ordering::SeqCst))
+    });
+    cores
+        .iter()
+        .filter(|(runtime, _, _)| *runtime == id)
+        .filter_map(|(_, core, inbox)| Some((core.clone(), inbox.upgrade()?)))
+        .collect()
+}
+
+#[cfg(feature = "test-hooks")]
+fn steps_of(cores: &[(Handle, Arc<Inbox>)]) -> u64 {
+    cores
+        .iter()
+        .map(|(_, inbox)| inbox.progress.steps.load(Ordering::SeqCst))
+        .sum()
+}
+
+/// Wait until the core is idle: a full turn of its queue ([`macrotask`]) polled none of its tasks and took no
+/// message, and nothing waits in its inbox or at a SQLite thread. The probe is a task of the core's runtime that is not
+/// one of the core's tasks, so its own polls do not count. The caller's runtime keeps running meanwhile.
+#[cfg(feature = "test-hooks")]
+async fn idle(core: &Handle, inbox: &Arc<Inbox>) {
+    let (done, finished) = oneshot::channel::<()>();
+    let probed = inbox.clone();
+    drop(core.spawn(async move {
+        loop {
+            let steps = probed.progress.steps.load(Ordering::SeqCst);
+            macrotask().await;
+            if probed.progress.steps.load(Ordering::SeqCst) == steps && probed.progress.settled() {
+                break;
+            }
+        }
+        let _ = done.send(());
+    }));
+    let mut finished = std::pin::pin!(finished);
+    // A core that stops drops the probe, which ends the wait too.
+    while futures::poll!(finished.as_mut()).is_pending() {
+        tokio::task::yield_now().await;
+    }
 }
 
 /// Wait until `check` holds, for at most 10 s of real time, for what a test awaits that runs on a core: the check

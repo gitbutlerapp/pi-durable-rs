@@ -2,8 +2,8 @@
 //!
 //! Deviations from upstream:
 //! - Tasks are typed over JSON (`Task<JsonValue, JsonValue, JsonValue, ()>`); report infos are compared as their JSON.
-//! - `eventually()` polls in real time (`waitFor`), since the Harness core runs on its own runtime, which a flush of
-//!   the test runtime does not wait for.
+//! - `eventually()` over the reports is [`eventually`], which flushes with `core_thread::flush`: it waits until the
+//!   Harness core is idle.
 //! - `({ ...tool, name: "renamed" })` in the wrapper is a clone of the registration with the new name.
 
 use std::sync::Arc;
@@ -12,7 +12,6 @@ use chord::context::Context;
 use chord::json::JsonValue;
 use chord::watch::WatchEnd;
 use futures::FutureExt;
-use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_ai::models::create_models;
@@ -37,7 +36,7 @@ use pi_js::AbortReason;
 use pi_schema::builders::{Property, obj};
 use serde_json::json;
 
-use crate::chat_support::{chat_setup, wait_for};
+use crate::chat_support::chat_setup;
 use crate::harness_inbox::json_of;
 use crate::session_support::{
     ControlledStorage, assert_match_object, context, message, plain_error,
@@ -168,19 +167,14 @@ async fn create(root: &dyn Conversation, task: &JsonTask) -> TaskId {
     pi_durable::harness::types::downcast_commit::<TaskId>(value).expect("a task ID")
 }
 
-/// Poll `check` in real time until it holds.
+/// `eventually(check)` over the reports: flush until `check` holds.
+#[track_caller]
 fn eventually(
     reports: &Reports,
     check: impl Fn(&[Report]) -> bool + Send + Sync + 'static,
 ) -> impl std::future::Future<Output = ()> {
     let reports = reports.clone();
-    wait_for(
-        move || -> BoxFuture<'static, bool> {
-            let holds = check(&reports.lock());
-            async move { holds }.boxed()
-        },
-        None,
-    )
+    crate::task_support::eventually(move || check(&reports.lock()))
 }
 
 fn info_of(reports: &Reports, text: &str) -> Option<JsonValue> {

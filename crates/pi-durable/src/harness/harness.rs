@@ -675,6 +675,12 @@ impl HarnessImpl {
         self.tasks.walked_entries()
     }
 
+    /// Internal, for tests: steps of the scheduler's index upkeep so far ([`TaskScheduler::index_work`]).
+    #[cfg(feature = "test-hooks")]
+    pub fn index_work(&self) -> usize {
+        self.tasks.index_work()
+    }
+
     /// Internal, for tests: the kept contexts' idle state and its disagreements with a full recompute
     /// (`SCHEDULER_IDLE_STATE`).
     pub fn idle_state(&self) -> IdleState {

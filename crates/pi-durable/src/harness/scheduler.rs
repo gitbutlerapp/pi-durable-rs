@@ -29,7 +29,9 @@
 //!   gone.
 //! - `waitForIdle` returns a boxed future: its checks and its registration happen at the call, as upstream's do.
 //! - JavaScript `Map`s and `Set`s whose iteration order matters are `IndexMap`s and `IndexSet`s; deleting keeps the
-//!   order (`shift_remove`).
+//!   order (`shift_remove`). The indexes in `State` and `Overlay`, which hold an entry per task or node and delete
+//!   one at each change, are [`JsMap`]s and [`JsSet`]s (types.rs), whose deletes cost O(1) amortized as upstream's do;
+//!   `IndexMap::shift_remove` moves every later entry.
 //! - Records the scheduler rewrites keep upstream's key order through `TaskRecord::key_order` (`with_abort_mark`
 //!   moves `abortReason` last, a new `restarts` goes last).
 //! - The runtime is [`InvocationRuntime`], the erased one over JSON (upstream's `ErasedRuntime`); a phase handler
@@ -107,11 +109,12 @@ use crate::timers::Timers;
 use crate::types::{
     AbortReasonKind, CommitChange, CommitOptions, ConversationId, ConversationRecord, Cursor,
     Detach, Disarm, DocArgs, DocumentObserver, DocumentReader, DocumentWatch, EntryId, EntryQuery,
-    EntryRecord, HookInvoke, HookRunner, HostCallback, JoinPolicy, JsonObject, KeyOrder, Memos,
-    NextTaskState, Page, ReportFrom, ReportInfo, ReportTask, StorageWrite, SubmissionQuery,
-    SubmissionStatus, SubmissionType, TableCommitChange, TaskCommitChange, TaskFaultedReason,
-    TaskId, TaskInterruptedReason, TaskOutcome, TaskOutcomeError, TaskOutdatedReason, TaskQuery,
-    TaskRecord, TaskRuntime, TaskState, TaskStatus, TimerCallback, Tx, WakeReason,
+    EntryRecord, HookInvoke, HookRunner, HostCallback, JoinPolicy, JsMap, JsSet, JsonObject,
+    KeyOrder, Memos, NextTaskState, Page, ReportFrom, ReportInfo, ReportTask, StorageWrite,
+    SubmissionQuery, SubmissionStatus, SubmissionType, TableCommitChange, TaskCommitChange,
+    TaskFaultedReason, TaskId, TaskInterruptedReason, TaskOutcome, TaskOutcomeError,
+    TaskOutdatedReason, TaskQuery, TaskRecord, TaskRuntime, TaskState, TaskStatus, TimerCallback,
+    Tx, WakeReason, count_work,
 };
 
 type AnyTaskRecord = TaskRecord<JsonValue, JsonValue, JsonValue>;
@@ -306,10 +309,10 @@ enum Step {
 
 /// Candidate records a commit staged; they override committed records in ownership walks.
 struct Overlay {
-    tasks: IndexMap<TaskId, Arc<AnyTaskRecord>>,
+    tasks: JsMap<TaskId, Arc<AnyTaskRecord>>,
     edges: HashMap<ConversationId, Option<TaskId>>,
     /// Links to the staged tasks `#below` does not list, by parent node, for walks down; built at first use.
-    links: OnceLock<HashMap<Node, IndexSet<Node>>>,
+    links: OnceLock<HashMap<Node, JsSet<Node>>>,
 }
 
 /// Tasks a finalize pass has made terminal in its commit so far.
@@ -552,15 +555,15 @@ struct Effects {
 #[derive(Default)]
 struct State {
     read_only: bool,
-    resumed: IndexSet<TaskId>,
-    live: IndexMap<TaskId, Arc<AnyTaskRecord>>,
+    resumed: JsSet<TaskId>,
+    live: JsMap<TaskId, Arc<AnyTaskRecord>>,
     /// Context range last read through a task runtime, per conversation: a later read, by any of its tasks, scans
     /// only newer entries. `idle_since` is the Harness time it was first seen idle. Derived and never persisted;
     /// dropped at the first idle check after `settings.contextRetentionMs` of idleness, and at close.
-    contexts: IndexMap<ConversationId, KeptContext>,
+    contexts: JsMap<ConversationId, KeptContext>,
     /// The idle kept contexts by `idle_since`, oldest first: the expiry order, so neither an expiry nor finding the
     /// next one scans `contexts`. Kept sorted also when the Harness clock goes back (see `mark_idle`).
-    idle_order: IndexMap<ConversationId, f64>,
+    idle_order: JsMap<ConversationId, f64>,
     /// The newest `idle_since` in `idle_order`.
     idle_newest: f64,
     /// A chain load resolved what `idle()` treats as unknown for a live task whose chain is not loaded, which can make
@@ -569,12 +572,12 @@ struct State {
     /// Idle checks that covered every scope, for `idle_state`.
     full_idle_checks: usize,
     expiry: Option<ArmedTimer>,
-    invocations: IndexMap<TaskId, Arc<Invocation>>,
+    invocations: JsMap<TaskId, Arc<Invocation>>,
     task_waiters: Waiters<TaskId, SettledTask>,
     /// Keyed by conversation; `None` waits for every ownerless conversation.
     idle_waiters: Waiters<Option<ConversationId>, ()>,
     /// Migration failures by task, with the definition they failed under; cleared when the registry changes.
-    failed_migrations: IndexMap<TaskId, FailedMigration>,
+    failed_migrations: JsMap<TaskId, FailedMigration>,
     /// Owner task of each known conversation, `None` when ownerless.
     edges: HashMap<ConversationId, Option<TaskId>>,
     /// Ownership fields of known terminal tasks. Never iterated, so a `HashMap`: an `IndexMap`'s order-keeping removal
@@ -582,39 +585,39 @@ struct State {
     settled: HashMap<TaskId, TaskNode>,
     /// Ended tasks and conversations found unneeded, dropped by `sweep()` at the end of the commit's publication
     /// unless needed again by then: a chain load installs nodes before the work below them is listed.
-    drop_queue: IndexSet<Node>,
+    drop_queue: JsSet<Node>,
     /// The tree downward around live work: each node's child nodes that are live tasks or have nodes listed below
     /// them. A conversation's parent is its owner task; ownerless ones with work are in `roots`.
-    below: HashMap<Node, IndexSet<Node>>,
-    roots: IndexSet<ConversationId>,
+    below: HashMap<Node, JsSet<Node>>,
+    roots: JsSet<ConversationId>,
     /// Known tasks whose chain above is not loaded yet.
-    unloaded: IndexSet<TaskId>,
+    unloaded: JsSet<TaskId>,
     /// Live tasks with cancellation intent.
-    intent: IndexSet<TaskId>,
+    intent: JsSet<TaskId>,
     /// Live tasks that are not `completing`, the candidates of a reservation pass; ones found waiting leave it. A
     /// pass takes the set while it plans, so a task made a candidate meanwhile is not dropped by its stale decision.
-    runnable: IndexSet<TaskId>,
+    runnable: JsSet<TaskId>,
     /// `completing` tasks the next finalize pass checks: those that started holding, and holders of ended work. A
     /// pass takes them before it plans, so a check asked for meanwhile stays for the next pass.
-    finalize_checks: IndexSet<TaskId>,
+    finalize_checks: JsSet<TaskId>,
     /// Waiting tasks by each task in their `on`.
-    waiters: HashMap<TaskId, IndexSet<TaskId>>,
+    waiters: HashMap<TaskId, JsSet<TaskId>>,
     /// `failFast` waiters the next reconcile checks for a failed task in `on`: at open, when they start waiting, and
     /// when one of their tasks fails.
-    fail_fast_checks: IndexSet<TaskId>,
+    fail_fast_checks: JsSet<TaskId>,
     /// Live tasks with `abandonOnRestart` found at open, from an earlier Harness. The first reservation pass
     /// abort-marks them with reason `restart`, so nothing of them or below them runs a phase again.
-    abandoned: IndexSet<TaskId>,
+    abandoned: JsSet<TaskId>,
     /// Live sleeping tasks.
-    sleeping: IndexSet<TaskId>,
+    sleeping: JsSet<TaskId>,
     /// Registry publications seen.
     publications: u64,
     /// Sleeping calls parked at a gate that a registry publication or open woke.
-    gate_wakes: IndexSet<TaskId>,
+    gate_wakes: JsSet<TaskId>,
     timer: Option<ArmedTimer>,
     last_wake: Option<Wake>,
     wake_scheduled: bool,
-    blocked_listeners: IndexMap<u64, BlockedListener>,
+    blocked_listeners: JsMap<u64, BlockedListener>,
     next_listener: u64,
     reconcile_scheduled: bool,
     /// Reconcile passes underway that had work when they started.
@@ -1861,7 +1864,8 @@ impl State {
         self.idle_order.sort_by(|_, a, _, b| a.total_cmp(b));
         self.idle_newest = *self
             .idle_order
-            .last()
+            .iter()
+            .next_back()
             .map(|(_, since)| since)
             .expect("the order holds the context just marked");
     }
@@ -2505,7 +2509,7 @@ impl State {
     /// lost its last listed node.
     fn sweep(&mut self) {
         let queue = std::mem::take(&mut self.drop_queue);
-        for node in queue {
+        for node in queue.iter().copied() {
             // Queued again once its pins go.
             if self.below.contains_key(&node) || self.pins.contains_key(&node) {
                 continue;
@@ -2635,7 +2639,7 @@ impl State {
             // chain is loaded, as every commit that ends a task loads the chains of `unloaded` first.
             self.release(&node, None);
             if let Some(waiters) = self.waiters.get(&id) {
-                for waiter in waiters.clone() {
+                for waiter in waiters.clone().drain(..) {
                     self.runnable.insert(waiter);
                 }
             }
@@ -2906,9 +2910,9 @@ impl State {
 
     /// The links walks down need for the commit's new tasks: each one under its parent node, then each node above it
     /// that `below` does not list yet, until one it lists, a live task (always listed), or the chain's end.
-    fn links<'o>(&self, overlay: &'o Overlay) -> &'o HashMap<Node, IndexSet<Node>> {
+    fn links<'o>(&self, overlay: &'o Overlay) -> &'o HashMap<Node, JsSet<Node>> {
         overlay.links.get_or_init(|| {
-            let mut links: HashMap<Node, IndexSet<Node>> = HashMap::new();
+            let mut links: HashMap<Node, JsSet<Node>> = HashMap::new();
             for record in overlay.tasks.values() {
                 if self.live.contains_key(&record.id) || self.settled.contains_key(&record.id) {
                     continue;
@@ -3514,7 +3518,7 @@ impl TaskScheduler {
             .map(|plan| plan.dropped.iter().copied().collect())
             .unwrap_or_default();
         self.with_state(|state| {
-            let mut merged = IndexSet::new();
+            let mut merged = JsSet::new();
             for id in &candidates {
                 let status = state.live.get(id).map(|record| record.state.status());
                 if !dropped.contains(id)
@@ -3609,7 +3613,7 @@ impl TaskScheduler {
             live: state.live.len(),
             settled: state.settled.len(),
             edges: state.edges.len(),
-            below: state.below.values().map(IndexSet::len).sum(),
+            below: state.below.values().map(JsSet::len).sum(),
             roots: state.roots.len(),
             unloaded: state.unloaded.len(),
             drop_queue: state.drop_queue.len(),
@@ -3622,6 +3626,13 @@ impl TaskScheduler {
     #[cfg(feature = "test-hooks")]
     pub fn walked_entries(&self) -> usize {
         self.with_state(|state| state.walked.get())
+    }
+
+    /// Steps of the index upkeep this scheduler's Session did so far, for tests: candidates its reservation passes
+    /// visited and slots its indexes emptied, moved or skipped. Reserving a chain of n tasks takes O(n) of them.
+    #[cfg(feature = "test-hooks")]
+    pub fn index_work(&self) -> usize {
+        self.session.core().call_sync(crate::types::index_work)
     }
 
     /// The kept contexts' idle state, for tests (a diagnostic, computed on demand): how many are kept and how many
@@ -4547,11 +4558,12 @@ impl State {
     /// invocation), whether one waits for a cascade, and the runnable records to resolve. Iterating the candidates is
     /// not keyed: a pass that misses a task a pending commit makes runnable only delays it, as does skipping one with
     /// an invocation without reading its record, or a waiter's check whether what it waits on is still live.
-    fn plan_reservation(&self, candidates: &IndexSet<TaskId>, now: f64) -> ReservationPlan {
+    fn plan_reservation(&self, candidates: &JsSet<TaskId>, now: f64) -> ReservationPlan {
         let mut dropped = Vec::new();
         let mut ready = Vec::new();
         let mut cascade = false;
         for id in candidates {
+            count_work(1);
             if self.invocations.contains_key(id) {
                 dropped.push(*id);
                 continue;
@@ -6306,18 +6318,18 @@ fn overlay_of(tx: &Transaction) -> Overlay {
     }
 }
 
-fn add_to<K, V>(map: &mut HashMap<K, IndexSet<V>>, key: K, value: V)
+fn add_to<K, V>(map: &mut HashMap<K, JsSet<V>>, key: K, value: V)
 where
     K: Eq + std::hash::Hash,
-    V: Eq + std::hash::Hash,
+    V: Clone + Eq + std::hash::Hash,
 {
     map.entry(key).or_default().insert(value);
 }
 
-fn delete_from<K, V>(map: &mut HashMap<K, IndexSet<V>>, key: &K, value: &V)
+fn delete_from<K, V>(map: &mut HashMap<K, JsSet<V>>, key: &K, value: &V)
 where
     K: Eq + std::hash::Hash,
-    V: Eq + std::hash::Hash,
+    V: Clone + Eq + std::hash::Hash,
 {
     let Some(values) = map.get_mut(key) else {
         return;
@@ -6899,7 +6911,7 @@ mod tests {
             state.track(None, task);
         }
         let mut overlay = Overlay {
-            tasks: IndexMap::new(),
+            tasks: JsMap::new(),
             edges: HashMap::new(),
             links: OnceLock::new(),
         };
@@ -6926,7 +6938,7 @@ mod tests {
         let owner = record(10, 1, None, false, pending());
         state.track(None, &owner);
         let overlay = Overlay {
-            tasks: IndexMap::from([(TaskId(20), record(20, 1, Some(10), false, pending()))]),
+            tasks: JsMap::from_iter([(TaskId(20), record(20, 1, Some(10), false, pending()))]),
             edges: HashMap::new(),
             links: OnceLock::new(),
         };

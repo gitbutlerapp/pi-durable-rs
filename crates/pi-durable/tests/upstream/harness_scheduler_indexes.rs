@@ -7,8 +7,8 @@
 //! - `(tx as { setTask }).setTask(...)` is `Transaction::set_task` through `commitWith` on the plain Session.
 //! - `storage.commit` and `storage.conversation` replaced on a sqlite storage are [`Hooked`], which wraps a Storage and
 //!   delegates every Storage method, calling its hooks first.
-//! - `eventually()` polls in real time ([`wait_until`]), since the Harness core runs on its own runtime, and
-//!   `settled()` gives that runtime 20 milliseconds first ([`settles`]).
+//! - `eventually()` over an async check is [`wait_until`], and `settled()` of a future the case does not keep is
+//!   [`settles`]; both flush with `core_thread::flush`, which waits until the Harness core is idle.
 //! - Temporary directories are `tempfile` directories that the tests keep until they end, where upstream removes them
 //!   in `afterEach`.
 
@@ -36,7 +36,6 @@ use pi_durable::types::{
 use pi_js::AbortReason;
 use serde_json::json;
 
-use crate::chat_support::wait_for;
 use crate::harness_inbox::{json_of, sqlite};
 use crate::session_support::{change, context, message, tx_change};
 use crate::task_support::{
@@ -226,17 +225,14 @@ pub(crate) async fn commit<T: Send + 'static>(
     downcast_commit::<T>(value).expect("the commit's value")
 }
 
-/// Poll `check` in real time until it holds.
+/// `eventually(check)`: flush until the async `check` holds.
 #[track_caller]
 pub(crate) fn wait_until<F, Fut>(check: F) -> impl std::future::Future<Output = ()>
 where
     F: Fn() -> Fut + Send + Sync + 'static,
     Fut: std::future::Future<Output = bool> + Send + 'static,
 {
-    wait_for(
-        move || -> BoxFuture<'static, bool> { check().boxed() },
-        None,
-    )
+    crate::task_support::eventually(move || -> BoxFuture<'static, bool> { check().boxed() })
 }
 
 /// The task's committed state as JSON.
@@ -274,8 +270,6 @@ pub(crate) async fn outcome_status(harness: &dyn Harness, id: TaskId) -> String 
 /// Whether the future settles while pending work flushes.
 pub(crate) async fn settles<T>(future: BoxFuture<'static, T>) -> bool {
     let mut future = pin!(maybe_done(future));
-    // A flush of the test runtime does not wait for the Harness's own runtime: give it time to decide.
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     settled(future.as_mut()).await
 }
 

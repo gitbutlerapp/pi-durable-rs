@@ -6,8 +6,6 @@
 //!   Rust runs the tests of this binary in parallel. `script(name, ...)` is [`World::script`].
 //! - Task records, states and outcomes are compared as their JSON.
 //! - `until()` polls in real time (`waitFor`), since the Harness core runs on its own runtime.
-//! - `settled(promise)` gives the Harness's own runtime 20 ms first, as a flush of the test runtime does not wait
-//!   for it.
 //! - `(tx as { setTask }).setTask({ ...record, ...patch })` is `Transaction::set_task` through `commitWith` on the
 //!   plain Session, with the patch's `state` and `abortRequested` applied to the record.
 //! - `class Failing extends ControlledStorage` with its `commit` override is harness_ownership's `Hooked` storage
@@ -549,8 +547,6 @@ fn until_set<T: Send + 'static>(
 /// Whether the future settles while pending work flushes.
 async fn settles<T>(future: BoxFuture<'static, T>) -> bool {
     let mut future = pin!(maybe_done(future));
-    // A flush of the test runtime does not wait for the Harness's own runtime: give it time to decide.
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     settled(future.as_mut()).await
 }
 
@@ -1748,7 +1744,6 @@ mod completing {
             json!({ "status": "completing", "outcome": { "status": "completed", "result": "parent" } })
         );
         let mut waiter = pin!(maybe_done(harness.wait_for_task(parent, &context())));
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         assert!(!settled(waiter.as_mut()).await);
         assert_eq!(
             task_notes(harness.as_ref(), parent).await,

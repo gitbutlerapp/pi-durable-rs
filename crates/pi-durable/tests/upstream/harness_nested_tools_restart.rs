@@ -4,7 +4,6 @@
 //! - Tasks are typed over JSON (`Task<JsonValue, JsonValue, JsonValue, ()>`); `null` input is `JsonValue::Null`.
 //! - Results and task records are compared as their JSON; `not.toHaveProperty` and `toBeUndefined` check that the
 //!   member is absent.
-//! - `eventually()` polls in real time (`wait_for`), since the reopened Harness runs its tasks on its own runtime.
 //! - Temporary directories are `tempfile` directories that the tests keep until they end, where upstream removes them
 //!   in `afterEach`.
 
@@ -45,7 +44,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use crate::chat_support::{
-    ChatSetup, OpenChatOptions, OpenedChat, all_entries, chat_setup, open_chat, wait_for,
+    ChatSetup, OpenChatOptions, OpenedChat, all_entries, chat_setup, open_chat,
 };
 use crate::harness_support::{add_hooks, add_tool};
 use crate::live_support::{nested_result_of, nested_results, view_history};
@@ -566,23 +565,20 @@ mod nested_tool_calls_across_a_restart {
         let worker_id = created.lock().expect("the worker task");
         {
             let harness = opened.harness.clone();
-            wait_for(
-                move || {
-                    let harness = harness.clone();
-                    async move {
-                        let inspection = harness.inspect(&context()).await.unwrap();
-                        inspection
-                            .tasks
-                            .iter()
-                            .find(|task| task.record.id == worker_id)
-                            .is_some_and(|task| {
-                                matches!(task.state, TaskInspectionState::Blocked { .. })
-                            })
-                    }
-                    .boxed()
-                },
-                None,
-            )
+            crate::task_support::eventually(move || {
+                let harness = harness.clone();
+                async move {
+                    let inspection = harness.inspect(&context()).await.unwrap();
+                    inspection
+                        .tasks
+                        .iter()
+                        .find(|task| task.record.id == worker_id)
+                        .is_some_and(|task| {
+                            matches!(task.state, TaskInspectionState::Blocked { .. })
+                        })
+                }
+                .boxed()
+            })
             .await;
         }
         let record = opened
@@ -646,19 +642,15 @@ mod nested_tool_calls_across_a_restart {
         let worker_id = created.lock().expect("the worker task");
         {
             let harness = opened.harness.clone();
-            wait_for(
-                move || {
-                    let harness = harness.clone();
-                    async move {
-                        let record = harness.get_task(worker_id, &context()).await.unwrap();
-                        record.is_some_and(|record| {
-                            record.abort_reason == Some(AbortReasonKind::Restart)
-                        })
-                    }
-                    .boxed()
-                },
-                None,
-            )
+            crate::task_support::eventually(move || {
+                let harness = harness.clone();
+                async move {
+                    let record = harness.get_task(worker_id, &context()).await.unwrap();
+                    record
+                        .is_some_and(|record| record.abort_reason == Some(AbortReasonKind::Restart))
+                }
+                .boxed()
+            })
             .await;
         }
         opened.root.abort(&context(), None).await.unwrap();

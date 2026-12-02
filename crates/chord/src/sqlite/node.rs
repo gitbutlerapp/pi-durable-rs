@@ -10,10 +10,13 @@
 //!   queue from its call until it commits or rolls back, while its own handle's operations go to the thread on a
 //!   channel of the transaction.
 //! - Integers read as `SqliteValue::Integer` without loss, where node:sqlite reads a JavaScript number.
+//! - Rust only: [`track_requests`] counts a thread's requests in flight, for tests that wait until the work a thread
+//!   started has settled, as node:sqlite's synchronous calls have settled when they return.
 
+use std::cell::RefCell;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -166,6 +169,39 @@ pub fn exec_sql(connection: &Connection, sql: &str) -> Result<(), SqliteError> {
 
 type Reply<T> = oneshot::Sender<Result<T, SqliteError>>;
 
+thread_local! {
+    /// The counter [`track_requests`] set for this thread.
+    static TRACKER: RefCell<Option<Arc<AtomicUsize>>> = const { RefCell::new(None) };
+}
+
+/// Count the requests this thread sends to SQLite connection threads in `counter` while they are in flight: from the
+/// call until the caller took the answer or dropped the future. `None` stops counting. A test that waits until a
+/// Session's core thread has nothing left to do waits for these too.
+pub fn track_requests(counter: Option<Arc<AtomicUsize>>) {
+    TRACKER.with(|tracker| *tracker.borrow_mut() = counter);
+}
+
+/// One request in flight, counted for [`track_requests`] from its creation until it is dropped.
+struct InFlight(Option<Arc<AtomicUsize>>);
+
+impl InFlight {
+    fn start() -> Self {
+        let counter = TRACKER.with(|tracker| tracker.borrow().clone());
+        if let Some(counter) = &counter {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }
+        Self(counter)
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        if let Some(counter) = &self.0 {
+            counter.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
 /// One operation for the connection thread, with where its result goes.
 enum Operation {
     Exec(String, Reply<()>),
@@ -222,8 +258,10 @@ impl SerialOperationQueue {
         operation: impl FnOnce(Reply<T>) -> Request,
     ) -> SqliteFuture<T> {
         let (reply, result) = oneshot::channel();
+        let in_flight = InFlight::start();
         let sent = self.requests.send(operation(reply)).is_ok();
         Box::pin(async move {
+            let _in_flight = in_flight;
             if !sent {
                 return Err(SqliteError::NotOpen);
             }
@@ -455,11 +493,13 @@ impl NodeSqliteTransaction {
             return Box::pin(async { Err(SqliteError::TransactionInactive) });
         }
         let (reply, result) = oneshot::channel();
+        let in_flight = InFlight::start();
         let sent = self
             .requests
             .send(TransactionRequest::Operation(operation(reply)))
             .is_ok();
         Box::pin(async move {
+            let _in_flight = in_flight;
             if !sent {
                 return Err(SqliteError::TransactionInactive);
             }
@@ -601,6 +641,7 @@ impl SqliteDatabase for NodeSqliteDatabase {
             });
             let settled = callback(handle).await;
             scope.store(false, Ordering::SeqCst);
+            let _in_flight = InFlight::start();
             end.end(settled == CallbackSettled::Resolved)
                 .await
                 .unwrap_or(Err(TransactionFailure::Statement(SqliteError::NotOpen)))

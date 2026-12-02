@@ -68,7 +68,7 @@ use crate::types::{
     ConversationRecord, Cursor, Detach, DocArgs, DocumentAddress, DocumentCommitChange,
     DocumentContent, DocumentId, DocumentObserver, DocumentPoint, DocumentQuery, DocumentReader,
     DocumentRecord, DocumentScope, DocumentWatch, EntryId, EntryQuery, EntryRecord, HeadMarker,
-    HostCallback, JsonObject, Observation, Observer, ObserverAdvance, Page, ReportInfo, Seq,
+    HostCallback, JsMap, JsonObject, Observation, Observer, ObserverAdvance, Page, ReportInfo, Seq,
     Session, SessionEnd, SetTimer, Storage, StorageWrite, StoredDocument, StoredEntry,
     SubmissionId, SubmissionQuery, SubmissionRecord, SubmissionStatus, TableCommitChange, TaskId,
     TaskQuery, TaskRecord, TaskStatus, Tx,
@@ -458,11 +458,11 @@ struct State {
     task_documents: HashMap<TaskId, IndexMap<DocumentId, DocumentRecord>>,
     documents: HashMap<String, Arc<LoadedDocument>>,
     /// Cached documents with no observer attached, by address, oldest use first, with the time of that use.
-    idle_documents: IndexMap<String, f64>,
+    idle_documents: JsMap<String, f64>,
     /// Observers attached per document incarnation (record ID); a cached incarnation with any is never evicted.
     attached_documents: HashMap<DocumentId, usize>,
     /// Documents with held changes, by incarnation (record ID); each is pinned in the cache until they are stored.
-    holds: IndexMap<DocumentId, Arc<Hold>>,
+    holds: JsMap<DocumentId, Arc<Hold>>,
     hold_timer: Option<Arc<HoldTimer>>,
     /// The pending eviction: a timer for the oldest idle document, or a line job when the retention is 0.
     document_sweep: Option<Arc<DocumentSweep>>,
@@ -471,11 +471,11 @@ struct State {
     /// expired.
     document_timers_unavailable: bool,
     /// Host commit observers (`observeCommits()`), each behind `guardObserver()`.
-    commit_listeners: IndexMap<u64, Arc<GuardedObserver<CommitPublication>>>,
+    commit_listeners: JsMap<u64, Arc<GuardedObserver<CommitPublication>>>,
     /// The Session's own listeners, such as its scheduler's: they keep memory in step with storage, so a throw fails
     /// it.
-    internal_listeners: IndexMap<u64, InternalListener>,
-    close_listeners: IndexMap<u64, Arc<CloseListener>>,
+    internal_listeners: JsMap<u64, InternalListener>,
+    close_listeners: JsMap<u64, Arc<CloseListener>>,
     next_listener: u64,
     /// The end of the last line job: the line runs one job at a time.
     tail: Signal,
@@ -656,16 +656,16 @@ impl SessionImpl {
                 state: Mutex::new(State {
                     task_documents: HashMap::new(),
                     documents: HashMap::new(),
-                    idle_documents: IndexMap::new(),
+                    idle_documents: JsMap::new(),
                     attached_documents: HashMap::new(),
-                    holds: IndexMap::new(),
+                    holds: JsMap::new(),
                     hold_timer: None,
                     document_sweep: None,
                     sweep_jobs: 0,
                     document_timers_unavailable: false,
-                    commit_listeners: IndexMap::new(),
-                    internal_listeners: IndexMap::new(),
-                    close_listeners: IndexMap::new(),
+                    commit_listeners: JsMap::new(),
+                    internal_listeners: JsMap::new(),
+                    close_listeners: JsMap::new(),
                     next_listener: 0,
                     tail: settled(),
                     next_index: 0,

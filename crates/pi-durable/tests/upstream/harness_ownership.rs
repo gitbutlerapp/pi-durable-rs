@@ -603,8 +603,6 @@ async fn outcome_status(harness: &dyn Harness, id: TaskId) -> String {
 /// Whether the future settles while pending work flushes.
 async fn settles(future: BoxFuture<'static, Result<(), AbortReason>>) -> bool {
     let mut future = pin!(maybe_done(future));
-    // A flush of the test runtime does not wait for the Harness's own runtime: give it time to decide.
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     settled(future.as_mut()).await
 }
 

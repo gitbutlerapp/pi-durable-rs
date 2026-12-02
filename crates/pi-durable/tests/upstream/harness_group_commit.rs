@@ -4,9 +4,8 @@
 //! - Tasks are typed over JSON (`Task<JsonValue, JsonValue, JsonValue, ()>`). The gates, run counts, refusals and
 //!   probe runtimes upstream keeps in module maps, cleared in `afterEach`, live in a [`Gates`] per test, which the
 //!   tasks of that test read, since Rust runs the tests of this binary in parallel.
-//! - The Harness core runs on a runtime of its own, which a flush of the test does not drive: an upstream `flush()`
-//!   that lets the Harness make progress is [`settle`], a flush and a short real sleep, and `eventually()` polls in
-//!   real time (`crate::chat_support::wait_for`).
+//! - The Harness core runs on a thread of its own: `flush()` waits until it is idle (`core_thread::flush`), and
+//!   `eventually()` is `task_support::eventually` over a boxed check.
 //! - `setTask(tx, record)` downcasts the commit's `Tx` to the Session's `Transaction` and calls `set_task`.
 //! - `followCommits(harness, ...)` and `(harness as SessionImpl).readOnLine()`/`touch()` use the Session behind the
 //!   Harness (`harness_impl(harness).session()`).
@@ -49,7 +48,6 @@ use pi_durable::types::{
 use pi_js::AbortReason;
 use serde_json::{Value as JsonValue, json};
 
-use crate::chat_support::wait_for;
 use crate::harness_inbox::{draft, json_of};
 use crate::session_support::{
     ControlledStorage, assert_match_object, context, flush, follow_commits, message, plain_error,
@@ -362,13 +360,7 @@ fn owned_by(task_id: TaskId) -> ConversationOwnership {
     ConversationOwnership::Task { task_id }
 }
 
-/// Upstream's `await flush()` where the Harness must make progress: its runtime is not the test's.
-async fn settle() {
-    flush().await;
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-}
-
-/// `eventually()` over Harness reads, polled in real time.
+/// `eventually()` over Harness reads.
 #[track_caller]
 fn eventually<F>(
     mut check: impl FnMut() -> F + Send + 'static,
@@ -376,10 +368,7 @@ fn eventually<F>(
 where
     F: std::future::Future<Output = bool> + Send + 'static,
 {
-    wait_for(
-        move || -> BoxFuture<'static, bool> { check().boxed() },
-        None,
-    )
+    crate::task_support::eventually(move || -> BoxFuture<'static, bool> { check().boxed() })
 }
 
 fn session_of(harness: &dyn Harness) -> Arc<SessionImpl> {
@@ -499,7 +488,7 @@ mod group_commit_scheduler_regions {
         held.entered().await;
         // P's decision reads what the creation writes, so it waits for its publication, holding the line.
         gates.open("p");
-        settle().await;
+        flush().await;
         held.release();
         let d = creating.await;
         let watched = harness.clone();
@@ -551,11 +540,11 @@ mod group_commit_scheduler_regions {
         held.entered().await;
         // B ends; then D is created in C while B still shows live; then P ends.
         gates.open("b");
-        settle().await;
+        flush().await;
         let creating = create(c.as_ref(), &hold, json!({ "name": "d" }));
-        settle().await;
+        flush().await;
         gates.open("p");
-        settle().await;
+        flush().await;
         held.release();
         blocker.await;
         let d = creating.await;
@@ -619,7 +608,7 @@ mod group_commit_scheduler_regions {
         held.entered().await;
         // The child's phase returns: its step reads the intent set, which the unpublished mark changes.
         gates.open("t.return");
-        settle().await;
+        flush().await;
         assert_eq!(gates.ran("t.two"), 0);
         held.release();
         assert_eq!(marking.await.unwrap(), AbortTaskResult::Marked);
@@ -677,7 +666,7 @@ mod group_commit_scheduler_regions {
         gates.open("x");
         held.entered().await;
         gates.open("y");
-        settle().await;
+        flush().await;
         held.release();
         harness.wait_for_task(y, &context()).await.unwrap();
         let refusal = gates.refusals.lock().get("y").cloned().unwrap_or_default();
@@ -700,7 +689,7 @@ mod group_commit_scheduler_regions {
         let held = storage.hold_commits();
         harness.resume().unwrap();
         held.entered().await;
-        settle().await;
+        flush().await;
         assert_eq!(gates.ran("r"), 0);
         held.release();
         let watched = gates.clone();
@@ -787,7 +776,7 @@ mod group_commit_scheduler_regions {
         });
         held.entered().await;
         harness.resume().unwrap();
-        settle().await;
+        flush().await;
         assert_eq!(migrations.load(Ordering::SeqCst), 0);
         held.release();
         writing.await;
@@ -826,7 +815,7 @@ mod group_commit_scheduler_regions {
         });
         held.entered().await;
         harness.resume().unwrap();
-        settle().await;
+        flush().await;
         held.release();
         writing.await;
         let counted = migrations.clone();
@@ -835,7 +824,7 @@ mod group_commit_scheduler_regions {
             async move { migrated }
         })
         .await;
-        settle().await;
+        flush().await;
         assert_eq!(migrations.load(Ordering::SeqCst), 1);
         assert_eq!(
             infos
@@ -872,7 +861,7 @@ mod group_commit_scheduler_regions {
         held.entered().await;
         let created: Arc<Mutex<Option<TaskId>>> = Arc::default();
         let creating = create_recording(root.as_ref(), &hold, "d", created.clone());
-        settle().await;
+        flush().await;
         // A reader of the roots on the line (global idle's key) waits until the creation is published too.
         let reading =
             read_created_on_line(harness.as_ref(), ROOTS_KEY.to_owned(), created, published);
@@ -919,7 +908,7 @@ mod group_commit_scheduler_regions {
         held.entered().await;
         let created: Arc<Mutex<Option<TaskId>>> = Arc::default();
         let creating = create_recording(conversation.as_ref(), &hold, "d", created.clone());
-        settle().await;
+        flush().await;
         let reading =
             read_created_on_line(harness.as_ref(), ROOTS_KEY.to_owned(), created, published);
         held.release();
@@ -969,7 +958,7 @@ mod group_commit_scheduler_regions {
         held.entered().await;
         let created: Arc<Mutex<Option<TaskId>>> = Arc::default();
         let creating = create_recording(conversation.as_ref(), &hold, "d", created.clone());
-        settle().await;
+        flush().await;
         // A reader of G's live work (as G's end decision is) waits until the creation is published too.
         let reading = read_created_on_line(harness.as_ref(), owned_key(g), created, published);
         held.release();
@@ -1016,7 +1005,7 @@ mod group_commit_scheduler_regions {
         held.entered().await;
         // The admission loaded B; the sweep that load scheduled has run on the line since, and kept it.
         harness.wait_for_idle(&context()).await.unwrap();
-        settle().await;
+        flush().await;
         assert_eq!(sizes().settled, 1);
         assert!(sizes().pins > 0);
         held.release();
@@ -1025,7 +1014,7 @@ mod group_commit_scheduler_regions {
         assert_eq!(sizes().unloaded, 0);
         assert_eq!(sizes().pins, 0);
         let mut idle = pin!(maybe_done(harness.wait_for_idle(&context())));
-        settle().await;
+        flush().await;
         assert!(!settled(idle.as_mut()).await);
         harness.resume().unwrap();
         gates.open("d");
@@ -1185,22 +1174,22 @@ mod group_commit_records_a_decision_copies {
             async move { prepared }
         })
         .await;
-        settle().await;
+        flush().await;
         // Global idle schedules a reconcile pass, which reaches the line while both are unpublished.
         let idle = harness.wait_for_idle(&context());
         tokio::spawn(async move {
             let _ = idle.await;
         });
-        settle().await;
+        flush().await;
         let held_advance = storage.hold_commits();
         held_mark.release();
         held_advance.entered().await;
-        settle().await;
+        flush().await;
         held_advance.release();
         let (marked, advanced) = futures::join!(marking, advancing);
         marked.unwrap();
         advanced.unwrap();
-        settle().await;
+        flush().await;
     }
 
     #[tokio::test]
@@ -1231,7 +1220,7 @@ mod group_commit_records_a_decision_copies {
             async move { has }
         })
         .await;
-        settle().await;
+        flush().await;
         let aborting = harness.clone();
         race_mark(&storage, &harness, &gates, "c", move || {
             async move {
@@ -1278,7 +1267,7 @@ mod group_commit_records_a_decision_copies {
             async move { has }
         })
         .await;
-        settle().await;
+        flush().await;
         let y = gates.runtime("y").task_id();
         // X fails while its commit is in flight; the pass that marks Y runs while Y's own commit is pending.
         let failing = gates.clone();
@@ -1616,7 +1605,7 @@ mod group_commit_outcomes_and_publication_through_the_harness {
         let first = root.submit(write(), &context());
         held.entered().await;
         let second = root.submit(write(), &context());
-        settle().await;
+        flush().await;
         held.release();
         let second = second.await.unwrap().id();
         assert_eq!(second, first.await.unwrap().id());
@@ -1671,9 +1660,9 @@ mod group_commit_outcomes_and_publication_through_the_harness {
             })
         };
         gates.open("one");
-        settle().await;
+        flush().await;
         gates.open("two");
-        settle().await;
+        flush().await;
         held.release();
         blocker.await;
         waited.await.unwrap();
@@ -1724,7 +1713,7 @@ mod group_commit_outcomes_and_publication_through_the_harness {
         held.entered().await;
         let mut closing = pin!(maybe_done(harness.close(&context())));
         signalled.promise.clone().await.unwrap();
-        settle().await;
+        flush().await;
         assert!(!settled(closing.as_mut()).await);
         held.release();
         entry.await;

@@ -7,8 +7,8 @@
 //!   compares them. `expect.objectContaining` is `assert_match_object`.
 //! - The garbage collection cases (`--expose-gc`, `WeakRef`) hold `Weak` references to the `Arc`s upstream holds
 //!   `WeakRef`s to: the observers, the task document watch, the Harness, the document's first value (its `Json`
-//!   object) and the view's first value (its `entries`, the list revisions share). `collect()` yields to the runtime
-//!   and sleeps briefly, so work of the Harness that holds them finishes. A context has no `Weak` of its own: each
+//!   object) and the view's first value (its `entries`, the list revisions share). `collect()` flushes five times, as
+//!   upstream's does, without the `gc()` between: an `Arc` is freed when its last holder drops it. A context has no `Weak` of its own: each
 //!   attached context carries a marker `Arc` (a context value), and the case holds a `Weak` to it, which lives as
 //!   long as the context. The task graph's first value is a plain Rust value (`TaskGraph`, nodes of IDs, strings and
 //!   copied JSON) handed to the caller by value, with no shared allocation Durable could keep, so for it the case
@@ -18,13 +18,10 @@
 //! - The `(store)` variant of "is never made for an absent conversation" is not ported: store-storage is an excluded
 //!   storage backend (sync/paths.toml), out of scope for the port. The memory and sqlite variants are ported.
 //! - `structuredClone(change)` equal to the change is a JSON round trip of the change equal to it.
-//! - `eventually()` polls in real time (`crate::chat_support::wait_for`), since the Harness's work runs as tokio
-//!   tasks a flush of the test does not always wait for.
 
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Weak};
-use std::time::Duration;
 
 use async_trait::async_trait;
 use chord::context::{
@@ -62,13 +59,13 @@ use pi_js::{AbortController, AbortReason};
 use serde::Serialize;
 use serde_json::json;
 
-use crate::chat_support::wait_for;
 use crate::session_support::{
     ControlledStorage, ValueCall, assert_match_object, assert_throws, context, flush, message,
     on_value, plain_error,
 };
 use crate::task_support::{
-    Deferred, OpenTasksOptions, OpenedTasks, Promise, completed, deferred, open_tasks, settled,
+    Deferred, OpenTasksOptions, OpenedTasks, Promise, completed, deferred, eventually, open_tasks,
+    settled,
 };
 
 type JsonTask = Task<JsonValue, JsonValue, JsonValue, ()>;
@@ -366,12 +363,10 @@ async fn open_writer() -> Writer {
     }
 }
 
-/// Yields to the runtime, with short real sleeps, until work of the Harness that may hold what the case watches has
-/// finished.
+/// Five flushes, so work of the Harness that may hold what the case watches has finished.
 async fn collect() {
     for _ in 0..5 {
         flush().await;
-        tokio::time::sleep(Duration::from_millis(2)).await;
     }
 }
 
@@ -653,7 +648,7 @@ mod observeconversation_and_observetaskgraph {
         registry
             .install(Arc::new(define_extension(extension)))
             .unwrap();
-        wait_for(|| graph_calls.lock().len() == 2, None).await;
+        eventually(|| graph_calls.lock().len() == 2).await;
         // The registry change re-derives the reason on the line, with no commit and outside the storage's `adopt`.
         let second = calls_json(&graph_calls)[1].clone();
         assert_eq!(second["adopting"], json!(false));

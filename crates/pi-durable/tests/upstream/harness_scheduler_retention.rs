@@ -9,8 +9,8 @@
 //! - `(tx as { setTask }).setTask(...)` is `Transaction::set_task` through `commitWith` on the Harness's Session.
 //! - `storage.task` and `storage.scanSubmissions` replaced on a sqlite storage are the indexes file's `Hooked`, which
 //!   wraps a Storage and delegates every Storage method, calling its hooks first.
-//! - `eventually()` polls in real time (`wait_until`), since the Harness core runs on its own runtime, and `settled()`
-//!   gives that runtime 20 milliseconds first (`settles`).
+//! - `eventually()` over an async check is the indexes file's `wait_until`, and `settled()` of a future the case
+//!   does not keep is its `settles`; both flush with `core_thread::flush`, which waits until the Harness core is idle.
 //! - Temporary directories are `tempfile` directories that the tests keep until they end, where upstream removes them
 //!   in `afterEach`.
 
@@ -726,7 +726,6 @@ mod scheduler_retention {
         // Its admission loads the chain, for the memberships it writes: the commit waits for the read.
         reached.promise.clone().await.unwrap();
         let mut committing = pin!(maybe_done(committing));
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         assert!(!settled(committing.as_mut()).await);
         held.resolve(());
         committing.as_mut().await;
@@ -1065,5 +1064,75 @@ mod scheduler_retention {
         .await;
         assert_eq!(outcome_status(harness.as_ref(), waiter).await, "completed");
         harness.close(&context()).await.unwrap();
+    }
+}
+
+/// Rust-only cases: no upstream counterpart.
+mod rust_port {
+    use super::*;
+
+    /// The work of the scheduler's index upkeep for a chain of `depth` tasks, created in one commit and run to the
+    /// end: candidates its reservation passes visit and slots its indexes empty, move or skip.
+    async fn chain_work(depth: usize) -> usize {
+        let t = tasks();
+        let (_directory, Opened { harness, root }) = open_new(&t).await;
+        let before = harness_impl(harness.as_ref())
+            .expect("a Harness")
+            .index_work();
+        let hold = t.hold.clone();
+        let (links, leaf) = commit(root.as_ref(), move |tx| {
+            async move {
+                let mut links = Vec::with_capacity(depth);
+                let mut owner = tx
+                    .create_task(&hold, json!({ "name": "link0" }), conversation_owned())
+                    .await?;
+                links.push(owner);
+                for n in 1..depth {
+                    owner = tx
+                        .create_task(
+                            &hold,
+                            json!({ "name": format!("link{n}") }),
+                            task_owned(owner),
+                        )
+                        .await?;
+                    links.push(owner);
+                }
+                let leaf = tx
+                    .create_task(&hold, json!({ "name": "leaf" }), task_owned(owner))
+                    .await?;
+                Ok((links, leaf))
+            }
+            .boxed()
+        })
+        .await;
+        for n in 0..depth {
+            t.gates.open(&format!("link{n}"));
+        }
+        t.gates.open("leaf");
+        harness.wait_for_task(leaf, &context()).await.unwrap();
+        harness.wait_for_task(links[0], &context()).await.unwrap();
+        harness.wait_for_idle(&context()).await.unwrap();
+        let work = harness_impl(harness.as_ref())
+            .expect("a Harness")
+            .index_work()
+            - before;
+        harness.close(&context()).await.unwrap();
+        work
+    }
+
+    // A reservation pass removes each task it reserves from the candidates. With an order-keeping removal that moves
+    // every later candidate (`IndexSet::shift_remove`), reserving a 20,000-task chain took 2 * 10^8 moves.
+    #[tokio::test]
+    async fn reserves_and_ends_a_20_000_task_chain_with_index_work_linear_in_its_length() {
+        const DEPTH: usize = 20_000;
+        let small = chain_work(DEPTH / 10).await;
+        let large = chain_work(DEPTH).await;
+        // Linear: ten times the tasks take about ten times the work, and a bounded amount per task.
+        assert!(
+            large <= small * 15,
+            "{large} steps for {DEPTH} tasks, {small} for {}",
+            DEPTH / 10
+        );
+        assert!(large <= DEPTH * 30, "{large} steps for {DEPTH} tasks");
     }
 }

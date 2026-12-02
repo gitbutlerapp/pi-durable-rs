@@ -17,13 +17,12 @@
 //!   object of every entry every frame's operations delivered, and checks that none upgrades: no delivered, pending
 //!   or folded call's operations are kept. Each round that one still upgrades drains again in place of `gc()`. The
 //!   SQLite directory is a `tempfile` directory.
-//! - `drained()` sleeps for zero milliseconds and then yields to the runtime ([`flush`]), as `setTimeout(0)` lets the
-//!   watch callbacks run.
+//! - `drained()` (`setTimeout(0)`) is [`flush`], which waits until the Harness core is idle, so the watch callbacks
+//!   have run.
 
 use std::borrow::Borrow;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Weak};
-use std::time::Duration;
 
 use chord::context::with_abort_signal;
 use chord::delta::{Json, JsonObject as DeltaObject, Op, Seg, apply_immutable};
@@ -189,7 +188,6 @@ fn answer(text: &str) -> AssistantMessage {
 
 /// Let watch callbacks, which run after the commit, catch up.
 async fn drained() {
-    tokio::time::sleep(Duration::ZERO).await;
     flush().await;
 }
 

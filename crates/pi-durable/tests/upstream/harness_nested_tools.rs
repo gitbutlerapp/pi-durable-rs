@@ -8,8 +8,6 @@
 //! - `storage.commit` replaced to record created documents is [`RecordingStorage`], which wraps `MemoryStorage` and
 //!   delegates every Storage method.
 //! - `(tx as { setTask }).setTask(...)` is `Transaction::set_task` through `commitWith` on the Harness's Session.
-//! - Waits on Harness progress (`eventually`) poll in real time (`wait_for`), since the Harness core runs on its own
-//!   runtime.
 //! - Details that are not JSON (`{ count: 1n }`, a bigint) do not exist in Rust; details nested deeper than
 //!   `pi_js::depth::MAX_DEPTH` fail the result commit the same way, which faults the task (harness/tool.rs).
 //! - `prepareArguments` returning `{ text: undefined }` returns `{}`: Rust JSON has no `undefined` member.
@@ -62,7 +60,7 @@ use serde_json::{Map, Value as JsonValue, json};
 use tempfile::TempDir;
 
 use crate::chat_support::{
-    ChatSetup, OpenChatOptions, OpenedChat, all_entries, chat_setup, open_chat, wait_for,
+    ChatSetup, OpenChatOptions, OpenedChat, all_entries, chat_setup, open_chat,
 };
 use crate::harness_support::{add_hooks, add_tool};
 use crate::live_support::{
@@ -71,7 +69,7 @@ use crate::live_support::{
 use crate::session_support::{
     ValueCall, assert_match_object, change, context, message, on_value, plain_error, started,
 };
-use crate::task_support::{aborted, deferred};
+use crate::task_support::{aborted, deferred, eventually};
 
 fn parameters() -> JsonValue {
     obj([("text", opt(str()).into())]).into_value()
@@ -2170,18 +2168,10 @@ mod nested_tool_calls {
         };
         // The second slot writes first, so a wrong slot index in the update path would show.
         wrote[1].resolve(());
-        wait_for(
-            || last().and_then(|(_, two)| two).as_deref() == Some("two\n"),
-            None,
-        )
-        .await;
+        eventually(|| last().and_then(|(_, two)| two).as_deref() == Some("two\n")).await;
         assert_eq!(last(), Some((None, Some("two\n".to_owned()))));
         wrote[0].resolve(());
-        wait_for(
-            || last().and_then(|(one, _)| one).as_deref() == Some("one\n"),
-            None,
-        )
-        .await;
+        eventually(|| last().and_then(|(one, _)| one).as_deref() == Some("one\n")).await;
         assert_eq!(
             last(),
             Some((Some("one\n".to_owned()), Some("two\n".to_owned())))

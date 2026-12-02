@@ -901,11 +901,10 @@ pub async fn create_conversation(session: &SessionImpl) -> ConversationId {
         .expect("the conversation is created")
 }
 
-/// Resolve after pending tasks ran: yields to the runtime until spawned publications and dispatches settled.
+/// `flush()`: resolve once the Session cores opened on this runtime have run everything they can, and this runtime
+/// what they handed it (`core_thread::flush`).
 pub async fn flush() {
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    pi_durable::session::core_thread::flush().await;
 }
 
 /// A commit callback over the concrete transaction (`commitWith`), with the closure's lifetimes inferred.

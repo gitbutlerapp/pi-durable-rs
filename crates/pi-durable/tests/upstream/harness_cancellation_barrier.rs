@@ -4,9 +4,7 @@
 //! - Tasks are typed over JSON (`Task<JsonValue, JsonValue, JsonValue, ()>`); `{ ...Dormant.definition, name }` is
 //!   [`dormant_definition`] with another name.
 //! - `HoldMarks` wraps `MemoryStorage` and delegates every Storage method, where upstream subclasses it.
-//! - The Harness's work runs as tokio tasks, which a flush of the test does not wait for: the five flushes
-//!   that give the child's phase its chance to advance are followed by a short real sleep, and `eventually()` polls
-//!   in real time (`crate::chat_support::wait_for`).
+//! - `flush()` and `eventually()` wait until the Harness core is idle (`core_thread::flush`).
 //! - Task records and states are compared as their JSON.
 
 use std::sync::Arc;
@@ -36,11 +34,10 @@ use pi_durable::types::{
 use pi_js::AbortReason;
 use serde_json::{Value as JsonValue, json};
 
-use crate::chat_support::wait_for;
 use crate::harness_inbox::json_of;
 use crate::session_support::{assert_match_object, context, flush, tx_change};
 use crate::task_support::{
-    Deferred, OpenTasksOptions, aborted, aborted_without_reason, deferred, open_tasks,
+    Deferred, OpenTasksOptions, aborted, aborted_without_reason, deferred, eventually, open_tasks,
 };
 
 type JsonTask = Task<JsonValue, JsonValue, JsonValue, ()>;
@@ -385,13 +382,10 @@ async fn eventually_task(
     check: impl Fn(&JsonValue) -> bool + Send + Sync + 'static,
 ) {
     let (harness, check) = (harness.clone(), Arc::new(check));
-    wait_for(
-        move || -> BoxFuture<'static, bool> {
-            let (harness, check) = (harness.clone(), check.clone());
-            async move { check(&get_task(harness.as_ref(), id).await) }.boxed()
-        },
-        None,
-    )
+    eventually(move || -> BoxFuture<'static, bool> {
+        let (harness, check) = (harness.clone(), check.clone());
+        async move { check(&get_task(harness.as_ref(), id).await) }.boxed()
+    })
     .await;
 }
 
@@ -497,7 +491,6 @@ mod work_below_a_cancelled_owner {
             for _ in 0..5 {
                 flush().await;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             assert!(!ran_next.load(Ordering::SeqCst));
             storage.release.resolve(());
             assert_eq!(outcome_status(harness.as_ref(), child).await, "aborted");
@@ -598,23 +591,20 @@ mod work_below_a_cancelled_owner {
             harness.resume().unwrap();
             eventually_task(&harness, leaf, |task| task["abortReason"] == "restart").await;
             let inspecting = harness.clone();
-            wait_for(
-                move || -> BoxFuture<'static, bool> {
-                    let harness = inspecting.clone();
-                    async move {
-                        let inspection = harness.inspect(&context()).await.unwrap();
-                        inspection
-                            .tasks
-                            .iter()
-                            .find(|task| task.record.id == leaf)
-                            .is_some_and(|task| {
-                                matches!(task.state, TaskInspectionState::Blocked { .. })
-                            })
-                    }
-                    .boxed()
-                },
-                None,
-            )
+            eventually(move || -> BoxFuture<'static, bool> {
+                let harness = inspecting.clone();
+                async move {
+                    let inspection = harness.inspect(&context()).await.unwrap();
+                    inspection
+                        .tasks
+                        .iter()
+                        .find(|task| task.record.id == leaf)
+                        .is_some_and(|task| {
+                            matches!(task.state, TaskInspectionState::Blocked { .. })
+                        })
+                }
+                .boxed()
+            })
             .await;
             assert_ne!(
                 get_task(harness.as_ref(), leaf).await["state"]["status"],

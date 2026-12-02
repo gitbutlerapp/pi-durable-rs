@@ -9,7 +9,7 @@
 //! - Identity checks (`!==` on a partial or on `run.inputs`) read the views' `pi.live` documents as chord `Json` and
 //!   compare with `Json::same`; committed partials are the `Json` of the commits' `pi.live` values.
 //! - `toEqual` with `expect.any(Number)` checks that the member is a number and compares the rest.
-//! - `drained()` (`setTimeout(0)`) flushes spawned tasks and sleeps one millisecond.
+//! - `drained()` (`setTimeout(0)`) is `flush()`, which waits until the Harness core is idle.
 //! - The memory cases measure with a global allocator that counts this thread's bytes, the test's current-thread
 //!   runtime, which runs the Harness, the faux provider and the watches: `allocated_bytes` counts every allocation
 //!   while it runs, as upstream adds what collections freed to the heap growth, and `heap_in_use` is the bytes
@@ -148,8 +148,6 @@ fn run_inputs(view: &ConversationView) -> Option<&Json> {
 }
 
 async fn drained() {
-    flush().await;
-    tokio::time::sleep(Duration::from_millis(1)).await;
     flush().await;
 }
 

@@ -23,6 +23,8 @@
 //!   entry draft, submission and task records keep theirs in a [`KeyOrder`] field: the order they were read with, or
 //!   the one the code that makes them sets ([`EntryDraft::into_record`], [`TypedEntryDraft::with_kind`],
 //!   [`SubmissionCreate::with_id`]). `DocumentContent` writes `version` before `kind`, as the Session does.
+//! - Rust only: [`JsMap`] and [`JsSet`], the JavaScript `Map` and `Set` of the Session's and the scheduler's indexes:
+//!   insertion order and O(1) amortized deletes, which `IndexMap::shift_remove` does not have.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -2603,11 +2605,376 @@ pub trait Storage: Send + Sync {
     async fn close(&self, context: &Context) -> Result<(), AbortReason>;
 }
 
+// Rust only: collections with JavaScript's iteration order and costs, for the Session's and the scheduler's indexes.
+
+/// A JavaScript `Map`: iterates in insertion order, an insert of a present key keeps its place, and a delete costs
+/// O(1) amortized, as V8's ordered hash tables do. `IndexMap::shift_remove` keeps the order too but moves every later
+/// entry, which made reserving the 20,000 candidates of a long chain quadratic. A delete leaves a tombstone; once the
+/// tombstones outnumber the live entries (and 16), the entries are compacted, so iterating visits at most twice the
+/// live entries plus 16 slots, and `start` skips the tombstones in front, so a set that deletes from its front, as a
+/// queue does, does not visit them again.
+#[derive(Clone)]
+pub(crate) struct JsMap<K, V> {
+    slots: Vec<Option<(K, V)>>,
+    index: std::collections::HashMap<K, usize>,
+    /// No live entry is before it.
+    start: usize,
+}
+
+/// Tombstones a [`JsMap`] keeps at least before it compacts.
+const JS_MAP_SLACK: usize = 16;
+
+#[cfg(feature = "test-hooks")]
+thread_local! {
+    /// Steps of index upkeep on this thread ([`count_work`]). A Session's core has a thread of its own,
+    /// so on a core thread this counts that Session's work.
+    static INDEX_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Count `steps` of index upkeep, for tests ([`index_work`]): candidates a reservation pass visits,
+/// and slots a [`JsMap`] empties, moves or skips.
+pub(crate) fn count_work(steps: usize) {
+    #[cfg(feature = "test-hooks")]
+    INDEX_WORK.with(|work| work.set(work.get() + steps));
+    #[cfg(not(feature = "test-hooks"))]
+    let _ = steps;
+}
+
+/// The steps [`count_work`] counted on this thread so far.
+#[cfg(feature = "test-hooks")]
+pub(crate) fn index_work() -> usize {
+    INDEX_WORK.with(std::cell::Cell::get)
+}
+
+impl<K, V> Default for JsMap<K, V> {
+    fn default() -> Self {
+        JsMap {
+            slots: Vec::new(),
+            index: std::collections::HashMap::new(),
+            start: 0,
+        }
+    }
+}
+
+impl<K: std::fmt::Debug, V: std::fmt::Debug> std::fmt::Debug for JsMap<K, V> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_map().entries(self.iter()).finish()
+    }
+}
+
+impl<K, V> JsMap<K, V> {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.index.len()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+
+    pub(crate) fn iter(&self) -> impl DoubleEndedIterator<Item = (&K, &V)> + Clone {
+        self.slots[self.start..]
+            .iter()
+            .filter_map(|slot| slot.as_ref().map(|(key, value)| (key, value)))
+    }
+
+    pub(crate) fn keys(&self) -> impl DoubleEndedIterator<Item = &K> + Clone {
+        self.iter().map(|(key, _)| key)
+    }
+
+    pub(crate) fn values(&self) -> impl DoubleEndedIterator<Item = &V> + Clone {
+        self.iter().map(|(_, value)| value)
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.slots.clear();
+        self.index.clear();
+        self.start = 0;
+    }
+
+    /// Take every entry, in order.
+    pub(crate) fn drain(&mut self, _: std::ops::RangeFull) -> impl Iterator<Item = (K, V)> {
+        let slots = std::mem::take(&mut self.slots);
+        let start = std::mem::take(&mut self.start);
+        self.index.clear();
+        slots.into_iter().skip(start).flatten()
+    }
+}
+
+impl<K: Clone + Eq + std::hash::Hash, V> JsMap<K, V> {
+    pub(crate) fn contains_key<Q: ?Sized + Eq + std::hash::Hash>(&self, key: &Q) -> bool
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        self.index.contains_key(key)
+    }
+
+    pub(crate) fn get<Q: ?Sized + Eq + std::hash::Hash>(&self, key: &Q) -> Option<&V>
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        let at = *self.index.get(key)?;
+        self.slots[at].as_ref().map(|(_, value)| value)
+    }
+
+    pub(crate) fn get_mut<Q: ?Sized + Eq + std::hash::Hash>(&mut self, key: &Q) -> Option<&mut V>
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        let at = *self.index.get(key)?;
+        self.slots[at].as_mut().map(|(_, value)| value)
+    }
+
+    /// Set `key` to `value`: a present key keeps its place, as `Map.prototype.set` keeps it.
+    pub(crate) fn insert(&mut self, key: K, value: V) -> Option<V> {
+        if let Some(&at) = self.index.get(&key) {
+            let slot = self.slots[at].as_mut().expect("an indexed slot is live");
+            return Some(std::mem::replace(&mut slot.1, value));
+        }
+        self.index.insert(key.clone(), self.slots.len());
+        self.slots.push(Some((key, value)));
+        None
+    }
+
+    /// Delete `key`, keeping the order of the others, in O(1) amortized.
+    pub(crate) fn shift_remove<Q: ?Sized + Eq + std::hash::Hash>(&mut self, key: &Q) -> Option<V>
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        let at = self.index.remove(key)?;
+        let (_, value) = self.slots[at].take().expect("an indexed slot is live");
+        count_work(1);
+        if self.index.is_empty() {
+            self.slots.clear();
+            self.start = 0;
+        } else if at == self.start {
+            while self.slots[self.start].is_none() {
+                self.start += 1;
+                count_work(1);
+            }
+        }
+        let tombstones = self.slots.len() - self.index.len();
+        if tombstones > JS_MAP_SLACK && tombstones > self.index.len() {
+            self.compact();
+        }
+        Some(value)
+    }
+
+    /// Sort the entries by `compare`, stably, as `IndexMap::sort_by` does.
+    pub(crate) fn sort_by(
+        &mut self,
+        mut compare: impl FnMut(&K, &V, &K, &V) -> std::cmp::Ordering,
+    ) {
+        self.compact();
+        self.slots.sort_by(|a, b| {
+            let (a, b) = (
+                a.as_ref().expect("compacted"),
+                b.as_ref().expect("compacted"),
+            );
+            compare(&a.0, &a.1, &b.0, &b.1)
+        });
+        self.reindex();
+    }
+
+    /// Drop the tombstones.
+    fn compact(&mut self) {
+        let slots = std::mem::take(&mut self.slots);
+        count_work(slots.len() - self.start);
+        self.slots = slots
+            .into_iter()
+            .skip(self.start)
+            .flatten()
+            .map(Some)
+            .collect();
+        self.start = 0;
+        self.reindex();
+    }
+
+    fn reindex(&mut self) {
+        for (at, slot) in self.slots.iter().enumerate() {
+            let (key, _) = slot.as_ref().expect("compacted");
+            *self.index.get_mut(key).expect("a live key is indexed") = at;
+        }
+    }
+}
+
+impl<K: Clone + Eq + std::hash::Hash, V> std::ops::Index<&K> for JsMap<K, V> {
+    type Output = V;
+
+    fn index(&self, key: &K) -> &V {
+        self.get(key).expect("JsMap: key not found")
+    }
+}
+
+impl<K: Clone + Eq + std::hash::Hash, V> Extend<(K, V)> for JsMap<K, V> {
+    fn extend<I: IntoIterator<Item = (K, V)>>(&mut self, entries: I) {
+        for (key, value) in entries {
+            self.insert(key, value);
+        }
+    }
+}
+
+impl<K: Clone + Eq + std::hash::Hash, V> FromIterator<(K, V)> for JsMap<K, V> {
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
+        let mut map = JsMap::new();
+        map.extend(entries);
+        map
+    }
+}
+
+impl<'a, K, V> IntoIterator for &'a JsMap<K, V> {
+    type Item = (&'a K, &'a V);
+    type IntoIter = Box<dyn DoubleEndedIterator<Item = (&'a K, &'a V)> + 'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        Box::new(self.iter())
+    }
+}
+
+/// A JavaScript `Set`: a [`JsMap`] without values.
+#[derive(Clone)]
+pub(crate) struct JsSet<T> {
+    map: JsMap<T, ()>,
+}
+
+impl<T> Default for JsSet<T> {
+    fn default() -> Self {
+        JsSet {
+            map: JsMap::default(),
+        }
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for JsSet<T> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_set().entries(self.iter()).finish()
+    }
+}
+
+impl<T> JsSet<T> {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    pub(crate) fn iter(&self) -> impl DoubleEndedIterator<Item = &T> + Clone {
+        self.map.keys()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.map.clear();
+    }
+
+    /// Take every value, in order.
+    pub(crate) fn drain(&mut self, range: std::ops::RangeFull) -> impl Iterator<Item = T> {
+        self.map.drain(range).map(|(value, ())| value)
+    }
+}
+
+impl<T: Clone + Eq + std::hash::Hash> JsSet<T> {
+    pub(crate) fn contains(&self, value: &T) -> bool {
+        self.map.contains_key(value)
+    }
+
+    /// Add `value`; a present value keeps its place. Whether it was absent.
+    pub(crate) fn insert(&mut self, value: T) -> bool {
+        self.map.insert(value, ()).is_none()
+    }
+
+    /// Delete `value`, keeping the order of the others, in O(1) amortized. Whether it was present.
+    pub(crate) fn shift_remove(&mut self, value: &T) -> bool {
+        self.map.shift_remove(value).is_some()
+    }
+}
+
+impl<T: Clone + Eq + std::hash::Hash> Extend<T> for JsSet<T> {
+    fn extend<I: IntoIterator<Item = T>>(&mut self, values: I) {
+        for value in values {
+            self.insert(value);
+        }
+    }
+}
+
+impl<T: Clone + Eq + std::hash::Hash> FromIterator<T> for JsSet<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(values: I) -> Self {
+        let mut set = JsSet::new();
+        set.extend(values);
+        set
+    }
+}
+
+impl<'a, T> IntoIterator for &'a JsSet<T> {
+    type Item = &'a T;
+    type IntoIter = Box<dyn DoubleEndedIterator<Item = &'a T> + 'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        Box::new(self.iter())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use serde_json::json;
+
+    #[test]
+    fn js_map_iterates_in_insertion_order_and_keeps_a_reinserted_key_in_place() {
+        let mut map = JsMap::new();
+        for key in ["a", "b", "c", "d"] {
+            map.insert(key.to_owned(), key.len());
+        }
+        assert_eq!(map.insert("b".to_owned(), 7), Some(1));
+        assert_eq!(map.shift_remove("a"), Some(1));
+        assert_eq!(map.shift_remove("c"), Some(1));
+        assert_eq!(map.shift_remove("c"), None);
+        map.insert("a".to_owned(), 2);
+        let entries: Vec<(String, usize)> = map.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        assert_eq!(
+            entries,
+            vec![
+                ("b".to_owned(), 7),
+                ("d".to_owned(), 1),
+                ("a".to_owned(), 2)
+            ]
+        );
+        assert_eq!(map.get("d"), Some(&1));
+        assert_eq!(map.len(), 3);
+    }
+
+    #[test]
+    fn js_set_deletes_in_constant_amortized_steps_from_either_end_and_the_middle() {
+        const N: usize = 20_000;
+        let before = index_work();
+        let mut set: JsSet<usize> = (0..N).collect();
+        for value in 0..N / 2 {
+            assert!(set.shift_remove(&value));
+            assert_eq!(set.iter().next(), Some(&(value + 1)));
+        }
+        for value in (N / 2..N).rev().step_by(2) {
+            assert!(set.shift_remove(&value));
+        }
+        assert_eq!(set.len(), N / 4);
+        assert!(set.iter().copied().eq((N / 2..N).step_by(2)));
+        set.extend(0..3);
+        assert!(set.iter().rev().take(3).copied().eq([2, 1, 0]));
+        // A delete empties one slot; compaction moves each live slot once per halving.
+        assert!(
+            index_work() - before <= 4 * N,
+            "{} steps",
+            index_work() - before
+        );
+    }
 
     /// Parses `sample`, writes the record as TypeScript's `JSON.stringify` would, and checks the text is the
     /// sample's, key order included.

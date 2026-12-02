@@ -6,8 +6,8 @@
 //! - `openKillable()`'s Proxy is `crate::harness_turn_limit::KillableStorage`: once killed, every storage call hangs.
 //!   The killed storages are closed when the test ends ([`Killed`]), as upstream's `afterEach` closes them.
 //!   Temporary directories are `tempfile` directories, removed when the test ends.
-//! - The Harness's work runs as tokio tasks, so `eventually()` polls in real time (`crate::chat_support::wait_for`),
-//!   and `settled(promise)` gives the Harness 20 ms before it checks ([`settles`]).
+//! - `settled(promise)` of a pinned future is [`settles`]; it and `eventually()` flush with `core_thread::flush`,
+//!   which waits until the Harness core is idle.
 //! - `pi.live`, task records and report infos are compared as JSON; `RunSummary` values as structs.
 //! - "reports broken requests and hooks and creates the rest": a hook request's input is a `JsonValue` and
 //!   `HookTasks.tasks` a `Vec`, so Rust cannot express the request whose input holds a function or the hook that
@@ -480,15 +480,14 @@ async fn get_task(harness: &dyn Harness, id: TaskId) -> JsonValue {
     json_of(&harness.get_task(id, &context()).await.unwrap())
 }
 
-/// `eventually()` in real time.
+/// `eventually()`.
 #[track_caller]
 fn eventually(check: impl FnMut() -> bool + 'static) -> impl Future<Output = ()> {
-    wait_for(check, None)
+    crate::task_support::eventually(check)
 }
 
-/// Whether the future settled once the Harness had 20 ms to decide; it keeps running.
+/// `settled(promise)`: whether the future settled once pending work flushed; it keeps running.
 async fn settles<T>(future: Pin<&mut MaybeDone<BoxFuture<'static, T>>>) -> bool {
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     settled(future).await
 }
 
