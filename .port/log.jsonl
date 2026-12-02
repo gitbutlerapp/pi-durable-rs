@@ -1289,3 +1289,4 @@
 {"time": "2026-12-02T12:29:01+01:00", "event": "started", "task": "audit:fix-setup-js-compat-4", "agent": 2667}
 {"time": "2026-12-02T12:29:10+01:00", "event": "done", "task": "durable-harness-tests-ownership", "commit": "2c747faa17c3d72e14348b9de8bc2d9044f3973a", "tests": ["packages/durable/test/harness-ownership.test.ts: 37 of 37 cases ported, 37 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-submit-in-commit.test.ts: 24 of 24 cases ported, 24 passing, 0 skipped, 0 ignored", "scenarios: 131/132 checks (main: 131/132); pi_durable_diff: 41 of 46 differential, pi_durable_compat: 76 of 76 differential"]}
 {"time": "2026-12-02T12:29:10+01:00", "event": "finished", "task": "durable-harness-tests-ownership", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T12:29:10+01:00", "event": "claim", "task": "durable-harness-tests-runs", "slot": 2, "attempt": 1}
