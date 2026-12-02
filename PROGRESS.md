@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:19:08+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:19:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 63 done, 0 failed, 0 deferred, 3 running, 74 todo, of 140.
+Tasks: 63 done, 0 failed, 0 deferred, 4 running, 73 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
@@ -16,8 +16,8 @@ Tasks: 63 done, 0 failed, 0 deferred, 3 running, 74 todo, of 140.
 
 ## Next
 
-Ready: fix-durable-harness-docs-1, fix-durable-harness-context-1, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers.
-Running: durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3).
+Ready: fix-durable-harness-context-1, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared.
+Running: durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3), fix-durable-harness-docs-1 (agent 2459, slot 1).
 
 ## For David
 
@@ -286,8 +286,6 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 
 ## Last events
 
-- 2026-12-02T02:07:22+01:00 stall key=flat:f410839e74a6ee6565a8cdb03c2abfc236ef8115, text=the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1)
-- 2026-12-02T02:07:34+01:00 done task=fix-durable-sqlite-storage-1, commit=f410839e74a6ee6565a8cdb03c2abfc236ef8115
 - 2026-12-02T02:07:34+01:00 finished task=fix-durable-sqlite-storage-1, state=done, outcome=DONE
 - 2026-12-02T02:07:34+01:00 claim task=durable-harness-scheduler-1, slot=2, attempt=1
 - 2026-12-02T02:07:34+01:00 started task=durable-harness-scheduler-1, agent=2454
@@ -316,3 +314,5 @@ After fix-ai-types-2 at 2026-12-02T02:18:44+01:00:
 - 2026-12-02T02:18:57+01:00 notes-added task=fix-durable-harness-context-1, text=SystemMessage order comes from fix-ai-types-2
 - 2026-12-02T02:19:08+01:00 done task=fix-ai-types-2, commit=b5e0d1590ebd5969e9436766c394721290acd028
 - 2026-12-02T02:19:08+01:00 finished task=fix-ai-types-2, state=done, outcome=DONE
+- 2026-12-02T02:19:09+01:00 claim task=fix-durable-harness-docs-1, slot=1, attempt=1
+- 2026-12-02T02:19:09+01:00 started task=fix-durable-harness-docs-1, agent=2459
