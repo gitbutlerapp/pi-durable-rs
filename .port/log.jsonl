@@ -663,3 +663,6 @@
 {"time": "2026-12-02T04:18:50+01:00", "event": "finished", "task": "fix-durable-codemode-src-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:18:50+01:00", "event": "claim", "task": "ai-codex-src", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T04:18:50+01:00", "event": "started", "task": "ai-codex-src", "agent": 2506}
+{"time": "2026-12-02T04:19:16+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-lifecycle-1", "source": "durable-harness-tests-lifecycle", "findings": 7}
+{"time": "2026-12-02T04:19:16+01:00", "event": "audit-done", "task": "durable-harness-tests-lifecycle", "findings": 7, "fix": "fix-durable-harness-tests-lifecycle-1"}
+{"time": "2026-12-02T04:19:16+01:00", "event": "finished", "task": "audit:durable-harness-tests-lifecycle", "state": "done", "outcome": "AUDITED"}

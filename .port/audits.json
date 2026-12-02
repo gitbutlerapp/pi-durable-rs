@@ -224,10 +224,10 @@
   "result": "0 findings"
  },
  "durable-harness-tests-lifecycle": {
-  "status": "running",
+  "status": "done",
   "commit": "0b65d64bda552dc65d2330daf37cb35dee28da7c",
-  "agent": 2504,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "7 findings, fix task fix-durable-harness-tests-lifecycle-1"
  }
 }

@@ -7121,3 +7121,56 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-tests-lifecycle-1"
+title = "Fix audit findings in durable-harness-tests-lifecycle"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-lifecycle.test.ts",
+  "packages/durable/test/harness-conversations.test.ts",
+  "packages/durable/test/harness-registry.test.ts",
+  "packages/durable/test/harness-registry-reader.test.ts",
+  "packages/durable/test/harness-read-only.test.ts",
+  "packages/durable/test/harness-inspect.test.ts",
+  "packages/durable/test/harness-callers.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_lifecycle.rs",
+  "crates/pi-durable/tests/upstream/harness_conversations.rs",
+  "crates/pi-durable/tests/upstream/harness_registry.rs",
+  "crates/pi-durable/tests/upstream/harness_registry_reader.rs",
+  "crates/pi-durable/tests/upstream/harness_read_only.rs",
+  "crates/pi-durable/tests/upstream/harness_inspect.rs",
+  "crates/pi-durable/tests/upstream/harness_callers.rs",
+]
+test_modules = [
+  "harness_lifecycle",
+  "harness_conversations",
+  "harness_registry",
+  "harness_registry_reader",
+  "harness_read_only",
+  "harness_inspect",
+  "harness_callers",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2189
+priority = 56
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_lifecycle:: harness_conversations:: harness_registry:: harness_registry_reader:: harness_read_only:: harness_inspect:: harness_callers::"
+done = "python3 scripts/check-task.py fix-durable-harness-tests-lifecycle-1"
+notes = "Fix the findings of the audit of durable-harness-tests-lifecycle (.port/audits/durable-harness-tests-lifecycle.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_lifecycle.rs:1277: upstream `Harness.inspect()` (packages/durable/src/harness/harness.ts:335-336) calls `this.readOnLine(...)` when it is called, so its read takes its place on the Session line at once. Rust `HarnessImpl::inspect` (crates/pi-durable/src/harness/harness.rs:894) is an `async fn`, so it calls `read_on_line` only when first polled. The test spawns it and flushes, which hides the difference.\n- [bug] crates/pi-durable/src/harness/harness.rs:895: upstream `inspect()` reads `this.#options.registry.snapshot()` inside the line job (harness.ts:337), so it sees the registry as it is when the job runs. Rust takes `self.registry.snapshot()` before it enqueues. An install or uninstall between the call and the job's turn on the line is then missing from the inspection's task states.\n- [bug] crates/pi-durable/tests/upstream/harness_lifecycle.rs:1441: upstream `Conversation.context()` (harness.ts:160-161, then `readContext` in packages/durable/src/harness/context.ts:140) calls `session.readOnLine` before its first await, so it is on the line when called. Rust `Conversation::context` (harness.rs:232) and `read_context` are `async fn`s and enqueue only when first polled. The test spawns it.\n- [bug] crates/pi-durable/tests/upstream/harness_lifecycle.rs:1222: upstream `Conversation.watch()` (harness.ts:188-189, then `ConversationViews.attach`, packages/durable/src/harness/view.ts:243) runs `resolveWindow` and `readOnLine` when called. Rust `Conversation::watch` (harness.rs:303), `ConversationViews::watch` (view.rs:448) and `attach` (view.rs:492) are `async fn`s and enqueue only when first polled. The test spawns it here and at line 1472.\n- [bug] crates/pi-durable/tests/upstream/harness_lifecycle.rs:1450: upstream `Submission.wait()` (packages/durable/src/harness/submissions.ts:134-137 and 187-188) calls `#resume()` and enqueues `readOnLine` before its first await. Rust `SubmissionHandle::wait` (submissions.rs:421) and `Submissions::wait` (submissions.rs:310) are `async fn`s, so both the resume and the enqueue wait for the first poll. The test spawns it.\n- [bug] crates/pi-durable/tests/upstream/harness_lifecycle.rs:1462: upstream `Harness.waitForTask()` (harness.ts:372-374) calls `#tasks.resume()`, and `TaskScheduler.waitForTask` (packages/durable/src/harness/scheduler.ts:678) calls `readOnLine`, both before their first await. Rust `HarnessImpl::wait_for_task` (harness.rs:986) and `TaskScheduler::wait_for_task` are `async fn`s, so the resume and the enqueue wait for the first poll. The test spawns it here, and harness_registry_reader.rs:298 spawns it too.\n- [bug] crates/pi-durable/tests/upstream/harness_lifecycle.rs:1479: upstream `Harness.watchTaskGraph()` (harness.ts:395-396, then `TaskGraphView.#attach`, packages/durable/src/harness/task-graph.ts:171) enqueues `readOnLine` when called. Rust `watch_task_graph` (harness.rs:1044), `TaskGraphView::watch` (task_graph.rs:341) and `attach` (task_graph.rs:375) are `async fn`s and enqueue only when first polled. The test spawns it."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

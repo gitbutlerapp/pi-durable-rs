@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:18:57+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:19:16+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 98 done, 0 failed, 0 deferred, 4 running, 52 todo, of 154.
+Tasks: 98 done, 0 failed, 0 deferred, 4 running, 53 todo, of 155.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 20 of 30 done
-- Phase 4: 24 of 47 done
+- Phase 4: 24 of 48 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, durable-codemode-tests.
+Ready: fix-durable-harness-tests-lifecycle-1, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
 Running: ai-anthropic-src (agent 2498, slot 4), ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), durable-tool-search (agent 2505, slot 3).
 
 ## For David
@@ -220,7 +220,7 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-support | done | 0 findings | .port/audits/durable-harness-support.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
-| durable-harness-tests-lifecycle | running |  |  |
+| durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
@@ -350,9 +350,6 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 
 ## Last events
 
-- 2026-12-02T04:07:18+01:00 claim task=fix-durable-codemode-src-1, slot=2, attempt=1
-- 2026-12-02T04:07:18+01:00 audit-claim task=scenarios-storage, attempt=1
-- 2026-12-02T04:07:18+01:00 started task=fix-durable-codemode-src-1, agent=2499
 - 2026-12-02T04:07:18+01:00 started task=audit:scenarios-storage, agent=2500
 - 2026-12-02T04:09:17+01:00 fix-added task=fix-scenarios-storage-1, source=scenarios-storage, findings=2
 - 2026-12-02T04:09:17+01:00 audit-done task=scenarios-storage, findings=2, fix=fix-scenarios-storage-1
@@ -380,3 +377,6 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 - 2026-12-02T04:18:50+01:00 finished task=fix-durable-codemode-src-1, state=done, outcome=DONE
 - 2026-12-02T04:18:50+01:00 claim task=ai-codex-src, slot=2, attempt=1
 - 2026-12-02T04:18:50+01:00 started task=ai-codex-src, agent=2506
+- 2026-12-02T04:19:16+01:00 fix-added task=fix-durable-harness-tests-lifecycle-1, source=durable-harness-tests-lifecycle, findings=7
+- 2026-12-02T04:19:16+01:00 audit-done task=durable-harness-tests-lifecycle, findings=7, fix=fix-durable-harness-tests-lifecycle-1
+- 2026-12-02T04:19:16+01:00 finished task=audit:durable-harness-tests-lifecycle, state=done, outcome=AUDITED
