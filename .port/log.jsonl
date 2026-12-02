@@ -1491,3 +1491,5 @@
 {"time": "2026-12-02T15:50:30+01:00", "event": "audit-done", "task": "durable-harness-tests-tasks", "findings": 1, "fix": "fix-durable-harness-tests-tasks-1"}
 {"time": "2026-12-02T15:50:30+01:00", "event": "finished", "task": "audit:durable-harness-tests-tasks", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T15:50:43+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-tasks-1", "text": "sweep ungated doc(hidden) test hooks across crates"}
+{"time": "2026-12-02T15:53:32+01:00", "event": "done", "task": "fix-durable-harness-tests-structured-1", "commit": "ef80a6e3611fd7188c82376c8d02e98f2ca7f57d", "tests": ["packages/durable/test/harness-structured.test.ts: 56 of 56 cases ported, 56 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-reports.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential, pi_durable_compat: 76 of 76 differential"]}
+{"time": "2026-12-02T15:53:32+01:00", "event": "finished", "task": "fix-durable-harness-tests-structured-1", "state": "done", "outcome": "DONE"}
