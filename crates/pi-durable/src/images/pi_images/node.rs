@@ -51,7 +51,7 @@ pub async fn create_node_pi_images(options: NodePiImagesOptions) -> Arc<dyn Imag
             .expect("compiling pi-images.wasm does not panic");
         Arc::new(module) as Arc<dyn ImageModule>
     });
-    create_node_pi_images_with(module, options)
+    node_pi_images(module, options)
 }
 
 /// The embedded `pi-images.wasm` compiled, once per process (`installedPiImages`, `pi-images/installed.ts`, which
@@ -66,9 +66,19 @@ pub fn installed_images() -> WasmImageModule {
 }
 
 /// [`create_node_pi_images`] with `module` for the library's, where upstream's tests replace
-/// `WebAssembly.instantiate` to count the instances the Node entry makes.
+/// `WebAssembly.instantiate` to count the instances the Node entry makes. Only tests call it, so it exists only with
+/// the `test-hooks` feature.
+#[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub fn create_node_pi_images_with(
+    module: ImageModuleSource,
+    options: NodePiImagesOptions,
+) -> Arc<dyn ImageProcessor> {
+    node_pi_images(module, options)
+}
+
+/// The processor `create_node_pi_images` returns, preparing images from `module`.
+fn node_pi_images(
     module: ImageModuleSource,
     options: NodePiImagesOptions,
 ) -> Arc<dyn ImageProcessor> {

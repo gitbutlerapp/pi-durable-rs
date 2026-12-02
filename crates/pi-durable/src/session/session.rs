@@ -553,10 +553,13 @@ pub struct SessionImpl {
     state: Mutex<State>,
     /// Test hook: sees every key `touch()` gets before it looks for a writer. Upstream tests replace `touch` on the
     /// instance instead.
+    #[cfg(feature = "test-hooks")]
     touch_hook: Mutex<Option<TouchHook>>,
 }
 
 /// What `SessionImpl::set_touch_hook()` installs.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
 pub type TouchHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl SessionImpl {
@@ -643,6 +646,7 @@ impl SessionImpl {
                 hooks: OnceLock::new(),
                 failed,
                 closed,
+                #[cfg(feature = "test-hooks")]
                 touch_hook: Mutex::new(None),
                 state: Mutex::new(State {
                     task_documents: HashMap::new(),
@@ -813,9 +817,12 @@ impl SessionImpl {
     /// wait for. A job's every read touches its key first, so it never observes state an earlier job admitted and
     /// the writer has not published.
     pub fn touch(&self, key: &str) -> Option<TouchGate> {
-        let hook = self.touch_hook.lock().clone();
-        if let Some(hook) = hook {
-            hook(key);
+        #[cfg(feature = "test-hooks")]
+        {
+            let hook = self.touch_hook.lock().clone();
+            if let Some(hook) = hook {
+                hook(key);
+            }
         }
         let gate = if key == ALL_KEYS {
             self.writer.drained()
@@ -840,6 +847,7 @@ impl SessionImpl {
 
     /// For tests: call `hook` with every key `touch()` gets, before it looks for a writer, as upstream tests do by
     /// replacing `touch` on the instance; `None` removes it.
+    #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn set_touch_hook(&self, hook: Option<TouchHook>) {
         *self.touch_hook.lock() = hook;
