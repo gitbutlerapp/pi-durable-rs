@@ -293,3 +293,7 @@
 {"time": "2026-12-02T01:15:33+01:00", "event": "started", "task": "audit:durable-sqlite-schema", "agent": 2433}
 {"time": "2026-12-02T01:17:12+01:00", "event": "audit-done", "task": "durable-sqlite-schema", "findings": 0, "fix": ""}
 {"time": "2026-12-02T01:17:12+01:00", "event": "finished", "task": "audit:durable-sqlite-schema", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T01:18:56+01:00", "event": "fix-added", "task": "fix-durable-harness-skeleton-1", "source": "durable-harness-skeleton", "findings": 4}
+{"time": "2026-12-02T01:18:56+01:00", "event": "audit-done", "task": "durable-harness-skeleton", "findings": 4, "fix": "fix-durable-harness-skeleton-1"}
+{"time": "2026-12-02T01:18:56+01:00", "event": "finished", "task": "audit:durable-harness-skeleton", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T01:18:58+01:00", "event": "notes-added", "task": "fix-durable-harness-skeleton-1", "text": "atomic abort listener in pi_js"}
