@@ -1,1 +1,543 @@
-//! Port of packages/coding-agent/src/core/model-config.ts at upstream 0b251093e. Task ca-model-runtime-src: replace this stub.
+//! Port of packages/coding-agent/src/core/model-config.ts at upstream 0b251093e.
+//!
+//! Immutable, credential-blind models.json snapshot.
+//!
+//! Deviations:
+//! - The TypeBox schemas are their JSON (`Type.Object` is `{ type: "object", properties, required }`, `Type.Record`
+//!   with string keys is `patternProperties` `"^.*$"`), checked with pi-schema instead of `typebox/compile`. The
+//!   static types (`Static<typeof ...>`) are serde structs. Validation accepts and rejects the same documents; the
+//!   messages after each path are pi-schema's (`missing`, `expected ...`), not TypeBox's.
+//! - `stripJsonComments` comes from packages/coding-agent/src/utils/json.ts, which sync/paths.toml leaves out of the
+//!   port; [`strip_json_comments`] below is that function.
+//! - `deepFreeze(structuredClone(provider))` is an `Arc` of an owned value: nothing can change it.
+//! - A path `normalizePath` cannot convert (a malformed `file:` URL) makes upstream's `load` reject; here it is a
+//!   load error (`Failed to load models.json: ...`).
+
+use std::sync::{Arc, LazyLock};
+
+use indexmap::IndexMap;
+use pi_ai::types::{
+    JsonObject, ModelCost, ModelCostTier, ModelInputLimits, ModelInputModality, ModelPromptCache,
+    SamplingParams, SamplingParamsByThinkingLevel, ThinkingLevelMap,
+};
+use pi_schema::{CompileOptions, ValidationError, Validator, compile};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::core::auth_storage::ErrnoException;
+use crate::core::pi_ai_schemas::{
+    MODEL_COST_SCHEMA, MODEL_INPUT_LIMITS_SCHEMA, MODEL_INPUT_MODALITY_SCHEMA,
+    MODEL_PROMPT_CACHE_SCHEMA, PARTIAL_MODEL_COST_SCHEMA, PROVIDER_COMPAT_SCHEMA,
+    THINKING_LEVEL_MAP_SCHEMA,
+};
+use crate::utils::paths::{PathInputOptions, normalize_path};
+use crate::utils::text::strip_bom;
+
+/// `stripJsonComments` of utils/json.ts: strip `//` line comments and trailing commas from JSON, leaving string
+/// literals untouched.
+pub fn strip_json_comments(input: &str) -> String {
+    static COMMENTS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#""(?:\\[^\n\r\u{2028}\u{2029}]|[^"\\])*"|//[^\n]*"#).expect("valid regex")
+    });
+    static TRAILING_COMMAS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#""(?:\\[^\n\r\u{2028}\u{2029}]|[^"\\])*"|,(\s*[}\]])"#).expect("valid regex")
+    });
+    let without_comments = COMMENTS.replace_all(input, |captures: &regex::Captures<'_>| {
+        let m = &captures[0];
+        if m.starts_with('"') {
+            m.to_owned()
+        } else {
+            String::new()
+        }
+    });
+    TRAILING_COMMAS
+        .replace_all(
+            &without_comments,
+            |captures: &regex::Captures<'_>| match captures.get(1) {
+                Some(tail) => tail.as_str().to_owned(),
+                None => captures[0].to_owned(),
+            },
+        )
+        .into_owned()
+}
+
+fn sampling_params_schema() -> Value {
+    json!({ "type": "object", "patternProperties": { "^.*$": {} } })
+}
+
+fn sampling_params_by_thinking_level_schema() -> Value {
+    json!({
+        "description": "samplingParams per thinking level, merged over samplingParams.",
+        "type": "object",
+        "properties": {
+            "off": sampling_params_schema(),
+            "minimal": sampling_params_schema(),
+            "low": sampling_params_schema(),
+            "medium": sampling_params_schema(),
+            "high": sampling_params_schema(),
+            "xhigh": sampling_params_schema(),
+            "max": sampling_params_schema(),
+        }
+    })
+}
+
+fn sampling_params_field_schema() -> Value {
+    json!({
+        "description": "Fields merged into every request body. Applies only to OpenAI-compatible APIs.",
+        "type": "object",
+        "patternProperties": { "^.*$": {} }
+    })
+}
+
+fn headers_schema() -> Value {
+    json!({
+        "description": "Request headers. Values resolve like apiKey.",
+        "type": "object",
+        "patternProperties": { "^.*$": { "type": "string" } }
+    })
+}
+
+/// Model fields shared by models entries and modelOverrides entries. Defaults apply only to models entries.
+mod model_field_descriptions {
+    pub const NAME: &str = "Display name, also matched by --model patterns.";
+    pub const REASONING: &str = "Whether the model supports thinking.";
+    pub const CONTEXT_WINDOW: &str = "Context window in tokens.";
+    pub const MAX_TOKENS: &str = "Maximum output tokens.";
+}
+
+fn model_definition_schema() -> Value {
+    use model_field_descriptions as d;
+    json!({
+        "type": "object",
+        "properties": {
+            "id": { "type": "string", "minLength": 1, "description": "Model ID sent to the API." },
+            "name": { "type": "string", "minLength": 1, "description": d::NAME },
+            "api": { "type": "string", "minLength": 1, "description": "Overrides the provider api." },
+            "baseUrl": { "type": "string", "minLength": 1, "description": "Overrides the provider baseUrl." },
+            "reasoning": { "type": "boolean", "default": false, "description": d::REASONING },
+            "thinkingLevelMap": *THINKING_LEVEL_MAP_SCHEMA,
+            "input": { "type": "array", "items": *MODEL_INPUT_MODALITY_SCHEMA, "default": ["text"] },
+            "inputLimits": *MODEL_INPUT_LIMITS_SCHEMA,
+            "cost": *MODEL_COST_SCHEMA,
+            "promptCache": *MODEL_PROMPT_CACHE_SCHEMA,
+            "contextWindow": {
+                "type": "number", "exclusiveMinimum": 0, "default": 128000, "description": d::CONTEXT_WINDOW
+            },
+            "maxTokens": {
+                "type": "number", "exclusiveMinimum": 0, "default": 16384, "description": d::MAX_TOKENS
+            },
+            "samplingParams": sampling_params_field_schema(),
+            "samplingParamsByThinkingLevel": sampling_params_by_thinking_level_schema(),
+            "headers": headers_schema(),
+            "compat": *PROVIDER_COMPAT_SCHEMA,
+        },
+        "required": ["id"]
+    })
+}
+
+fn model_override_schema() -> Value {
+    use model_field_descriptions as d;
+    json!({
+        "type": "object",
+        "properties": {
+            "name": { "type": "string", "minLength": 1, "description": d::NAME },
+            "reasoning": { "type": "boolean", "description": d::REASONING },
+            "thinkingLevelMap": *THINKING_LEVEL_MAP_SCHEMA,
+            "input": { "type": "array", "items": *MODEL_INPUT_MODALITY_SCHEMA },
+            "inputLimits": *MODEL_INPUT_LIMITS_SCHEMA,
+            "cost": *PARTIAL_MODEL_COST_SCHEMA,
+            "promptCache": *MODEL_PROMPT_CACHE_SCHEMA,
+            "contextWindow": { "type": "number", "exclusiveMinimum": 0, "description": d::CONTEXT_WINDOW },
+            "maxTokens": { "type": "number", "exclusiveMinimum": 0, "description": d::MAX_TOKENS },
+            "samplingParams": sampling_params_field_schema(),
+            "samplingParamsByThinkingLevel": sampling_params_by_thinking_level_schema(),
+            "headers": headers_schema(),
+            "compat": *PROVIDER_COMPAT_SCHEMA,
+        }
+    })
+}
+
+fn provider_config_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "name": { "type": "string", "minLength": 1, "description": "Display name." },
+            "baseUrl": {
+                "type": "string",
+                "minLength": 1,
+                "description": "API base URL. Also applies to the provider's built-in models."
+            },
+            "apiKey": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Literal key, \"$NAME\" environment interpolation, or \"!command\" output."
+            },
+            "api": {
+                "type": "string",
+                "minLength": 1,
+                "description": "API for the provider's models, such as \"openai-completions\", \"openai-responses\", \"anthropic-messages\", or \"google-generative-ai\"."
+            },
+            "oauth": { "const": "radius", "type": "string", "description": "OAuth login flow. Requires baseUrl." },
+            "headers": headers_schema(),
+            "compat": *PROVIDER_COMPAT_SCHEMA,
+            "authHeader": {
+                "type": "boolean",
+                "default": false,
+                "description": "Whether to send the resolved API key as Authorization: Bearer."
+            },
+            "models": { "type": "array", "items": model_definition_schema() },
+            "modelOverrides": { "type": "object", "patternProperties": { "^.*$": model_override_schema() } },
+        }
+    })
+}
+
+/// `ModelsConfigSchema`.
+pub static MODELS_CONFIG_SCHEMA: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {
+            "$schema": { "type": "string" },
+            "providers": { "type": "object", "patternProperties": { "^.*$": provider_config_schema() } },
+        },
+        "required": ["providers"]
+    })
+});
+
+/// Entry schemas rendered into docs/models-configuration.md.
+pub struct ModelsJsonSchemas {
+    pub provider: Value,
+    pub model: Value,
+    pub model_override: Value,
+}
+
+/// `ModelsJsonSchemas`.
+pub static MODELS_JSON_SCHEMAS: LazyLock<ModelsJsonSchemas> = LazyLock::new(|| ModelsJsonSchemas {
+    provider: provider_config_schema(),
+    model: model_definition_schema(),
+    model_override: model_override_schema(),
+});
+
+static VALIDATE_MODELS_CONFIG: LazyLock<Validator> = LazyLock::new(|| {
+    compile(&MODELS_CONFIG_SCHEMA, &CompileOptions::default())
+        .expect("the models.json schema compiles")
+});
+
+/// `ModelCostSchema` with every field optional (`Partial<ModelCost>`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartialModelCost {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_read: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_write: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_output: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tiers: Option<Vec<ModelCostTier>>,
+}
+
+/// `Static<typeof ModelDefinitionSchema>`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsJsonModel {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_level_map: Option<ThinkingLevelMap>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<Vec<ModelInputModality>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<ModelCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_cache: Option<ModelPromptCache>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sampling_params: Option<SamplingParams>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sampling_params_by_thinking_level: Option<SamplingParamsByThinkingLevel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<JsonObject>,
+}
+
+/// `Static<typeof ModelOverrideSchema>`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsJsonModelOverride {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thinking_level_map: Option<ThinkingLevelMap>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<Vec<ModelInputModality>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_limits: Option<ModelInputLimits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<PartialModelCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_cache: Option<ModelPromptCache>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sampling_params: Option<SamplingParams>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sampling_params_by_thinking_level: Option<SamplingParamsByThinkingLevel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<JsonObject>,
+}
+
+/// The `oauth` field of a provider: `Type.Literal("radius")`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelsJsonOAuth {
+    Radius,
+}
+
+/// `Static<typeof ProviderConfigSchema>`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsJsonProvider {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oauth: Option<ModelsJsonOAuth>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<JsonObject>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth_header: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models: Option<Vec<ModelsJsonModel>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_overrides: Option<IndexMap<String, ModelsJsonModelOverride>>,
+}
+
+fn format_validation_path(error: &ValidationError) -> String {
+    // pi-schema reports a missing property at the property's own path, which is the path upstream builds from
+    // `requiredProperties` for TypeBox's `required` errors.
+    let path = error
+        .path
+        .strip_prefix('/')
+        .unwrap_or(&error.path)
+        .replace('/', ".");
+    if path.is_empty() {
+        "root".to_owned()
+    } else {
+        path
+    }
+}
+
+/// One immutable load of models.json.
+#[derive(Clone, Debug, Default)]
+pub struct ModelConfig {
+    providers: IndexMap<String, Arc<ModelsJsonProvider>>,
+    error: Option<String>,
+}
+
+impl ModelConfig {
+    fn new(providers: IndexMap<String, Arc<ModelsJsonProvider>>, error: Option<String>) -> Self {
+        Self { providers, error }
+    }
+
+    pub async fn load(models_json_path: Option<&str>) -> ModelConfig {
+        let Some(models_json_path) = models_json_path.filter(|path| !path.is_empty()) else {
+            return ModelConfig::new(IndexMap::new(), None);
+        };
+        let path = match normalize_path(models_json_path, &PathInputOptions::default()) {
+            Ok(path) => path,
+            Err(error) => {
+                return ModelConfig::new(
+                    IndexMap::new(),
+                    Some(format!(
+                        "Failed to load models.json: {error}\n\nFile: {models_json_path}"
+                    )),
+                );
+            }
+        };
+        let content = match tokio::fs::read_to_string(&path).await {
+            Ok(content) => content,
+            Err(error) => {
+                if error.kind() == std::io::ErrorKind::NotFound {
+                    return ModelConfig::new(IndexMap::new(), None);
+                }
+                let error = ErrnoException::from_io(&error, "open", &path);
+                return ModelConfig::new(
+                    IndexMap::new(),
+                    Some(format!(
+                        "Failed to load models.json: {error}\n\nFile: {path}"
+                    )),
+                );
+            }
+        };
+
+        let parsed = match pi_js::json_parse(&strip_json_comments(strip_bom(&content))) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                return ModelConfig::new(
+                    IndexMap::new(),
+                    Some(format!(
+                        "Failed to parse models.json: {error}\n\nFile: {path}"
+                    )),
+                );
+            }
+        };
+
+        if !VALIDATE_MODELS_CONFIG.check(&parsed) {
+            let errors = VALIDATE_MODELS_CONFIG
+                .errors(&parsed)
+                .iter()
+                .map(|error| format!("  - {}: {}", format_validation_path(error), error.message))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let errors = if errors.is_empty() {
+                "Unknown schema error".to_owned()
+            } else {
+                errors
+            };
+            return ModelConfig::new(
+                IndexMap::new(),
+                Some(format!(
+                    "Invalid models.json schema:\n{errors}\n\nFile: {path}"
+                )),
+            );
+        }
+
+        let mut providers = IndexMap::new();
+        if let Some(Value::Object(entries)) = parsed.get("providers") {
+            for (provider_id, provider) in entries {
+                match serde_json::from_value::<ModelsJsonProvider>(provider.clone()) {
+                    Ok(provider) => {
+                        providers.insert(provider_id.clone(), Arc::new(provider));
+                    }
+                    Err(error) => {
+                        // The schema accepted the document, so this is a value the Rust types cannot hold.
+                        return ModelConfig::new(
+                            IndexMap::new(),
+                            Some(format!(
+                                "Invalid models.json schema:\n  - providers.{provider_id}: {error}\n\nFile: {path}"
+                            )),
+                        );
+                    }
+                }
+            }
+        }
+        ModelConfig::new(providers, None)
+    }
+
+    pub fn get_provider(&self, provider_id: &str) -> Option<&Arc<ModelsJsonProvider>> {
+        self.providers.get(provider_id)
+    }
+
+    pub fn get_provider_ids(&self) -> Vec<String> {
+        self.providers.keys().cloned().collect()
+    }
+
+    pub fn get_error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_comments_and_trailing_commas_outside_strings() {
+        let input = "{\n  // comment\n  \"a\": \"x // y\",\n  \"b\": [1, 2,],\n  \"c\": \",}\",\n}";
+        let stripped = strip_json_comments(input);
+        let value = pi_js::json_parse(&stripped).unwrap();
+        assert_eq!(value, json!({ "a": "x // y", "b": [1, 2], "c": ",}" }));
+    }
+
+    #[tokio::test]
+    async fn loads_providers_and_reports_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.json");
+        let config = ModelConfig::load(Some(missing.to_str().unwrap())).await;
+        assert!(config.get_error().is_none());
+        assert!(config.get_provider_ids().is_empty());
+        assert!(ModelConfig::load(None).await.get_error().is_none());
+
+        let path = dir.path().join("models.json");
+        std::fs::write(
+            &path,
+            "\u{feff}{\n // local\n \"providers\": {\n  \"local\": {\n   \"baseUrl\": \"http://localhost:1234/v1\",\n   \"api\": \"openai-completions\",\n   \"models\": [{ \"id\": \"m\", \"contextWindow\": 1000 }],\n  },\n  \"other\": { \"apiKey\": \"$KEY\" }\n }\n}",
+        )
+        .unwrap();
+        let config = ModelConfig::load(Some(path.to_str().unwrap())).await;
+        assert_eq!(config.get_error(), None);
+        assert_eq!(config.get_provider_ids(), ["local", "other"]);
+        let local = config.get_provider("local").unwrap();
+        assert_eq!(local.base_url.as_deref(), Some("http://localhost:1234/v1"));
+        let models = local.models.as_ref().unwrap();
+        assert_eq!(models[0].id, "m");
+        assert_eq!(models[0].context_window, Some(1000.0));
+
+        std::fs::write(
+            &path,
+            "{ \"providers\": { \"x\": { \"models\": [{ \"contextWindow\": 0 }] } } }",
+        )
+        .unwrap();
+        let config = ModelConfig::load(Some(path.to_str().unwrap())).await;
+        let error = config.get_error().unwrap();
+        assert!(
+            error.starts_with("Invalid models.json schema:\n"),
+            "{error}"
+        );
+        assert!(error.contains("providers.x.models.0.id"), "{error}");
+        assert!(
+            error.contains("providers.x.models.0.contextWindow"),
+            "{error}"
+        );
+        assert!(error.ends_with(&format!("\n\nFile: {}", path.to_str().unwrap())));
+        assert!(config.get_provider_ids().is_empty());
+
+        std::fs::write(&path, "{ nope").unwrap();
+        let config = ModelConfig::load(Some(path.to_str().unwrap())).await;
+        assert!(
+            config
+                .get_error()
+                .unwrap()
+                .starts_with("Failed to parse models.json: ")
+        );
+
+        let config = ModelConfig::load(Some(dir.path().to_str().unwrap())).await;
+        assert!(
+            config
+                .get_error()
+                .unwrap()
+                .starts_with("Failed to load models.json: EISDIR")
+        );
+    }
+}

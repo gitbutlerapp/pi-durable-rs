@@ -25,6 +25,7 @@ indexmap = { workspace = true }
 chrono = { workspace = true }
 parking_lot = { workspace = true }
 libc = { workspace = true }
+reqwest = { workspace = true }
 
 [dev-dependencies]
 http = { workspace = true }
