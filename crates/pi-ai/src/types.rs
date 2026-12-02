@@ -11,6 +11,10 @@
 //!   one-value enum (`TextType::Text`), so each type serializes with its tag on its own, and the unions
 //!   (`Message`, `AssistantContent`, ...) read the tag to pick the type. Unions upstream writes inline get Rust names:
 //!   `TextOrImageContent`, `AssistantContent`, `UserMessageContent`, `SystemMessageContent`.
+//! - `SystemMessage` declares `toolsRemoved` before `toolsAdded`, the reverse of the interface, because serde writes
+//!   fields in declaration order and the only upstream writer of a stored system message with both keys, durable's
+//!   `systemEntry` (packages/durable/src/harness/prompt.ts), writes `toolsRemoved` first. The transcript helpers
+//!   write only `toolsAdded`, so their output is the same either way.
 //! - Message `content` that is `null` or missing reads as empty. Upstream's types require it, and
 //!   `transformMessages` normalizes such messages from untyped callers; Rust can only accept them while reading JSON.
 //! - `ToolResultMessage` is not generic: `details` is a `JsonValue`. The TypeScript-only checks that typed details are
@@ -922,12 +926,12 @@ pub struct SystemMessage {
     /// the original. Avoid integer-like names; JSON objects reorder those.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sections: Option<IndexMap<String, Option<String>>>,
-    /// Complete definitions of tools that become available at this point.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tools_added: Option<Vec<Tool>>,
     /// Tools that stop being available at this point.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools_removed: Option<Vec<ToolReference>>,
+    /// Complete definitions of tools that become available at this point.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools_added: Option<Vec<Tool>>,
     /// Unix timestamp in milliseconds
     pub timestamp: f64,
 }
@@ -1686,5 +1690,48 @@ impl AnyModel {
             Self::Image(model) => model,
             Self::Classifier(model) => model,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A `pi.system` delta with both tool keys has the key order of durable's `systemEntry`:
+    /// `role`, `content`, `sections`, `toolsRemoved`, `toolsAdded`, `timestamp`, as in the delta example of
+    /// packages/durable/docs/spec.md.
+    #[test]
+    fn system_message_writes_tools_removed_before_tools_added() {
+        let message = SystemMessage {
+            role: SystemRole::System,
+            content: SystemMessageContent::Text(String::new()),
+            sections: Some(IndexMap::from([
+                ("cwd".to_owned(), Some("<cwd>\n/tmp\n</cwd>".to_owned())),
+                ("legacy".to_owned(), None),
+            ])),
+            tools_added: Some(vec![Tool {
+                name: "read".to_owned(),
+                description: "Read a file".to_owned(),
+                parameters: json!({ "type": "object", "properties": {} }),
+                constrained_sampling: None,
+            }]),
+            tools_removed: Some(vec![ToolReference {
+                name: "read".to_owned(),
+            }]),
+            timestamp: 1767225600000.0,
+        };
+        let text = pi_js::stringify(&serde_json::to_value(&message).unwrap());
+        assert_eq!(
+            text,
+            concat!(
+                r#"{"role":"system","content":"","sections":{"cwd":"<cwd>\n/tmp\n</cwd>","legacy":null},"#,
+                r#""toolsRemoved":[{"name":"read"}],"#,
+                r#""toolsAdded":[{"name":"read","description":"Read a file","parameters":{"type":"object","properties":{}}}],"#,
+                r#""timestamp":1767225600000}"#,
+            )
+        );
+        let read: SystemMessage = serde_json::from_str(&text).unwrap();
+        assert_eq!(read, message);
     }
 }
