@@ -542,3 +542,4 @@
 {"time": "2026-12-02T03:11:50+01:00", "event": "finished", "task": "audit:compat-fixture-dbs", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T03:11:50+01:00", "event": "claim", "task": "fix-compat-fixture-dbs-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T03:11:50+01:00", "event": "started", "task": "fix-compat-fixture-dbs-1", "agent": 2481}
+{"time": "2026-12-02T03:12:59+01:00", "event": "fix-added", "task": "fix-durable-harness-generation-3", "source": "durable-harness-generation", "findings": 1}

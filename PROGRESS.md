@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:12:10+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:12:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 79 done, 0 failed, 0 deferred, 4 running, 65 todo, of 148.
+Tasks: 79 done, 0 failed, 0 deferred, 4 running, 66 todo, of 149.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 21 of 29 done
 - Phase 3: 18 of 29 done
-- Phase 4: 16 of 44 done
+- Phase 4: 16 of 45 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: fix-durable-harness-tool-2, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider.
+Ready: fix-durable-harness-generation-3, fix-durable-harness-tool-2, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src.
 Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-session-tests-1-2 (agent 2478, slot 2), fix-compat-fixture-dbs-1 (agent 2481, slot 4).
 
 ## For David
@@ -320,7 +320,6 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 
 ## Last events
 
-- 2026-12-02T02:57:43+01:00 claim task=fix-durable-harness-tool-1, slot=3, attempt=1
 - 2026-12-02T02:57:43+01:00 started task=fix-durable-harness-tool-1, agent=2475
 - 2026-12-02T03:01:23+01:00 done task=fix-durable-harness-generation-1, commit=281b9ea6fc8fb5e0a730fc44ecbc2c8daa0a1bae
 - 2026-12-02T03:01:23+01:00 finished task=fix-durable-harness-generation-1, state=done, outcome=DONE
@@ -350,3 +349,4 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 - 2026-12-02T03:11:50+01:00 finished task=audit:compat-fixture-dbs, state=done, outcome=AUDITED
 - 2026-12-02T03:11:50+01:00 claim task=fix-compat-fixture-dbs-1, slot=4, attempt=1
 - 2026-12-02T03:11:50+01:00 started task=fix-compat-fixture-dbs-1, agent=2481
+- 2026-12-02T03:12:59+01:00 fix-added task=fix-durable-harness-generation-3, source=durable-harness-generation, findings=1
