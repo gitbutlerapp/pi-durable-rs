@@ -6,7 +6,7 @@
 //!   `{ callId, name, taskId, status }`, which `ToolSlot`'s declared order would not give.
 //! - A `finish` checkpoint stores its run summary as upstream's `{ ...end, first }` orders it: `reason`, `answer`,
 //!   `last`, then `first`.
-//! - Hooks get the task runtime as a `HookApi` through `RuntimeHookApi`, which forwards to the runtime.
+//! - Hooks get the task runtime as a `HookApi` through `scheduler::RuntimeHookApi`, which forwards to the runtime.
 //! - The partial throttle of `streamResponse` arms the runtime's timer as upstream does; the timer's callback signals
 //!   the streaming loop, which starts the commit, so one future drives events, timer and commit.
 //! - The provider session IDs upstream keeps per runtime in `providerSessionsByRuntime` come from a
@@ -21,7 +21,6 @@ use std::collections::HashSet;
 use std::fmt;
 use std::sync::{Arc, LazyLock};
 
-use async_trait::async_trait;
 use chord::context::Context;
 use chord::delta::{Draft, Json};
 use chord::json::{JsonValue, TypeError};
@@ -31,7 +30,7 @@ use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_ai::models::{
-    Models, ModelsDeferredCancelOptions, ModelsDeferredFetchOptions, ModelsSimpleStreamOptions,
+    ModelsDeferredCancelOptions, ModelsDeferredFetchOptions, ModelsSimpleStreamOptions,
 };
 use pi_ai::types::{
     AssistantContent, AssistantMessage, AssistantMessageEvent, DeferredFetchOptions,
@@ -65,27 +64,25 @@ use crate::harness::prompt::{
     ReportSection, plan_system_entries, render_sections, replay_sections,
 };
 use crate::harness::provider::ensure_provider_session_id;
-use crate::harness::scheduler::ended_by_crashes;
+use crate::harness::scheduler::{RuntimeHookApi, ended_by_crashes, hook_api};
 use crate::harness::tool::{
     TOOL_TASK, ToolResultMeta, ToolTaskInput, append_tool_result, harness_error,
 };
 use crate::harness::types::{
     AfterFailedRun, AfterToolsDecision, BeforeRequest, CompactionPolicy, CompactionReason,
-    ContextView, ConversationStreamOptions, GenerationHooks, HookApi, HookTask, HookTasks,
-    ModelRef, PromptInput, PromptSection, ProviderRequest, RunSummary, RunSummaryReason,
-    ToolControl, ToolExecutionMode, UserInput, YieldHookResult,
+    ContextView, ConversationStreamOptions, GenerationHooks, HookTask, HookTasks, ModelRef,
+    PromptInput, PromptSection, ProviderRequest, RunSummary, RunSummaryReason, ToolControl,
+    ToolExecutionMode, UserInput, YieldHookResult,
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
 use crate::session::transaction::{TaskCreationOptions, Transaction};
-use crate::signals::{SignalState, SignalToken};
 use crate::tasks::define_task;
 use crate::types::{
-    ConversationId, CreatableTask, Cursor, DocArgs, DocumentReader, EntryDraft, EntryId,
-    EntryQuery, EntryRecord, HostCallback, JoinPolicy, JsonObject, NextTaskState, Page, ReportFrom,
-    RunningTask, SubmissionId, SubmissionSettlement, Task, TaskCommitChange, TaskDefinition,
-    TaskId, TaskMigration, TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRuntime,
-    Tx, TypedEntryDraft,
+    ConversationId, CreatableTask, DocArgs, DocumentReader, EntryDraft, EntryId, EntryRecord,
+    HostCallback, JoinPolicy, NextTaskState, ReportFrom, RunningTask, SubmissionId,
+    SubmissionSettlement, Task, TaskCommitChange, TaskDefinition, TaskId, TaskMigration,
+    TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRuntime, Tx, TypedEntryDraft,
 };
 
 /// `Record<string, never>`: a generation takes no input.
@@ -476,93 +473,6 @@ fn typed_model(model: Vec<Message>) -> TypedEntryDraft<JsonValue> {
         head: None,
         edits: None,
     }
-}
-
-/// The task runtime as the `HookApi` hooks get.
-struct RuntimeHookApi(Runtime);
-
-impl DocumentReader for RuntimeHookApi {
-    fn snapshot(
-        &self,
-        token: &AnyDocToken,
-        args: DocArgs,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-        self.0.snapshot(token, args, context)
-    }
-
-    fn snapshot_as_of(
-        &self,
-        token: &AnyDocToken,
-        args: DocArgs,
-        at: EntryId,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-        self.0.snapshot_as_of(token, args, at, context)
-    }
-}
-
-#[async_trait]
-impl HookApi for RuntimeHookApi {
-    fn task_id(&self) -> TaskId {
-        self.0.task_id()
-    }
-
-    fn conversation_id(&self) -> ConversationId {
-        self.0.conversation_id()
-    }
-
-    fn models(&self) -> Arc<dyn Models> {
-        self.0.models()
-    }
-
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason> {
-        self.0.memo(name, context).await
-    }
-
-    async fn memo_or(
-        &self,
-        name: &str,
-        candidate: JsonValue,
-        context: &Context,
-    ) -> Result<JsonValue, AbortReason> {
-        self.0.memo_or(name, candidate, context).await
-    }
-
-    async fn read_signal(
-        &self,
-        token: &SignalToken,
-        key: &str,
-        context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
-        self.0.read_signal(token, key, context).await
-    }
-
-    fn now(&self) -> f64 {
-        self.0.now()
-    }
-
-    async fn entry(
-        &self,
-        id: EntryId,
-        context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
-        self.0.entry(id, context).await
-    }
-
-    async fn entries(
-        &self,
-        query: EntryQuery,
-        limit: usize,
-        cursor: Option<Cursor>,
-        context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
-        self.0.entries(query, limit, cursor, context).await
-    }
-}
-
-fn hook_api(runtime: &Runtime) -> Arc<dyn HookApi> {
-    Arc::new(RuntimeHookApi(runtime.clone()))
 }
 
 /// A rejection of a `Models` call, as the error it rejected with.
@@ -3293,11 +3203,8 @@ fn retry_policy(policy: &crate::harness::types::ConversationRetryPolicy) -> Retr
 
 /// `ensureProviderSessionId(runtime, context)`, recording the ID in the runtime's [`ProviderSessions`].
 async fn provider_session_id(runtime: &Runtime, context: &Context) -> Result<String, AbortReason> {
-    let sessions = runtime
-        .signal()
-        .attached::<ProviderSessions>()
-        .unwrap_or_default();
-    ensure_provider_session_id(runtime.as_ref(), &sessions.0, context).await
+    let sessions = crate::harness::scheduler::provider_sessions(&runtime.signal());
+    ensure_provider_session_id(runtime.as_ref(), &sessions, context).await
 }
 
 #[cfg(test)]

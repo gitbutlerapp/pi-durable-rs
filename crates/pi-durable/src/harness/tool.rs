@@ -1,8 +1,8 @@
 //! Port of packages/durable/src/harness/tool.ts at upstream 0b251093e.
 //!
 //! Deviations from upstream:
-//! - The runtime is `Arc<dyn TaskRuntime<...>>`, and hooks get it through [`HookRuntime`], which forwards the reads
-//!   of `HookApi`; upstream passes the runtime object itself.
+//! - The runtime is `Arc<dyn TaskRuntime<...>>`, and hooks get it through `scheduler::RuntimeHookApi`, which
+//!   forwards the reads of `HookApi`; upstream passes the runtime object itself.
 //! - The api of one run is the [`Api`] struct. `retainedOutput` and `diagnostic` return nothing in the Rust trait, so
 //!   after the run ended they do nothing where upstream throws; `output` returns the error upstream throws. `cancel` gets an api whose `executeTool` and
 //!   `createTask` refuse, where upstream spreads the api with throwing replacements.
@@ -72,11 +72,11 @@ use crate::tasks::define_task;
 use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES};
 use crate::types::{
     CheckpointWhen, CommitChangeFn, CommitOptions, CommonDocDefinition, ConversationId,
-    CreatableTask, Cursor, DocArgs, DocFamilyDefinition, DocumentObserver, DocumentReader,
-    DocumentSemantics, DocumentWatch, EntryDraft, EntryId, EntryQuery, EntryRecord, JsonObject,
-    NextTaskState, Page, ReportFrom, RunningTask, Task, TaskDefinition, TaskDocFamilyToken, TaskId,
-    TaskMigration, TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRecord,
-    TaskRuntime, TaskState, Tx, TypedEntry, TypedEntryDraft, WakeReason,
+    CreatableTask, DocArgs, DocFamilyDefinition, DocumentObserver, DocumentReader,
+    DocumentSemantics, DocumentWatch, EntryDraft, EntryId, EntryRecord, JsonObject, NextTaskState,
+    ReportFrom, RunningTask, Task, TaskDefinition, TaskDocFamilyToken, TaskId, TaskMigration,
+    TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRecord, TaskRuntime, TaskState,
+    Tx, TypedEntry, TypedEntryDraft, WakeReason,
 };
 
 /// A model-issued call, read from its assistant entry, or a nested call a running tool made through `executeTool()`,
@@ -333,7 +333,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
         args,
         ..Gate::default()
     }));
-    let hook_api: Arc<dyn HookApi> = Arc::new(HookRuntime(runtime.clone()));
+    let hook_api: Arc<dyn HookApi> = crate::harness::scheduler::hook_api(&runtime);
     {
         let gate = gate.clone();
         let call = call.clone();
@@ -734,7 +734,7 @@ async fn park_at_gate(
         .await;
     if let Err(error) = committed {
         // A close seals the Session before it signals the run.
-        if runtime.signal().aborted() || close_signal(task_id).aborted() {
+        if runtime.signal().aborted() || close_signal(&runtime.signal()).aborted() {
             return Err(error);
         }
         let invalid = harness_error(
@@ -1956,12 +1956,15 @@ async fn park(
     };
     // The sleep or wait broke a rule the commit checks: a deadline, a used key, a missing task, a wait cycle. A close
     // seals the Session before it signals the run.
-    if !runtime.signal().aborted() && !close_signal(task_id).aborted() {
+    if !runtime.signal().aborted() && !close_signal(&runtime.signal()).aborted() {
         return Ok(Some(error_message(&error)));
     }
     // Abort-marked meanwhile, unlike a close, which leaves the run to recovery: the park is not stored, so clean up with
     // its checkpoint now, in a context only the Harness's close cancels.
-    let cleanup = with_abort_signal(&close_signal(task_id), &without_abort_signal(context));
+    let cleanup = with_abort_signal(
+        &close_signal(&runtime.signal()),
+        &without_abort_signal(context),
+    );
     if runtime
         .get_task(task_id, &cleanup)
         .await?
@@ -2286,7 +2289,7 @@ async fn run_after_tool(
     context: &Context,
 ) -> Result<ToolExecutionResult, AbortReason> {
     let current = Arc::new(Mutex::new(result));
-    let hook_api: Arc<dyn HookApi> = Arc::new(HookRuntime(runtime.clone()));
+    let hook_api: Arc<dyn HookApi> = crate::harness::scheduler::hook_api(runtime);
     {
         let current = current.clone();
         let call = call.clone();
@@ -3083,89 +3086,6 @@ fn json_equal(a: &JsonValue, b: &JsonValue) -> bool {
     }
 }
 
-/// What hooks get for the runtime: its committed reads and memos (`HookApi`).
-pub struct HookRuntime(Runtime);
-
-impl DocumentReader for HookRuntime {
-    fn snapshot(
-        &self,
-        token: &AnyDocToken,
-        args: DocArgs,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-        self.0.snapshot(token, args, context)
-    }
-
-    fn snapshot_as_of(
-        &self,
-        token: &AnyDocToken,
-        args: DocArgs,
-        at: EntryId,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-        self.0.snapshot_as_of(token, args, at, context)
-    }
-}
-
-#[async_trait]
-impl HookApi for HookRuntime {
-    fn task_id(&self) -> TaskId {
-        self.0.task_id()
-    }
-
-    fn conversation_id(&self) -> ConversationId {
-        self.0.conversation_id()
-    }
-
-    fn models(&self) -> Arc<dyn Models> {
-        self.0.models()
-    }
-
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason> {
-        self.0.memo(name, context).await
-    }
-
-    async fn memo_or(
-        &self,
-        name: &str,
-        candidate: JsonValue,
-        context: &Context,
-    ) -> Result<JsonValue, AbortReason> {
-        self.0.memo_or(name, candidate, context).await
-    }
-
-    async fn read_signal(
-        &self,
-        token: &SignalToken,
-        key: &str,
-        context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
-        self.0.read_signal(token, key, context).await
-    }
-
-    fn now(&self) -> f64 {
-        self.0.now()
-    }
-
-    async fn entry(
-        &self,
-        id: EntryId,
-        context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
-        self.0.entry(id, context).await
-    }
-
-    async fn entries(
-        &self,
-        query: EntryQuery,
-        limit: usize,
-        cursor: Option<Cursor>,
-        context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
-        self.0.entries(query, limit, cursor, context).await
-    }
-}
-
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
 /// `tx.doc(LiveDoc, conversationId)`.
@@ -3230,6 +3150,8 @@ fn plain_error(message: impl Into<String>) -> AbortReason {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+
+    use crate::types::{Cursor, EntryQuery, Page};
 
     use chord::context::BACKGROUND_CONTEXT;
     use pi_ai::providers::model_schema::ModelThinkingLevel;
@@ -4239,5 +4161,363 @@ mod tests {
         api.end().await;
         let settled = api.output(OutputChunk::Text("d\n"), None).unwrap_err();
         assert_eq!(error_message(&settled), "Tool call call-1 has settled");
+    }
+
+    /// Tool calls run by a Harness with the faux provider, its stored entries checked as JSON text.
+    mod harness_runs {
+        use std::sync::LazyLock;
+
+        use chord::context::BACKGROUND_CONTEXT;
+        use futures::FutureExt;
+        use parking_lot::Mutex;
+        use pi_ai::providers::faux::{
+            FauxAssistantMessageOptions, FauxToolCallOptions, faux_assistant_message,
+            faux_tool_call,
+        };
+        use pi_ai::types::{AssistantMessage, StopReason, TextOrImageContent};
+        use pretty_assertions::assert_eq;
+        use serde_json::json;
+
+        use crate::harness::harness::tests::{
+            Opened, STEPS, entries_text, faux_agent, input, open_harness_with,
+        };
+        use crate::harness::types::{
+            ExecuteToolOptions, RootOptions, ToolExecutionResult, ToolPark, ToolRegistration,
+            ToolReturn, ToolTaskOptions,
+        };
+        use crate::types::{JoinPolicy, TaskId, TaskOptions, TaskOwnership};
+        use chord::json::JsonValue;
+
+        fn text(text: &str) -> TextOrImageContent {
+            TextOrImageContent::Text(pi_ai::types::TextContent::new(text))
+        }
+
+        fn result(output: &str) -> ToolReturn {
+            ToolReturn::Result(ToolExecutionResult {
+                output: Some(vec![text(output)]),
+                ..ToolExecutionResult::default()
+            })
+        }
+
+        fn tool(name: &str, execute: crate::harness::types::ToolExecute) -> ToolRegistration {
+            ToolRegistration {
+                name: name.to_owned(),
+                description: format!("The {name} tool"),
+                parameters: json!({ "type": "object" }),
+                constrained_sampling: None,
+                replay: None,
+                execution_mode: None,
+                prepare_arguments: None,
+                structured_output_schema: None,
+                callers: None,
+                deferred: false,
+                output_limits: None,
+                execute,
+                cancel: None,
+            }
+        }
+
+        fn answer(
+            content: impl Into<pi_ai::providers::faux::FauxAssistantContent>,
+            stop: StopReason,
+        ) -> AssistantMessage {
+            faux_assistant_message(
+                content,
+                FauxAssistantMessageOptions {
+                    stop_reason: Some(stop),
+                    ..FauxAssistantMessageOptions::default()
+                },
+            )
+        }
+
+        fn call(name: &str, id: &str) -> AssistantMessage {
+            answer(
+                faux_tool_call(
+                    name,
+                    serde_json::Map::new(),
+                    FauxToolCallOptions {
+                        id: Some(id.to_owned()),
+                    },
+                ),
+                StopReason::ToolUse,
+            )
+        }
+
+        /// The conversation's entries as JSON text, with what differs per run replaced: the faux provider's `api`,
+        /// the answers' `timestamp`, and the results' `durationMs`.
+        async fn stored(conversation: &dyn crate::harness::types::Conversation) -> Vec<String> {
+            entries_text(conversation)
+                .await
+                .into_iter()
+                .map(|text| {
+                    let mut entry: JsonValue = serde_json::from_str(&text).unwrap();
+                    if let Some(messages) = entry.get_mut("model").and_then(JsonValue::as_array_mut)
+                    {
+                        for message in messages {
+                            if message["role"] == "assistant" {
+                                message["api"] = json!("faux");
+                                message["timestamp"] = json!(0);
+                            }
+                            if message["role"] == "toolResult" {
+                                message["durationMs"] = json!(0);
+                            }
+                        }
+                    }
+                    pi_js::stringify(&entry)
+                })
+                .collect()
+        }
+
+        /// Run one input to idle on a root conversation with the faux model and `answers`.
+        async fn run(
+            tools: Vec<ToolRegistration>,
+            answers: Vec<AssistantMessage>,
+        ) -> (
+            Opened,
+            std::sync::Arc<dyn crate::harness::types::Conversation>,
+        ) {
+            let opened = open_harness_with(tools).await;
+            opened
+                .faux
+                .set_responses(answers.into_iter().map(Into::into).collect());
+            let root = opened
+                .harness
+                .root(
+                    &BACKGROUND_CONTEXT,
+                    Some(RootOptions {
+                        agent: Some(faux_agent()),
+                        init: None,
+                    }),
+                )
+                .await
+                .unwrap();
+            let submission = root.submit(input("go"), &BACKGROUND_CONTEXT).await.unwrap();
+            submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
+            opened
+                .harness
+                .wait_for_idle(&BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            (opened, root)
+        }
+
+        #[tokio::test]
+        async fn a_call_runs_a_nested_call_creates_keyed_tasks_and_commits_progress() {
+            let seen: std::sync::Arc<Mutex<Vec<JsonValue>>> = Default::default();
+            let record = seen.clone();
+            let outer = tool(
+                "outer",
+                std::sync::Arc::new(move |_args, api, context| {
+                    let record = record.clone();
+                    async move {
+                        let nested = api
+                            .execute_tool(
+                                "inner",
+                                serde_json::Map::new(),
+                                &context,
+                                Some(ExecuteToolOptions {
+                                    key: Some("a".to_owned()),
+                                    progress: None,
+                                }),
+                            )
+                            .await?;
+                        record.lock().push(serde_json::to_value(&nested).unwrap());
+                        let options = || ToolTaskOptions {
+                            task: TaskOptions::new(TaskOwnership::Conversation),
+                            key: Some("job".to_owned()),
+                        };
+                        let job = api
+                            .create_task(&*STEPS, json!({ "n": 3 }), options(), &context)
+                            .await?;
+                        let again = api
+                            .create_task(&*STEPS, json!({ "n": 3 }), options(), &context)
+                            .await?;
+                        let settled = api.wait_for_task(job, &context).await?;
+                        record.lock().push(json!([job, again, settled.state]));
+                        api.details(json!({ "step": 1 }), &context).await?;
+                        Ok(result("outer done"))
+                    }
+                    .boxed()
+                }),
+            );
+            let inner = tool(
+                "inner",
+                std::sync::Arc::new(|_args, _api, _context| {
+                    async { Ok(result("inner done")) }.boxed()
+                }),
+            );
+            let (opened, root) = run(
+                vec![outer, inner],
+                vec![
+                    call("outer", "call-1"),
+                    answer("finished", StopReason::Stop),
+                ],
+            )
+            .await;
+            let mut seen = seen.lock().clone();
+            seen[0]["durationMs"] = json!(0);
+            assert_eq!(
+                pi_js::stringify(&json!(seen)),
+                r#"[{"taskId":14,"structuredOutput":"inner done","isError":false,"diagnostics":[],"durationMs":0},[16,16,{"status":"terminal","outcome":{"status":"completed","result":{"n":3}}}]]"#
+            );
+            assert_eq!(
+                stored(root.as_ref()).await,
+                vec![
+                    r#"{"model":[{"role":"user","content":"go","timestamp":24}],"kind":"pi.user","id":7,"conversationId":1}"#,
+                    r#"{"model":[{"role":"system","content":"","toolsAdded":[{"name":"outer","description":"The outer tool","parameters":{"type":"object"}},{"name":"inner","description":"The inner tool","parameters":{"type":"object"}}],"timestamp":50}],"kind":"pi.system","id":10,"conversationId":1,"byTaskId":9}"#,
+                    r#"{"model":[{"role":"assistant","content":[{"type":"toolCall","id":"call-1","name":"outer","arguments":{}}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":0,"cacheWrite":47,"totalTokens":49,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"toolUse","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":11,"conversationId":1,"byTaskId":9}"#,
+                    r#"{"kind":"app.step","data":"first","id":17,"conversationId":1,"byTaskId":16}"#,
+                    r#"{"kind":"app.step","data":"second","id":18,"conversationId":1,"byTaskId":16}"#,
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"outer","content":[{"type":"text","text":"outer done"}],"details":{"step":1},"isError":false,"durationMs":0,"timestamp":209}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":19,"conversationId":1,"byTaskId":12}"#,
+                    r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"finished"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":47,"cacheWrite":12,"totalTokens":61,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":21,"conversationId":1,"byTaskId":20}"#,
+                ]
+            );
+            // The nested call is its own `pi.tool` task, owned by the outer call's task.
+            let nested = opened
+                .harness
+                .get_task(TaskId(14), &BACKGROUND_CONTEXT)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                (nested.kind.as_str(), nested.owner),
+                ("pi.tool", Some(TaskId(12)))
+            );
+            assert!(opened.reports.lock().is_empty());
+            opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        /// The checkpoints `cancel` saw, by tool name.
+        type Cancelled = (String, Option<JsonValue>);
+        static CANCELLED: LazyLock<Mutex<Vec<Cancelled>>> = LazyLock::new(Default::default);
+
+        #[tokio::test]
+        async fn an_aborted_park_runs_cancel_with_its_checkpoint() {
+            let mut parker = tool(
+                "parker",
+                std::sync::Arc::new(|_args, _api, _context| {
+                    async {
+                        Ok(ToolReturn::Park(ToolPark::Sleep {
+                            checkpoint: Some(json!({ "job": "j-1" })),
+                            until: Some(1e15),
+                            signals: None,
+                        }))
+                    }
+                    .boxed()
+                }),
+            );
+            parker.cancel = Some(std::sync::Arc::new(|_args, api, _context| {
+                async move {
+                    CANCELLED
+                        .lock()
+                        .push(("parker".to_owned(), api.checkpoint()));
+                    Ok(())
+                }
+                .boxed()
+            }));
+            let opened = open_harness_with(vec![parker]).await;
+            opened.faux.set_responses(vec![
+                call("parker", "call-p").into(),
+                answer("never", StopReason::Stop).into(),
+            ]);
+            let root = opened
+                .harness
+                .root(
+                    &BACKGROUND_CONTEXT,
+                    Some(RootOptions {
+                        agent: Some(faux_agent()),
+                        init: None,
+                    }),
+                )
+                .await
+                .unwrap();
+            root.submit(input("go"), &BACKGROUND_CONTEXT).await.unwrap();
+            // Wait until the call parks.
+            let mut polls = 0;
+            let parked = loop {
+                polls += 1;
+                let inspection = opened.harness.inspect(&BACKGROUND_CONTEXT).await.unwrap();
+                if let Some(task) = inspection.tasks.iter().find(|task| {
+                    task.record.kind == "pi.tool"
+                        && task.record.state.status() == crate::types::TaskStatus::Sleeping
+                }) {
+                    break task.record.id;
+                }
+                assert!(
+                    polls < 10_000,
+                    "{:?} {:?}",
+                    inspection
+                        .tasks
+                        .iter()
+                        .map(|task| (&task.record.kind, task.record.state.status()))
+                        .collect::<Vec<_>>(),
+                    opened
+                        .reports
+                        .lock()
+                        .iter()
+                        .map(|r| r.error.to_string())
+                        .collect::<Vec<_>>()
+                );
+                tokio::task::yield_now().await;
+            };
+            root.abort(&BACKGROUND_CONTEXT, None).await.unwrap();
+            opened
+                .harness
+                .wait_for_idle(&BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            let settled = opened
+                .harness
+                .wait_for_task(parked, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            assert_eq!(
+                pi_js::stringify(&serde_json::to_value(&settled.state).unwrap()),
+                r#"{"status":"terminal","outcome":{"status":"aborted","result":{"kind":"model","entryId":13}}}"#
+            );
+            assert_eq!(
+                *CANCELLED.lock(),
+                vec![("parker".to_owned(), Some(json!({ "job": "j-1" })))]
+            );
+            assert_eq!(
+                stored(root.as_ref()).await[3],
+                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":144}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
+            );
+            assert_eq!(stored(root.as_ref()).await.len(), 4);
+            assert!(opened.reports.lock().is_empty());
+            opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        #[tokio::test]
+        async fn a_park_on_a_missing_task_ends_the_call_with_an_error() {
+            let waiter = tool(
+                "waiter",
+                std::sync::Arc::new(|_args, _api, _context| {
+                    async {
+                        Ok(ToolReturn::Park(ToolPark::Wait {
+                            checkpoint: None,
+                            on: vec![TaskId(999)],
+                            policy: JoinPolicy::AllSettled,
+                        }))
+                    }
+                    .boxed()
+                }),
+            );
+            let (opened, root) = run(
+                vec![waiter],
+                vec![call("waiter", "call-w"), answer("after", StopReason::Stop)],
+            )
+            .await;
+            let stored = stored(root.as_ref()).await;
+            assert_eq!(
+                stored[3..],
+                [
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-w","toolName":"waiter","content":[{"type":"text","text":"<harness>\n[error] Tool waiter returned an invalid park: task 999 is not owned by the call\n</harness>"}],"isError":true,"durationMs":0,"timestamp":104}],"data":{"diagnostics":[{"severity":"error","code":"invalid_park","message":"Tool waiter returned an invalid park: task 999 is not owned by the call"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#,
+                    r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"after"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":26,"cacheWrite":35,"totalTokens":63,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":15,"conversationId":1,"byTaskId":14}"#,
+                ]
+            );
+            assert!(opened.reports.lock().is_empty());
+            opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
     }
 }

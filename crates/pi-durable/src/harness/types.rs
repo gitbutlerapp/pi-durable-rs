@@ -42,7 +42,9 @@ use pi_telemetry::TelemetryContext;
 use serde::{Deserialize, Serialize};
 
 use crate::env::{ExecutionEnv, ShellOutputSkip, ShellOutputWindow};
-use crate::harness::scheduler::BlockedReason;
+use crate::harness::scheduler::{
+    BlockedReason, InvocationRuntime, TypedRuntime, to_json, typed_record,
+};
 use crate::harness::task_graph::{TaskGraph, TaskGraphWatch};
 use crate::harness::usage::UsageState;
 use crate::harness::view::{ConversationView, ConversationWindow};
@@ -50,9 +52,9 @@ use crate::signals::{SignalKey, SignalResult, SignalState, SignalToken};
 use crate::types::{
     CommitChangeFn, CommitOptions, ConversationId, ConversationOwnership, ConversationRecord,
     CreatableTask, Cursor, Detach, DocumentObserver, DocumentReader, EntryDraft, EntryId,
-    EntryQuery, EntryRecord, JoinPolicy, Observation, Observer, Page, Report, Session, SetTimer,
-    SubmissionId, SubmissionNotify, SubmissionRecord, Task, TaskId, TaskOptions, TaskRecord, Tx,
-    WakeReason,
+    EntryQuery, EntryRecord, JoinPolicy, Observation, Observer, Page, PhaseHandler, Report,
+    Session, SetTimer, SubmissionId, SubmissionNotify, SubmissionRecord, Task, TaskId, TaskOptions,
+    TaskRecord, Tx, WakeReason,
 };
 
 /// JSON object of tool arguments and other plain records: JavaScript's `JsonObject` outside documents.
@@ -205,15 +207,77 @@ pub trait AnyTaskDefinition: CreatableTask + Any {
     fn hooks(&self) -> Option<&(dyn Any + Send + Sync)>;
     /// The typed task, for downcasting to `Task<I, S, R, H>`.
     fn as_any(&self) -> &dyn Any;
+    /// Run the phase handler `phase` (the checkpoint's `phase`) with the stored record, through a typed runtime over
+    /// the invocation's erased one. A phase the definition lacks fails.
+    fn run_phase(
+        &self,
+        phase: &str,
+        task: TaskRecord,
+        runtime: Arc<InvocationRuntime>,
+        context: Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
+    /// Run the abort handler with the stored record.
+    fn run_abort(
+        &self,
+        task: TaskRecord,
+        runtime: Arc<InvocationRuntime>,
+        context: Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
+    /// `migrate(input, checkpoint, from)` on JSON; `None` for a definition without `migrate`.
+    fn migrate_json(
+        &self,
+        input: JsonValue,
+        checkpoint: JsonValue,
+        from: u32,
+    ) -> Option<Result<(JsonValue, JsonValue), AbortReason>>;
 }
 
 impl<I, S, R, H> AnyTaskDefinition for Task<I, S, R, H>
 where
-    I: serde::de::DeserializeOwned + Send + Sync + 'static,
-    S: Serialize + Send + Sync + 'static,
-    R: Send + Sync + 'static,
+    I: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+    S: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+    R: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
     H: Send + Sync + 'static,
 {
+    fn run_phase(
+        &self,
+        phase: &str,
+        task: TaskRecord,
+        runtime: Arc<InvocationRuntime>,
+        context: Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        let Some(handler) = self.definition.phases.get(phase).cloned() else {
+            let message = format!("Task {} has no phase {phase}", self.definition.name);
+            return Box::pin(async move {
+                Err(AbortReason::error(chord::watch::PlainError { message }))
+            });
+        };
+        run_handler(handler, task, runtime, context)
+    }
+
+    fn run_abort(
+        &self,
+        task: TaskRecord,
+        runtime: Arc<InvocationRuntime>,
+        context: Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        run_handler(self.definition.abort.clone(), task, runtime, context)
+    }
+
+    fn migrate_json(
+        &self,
+        input: JsonValue,
+        checkpoint: JsonValue,
+        from: u32,
+    ) -> Option<Result<(JsonValue, JsonValue), AbortReason>> {
+        let migrate = self.definition.migrate.as_ref()?;
+        Some(
+            migrate(input, checkpoint, from).and_then(|migrated| {
+                Ok((to_json(&migrated.input)?, to_json(&migrated.checkpoint)?))
+            }),
+        )
+    }
+
     fn phases(&self) -> Vec<String> {
         self.definition.phases.keys().cloned().collect()
     }
@@ -240,13 +304,37 @@ pub struct AnyTask {
     pub definition: Arc<dyn AnyTaskDefinition>,
 }
 
+/// Run a typed handler with the stored record, read as its types.
+fn run_handler<I, S, R, H>(
+    handler: PhaseHandler<I, S, R, H>,
+    task: TaskRecord,
+    runtime: Arc<InvocationRuntime>,
+    context: Context,
+) -> BoxFuture<'static, Result<(), AbortReason>>
+where
+    I: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+    S: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+    R: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+    H: Send + Sync + 'static,
+{
+    let task = match typed_record::<I, S, R>(&task) {
+        Ok(task) => task,
+        Err(error) => return Box::pin(async move { Err(error) }),
+    };
+    handler(
+        task,
+        Arc::new(TypedRuntime::<I, S, R, H>::new(runtime)),
+        context,
+    )
+}
+
 impl AnyTask {
     /// The erased form of `task`.
     pub fn new<I, S, R, H>(task: Task<I, S, R, H>) -> Self
     where
-        I: serde::de::DeserializeOwned + Send + Sync + 'static,
-        S: Serialize + Send + Sync + 'static,
-        R: Send + Sync + 'static,
+        I: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+        S: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+        R: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
         H: Send + Sync + 'static,
     {
         Self {
@@ -267,9 +355,9 @@ impl AnyTask {
 
 impl<I, S, R, H> From<Task<I, S, R, H>> for AnyTask
 where
-    I: serde::de::DeserializeOwned + Send + Sync + 'static,
-    S: Serialize + Send + Sync + 'static,
-    R: Send + Sync + 'static,
+    I: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+    S: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+    R: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
     H: Send + Sync + 'static,
 {
     fn from(task: Task<I, S, R, H>) -> Self {
@@ -1720,9 +1808,9 @@ pub enum AbortTaskResult {
     Terminal,
 }
 
-/// Durable agent harness over one Session.
+/// Durable agent harness over one Session. `Any`, so adapters find the Harness behind an `Arc<dyn Harness>`.
 #[async_trait]
-pub trait Harness: Session {
+pub trait Harness: Session + Any {
     /// Enable task scheduling. Idempotent; throws after close, and `ReadOnlySession` on a read-only Harness. Calls
     /// that ask for progress enable it too: `Conversation.submit()`, `Conversation.compact()`, `Conversation.abort()`,
     /// `Submission.wait()`, `waitForTask()`, `Harness.waitForIdle()`, and `Conversation.waitForIdle()`. Read-only

@@ -198,13 +198,21 @@ type Registered = (Weak<SessionImpl>, Weak<ConversationViews>);
 static VIEWS: LazyLock<Mutex<Vec<Registered>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 /// The view mounts of a Harness, for adapters built on them. Upstream finds them by the Harness object; Rust finds
-/// them by its Session, `harness` being the `SessionImpl` or an `Arc<SessionImpl>`.
+/// them by its Session, `harness` being an `Arc<dyn Harness>`, the `SessionImpl`, or an `Arc<SessionImpl>`.
 pub fn conversation_views(
     harness: &dyn std::any::Any,
 ) -> Result<Arc<ConversationViews>, AbortReason> {
-    let session: Option<*const SessionImpl> = harness
-        .downcast_ref::<SessionImpl>()
-        .map(|session| session as *const SessionImpl)
+    let of_harness = harness
+        .downcast_ref::<Arc<dyn crate::harness::types::Harness>>()
+        .and_then(|harness| crate::harness::harness::harness_impl(harness.as_ref()))
+        .or_else(|| harness.downcast_ref::<crate::harness::harness::HarnessImpl>())
+        .map(|harness| Arc::as_ptr(harness.session()));
+    let session: Option<*const SessionImpl> = of_harness
+        .or_else(|| {
+            harness
+                .downcast_ref::<SessionImpl>()
+                .map(|session| session as *const SessionImpl)
+        })
         .or_else(|| harness.downcast_ref::<Arc<SessionImpl>>().map(Arc::as_ptr));
     let found = session.and_then(|session| {
         VIEWS
@@ -1165,7 +1173,11 @@ mod tests {
         // Harness records no report event on it.
         assert_eq!(
             reports.reports.lock().clone(),
-            vec![("listener broke".to_owned(), ReportInfo::ListenerError, false)]
+            vec![(
+                "listener broke".to_owned(),
+                ReportInfo::ListenerError,
+                false
+            )]
         );
     }
 }

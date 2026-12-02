@@ -1,16 +1,79 @@
-//! Port of packages/durable/src/harness/harness.ts at upstream 0b251093e. Task durable-harness-scheduler-2: replace this stub.
+//! Port of packages/durable/src/harness/harness.ts at upstream 0b251093e.
+//!
+//! Deviations from upstream:
+//! - `HarnessImpl` extends `SessionImpl` upstream. Here it holds an `Arc<SessionImpl>`, installs itself as the
+//!   Session's [`SessionHooks`] (`report`, `conversationCreated`, `membershipKeys`, `beforeClose`), and forwards the
+//!   `Session` methods to it.
+//! - The scheduler's `TaskSchedulerOptions.registry` reads `ToolRegistration` snapshots, so `Harness::open` opens a
+//!   Harness only over a registry of `ToolRegistration`s; another tool type fails open.
+//! - `SCHEDULER_INDEX_SIZES` and `SCHEDULER_IDLE_STATE` are the names of [`HarnessImpl::index_sizes`] and
+//!   [`HarnessImpl::idle_state`], which tests reach through [`harness_impl`].
+//! - `Harness.wake()` cannot throw in Rust: after close it answers from the closed scheduler, which is inactive.
+//! - `HarnessOptions.now` cannot throw; a panic in it is the throw `safe_now` contains.
 
-// skeleton: filled by durable-harness-scheduler-2
-#![allow(unused_variables)]
+use std::any::Any;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, LazyLock, Weak};
 
-use std::sync::{Arc, LazyLock};
-
-use chord::context::Context;
-use pi_ai::utils::identity::{ClientIdentity, PI_ATTRIBUTION};
+use async_trait::async_trait;
+use chord::context::{Context, with_abort_signal, without_abort_signal};
+use chord::json::JsonValue;
+use futures::FutureExt;
+use futures::future::BoxFuture;
+use pi_ai::models::Models;
+use pi_ai::session_resources::cleanup_session_resources;
+use pi_ai::types::{Message, UserMessage, UserMessageContent};
+use pi_ai::utils::identity::{
+    ClientIdentity, PI_ATTRIBUTION, merge_client_identity, with_client_identity,
+};
 use pi_js::AbortReason;
+use pi_telemetry::{
+    AttributeValue, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS, SpanAttributes,
+    TelemetryContext, create_typed_metrics,
+};
 
-use crate::harness::types::{AsToolRegistration, Harness, HarnessOptions};
-use crate::types::{ReportInfo, Storage};
+use crate::documents::AnyDocToken;
+use crate::entries::RESET_ENTRY;
+use crate::env::ExecutionEnv;
+use crate::harness::agent::{AGENT_DOC, configure, create_agent, resolve_agent, resolve_settings};
+use crate::harness::compaction::{CompactionInput, create_compaction};
+use crate::harness::context::read_context;
+use crate::harness::inbox::{INBOX_DOC, QueueModes, withdraw_aborted_inputs};
+use crate::harness::live::{LIMITS_RESTARTS, LIVE_DOC, settle_scheduler_outcome};
+use crate::harness::provider::PROVIDER_DOC;
+use crate::harness::registry::BUILTIN_TASKS;
+use crate::harness::scheduler::{
+    IdleState, IndexSizes, InvocationBinding, TaskScheduler, TaskSchedulerOptions,
+};
+use crate::harness::submissions::Submissions;
+use crate::harness::task_graph::{TaskGraph, TaskGraphBlocking, TaskGraphView, TaskGraphWatch};
+use crate::harness::telemetry::DURABLE_TELEMETRY_SCHEMA;
+use crate::harness::tool::{gated_call, keeps_children};
+use crate::harness::types::{
+    AbortSubmissionResult, AbortTaskResult, Agent, AgentChange, AgentState, AsToolRegistration,
+    CommitValue, CompactionReason, ContextView, Conversation, ConversationAbortOptions,
+    ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationWatch, EnvBuilder,
+    EnvTarget, Harness, HarnessInspection, HarnessModels, HarnessOptions, HarnessSettings,
+    HarnessSettingsSource, RegistryReader, RegistrySnapshot, RootOptions, SettledTask, Submission,
+    SubmissionAbortResult, SubmissionDraft, SubmissionDraftKind, ToolRegistration, Wake,
+};
+use crate::harness::usage::{USAGE_DOC, UsageState, add_usage_state};
+use crate::harness::util::{conversation_entries, scan_all};
+use crate::harness::view::{ConversationView, ConversationViews, ConversationWindow};
+use crate::session::session::{CommitWithFn, SessionHooks, SessionImpl, SessionOptions, contained};
+use crate::session::transaction::{Transaction, TransactionScope};
+use crate::signals::{SignalResult, SignalToken};
+use crate::timers::host_timers;
+use crate::types::{
+    CommitChangeFn, CommitObservation, CommitObserver, CommitOptions, ConversationId,
+    ConversationOwnership, ConversationQuery, ConversationRecord, Cursor, Detach, DocArgs,
+    DocumentObserver, DocumentReader, DocumentWatch, DraftHead, EntryDraft, EntryId, EntryQuery,
+    EntryRecord, JsonObject, KeyOrder, Observation, Observer, Page, ROOT_CONVERSATION_ID, Report,
+    ReportInfo, Session, SessionEnd, Storage, SubmissionId, SubmissionQuery, SubmissionRecord,
+    SubmissionStatus, TaskId, TaskRecord, Tx,
+};
+
+const SCAN_PAGE_SIZE: usize = 256;
 
 /// Key of the Harness's internal index-size getter, for tests (upstream `Symbol.for` of this name).
 pub const SCHEDULER_INDEX_SIZES: &str = "pi-durable.schedulerIndexSizes";
@@ -26,13 +89,1251 @@ pub static DEFAULT_HARNESS_IDENTITY: LazyLock<ClientIdentity> = LazyLock::new(||
     version: None,
 });
 
+/// `report(error, info, context?)`, as the Harness's components call it.
+type ReportFn = Arc<dyn Fn(AbortReason, ReportInfo, Option<&Context>) + Send + Sync>;
+
+/// Where a conversation is created (`CreateTarget`).
+enum CreateTarget {
+    Root,
+    Independent {
+        ownership: ConversationOwnership,
+    },
+    Fork {
+        parent_id: ConversationId,
+        at: EntryId,
+        ownership: ConversationOwnership,
+    },
+}
+
+/// What the conveniences apply in the creating commit, after the creation hook.
+#[derive(Default)]
+struct CreateOptions {
+    agent: Option<AgentChange>,
+    init: Option<ConversationInit>,
+}
+
+struct ConversationImpl {
+    id: ConversationId,
+    host: Arc<HarnessImpl>,
+}
+
+#[async_trait]
+impl Conversation for ConversationImpl {
+    fn id(&self) -> ConversationId {
+        self.id
+    }
+
+    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason> {
+        self.host.resolve_agent(self.id, None, context).await
+    }
+
+    async fn configure(&self, change: AgentChange, context: &Context) -> Result<(), AbortReason> {
+        let id = self.id;
+        self.host
+            .session
+            .commit_with(
+                Box::new(move |tx| async move { configure(tx, id, &change).await }.boxed()),
+                context,
+                None,
+                None,
+            )
+            .await
+    }
+
+    async fn submit(
+        &self,
+        submission: SubmissionDraft,
+        context: &Context,
+    ) -> Result<Arc<dyn Submission>, AbortReason> {
+        self.host
+            .submissions
+            .submit(self.id, submission, context)
+            .await
+    }
+
+    async fn admit(
+        &self,
+        tx: &dyn Tx,
+        submission: SubmissionDraft,
+    ) -> Result<SubmissionId, AbortReason> {
+        self.host.submissions.admit(tx, self.id, submission).await
+    }
+
+    async fn reset(&self, handoff: Option<String>, context: &Context) -> Result<(), AbortReason> {
+        let mut entry = EntryDraft::new(RESET_ENTRY.kind.clone());
+        entry.head = Some(DraftHead::SelfEntry);
+        let mut keys = vec!["kind", "head"];
+        if let Some(handoff) = handoff {
+            entry.model = Some(vec![Message::User(UserMessage {
+                content: UserMessageContent::Text(handoff),
+                timestamp: (self.host.now)(),
+                ..UserMessage::default()
+            })]);
+            keys.push("model");
+        }
+        entry.key_order = KeyOrder::new(keys);
+        self.host
+            .submissions
+            .submit(
+                self.id,
+                SubmissionDraft {
+                    request_id: None,
+                    notify: None,
+                    draft: SubmissionDraftKind::Write { entry },
+                },
+                context,
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn compact(
+        &self,
+        instructions: Option<String>,
+        context: &Context,
+    ) -> Result<TaskId, AbortReason> {
+        self.host.tasks.resume()?;
+        let id = self.id;
+        let input = CompactionInput {
+            reason: CompactionReason::Manual,
+            instructions,
+        };
+        self.host
+            .session
+            .commit_with(
+                Box::new(move |tx| {
+                    async move { create_compaction(tx, id, input, None).await }.boxed()
+                }),
+                context,
+                None,
+                None,
+            )
+            .await
+    }
+
+    fn commit(
+        &self,
+        change: CommitChangeFn<'static, CommitValue>,
+        context: &Context,
+        options: Option<CommitOptions>,
+    ) -> BoxFuture<'static, Result<CommitValue, AbortReason>> {
+        let change: CommitWithFn<'static, CommitValue> = Box::new(move |tx| change(tx));
+        self.host.session.commit_with(
+            change,
+            context,
+            Some(TransactionScope {
+                conversation_id: Some(self.id),
+                task_id: None,
+            }),
+            options,
+        )
+    }
+
+    async fn context(
+        &self,
+        context: &Context,
+        at: Option<EntryId>,
+    ) -> Result<ContextView, AbortReason> {
+        let storage = self.host.session.storage();
+        read_context(&self.host.session, storage.as_ref(), self.id, context, at).await
+    }
+
+    async fn entries(
+        &self,
+        query: EntryQuery,
+        limit: usize,
+        cursor: Option<Cursor>,
+        context: &Context,
+    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
+        let scan = conversation_entries(self.id, &query);
+        let context = context.clone();
+        self.host
+            .session
+            .read_on_line(move |storage| {
+                async move {
+                    storage
+                        .scan_entries(&scan, limit, cursor.as_ref(), &context)
+                        .await
+                }
+                .boxed()
+            })
+            .await
+    }
+
+    async fn fork(
+        &self,
+        at: EntryId,
+        options: ConversationCreateOptions,
+        context: &Context,
+    ) -> Result<Arc<dyn Conversation>, AbortReason> {
+        self.host
+            .create(
+                CreateTarget::Fork {
+                    parent_id: self.id,
+                    at,
+                    ownership: options.ownership,
+                },
+                CreateOptions {
+                    agent: options.agent,
+                    init: options.init,
+                },
+                context,
+            )
+            .await
+    }
+
+    async fn abort(
+        &self,
+        context: &Context,
+        options: Option<ConversationAbortOptions>,
+    ) -> Result<(), AbortReason> {
+        self.host.tasks.resume()?;
+        let background = options.and_then(|options| options.background) == Some(true);
+        self.host
+            .tasks
+            .abort_conversation(self.id, background, context)
+            .await
+    }
+
+    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason> {
+        self.host.tasks.resume()?;
+        self.host.tasks.wait_for_idle(Some(self.id), context).await
+    }
+
+    async fn watch(
+        &self,
+        context: &Context,
+        window: Option<ConversationWindow>,
+    ) -> Result<ConversationWatch, AbortReason> {
+        self.host.views.watch(self.id, context, window).await
+    }
+}
+
+/// `HarnessOptions.models` as a function with `HarnessOptions.identity` applied. A plain `Models` is wrapped once; a
+/// function's result is wrapped at each call.
+fn current_models(
+    models: HarnessModels,
+    identity: Option<&ClientIdentity>,
+) -> Arc<dyn Fn() -> Arc<dyn Models> + Send + Sync> {
+    let merged = merge_client_identity(&[Some(&DEFAULT_HARNESS_IDENTITY), identity])
+        .unwrap_or_else(|| DEFAULT_HARNESS_IDENTITY.clone());
+    match models {
+        HarnessModels::Current(models) => {
+            Arc::new(move || with_client_identity(models(), merged.clone()))
+        }
+        HarnessModels::Models(models) => {
+            let wrapped = with_client_identity(models, merged);
+            Arc::new(move || wrapped.clone())
+        }
+    }
+}
+
+/// `HarnessOptions.settings` as a function: plain settings, or none, are returned at every call.
+fn current_settings(
+    settings: Option<HarnessSettingsSource>,
+) -> Arc<dyn Fn() -> Option<HarnessSettings> + Send + Sync> {
+    match settings {
+        Some(HarnessSettingsSource::Current(settings)) => settings,
+        Some(HarnessSettingsSource::Settings(settings)) => Arc::new(move || Some(settings.clone())),
+        None => Arc::new(|| None),
+    }
+}
+
+/// Session kernel extended with conversation handles and a registry.
+pub struct HarnessImpl {
+    session: Arc<SessionImpl>,
+    weak: Weak<HarnessImpl>,
+    registry: Arc<dyn RegistryReader>,
+    env: Option<EnvBuilder>,
+    conversation_created: Option<crate::harness::types::ConversationCreated>,
+    host_settings: Arc<dyn Fn() -> Option<HarnessSettings> + Send + Sync>,
+    report: ReportFn,
+    tasks: Arc<TaskScheduler>,
+    submissions: Arc<Submissions>,
+    task_graph: TaskGraphView,
+    views: Arc<ConversationViews>,
+    now: Arc<dyn Fn() -> f64 + Send + Sync>,
+}
+
+impl HarnessImpl {
+    fn new(
+        raw_storage: Arc<dyn Storage>,
+        options: HarnessOptions<ToolRegistration>,
+        context: &Context,
+    ) -> Arc<Self> {
+        let telemetry = options
+            .telemetry
+            .clone()
+            .unwrap_or_else(|| NOOP_TELEMETRY_CONTEXT.clone());
+        let report = safe_report(options.on_report.clone(), telemetry);
+        let host_now = options.now.clone().map(|now| {
+            Arc::new(move || {
+                catch_unwind(AssertUnwindSafe(|| now()))
+                    .map_err(|_| plain_error("The Harness clock panicked"))
+            }) as Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>
+        });
+        let report_ = report.clone();
+        let now = safe_now(
+            host_now,
+            Arc::new(move |error, info| report_(error, info, None)),
+        );
+        let host_settings = current_settings(options.settings.clone());
+        // Read at each use, as all settings are, but only these fields: they are read on every commit.
+        let retention_settings = host_settings.clone();
+        let persist_settings = host_settings.clone();
+        let read_only = options.read_only == Some(true);
+        let session = SessionImpl::new(
+            raw_storage,
+            SessionOptions {
+                now: Some(now.clone()),
+                document_retention_ms: Some(Arc::new(move || {
+                    retention_settings().and_then(|settings| settings.document_retention_ms)
+                })),
+                set_timer: options.set_timer.clone(),
+                read_only,
+                persist_within_ms: Some(Arc::new(move || {
+                    persist_settings()
+                        .and_then(|settings| settings.progress)
+                        .and_then(|progress| progress.persist_within_ms)
+                })),
+            },
+        );
+        // Every component reads and writes through the Session's failure guard.
+        let storage = session.storage();
+        let settings_source = host_settings.clone();
+        let settings = Arc::new(move || resolve_settings(settings_source().as_ref()))
+            as Arc<dyn Fn() -> crate::harness::types::Settings + Send + Sync>;
+        let harness = Arc::new_cyclic(|weak: &Weak<HarnessImpl>| {
+            let report_timer = report.clone();
+            let scheduler_report = report.clone();
+            let agent_harness = weak.clone();
+            let env_harness = weak.clone();
+            let conversation_harness = weak.clone();
+            let write_session = Arc::downgrade(&session);
+            let tasks = TaskScheduler::new(TaskSchedulerOptions {
+                telemetry: options.telemetry.clone(),
+                session: session.clone(),
+                storage: storage.clone(),
+                registry: options.registry.clone(),
+                models: current_models(options.models.clone(), options.identity.as_ref()),
+                agent: Arc::new(move |id, snapshot, call_context| {
+                    let harness = agent_harness.clone();
+                    async move {
+                        let harness = harness.upgrade().ok_or_else(closed)?;
+                        harness
+                            .resolve_agent(id, Some(snapshot), &call_context)
+                            .await
+                    }
+                    .boxed()
+                }),
+                settings: settings.clone(),
+                env: Arc::new(move |id, call_context| {
+                    let harness = env_harness.clone();
+                    async move {
+                        let harness = harness.upgrade().ok_or_else(closed)?;
+                        harness.build_env(id, &call_context).await
+                    }
+                    .boxed()
+                }),
+                now: now.clone(),
+                on_wake: options.on_wake.clone(),
+                timers: host_timers(
+                    options.set_timer.clone(),
+                    Arc::new(move |error| {
+                        report_timer(
+                            error,
+                            ReportInfo::HostError {
+                                callback: crate::types::HostCallback::SetTimer,
+                                task: None,
+                            },
+                            None,
+                        )
+                    }),
+                ),
+                write_at_close: Arc::new(move |writes| match write_session.upgrade() {
+                    Some(session) => session.write_at_close(writes),
+                    None => futures::future::ready(Ok(())).boxed(),
+                }),
+                report: Arc::new(move |error, info, context| {
+                    scheduler_report(error, info, context.as_ref())
+                }),
+                limits_restarts: Arc::new(|kind| LIMITS_RESTARTS.contains(&kind)),
+                keeps_abandoned: Arc::new(keeps_children),
+                gated: Arc::new(gated_call),
+                settle_outcome: Arc::new(|tx, record, outcome| {
+                    async move { settle_scheduler_outcome(tx, record, &outcome).await }.boxed()
+                }),
+                withdraw_inputs: Arc::new(|tx, id| withdraw_aborted_inputs(tx, id).boxed()),
+                conversation: Arc::new(move |id, binding, call_context| {
+                    let harness = conversation_harness.clone();
+                    async move {
+                        let harness = harness.upgrade().ok_or_else(closed)?;
+                        let read_context = call_context.clone();
+                        let record = harness
+                            .session
+                            .read_on_line(move |line| {
+                                async move { line.conversation(id, &read_context).await }.boxed()
+                            })
+                            .await?;
+                        Ok(record.map(|_| {
+                            bound_conversation(
+                                id,
+                                binding,
+                                harness.submissions.clone(),
+                                harness.tasks.clone(),
+                            )
+                        }))
+                    }
+                    .boxed()
+                }),
+                context: without_abort_signal(context),
+                read_only: Some(read_only),
+            });
+            let resume_tasks = Arc::downgrade(&tasks);
+            let queue_settings = settings.clone();
+            let submissions = Submissions::new(
+                session.clone(),
+                now.clone(),
+                Arc::new(move || {
+                    let settings = queue_settings();
+                    QueueModes {
+                        steering_mode: settings.steering_mode,
+                        follow_up_mode: settings.follow_up_mode,
+                    }
+                }),
+                Arc::new(move || {
+                    if let Some(tasks) = resume_tasks.upgrade() {
+                        // A read-only Harness refuses the submission's commit itself.
+                        let _ = tasks.resume();
+                    }
+                }),
+                options.telemetry.clone(),
+            );
+            let blocked_tasks = tasks.clone();
+            let subscribe_tasks = tasks.clone();
+            let task_graph = TaskGraphView::new(
+                session.clone(),
+                TaskGraphBlocking {
+                    blocked: Arc::new(move |record| blocked_tasks.blocked_reason(record)),
+                    subscribe_blocked: Arc::new(move |listener| {
+                        subscribe_tasks.subscribe_blocked(listener)
+                    }),
+                },
+            );
+            HarnessImpl {
+                session: session.clone(),
+                weak: weak.clone(),
+                registry: options.registry.clone(),
+                env: options.env.clone(),
+                conversation_created: options.conversation_created.clone(),
+                host_settings: host_settings.clone(),
+                report: report.clone(),
+                tasks,
+                submissions,
+                task_graph,
+                views: ConversationViews::new(session.clone()),
+                now: now.clone(),
+            }
+        });
+        let hooks: Weak<dyn SessionHooks> = Arc::downgrade(&harness) as Weak<dyn SessionHooks>;
+        harness.session.set_hooks(hooks);
+        harness
+    }
+
+    fn arc(&self) -> Arc<Self> {
+        self.weak
+            .upgrade()
+            .expect("a Harness method runs while the Harness is alive")
+    }
+
+    /// The Session the Harness runs on.
+    pub fn session(&self) -> &Arc<SessionImpl> {
+        &self.session
+    }
+
+    /// Resolve a conversation's committed `pi.agent` against `snapshot`, or the current one, and the current
+    /// settings.
+    pub async fn resolve_agent(
+        &self,
+        id: ConversationId,
+        snapshot: Option<Arc<dyn RegistrySnapshot>>,
+        context: &Context,
+    ) -> Result<Agent, AbortReason> {
+        let registry = snapshot.unwrap_or_else(|| self.registry.snapshot());
+        let state = self.agent_state(id, context).await?;
+        let report = self.report.clone();
+        Ok(resolve_agent(
+            state.as_ref(),
+            registry.as_ref(),
+            &resolve_settings((self.host_settings)().as_ref()),
+            &|error, extension| {
+                report(
+                    error,
+                    ReportInfo::ExtensionError {
+                        extension: Some(extension.to_owned()),
+                        task: None,
+                        conversation_id: Some(id),
+                    },
+                    Some(context),
+                )
+            },
+        ))
+    }
+
+    async fn agent_state(
+        &self,
+        id: ConversationId,
+        context: &Context,
+    ) -> Result<Option<AgentState>, AbortReason> {
+        let value = DocumentReader::snapshot(
+            &*self.session,
+            &AGENT_DOC.erased(),
+            DocArgs::owned(id),
+            context,
+        )
+        .await?;
+        value
+            .map(|value| serde_json::from_value(value.to_value()).map_err(AbortReason::error))
+            .transpose()
+    }
+
+    /// Build a conversation's environment from its current `cwd`; `None` without an `env` option.
+    pub async fn build_env(
+        &self,
+        id: ConversationId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn ExecutionEnv>>, AbortReason> {
+        let Some(build) = self.env.clone() else {
+            return Ok(None);
+        };
+        let cwd = self
+            .agent_state(id, context)
+            .await?
+            .and_then(|state| state.cwd);
+        build(
+            EnvTarget {
+                conversation_id: id,
+                cwd,
+                read: self.session.clone(),
+            },
+            context.clone(),
+        )
+        .await
+    }
+
+    /// Reconcile surviving `running` tasks to `pending`; part of open.
+    async fn open_tasks(&self, context: &Context) -> Result<(), AbortReason> {
+        self.tasks.open(context).await
+    }
+
+    /// Internal, for tests: sizes of the scheduler's ownership indexes (`SCHEDULER_INDEX_SIZES`).
+    pub fn index_sizes(&self) -> IndexSizes {
+        self.tasks.index_sizes()
+    }
+
+    /// Internal, for tests: the kept contexts' idle state and its disagreements with a full recompute
+    /// (`SCHEDULER_IDLE_STATE`).
+    pub fn idle_state(&self) -> IdleState {
+        self.tasks.idle_state()
+    }
+
+    async fn create(
+        &self,
+        target: CreateTarget,
+        options: CreateOptions,
+        context: &Context,
+    ) -> Result<Arc<dyn Conversation>, AbortReason> {
+        self.session.assert_usable()?;
+        let id = self
+            .session
+            .commit_with(
+                Box::new(move |tx: &Transaction| {
+                    async move {
+                        if matches!(target, CreateTarget::Root)
+                            && tx.conversation(ROOT_CONVERSATION_ID).await?.is_some()
+                        {
+                            return Ok(ROOT_CONVERSATION_ID);
+                        }
+                        let record = match target {
+                            CreateTarget::Root => tx.create_root_conversation().await?,
+                            CreateTarget::Fork {
+                                parent_id,
+                                at,
+                                ownership,
+                            } => tx.fork_conversation(parent_id, at, ownership).await?,
+                            CreateTarget::Independent { ownership } => {
+                                tx.create_conversation(ownership).await?
+                            }
+                        };
+                        if let Some(agent) = &options.agent {
+                            configure(tx, record.id, agent).await?;
+                        }
+                        if let Some(init) = &options.init {
+                            init(tx, record.id).await?;
+                        }
+                        Ok(record.id)
+                    }
+                    .boxed()
+                }),
+                context,
+                None,
+                None,
+            )
+            .await?;
+        Ok(Arc::new(ConversationImpl {
+            id,
+            host: self.arc(),
+        }))
+    }
+}
+
+#[async_trait]
+impl SessionHooks for HarnessImpl {
+    fn report(&self, error: AbortReason, info: ReportInfo, context: Option<&Context>) {
+        (self.report)(error, info, context);
+    }
+
+    /// The built-in creation hook, in every commit that creates or forks a conversation: empty `pi.live`, `pi.inbox`,
+    /// and `pi.usage`, a fresh `pi.provider`, the conversation's `pi.agent` (see `create_agent()`), then
+    /// `HarnessOptions.conversationCreated`.
+    async fn conversation_created(
+        &self,
+        tx: &Transaction,
+        record: &ConversationRecord,
+    ) -> Result<(), AbortReason> {
+        let tokens: [AnyDocToken; 4] = [
+            LIVE_DOC.erased(),
+            INBOX_DOC.erased(),
+            USAGE_DOC.erased(),
+            PROVIDER_DOC.erased(),
+        ];
+        for token in &tokens {
+            tx.doc(token, DocArgs::owned(record.id), None).await?;
+        }
+        create_agent(tx, record).await?;
+        if let Some(created) = &self.conversation_created {
+            created(tx, record.clone()).await?;
+        }
+        Ok(())
+    }
+
+    /// The ownership memberships a commit's task changes write, from the scheduler's index.
+    async fn membership_keys(&self, tx: &Transaction) -> Result<Vec<String>, AbortReason> {
+        self.tasks.membership_keys(tx).await
+    }
+
+    /// Join task invocations before releasing provider resources, so none close while in use or outlive the Harness.
+    async fn before_close(&self) {
+        let _ = self.tasks.join().await;
+        let ids: Vec<String> = self.tasks.provider_session_ids.lock().drain().collect();
+        for session_id in ids {
+            let report = self.report.clone();
+            contained(
+                || cleanup_session_resources(Some(&session_id)).map_err(AbortReason::error),
+                |error| {
+                    report(
+                        error,
+                        ReportInfo::HostError {
+                            callback: crate::types::HostCallback::Models,
+                            task: None,
+                        },
+                        None,
+                    )
+                },
+            );
+        }
+    }
+}
+
+impl DocumentReader for HarnessImpl {
+    fn snapshot(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        DocumentReader::snapshot(&*self.session, token, args, context)
+    }
+
+    fn snapshot_as_of(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        at: EntryId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        DocumentReader::snapshot_as_of(&*self.session, token, args, at, context)
+    }
+}
+
+impl DocumentObserver for HarnessImpl {
+    fn watch_doc(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
+        DocumentObserver::watch_doc(&*self.session, token, args, context)
+    }
+}
+
+impl Session for HarnessImpl {
+    fn commit<T: Send + 'static>(
+        &self,
+        change: CommitChangeFn<'static, T>,
+        context: &Context,
+        options: Option<CommitOptions>,
+    ) -> BoxFuture<'static, Result<T, AbortReason>> {
+        Session::commit(&*self.session, change, context, options)
+    }
+
+    fn close(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>> {
+        Session::close(&*self.session, context)
+    }
+
+    fn closed(&self) -> BoxFuture<'static, SessionEnd> {
+        Session::closed(&*self.session)
+    }
+
+    fn observe_doc(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        observer: Arc<dyn Observer<JsonObject>>,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<Observation<JsonObject>>, AbortReason>> {
+        Session::observe_doc(&*self.session, token, args, observer, context)
+    }
+
+    fn observe_commits(&self, observer: Arc<dyn CommitObserver>) -> CommitObservation {
+        Session::observe_commits(&*self.session, observer)
+    }
+
+    fn subscribe_close(&self, listener: Box<dyn Fn() + Send + Sync>) -> Detach {
+        Session::subscribe_close(&*self.session, listener)
+    }
+}
+
+#[async_trait]
+impl Harness for HarnessImpl {
+    fn resume(&self) -> Result<(), AbortReason> {
+        self.session.assert_usable()?;
+        self.tasks.resume()
+    }
+
+    fn wake(&self) -> Wake {
+        self.tasks.wake()
+    }
+
+    async fn root(
+        &self,
+        context: &Context,
+        options: Option<RootOptions>,
+    ) -> Result<Arc<dyn Conversation>, AbortReason> {
+        let options = options.unwrap_or_default();
+        self.create(
+            CreateTarget::Root,
+            CreateOptions {
+                agent: options.agent,
+                init: options.init,
+            },
+            context,
+        )
+        .await
+    }
+
+    async fn conversation(
+        &self,
+        id: ConversationId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn Conversation>>, AbortReason> {
+        self.session.assert_usable()?;
+        let read = context.clone();
+        let record = self
+            .session
+            .read_on_line(move |storage| {
+                async move { storage.conversation(id, &read).await }.boxed()
+            })
+            .await?;
+        Ok(record.map(|record| {
+            Arc::new(ConversationImpl {
+                id: record.id,
+                host: self.arc(),
+            }) as Arc<dyn Conversation>
+        }))
+    }
+
+    async fn create_conversation(
+        &self,
+        options: ConversationCreateOptions,
+        context: &Context,
+    ) -> Result<Arc<dyn Conversation>, AbortReason> {
+        self.create(
+            CreateTarget::Independent {
+                ownership: options.ownership,
+            },
+            CreateOptions {
+                agent: options.agent,
+                init: options.init,
+            },
+            context,
+        )
+        .await
+    }
+
+    async fn get_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<Option<TaskRecord>, AbortReason> {
+        let read = context.clone();
+        self.session
+            .read_on_line(move |storage| async move { storage.task(id, &read).await }.boxed())
+            .await
+    }
+
+    async fn inspect(&self, context: &Context) -> Result<HarnessInspection, AbortReason> {
+        let tasks = self.tasks.clone();
+        let snapshot = self.registry.snapshot();
+        let context = context.clone();
+        self.session
+            .read_on_line(move |storage| {
+                async move {
+                    let inspection = tasks.inspect(snapshot).await?;
+                    let mut submissions: Vec<SubmissionRecord> = Vec::new();
+                    for status in [SubmissionStatus::Queued, SubmissionStatus::Placed] {
+                        let query = SubmissionQuery {
+                            status: Some(status),
+                            ..SubmissionQuery::default()
+                        };
+                        let scanned = scan_all(|cursor| {
+                            let storage = storage.clone();
+                            let query = query.clone();
+                            let context = context.clone();
+                            async move {
+                                storage
+                                    .scan_submissions(
+                                        &query,
+                                        SCAN_PAGE_SIZE,
+                                        cursor.as_ref(),
+                                        &context,
+                                    )
+                                    .await
+                            }
+                        })
+                        .await?;
+                        submissions.extend(scanned);
+                    }
+                    submissions.sort_by_key(|submission| submission.id);
+                    Ok(HarnessInspection {
+                        scheduling: inspection.scheduling,
+                        tasks: inspection.tasks,
+                        submissions,
+                    })
+                }
+                .boxed()
+            })
+            .await
+    }
+
+    async fn submission(
+        &self,
+        id: SubmissionId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn Submission>>, AbortReason> {
+        self.submissions.get(id, context).await
+    }
+
+    async fn abort_submission(
+        &self,
+        id: SubmissionId,
+        context: &Context,
+        conversation_id: Option<ConversationId>,
+    ) -> Result<AbortSubmissionResult, AbortReason> {
+        self.submissions.abort(id, context, conversation_id).await
+    }
+
+    async fn abort_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<AbortTaskResult, AbortReason> {
+        self.tasks.abort(id, context, false).await
+    }
+
+    async fn signal(
+        &self,
+        task_id: TaskId,
+        token: &SignalToken,
+        key: &str,
+        value: JsonValue,
+        context: &Context,
+    ) -> Result<SignalResult, AbortReason> {
+        self.tasks.resume()?;
+        let token = token.clone();
+        let key = key.to_owned();
+        self.session
+            .commit_with(
+                Box::new(move |tx| {
+                    async move { tx.signal(task_id, &token, &key, value).await }.boxed()
+                }),
+                context,
+                None,
+                None,
+            )
+            .await
+    }
+
+    async fn wait_for_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<SettledTask, AbortReason> {
+        self.tasks.resume()?;
+        self.tasks.wait_for_task(id, context).await
+    }
+
+    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason> {
+        self.tasks.resume()?;
+        self.tasks.wait_for_idle(None, context).await
+    }
+
+    /// Sum every conversation's committed `pi.usage`. Each document is read at its own point; totals only grow.
+    async fn usage(&self, context: &Context) -> Result<UsageState, AbortReason> {
+        let read = context.clone();
+        let conversations = self
+            .session
+            .read_on_line(move |storage| {
+                async move {
+                    scan_all(|cursor| {
+                        let storage = storage.clone();
+                        let read = read.clone();
+                        async move {
+                            storage
+                                .scan_conversations(
+                                    &ConversationQuery::default(),
+                                    SCAN_PAGE_SIZE,
+                                    cursor.as_ref(),
+                                    &read,
+                                )
+                                .await
+                        }
+                    })
+                    .await
+                }
+                .boxed()
+            })
+            .await?;
+        let mut total = UsageState::default();
+        for conversation in conversations {
+            let state = DocumentReader::snapshot(
+                &*self.session,
+                &USAGE_DOC.erased(),
+                DocArgs::owned(conversation.id),
+                context,
+            )
+            .await?;
+            if let Some(state) = state {
+                let state: UsageState =
+                    serde_json::from_value(state.to_value()).map_err(AbortReason::error)?;
+                add_usage_state(&mut total, &state);
+            }
+        }
+        Ok(total)
+    }
+
+    async fn watch_task_graph(&self, context: &Context) -> Result<TaskGraphWatch, AbortReason> {
+        self.task_graph.watch(context).await
+    }
+
+    async fn observe_conversation(
+        &self,
+        id: ConversationId,
+        observer: Arc<dyn Observer<ConversationView>>,
+        context: &Context,
+        window: Option<ConversationWindow>,
+    ) -> Result<Observation<ConversationView>, AbortReason> {
+        self.session.assert_usable()?;
+        self.views.observe(id, observer, context, window).await
+    }
+
+    async fn observe_task_graph(
+        &self,
+        observer: Arc<dyn Observer<TaskGraph>>,
+        context: &Context,
+    ) -> Result<Observation<TaskGraph>, AbortReason> {
+        self.session.assert_usable()?;
+        self.task_graph.observe(observer, context).await
+    }
+}
+
+/// Report to `onReport`, then count it and record its event. Never throws, since reports also come from inside
+/// Storage's `adopt`: a throwing `onReport` is dropped, and so is a throwing metric or event, as reporting it would
+/// report again.
+fn safe_report(
+    on_report: Option<Arc<dyn Fn(Report) + Send + Sync>>,
+    telemetry: Arc<dyn TelemetryContext>,
+) -> ReportFn {
+    let reports = create_typed_metrics(
+        telemetry
+            .metrics()
+            .unwrap_or_else(|| NOOP_TELEMETRY_METRICS.clone()),
+        &[&DURABLE_TELEMETRY_SCHEMA],
+    )
+    .counter("pi.durable.reports");
+    Arc::new(move |error, info, context| {
+        if let Some(on_report) = &on_report {
+            let report = Report {
+                info: info.clone(),
+                error,
+            };
+            contained(
+                || {
+                    on_report(report);
+                    Ok(())
+                },
+                |_| {},
+            );
+        }
+        let mut attributes =
+            SpanAttributes::from([("type".to_owned(), AttributeValue::from(info.kind()))]);
+        let mut set = |key: &str, value: Option<AttributeValue>| {
+            if let Some(value) = value {
+                attributes.insert(key.to_owned(), value);
+            }
+        };
+        let task_id = |id: TaskId| AttributeValue::Number(id.0 as f64);
+        let text = |value: &Option<String>| value.as_deref().map(AttributeValue::from);
+        let reason = |reason: JsonValue| reason.as_str().map(AttributeValue::from);
+        match &info {
+            ReportInfo::TaskFaulted {
+                task,
+                extension,
+                reason: why,
+            } => {
+                set(
+                    "reason",
+                    reason(serde_json::to_value(why).unwrap_or_default()),
+                );
+                set("extension", text(extension));
+                set("task.id", Some(task_id(task.id)));
+            }
+            ReportInfo::TaskInterrupted {
+                task,
+                extension,
+                reason: why,
+                ..
+            } => {
+                set(
+                    "reason",
+                    reason(serde_json::to_value(why).unwrap_or_default()),
+                );
+                set("extension", text(extension));
+                set("task.id", Some(task_id(task.id)));
+            }
+            ReportInfo::TaskOutdated {
+                task,
+                extension,
+                reason: why,
+            } => {
+                set(
+                    "reason",
+                    reason(serde_json::to_value(why).unwrap_or_default()),
+                );
+                set("extension", text(extension));
+                set("task.id", Some(task_id(task.id)));
+            }
+            ReportInfo::MigrationFailed { task, extension }
+            | ReportInfo::TaskError { task, extension } => {
+                set("extension", text(extension));
+                set("task.id", Some(task_id(task.id)));
+            }
+            ReportInfo::ExtensionError {
+                extension, task, ..
+            } => {
+                set("extension", text(extension));
+                set("task.id", task.as_ref().map(|task| task_id(task.id)));
+            }
+            ReportInfo::HostError { task, .. } => {
+                set("task.id", task.as_ref().map(|task| task_id(task.id)));
+            }
+            ReportInfo::StorageFailed | ReportInfo::ListenerError => {}
+        }
+        let kind = SpanAttributes::from([("type".to_owned(), AttributeValue::from(info.kind()))]);
+        // Dropped: see above.
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            reports.add(1.0, Some(&kind));
+            if let Some(context) = context {
+                context
+                    .telemetry()
+                    .add_event("pi.durable.report", Some(&attributes));
+            }
+        }));
+    })
+}
+
+/// `Date.now()`.
+fn date_now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as f64)
+        .unwrap_or(0.0)
+}
+
 /// The host clock, falling back to `Date.now` when it throws: a broken clock must not stop commits. The first throw
 /// is reported; the clock is read in every task change, so later ones are not.
 pub fn safe_now(
     now: Option<Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>>,
     report: Arc<dyn Fn(AbortReason, ReportInfo) + Send + Sync>,
 ) -> Arc<dyn Fn() -> f64 + Send + Sync> {
-    todo!()
+    let Some(now) = now else {
+        return Arc::new(date_now);
+    };
+    let reported = std::sync::atomic::AtomicBool::new(false);
+    Arc::new(move || match now() {
+        Ok(now) => now,
+        Err(error) => {
+            // Set first: a report handler that reads the clock again must not report again.
+            if !reported.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                report(
+                    error,
+                    ReportInfo::HostError {
+                        callback: crate::types::HostCallback::Now,
+                        task: None,
+                    },
+                );
+            }
+            date_now()
+        }
+    })
+}
+
+/// Invocation-bound handle for tasks and tools. Every operation, and every operation of a submission it returns,
+/// first checks the invocation and runs under its signal, so it rejects once the invocation ends; admitted work stays
+/// durable.
+fn bound_conversation(
+    id: ConversationId,
+    binding: Arc<dyn InvocationBinding>,
+    submissions: Arc<Submissions>,
+    tasks: Arc<TaskScheduler>,
+) -> Arc<dyn ConversationHandle> {
+    Arc::new(BoundConversation {
+        id,
+        binding,
+        submissions,
+        tasks,
+    })
+}
+
+struct BoundConversation {
+    id: ConversationId,
+    binding: Arc<dyn InvocationBinding>,
+    submissions: Arc<Submissions>,
+    tasks: Arc<TaskScheduler>,
+}
+
+fn bind(binding: &dyn InvocationBinding, context: &Context) -> Context {
+    with_abort_signal(&binding.signal(), context)
+}
+
+#[async_trait]
+impl ConversationHandle for BoundConversation {
+    fn id(&self) -> ConversationId {
+        self.id
+    }
+
+    async fn submit(
+        &self,
+        submission: SubmissionDraft,
+        context: &Context,
+    ) -> Result<Arc<dyn Submission>, AbortReason> {
+        self.binding.check()?;
+        let submission = self
+            .submissions
+            .submit(self.id, submission, &bind(&*self.binding, context))
+            .await?;
+        Ok(Arc::new(BoundSubmission {
+            submission,
+            binding: self.binding.clone(),
+        }))
+    }
+
+    async fn admit(
+        &self,
+        tx: &dyn Tx,
+        submission: SubmissionDraft,
+    ) -> Result<SubmissionId, AbortReason> {
+        self.binding.check()?;
+        // The caller's commit carries its own context, so the invocation's abort is checked here.
+        self.binding.signal().throw_if_aborted()?;
+        self.submissions.admit(tx, self.id, submission).await
+    }
+
+    async fn abort(
+        &self,
+        context: &Context,
+        options: Option<ConversationAbortOptions>,
+    ) -> Result<(), AbortReason> {
+        self.binding.check()?;
+        let background = options.and_then(|options| options.background) == Some(true);
+        self.tasks
+            .abort_conversation(self.id, background, &bind(&*self.binding, context))
+            .await
+    }
+
+    async fn wait_for_idle(&self, context: &Context) -> Result<(), AbortReason> {
+        self.binding.check()?;
+        self.tasks
+            .wait_for_idle(Some(self.id), &bind(&*self.binding, context))
+            .await
+    }
+}
+
+/// A submission whose operations check the invocation first and run under its signal.
+struct BoundSubmission {
+    submission: Arc<dyn Submission>,
+    binding: Arc<dyn InvocationBinding>,
+}
+
+#[async_trait]
+impl Submission for BoundSubmission {
+    fn id(&self) -> SubmissionId {
+        self.submission.id()
+    }
+
+    async fn status(&self, context: &Context) -> Result<SubmissionRecord, AbortReason> {
+        self.binding.check()?;
+        self.submission.status(&bind(&*self.binding, context)).await
+    }
+
+    async fn wait(
+        &self,
+        context: &Context,
+    ) -> Result<crate::harness::types::SettledSubmissionRecord, AbortReason> {
+        self.binding.check()?;
+        self.submission.wait(&bind(&*self.binding, context)).await
+    }
+
+    async fn abort(&self, context: &Context) -> Result<SubmissionAbortResult, AbortReason> {
+        self.binding.check()?;
+        self.submission.abort(&bind(&*self.binding, context)).await
+    }
+}
+
+fn plain_error(message: impl Into<String>) -> AbortReason {
+    AbortReason::error(chord::watch::PlainError {
+        message: message.into(),
+    })
+}
+
+fn closed() -> AbortReason {
+    plain_error("Session is closed")
+}
+
+/// The Harness behind `harness`, for tests and adapters in this crate.
+pub fn harness_impl(harness: &dyn Harness) -> Option<&HarnessImpl> {
+    let any: &dyn Any = harness;
+    any.downcast_ref::<HarnessImpl>()
 }
 
 impl dyn Harness {
@@ -42,6 +1343,838 @@ impl dyn Harness {
         options: HarnessOptions<T>,
         context: &Context,
     ) -> Result<Arc<dyn Harness>, AbortReason> {
-        todo!()
+        if let Some(signal) = context.abort_signal() {
+            signal.throw_if_aborted()?;
+        }
+        let options: Box<dyn Any> = Box::new(options);
+        let Ok(options) = options.downcast::<HarnessOptions<ToolRegistration>>() else {
+            return Err(plain_error(
+                "Harness.open takes a registry of ToolRegistration tools",
+            ));
+        };
+        let options = *options;
+        let snapshot = options.registry.snapshot();
+        let missing: Vec<&str> = BUILTIN_TASKS
+            .iter()
+            .map(|task| task.definition.name())
+            .filter(|name| snapshot.task(name).is_none())
+            .collect();
+        if !missing.is_empty() {
+            return Err(plain_error(format!(
+                "Registry lacks built-in tasks {}; create it with createRegistry()",
+                missing.join(", ")
+            )));
+        }
+        let harness = HarnessImpl::new(storage, options, context);
+        if let Err(error) = harness.open_tasks(context).await {
+            // The caller's context may be what failed open: close without it, and return the open error. A failing
+            // Storage close fails the Session, which reports it.
+            let _ = Session::close(&*harness, &without_abort_signal(context)).await;
+            return Err(error);
+        }
+        Ok(harness)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::collections::{HashMap, HashSet};
+    use std::sync::LazyLock;
+
+    use chord::context::BACKGROUND_CONTEXT;
+    use indexmap::IndexMap;
+    use pi_ai::models::create_models;
+    use pi_ai::providers::faux::{
+        FauxProviderHandle, RegisterFauxProviderOptions, faux_assistant_message, faux_provider,
+    };
+    use pi_js::AbortSignal;
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+    use crate::harness::registry::create_registry;
+    use crate::harness::scheduler::{
+        close_signal, ended_by_crashes, from_json, provider_sessions, to_json,
+    };
+    use crate::harness::types::{
+        AnyTask, Extension, InputSubmissionDraft, ModelRef, downcast_commit,
+    };
+    use crate::storage::memory::MemoryStorage;
+    use crate::tasks::define_task;
+    use crate::types::{
+        NextTaskState, ScanOrder, Task, TaskDefinition, TaskOptions, TaskOutcome, TaskOwnership,
+        TaskRuntime,
+    };
+
+    type JsonTask = Task<JsonValue, JsonValue, JsonValue, ()>;
+
+    /// A draft of `kind` with `data`.
+    fn entry(kind: &str, data: JsonValue) -> EntryDraft {
+        let mut draft = EntryDraft::new(kind);
+        draft.data = Some(data);
+        draft
+    }
+
+    /// `app.steps`: phase `start` makes two commits, polling the second first; phase `next` completes with the
+    /// input.
+    pub(crate) static STEPS: LazyLock<JsonTask> = LazyLock::new(|| {
+        let mut phases: IndexMap<
+            String,
+            crate::types::PhaseHandler<JsonValue, JsonValue, JsonValue, ()>,
+        > = IndexMap::new();
+        phases.insert(
+            "start".to_owned(),
+            Arc::new(
+                |_task,
+                 runtime: Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+                 context| {
+                    async move {
+                        let conversation = runtime.conversation_id();
+                        let first = runtime.commit(
+                            Box::new(move |tx, _current| {
+                                async move {
+                                    tx.append_entry(
+                                        conversation,
+                                        entry("app.step", json!("first")),
+                                    )
+                                    .await?;
+                                    Ok(None)
+                                }
+                                .boxed()
+                            }),
+                            &context,
+                            None,
+                        );
+                        let second = runtime.commit(
+                            Box::new(move |tx, _current| {
+                                async move {
+                                    tx.append_entry(
+                                        conversation,
+                                        entry("app.step", json!("second")),
+                                    )
+                                    .await?;
+                                    Ok(Some(NextTaskState::Running {
+                                        checkpoint: json!({ "phase": "next" }),
+                                    }))
+                                }
+                                .boxed()
+                            }),
+                            &context,
+                            None,
+                        );
+                        // Polled in reverse order: the commits still run in call order.
+                        second.await?;
+                        first.await?;
+                        Ok(())
+                    }
+                    .boxed()
+                },
+            ),
+        );
+        phases.insert(
+            "next".to_owned(),
+            Arc::new(
+                |task,
+                 runtime: Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+                 context| {
+                    async move {
+                        let result = task.input.clone();
+                        runtime
+                            .commit(
+                                Box::new(move |_tx, _current| {
+                                    async move {
+                                        Ok(Some(NextTaskState::Terminal {
+                                            outcome: TaskOutcome::Completed { result },
+                                        }))
+                                    }
+                                    .boxed()
+                                }),
+                                &context,
+                                None,
+                            )
+                            .await
+                    }
+                    .boxed()
+                },
+            ),
+        );
+        phases.insert(
+            "stuck".to_owned(),
+            Arc::new(|_task, _runtime, _context| async { Ok(()) }.boxed()),
+        );
+        phases.insert(
+            "probe".to_owned(),
+            Arc::new(
+                |task,
+                 runtime: Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+                 context| {
+                    async move {
+                        let tag = task.input["tag"].as_str().unwrap().to_owned();
+                        let sessions = provider_sessions(&runtime.signal());
+                        sessions.lock().insert(format!("{tag}-session"));
+                        PROBES
+                            .lock()
+                            .insert(tag, (close_signal(&runtime.signal()), sessions));
+                        complete(&runtime, json!("probed"), &context).await
+                    }
+                    .boxed()
+                },
+            ),
+        );
+        phases.insert(
+            "crash".to_owned(),
+            Arc::new(
+                |_task,
+                 runtime: Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+                 context| {
+                    async move {
+                        runtime
+                            .commit(
+                                Box::new(|_tx, _current| {
+                                    async move {
+                                        let next: NextTaskState = NextTaskState::Terminal {
+                                            outcome: TaskOutcome::Completed {
+                                                result: json!("answered"),
+                                            },
+                                        };
+                                        // As generation's `endAnsweredCutOff` does: the state goes through JSON.
+                                        let marked = ended_by_crashes(
+                                            to_json(&next)?,
+                                            "Task app.steps was cut off 3 times",
+                                        );
+                                        Ok(Some(from_json(marked)?))
+                                    }
+                                    .boxed()
+                                }),
+                                &context,
+                                None,
+                            )
+                            .await
+                    }
+                    .boxed()
+                },
+            ),
+        );
+        define_task(TaskDefinition {
+            name: "app.steps".to_owned(),
+            version: 1,
+            initial: Arc::new(|input: &JsonValue| {
+                Ok(json!({ "phase": input.get("phase").and_then(JsonValue::as_str).unwrap_or("start") }))
+            }),
+            phases,
+            abort: Arc::new(|_task, runtime, context| {
+                async move {
+                    runtime
+                        .commit(
+                            Box::new(|_tx, _current| {
+                                async move {
+                                    Ok(Some(NextTaskState::Terminal {
+                                        outcome: TaskOutcome::Aborted {
+                                            reason: None,
+                                            result: None,
+                                        },
+                                    }))
+                                }
+                                .boxed()
+                            }),
+                            &context,
+                            None,
+                        )
+                        .await
+                }
+                .boxed()
+            }),
+            migrate: None,
+            hooks: None,
+        })
+        .unwrap()
+    });
+
+    /// The close signal and provider session set each `probe` phase saw, by its input's `tag`.
+    static PROBES: LazyLock<parking_lot::Mutex<HashMap<String, Probe>>> =
+        LazyLock::new(Default::default);
+
+    /// A runtime's close signal and provider session set.
+    type Probe = (AbortSignal, Arc<parking_lot::Mutex<HashSet<String>>>);
+
+    async fn complete(
+        runtime: &Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+        result: JsonValue,
+        context: &Context,
+    ) -> Result<(), AbortReason> {
+        runtime
+            .commit(
+                Box::new(move |_tx, _current| {
+                    async move {
+                        Ok(Some(NextTaskState::Terminal {
+                            outcome: TaskOutcome::Completed { result },
+                        }))
+                    }
+                    .boxed()
+                }),
+                context,
+                None,
+            )
+            .await
+    }
+
+    /// What a test Harness runs on: the faux provider and the reports.
+    pub(crate) struct Opened {
+        pub harness: Arc<dyn Harness>,
+        pub faux: FauxProviderHandle,
+        pub reports: Arc<parking_lot::Mutex<Vec<Report>>>,
+    }
+
+    /// A Harness over memory with the faux provider and the `app.steps` task.
+    pub(crate) async fn open_harness() -> Opened {
+        open_harness_with(Vec::new()).await
+    }
+
+    /// A Harness over memory with the faux provider, the `app.steps` task, and `tools` in extension `app`.
+    pub(crate) async fn open_harness_with(tools: Vec<ToolRegistration>) -> Opened {
+        let storage = Arc::new(MemoryStorage::new());
+        let registry = create_registry::<ToolRegistration>();
+        let mut extension = Extension::new("app");
+        extension.tasks = Some(vec![AnyTask::new(STEPS.clone())]);
+        extension.tools = Some(tools);
+        registry.install(Arc::new(extension)).unwrap();
+        let faux = faux_provider(RegisterFauxProviderOptions::default());
+        let models = create_models(None);
+        models.set_provider(faux.provider.clone());
+        let reports: Arc<parking_lot::Mutex<Vec<Report>>> = Arc::default();
+        let kept = reports.clone();
+        let now = Arc::new(parking_lot::Mutex::new(0.0));
+        let tick = now.clone();
+        let harness = <dyn Harness>::open(
+            storage,
+            HarnessOptions {
+                telemetry: None,
+                models: HarnessModels::Models(models),
+                identity: None,
+                registry: registry.clone(),
+                settings: None,
+                env: None,
+                conversation_created: None,
+                now: Some(Arc::new(move || {
+                    let mut now = tick.lock();
+                    *now += 1.0;
+                    *now
+                })),
+                set_timer: None,
+                on_wake: None,
+                on_report: Some(Arc::new(move |report| kept.lock().push(report))),
+                read_only: None,
+            },
+            &BACKGROUND_CONTEXT,
+        )
+        .await
+        .unwrap();
+        Opened {
+            harness,
+            faux,
+            reports,
+        }
+    }
+
+    /// Every entry of `conversation`, oldest first, as JSON text.
+    pub(crate) async fn entries_text(conversation: &dyn Conversation) -> Vec<String> {
+        let page = conversation
+            .entries(
+                EntryQuery {
+                    conversation_id: conversation.id(),
+                    min_entry_id: None,
+                    max_entry_id: None,
+                    order: Some(ScanOrder::Ascending),
+                },
+                100,
+                None,
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap();
+        page.items
+            .iter()
+            .map(|entry| pi_js::stringify(&serde_json::to_value(entry).unwrap()))
+            .collect()
+    }
+
+    pub(crate) async fn create_steps(conversation: &dyn Conversation, input: JsonValue) -> TaskId {
+        let value = conversation
+            .commit(
+                Box::new(move |tx| {
+                    async move {
+                        let id = tx
+                            .create_task(
+                                &*STEPS,
+                                input,
+                                TaskOptions::new(TaskOwnership::Conversation),
+                            )
+                            .await?;
+                        Ok(Box::new(id) as CommitValue)
+                    }
+                    .boxed()
+                }),
+                &BACKGROUND_CONTEXT,
+                None,
+            )
+            .await
+            .unwrap();
+        downcast_commit::<TaskId>(value).unwrap()
+    }
+
+    #[tokio::test]
+    async fn runs_a_task_through_its_phases_with_commits_in_call_order() {
+        let Opened {
+            harness, reports, ..
+        } = open_harness().await;
+        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let id = create_steps(root.as_ref(), json!({ "n": 1 })).await;
+        let settled = harness
+            .wait_for_task(id, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(&settled.state).unwrap(),
+            json!({ "status": "terminal", "outcome": { "status": "completed", "result": { "n": 1 } } })
+        );
+        let entries = entries_text(root.as_ref()).await;
+        let steps: Vec<&String> = entries
+            .iter()
+            .filter(|entry| entry.contains("app.step"))
+            .collect();
+        assert_eq!(
+            steps,
+            vec![
+                &format!(
+                    r#"{{"kind":"app.step","data":"first","id":8,"conversationId":1,"byTaskId":{id}}}"#
+                ),
+                &format!(
+                    r#"{{"kind":"app.step","data":"second","id":9,"conversationId":1,"byTaskId":{id}}}"#
+                ),
+            ]
+        );
+        assert!(reports.lock().is_empty());
+        harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn faults_a_phase_without_durable_progress() {
+        let Opened {
+            harness, reports, ..
+        } = open_harness().await;
+        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let id = create_steps(root.as_ref(), json!({ "phase": "stuck" })).await;
+        let settled = harness
+            .wait_for_task(id, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&settled.state).unwrap()),
+            r#"{"status":"terminal","outcome":{"status":"faulted","error":{"message":"Task app.steps phase stuck returned without durable progress"}}}"#
+        );
+        let kinds: Vec<&str> = reports
+            .lock()
+            .iter()
+            .map(|report| report.info.kind())
+            .collect();
+        assert_eq!(kinds, vec!["task_faulted"]);
+        harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn opens_with_the_built_in_documents_and_finds_its_views() {
+        let Opened { harness, .. } = open_harness().await;
+        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        for token in [
+            LIVE_DOC.erased(),
+            INBOX_DOC.erased(),
+            USAGE_DOC.erased(),
+            PROVIDER_DOC.erased(),
+        ] {
+            let value = harness
+                .snapshot(&token, DocArgs::owned(root.id()), &BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            assert!(value.is_some());
+        }
+        let views = crate::harness::view::conversation_views(&harness).unwrap();
+        let watch = views
+            .watch(root.id(), &BACKGROUND_CONTEXT, None)
+            .await
+            .unwrap();
+        let view = serde_json::to_value(watch.value()).unwrap();
+        assert!(view["docs"].get("pi.agent").is_some(), "{view}");
+        assert!(view["docs"].get("pi.live").is_some(), "{view}");
+        drop(watch.stop());
+        harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn runs_a_generation_with_the_faux_provider() {
+        let Opened {
+            harness,
+            faux,
+            reports,
+        } = open_harness().await;
+        faux.set_responses(vec![
+            faux_assistant_message("hello", Default::default()).into(),
+        ]);
+        let root = harness
+            .root(
+                &BACKGROUND_CONTEXT,
+                Some(RootOptions {
+                    agent: Some(AgentChange {
+                        model: Some(Some(ModelRef {
+                            provider: "faux".to_owned(),
+                            model_id: "faux-1".to_owned(),
+                        })),
+                        ..AgentChange::default()
+                    }),
+                    init: None,
+                }),
+            )
+            .await
+            .unwrap();
+        let submission = root
+            .submit(
+                SubmissionDraft {
+                    request_id: None,
+                    notify: None,
+                    draft: SubmissionDraftKind::Input(InputSubmissionDraft {
+                        content: UserMessageContent::Text("hi".to_owned()),
+                        when_busy: None,
+                        when_idle: None,
+                        on_abort: None,
+                        entry: None,
+                    }),
+                },
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap();
+        let settled = submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
+        harness.wait_for_idle(&BACKGROUND_CONTEXT).await.unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&settled).unwrap()),
+            r#"{"conversationId":1,"type":"input","status":"done","entry":7,"id":8,"answer":10}"#
+        );
+        // The faux provider's `api` and the answer's `timestamp` differ per run.
+        let entries: Vec<String> = entries_text(root.as_ref())
+            .await
+            .into_iter()
+            .map(|text| {
+                let mut entry: JsonValue = serde_json::from_str(&text).unwrap();
+                if let Some(message) = entry["model"][0].as_object_mut()
+                    && message["role"] == "assistant"
+                {
+                    message.insert("api".to_owned(), json!("faux"));
+                    message.insert("timestamp".to_owned(), json!(0));
+                }
+                pi_js::stringify(&entry)
+            })
+            .collect();
+        assert_eq!(
+            entries,
+            vec![
+                r#"{"model":[{"role":"user","content":"hi","timestamp":24}],"kind":"pi.user","id":7,"conversationId":1}"#,
+                r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"hello"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":0,"cacheWrite":2,"totalTokens":4,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":10,"conversationId":1,"byTaskId":9}"#,
+            ]
+        );
+        let generation = harness
+            .get_task(TaskId(9), &BACKGROUND_CONTEXT)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(generation.kind, "pi.generation");
+        assert_eq!(
+            serde_json::to_value(&generation.state).unwrap()["status"],
+            json!("terminal")
+        );
+        assert!(reports.lock().is_empty());
+        harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    /// The faux model as an agent change.
+    pub(crate) fn faux_agent() -> AgentChange {
+        AgentChange {
+            model: Some(Some(ModelRef {
+                provider: "faux".to_owned(),
+                model_id: "faux-1".to_owned(),
+            })),
+            ..AgentChange::default()
+        }
+    }
+
+    pub(crate) fn input(text: &str) -> SubmissionDraft {
+        SubmissionDraft {
+            request_id: None,
+            notify: None,
+            draft: SubmissionDraftKind::Input(InputSubmissionDraft {
+                content: UserMessageContent::Text(text.to_owned()),
+                when_busy: None,
+                when_idle: None,
+                on_abort: None,
+                entry: None,
+            }),
+        }
+    }
+
+    async fn provider_session_id(harness: &dyn Harness, id: ConversationId) -> String {
+        let value = harness
+            .snapshot(
+                &PROVIDER_DOC.erased(),
+                DocArgs::owned(id),
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        value.to_value()["sessionId"].as_str().unwrap().to_owned()
+    }
+
+    /// The session IDs the close cleans up, recorded by a pi-ai session resource cleanup while `f` runs.
+    async fn cleaned_up<F: std::future::Future<Output = ()>>(f: F) -> Vec<String> {
+        let cleaned: Arc<parking_lot::Mutex<Vec<String>>> = Arc::default();
+        let record = cleaned.clone();
+        let unregister = pi_ai::session_resources::register_session_resource_cleanup(Arc::new(
+            move |id: Option<&str>| {
+                record.lock().extend(id.map(str::to_owned));
+                Ok(())
+            },
+        ));
+        f.await;
+        unregister();
+        cleaned.lock().clone()
+    }
+
+    #[tokio::test]
+    async fn close_signal_and_provider_sessions_follow_the_harness() {
+        let Opened { harness, .. } = open_harness().await;
+        let Opened { harness: other, .. } = open_harness().await;
+        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let other_root = other.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        for (conversation, host, tag) in [
+            (&root, &harness, "close-a"),
+            (&other_root, &other, "close-b"),
+        ] {
+            let id = create_steps(
+                conversation.as_ref(),
+                json!({ "phase": "probe", "tag": tag }),
+            )
+            .await;
+            host.wait_for_task(id, &BACKGROUND_CONTEXT).await.unwrap();
+        }
+        let (signal, sessions) = PROBES.lock().get("close-a").cloned().unwrap();
+        let (other_signal, other_sessions) = PROBES.lock().get("close-b").cloned().unwrap();
+        let tasks = &harness_impl(harness.as_ref()).unwrap().tasks;
+        assert!(Arc::ptr_eq(&sessions, &tasks.provider_session_ids));
+        assert!(!Arc::ptr_eq(&sessions, &other_sessions));
+        assert_eq!(
+            tasks
+                .provider_session_ids
+                .lock()
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>(),
+            vec!["close-a-session".to_owned()]
+        );
+        assert!(!signal.aborted());
+        let cleaned = cleaned_up(async { harness.close(&BACKGROUND_CONTEXT).await.unwrap() }).await;
+        assert!(
+            cleaned.contains(&"close-a-session".to_owned()),
+            "{cleaned:?}"
+        );
+        assert!(
+            !cleaned.contains(&"close-b-session".to_owned()),
+            "{cleaned:?}"
+        );
+        // The close aborts the signal of the closed Harness only, and drains its set.
+        assert!(signal.aborted());
+        assert!(!other_signal.aborted());
+        assert!(tasks.provider_session_ids.lock().is_empty());
+        other.close(&BACKGROUND_CONTEXT).await.unwrap();
+        assert!(other_signal.aborted());
+        // A runtime the scheduler did not make has a close signal that never aborts and a set of its own.
+        let loose = pi_js::AbortController::new();
+        assert!(!close_signal(loose.signal()).aborted());
+        assert!(provider_sessions(loose.signal()).lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn ended_by_crashes_marks_survive_the_json_round_trip() {
+        let Opened {
+            harness, reports, ..
+        } = open_harness().await;
+        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let id = create_steps(root.as_ref(), json!({ "phase": "crash" })).await;
+        let settled = harness
+            .wait_for_task(id, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&settled.state).unwrap()),
+            r#"{"status":"terminal","outcome":{"status":"completed","result":"answered"}}"#
+        );
+        let reports = reports.lock().clone();
+        assert_eq!(reports.len(), 1);
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&reports[0].info).unwrap()),
+            format!(
+                r#"{{"kind":"task_interrupted","task":{{"id":{id},"kind":"app.steps","conversationId":1}},"extension":"app","reason":"restart_limit","restarts":0}}"#
+            )
+        );
+        assert_eq!(
+            reports[0].error.to_string(),
+            "Task app.steps was cut off 3 times"
+        );
+        // Outside a runtime commit the mark marks nothing.
+        assert_eq!(ended_by_crashes(json!(1), "x"), json!(1));
+        harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn generations_of_one_harness_share_the_provider_session_set() {
+        let Opened { harness, faux, .. } = open_harness().await;
+        faux.set_responses(vec![
+            faux_assistant_message("one", Default::default()).into(),
+            faux_assistant_message("two", Default::default()).into(),
+        ]);
+        let root = harness
+            .root(
+                &BACKGROUND_CONTEXT,
+                Some(RootOptions {
+                    agent: Some(faux_agent()),
+                    init: None,
+                }),
+            )
+            .await
+            .unwrap();
+        let other = harness
+            .create_conversation(
+                ConversationCreateOptions {
+                    ownership: ConversationOwnership::Ownerless,
+                    agent: Some(faux_agent()),
+                    init: None,
+                },
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap();
+        for conversation in [&root, &other] {
+            let submission = conversation
+                .submit(input("hi"), &BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+        harness.wait_for_idle(&BACKGROUND_CONTEXT).await.unwrap();
+        let mut expected = vec![
+            provider_session_id(harness.as_ref(), root.id()).await,
+            provider_session_id(harness.as_ref(), other.id()).await,
+        ];
+        expected.sort();
+        assert_ne!(expected[0], expected[1]);
+        let tasks = &harness_impl(harness.as_ref()).unwrap().tasks;
+        let mut seen: Vec<String> = tasks.provider_session_ids.lock().iter().cloned().collect();
+        seen.sort();
+        assert_eq!(seen, expected);
+        let mut cleaned =
+            cleaned_up(async { harness.close(&BACKGROUND_CONTEXT).await.unwrap() }).await;
+        cleaned.retain(|id| expected.contains(id));
+        cleaned.sort();
+        assert_eq!(cleaned, expected);
+    }
+
+    #[tokio::test]
+    async fn the_close_sees_a_provider_session_only_a_compaction_used() {
+        let Opened {
+            harness,
+            faux,
+            reports,
+        } = open_harness().await;
+        faux.set_responses(vec![
+            faux_assistant_message("the summary", Default::default()).into(),
+        ]);
+        let root = harness
+            .root(
+                &BACKGROUND_CONTEXT,
+                Some(RootOptions {
+                    agent: Some(AgentChange {
+                        compaction: Some(Some(crate::harness::types::CompactionSettings {
+                            keep_recent_tokens: Some(1.0),
+                            ..Default::default()
+                        })),
+                        ..faux_agent()
+                    }),
+                    init: None,
+                }),
+            )
+            .await
+            .unwrap();
+        // History without a run: two written entries, so no generation uses the provider session.
+        for (kind, message) in [
+            (
+                "pi.user",
+                json!({ "role": "user", "content": "hi", "timestamp": 1 }),
+            ),
+            (
+                "pi.assistant",
+                json!({
+                    "role": "assistant", "content": [{ "type": "text", "text": "hello" }], "api": "faux",
+                    "provider": "faux", "model": "faux-1",
+                    "usage": { "input": 1, "output": 1, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 2,
+                        "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },
+                    "stopReason": "stop", "timestamp": 2
+                }),
+            ),
+        ] {
+            let mut entry = EntryDraft::new(kind);
+            entry.model = Some(vec![serde_json::from_value(message).unwrap()]);
+            let submission = root
+                .submit(
+                    SubmissionDraft {
+                        request_id: None,
+                        notify: None,
+                        draft: SubmissionDraftKind::Write { entry },
+                    },
+                    &BACKGROUND_CONTEXT,
+                )
+                .await
+                .unwrap();
+            submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+        let id = root.compact(None, &BACKGROUND_CONTEXT).await.unwrap();
+        let settled = harness
+            .wait_for_task(id, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(&settled.state).unwrap()["outcome"]["status"],
+            json!("completed"),
+            "{:?} {:?}",
+            settled.state,
+            reports
+                .lock()
+                .iter()
+                .map(|report| report.error.to_string())
+                .collect::<Vec<_>>()
+        );
+        let generations = harness
+            .inspect(&BACKGROUND_CONTEXT)
+            .await
+            .unwrap()
+            .tasks
+            .iter()
+            .filter(|task| task.record.kind == "pi.generation")
+            .count();
+        assert_eq!(generations, 0);
+        let session_id = provider_session_id(harness.as_ref(), root.id()).await;
+        let entries = entries_text(root.as_ref()).await;
+        assert_eq!(
+            entries.last().unwrap(),
+            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":96}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
+        );
+        let cleaned = cleaned_up(async { harness.close(&BACKGROUND_CONTEXT).await.unwrap() }).await;
+        assert!(cleaned.contains(&session_id), "{cleaned:?}");
     }
 }

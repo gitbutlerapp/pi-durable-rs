@@ -1,10 +1,10 @@
 //! Port of packages/durable/src/harness/compaction.ts at upstream 0b251093e.
 //!
 //! Deviations from upstream:
-//! - Hooks get the task runtime as their `HookApi` through [`RuntimeHookApi`]; upstream passes the runtime itself,
-//!   which has every member of `HookApi`.
+//! - Hooks get the task runtime as their `HookApi` through `scheduler::RuntimeHookApi`; upstream passes the runtime
+//!   itself, which has every member of `HookApi`.
 //! - `ensureProviderSessionId()` finds the Harness's provider session IDs (`providerSessionsByRuntime`) as the
-//!   [`ProviderSessions`] the scheduler attaches to the runtime's signal, as generation.rs does.
+//!   `scheduler::provider_sessions` of the runtime's signal, as generation.rs does.
 //! - `estimateContext()` finds the measured assistant in `view.messages` by equality; upstream's `lastIndexOf` finds
 //!   the same object. The view's messages are copies of its contributions, so the two agree.
 //! - `findIndex` of the first kept entry is `-1` when the entry is missing, and `slice(0, -1)` then drops the last
@@ -13,16 +13,12 @@
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
 
-use async_trait::async_trait;
 use chord::context::Context;
 use chord::delta::{Draft, Json};
-use chord::json::JsonValue;
 use chord::watch::PlainError;
 use futures::FutureExt;
-use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
-use pi_ai::models::Models;
 use pi_ai::types::{
     AssistantContent, AssistantMessage, CacheRetention, Context as AiContext, Message,
     ModelThinkingLevel, ProviderRequestOptions, SimpleStreamOptions, StopReason, StreamOptions,
@@ -34,16 +30,15 @@ use pi_ai::utils::retry::{RetryPolicy, is_retryable_assistant_error, retry_delay
 use pi_js::{AbortReason, utf16_len, utf16_slice};
 use serde::{Deserialize, Serialize};
 
-use crate::documents::AnyDocToken;
 use crate::entries::COMPACTION_ENTRY;
 use crate::harness::context::order_tool_results;
-use crate::harness::generation::ProviderSessions;
 use crate::harness::inbox::QueueModes;
 use crate::harness::live::{
     CompactionStatus, LIVE_DOC, LiveRetry, add_compaction_status, compaction_status, cut_off_count,
     cut_off_too_often, fail_compaction_status, remove_compaction_status,
 };
 use crate::harness::provider::ensure_provider_session_id;
+use crate::harness::scheduler::{hook_api, provider_sessions};
 use crate::harness::submissions::admit_submission;
 use crate::harness::types::{
     BeforeCompact, CompactDecision, CompactionHooks, CompactionPolicy, CompactionReason,
@@ -51,12 +46,11 @@ use crate::harness::types::{
     ModelRef, Settings, SubmissionDraft, SubmissionDraftKind,
 };
 use crate::harness::usage::{UsageBucket, record_usage};
-use crate::signals::{SignalState, SignalToken};
 use crate::tasks::define_task;
 use crate::types::{
-    ConversationId, Cursor, DocArgs, DocumentReader, DraftHead, EntryDraft, EntryId, EntryQuery,
-    EntryRecord, JsonObject, KeyOrder, NextTaskState, Page, RunningTask, Task, TaskDefinition,
-    TaskId, TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRuntime, Tx,
+    ConversationId, DocArgs, DraftHead, EntryDraft, EntryId, KeyOrder, NextTaskState, RunningTask,
+    Task, TaskDefinition, TaskId, TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership,
+    TaskRuntime, Tx,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -212,7 +206,7 @@ async fn select(task: Running, runtime: Runtime, context: Context) -> Result<(),
         instructions,
     };
     let decision: Arc<Mutex<Option<CompactDecision>>> = Arc::new(Mutex::new(None));
-    let api: Arc<dyn HookApi> = Arc::new(RuntimeHookApi(runtime.clone()));
+    let api: Arc<dyn HookApi> = hook_api(&runtime);
     {
         let decision = decision.clone();
         let context = context.clone();
@@ -341,11 +335,8 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
     options.max_tokens = Some(max_tokens);
     options.signal = Some(runtime.signal());
     options.telemetry = Some(context.telemetry());
-    let sessions = runtime
-        .signal()
-        .attached::<ProviderSessions>()
-        .unwrap_or_default();
-    options.session_id = Some(ensure_provider_session_id(&*runtime, &sessions.0, &context).await?);
+    let sessions = provider_sessions(&runtime.signal());
+    options.session_id = Some(ensure_provider_session_id(&*runtime, &sessions, &context).await?);
     options.reasoning = reasoning_of(thinking_level);
     let message = runtime
         .models()
@@ -1119,94 +1110,12 @@ fn plain_error(message: impl Into<String>) -> AbortReason {
     })
 }
 
-/// A compaction runtime as the `HookApi` its hooks get: upstream passes the runtime itself.
-pub(crate) struct RuntimeHookApi(Runtime);
-
-impl DocumentReader for RuntimeHookApi {
-    fn snapshot(
-        &self,
-        token: &AnyDocToken,
-        args: DocArgs,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-        self.0.snapshot(token, args, context)
-    }
-
-    fn snapshot_as_of(
-        &self,
-        token: &AnyDocToken,
-        args: DocArgs,
-        at: EntryId,
-        context: &Context,
-    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
-        self.0.snapshot_as_of(token, args, at, context)
-    }
-}
-
-#[async_trait]
-impl HookApi for RuntimeHookApi {
-    fn task_id(&self) -> TaskId {
-        self.0.task_id()
-    }
-
-    fn conversation_id(&self) -> ConversationId {
-        self.0.conversation_id()
-    }
-
-    fn models(&self) -> Arc<dyn Models> {
-        self.0.models()
-    }
-
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason> {
-        self.0.memo(name, context).await
-    }
-
-    async fn memo_or(
-        &self,
-        name: &str,
-        candidate: JsonValue,
-        context: &Context,
-    ) -> Result<JsonValue, AbortReason> {
-        self.0.memo_or(name, candidate, context).await
-    }
-
-    async fn read_signal(
-        &self,
-        token: &SignalToken,
-        key: &str,
-        context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
-        self.0.read_signal(token, key, context).await
-    }
-
-    fn now(&self) -> f64 {
-        self.0.now()
-    }
-
-    async fn entry(
-        &self,
-        id: EntryId,
-        context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
-        self.0.entry(id, context).await
-    }
-
-    async fn entries(
-        &self,
-        query: EntryQuery,
-        limit: usize,
-        cursor: Option<Cursor>,
-        context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
-        self.0.entries(query, limit, cursor, context).await
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::types::EntryRecord;
 
     use serde_json::json;
 

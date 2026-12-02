@@ -63,8 +63,8 @@ pub fn hook_task<I, S, R, H>(
 ) -> Result<HookTask, serde_json::Error>
 where
     I: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
-    S: Serialize + Send + Sync + 'static,
-    R: Send + Sync + 'static,
+    S: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
+    R: Serialize + serde::de::DeserializeOwned + Send + Sync + 'static,
     H: Send + Sync + 'static,
 {
     let input: JsonValue = serde_json::to_value(input)?;

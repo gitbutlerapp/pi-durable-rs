@@ -1,20 +1,7 @@
 //! Port of packages/durable/src/harness/scheduler.ts at upstream 0b251093e.
 //!
-//! Task durable-harness-scheduler-1 ported the file's first part: its types, `blockedSubject`, and the class from its
-//! fields through `#countActive`, just past the end of the class's "Ownership" section (upstream lines 1 to 1801), plus the
-//! module functions after the class that this part calls (`withAbortMark`, `cancellationIntent`, `intentChanges`,
-//! `failedOutcome`, `parentOf`, `nodeOf`, `overlayOf`, `addTo`, `deleteFrom`, `withState`, `parked`, `pendingAgain`)
-//! and the report infos. It stopped before `#failSession`.
-//!
-//! Not ported: `#failSession` through `#watchDoc`, the scheduling, invocation and runtime part of the class: task
-//! durable-harness-scheduler-2 (their stubs below are `todo!()`).
-//! Not ported: `indexSizes`, `idleState`, `inspect`, `closeSignal`, `endedByCrashes`, and the module functions after
-//! `pendingAgain`'s neighbours that only the second part calls (`installerOf`, `reportTask`, `recordTask`,
-//! `interruptionOf`, `memoOf`, `sessionMethod`, `missingMigration`, `erased`, `endedError`, `progressed`,
-//! `outdatedReason`, `canReserve`, `validateSleep`, `asleep`, `reserved`, `jsonEqual`): task
-//! durable-harness-scheduler-2.
-//! Not ported: the test that two `TaskRuntime::commit` calls polled in reverse order run in call order: it needs the
-//! runtime (`#runtime`), task durable-harness-scheduler-2. `TaskRuntime::commit` (types.rs) already has the shape.
+//! Tasks durable-harness-scheduler-1 (upstream lines 1 to 1801, through `#countActive`) and
+//! durable-harness-scheduler-2 (from `#failSession` to the end) ported it.
 //!
 //! Deviations from upstream:
 //! - The scheduler lives in an `Arc` (`TaskScheduler::new` returns one); its mutable fields are [`State`], behind a
@@ -37,17 +24,30 @@
 //!   order (`shift_remove`).
 //! - Records the scheduler rewrites keep upstream's key order through `TaskRecord::key_order` (`with_abort_mark`
 //!   moves `abortReason` last, a new `restarts` goes last).
-
-#![allow(unused_variables)]
+//! - The runtime is [`InvocationRuntime`], the erased one over JSON (upstream's `ErasedRuntime`); a phase handler
+//!   gets a [`TypedRuntime`] over it, which converts records and states, and `AnyTaskDefinition::run_phase` runs the
+//!   handler. A panic in a handler counts as a throw.
+//! - `closeSignals` and `providerSessionsByRuntime`, keyed by the runtime object upstream, are attached to the
+//!   runtime's signal (`AbortSignal::attach`): [`close_signal`] and [`provider_sessions`] take the signal.
+//! - `endedByCrashes(state, message)` marks the state object upstream; here it marks the runtime commit whose change
+//!   runs (a task-local), so the mark survives the conversion of the state to JSON.
+//! - `recordTask` and `erased` are the record conversions of [`TypedRuntime`]; `sessionMethod` is not needed, as the
+//!   runtime calls the Session's methods directly.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::future::Future;
+use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, OnceLock, Weak};
 
-use chord::context::{Context, await_with_context};
+use async_trait::async_trait;
+use chord::context::{
+    Context, await_with_context, with_abort_signal, with_telemetry, without_abort_signal,
+};
+use chord::delta::owned_slice;
 use chord::json::JsonValue;
 use chord::watch::PlainError;
 use futures::FutureExt;
@@ -58,42 +58,43 @@ use parking_lot::Mutex;
 use pi_ai::models::Models;
 use pi_js::{AbortController, AbortReason, AbortSignal};
 use pi_telemetry::{
-    AttributeValue, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS, SpanAttributes,
-    TelemetryCarrier, TelemetryContext, TelemetryHistogram, TelemetryUpDownCounter,
-    create_typed_metrics,
+    AttributeValue, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS, SpanAttributes, SpanError,
+    SpanLink, SpanStatus, TelemetryCarrier, TelemetryContext, TelemetryHistogram,
+    TelemetryUpDownCounter, create_typed_metrics, create_typed_span_starter,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::documents::AnyDocToken;
 use crate::env::ExecutionEnv;
-use crate::errors::ReadOnlySession;
-use crate::harness::context::{ContextRange, advance_range};
+use crate::errors::{ReadOnlySession, error_message};
+use crate::harness::agent::agent_hooks;
+use crate::harness::context::{ContextRange, advance_range, range_entry, read_context_from};
+use crate::harness::generation::ProviderSessions;
 use crate::harness::telemetry::DURABLE_TELEMETRY_SCHEMA;
 use crate::harness::types::{
-    AbortTaskResult, Agent, AnyTask, ConversationHandle, OnWake, RegistryReader, RegistrySnapshot,
-    Scheduling, Settings, SettledTask, TaskInspection, Wake,
+    AbortTaskResult, Agent, AnyTask, ContextView, ConversationHandle, HookApi, OnWake,
+    RegistryReader, RegistrySnapshot, Scheduling, Settings, SettledTask, TaskInspection,
+    TaskInspectionState, Wake,
 };
-use crate::harness::util::{Waiters, closed_error, scan_all};
-use crate::session::keys::{INTENT_KEY, ROOTS_KEY, conversation_key, owned_key, task_key};
+use crate::harness::util::{Waiters, closed_error, conversation_entries, scan_all};
+use crate::session::keys::{
+    ALL_KEYS, INTENT_KEY, ROOTS_KEY, conversation_key, owned_key, task_key,
+};
 use crate::session::session::{CommitWithFn, ObservedCommit, SessionImpl};
-use crate::session::transaction::Transaction;
+use crate::session::transaction::{Transaction, TransactionScope};
+use crate::signals::{SignalState, SignalToken, check_sleep, read_signal, sleep_due, sleep_wake};
 use crate::timers::Timers;
 use crate::types::{
-    AbortReasonKind, CommitChange, ConversationId, ConversationRecord, Detach, Disarm,
-    DocumentWatch, EntryRecord, HostCallback, KeyOrder, Memos, ReportInfo, StorageWrite,
-    SubmissionQuery, SubmissionStatus, SubmissionType, TableCommitChange, TaskId, TaskOutcome,
-    TaskQuery, TaskRecord, TaskState, TaskStatus, WakeReason,
+    AbortReasonKind, CommitChange, CommitOptions, ConversationId, ConversationRecord, Cursor,
+    Detach, Disarm, DocArgs, DocumentObserver, DocumentReader, DocumentWatch, EntryId, EntryQuery,
+    EntryRecord, HookInvoke, HookRunner, HostCallback, JoinPolicy, JsonObject, KeyOrder, Memos,
+    NextTaskState, Page, ReportFrom, ReportInfo, ReportTask, StorageWrite, SubmissionQuery,
+    SubmissionStatus, SubmissionType, TableCommitChange, TaskCommitChange, TaskFaultedReason,
+    TaskId, TaskInterruptedReason, TaskOutcome, TaskOutcomeError, TaskOutdatedReason, TaskQuery,
+    TaskRecord, TaskRuntime, TaskState, TaskStatus, TimerCallback, Tx, WakeReason,
 };
 
 type AnyTaskRecord = TaskRecord<JsonValue, JsonValue, JsonValue>;
-
-/// `{ phase, attempt? }`: the checkpoint shape every phase-driven task stores.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[allow(dead_code, reason = "read by the scheduler's second part")]
-struct Checkpoint {
-    phase: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    attempt: Option<f64>,
-}
 
 const SCAN_PAGE_SIZE: usize = 256;
 const LIVE_STATUSES: [TaskStatus; 5] = [
@@ -149,7 +150,6 @@ impl BlockedReason {
     }
 }
 
-#[allow(dead_code, reason = "built by the scheduler's second part")]
 enum Resolution {
     Ready {
         task: AnyTask,
@@ -161,7 +161,6 @@ enum Resolution {
 }
 
 /// A definition that can take a record, or why none can; deciding it runs no task code.
-#[allow(dead_code, reason = "built by the scheduler's second part")]
 enum Fit {
     Fits {
         task: AnyTask,
@@ -175,14 +174,12 @@ enum Fit {
 
 /// Run or abort mode of an invocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code, reason = "built by the scheduler's second part")]
 enum InvocationMode {
     Run,
     Abort,
 }
 
 /// One in-memory execution of a task in run or abort mode.
-#[allow(dead_code, reason = "built by the scheduler's second part")]
 struct Invocation {
     task_id: TaskId,
     kind: String,
@@ -197,7 +194,6 @@ struct Invocation {
 }
 
 /// The fields of an [`Invocation`] that change while it runs.
-#[allow(dead_code, reason = "used by the scheduler's second part")]
 struct InvocationState {
     links: Option<Vec<TelemetryCarrier>>,
     /// Context passed to handlers; cancelled by `controller`.
@@ -207,13 +203,13 @@ struct InvocationState {
     fault: Option<TaskOutcome>,
     /// Watches acquired through the runtime; stopped at invocation end.
     watches: Vec<DocumentWatch>,
-    /// Timers armed through the runtime; disarmed at invocation end.
-    timers: Vec<Disarm>,
+    /// Timers armed through the runtime, by number; disarmed at invocation end.
+    timers: IndexMap<u64, Disarm>,
+    next_timer: u64,
     ended: bool,
 }
 
 /// What a runtime reads for the phase handler it serves: the phase's snapshot and task, and its lazily resolved agent.
-#[allow(dead_code, reason = "used by the scheduler's second part")]
 struct Phase {
     snapshot: Arc<dyn Fn() -> Arc<dyn RegistrySnapshot> + Send + Sync>,
     task: Arc<dyn Fn() -> AnyTask + Send + Sync>,
@@ -223,7 +219,6 @@ struct Phase {
 /// A phase's agent, resolved once and shared by every use in the phase.
 type SharedAgent = Shared<BoxFuture<'static, Result<Arc<Agent>, AbortReason>>>;
 
-#[allow(dead_code, reason = "used by the scheduler's second part")]
 struct Reservation {
     invocation: Arc<Invocation>,
     task: AnyTask,
@@ -233,19 +228,16 @@ struct Reservation {
 }
 
 /// Replacement definition already reported as unable to take over, per invocation.
-#[allow(dead_code, reason = "used by the scheduler's second part")]
 type ReportedTask = Option<Option<AnyTask>>;
 
 /// Outcome of the phase that just returned, judged by the next step.
-#[allow(dead_code, reason = "used by the scheduler's second part")]
 struct PhaseResult {
-    checkpoint: Checkpoint,
+    checkpoint: JsonValue,
     failure: Option<AbortReason>,
 }
 
 /// Step decision, made in a decision region: continue with the next phase, end the invocation, or end it by writing
 /// `faulted`. Upstream's constants `CONTINUE`, `PROGRESS`, `END` and `CASCADE` are the variants without data.
-#[allow(dead_code, reason = "used by the scheduler's second part")]
 enum StepPlan {
     /// Continue with the next phase, the first one.
     Continue,
@@ -442,7 +434,6 @@ pub struct TaskSchedulerOptions {
 }
 
 /// A reservation pass's decision (`#planReservation()`).
-#[allow(dead_code, reason = "used by the scheduler's second part")]
 struct ReservationPlan {
     dropped: Vec<TaskId>,
     cascade: bool,
@@ -450,7 +441,6 @@ struct ReservationPlan {
 }
 
 /// How a reservation in run mode ends a wait or a sleep: its wake, and the signal memos it marks consumed or expired.
-#[allow(dead_code, reason = "used by the scheduler's second part")]
 struct Woke {
     wake: WakeReason,
     memos: Memos,
@@ -486,7 +476,6 @@ pub struct SchedulerInspection {
 }
 
 /// A kept context range (`#contexts`).
-#[allow(dead_code, reason = "filled by the scheduler's second part")]
 struct KeptContext {
     range: ContextRange,
     idle_since: Option<f64>,
@@ -500,7 +489,6 @@ struct ArmedTimer {
 }
 
 /// A migration that failed, and the definition it failed under.
-#[allow(dead_code, reason = "filled by the scheduler's second part")]
 struct FailedMigration {
     task: AnyTask,
     error: AbortReason,
@@ -523,7 +511,6 @@ struct Effects {
 
 /// The scheduler's mutable fields (upstream's private members).
 #[derive(Default)]
-#[allow(dead_code, reason = "fields the scheduler's second part reads")]
 struct State {
     read_only: bool,
     resumed: IndexSet<TaskId>,
@@ -636,7 +623,6 @@ struct State {
 /// region waits for its publication and runs again, and only a region that read nothing unpublished is applied. Every
 /// commit writes the memberships its task changes alter (`membership_keys()`), so a walk that a pending commit would
 /// change waits.
-#[allow(dead_code, reason = "fields the scheduler's second part reads")]
 pub struct TaskScheduler {
     /// Shared with the invocations' runtimes (`provider_sessions()`).
     pub provider_session_ids: Arc<Mutex<HashSet<String>>>,
@@ -718,6 +704,12 @@ struct PlannedRound {
     finalized: Vec<(Arc<AnyTaskRecord>, Arc<AnyTaskRecord>)>,
     next: Vec<TaskId>,
 }
+
+/// A task `reserve()` faults for a missing migration, with the fault's message.
+type Faulted = (Arc<AnyTaskRecord>, String);
+
+/// `step()`'s plan: what to commit, given the state and the task's current record.
+type PlanStep = Box<dyn FnMut(&State, &AnyTaskRecord) -> StepPlan + Send>;
 
 /// One task a walk down reaches (`#walkDown()`'s items).
 struct Reached {
@@ -2941,47 +2933,1155 @@ impl TaskScheduler {
     }
 }
 
-// ─── Second part: durable-harness-scheduler-2 ──────────────────────────────
+// ─── Scheduling, invocations and the runtime ──────────────────────────────
 
 impl TaskScheduler {
     /// Fail the Session, which reports it, for a throw in one of the scheduler's own commits; ignored once closing.
     fn fail_session(&self, error: AbortReason, context: Option<&Context>) {
-        todo!("durable-harness-scheduler-2")
+        if !self.closing() {
+            self.session.fail(error, context, None, None);
+        }
     }
 
     /// Close listener: runs synchronously once admission is sealed, before `join()`, or when the Session fails.
     fn seal(&self) {
-        todo!("durable-harness-scheduler-2")
+        let kinds: Vec<String> = self.with_state(|state| {
+            state
+                .live
+                .values()
+                .map(|record| record.kind.clone())
+                .collect()
+        });
+        for kind in kinds {
+            self.count_active(-1.0, &kind);
+        }
+        let unsubscribe = self.with_state(|state| {
+            state.resumed.clear();
+            state.closing = true;
+            state.unsubscribe_registry.take()
+        });
+        self.closed
+            .abort(Some(closed_error(self.session.failure().as_ref())));
+        if let Some(unsubscribe) = unsubscribe
+            && let Err(panic) = catch_unwind(AssertUnwindSafe(|| unsubscribe()))
+        {
+            (self.report)(panic_reason(panic), REGISTRY, None);
+        }
+        let error = closed_error(self.session.failure().as_ref());
+        let (expiry, timer) = self.with_state(|state| {
+            state.task_waiters.reject_all(error.clone());
+            state.idle_waiters.reject_all(error);
+            state.contexts.clear();
+            state.idle_order.clear();
+            (state.expiry.take(), state.timer.take())
+        });
+        if let Some(expiry) = expiry {
+            (expiry.disarm)();
+        }
+        if let Some(timer) = timer {
+            (timer.disarm)();
+        }
     }
 
-    /// Recompute the wake in a microtask the line never waits for.
+    /// Recompute the wake in a microtask the line never waits for, with no order relative to host commit listeners
+    /// (one already queued serves later changes too): arm the built-in timer, or tell `onWake` of a change.
     fn schedule_wake(&self) {
-        todo!("durable-harness-scheduler-2")
+        let scheduled = self.with_state(|state| {
+            if state.wake_scheduled || state.closing || state.read_only {
+                return false;
+            }
+            state.wake_scheduled = true;
+            true
+        });
+        if !scheduled {
+            return;
+        }
+        let this = self.arc();
+        tokio::spawn(async move {
+            let closing = this.with_state(|state| {
+                state.wake_scheduled = false;
+                state.closing
+            });
+            if closing {
+                return;
+            }
+            let wake = this.wake();
+            let Some(on_wake) = this.on_wake.clone() else {
+                let enabled = this.with_state(|state| state.enabled);
+                this.arm_timer(if enabled { wake.at } else { None });
+                return;
+            };
+            let last = this.with_state(|state| state.last_wake);
+            if last == Some(wake) {
+                return;
+            }
+            let delivered = match catch_unwind(AssertUnwindSafe(|| on_wake(wake))) {
+                Ok(result) => result,
+                Err(panic) => Err(panic_reason(panic)),
+            };
+            match delivered {
+                // Only a delivered wake counts: after a throw, the next change or kick offers it again.
+                Ok(()) => this.with_state(|state| state.last_wake = Some(wake)),
+                Err(error) => (this.report)(error, ON_WAKE, None),
+            }
+        });
     }
 
-    /// Wake a call parked at a gate, so its gates are asked again.
+    /// Keep the timer for the earliest sleep. It keeps the process alive, unlike the context expiry timer: a process
+    /// with a sleeping task has work left, such as a retry backoff. Rechecks the clock when it fires, so a wake before
+    /// `until` only arms it again.
+    fn arm_timer(&self, at: Option<f64>) {
+        let (disarm, arm) = self.with_state(|state| {
+            if state
+                .timer
+                .as_ref()
+                .is_some_and(|timer| Some(timer.at) == at)
+            {
+                return (None, None);
+            }
+            let disarm = state.timer.take().map(|timer| timer.disarm);
+            match at {
+                Some(at) if !state.closing => (disarm, Some(at)),
+                _ => (disarm, None),
+            }
+        });
+        if let Some(disarm) = disarm {
+            disarm();
+        }
+        let Some(at) = arm else { return };
+        let weak = self.weak.clone();
+        let disarm = self.timers.foreground(
+            Box::new(move || {
+                let Some(this) = weak.upgrade() else { return };
+                this.with_state(|state| state.timer = None);
+                this.wake_due();
+                this.kick();
+            }),
+            at - (self.now)(),
+        );
+        self.with_state(|state| state.timer = Some(ArmedTimer { at, disarm }));
+    }
+
+    /// Wake a call parked at a gate, so its gates are asked again; a sleep whose deadline passed takes the deadline
+    /// path when reserved (`woke()`). Other records are left alone.
     fn wake_gate(&self, record: &AnyTaskRecord) {
-        todo!("durable-harness-scheduler-2")
+        if !(self.parked_at_gate)(record) {
+            return;
+        }
+        self.with_state(|state| {
+            state.gate_wakes.insert(record.id);
+            state.runnable.insert(record.id);
+        });
     }
 
+    /// Make every sleeping task whose time has come a reservation candidate.
     fn wake_due(&self) {
-        todo!("durable-harness-scheduler-2")
+        let now = (self.now)();
+        self.with_state(|state| {
+            let due: Vec<TaskId> = state
+                .sleeping
+                .iter()
+                .copied()
+                .filter(|id| !state.asleep(&state.live[id], now))
+                .collect();
+            state.runnable.extend(due);
+        });
+    }
+
+    /// What a report about `task`'s current definition says of its extension: the one that installed it.
+    fn current_extension(&self, kind: &str) -> Option<String> {
+        let snapshot = self.registry.snapshot();
+        installer_of(snapshot.as_ref(), snapshot.task(kind).as_ref())
+    }
+
+    /// `settings.restartLimit`. Upstream reads the default when the host's settings throw; they cannot here.
+    fn restart_limit(&self) -> f64 {
+        (self.settings)().restart_limit
     }
 
     fn notify_blocked(&self) {
-        todo!("durable-harness-scheduler-2")
+        let listeners: Vec<Arc<dyn Fn() + Send + Sync>> =
+            self.with_state(|state| state.blocked_listeners.values().cloned().collect());
+        for listener in listeners {
+            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| listener())) {
+                (self.report)(panic_reason(panic), ReportInfo::ListenerError, None);
+            }
+        }
     }
 
     fn kick(&self) {
-        todo!("durable-harness-scheduler-2")
+        self.schedule_wake();
+        let start = self.with_state(|state| {
+            state.dirty = true;
+            if state.draining || !state.enabled || state.closing {
+                return false;
+            }
+            state.draining = true;
+            true
+        });
+        // Never commit synchronously from a commit or registry listener.
+        if start {
+            let this = self.arc();
+            tokio::spawn(async move { this.drain().await });
+        }
     }
 
+    async fn drain(self: Arc<Self>) {
+        let drained: Result<(), AbortReason> = async {
+            while self.with_state(|state| {
+                let more = state.dirty && state.enabled && !state.closing;
+                if more {
+                    state.dirty = false;
+                }
+                more
+            }) {
+                for reservation in self.reserve().await? {
+                    self.start(reservation);
+                }
+            }
+            Ok(())
+        }
+        .await;
+        // As in `reconcile()`: the reservation commit runs no extension code.
+        if let Err(error) = drained {
+            self.fail_session(error, None);
+        }
+        let dirty = self.with_state(|state| {
+            state.draining = false;
+            state.dirty
+        });
+        // A wakeup that arrived after the loop's last check still needs its pass.
+        if dirty {
+            self.kick();
+        }
+    }
+
+    /// Reserve every eligible task in one commit; orphan abort-marked tasks no definition can take, unless abandoned
+    /// after a restart. The first pass after open only abort-marks the abandoned tasks, so later passes see the marks.
+    async fn reserve(&self) -> Result<Vec<Reservation>, AbortReason> {
+        let reservations: Arc<Mutex<Vec<Reservation>>> = Arc::default();
+        let faulted: Arc<Mutex<Vec<Faulted>>> = Arc::default();
+        let abandoned: Arc<Mutex<Vec<TaskId>>> = Arc::default();
+        let this = self.arc();
+        let (reserved_, faulted_, abandoned_) =
+            (reservations.clone(), faulted.clone(), abandoned.clone());
+        let committed = self
+            .session
+            .commit_internal(
+                change(move |tx| {
+                    async move {
+                        if this.with_state(|state| !state.enabled || state.closing) {
+                            return Ok(());
+                        }
+                        let ids: Vec<TaskId> =
+                            this.with_state(|state| state.abandoned.iter().copied().collect());
+                        if !ids.is_empty() {
+                            let keeps = this.keeps_abandoned.clone();
+                            let unmarked = this
+                                .region(
+                                    |state| {
+                                        ids.iter()
+                                            .filter_map(|id| state.live_record(*id))
+                                            .filter(|record| {
+                                                if record.abort_requested {
+                                                    return false;
+                                                }
+                                                let owner = record
+                                                    .owner
+                                                    .and_then(|owner| state.live_record(owner));
+                                                owner.is_none_or(|owner| !keeps(&owner))
+                                            })
+                                            .collect::<Vec<_>>()
+                                    },
+                                    false,
+                                )
+                                .await?;
+                            for record in unmarked {
+                                tx.set_task(with_abort_mark(
+                                    &record,
+                                    Some(AbortReasonKind::Restart),
+                                ))?;
+                            }
+                            *abandoned_.lock() = ids;
+                            return Ok(());
+                        }
+                        this.load_scopes(false).await?;
+                        // Every pass picks up sleeps whose time has come: a pass started by any change may be the
+                        // first to run after a deadline, and the wake it schedules no longer keeps a timer for a due
+                        // sleep.
+                        this.wake_due();
+                        let plan = this.plan_candidates((this.now)()).await?;
+                        // Work below an owner with cancellation intent waits for its cascade mark instead of running
+                        // a phase; schedule the cascade, which may not have run yet.
+                        if plan.cascade {
+                            this.with_state(|state| {
+                                state.cascade_pending = true;
+                                state.schedule_reconcile();
+                            });
+                        }
+                        // Taken once per pass, and only when some task is a candidate.
+                        let mut snapshot: Option<Arc<dyn RegistrySnapshot>> = None;
+                        let mut publication = 0;
+                        for (record, woke) in plan.ready {
+                            let id = record.id;
+                            let mode = if record.abort_requested {
+                                InvocationMode::Abort
+                            } else {
+                                InvocationMode::Run
+                            };
+                            // Work cut off `restartLimit` times in a row would run forever: an abort handler, or a
+                            // phase of a kind that does not end itself at the limit, ends the task `faulted`
+                            // instead. The settings are read only for a task that was cut off at all.
+                            let cut_off = record.restarts.is_some_and(|restarts| {
+                                f64::from(restarts) >= this.restart_limit()
+                            });
+                            if cut_off
+                                && (mode == InvocationMode::Abort
+                                    || !(this.limits_restarts)(&record.kind))
+                            {
+                                let restarts = record.restarts.unwrap_or(0);
+                                let message = match mode {
+                                    InvocationMode::Abort => format!(
+                                        "Abort handler of task {id} ({}) was cut off {restarts} times",
+                                        record.kind
+                                    ),
+                                    InvocationMode::Run => format!(
+                                        "Task {id} ({}) was cut off {restarts} times without progress",
+                                        record.kind
+                                    ),
+                                };
+                                this.terminate(
+                                    tx,
+                                    &record,
+                                    TaskOutcome::Faulted {
+                                        error: TaskOutcomeError {
+                                            message: message.clone(),
+                                            detail: Some(serde_json::json!({
+                                                "reason": "restart_limit"
+                                            })),
+                                        },
+                                    },
+                                )
+                                .await?;
+                                faulted_.lock().push((record, message));
+                                continue;
+                            }
+                            let snapshot = match &snapshot {
+                                Some(snapshot) => snapshot.clone(),
+                                None => {
+                                    publication = this.with_state(|state| state.publications);
+                                    let taken = this.registry.snapshot();
+                                    snapshot = Some(taken.clone());
+                                    taken
+                                }
+                            };
+                            let (task, resolved) = match this.resolve(&record, snapshot.clone()) {
+                                Resolution::Blocked { reason } => {
+                                    // An abandoned task waits for its definition, so its abort handler can clean up.
+                                    if mode == InvocationMode::Abort && record.abort_reason.is_none() {
+                                        this.terminate(
+                                            tx,
+                                            &record,
+                                            TaskOutcome::Orphaned {
+                                                reason: reason.as_str().to_owned(),
+                                            },
+                                        )
+                                        .await?;
+                                    }
+                                    continue;
+                                }
+                                Resolution::Ready { task, record } => (task, record),
+                            };
+                            if !Arc::ptr_eq(&resolved, &record)
+                                || !matches!(record.state, TaskState::Running { .. })
+                            {
+                                tx.set_task(reserved(&resolved, woke))?;
+                            }
+                            // Registered on the line, so marks and later reservations see it and close joins it;
+                            // `end()` makes it a candidate again.
+                            let extension = installer_of(snapshot.as_ref(), Some(&task));
+                            let invocation = this.with_state(|state| {
+                                state.runnable.shift_remove(&id);
+                                this.create_invocation(state, &record, mode, extension)
+                            });
+                            reserved_.lock().push(Reservation {
+                                invocation,
+                                task,
+                                snapshot,
+                                publication,
+                            });
+                        }
+                        Ok(())
+                    }
+                    .boxed()
+                }),
+                &self.context,
+            )
+            .await;
+        let reservations = std::mem::take(&mut *reservations.lock());
+        if let Err(error) = committed {
+            for reservation in &reservations {
+                let id = reservation.invocation.task_id;
+                self.with_state(|state| {
+                    state.invocations.shift_remove(&id);
+                    state.runnable.insert(id);
+                });
+                reservation.invocation.finish();
+            }
+            return Err(error);
+        }
+        for (record, message) in std::mem::take(&mut *faulted.lock()) {
+            (self.report)(
+                error(message),
+                ReportInfo::TaskFaulted {
+                    task: report_task_of_record(&record),
+                    extension: self.current_extension(&record.kind),
+                    reason: TaskFaultedReason::RestartLimit,
+                },
+                None,
+            );
+        }
+        // Marked, or already marked or gone: done with them. Reserve again, now seeing the marks.
+        let abandoned = std::mem::take(&mut *abandoned.lock());
+        self.with_state(|state| {
+            for id in &abandoned {
+                state.abandoned.shift_remove(id);
+            }
+            if !abandoned.is_empty() {
+                state.dirty = true;
+            }
+        });
+        Ok(reservations)
+    }
+
+    /// Plan a reservation pass over the candidates, taken out of `runnable` while it plans: a task made a candidate
+    /// meanwhile, such as a waiter whose last task ended, lands in the fresh set, so the pass's decision to drop it
+    /// cannot erase that. The candidates not dropped go back in front of the fresh set, unless they ended or hold
+    /// meanwhile.
+    async fn plan_candidates(&self, now: f64) -> Result<ReservationPlan, AbortReason> {
+        let candidates = self.with_state(|state| std::mem::take(&mut state.runnable));
+        let plan = self
+            .region(|state| state.plan_reservation(&candidates, now), true)
+            .await;
+        let dropped: HashSet<TaskId> = plan
+            .as_ref()
+            .map(|plan| plan.dropped.iter().copied().collect())
+            .unwrap_or_default();
+        self.with_state(|state| {
+            let mut merged = IndexSet::new();
+            for id in &candidates {
+                let status = state.live.get(id).map(|record| record.state.status());
+                if !dropped.contains(id)
+                    && status.is_some_and(|status| status != TaskStatus::Completing)
+                {
+                    merged.insert(*id);
+                }
+            }
+            merged.extend(state.runnable.drain(..));
+            state.runnable = merged;
+        });
+        plan
+    }
+
+    /// Resolve the record's definition by kind, migrating an older stored version.
     fn resolve(
         &self,
         record: &Arc<AnyTaskRecord>,
         snapshot: Arc<dyn RegistrySnapshot>,
     ) -> Resolution {
-        todo!("durable-harness-scheduler-2")
+        let task = snapshot.task(&record.kind);
+        let fit = self.with_state(|state| state.fit(record.id, record.version, task));
+        let task = match fit {
+            Fit::Blocked { reason, .. } => return Resolution::Blocked { reason },
+            Fit::Fits {
+                task,
+                migrates: false,
+            } => {
+                return Resolution::Ready {
+                    task,
+                    record: record.clone(),
+                };
+            }
+            Fit::Fits { task, .. } => task,
+        };
+        let definition = task.definition.clone();
+        let migrated = catch_unwind(AssertUnwindSafe(|| {
+            definition.migrate_json(
+                record.input.clone(),
+                checkpoint_of(&record.state).clone(),
+                record.version,
+            )
+        }))
+        .unwrap_or_else(|panic| Some(Err(panic_reason(panic))))
+        .unwrap_or_else(|| Err(missing_migration(record, definition.version())));
+        match migrated {
+            Ok((input, checkpoint)) => {
+                let mut next = (**record).clone();
+                next.version = definition.version();
+                next.input = input;
+                next.state = with_checkpoint(&record.state, checkpoint);
+                Resolution::Ready {
+                    task,
+                    record: Arc::new(next),
+                }
+            }
+            Err(failure) => {
+                self.with_state(|state| {
+                    state.failed_migrations.insert(
+                        record.id,
+                        FailedMigration {
+                            task: task.clone(),
+                            error: failure.clone(),
+                        },
+                    )
+                });
+                // Blocked now without a commit: the graph and the host's wake must hear it.
+                let weak = self.weak.clone();
+                tokio::spawn(async move {
+                    if let Some(this) = weak.upgrade() {
+                        this.notify_blocked();
+                    }
+                });
+                self.schedule_wake();
+                let extension = installer_of(snapshot.as_ref(), Some(&task));
+                (self.report)(
+                    failure,
+                    ReportInfo::MigrationFailed {
+                        task: report_task_of_record(record),
+                        extension,
+                    },
+                    None,
+                );
+                Resolution::Blocked {
+                    reason: BlockedReason::MigrationFailed,
+                }
+            }
+        }
+    }
+
+    /// Sizes of the ownership indexes, for tests that bound the scheduler's memory.
+    pub fn index_sizes(&self) -> IndexSizes {
+        self.with_state(|state| IndexSizes {
+            live: state.live.len(),
+            settled: state.settled.len(),
+            edges: state.edges.len(),
+            below: state.below.values().map(IndexSet::len).sum(),
+            roots: state.roots.len(),
+            unloaded: state.unloaded.len(),
+            drop_queue: state.drop_queue.len(),
+            pins: state.pins.len(),
+        })
+    }
+
+    /// The kept contexts' idle state, for tests (a diagnostic, computed on demand): how many are kept and how many
+    /// are idle, how many disagree with a full recompute (an idle period without `inactive()`, or `inactive()`
+    /// without one; an expiry order that differs from the idle periods, or is not sorted), and how many idle checks
+    /// covered every scope.
+    pub fn idle_state(&self) -> IdleState {
+        self.with_state(|state| {
+            let mut mismatches = 0;
+            let mut idle = 0;
+            for (conversation_id, kept) in &state.contexts {
+                if kept.idle_since.is_some() {
+                    idle += 1;
+                }
+                if kept.idle_since.is_some() != state.inactive(*conversation_id) {
+                    mismatches += 1;
+                }
+                if state.idle_order.get(conversation_id).copied() != kept.idle_since {
+                    mismatches += 1;
+                }
+            }
+            let mut previous = f64::NEG_INFINITY;
+            for (conversation_id, idle_since) in &state.idle_order {
+                if *idle_since < previous
+                    || state
+                        .contexts
+                        .get(conversation_id)
+                        .and_then(|kept| kept.idle_since)
+                        != Some(*idle_since)
+                {
+                    mismatches += 1;
+                }
+                previous = *idle_since;
+            }
+            IdleState {
+                contexts: state.contexts.len(),
+                idle_contexts: idle,
+                idle_mismatches: mismatches,
+                full_idle_checks: state.full_idle_checks,
+            }
+        })
+    }
+
+    /// Scheduling state and every live task with its derived state, read on the Session line. Runs no task code: a
+    /// pending migration shows as `ready` with `migrates`, and only a migration the scheduler already tried, or one
+    /// that cannot exist, shows as failed.
+    pub async fn inspect(
+        &self,
+        snapshot: Arc<dyn RegistrySnapshot>,
+    ) -> Result<SchedulerInspection, AbortReason> {
+        self.published().await?;
+        self.load_scopes(false).await?;
+        let now = (self.now)();
+        let records: Vec<Arc<AnyTaskRecord>> =
+            self.with_state(|state| state.live.values().cloned().collect());
+        let mut tasks = Vec::new();
+        for record in records {
+            let task = snapshot.task(&record.kind);
+            let state = self.with_state(|state| state.inspect_task(&record, task, now));
+            tasks.push(TaskInspection {
+                record: (*record).clone(),
+                state,
+            });
+        }
+        let scheduling = self.with_state(|state| {
+            if state.closing {
+                Scheduling::Closing
+            } else if state.enabled {
+                Scheduling::Running
+            } else {
+                Scheduling::Paused
+            }
+        });
+        Ok(SchedulerInspection { scheduling, tasks })
+    }
+
+    fn create_invocation(
+        &self,
+        state: &mut State,
+        record: &Arc<AnyTaskRecord>,
+        mode: InvocationMode,
+        extension: Option<String>,
+    ) -> Arc<Invocation> {
+        let controller = AbortController::new();
+        // Upstream's `providerSessionsByRuntime` and `closeSignals`, kept with the runtime's signal.
+        controller
+            .signal()
+            .attach(ProviderSessions(self.provider_session_ids.clone()));
+        controller
+            .signal()
+            .attach(CloseSignal(self.closed.signal().clone()));
+        let (finish, done) = oneshot::channel::<()>();
+        let done = done.map(|_| ()).boxed().shared();
+        let context = with_abort_signal(controller.signal(), &self.context);
+        let invocation = Arc::new(Invocation {
+            task_id: record.id,
+            kind: record.kind.clone(),
+            extension,
+            conversation_id: record.conversation_id,
+            mode,
+            controller,
+            state: Mutex::new(InvocationState {
+                links: if record.started_at.is_none() {
+                    record.links.clone()
+                } else {
+                    None
+                },
+                context,
+                record: Some(record.clone()),
+                fault: None,
+                watches: Vec::new(),
+                timers: IndexMap::new(),
+                next_timer: 0,
+                ended: false,
+            }),
+            done,
+            finish: Mutex::new(Some(finish)),
+        });
+        state.invocations.insert(record.id, invocation.clone());
+        invocation
+    }
+
+    fn start(&self, reservation: Reservation) {
+        let this = self.arc();
+        let invocation = reservation.invocation.clone();
+        tokio::spawn(async move {
+            let ran = AssertUnwindSafe(async {
+                match invocation.mode {
+                    InvocationMode::Run => this.run(reservation).await,
+                    InvocationMode::Abort => this.run_abort(reservation).await,
+                }
+            })
+            .catch_unwind()
+            .await;
+            let failure = match ran {
+                Ok(Ok(())) => None,
+                Ok(Err(failure)) => Some(failure),
+                Err(panic) => Some(panic_reason(panic)),
+            };
+            if let Some(failure) = failure {
+                (this.report)(
+                    failure,
+                    ReportInfo::TaskError {
+                        task: invocation.report_task(),
+                        extension: invocation.extension.clone(),
+                    },
+                    Some(invocation.context()),
+                );
+            }
+            this.end(&invocation);
+            {
+                let mut state = invocation.state.lock();
+                state.record = None;
+                state.links = None;
+                state.fault = None;
+            }
+            invocation.finish();
+            this.kick();
+        });
+    }
+
+    /// Run phase handlers, each preceded by a step that decides on the line whether the invocation continues.
+    async fn run(&self, reservation: Reservation) -> Result<(), AbortReason> {
+        let Reservation {
+            invocation,
+            task,
+            snapshot,
+            publication,
+        } = reservation;
+        let run = Arc::new(Mutex::new(RunState {
+            task,
+            snapshot,
+            publication,
+            reported: None,
+        }));
+        let phase = Arc::new(Phase {
+            snapshot: {
+                let run = run.clone();
+                Arc::new(move || run.lock().snapshot.clone())
+            },
+            task: {
+                let run = run.clone();
+                Arc::new(move || run.lock().task.clone())
+            },
+            agent: Mutex::new(None),
+        });
+        let runtime = Arc::new(InvocationRuntime {
+            scheduler: self.arc(),
+            invocation: invocation.clone(),
+            phase: phase.clone(),
+        });
+        let progress: Progress = {
+            let this = self.weak.clone();
+            let run = run.clone();
+            let invocation = invocation.clone();
+            Arc::new(move |tx, current| match this.upgrade() {
+                Some(this) => this.progress(tx, current, &run, &invocation),
+                None => Ok(true),
+            })
+        };
+        let mut current = self
+            .step(
+                &invocation,
+                Box::new(|state, task| state.rules(task, None)),
+                Some(progress.clone()),
+            )
+            .await;
+        while let Some(task) = current {
+            if self.closing() {
+                break;
+            }
+            let runtime = runtime.clone();
+            let progress = progress.clone();
+            let phase = phase.clone();
+            let run = run.clone();
+            let invocation_ = invocation.clone();
+            current = self
+                .phase(&invocation, &task.clone(), async move {
+                    let checkpoint = checkpoint_of(&task.state).clone();
+                    // Each phase handler resolves its agent afresh, at first use.
+                    *phase.agent.lock() = None;
+                    let definition = run.lock().task.clone();
+                    let name = phase_name(&checkpoint);
+                    let ran = AssertUnwindSafe(definition.definition.run_phase(
+                        &name,
+                        (*task).clone(),
+                        runtime,
+                        invocation_.context(),
+                    ))
+                    .catch_unwind()
+                    .await;
+                    let previous = PhaseResult {
+                        checkpoint,
+                        failure: match ran {
+                            Ok(Ok(())) => None,
+                            Ok(Err(failure)) => Some(failure),
+                            Err(panic) => Some(panic_reason(panic)),
+                        },
+                    };
+                    self.step(
+                        &invocation_,
+                        Box::new(move |state, next| state.rules(next, Some(&previous))),
+                        Some(progress),
+                    )
+                    .await
+                })
+                .await;
+        }
+        // A gate's sleep committed under a snapshot the registry has since replaced: the phase could not take a fresh
+        // one, so it is woken as a publication would have woken it.
+        let publication = run.lock().publication;
+        let record = self.with_state(|state| {
+            state
+                .live
+                .get(&invocation.task_id)
+                .cloned()
+                .filter(|_| state.publications != publication)
+        });
+        if let Some(record) = record {
+            self.wake_gate(&record);
+            self.kick();
+        }
+        Ok(())
+    }
+
+    /// A phase owns its decision commit, not the next handler, a durable wait, or recovery.
+    async fn phase<T: Send>(
+        &self,
+        invocation: &Arc<Invocation>,
+        task: &Arc<AnyTaskRecord>,
+        run: impl Future<Output = T> + Send,
+    ) -> T {
+        let parent: Arc<dyn TelemetryContext> = match &task.trace {
+            Some(trace) => match self.telemetry.propagation() {
+                Some(propagation) => propagation.extract(Some(trace)),
+                None => self.telemetry.clone(),
+            },
+            None => self.telemetry.clone(),
+        };
+        let checkpoint = checkpoint_of(&task.state).clone();
+        let phase = phase_name(&checkpoint);
+        let attempt = checkpoint.get("attempt").and_then(JsonValue::as_f64);
+        let resumed = self.with_state(|state| state.resumed.shift_remove(&task.id));
+        let mut attributes = SpanAttributes::from([
+            (
+                "task.id".to_owned(),
+                AttributeValue::Number(task.id.0 as f64),
+            ),
+            (
+                "task.name".to_owned(),
+                AttributeValue::from(task.kind.as_str()),
+            ),
+            ("phase".to_owned(), AttributeValue::from(phase.as_str())),
+            (
+                "kind".to_owned(),
+                AttributeValue::from(match invocation.mode {
+                    InvocationMode::Run => "run",
+                    InvocationMode::Abort => "abort",
+                }),
+            ),
+            ("resumed".to_owned(), AttributeValue::Boolean(resumed)),
+        ]);
+        if let Some(attempt) = attempt {
+            attributes.insert("attempt".to_owned(), AttributeValue::Number(attempt));
+        }
+        let starter = create_typed_span_starter(parent, &[&DURABLE_TELEMETRY_SCHEMA]);
+        let result = starter
+            .start_span("pi.durable.phase", attributes, |span, _child| async move {
+                if let Some(propagation) = span.propagation() {
+                    let links = invocation.state.lock().links.clone();
+                    for carrier in links.into_iter().flatten() {
+                        span.add_link(&SpanLink::new(propagation.extract(Some(&carrier))));
+                    }
+                }
+                let previous = invocation.context();
+                invocation.state.lock().context = with_telemetry(span.clone(), &previous);
+                let started = std::time::Instant::now();
+                let value = run.await;
+                let (terminal, status) = {
+                    let mut state = invocation.state.lock();
+                    state.context = previous;
+                    let record_state = state
+                        .record
+                        .as_ref()
+                        .map_or_else(|| task.state.clone(), |record| record.state.clone());
+                    let terminal = state.fault.clone().or(match &record_state {
+                        TaskState::Terminal { outcome } | TaskState::Completing { outcome } => {
+                            Some(outcome.clone())
+                        }
+                        _ => None,
+                    });
+                    (terminal, (record_state, state.ended))
+                };
+                let (record_state, ended) = status;
+                let outcome = match &terminal {
+                    Some(TaskOutcome::Completed { .. }) => "done".to_owned(),
+                    Some(TaskOutcome::Aborted { .. }) => "aborted".to_owned(),
+                    Some(_) => "faulted".to_owned(),
+                    None => match &record_state {
+                        TaskState::Waiting { .. } => "waiting".to_owned(),
+                        TaskState::Sleeping { .. } => "sleeping".to_owned(),
+                        _ if ended || self.closing() => "aborted".to_owned(),
+                        state => format!("next={}", phase_name(checkpoint_of(state))),
+                    },
+                };
+                span.set_attributes(&SpanAttributes::from([(
+                    "outcome".to_owned(),
+                    AttributeValue::from(outcome.as_str()),
+                )]));
+                match &terminal {
+                    Some(
+                        terminal @ (TaskOutcome::Faulted { .. }
+                        | TaskOutcome::Failed { .. }
+                        | TaskOutcome::Orphaned { .. }),
+                    ) => {
+                        let message = match terminal {
+                            TaskOutcome::Orphaned { reason } => reason.clone(),
+                            TaskOutcome::Faulted { error } | TaskOutcome::Failed { error, .. } => {
+                                error.message.clone()
+                            }
+                            _ => String::new(),
+                        };
+                        span.set_status(&SpanStatus::Error {
+                            error: Some(SpanError {
+                                name: format!("task_{}", terminal.status()),
+                                message: owned_slice(&message, 0, Some(500)),
+                            }),
+                        });
+                    }
+                    _ if outcome == "aborted" => span.set_status(&SpanStatus::Ok),
+                    _ => {}
+                }
+                let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+                let attributes = SpanAttributes::from([
+                    ("task".to_owned(), AttributeValue::from(task.kind.as_str())),
+                    ("phase".to_owned(), AttributeValue::from(phase.as_str())),
+                    ("outcome".to_owned(), AttributeValue::from(outcome.as_str())),
+                ]);
+                let metric = self.duration_metric.clone();
+                let span_context: &dyn TelemetryContext = &*span;
+                if let Err(panic) = catch_unwind(AssertUnwindSafe(|| {
+                    metric.record(elapsed, Some(&attributes), Some(span_context));
+                })) {
+                    (self.report)(panic_reason(panic), TELEMETRY, None);
+                }
+                Ok::<T, std::convert::Infallible>(value)
+            })
+            .await;
+        match result {
+            Ok(value) => value,
+            Err(never) => match never {},
+        }
+    }
+
+    /// Rule 5, progress: refresh the snapshot; hand over to a replacement definition that can take the task, writing
+    /// it back as `pending`, or keep running under the old one, reported once per resolved definition. Returns whether
+    /// the invocation continues.
+    fn progress(
+        &self,
+        tx: &Transaction,
+        current: &Arc<AnyTaskRecord>,
+        run: &Mutex<RunState>,
+        invocation: &Arc<Invocation>,
+    ) -> Result<bool, AbortReason> {
+        let publication = self.with_state(|state| state.publications);
+        let snapshot = self.registry.snapshot();
+        let next = snapshot.task(&current.kind);
+        let report = {
+            let mut run = run.lock();
+            run.publication = publication;
+            run.snapshot = snapshot;
+            if next.as_ref().is_some_and(|next| next.same(&run.task)) {
+                return Ok(true);
+            }
+            if let Some(next) = &next
+                && can_reserve(next, current)
+            {
+                tx.set_task(pending_again(current))?;
+                return Ok(false);
+            }
+            let reported = match &run.reported {
+                None => false,
+                Some(reported) => match (reported, &next) {
+                    (None, None) => true,
+                    (Some(reported), Some(next)) => reported.same(next),
+                    _ => false,
+                },
+            };
+            if reported {
+                None
+            } else {
+                run.reported = Some(next.clone());
+                Some(outdated_reason(next.as_ref(), current))
+            }
+        };
+        if let Some(reason) = report {
+            (self.report)(
+                error(format!(
+                    "Task {} keeps running under its old {} definition",
+                    current.id, current.kind
+                )),
+                ReportInfo::TaskOutdated {
+                    task: report_task_of_record(current),
+                    extension: invocation.extension.clone(),
+                    reason: match reason {
+                        BlockedReason::MissingTask => TaskOutdatedReason::MissingTask,
+                        BlockedReason::TaskTooOld => TaskOutdatedReason::TaskTooOld,
+                        BlockedReason::MigrationFailed => TaskOutdatedReason::MigrationFailed,
+                    },
+                },
+                Some(invocation.context()),
+            );
+        }
+        Ok(true)
+    }
+
+    /// Run the abort handler once; rules 1, 2, and 4 apply, and returning without an outcome faults.
+    async fn run_abort(&self, reservation: Reservation) -> Result<(), AbortReason> {
+        let invocation = reservation.invocation.clone();
+        let current = self.with_state(|state| state.live.get(&invocation.task_id).cloned());
+        let Some(current) = current else {
+            return Ok(());
+        };
+        if self.closing() {
+            return Ok(());
+        }
+        let task = current.clone();
+        self.phase(&invocation, &current, async {
+            let snapshot = reservation.snapshot.clone();
+            let definition = reservation.task.clone();
+            let phase = Arc::new(Phase {
+                snapshot: Arc::new(move || snapshot.clone()),
+                task: {
+                    let definition = definition.clone();
+                    Arc::new(move || definition.clone())
+                },
+                agent: Mutex::new(None),
+            });
+            let runtime = Arc::new(InvocationRuntime {
+                scheduler: self.arc(),
+                invocation: invocation.clone(),
+                phase,
+            });
+            let ran = AssertUnwindSafe(definition.definition.run_abort(
+                (*task).clone(),
+                runtime,
+                invocation.context(),
+            ))
+            .catch_unwind()
+            .await;
+            let failure = match ran {
+                Ok(Ok(())) => None,
+                Ok(Err(failure)) => Some(failure),
+                Err(panic) => Some(panic_reason(panic)),
+            };
+            let message = format!(
+                "Abort handler of task {} returned without a terminal outcome",
+                invocation.task_id
+            );
+            self.step(
+                &invocation,
+                Box::new(move |_, _| StepPlan::Fault {
+                    error: failure.clone().unwrap_or_else(|| error(message.clone())),
+                }),
+                None,
+            )
+            .await;
+        })
+        .await;
+        Ok(())
+    }
+
+    /// One decision on the Session line, before a phase: a decision region (`region()`) that reads the task's record.
+    /// A task that is no longer running (rule 1: terminal, `completing`, `waiting`, or `sleeping`) or a closing
+    /// Harness (rule 2) ends the invocation without a write; otherwise `plan` decides, and a decision that stands is
+    /// applied: the invocation continues, with `progress` for rule 5, or ends, with a fault written. Ending happens
+    /// inside the callback, before a fault's Harness cleanup. A rejected step, such as admission after close, also
+    /// ends the invocation. Its outcome goes to the invocation only, so it is a scheduler commit
+    /// (`commit_internal()`).
+    async fn step(
+        &self,
+        invocation: &Arc<Invocation>,
+        mut plan: PlanStep,
+        progress: Option<Progress>,
+    ) -> Option<Arc<AnyTaskRecord>> {
+        let fault: Arc<Mutex<Option<AbortReason>>> = Arc::default();
+        let fault_ = fault.clone();
+        let this = self.arc();
+        let invocation_ = invocation.clone();
+        let continued = self
+            .session
+            .commit_internal(
+                change(move |tx| {
+                    async move {
+                        let id = invocation_.task_id;
+                        let (current, step) = this
+                            .region(
+                                |state| match state.live_record(id) {
+                                    Some(found)
+                                        if matches!(found.state, TaskState::Running { .. })
+                                            && !state.closing =>
+                                    {
+                                        let step = plan(state, &found);
+                                        (Some(found), step)
+                                    }
+                                    _ => (None, StepPlan::End),
+                                },
+                                false,
+                            )
+                            .await?;
+                        match &step {
+                            StepPlan::Continue => return Ok(current),
+                            StepPlan::Progress => {
+                                let progress = progress.as_ref().expect("a run step has progress");
+                                let current = current.as_ref().expect("progress has a record");
+                                if progress(tx, current)? {
+                                    return Ok(Some(current.clone()));
+                                }
+                            }
+                            _ => {}
+                        }
+                        this.end(&invocation_);
+                        if matches!(step, StepPlan::Cascade) {
+                            this.with_state(|state| {
+                                state.cascade_pending = true;
+                                state.schedule_reconcile();
+                            });
+                        }
+                        if let StepPlan::Fault { error } = step {
+                            let outcome = TaskOutcome::Faulted {
+                                error: TaskOutcomeError {
+                                    message: error_message(&error),
+                                    detail: None,
+                                },
+                            };
+                            *fault_.lock() = Some(error);
+                            invocation_.state.lock().fault = Some(outcome.clone());
+                            let current = current.expect("a fault has a record");
+                            this.terminate(tx, &current, outcome).await?;
+                        }
+                        Ok(None)
+                    }
+                    .boxed()
+                }),
+                &without_abort_signal(&invocation.context()),
+            )
+            .await;
+        match continued {
+            Ok(continued) => {
+                // Reported once the fault is durable: a host may count it, for example toward a breaker.
+                if let Some(fault) = fault.lock().take() {
+                    (self.report)(
+                        fault,
+                        ReportInfo::TaskFaulted {
+                            task: invocation.report_task(),
+                            extension: invocation.extension.clone(),
+                            reason: TaskFaultedReason::Threw,
+                        },
+                        Some(invocation.context()),
+                    );
+                }
+                continued
+            }
+            Err(failure) => {
+                // The step writes the scheduler's own decision, a fault or a terminal record; a throw there would
+                // otherwise leave the task running, to be reserved and run again.
+                self.end(invocation);
+                self.fail_session(failure, Some(&invocation.context()));
+                None
+            }
+        }
     }
 
     /// Write an outcome the scheduler decided. While the task's ordinary owned work is live it holds as `completing`
@@ -2993,92 +4093,1844 @@ impl TaskScheduler {
         record: &Arc<AnyTaskRecord>,
         outcome: SchedulerOutcome,
     ) -> Result<(), AbortReason> {
-        todo!("durable-harness-scheduler-2")
+        self.load_scopes(false).await?;
+        let id = record.id;
+        if self
+            .region(
+                |state| state.has_owned_live(id, Some(&overlay_of(tx)), None),
+                true,
+            )
+            .await?
+        {
+            tx.set_task(with_state(record, TaskState::Completing { outcome }))?;
+            return Ok(());
+        }
+        tx.set_task(with_state(
+            record,
+            TaskState::Terminal {
+                outcome: outcome.clone(),
+            },
+        ))?;
+        (self.settle_outcome)(tx, record, outcome).await
     }
 
-    /// On the line: wait until every commit admitted before is published.
-    async fn published(&self) -> Result<(), AbortReason> {
-        todo!("durable-harness-scheduler-2")
-    }
-
-    /// Sizes of the ownership indexes, for tests that bound the scheduler's memory.
-    pub fn index_sizes(&self) -> IndexSizes {
-        todo!("durable-harness-scheduler-2")
-    }
-
-    /// The kept contexts' idle state, for tests (a diagnostic, computed on demand).
-    pub fn idle_state(&self) -> IdleState {
-        todo!("durable-harness-scheduler-2")
-    }
-
-    /// Scheduling state and every live task with its derived state, read on the Session line. Runs no task code.
-    pub async fn inspect(
+    /// Replace a running task's state with what it committed. A terminal state holds as `completing` while ordinary
+    /// owned work is live, judged on the commit's candidates, so work the same commit creates below the task counts.
+    /// A wait is validated first.
+    async fn commit_state(
         &self,
-        snapshot: Arc<dyn RegistrySnapshot>,
-    ) -> Result<SchedulerInspection, AbortReason> {
-        todo!("durable-harness-scheduler-2")
+        tx: &Transaction,
+        invocation: &Invocation,
+        current: &Arc<AnyTaskRecord>,
+        next: NextTaskState,
+    ) -> Result<(), AbortReason> {
+        match &next {
+            NextTaskState::Waiting { on, policy, .. } => {
+                self.validate_wait(tx, invocation, current, on, *policy)
+                    .await?;
+            }
+            NextTaskState::Sleeping { .. } => validate_sleep(invocation, current, &next)?,
+            NextTaskState::Terminal { outcome } => {
+                let overlay = overlay_of(tx);
+                self.load_scopes(false).await?;
+                for record in overlay.tasks.values() {
+                    self.load_chain(parent_of(&node_of(record)), Some(&overlay))
+                        .await?;
+                }
+                let id = current.id;
+                if self
+                    .region(
+                        |state| state.has_owned_live(id, Some(&overlay_of(tx)), None),
+                        true,
+                    )
+                    .await?
+                {
+                    tx.set_task(with_state(
+                        &progressed(current),
+                        TaskState::Completing {
+                            outcome: outcome.clone(),
+                        },
+                    ))?;
+                    return Ok(());
+                }
+            }
+            NextTaskState::Running { .. } => {}
+        }
+        // A state the task committed that differs from its current one is progress: its restart count starts over.
+        // The same checkpoint committed again, for example as intent before an effect, is not, and keeps the wake.
+        let mut was = serde_json::to_value(&current.state).map_err(AbortReason::error)?;
+        if let Some(was) = was.as_object_mut() {
+            was.remove("wake");
+        }
+        let same = json_equal(
+            &was,
+            &serde_json::to_value(&next).map_err(AbortReason::error)?,
+        );
+        if same {
+            tx.set_task((**current).clone())?;
+        } else {
+            tx.set_task(with_state(&progressed(current), next_state(next)))?;
+        }
+        Ok(())
+    }
+
+    /// A wait names existing tasks, and `failFast` only tasks the waiter owns. It may not close a cycle in the
+    /// wait-for graph, whose edges run from each task to what it waits on and to its live ordinary owned work (spec
+    /// §5.5); waiting on itself or on an owner holding it are the shortest such cycles. An abort handler cannot wait.
+    ///
+    /// Invariant: the wait-for graph is acyclic. Only a wait adds an edge between existing tasks, as a new task has
+    /// only incoming edges, so checking each wait maintains it.
+    async fn validate_wait(
+        &self,
+        tx: &Transaction,
+        invocation: &Invocation,
+        current: &Arc<AnyTaskRecord>,
+        on: &[TaskId],
+        policy: JoinPolicy,
+    ) -> Result<(), AbortReason> {
+        if invocation.mode == InvocationMode::Abort {
+            return Err(error(format!(
+                "Abort handler of task {} cannot wait",
+                current.id
+            )));
+        }
+        // Owned work is found by walks down, which need the chains of every live task loaded.
+        self.load_scopes(false).await?;
+        // Tasks in `on` that are not live, read from Storage: terminal, or missing.
+        let mut ended: HashMap<TaskId, Option<Arc<AnyTaskRecord>>> = HashMap::new();
+        loop {
+            let checked = self
+                .region(
+                    |state| state.check_wait(current, on, policy, &overlay_of(tx), &ended),
+                    true,
+                )
+                .await?;
+            match checked {
+                None => return Ok(()),
+                Some(CheckedWait::Missing(missing)) => {
+                    let storage = self.session.line_storage();
+                    for id in missing {
+                        let record = storage.task(id, &self.context).await?;
+                        ended.insert(id, record.map(Arc::new));
+                    }
+                }
+                Some(CheckedWait::Refused(refused)) => return Err(refused),
+            }
+        }
+    }
+
+    /// End an invocation: its runtime operations reject from now on, its signal aborts, its watches stop, and its task
+    /// is free.
+    fn end(&self, invocation: &Arc<Invocation>) {
+        let (watches, timers) = {
+            let mut state = invocation.state.lock();
+            if state.ended {
+                return;
+            }
+            state.ended = true;
+            (
+                std::mem::take(&mut state.watches),
+                std::mem::take(&mut state.timers),
+            )
+        };
+        self.with_state(|state| {
+            if state
+                .invocations
+                .get(&invocation.task_id)
+                .is_some_and(|current| Arc::ptr_eq(current, invocation))
+            {
+                state.invocations.shift_remove(&invocation.task_id);
+                if state.live.contains_key(&invocation.task_id) {
+                    state.runnable.insert(invocation.task_id);
+                }
+            }
+        });
+        for watch in watches {
+            drop(watch.stop());
+        }
+        for (_, disarm) in timers {
+            disarm();
+        }
+        // Pending waits bound to the invocation, such as a tool's waitForTask(), reject with it.
+        invocation.controller.abort(Some(ended_error(invocation)));
+    }
+
+    /// On the line: wait until every commit admitted before is published, for a decision that reads what cannot be
+    /// keyed, every live task (open, inspection) or every task a conversation abort reaches.
+    async fn published(&self) -> Result<(), AbortReason> {
+        match self.session.touch(ALL_KEYS) {
+            Some(gate) => gate.await,
+            None => Ok(()),
+        }
+    }
+
+    /// Commit after rereading the task on the line and gating the invocation. Registered on the line at the call.
+    fn gated<T: Send + 'static>(
+        &self,
+        invocation: &Arc<Invocation>,
+        change_: GatedChange<T>,
+        context: &Context,
+        options: Option<CommitOptions>,
+    ) -> BoxFuture<'static, Result<T, AbortReason>> {
+        if invocation.ended() {
+            return futures::future::ready(Err(ended_error(invocation))).boxed();
+        }
+        let this = self.arc();
+        let invocation_ = invocation.clone();
+        self.session.commit_with(
+            change(move |tx| {
+                async move {
+                    if invocation_.ended() {
+                        return Err(ended_error(&invocation_));
+                    }
+                    if this.closing() {
+                        return Err(closed_error(this.session.failure().as_ref()));
+                    }
+                    let id = invocation_.task_id;
+                    let mode = invocation_.mode;
+                    let current = this
+                        .region(
+                            |state| {
+                                let Some(found) = state.live_record(id) else {
+                                    return Err(error(format!("Task {id} is terminal")));
+                                };
+                                if !matches!(found.state, TaskState::Running { .. }) {
+                                    return Err(error(format!(
+                                        "Task {id} is {}",
+                                        found.state.status().as_str()
+                                    )));
+                                }
+                                if mode == InvocationMode::Run && found.abort_requested {
+                                    return Err(error(format!(
+                                        "Task {id} has a durable abort mark"
+                                    )));
+                                }
+                                Ok(found)
+                            },
+                            false,
+                        )
+                        .await??;
+                    // The step that ends it may have run while the region waited.
+                    if invocation_.ended() {
+                        return Err(ended_error(&invocation_));
+                    }
+                    change_(tx, current).await
+                }
+                .boxed()
+            }),
+            context,
+            Some(TransactionScope {
+                conversation_id: Some(invocation.conversation_id),
+                task_id: Some(invocation.task_id),
+            }),
+            options,
+        )
+    }
+}
+
+/// `#progress()` bound to one run invocation.
+type Progress =
+    Arc<dyn Fn(&Transaction, &Arc<AnyTaskRecord>) -> Result<bool, AbortReason> + Send + Sync>;
+
+/// The change of a gated commit: what it does with the transaction and the task's current record.
+type GatedChange<T> = Box<
+    dyn for<'t> FnOnce(&'t Transaction, Arc<AnyTaskRecord>) -> BoxFuture<'t, Result<T, AbortReason>>
+        + Send,
+>;
+
+/// What a run invocation's phases share: the definition and snapshot of the current phase, and the outdated
+/// definition already reported.
+struct RunState {
+    task: AnyTask,
+    snapshot: Arc<dyn RegistrySnapshot>,
+    publication: u64,
+    reported: ReportedTask,
+}
+
+/// `#checkWait()`'s answer when the wait cannot be stored yet.
+enum CheckedWait {
+    Missing(Vec<TaskId>),
+    Refused(AbortReason),
+}
+
+/// The Harness's close signal, attached to each runtime's signal (`closeSignals`).
+#[derive(Clone)]
+struct CloseSignal(AbortSignal);
+
+impl Invocation {
+    fn ended(&self) -> bool {
+        self.state.lock().ended
+    }
+
+    fn context(&self) -> Context {
+        self.state.lock().context.clone()
+    }
+
+    fn finish(&self) {
+        if let Some(finish) = self.finish.lock().take() {
+            let _ = finish.send(());
+        }
+    }
+
+    fn report_task(&self) -> ReportTask {
+        ReportTask {
+            id: self.task_id,
+            kind: self.kind.clone(),
+            conversation_id: self.conversation_id,
+        }
     }
 }
 
 impl State {
-    /// A sleeping record that cannot wake yet (`#asleep()`).
+    /// A sleeping record that cannot wake yet (`asleep()`), unless a gate wake runs it before its time.
     fn asleep(&self, record: &AnyTaskRecord, now: f64) -> bool {
-        todo!("durable-harness-scheduler-2")
+        asleep(record, now) && !self.gate_wakes.contains(&record.id)
     }
 
-    /// Live tasks a task waits for before its next invocation (`#waitingOn()`).
+    /// A reservation pass's decision region: the candidates it drops (gone, holding, waiting, asleep, or with an
+    /// invocation), whether one waits for a cascade, and the runnable records to resolve. Iterating the candidates is
+    /// not keyed: a pass that misses a task a pending commit makes runnable only delays it, as does skipping one with
+    /// an invocation without reading its record, or a waiter's check whether what it waits on is still live.
+    fn plan_reservation(&self, candidates: &IndexSet<TaskId>, now: f64) -> ReservationPlan {
+        let mut dropped = Vec::new();
+        let mut ready = Vec::new();
+        let mut cascade = false;
+        for id in candidates {
+            if self.invocations.contains_key(id) {
+                dropped.push(*id);
+                continue;
+            }
+            // It returns once what it waits for ends, its record changes, or the work below it ends; a sleep at the
+            // first pass after its time comes, which the timer, `resume()`, or any change starts.
+            let Some(record) = self.live_record(*id) else {
+                dropped.push(*id);
+                continue;
+            };
+            if matches!(record.state, TaskState::Completing { .. })
+                || !self.waiting_on(&record, true).is_empty()
+                || self.asleep(&record, now)
+            {
+                dropped.push(*id);
+                continue;
+            }
+            if !record.abort_requested
+                && !record.background
+                && self.below_cancelled(parent_of(&node_of(&record)))
+            {
+                cascade = true;
+                continue;
+            }
+            let woke = self.woke(&record, now);
+            ready.push((record, woke));
+        }
+        ReservationPlan {
+            dropped,
+            cascade,
+            ready,
+        }
+    }
+
+    /// How a run-mode reservation ends a record's wait or sleep (spec suspendable §2.4): a wait's wake names the
+    /// terminal tasks of its `on` (all of them unless `any`), read as task records; a sleep's, the key that woke it,
+    /// consumed, or its deadline, with the keys that hold nothing expired. None for an abort, or for a record that
+    /// neither waits nor sleeps.
+    fn woke(&self, record: &AnyTaskRecord, now: f64) -> Option<Woke> {
+        if record.abort_requested {
+            return None;
+        }
+        match &record.state {
+            TaskState::Waiting { on, policy, .. } => {
+                let ended = if *policy == JoinPolicy::Any {
+                    on.iter()
+                        .copied()
+                        .filter(|id| self.live_record(*id).is_none())
+                        .collect()
+                } else {
+                    on.clone()
+                };
+                Some(Woke {
+                    wake: WakeReason::Tasks { ended },
+                    memos: Memos::new(),
+                })
+            }
+            // Not asleep: due, or woken at its gates, which needs no wake unless its deadline passed.
+            TaskState::Sleeping { .. } => sleep_wake(&record.state, record.memos.as_ref(), now)
+                .map(|woke| Woke {
+                    wake: woke.wake,
+                    memos: woke.memos,
+                }),
+            _ => None,
+        }
+    }
+
+    /// Live tasks a task waits for before its next invocation: its live ordinary owned work when abort-marked, since
+    /// abort runs bottom-up, otherwise the live part of the `on` of a wait; none for an `any` wait one of whose tasks
+    /// ended.
     fn waiting_on(&self, record: &AnyTaskRecord, first: bool) -> Vec<TaskId> {
-        todo!("durable-harness-scheduler-2")
+        if record.abort_requested {
+            return self.owned_live(record.id, None, first, None);
+        }
+        let TaskState::Waiting { on, policy, .. } = &record.state else {
+            return Vec::new();
+        };
+        if *policy == JoinPolicy::Any && !on.iter().all(|id| self.live.contains_key(id)) {
+            return Vec::new();
+        }
+        if !first {
+            return on
+                .iter()
+                .copied()
+                .filter(|id| self.live.contains_key(id))
+                .collect();
+        }
+        on.iter()
+            .copied()
+            .find(|id| self.live.contains_key(id))
+            .into_iter()
+            .collect()
     }
 
     /// `#fit()`.
     fn fit(&self, id: TaskId, version: u32, task: Option<AnyTask>) -> Fit {
-        todo!("durable-harness-scheduler-2")
+        let Some(task) = task else {
+            return Fit::Blocked {
+                reason: BlockedReason::MissingTask,
+                error: None,
+            };
+        };
+        let defined = task.definition.version();
+        if defined == version {
+            return Fit::Fits {
+                task,
+                migrates: false,
+            };
+        }
+        if defined < version {
+            return Fit::Blocked {
+                reason: BlockedReason::TaskTooOld,
+                error: None,
+            };
+        }
+        if let Some(failed) = self.failed_migrations.get(&id)
+            && failed.task.same(&task)
+        {
+            return Fit::Blocked {
+                reason: BlockedReason::MigrationFailed,
+                error: Some(failed.error.clone()),
+            };
+        }
+        Fit::Fits {
+            task,
+            migrates: true,
+        }
     }
 
-    /// `#idle()`.
+    fn inspect_task(
+        &self,
+        record: &AnyTaskRecord,
+        task: Option<AnyTask>,
+        now: f64,
+    ) -> TaskInspectionState {
+        if self.invocations.contains_key(&record.id) {
+            return TaskInspectionState::Running;
+        }
+        if matches!(record.state, TaskState::Completing { .. }) {
+            return TaskInspectionState::Completing;
+        }
+        let on = self.waiting_on(record, false);
+        if !on.is_empty() {
+            return TaskInspectionState::Waiting { on };
+        }
+        if self.asleep(record, now) {
+            let until = match &record.state {
+                TaskState::Sleeping { until, .. } => *until,
+                _ => None,
+            };
+            return TaskInspectionState::Sleeping { until };
+        }
+        match self.fit(record.id, record.version, task) {
+            Fit::Blocked { reason, error } => TaskInspectionState::Blocked { reason, error },
+            Fit::Fits { task, migrates } => {
+                if migrates && !task.definition.has_migrate() {
+                    return TaskInspectionState::Blocked {
+                        reason: BlockedReason::MigrationFailed,
+                        error: Some(missing_migration(record, task.definition.version())),
+                    };
+                }
+                TaskInspectionState::Pending { migrates }
+            }
+        }
+    }
+
+    /// Precedence rules for a run invocation, a decision region of its step. Rules 1 (terminal, `completing`,
+    /// `waiting`, or `sleeping`) and 2 (closing) are applied by `step`. Progress (rule 5) is decided by `progress()`
+    /// once the decision stands, as it takes a registry snapshot.
+    fn rules(&self, current: &AnyTaskRecord, previous: Option<&PhaseResult>) -> StepPlan {
+        // 3. abort mark: end; a fresh abort invocation starts once the task's ordinary owned work is gone.
+        if current.abort_requested {
+            return StepPlan::End;
+        }
+        // An owner's cancellation intent ends it too, before its cascade marks it; reservation then holds it back.
+        if !current.background && self.below_cancelled(parent_of(&node_of(current))) {
+            return StepPlan::Cascade;
+        }
+        let Some(previous) = previous else {
+            return StepPlan::Continue;
+        };
+        // 4. uncaught error.
+        if let Some(failure) = &previous.failure {
+            return StepPlan::Fault {
+                error: failure.clone(),
+            };
+        }
+        // 6. no durable progress.
+        if json_equal(checkpoint_of(&current.state), &previous.checkpoint) {
+            let message = format!(
+                "Task {} phase {} returned without durable progress",
+                current.kind,
+                phase_name(&previous.checkpoint)
+            );
+            return StepPlan::Fault {
+                error: error(message),
+            };
+        }
+        StepPlan::Progress
+    }
+
+    /// `#validateWait()`'s decision region: why the wait is refused, `None` when it may be stored, or the tasks in
+    /// `on` it needs from Storage first, when `ended` lacks them.
+    fn check_wait(
+        &self,
+        current: &AnyTaskRecord,
+        on: &[TaskId],
+        policy: JoinPolicy,
+        overlay: &Overlay,
+        ended: &HashMap<TaskId, Option<Arc<AnyTaskRecord>>>,
+    ) -> Option<CheckedWait> {
+        let mut targets = Vec::new();
+        let mut missing = Vec::new();
+        for id in on {
+            let member = overlay
+                .tasks
+                .get(id)
+                .cloned()
+                .map(Some)
+                .or_else(|| self.live_record(*id).map(Some))
+                .or_else(|| ended.get(id).cloned());
+            let Some(member) = member else {
+                missing.push(*id);
+                continue;
+            };
+            let Some(member) = member else {
+                return Some(CheckedWait::Refused(error(format!(
+                    "Task {id} does not exist"
+                ))));
+            };
+            if policy == JoinPolicy::FailFast && member.owner != Some(current.id) {
+                return Some(CheckedWait::Refused(error(format!(
+                    "Task {} can wait failFast only on tasks it owns; {id} is not one",
+                    current.id
+                ))));
+            }
+            // A live child already holds the waiter (task-owned tasks are never background): waiting on it adds no
+            // edge. A terminal task has no edges.
+            if !matches!(member.state, TaskState::Terminal { .. })
+                && member.owner != Some(current.id)
+            {
+                targets.push(*id);
+            }
+        }
+        if !missing.is_empty() {
+            return Some(CheckedWait::Missing(missing));
+        }
+        if targets.is_empty() {
+            return None;
+        }
+        let cycle = self.wait_cycle(current.id, &targets, overlay)?;
+        let path: Vec<String> = std::iter::once(current.id)
+            .chain(cycle.iter().copied())
+            .map(|id| id.to_string())
+            .collect();
+        Some(CheckedWait::Refused(error(format!(
+            "Task {} cannot wait on {}: {} is a wait cycle",
+            current.id,
+            cycle[0],
+            path.join(" -> ")
+        ))))
+    }
+
+    /// The path from a member of `on` back to `task` in the wait-for graph, if the wait would close a cycle (spec
+    /// §5.1). An edge X -> Y means X cannot settle before Y: Y is in the `on` of waiting X that is not abort-marked, or
+    /// Y is live ordinary owned work of X, which holds X as `completing`. Each task is visited once and each subtree
+    /// walked once, so a check is bounded by the live work it reaches. Part of a decision region: it records every
+    /// record it reads. Owned work is found by walks down, which need the chains of every live task loaded.
+    fn wait_cycle(&self, task: TaskId, on: &[TaskId], overlay: &Overlay) -> Option<Vec<TaskId>> {
+        let mut from: HashMap<TaskId, Option<TaskId>> = HashMap::new();
+        let walked: RefCell<HashSet<TaskId>> = RefCell::new(HashSet::new());
+        let mut pending: Vec<TaskId> = Vec::new();
+        let reach = |from: &mut HashMap<TaskId, Option<TaskId>>,
+                     pending: &mut Vec<TaskId>,
+                     id: TaskId,
+                     via: Option<TaskId>| {
+            if from.contains_key(&id) {
+                return;
+            }
+            from.insert(id, via);
+            pending.push(id);
+        };
+        for id in on {
+            reach(&mut from, &mut pending, *id, None);
+        }
+        while let Some(id) = pending.pop() {
+            if id == task {
+                let mut steps = Vec::new();
+                let mut at = Some(id);
+                while let Some(step) = at {
+                    steps.insert(0, step);
+                    at = from.get(&step).copied().flatten();
+                }
+                return Some(steps);
+            }
+            let record = overlay
+                .tasks
+                .get(&id)
+                .cloned()
+                .or_else(|| self.live_record(id));
+            let Some(record) = record else { continue };
+            if matches!(record.state, TaskState::Terminal { .. }) {
+                continue;
+            }
+            // An abort-marked task waits only for its owned work, as abort runs bottom-up (`waiting_on`).
+            if let TaskState::Waiting { on, .. } = &record.state
+                && !record.abort_requested
+            {
+                for member in on {
+                    reach(&mut from, &mut pending, *member, Some(id));
+                }
+            }
+            if walked.borrow().contains(&id) {
+                continue;
+            }
+            walked.borrow_mut().insert(id);
+            // Below a walked task the walk does not go again: its own walk covered what lies below.
+            let mut found = Vec::new();
+            let enter = |below: TaskId| !walked.borrow().contains(&below);
+            self.walk_down(
+                Node::Task(id),
+                Some(overlay),
+                false,
+                Some(&enter),
+                &mut |item| {
+                    if item.live.is_some() && !item.node.background {
+                        found.push(item.id);
+                    }
+                    ControlFlow::Continue(())
+                },
+            );
+            for below in &found {
+                reach(&mut from, &mut pending, *below, Some(id));
+            }
+            walked.borrow_mut().extend(found);
+        }
+        None
+    }
+
+    /// No live non-background task in the scope; a task whose owner edges are not loaded yet counts as inside.
     fn idle(&self, conversation_id: Option<ConversationId>) -> bool {
-        todo!("durable-harness-scheduler-2")
+        self.quiet(conversation_id, |_| true)
     }
 
-    /// `#inactive()`.
+    /// Whether a kept context's conversation is inactive (spec suspendable §8): idle, or with all its live work parked
+    /// (`parked()`), which holds no invocation however long it waits.
     fn inactive(&self, conversation_id: ConversationId) -> bool {
-        todo!("durable-harness-scheduler-2")
+        self.quiet(Some(conversation_id), |record| !parked(record))
+    }
+
+    /// No live non-background task in the scope that `counts`; one whose owner edges are not loaded yet counts as
+    /// inside.
+    fn quiet(
+        &self,
+        conversation_id: Option<ConversationId>,
+        counts: impl Fn(&AnyTaskRecord) -> bool,
+    ) -> bool {
+        let scope = match conversation_id {
+            None => Scope::Roots,
+            Some(id) => Scope::Conversation(id),
+        };
+        // In a decision region, global idle reads the roots it starts from.
+        if conversation_id.is_none() {
+            self.record(ROOTS_KEY);
+        }
+        // Tasks whose chain is not loaded are not listed below their scope yet; one counts as inside unless its walk
+        // up decides otherwise.
+        for id in &self.unloaded {
+            if let Some(record) = self.live.get(id)
+                && !record.background
+                && counts(record)
+                && self.in_scope(parent_of(&node_of(record)), scope, false) != Some(false)
+            {
+                return false;
+            }
+        }
+        let starts: Vec<ConversationId> = match conversation_id {
+            None => self.roots.iter().copied().collect(),
+            Some(id) => vec![id],
+        };
+        for start in starts {
+            let mut busy = false;
+            self.walk_down(conversation_node(start), None, false, None, &mut |item| {
+                if let Some(live) = &item.live
+                    && !item.node.background
+                    && counts(live)
+                {
+                    busy = true;
+                    return ControlFlow::Break(());
+                }
+                ControlFlow::Continue(())
+            });
+            if busy {
+                return false;
+            }
+        }
+        true
     }
 }
 
-/// Aborted once the Harness running the task of `task_id` closes, or its Session fails, unlike the runtime's own
-/// signal, which an abort mark aborts too: for cleanup a run does after its own abort mark, such as a tool's `cancel`.
-/// Upstream keys it by the runtime object; Rust by the invocation's task.
-pub fn close_signal(task_id: TaskId) -> AbortSignal {
-    todo!("durable-harness-scheduler-2")
+// ─── Invocation runtime ──────────────────────────────────────────────────
+
+/// The erased runtime of one invocation (upstream's `ErasedRuntime`, built by `#runtime()`): every operation over
+/// JSON records. [`TypedRuntime`] gives a phase handler its typed `TaskRuntime` over it.
+pub struct InvocationRuntime {
+    scheduler: Arc<TaskScheduler>,
+    invocation: Arc<Invocation>,
+    phase: Arc<Phase>,
 }
 
-/// The provider session IDs of the Harness running the task of `task_id` (upstream's `providerSessionsByRuntime`, set
-/// where a runtime is created). Upstream keys it by the runtime object; Rust by the invocation's task, as
-/// `close_signal()`.
-pub fn provider_sessions(task_id: TaskId) -> Arc<Mutex<HashSet<String>>> {
-    todo!("durable-harness-scheduler-2")
+/// The erased change of `TaskRuntime::commit`.
+pub type ErasedCommitChange = Box<
+    dyn for<'t> FnOnce(
+            &'t Transaction,
+            TaskRecord,
+        ) -> BoxFuture<'t, Result<Option<NextTaskState>, AbortReason>>
+        + Send,
+>;
+
+tokio::task_local! {
+    /// The `ended_by_crashes()` mark of the runtime commit whose change runs now.
+    static ENDED_BY_CRASHES: Arc<Mutex<Option<String>>>;
 }
 
-/// `state`, marked as ending its task for crashes (`task_interrupted` with `message`), whatever its outcome.
+impl InvocationRuntime {
+    fn ended(&self) -> Result<(), AbortReason> {
+        if self.invocation.ended() {
+            Err(ended_error(&self.invocation))
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn task_id(&self) -> TaskId {
+        self.invocation.task_id
+    }
+
+    pub fn conversation_id(&self) -> ConversationId {
+        self.invocation.conversation_id
+    }
+
+    pub fn signal(&self) -> AbortSignal {
+        self.invocation.controller.signal().clone()
+    }
+
+    pub fn registry(&self) -> Arc<dyn RegistrySnapshot> {
+        (self.phase.snapshot)()
+    }
+
+    /// The name of the task the phase runs, for its hooks.
+    pub fn task_name(&self) -> String {
+        (self.phase.task)().name().to_owned()
+    }
+
+    /// Resolved at most once per phase handler, at first use, with the invocation's context; fixed for the phase.
+    fn shared_agent(&self) -> SharedAgent {
+        let mut agent = self.phase.agent.lock();
+        if let Some(agent) = &*agent {
+            return agent.clone();
+        }
+        let resolving = (self.scheduler.agent)(
+            self.invocation.conversation_id,
+            (self.phase.snapshot)(),
+            self.invocation.context(),
+        )
+        .map(|agent| agent.map(Arc::new))
+        .boxed()
+        .shared();
+        *agent = Some(resolving.clone());
+        resolving
+    }
+
+    pub async fn agent_shared(&self) -> Result<Arc<Agent>, AbortReason> {
+        self.ended()?;
+        self.shared_agent().await
+    }
+
+    pub async fn agent(&self, context: &Context) -> Result<Agent, AbortReason> {
+        self.ended()?;
+        let agent = await_with_context(self.shared_agent(), context).await?;
+        Ok((*agent).clone())
+    }
+
+    pub fn settings(&self) -> Settings {
+        (self.scheduler.settings)()
+    }
+
+    pub fn models(&self) -> Arc<dyn Models> {
+        (self.scheduler.models)()
+    }
+
+    pub async fn env(
+        &self,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn ExecutionEnv>>, AbortReason> {
+        self.ended()?;
+        (self.scheduler.env)(self.invocation.conversation_id, context.clone()).await
+    }
+
+    /// Run hook `invoke` on every handler set of the phase's task in the agent's selected extensions, in order. An
+    /// ordinary error is reported and the next handler runs; once the invocation is signalled, the error propagates.
+    pub async fn each_hook(
+        &self,
+        mut invoke: impl FnMut(
+            &(dyn std::any::Any + Send + Sync),
+        ) -> Option<BoxFuture<'static, Result<(), AbortReason>>>
+        + Send,
+    ) -> Result<(), AbortReason> {
+        let agent = self.agent_shared().await?;
+        let name = self.task_name();
+        for hook in agent_hooks(&agent, &name) {
+            let Some(ran) = invoke(hook.handlers.as_ref()) else {
+                continue;
+            };
+            if let Err(failure) = ran.await {
+                if self.invocation.controller.signal().aborted() {
+                    return Err(failure);
+                }
+                (self.scheduler.report)(
+                    failure,
+                    ReportInfo::ExtensionError {
+                        extension: Some(hook.extension.clone()),
+                        task: Some(self.invocation.report_task()),
+                        conversation_id: None,
+                    },
+                    Some(self.invocation.context()),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// `commit()`: registered on the line at the call.
+    pub fn commit(
+        &self,
+        change_: ErasedCommitChange,
+        context: &Context,
+        options: Option<CommitOptions>,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        let scheduler = self.scheduler.clone();
+        let invocation = self.invocation.clone();
+        let checkpoint: Arc<Mutex<Option<String>>> = Arc::default();
+        let interrupted: Arc<Mutex<Option<(String, TaskInterruptedReason, u32)>>> = Arc::default();
+        let (checkpoint_, interrupted_) = (checkpoint.clone(), interrupted.clone());
+        let scheduler_ = scheduler.clone();
+        let invocation_ = invocation.clone();
+        let committed = scheduler.gated(
+            &invocation,
+            Box::new(move |tx, current| {
+                async move {
+                    let mark: Arc<Mutex<Option<String>>> = Arc::default();
+                    let next = ENDED_BY_CRASHES
+                        .scope(mark.clone(), change_(tx, (*current).clone()))
+                        .await?;
+                    if let Some(next) = &next {
+                        scheduler_
+                            .commit_state(tx, &invocation_, &current, next.clone())
+                            .await?;
+                    }
+                    if let Some(NextTaskState::Running { checkpoint }) = &next
+                        && phase_name(checkpoint) != phase_name(checkpoint_of(&current.state))
+                    {
+                        *checkpoint_.lock() = Some(phase_name(checkpoint));
+                    }
+                    // A task that ends for crashes says so (`task_interrupted`), so a host keeps a crash-loop signal.
+                    if let Some(NextTaskState::Terminal { outcome }) = &next {
+                        let restarts = current.restarts.unwrap_or(0);
+                        let reason = match outcome {
+                            TaskOutcome::Failed { error, .. } => {
+                                interruption_of(error).map(|reason| (error.message.clone(), reason))
+                            }
+                            _ => None,
+                        };
+                        if let Some((message, reason)) = reason {
+                            *interrupted_.lock() = Some((message, reason, restarts));
+                        } else if let Some(message) = mark.lock().take() {
+                            // A task that ended for crashes with another outcome says so itself, as a generation
+                            // whose run answered ends `completed` without its after-run tasks.
+                            *interrupted_.lock() =
+                                Some((message, TaskInterruptedReason::RestartLimit, restarts));
+                        }
+                    }
+                    Ok(())
+                }
+                .boxed()
+            }),
+            context,
+            options,
+        );
+        async move {
+            committed.await?;
+            if let Some((message, reason, restarts)) = interrupted.lock().take() {
+                (scheduler.report)(
+                    error(message),
+                    ReportInfo::TaskInterrupted {
+                        task: invocation.report_task(),
+                        extension: invocation.extension.clone(),
+                        reason,
+                        restarts,
+                    },
+                    Some(invocation.context()),
+                );
+            }
+            if let Some(phase) = checkpoint.lock().take() {
+                let attributes = SpanAttributes::from([(
+                    "phase".to_owned(),
+                    AttributeValue::from(phase.as_str()),
+                )]);
+                invocation
+                    .context()
+                    .telemetry()
+                    .add_event("pi.durable.checkpoint", Some(&attributes));
+            }
+            Ok(())
+        }
+        .boxed()
+    }
+
+    pub async fn memo(
+        &self,
+        name: &str,
+        _context: &Context,
+    ) -> Result<Option<JsonValue>, AbortReason> {
+        self.ended()?;
+        let id = self.invocation.task_id;
+        Ok(self
+            .scheduler
+            .with_state(|state| memo_of(state.live.get(&id).map(|record| &**record), name)))
+    }
+
+    pub fn memo_or(
+        &self,
+        name: &str,
+        candidate: JsonValue,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<JsonValue, AbortReason>> {
+        let name = name.to_owned();
+        self.scheduler.gated(
+            &self.invocation,
+            Box::new(move |tx, current| {
+                async move {
+                    if let Some(winner) = memo_of(Some(&current), &name) {
+                        return Ok(winner);
+                    }
+                    let mut next = (*current).clone();
+                    next.memos
+                        .get_or_insert_with(Memos::new)
+                        .insert(name, candidate.clone());
+                    if current.memos.is_none() && next.key_order.keys().next().is_some() {
+                        next.key_order = KeyOrder::new(
+                            current
+                                .key_order
+                                .keys()
+                                .filter(|key| *key != "memos")
+                                .chain(["memos"]),
+                        );
+                    }
+                    tx.set_task(next)?;
+                    Ok(candidate)
+                }
+                .boxed()
+            }),
+            context,
+            None,
+        )
+    }
+
+    pub async fn read_signal(
+        &self,
+        token: &SignalToken,
+        key: &str,
+        _context: &Context,
+    ) -> Result<Option<SignalState>, AbortReason> {
+        self.ended()?;
+        let id = self.invocation.task_id;
+        let memos = self
+            .scheduler
+            .with_state(|state| state.live.get(&id).and_then(|record| record.memos.clone()));
+        read_signal(memos.as_ref(), token, key)
+    }
+
+    pub fn sleep_until(
+        &self,
+        until: f64,
+        checkpoint: JsonValue,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        let scheduler = self.scheduler.clone();
+        let invocation = self.invocation.clone();
+        self.scheduler.gated(
+            &self.invocation,
+            Box::new(move |tx, current| {
+                async move {
+                    scheduler
+                        .commit_state(
+                            tx,
+                            &invocation,
+                            &current,
+                            NextTaskState::Sleeping {
+                                checkpoint,
+                                until: Some(until),
+                                signals: None,
+                            },
+                        )
+                        .await
+                }
+                .boxed()
+            }),
+            context,
+            None,
+        )
+    }
+
+    pub fn watch_doc(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
+        if let Err(ended) = self.ended() {
+            return futures::future::ready(Err(ended)).boxed();
+        }
+        let watching = DocumentObserver::watch_doc(&*self.scheduler.session, token, args, context);
+        let invocation = self.invocation.clone();
+        async move {
+            let Some(watch) = watching.await? else {
+                return Ok(None);
+            };
+            if invocation.ended() {
+                drop(watch.stop());
+                return Err(ended_error(&invocation));
+            }
+            invocation.state.lock().watches.push(watch.clone());
+            let closed = watch.closed();
+            let kept = Arc::downgrade(&watch);
+            let weak = Arc::downgrade(&invocation);
+            tokio::spawn(async move {
+                closed.await;
+                if let (Some(invocation), Some(watch)) = (weak.upgrade(), kept.upgrade()) {
+                    invocation
+                        .state
+                        .lock()
+                        .watches
+                        .retain(|kept| !Arc::ptr_eq(kept, &watch));
+                }
+            });
+            Ok(Some(watch))
+        }
+        .boxed()
+    }
+
+    pub fn snapshot(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        if let Err(ended) = self.ended() {
+            return futures::future::ready(Err(ended)).boxed();
+        }
+        DocumentReader::snapshot(&*self.scheduler.session, token, args, context)
+    }
+
+    pub fn snapshot_as_of(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        at: EntryId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        if let Err(ended) = self.ended() {
+            return futures::future::ready(Err(ended)).boxed();
+        }
+        DocumentReader::snapshot_as_of(&*self.scheduler.session, token, args, at, context)
+    }
+
+    pub async fn get_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<Option<TaskRecord>, AbortReason> {
+        self.ended()?;
+        let context = context.clone();
+        self.scheduler
+            .session
+            .read_on_line(move |storage| async move { storage.task(id, &context).await }.boxed())
+            .await
+    }
+
+    pub async fn wait_for_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<SettledTask, AbortReason> {
+        self.ended()?;
+        self.scheduler
+            .wait_for_task(
+                id,
+                &with_abort_signal(self.invocation.controller.signal(), context),
+            )
+            .await
+    }
+
+    pub async fn owned_tasks(&self, context: &Context) -> Result<Vec<TaskRecord>, AbortReason> {
+        self.ended()?;
+        let scheduler = self.scheduler.clone();
+        let invocation = self.invocation.clone();
+        let context = context.clone();
+        self.scheduler
+            .session
+            .read_on_line(move |_storage| {
+                async move {
+                    // The step that ends the invocation may have run on the line before this.
+                    if invocation.ended() {
+                        return Err(ended_error(&invocation));
+                    }
+                    if let Some(signal) = context.abort_signal() {
+                        signal.throw_if_aborted()?;
+                    }
+                    let id = invocation.task_id;
+                    // Every live task is listed under its parent node, its owner task when it has one.
+                    let mut owned = scheduler
+                        .region(
+                            |state| {
+                                state.record(&owned_key(Node::Task(id)));
+                                let mut records = Vec::new();
+                                for node in state.below.get(&Node::Task(id)).into_iter().flatten() {
+                                    let Node::Task(child) = node else { continue };
+                                    if let Some(record) = state.live_record(*child)
+                                        && record.owner == Some(id)
+                                    {
+                                        records.push(record);
+                                    }
+                                }
+                                records
+                            },
+                            false,
+                        )
+                        .await?;
+                    owned.sort_by_key(|record| record.id);
+                    // Copies, as from storage: the scheduler reads its own.
+                    Ok(owned.into_iter().map(|record| (*record).clone()).collect())
+                }
+                .boxed()
+            })
+            .await
+    }
+
+    pub async fn abort_owned(&self, id: TaskId, context: &Context) -> Result<(), AbortReason> {
+        self.ended()?;
+        let bound = with_abort_signal(self.invocation.controller.signal(), context);
+        let read = bound.clone();
+        let record = self
+            .scheduler
+            .session
+            .read_on_line(move |storage| async move { storage.task(id, &read).await }.boxed())
+            .await?;
+        if record.as_ref().and_then(|record| record.owner) != Some(self.invocation.task_id) {
+            return Err(error(format!(
+                "Task {id} is not owned by task {}",
+                self.invocation.task_id
+            )));
+        }
+        if record.is_some_and(|record| matches!(record.state, TaskState::Terminal { .. })) {
+            return Ok(());
+        }
+        self.scheduler.abort(id, &bound, true).await?;
+        self.scheduler.wait_for_task(id, &bound).await?;
+        Ok(())
+    }
+
+    pub async fn outcomes(
+        &self,
+        ids: &[TaskId],
+        context: &Context,
+    ) -> Result<Vec<TaskOutcome>, AbortReason> {
+        self.ended()?;
+        let ids = ids.to_vec();
+        let context = context.clone();
+        self.scheduler
+            .session
+            .read_on_line(move |storage| {
+                async move {
+                    let mut outcomes = Vec::new();
+                    for id in ids {
+                        match storage.task(id, &context).await?.map(|record| record.state) {
+                            Some(TaskState::Terminal { outcome }) => outcomes.push(outcome),
+                            _ => return Err(error(format!("Task {id} is not terminal"))),
+                        }
+                    }
+                    Ok(outcomes)
+                }
+                .boxed()
+            })
+            .await
+    }
+
+    pub async fn conversation(
+        &self,
+        id: ConversationId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason> {
+        self.ended()?;
+        let binding: Arc<dyn InvocationBinding> = Arc::new(Binding(self.invocation.clone()));
+        (self.scheduler.conversation)(id, binding, context.clone()).await
+    }
+
+    pub async fn entry(
+        &self,
+        id: EntryId,
+        context: &Context,
+    ) -> Result<Option<EntryRecord>, AbortReason> {
+        self.ended()?;
+        let conversation_id = self.invocation.conversation_id;
+        // An entry of the conversation's kept context range is committed and visible: no Storage read.
+        let kept = self.scheduler.with_state(|state| {
+            state
+                .contexts
+                .get(&conversation_id)
+                .and_then(|kept| range_entry(&kept.range, id).cloned())
+        });
+        if let Some(entry) = kept {
+            return Ok(Some(entry));
+        }
+        let context = context.clone();
+        let stored = self
+            .scheduler
+            .session
+            .read_on_line(move |storage| {
+                async move { storage.entry_in(conversation_id, id, &context).await }.boxed()
+            })
+            .await?;
+        Ok(stored.map(|stored| stored.entry))
+    }
+
+    pub async fn entries(
+        &self,
+        query: EntryQuery,
+        limit: usize,
+        cursor: Option<Cursor>,
+        context: &Context,
+    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
+        self.ended()?;
+        let scan = conversation_entries(self.invocation.conversation_id, &query);
+        let context = context.clone();
+        self.scheduler
+            .session
+            .read_on_line(move |storage| {
+                async move {
+                    storage
+                        .scan_entries(&scan, limit, cursor.as_ref(), &context)
+                        .await
+                }
+                .boxed()
+            })
+            .await
+    }
+
+    pub async fn context(
+        &self,
+        conversation_id: ConversationId,
+        context: &Context,
+        at: Option<EntryId>,
+    ) -> Result<ContextView, AbortReason> {
+        self.ended()?;
+        let scheduler = &self.scheduler;
+        let previous = scheduler.with_state(|state| {
+            state
+                .contexts
+                .get(&conversation_id)
+                .map(|kept| kept.range.clone())
+        });
+        let (view, range) = read_context_from(
+            &scheduler.session,
+            scheduler.storage.as_ref(),
+            conversation_id,
+            context,
+            at,
+            previous.as_ref(),
+        )
+        .await?;
+        // Checked again here, synchronously up to the install below: a commit published since the read returned was
+        // not seen by `advance_contexts`, so a range that missed it must not be advanced.
+        let range = range.map(|mut range| {
+            if range.current
+                && scheduler.session.known_latest_entry_id(conversation_id)
+                    != Some(Some(range.bounds.tail))
+            {
+                range.current = false;
+            }
+            range
+        });
+        let retention = scheduler.context_retention_ms();
+        let now = (scheduler.now)();
+        let ended = self.invocation.ended();
+        let expiry = scheduler.with_state(|state| {
+            // Keep it unless the invocation ended or a concurrent read already kept a newer range.
+            let Some(range) = range else { return false };
+            let kept = state.contexts.get(&conversation_id);
+            if state.closing
+                || ended
+                || kept.is_some_and(|kept| kept.range.bounds.tail > range.bounds.tail)
+            {
+                return false;
+            }
+            // A read of another, idle conversation starts or continues its retention period.
+            if !state.inactive(conversation_id) {
+                state.contexts.insert(
+                    conversation_id,
+                    KeptContext {
+                        range,
+                        idle_since: None,
+                        expires_at: None,
+                    },
+                );
+                state.idle_order.shift_remove(&conversation_id);
+                return false;
+            }
+            if retention <= 0.0 {
+                return false;
+            }
+            // An idle period that already started keeps its expiry and its place; a new one starts now.
+            let kept_since = kept.and_then(|kept| kept.idle_since);
+            let idle_since = kept_since.unwrap_or(now);
+            let expires_at = match (kept_since, kept.and_then(|kept| kept.expires_at)) {
+                (Some(_), Some(expires_at)) => expires_at,
+                _ => idle_since + retention,
+            };
+            state.contexts.insert(
+                conversation_id,
+                KeptContext {
+                    range,
+                    idle_since: Some(idle_since),
+                    expires_at: Some(expires_at),
+                },
+            );
+            if kept_since.is_none() {
+                state.mark_idle(conversation_id, idle_since);
+            }
+            true
+        });
+        if expiry {
+            scheduler.schedule_expiry();
+        }
+        Ok(view)
+    }
+
+    pub fn now(&self) -> f64 {
+        (self.scheduler.now)()
+    }
+
+    pub fn set_timer(&self, callback: TimerCallback, delay_ms: f64) -> Disarm {
+        // An ended invocation's timers never fire.
+        let id = {
+            let mut state = self.invocation.state.lock();
+            if state.ended {
+                return Box::new(|| {});
+            }
+            state.next_timer += 1;
+            state.next_timer
+        };
+        let weak = Arc::downgrade(&self.invocation);
+        let disarm = self.scheduler.timers.foreground(
+            Box::new(move || {
+                let Some(invocation) = weak.upgrade() else {
+                    return;
+                };
+                let fire = {
+                    let mut state = invocation.state.lock();
+                    state.timers.shift_remove(&id);
+                    !state.ended
+                };
+                if fire {
+                    callback();
+                }
+            }),
+            delay_ms,
+        );
+        self.invocation.state.lock().timers.insert(id, disarm);
+        let weak = Arc::downgrade(&self.invocation);
+        Box::new(move || {
+            let disarm = weak
+                .upgrade()
+                .and_then(|invocation| invocation.state.lock().timers.shift_remove(&id));
+            if let Some(disarm) = disarm {
+                disarm();
+            }
+        })
+    }
+
+    pub fn report(&self, failure: AbortReason, from: Option<ReportFrom>) {
+        // The task's own failure names the task's extension; any other names whose code failed, if anyone's.
+        let task = self.invocation.report_task();
+        let info = match from {
+            None => ReportInfo::TaskError {
+                task,
+                extension: self.invocation.extension.clone(),
+            },
+            Some(ReportFrom::Extension { extension }) => ReportInfo::ExtensionError {
+                extension,
+                task: Some(task),
+                conversation_id: None,
+            },
+            Some(ReportFrom::Host { callback }) => ReportInfo::HostError {
+                callback,
+                task: Some(task),
+            },
+        };
+        (self.scheduler.report)(failure, info, Some(self.invocation.context()));
+    }
+}
+
+/// The invocation a conversation handle is bound to.
+struct Binding(Arc<Invocation>);
+
+impl InvocationBinding for Binding {
+    fn signal(&self) -> AbortSignal {
+        self.0.controller.signal().clone()
+    }
+
+    fn check(&self) -> Result<(), AbortReason> {
+        if self.0.ended() {
+            Err(ended_error(&self.0))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// The types a [`TypedRuntime`] converts to and from JSON.
+type Types<I, S, R, H> = PhantomData<fn() -> (I, S, R, H)>;
+
+/// A phase handler's typed `TaskRuntime` over the invocation's erased one: records and states pass as JSON.
+pub struct TypedRuntime<I, S, R, H> {
+    erased: Arc<InvocationRuntime>,
+    _types: Types<I, S, R, H>,
+}
+
+impl<I, S, R, H> TypedRuntime<I, S, R, H> {
+    pub fn new(erased: Arc<InvocationRuntime>) -> Self {
+        Self {
+            erased,
+            _types: PhantomData,
+        }
+    }
+}
+
+/// A JSON value as the type a task definition reads.
+pub fn from_json<T: serde::de::DeserializeOwned>(value: JsonValue) -> Result<T, AbortReason> {
+    serde_json::from_value(value).map_err(AbortReason::error)
+}
+
+/// A typed value as JSON.
+pub fn to_json<T: Serialize>(value: &T) -> Result<JsonValue, AbortReason> {
+    serde_json::to_value(value).map_err(AbortReason::error)
+}
+
+/// A stored record as the typed record of a task definition.
+pub fn typed_record<I, S, R>(record: &TaskRecord) -> Result<TaskRecord<I, S, R>, AbortReason>
+where
+    I: serde::de::DeserializeOwned,
+    S: serde::de::DeserializeOwned,
+    R: serde::de::DeserializeOwned,
+{
+    from_json(to_json(record)?)
+}
+
+impl<I, S, R, H> DocumentReader for TypedRuntime<I, S, R, H>
+where
+    I: Send + 'static,
+    S: Send + 'static,
+    R: Send + 'static,
+    H: Send + 'static,
+{
+    fn snapshot(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        self.erased.snapshot(token, args, context)
+    }
+
+    fn snapshot_as_of(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        at: EntryId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        self.erased.snapshot_as_of(token, args, at, context)
+    }
+}
+
+impl<I, S, R, H> DocumentObserver for TypedRuntime<I, S, R, H>
+where
+    I: Send + 'static,
+    S: Send + 'static,
+    R: Send + 'static,
+    H: Send + 'static,
+{
+    fn watch_doc(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
+        self.erased.watch_doc(token, args, context)
+    }
+}
+
+/// The hooks of a typed runtime: handler sets of type `H`.
+struct TypedHooks<H> {
+    erased: Arc<InvocationRuntime>,
+    _types: PhantomData<fn() -> H>,
+}
+
+#[async_trait]
+impl<H: Send + Sync + 'static> HookRunner<H> for TypedHooks<H> {
+    async fn each(&self, _name: &str, mut invoke: HookInvoke<'_, H>) -> Result<(), AbortReason> {
+        // A handler set of another type has no handler of this task's hooks; `invoke` skips a set without `name`.
+        self.erased
+            .each_hook(|handlers| handlers.downcast_ref::<H>().map(&mut invoke))
+            .await
+    }
+}
+
+#[async_trait]
+impl<I, S, R, H> TaskRuntime<I, S, R, H> for TypedRuntime<I, S, R, H>
+where
+    I: serde::de::DeserializeOwned + Send + 'static,
+    S: Serialize + serde::de::DeserializeOwned + Send + 'static,
+    R: Serialize + serde::de::DeserializeOwned + Send + 'static,
+    H: Send + Sync + 'static,
+{
+    fn task_id(&self) -> TaskId {
+        self.erased.task_id()
+    }
+
+    fn conversation_id(&self) -> ConversationId {
+        self.erased.conversation_id()
+    }
+
+    fn signal(&self) -> AbortSignal {
+        self.erased.signal()
+    }
+
+    fn registry(&self) -> Arc<dyn RegistrySnapshot> {
+        self.erased.registry()
+    }
+
+    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason> {
+        self.erased.agent(context).await
+    }
+
+    fn settings(&self) -> Settings {
+        self.erased.settings()
+    }
+
+    fn models(&self) -> Arc<dyn Models> {
+        self.erased.models()
+    }
+
+    async fn env(&self, context: &Context) -> Result<Option<Arc<dyn ExecutionEnv>>, AbortReason> {
+        self.erased.env(context).await
+    }
+
+    fn hooks(&self) -> Arc<dyn HookRunner<H>> {
+        Arc::new(TypedHooks {
+            erased: self.erased.clone(),
+            _types: PhantomData,
+        })
+    }
+
+    fn commit(
+        &self,
+        change_: TaskCommitChange<'static, I, S, R>,
+        context: &Context,
+        options: Option<CommitOptions>,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        self.erased.commit(
+            Box::new(move |tx, current| {
+                async move {
+                    let current = typed_record::<I, S, R>(&current)?;
+                    let next = change_(tx as &dyn Tx, current).await?;
+                    next.map(|next| from_json(to_json(&next)?)).transpose()
+                }
+                .boxed()
+            }),
+            context,
+            options,
+        )
+    }
+
+    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason> {
+        self.erased.memo(name, context).await
+    }
+
+    async fn memo_or(
+        &self,
+        name: &str,
+        candidate: JsonValue,
+        context: &Context,
+    ) -> Result<JsonValue, AbortReason> {
+        self.erased.memo_or(name, candidate, context).await
+    }
+
+    async fn read_signal(
+        &self,
+        token: &SignalToken,
+        key: &str,
+        context: &Context,
+    ) -> Result<Option<SignalState>, AbortReason> {
+        self.erased.read_signal(token, key, context).await
+    }
+
+    async fn get_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<Option<TaskRecord>, AbortReason> {
+        self.erased.get_task(id, context).await
+    }
+
+    async fn wait_for_task(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> Result<SettledTask, AbortReason> {
+        self.erased.wait_for_task(id, context).await
+    }
+
+    async fn abort_owned(&self, id: TaskId, context: &Context) -> Result<(), AbortReason> {
+        self.erased.abort_owned(id, context).await
+    }
+
+    async fn owned_tasks(&self, context: &Context) -> Result<Vec<TaskRecord>, AbortReason> {
+        self.erased.owned_tasks(context).await
+    }
+
+    async fn outcomes(
+        &self,
+        ids: &[TaskId],
+        context: &Context,
+    ) -> Result<Vec<TaskOutcome>, AbortReason> {
+        self.erased.outcomes(ids, context).await
+    }
+
+    async fn conversation(
+        &self,
+        id: ConversationId,
+        context: &Context,
+    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason> {
+        self.erased.conversation(id, context).await
+    }
+
+    async fn entry(
+        &self,
+        id: EntryId,
+        context: &Context,
+    ) -> Result<Option<EntryRecord>, AbortReason> {
+        self.erased.entry(id, context).await
+    }
+
+    async fn entries(
+        &self,
+        query: EntryQuery,
+        limit: usize,
+        cursor: Option<Cursor>,
+        context: &Context,
+    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
+        self.erased.entries(query, limit, cursor, context).await
+    }
+
+    async fn context(
+        &self,
+        conversation_id: ConversationId,
+        context: &Context,
+        at: Option<EntryId>,
+    ) -> Result<ContextView, AbortReason> {
+        self.erased.context(conversation_id, context, at).await
+    }
+
+    fn now(&self) -> f64 {
+        self.erased.now()
+    }
+
+    fn set_timer(&self, callback: TimerCallback, delay_ms: f64) -> Disarm {
+        self.erased.set_timer(callback, delay_ms)
+    }
+
+    fn report(&self, error: AbortReason, from: Option<ReportFrom>) {
+        self.erased.report(error, from)
+    }
+
+    async fn sleep_until(
+        &self,
+        until: f64,
+        checkpoint: S,
+        context: &Context,
+    ) -> Result<(), AbortReason> {
+        let checkpoint = to_json(&checkpoint)?;
+        self.erased.sleep_until(until, checkpoint, context).await
+    }
+}
+
+// ─── Hooks ───────────────────────────────────────────────────────────────
+
+/// A task runtime as the `HookApi` its hooks get: its committed reads and memos. Upstream passes the runtime itself,
+/// which has every member of `HookApi`. One adapter for every task kind: generation, compaction, and tool calls.
+pub struct RuntimeHookApi<I, S, R, H>(pub Arc<dyn TaskRuntime<I, S, R, H>>);
+
+/// The `HookApi` of `runtime`.
+pub fn hook_api<I, S, R, H>(runtime: &Arc<dyn TaskRuntime<I, S, R, H>>) -> Arc<dyn HookApi>
+where
+    I: 'static,
+    S: 'static,
+    R: 'static,
+    H: 'static,
+{
+    Arc::new(RuntimeHookApi(runtime.clone()))
+}
+
+impl<I, S, R, H> DocumentReader for RuntimeHookApi<I, S, R, H> {
+    fn snapshot(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        self.0.snapshot(token, args, context)
+    }
+
+    fn snapshot_as_of(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+        at: EntryId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        self.0.snapshot_as_of(token, args, at, context)
+    }
+}
+
+#[async_trait]
+impl<I, S, R, H> HookApi for RuntimeHookApi<I, S, R, H> {
+    fn task_id(&self) -> TaskId {
+        self.0.task_id()
+    }
+
+    fn conversation_id(&self) -> ConversationId {
+        self.0.conversation_id()
+    }
+
+    fn models(&self) -> Arc<dyn Models> {
+        self.0.models()
+    }
+
+    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason> {
+        self.0.memo(name, context).await
+    }
+
+    async fn memo_or(
+        &self,
+        name: &str,
+        candidate: JsonValue,
+        context: &Context,
+    ) -> Result<JsonValue, AbortReason> {
+        self.0.memo_or(name, candidate, context).await
+    }
+
+    async fn read_signal(
+        &self,
+        token: &SignalToken,
+        key: &str,
+        context: &Context,
+    ) -> Result<Option<SignalState>, AbortReason> {
+        self.0.read_signal(token, key, context).await
+    }
+
+    fn now(&self) -> f64 {
+        self.0.now()
+    }
+
+    async fn entry(
+        &self,
+        id: EntryId,
+        context: &Context,
+    ) -> Result<Option<EntryRecord>, AbortReason> {
+        self.0.entry(id, context).await
+    }
+
+    async fn entries(
+        &self,
+        query: EntryQuery,
+        limit: usize,
+        cursor: Option<Cursor>,
+        context: &Context,
+    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
+        self.0.entries(query, limit, cursor, context).await
+    }
+}
+
+/// Aborted once the Harness running the task whose runtime `signal` is closes, or its Session fails, unlike the
+/// runtime's own signal, which an abort mark aborts too: for cleanup a run does after its own abort mark, such as a
+/// tool's `cancel`. Upstream keys it by the runtime object; Rust keeps it with the runtime's signal. A runtime the
+/// scheduler did not make, as a test's, has a signal that never aborts.
+pub fn close_signal(signal: &AbortSignal) -> AbortSignal {
+    match signal.attached::<CloseSignal>() {
+        Some(CloseSignal(closed)) => closed,
+        None => AbortController::new().signal().clone(),
+    }
+}
+
+/// The provider session IDs of the Harness running the task whose runtime `signal` is (upstream's
+/// `providerSessionsByRuntime`, set where a runtime is created). A runtime the scheduler did not make records into a
+/// set of its own.
+pub fn provider_sessions(signal: &AbortSignal) -> Arc<Mutex<HashSet<String>>> {
+    signal.attached::<ProviderSessions>().unwrap_or_default().0
+}
+
+/// `state`, marked as ending its task for crashes (`task_interrupted` with `message`), whatever its outcome. The mark
+/// is kept with the runtime commit whose change returns it, so it survives any conversion of the state; outside a
+/// runtime commit it marks nothing.
 pub fn ended_by_crashes(state: JsonValue, message: &str) -> JsonValue {
-    todo!("durable-harness-scheduler-2")
+    let _ = ENDED_BY_CRASHES.try_with(|mark| *mark.lock() = Some(message.to_owned()));
+    state
 }
 
 // ─── Module functions ─────────────────────────────────────────────────────
 
-#[allow(dead_code, reason = "reported by the scheduler's second part")]
 const REGISTRY: ReportInfo = ReportInfo::HostError {
     callback: HostCallback::Registry,
     task: None,
 };
-#[allow(dead_code, reason = "reported by the scheduler's second part")]
-const SETTINGS: ReportInfo = ReportInfo::HostError {
-    callback: HostCallback::Settings,
-    task: None,
-};
-#[allow(dead_code, reason = "reported by the scheduler's second part")]
 const ON_WAKE: ReportInfo = ReportInfo::HostError {
     callback: HostCallback::OnWake,
     task: None,
@@ -3236,6 +6088,251 @@ fn pending_again(record: &AnyTaskRecord) -> AnyTaskRecord {
             wake: wake.clone(),
         },
     )
+}
+
+/// The extension that installed `task` in `snapshot`, the last one that lists it; none for a built-in task.
+fn installer_of(snapshot: &dyn RegistrySnapshot, task: Option<&AnyTask>) -> Option<String> {
+    let task = task?;
+    snapshot
+        .installed()
+        .iter()
+        .rev()
+        .find(|installed| {
+            installed
+                .tasks
+                .as_ref()
+                .is_some_and(|tasks| tasks.iter().any(|listed| listed.same(task)))
+        })
+        .map(|installed| installed.name.clone())
+}
+
+/// The report info of a failure of a stored task.
+fn report_task_of_record(record: &AnyTaskRecord) -> ReportTask {
+    ReportTask {
+        id: record.id,
+        kind: record.kind.clone(),
+        conversation_id: record.conversation_id,
+    }
+}
+
+/// Why a failed outcome's error says crashes ended the task (`detail.reason`), if it does.
+fn interruption_of(error: &TaskOutcomeError) -> Option<TaskInterruptedReason> {
+    // Stored JSON: an error's detail may be any value.
+    match error
+        .detail
+        .as_ref()?
+        .as_object()?
+        .get("reason")?
+        .as_str()?
+    {
+        "restart_limit" => Some(TaskInterruptedReason::RestartLimit),
+        "interrupted" => Some(TaskInterruptedReason::Interrupted),
+        _ => None,
+    }
+}
+
+/// Own memo entry only.
+fn memo_of(record: Option<&AnyTaskRecord>, name: &str) -> Option<JsonValue> {
+    record?.memos.as_ref()?.get(name).cloned()
+}
+
+fn missing_migration(record: &AnyTaskRecord, version: u32) -> AbortReason {
+    error(format!(
+        "Task {} version {version} has no migration from {}",
+        record.kind, record.version
+    ))
+}
+
+fn ended_error(invocation: &Invocation) -> AbortReason {
+    error(format!("Task {} invocation has ended", invocation.task_id))
+}
+
+/// The record without its restart count, as after a state the task committed.
+fn progressed(record: &AnyTaskRecord) -> AnyTaskRecord {
+    let mut next = record.clone();
+    next.restarts = None;
+    next
+}
+
+/// Why a replacement definition cannot take a running task, in `fit()`'s words: none is registered, it is older than
+/// the task, or it is newer without a `migrate`.
+fn outdated_reason(task: Option<&AnyTask>, record: &AnyTaskRecord) -> BlockedReason {
+    match task {
+        None => BlockedReason::MissingTask,
+        Some(task) if task.definition.version() < record.version => BlockedReason::TaskTooOld,
+        Some(_) => BlockedReason::MigrationFailed,
+    }
+}
+
+/// Whether a definition can take the task at reservation: same version, or newer with a migration.
+fn can_reserve(task: &AnyTask, record: &AnyTaskRecord) -> bool {
+    let version = task.definition.version();
+    version == record.version || (version > record.version && task.definition.has_migrate())
+}
+
+/// A sleep's `until`, when set, is a time on the Harness clock; it waits for `until` or a non-empty `signals`, none of
+/// whose keys served a wait (`check_sleep()`); an abort handler cannot sleep.
+fn validate_sleep(
+    invocation: &Invocation,
+    current: &AnyTaskRecord,
+    next: &NextTaskState,
+) -> Result<(), AbortReason> {
+    if invocation.mode == InvocationMode::Abort {
+        return Err(error(format!(
+            "Abort handler of task {} cannot sleep",
+            current.id
+        )));
+    }
+    let NextTaskState::Sleeping {
+        checkpoint,
+        until,
+        signals,
+    } = next
+    else {
+        return Ok(());
+    };
+    if let Some(until) = until
+        && (!until.is_finite() || *until < 0.0)
+    {
+        return Err(error(format!(
+            "Task {} cannot sleep until {}: not a time in milliseconds",
+            current.id,
+            pi_js::number_to_string(*until)
+        )));
+    }
+    let state: TaskState = TaskState::Sleeping {
+        checkpoint: checkpoint.clone(),
+        until: *until,
+        signals: signals.clone(),
+    };
+    check_sleep(&state, current.memos.as_ref(), current.id)
+}
+
+/// A sleeping record that cannot wake yet: no abort mark, no listed key with an unused value, `until` not reached.
+fn asleep(record: &AnyTaskRecord, now: f64) -> bool {
+    matches!(record.state, TaskState::Sleeping { .. })
+        && !record.abort_requested
+        && !sleep_due(&record.state, record.memos.as_ref(), now)
+}
+
+/// The record a reservation writes: `running` at the checkpoint, with the wake that ends its wait or sleep and the
+/// signal memos it marks; a task written back as `pending` keeps the wake it woke with.
+fn reserved(record: &AnyTaskRecord, woke: Option<Woke>) -> AnyTaskRecord {
+    let checkpoint = checkpoint_of(&record.state).clone();
+    if let Some(woke) = woke {
+        let mut woken = record.clone();
+        // `{ ...record, memos: { ...record.memos, ...woke.memos } }`: a new `memos` goes last.
+        if woken.memos.is_none() && woken.key_order.keys().next().is_some() {
+            woken.key_order = KeyOrder::new(
+                record
+                    .key_order
+                    .keys()
+                    .filter(|key| *key != "memos")
+                    .chain(["memos"]),
+            );
+        }
+        let memos = woken.memos.get_or_insert_with(Memos::new);
+        for (name, value) in woke.memos {
+            memos.insert(name, value);
+        }
+        return with_state(
+            &woken,
+            TaskState::Running {
+                checkpoint,
+                wake: Some(woke.wake),
+            },
+        );
+    }
+    let wake = match &record.state {
+        TaskState::Pending { wake, .. } | TaskState::Running { wake, .. } => wake.clone(),
+        _ => None,
+    };
+    with_state(record, TaskState::Running { checkpoint, wake })
+}
+
+/// The checkpoint of a live state; `null` for an outcome.
+fn checkpoint_of(state: &TaskState) -> &JsonValue {
+    static NULL: JsonValue = JsonValue::Null;
+    match state {
+        TaskState::Pending { checkpoint, .. }
+        | TaskState::Running { checkpoint, .. }
+        | TaskState::Waiting { checkpoint, .. }
+        | TaskState::Sleeping { checkpoint, .. } => checkpoint,
+        TaskState::Completing { .. } | TaskState::Terminal { .. } => &NULL,
+    }
+}
+
+/// A checkpoint's `phase`.
+fn phase_name(checkpoint: &JsonValue) -> String {
+    match checkpoint.get("phase") {
+        Some(JsonValue::String(phase)) => phase.clone(),
+        Some(other) => other.to_string(),
+        None => "undefined".to_owned(),
+    }
+}
+
+/// `{ ...state, checkpoint }`: a live state at another checkpoint.
+fn with_checkpoint(state: &TaskState, checkpoint: JsonValue) -> TaskState {
+    let mut next = state.clone();
+    match &mut next {
+        TaskState::Pending { checkpoint: at, .. }
+        | TaskState::Running { checkpoint: at, .. }
+        | TaskState::Waiting { checkpoint: at, .. }
+        | TaskState::Sleeping { checkpoint: at, .. } => *at = checkpoint,
+        TaskState::Completing { .. } | TaskState::Terminal { .. } => {}
+    }
+    next
+}
+
+/// The stored state of a state a task committed.
+fn next_state(next: NextTaskState) -> TaskState {
+    match next {
+        NextTaskState::Running { checkpoint } => TaskState::Running {
+            checkpoint,
+            wake: None,
+        },
+        NextTaskState::Waiting {
+            checkpoint,
+            on,
+            policy,
+        } => TaskState::Waiting {
+            checkpoint,
+            on,
+            policy,
+        },
+        NextTaskState::Sleeping {
+            checkpoint,
+            until,
+            signals,
+        } => TaskState::Sleeping {
+            checkpoint,
+            until,
+            signals,
+        },
+        NextTaskState::Terminal { outcome } => TaskState::Terminal { outcome },
+    }
+}
+
+/// Structural equality of two JSON values, as JavaScript compares them: object key order is ignored, and numbers
+/// compare by value.
+fn json_equal(left: &JsonValue, right: &JsonValue) -> bool {
+    match (left, right) {
+        (JsonValue::Number(left), JsonValue::Number(right)) => left.as_f64() == right.as_f64(),
+        (JsonValue::Array(left), JsonValue::Array(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|(left, right)| json_equal(left, right))
+        }
+        (JsonValue::Object(left), JsonValue::Object(right)) => {
+            left.len() == right.len()
+                && left.iter().all(|(key, value)| {
+                    right.get(key).is_some_and(|other| json_equal(value, other))
+                })
+        }
+        _ => left == right,
+    }
 }
 
 #[cfg(test)]
@@ -3646,5 +6743,175 @@ mod tests {
         assert!(ended.memos.is_none() && ended.restarts.is_none());
         assert!(failed_outcome(&ended));
         assert!(!parked(&ended));
+    }
+
+    /// A scheduler over a fresh Session whose registry has the built-in tasks and `app.steps`, opened and resumed.
+    async fn open_scheduler() -> (Arc<SessionImpl>, Arc<TaskScheduler>) {
+        use crate::harness::harness::tests::STEPS;
+        use crate::harness::registry::create_registry;
+        use crate::harness::types::{AnyTask, Extension, ToolRegistration};
+        use crate::storage::memory::MemoryStorage;
+
+        let registry = create_registry::<ToolRegistration>();
+        let mut extension = Extension::new("app");
+        extension.tasks = Some(vec![AnyTask::new(STEPS.clone())]);
+        registry.install(Arc::new(extension)).unwrap();
+        let session = crate::session::session::create_session(Arc::new(MemoryStorage::new()), None);
+        let models = pi_ai::models::create_models(None);
+        let resolve = registry.clone();
+        let scheduler = TaskScheduler::new(TaskSchedulerOptions {
+            telemetry: None,
+            session: session.clone(),
+            storage: session.storage(),
+            registry: registry.clone(),
+            models: Arc::new(move || models.clone() as Arc<dyn Models>),
+            agent: Arc::new(move |_id, snapshot, _context| {
+                let _ = &resolve;
+                async move {
+                    Ok(crate::harness::agent::resolve_agent(
+                        None,
+                        snapshot.as_ref(),
+                        &crate::harness::agent::resolve_settings(None),
+                        &|_, _| {},
+                    ))
+                }
+                .boxed()
+            }),
+            settings: Arc::new(|| crate::harness::agent::resolve_settings(None)),
+            env: Arc::new(|_id, _context| async { Ok(None) }.boxed()),
+            now: Arc::new(|| 1.0),
+            on_wake: None,
+            timers: crate::timers::host_timers(None, Arc::new(|_| {})),
+            write_at_close: Arc::new(|_writes| async { Ok(()) }.boxed()),
+            report: Arc::new(|_, _, _| {}),
+            limits_restarts: Arc::new(|_| false),
+            keeps_abandoned: Arc::new(|_| false),
+            gated: Arc::new(|_| false),
+            settle_outcome: Arc::new(|_, _, _| async { Ok(()) }.boxed()),
+            withdraw_inputs: Arc::new(|_, _| async { Ok(()) }.boxed()),
+            conversation: Arc::new(|_, _, _| async { Ok(None) }.boxed()),
+            context: chord::context::BACKGROUND_CONTEXT.clone(),
+            read_only: None,
+        });
+        scheduler
+            .open(&chord::context::BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        scheduler.resume().unwrap();
+        (session, scheduler)
+    }
+
+    /// Create an `app.steps` task with `input` on a new root conversation.
+    async fn create_steps(session: &SessionImpl, input: JsonValue) -> TaskId {
+        use crate::harness::harness::tests::STEPS;
+        use crate::types::{TaskOptions, TaskOwnership};
+
+        session
+            .commit_with(
+                Box::new(move |tx| {
+                    async move {
+                        if tx
+                            .conversation(crate::types::ROOT_CONVERSATION_ID)
+                            .await?
+                            .is_none()
+                        {
+                            tx.create_root_conversation().await?;
+                        }
+                        let mut options = TaskOptions::new(TaskOwnership::Conversation);
+                        options.conversation_id = Some(crate::types::ROOT_CONVERSATION_ID);
+                        crate::types::Tx::create_task(tx, &*STEPS, input, options).await
+                    }
+                    .boxed()
+                }),
+                &chord::context::BACKGROUND_CONTEXT,
+                None,
+                None,
+            )
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn runs_a_task_through_the_runtime_with_commits_in_call_order() {
+        let (session, scheduler) = open_scheduler().await;
+        let id = create_steps(&session, json!({ "n": 2 })).await;
+        let settled = scheduler
+            .wait_for_task(id, &chord::context::BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&settled.state).unwrap()),
+            r#"{"status":"terminal","outcome":{"status":"completed","result":{"n":2}}}"#
+        );
+        let entries = session
+            .read_on_line(move |storage| {
+                async move {
+                    storage
+                        .scan_entries(
+                            &crate::types::EntryQuery {
+                                conversation_id: crate::types::ROOT_CONVERSATION_ID,
+                                min_entry_id: None,
+                                max_entry_id: None,
+                                order: Some(crate::types::ScanOrder::Ascending),
+                            },
+                            10,
+                            None,
+                            &chord::context::BACKGROUND_CONTEXT,
+                        )
+                        .await
+                }
+                .boxed()
+            })
+            .await
+            .unwrap();
+        let texts: Vec<String> = entries
+            .items
+            .iter()
+            .map(|entry| pi_js::stringify(&serde_json::to_value(entry).unwrap()))
+            .collect();
+        assert_eq!(
+            texts,
+            vec![
+                format!(
+                    r#"{{"kind":"app.step","data":"first","id":3,"conversationId":1,"byTaskId":{id}}}"#
+                ),
+                format!(
+                    r#"{{"kind":"app.step","data":"second","id":4,"conversationId":1,"byTaskId":{id}}}"#
+                ),
+            ]
+        );
+        scheduler.join().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn blocked_subjects_without_a_definition_are_missing_their_task() {
+        let (session, scheduler) = open_scheduler().await;
+        let id = create_steps(&session, json!({ "n": 1 })).await;
+        let settled = scheduler
+            .wait_for_task(id, &chord::context::BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        let mut record: TaskRecord = settled;
+        assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
+        record.state = serde_json::from_value(pending()).unwrap();
+        assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
+        record.kind = "app.unknown".to_owned();
+        let subject = blocked_subject(&record);
+        assert_eq!(
+            (
+                subject.id,
+                subject.kind.as_str(),
+                subject.version,
+                subject.status
+            ),
+            (id, "app.unknown", 1, TaskStatus::Pending)
+        );
+        assert_eq!(
+            scheduler.blocked_reason(&subject),
+            Some(BlockedReason::MissingTask)
+        );
+        record.abort_requested = true;
+        assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
+        scheduler.join().await.unwrap();
     }
 }
