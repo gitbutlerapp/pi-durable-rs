@@ -116,6 +116,36 @@ LOCK = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "l
 STALE_LOCK_SECONDS = 40 * 60
 
 
+def lock_owner_gone():
+    # A lander whose process is gone (its server quit and killed its process group) never frees the lock; the owner's
+    # second field is its pid. Renamed first, as land.sh does, so a lock another waiter took meanwhile is put back.
+    try:
+        owner = (LOCK / "owner").read_text()
+        pid = int(owner.split()[1])
+    except (FileNotFoundError, IndexError, ValueError):
+        return False
+    try:
+        os.kill(pid, 0)
+        return False
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        return False
+    dead = LOCK.with_name(f"land.lock.dead.{os.getpid()}")
+    try:
+        LOCK.rename(dead)
+    except OSError:
+        return True
+    if (dead / "owner").read_text() == owner:
+        subprocess.run(["rm", "-rf", str(dead)])
+    else:
+        try:
+            dead.rename(LOCK)
+        except OSError:
+            pass
+    return True
+
+
 def take_lock(wait):
     # The lock scripts/land.sh holds from rebase to fast-forward; a commit on main in between would break the merge.
     # A landing holds it for minutes; 20 minutes of waiting stays inside loop.js's 30-minute bash timeout.
@@ -129,8 +159,11 @@ def take_lock(wait):
             return True
         except FileExistsError:
             try:
-                if time.time() - LOCK.stat().st_mtime > STALE_LOCK_SECONDS:
+                age = time.time() - LOCK.stat().st_mtime
+                if age > STALE_LOCK_SECONDS:
                     subprocess.run(["rm", "-rf", str(LOCK)])
+                    continue
+                if age > 60 and lock_owner_gone():
                     continue
             except FileNotFoundError:
                 continue

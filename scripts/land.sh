@@ -31,6 +31,20 @@ until mkdir "$lock" 2>/dev/null; do
   if [[ -n "$(find "$lock" -maxdepth 0 -mmin +40 2>/dev/null)" ]]; then
     echo "removing stale lock: $(cat "$lock/owner" 2>/dev/null || true)"; rm -rf "$lock"; continue
   fi
+  # A lander whose process is gone (its server quit and killed its process group) never frees the lock. The owner's
+  # second field is its pid. The lock is renamed first, so of two waiters only one removes it, and a lock another
+  # waiter took meanwhile is put back.
+  owner="$(cat "$lock/owner" 2>/dev/null || true)"; pid="$(awk '{print $2}' <<<"$owner")"
+  if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null && [[ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]]; then
+    if mv "$lock" "$lock.dead.$$" 2>/dev/null; then
+      if [[ "$(cat "$lock.dead.$$/owner" 2>/dev/null || true)" == "$owner" ]]; then
+        echo "removing the lock of a lander that is gone: $owner"; rm -rf "$lock.dead.$$"
+      else
+        mv "$lock.dead.$$" "$lock" 2>/dev/null || true
+      fi
+    fi
+    continue
+  fi
   (( waited < 2700 )) || { echo "land lock held for 45 minutes by $(cat "$lock/owner" 2>/dev/null)"; exit 6; }
   (( waited % 60 == 0 )) && echo "waiting for the land lock, held by: $(cat "$lock/owner" 2>/dev/null)"
   sleep 10; waited=$((waited + 10))

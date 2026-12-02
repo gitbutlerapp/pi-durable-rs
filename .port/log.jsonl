@@ -1457,3 +1457,12 @@
 {"time": "2026-12-02T14:42:40+01:00", "event": "finished", "task": "fix-fix-durable-harness-tests-context-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T14:42:40+01:00", "event": "claim", "task": "fix-durable-harness-tests-scheduler-2", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T14:42:40+01:00", "event": "started", "task": "fix-durable-harness-tests-scheduler-2", "agent": 2733}
+{"time": "2026-12-02T14:57:48+01:00", "event": "done", "task": "durable-harness-tests-structured", "commit": "e4a1cf165e7ace5aa3ec5813ef514e7ce6865992", "tests": ["packages/durable/test/harness-structured.test.ts: 56 of 56 cases ported, 56 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-reports.test.ts: 4 of 4 cases ported, 4 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential, pi_durable_compat: 76 of 76 differential"]}
+{"time": "2026-12-02T14:57:48+01:00", "event": "finished", "task": "durable-harness-tests-structured", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T14:57:48+01:00", "event": "claim", "task": "fix-fix-ca-skills-1-2", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T14:57:49+01:00", "event": "audit-claim", "task": "durable-harness-tests-structured", "attempt": 1}
+{"time": "2026-12-02T15:00:39+01:00", "event": "notes-added", "task": "fix-fix-ca-skills-1-2", "text": "supervisor: loop killed at 14:57 before start; lost claims (this task and the structured audit) back to todo"}
+{"time": "2026-12-02T15:16:01+01:00", "event": "claim", "task": "fix-fix-ca-skills-1-2", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T15:16:01+01:00", "event": "audit-claim", "task": "durable-harness-tests-structured", "attempt": 1}
+{"time": "2026-12-02T15:36:02+01:00", "event": "started", "task": "fix-fix-ca-skills-1-2", "agent": 2740}
+{"time": "2026-12-02T15:36:02+01:00", "event": "started", "task": "audit:durable-harness-tests-structured", "agent": 2741}
