@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:37:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:39:08+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 215 done, 0 failed, 1 deferred, 3 running, 5 todo, of 224.
+Tasks: 215 done, 0 failed, 1 deferred, 4 running, 4 todo, of 224.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 215 done, 0 failed, 1 deferred, 3 running, 5 todo, of 224.
 
 ## Next
 
-Ready: fix-mcp-oauth-2-1.
-Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4), fix-ca-skills-context-1 (agent 2778, slot 1).
+Ready: none.
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4), fix-ca-skills-context-1 (agent 2778, slot 1), fix-mcp-oauth-2-1 (agent 2780, slot 2).
 
 ## For David
 
@@ -113,21 +113,21 @@ Decided:
 
 ## Score
 
-After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
+After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
-- Differential tests: 202 of 202 passing.
+- Differential tests: 201 of 201 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 199 |
+| 2026-12-02 | 178 to 3162 | 0 to 201 | 0 to 132 | 200 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
-- The score dropped at the landing of: fix-compat-golden-read-1 (a test deleted or newly ignored).
+- The score dropped at the landing of: fix-compat-golden-read-1, fix-durable-harness-tests-tools-1 (a test deleted or newly ignored).
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -139,7 +139,7 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
-| pi_yaml | 0 | 0 | 0 | 0 | 0 | 6/6 |
+| pi_yaml | 0 | 0 | 0 | 0 | 0 | 5/5 |
 
 ## Tests per crate
 
@@ -149,7 +149,7 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 266 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 117 |
-| pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 534 |
+| pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 535 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 35 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -769,8 +769,6 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 
 ## Last events
 
-- 2026-12-02T16:14:38+01:00 started task=mcp-oauth-2, agent=2761
-- 2026-12-02T16:14:38+01:00 started task=audit:durable-harness-tests-telemetry, agent=2762
 - 2026-12-02T16:16:49+01:00 fix-added task=fix-durable-harness-tests-tools-1, source=durable-harness-tests-tools, findings=2
 - 2026-12-02T16:16:49+01:00 audit-done task=durable-harness-tests-tools, findings=2, fix=fix-durable-harness-tests-tools-1
 - 2026-12-02T16:16:49+01:00 finished task=audit:durable-harness-tests-tools, state=done, outcome=AUDITED
@@ -799,3 +797,5 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 - 2026-12-02T16:37:12+01:00 fix-added task=fix-mcp-oauth-2-1, source=mcp-oauth-2, findings=3
 - 2026-12-02T16:37:12+01:00 audit-done task=mcp-oauth-2, findings=3, fix=fix-mcp-oauth-2-1
 - 2026-12-02T16:37:12+01:00 finished task=audit:mcp-oauth-2, state=done, outcome=AUDITED
+- 2026-12-02T16:37:13+01:00 claim task=fix-mcp-oauth-2-1, slot=2, attempt=1
+- 2026-12-02T16:39:08+01:00 started task=fix-mcp-oauth-2-1, agent=2780
