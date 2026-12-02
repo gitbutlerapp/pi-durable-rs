@@ -986,3 +986,6 @@
 {"time": "2026-12-02T07:09:03+01:00", "event": "claim", "task": "fix-fix-ca-skills-1-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T07:09:03+01:00", "event": "started", "task": "fix-fix-ca-skills-1-1", "agent": 2569}
 {"time": "2026-12-02T07:09:09+01:00", "event": "fix-added", "task": "fix-telemetry-memory-1", "source": "telemetry-memory", "findings": 2}
+{"time": "2026-12-02T07:14:44+01:00", "event": "done", "task": "diff-schema", "commit": "3262af2b30f04448f94d3efa3208afa5af9c734f", "tests": ["(no upstream test files; tool task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_schema_diff: 5 of 5 differential (passes 3 runs at PROPTEST_CASES=100000)"]}
+{"time": "2026-12-02T07:14:44+01:00", "event": "for-david", "task": "diff-schema", "item": "A `$ref` cycle that consumes nothing, such as `{\"$ref\": \"#\"}`, overflows the stack in Rust's check() and aborts the process. Upstream throws RangeError \"Maximum call stack size exceeded\" from check() instead. A `Check` is `Fn(&Value) -> bool`, so Rust cannot throw there. Matching upstream needs a depth limit, or a fallible check, in pi-schema. The generator avoids these schemas."}
+{"time": "2026-12-02T07:14:44+01:00", "event": "finished", "task": "diff-schema", "state": "done", "outcome": "DONE"}

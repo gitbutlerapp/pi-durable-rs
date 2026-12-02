@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:09:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:14:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 144 done, 0 failed, 0 deferred, 4 running, 29 todo, of 177.
+Tasks: 145 done, 0 failed, 0 deferred, 3 running, 29 todo, of 177.
 - Phase 0: 4 of 4 done
-- Phase 1: 33 of 35 done
+- Phase 1: 34 of 35 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
@@ -17,7 +17,7 @@ Tasks: 144 done, 0 failed, 0 deferred, 4 running, 29 todo, of 177.
 ## Next
 
 Ready: fix-telemetry-memory-1, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
-Running: diff-schema (agent 2560, slot 2), compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4), fix-fix-ca-skills-1-1 (agent 2569, slot 3).
+Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4), fix-fix-ca-skills-1-1 (agent 2569, slot 3).
 
 ## For David
 
@@ -87,19 +87,20 @@ Found during the port:
 - 2026-12-02 schema-coerce-typebox: Raise skip_limit for schema-coerce-typebox in tasks.toml from 10 to 15. 15% of 221 cases allows exactly 33 skips, 16 leaves some margin. With that change check-task passes and the branch can land unchanged. The 33 js-only skips are every case whose value or schema is a bigint or undefined. There are 25 bigint cases: Type.Literal(Nn) twice 7, BigInt(...) values under Boolean, Null, Number and String, and Type.Array(Type.BigInt()). There are 8 undefined cases: Any 2, Unknown 2, Array 9, Boolean 23 (second), Null 17, Number 19, String 14, and Object 7 with { x: undefined }. pi-schema's Rust coercer takes serde_json::Value, which has no bigint or undefined (coerce.rs, "Deviations"), so none of these can run. The two Symbol cases are upstream's own it.skip and are ported as upstream-skips ignores, which don't count against the limit.
 - 2026-12-02 fix-ca-skills-1: audit finding [other] crates/pi-yaml/src/lib.rs:45: upstream on Node 24.22.3 with the default stack parses nesting up to about 1,680 levels for block maps, 1,780 for flow maps and 1,890 for flow and block sequences, then reports "Maximum call stack size exceeded" where the stack ran out (for example line 1, column 1813 for a 1,900-deep flow sequence). Rust fails at depth 1,001, so depths from 1,001 up to those limits parse upstream and fail in Rust, and past both limits the error position differs. Node's limit also depends on how deep the caller already is, so matching it exactly needs a decision.
 - 2026-12-02 fix-ca-skills-1: audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision.
+- 2026-12-02 diff-schema: A `$ref` cycle that consumes nothing, such as `{"$ref": "#"}`, overflows the stack in Rust's check() and aborts the process. Upstream throws RangeError "Maximum call stack size exceeded" from check() instead. A `Check` is `Fn(&Value) -> bool`, so Rust cannot throw there. Matching upstream needs a depth limit, or a fallible check, in pi-schema. The generator avoids these schemas.
 
 ## Score
 
-After telemetry-memory at 2026-12-02T07:08:50+01:00:
+After diff-schema at 2026-12-02T07:14:25+01:00:
 
 - Upstream cases: 1762 of 3388 passing; 1813 ported, 56 skipped, 51 ignored.
-- Differential tests: 92 of 92 passing.
+- Differential tests: 97 of 97 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1762 | 0 to 92 | 0 to 123 | 128 |
+| 2026-12-02 | 178 to 1762 | 0 to 97 | 0 to 123 | 129 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -113,7 +114,7 @@ After telemetry-memory at 2026-12-02T07:08:50+01:00:
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 378 | 375 | 0 | 3 | 76/76 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
-| pi-schema | 329 | 288 | 286 | 41 | 2 | 0/0 |
+| pi-schema | 329 | 288 | 286 | 41 | 2 | 5/5 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
 | pi_yaml | 0 | 0 | 0 | 0 | 0 | 5/5 |
 
@@ -127,7 +128,7 @@ After telemetry-memory at 2026-12-02T07:08:50+01:00:
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 105 |
 | pi-durable | 1523 | 422 | 0 | 513 | 0 | 3 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
-| pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 72 |
+| pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 77 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -279,6 +280,7 @@ After telemetry-memory at 2026-12-02T07:08:50+01:00:
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
+| diff-schema | todo |  |  |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -344,6 +346,7 @@ After telemetry-memory at 2026-12-02T07:08:50+01:00:
 | chord-delta-tracker-tests | 2026-12-02T06:25 | 1 | 0cde2476e |
 | chord-output | 2026-12-02T06:27 | 1 | 7a7f50bd3 |
 | diff-chord-delta | 2026-12-02T06:45 | 1 | 2190cfb35 |
+| diff-schema | 2026-12-02T07:14 | 1 | 3262af2b3 |
 | schema-coerce-typebox | 2026-12-02T06:55 | 2 | 9498697e6 |
 | telemetry-memory | 2026-12-02T07:09 | 1 | 1d28f230d |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
@@ -472,9 +475,6 @@ After telemetry-memory at 2026-12-02T07:08:50+01:00:
 
 ## Last events
 
-- 2026-12-02T06:53:39+01:00 done task=fix-mcp-client-1, commit=4f7c1290e80a64f5f8918b7493f9d083b2ff0a6f
-- 2026-12-02T06:53:39+01:00 finished task=fix-mcp-client-1, state=done, outcome=DONE
-- 2026-12-02T06:53:39+01:00 claim task=schema-coerce-typebox, slot=3, attempt=2
 - 2026-12-02T06:53:39+01:00 started task=schema-coerce-typebox, agent=2564
 - 2026-12-02T06:55:41+01:00 done task=schema-coerce-typebox, commit=9498697e682982d6178ac09d959a0886a986e55e
 - 2026-12-02T06:55:41+01:00 finished task=schema-coerce-typebox, state=done, outcome=DONE
@@ -502,3 +502,6 @@ After telemetry-memory at 2026-12-02T07:08:50+01:00:
 - 2026-12-02T07:09:03+01:00 claim task=fix-fix-ca-skills-1-1, slot=3, attempt=1
 - 2026-12-02T07:09:03+01:00 started task=fix-fix-ca-skills-1-1, agent=2569
 - 2026-12-02T07:09:09+01:00 fix-added task=fix-telemetry-memory-1, source=telemetry-memory, findings=2
+- 2026-12-02T07:14:44+01:00 done task=diff-schema, commit=3262af2b30f04448f94d3efa3208afa5af9c734f
+- 2026-12-02T07:14:44+01:00 for-david task=diff-schema, item=A `$ref` cycle that consumes nothing, such as `{"$ref": "#"}`, overflows the stack in Rust's check() and aborts the process. Upstream throws RangeError "Maximum call stack size exceeded" from check() instead. A `Check` is `Fn(&Value) -> bool`, so Rust cannot throw there. Matching upstream needs a depth limit, or a fallible check, in pi-schema. The generator avoids these schemas.
+- 2026-12-02T07:14:44+01:00 finished task=diff-schema, state=done, outcome=DONE

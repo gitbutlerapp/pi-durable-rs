@@ -1133,10 +1133,10 @@ skip_limit = 10
 check = "cargo test -p pi-schema --test pi_schema_diff"
 done = "python3 scripts/check-task.py diff-schema"
 notes = "crates/pi-schema/tests/diff/main.rs (test target pi_schema_diff): proptest-generated schemas and values (start from the suite's schemas, mutate values), compiled and validated by both; compare valid/invalid, error lists (paths, messages) and coerced values. PROPTEST_CASES defaults to 2000 in the gate. Also write scripts/deep-diff.sh: runs every *_diff test target with PROPTEST_CASES=100000 (later diff tasks need no change to it)."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2560
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
