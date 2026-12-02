@@ -19,13 +19,13 @@ chord = { path = "crates/chord" }
 pi-codemode = { path = "crates/pi-codemode" }
 pi-ai = { path = "crates/pi-ai" }
 pi-oracle = { path = "crates/pi-oracle" }
+pi-yaml = { path = "crates/pi-yaml" }
 
 async-trait = "0.1"
 base64 = "0.23"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 futures = "0.3"
-granit-parser = "1.3"
 hex = "0.4"
 http = "1"
 http-body-util = "0.1"
@@ -51,6 +51,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "raw_value", "unbounded_depth"] }
 serde_stacker = "0.1"
 sha2 = "0.11"
+stacker = "0.1"
 thiserror = "2"
 tokio = { version = "1", features = ["full", "test-util"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }

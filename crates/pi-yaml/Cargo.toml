@@ -1,0 +1,26 @@
+[package]
+name = "pi-yaml"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = { workspace = true }
+indexmap = { workspace = true }
+pi-js = { workspace = true }
+serde_json = { workspace = true }
+stacker = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+pi-oracle = { workspace = true }
+proptest = { workspace = true }
+serde_json = { workspace = true }
+
+[[test]]
+name = "pi_yaml_diff"
+path = "tests/diff/main.rs"
