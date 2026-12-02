@@ -2683,7 +2683,7 @@ done = "python3 scripts/check-task.py ai-oauth-providers"
 notes = "Tests use local fake token endpoints. Real logins are deferred to David (PROGRESS.md)."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2474
 slot = 3
 reason = ""
 

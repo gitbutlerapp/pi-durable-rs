@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 73 done, 0 failed, 0 deferred, 3 running, 66 todo, of 142.
+Tasks: 73 done, 0 failed, 0 deferred, 4 running, 65 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 26 done
@@ -16,8 +16,8 @@ Tasks: 73 done, 0 failed, 0 deferred, 3 running, 66 todo, of 142.
 
 ## Next
 
-Ready: ai-oauth-providers, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
-Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4).
+Ready: ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Running: compat-fixture-dbs (agent 2470, slot 2), ai-oauth-providers (agent 2474, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
 
@@ -310,8 +310,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 
 ## Last events
 
-- 2026-12-02T02:35:42+01:00 audit-done task=durable-harness-tasks, findings=2, fix=fix-durable-harness-tasks-1
-- 2026-12-02T02:35:42+01:00 finished task=audit:durable-harness-tasks, state=done, outcome=AUDITED
 - 2026-12-02T02:35:48+01:00 notes-added task=fix-durable-harness-tasks-1, text=check every guard report's context
 - 2026-12-02T02:39:35+01:00 done task=ca-config, commit=785dabb765dff20e931e2e5182a62a1875d09323
 - 2026-12-02T02:39:35+01:00 finished task=ca-config, state=done, outcome=DONE
@@ -340,3 +338,5 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 - 2026-12-02T02:48:53+01:00 started task=audit:durable-harness-tool, agent=2473
 - 2026-12-02T02:49:03+01:00 done task=mcp-protocol, commit=f30a65501381d8ab45c1991de2e8593c40084793
 - 2026-12-02T02:49:03+01:00 finished task=mcp-protocol, state=done, outcome=DONE
+- 2026-12-02T02:49:03+01:00 claim task=ai-oauth-providers, slot=3, attempt=1
+- 2026-12-02T02:49:03+01:00 started task=ai-oauth-providers, agent=2474
