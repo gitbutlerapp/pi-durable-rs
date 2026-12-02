@@ -352,7 +352,7 @@
  "compat-golden-read": {
   "status": "running",
   "commit": "3d5b6f93d3ee79fbe9aa2d0f78cab374ec65e638",
-  "agent": 0,
+  "agent": 2576,
   "attempts": 1,
   "result": ""
  }
