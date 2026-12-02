@@ -1233,3 +1233,7 @@
 {"time": "2026-12-02T10:36:13+01:00", "event": "fix-added", "task": "fix-setup-js-compat-5", "source": "setup-js-compat", "findings": 1}
 {"time": "2026-12-02T10:37:47+01:00", "event": "audit-done", "task": "durable-harness-tests-generation", "findings": 0, "fix": ""}
 {"time": "2026-12-02T10:37:47+01:00", "event": "finished", "task": "audit:durable-harness-tests-generation", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T11:17:49+01:00", "event": "done", "task": "durable-harness-tests-nested", "commit": "25be269032a71e5a3a301b562fad41f4f341c6af", "tests": ["packages/durable/test/harness-nested-tools.test.ts: 35 of 35 cases ported, 35 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-nested-tools-restart.test.ts: 11 of 11 cases ported, 11 passing, 0 skipped, 0 ignored", "scenarios: 131/132 checks (main: 131/132); pi_durable_diff: 41 of 46 differential (pi_durable_compat: 76 of 76)"]}
+{"time": "2026-12-02T11:17:49+01:00", "event": "finished", "task": "durable-harness-tests-nested", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T11:17:49+01:00", "event": "claim", "task": "fix-setup-js-compat-5", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T11:17:49+01:00", "event": "audit-claim", "task": "durable-harness-tests-nested", "attempt": 1}
