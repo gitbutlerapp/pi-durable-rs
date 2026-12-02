@@ -18,8 +18,8 @@
 //! (`unused_responses`). Those are the scenario's responses and those of the `respond` steps run so far, without the
 //! ones that outputs the crashed file stores used up: a turn's stored assistant message, and the summary of a
 //! compaction task that completed. A request made when the queue was empty used up none. A model request whose answer
-//! the crash lost gets that answer again when the new process repeats it: a compaction does, and a generation does
-//! under `settings.retry`. A generation that ends as interrupted instead uses up the answer the uninterrupted run gave
+//! the crash lost gets that answer again when the new process repeats it: a compaction does, and a generation that was
+//! `running` at the crash does under `settings.retry`. A generation that ends as interrupted instead uses up the answer the uninterrupted run gave
 //! that attempt, whether or not the crashed process made the request. In scenarios with compactions, the responses the
 //! uninterrupted run served to summary requests go into `summaryResponses`, which a faux core of their own serves to
 //! summary requests: the new process may make a compaction's request and a turn's in the other order, as when the
@@ -275,27 +275,73 @@ fn answer(request: &Value) -> Option<&Value> {
     }
 }
 
-/// `settings.retry` of a scenario, as far as a generation the crash interrupted reads it: whether the new process
-/// repeats the attempt (`interrupted` in `generation.ts` upstream).
-struct Retry {
-    enabled: bool,
+/// The settings of a scenario that decide what the new process does with a generation the crash interrupted:
+/// `settings.retry` and `settings.restartLimit`.
+struct Recovery {
+    retry_enabled: bool,
     max_retries: f64,
+    restart_limit: f64,
 }
 
-impl Retry {
+/// What the new process does with a generation task the crashed file stores, as far as the faux provider's queue sees
+/// it.
+#[derive(Debug, PartialEq)]
+enum Recovered {
+    /// Not interrupted: it runs on as it would have, and makes its next request when the uninterrupted run did.
+    Continues,
+    /// Its request or poll was cut off and the new process makes it again as the next attempt.
+    Repeats,
+    /// Its request or poll was cut off and the new process ends the run without asking the model again.
+    Ends,
+}
+
+impl Recovery {
     fn new(settings: &Value) -> Self {
+        let restart_limit = match settings["restartLimit"].as_f64() {
+            // `restartLimit` in `agent.ts` upstream: a number of restarts, 1 or more, rounded down.
+            Some(limit) if limit >= 1.0 => limit.floor(),
+            _ => pi_durable::DEFAULT_RESTART_LIMIT,
+        };
         Self {
-            enabled: settings["retry"]["enabled"]
+            retry_enabled: settings["retry"]["enabled"]
                 .as_bool()
                 .unwrap_or(pi_durable::DEFAULT_RETRY_POLICY.enabled),
             max_retries: settings["retry"]["maxRetries"]
                 .as_f64()
                 .unwrap_or(pi_durable::DEFAULT_RETRY_POLICY.max_retries),
+            restart_limit,
         }
     }
 
-    fn repeats(&self, attempt: f64) -> bool {
-        self.enabled && attempt <= self.max_retries
+    /// What the new process does with the generation task `record`, as upstream decides it:
+    /// - The scheduler's `open` gives a task stored `running` `restarts + 1` (`scheduler.ts`); a task is cut off when
+    ///   it has `restarts` once the new process opened the file.
+    /// - A task whose abort was requested runs its abort handler instead of its phase, which ends it `aborted`.
+    /// - The `request` and `poll` phases of a cut-off task end the run once `restarts` reached `restartLimit`
+    ///   (`cutOffTooOften` and `endCutOff` in `generation.ts`), and else fail the attempt (`interrupted`), which the
+    ///   next attempt repeats under `settings.retry` and which otherwise ends the run.
+    fn recovers(&self, record: &Value) -> Recovered {
+        let state = &record["state"];
+        let checkpoint = &state["checkpoint"];
+        let stored = record["restarts"].as_f64();
+        let restarts = match state["status"].as_str() {
+            Some("running") => Some(stored.unwrap_or(0.0) + 1.0),
+            Some("terminal") => None,
+            _ => stored,
+        };
+        let in_flight = checkpoint["phase"] == "request" || checkpoint["phase"] == "poll";
+        let Some(restarts) = restarts.filter(|_| in_flight) else {
+            return Recovered::Continues;
+        };
+        if record["abortRequested"] == true || restarts >= self.restart_limit {
+            return Recovered::Ends;
+        }
+        let attempt = checkpoint["attempt"].as_f64().unwrap_or(1.0);
+        if self.retry_enabled && attempt <= self.max_retries {
+            Recovered::Repeats
+        } else {
+            Recovered::Ends
+        }
     }
 }
 
@@ -306,16 +352,17 @@ impl Retry {
 /// A response a writer's request took is used up for good when the crashed file stores its output: a turn's assistant
 /// message, or a compaction's summary, which a compaction task that completed stores. A response whose output the
 /// crash lost comes before the ones no request took yet, when the new process repeats the request: a compaction
-/// always does. A generation the crash left in its `request` or `poll` phase repeats the attempt only under
-/// `settings.retry`. Without a retry left it ends as interrupted, and the uninterrupted run's answer to that attempt,
-/// taken or not, is used up. This assumes that the generations one crash interrupts all repeat or all end, as they do
+/// always does. A generation the crash cut off in its `request` or `poll` phase repeats the attempt only under
+/// `settings.retry` (`Recovery::recovers`). When it ends instead, the uninterrupted run's answer to that attempt,
+/// taken or not, is used up. A generation stored `pending` in its `request` phase was not cut off: it makes its
+/// request in the new process as it would have in the uninterrupted run. This assumes that the generations one crash interrupts all repeat or all end, as they do
 /// in every scenario, where one setting decides for all of them.
 fn unused_responses(
     queue: &Queue,
     summaries: &[usize],
     requests: &[Value],
     dump: &Value,
-    retry: &Retry,
+    recovery: &Recovery,
 ) -> Vec<usize> {
     let mut stored_answers: Vec<Value> = dump["tables"]["entries"]["rows"]
         .as_array()
@@ -348,11 +395,7 @@ fn unused_responses(
     let mut ended = tasks
         .iter()
         .filter(|record| {
-            let checkpoint = &record["state"]["checkpoint"];
-            record["kind"] == "pi.generation"
-                && record["state"]["status"] != "terminal"
-                && (checkpoint["phase"] == "request" || checkpoint["phase"] == "poll")
-                && !retry.repeats(checkpoint["attempt"].as_f64().unwrap_or(1.0))
+            record["kind"] == "pi.generation" && recovery.recovers(record) == Recovered::Ends
         })
         .count();
     let taken = queue.taken(requests);
@@ -441,7 +484,7 @@ fn resume_spec(
         &summaries,
         &writer.requests,
         &writer.dump,
-        &Retry::new(&spec["settings"]),
+        &Recovery::new(&spec["settings"]),
     );
     let (summary_responses, turn_responses): (Vec<usize>, Vec<usize>) = unused
         .into_iter()
@@ -750,5 +793,84 @@ fn every_scenario_has_a_test() {
     assert!(
         missing.is_empty(),
         "scenarios without a crash test: {missing:?}"
+    );
+}
+
+/// A crashed file's dump whose `tasks` table holds one generation task in its `request` phase.
+fn dump_with_generation(status: &str, restarts: Option<u32>) -> Value {
+    let mut record = json!({
+        "kind": "pi.generation",
+        "state": { "status": status, "checkpoint": { "phase": "request", "attempt": 1 } },
+    });
+    if let Some(restarts) = restarts {
+        record["restarts"] = json!(restarts);
+    }
+    json!({ "tables": { "tasks": { "rows": [{ "record": { "$json": record } }] } } })
+}
+
+/// The responses a resumed run is queued with when the crash came before any request of a scenario with two
+/// responses, and the crashed file holds one generation in its `request` phase.
+fn unused_before_any_request(dump: &Value, settings: Value) -> Vec<usize> {
+    let spec = json!({ "responses": ["first", "second"], "settings": settings });
+    let queue = Queue::new(&spec, &[]);
+    unused_responses(&queue, &[], &[], dump, &Recovery::new(&spec["settings"]))
+}
+
+/// A generation stored `pending` was not running at the crash, so the new process does not cut it off: it makes its
+/// request, which takes the first response, also without a retry left.
+#[test]
+fn unused_responses_pending_generation_makes_its_request() {
+    let dump = dump_with_generation("pending", None);
+    let no_retry = json!({ "retry": { "enabled": false } });
+    let record = &dump["tables"]["tasks"]["rows"][0]["record"]["$json"];
+    assert_eq!(
+        Recovery::new(&no_retry).recovers(record),
+        Recovered::Continues
+    );
+    assert_eq!(unused_before_any_request(&dump, no_retry), vec![0, 1]);
+}
+
+/// A generation stored `running` in its `request` phase was cut off: without a retry left the new process ends its
+/// run, and the answer the uninterrupted run gave that attempt is used up.
+#[test]
+fn unused_responses_running_generation_ends_without_retry() {
+    let dump = dump_with_generation("running", None);
+    assert_eq!(
+        unused_before_any_request(&dump, json!({ "retry": { "enabled": false } })),
+        vec![1]
+    );
+}
+
+/// Under `settings.retry` the new process repeats the cut-off attempt, which takes the first response.
+#[test]
+fn unused_responses_running_generation_repeats_under_retry() {
+    let dump = dump_with_generation("running", None);
+    let record = &dump["tables"]["tasks"]["rows"][0]["record"]["$json"];
+    assert_eq!(
+        Recovery::new(&json!({})).recovers(record),
+        Recovered::Repeats
+    );
+    assert_eq!(unused_before_any_request(&dump, json!({})), vec![0, 1]);
+}
+
+/// A task stored with `restarts` was cut off by an earlier crash and runs its phase as cut off, whatever its status;
+/// at `restartLimit` restarts the generation ends its run even with a retry left.
+#[test]
+fn unused_responses_counts_stored_restarts() {
+    let pending = dump_with_generation("pending", Some(1));
+    let pending_record = &pending["tables"]["tasks"]["rows"][0]["record"]["$json"];
+    assert_eq!(
+        Recovery::new(&json!({ "retry": { "enabled": false } })).recovers(pending_record),
+        Recovered::Ends
+    );
+    let running = dump_with_generation("running", Some(1));
+    let running_record = &running["tables"]["tasks"]["rows"][0]["record"]["$json"];
+    assert_eq!(
+        Recovery::new(&json!({ "restartLimit": 2 })).recovers(running_record),
+        Recovered::Ends
+    );
+    assert_eq!(
+        Recovery::new(&json!({ "restartLimit": 3 })).recovers(running_record),
+        Recovered::Repeats
     );
 }
