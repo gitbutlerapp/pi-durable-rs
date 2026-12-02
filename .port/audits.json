@@ -166,5 +166,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-durable-harness-tasks-1"
+ },
+ "durable-session-tests-1": {
+  "status": "running",
+  "commit": "b9c2e4857a645483fc13322883d7e60be822ddef",
+  "agent": 0,
+  "attempts": 1,
+  "result": ""
  }
 }

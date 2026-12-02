@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:43:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:46:28+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 70 done, 0 failed, 0 deferred, 4 running, 68 todo, of 142.
+Tasks: 71 done, 0 failed, 0 deferred, 3 running, 68 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
-- Phase 2: 18 of 26 done
+- Phase 2: 19 of 26 done
 - Phase 3: 17 of 29 done
 - Phase 4: 12 of 41 done
 - Phase 5: 1 of 13 done
@@ -17,7 +17,7 @@ Tasks: 70 done, 0 failed, 0 deferred, 4 running, 68 todo, of 142.
 ## Next
 
 Ready: compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
-Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
+Running: durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
 
@@ -55,19 +55,21 @@ Found during the port:
 - 2026-12-02 durable-harness-generation: The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations.
 - 2026-12-02 durable-harness-generation: The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through.
 - 2026-12-02 durable-harness-tasks: compaction.rs gives `ensure_provider_session_id` a scratch provider-session set, because a phase handler cannot reach the scheduler's `provider_session_ids`. As a result, the Harness close does not see a provider session that only a compaction used. Fix this once scheduler-1 exposes its set per task (for example `scheduler::provider_sessions(task_id)`). The deviation is recorded in the file header.
+- 2026-12-02 durable-session-tests-1: session_documents::adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision: the early tracker in crates/chord/src/delta/tracker.rs stores the op ["s",["other","label"],"y"] where upstream stores ["s",["other"],{"label":"y"}]. Remove the ignore when chord-delta-tracker lands.
+- 2026-12-02 durable-session-tests-1: session_documents::writes_and_publishes_replayable_nonempty_structural_no_ops: in the early tracker, shift then unshift is a no-op and writes no commit, where upstream writes a nonempty delta. Remove the ignore when chord-delta-tracker lands.
 
 ## Score
 
-After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
+After durable-session-tests-1 at 2026-12-02T02:46:07+01:00:
 
-- Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
+- Upstream cases: 785 of 3388 passing; 837 ported, 13 skipped, 52 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 54 |
+| 2026-12-02 | 178 to 785 | 0 to 0 | 0 to 0 | 55 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -79,7 +81,7 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 | pi-ai | 649 | 360 | 313 | 2 | 47 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 95 | 93 | 0 | 2 | 0/0 |
+| pi-durable | 1523 | 147 | 143 | 0 | 4 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -92,7 +94,7 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 114 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
-| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 280 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 280 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -113,6 +115,8 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | caps the interrupt budget and memory at the remote's limits: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | tells the remote to stop when the caller aborts: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | reports a failing or vanishing remote as a sandbox error: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
+| durable-session-tests-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision` | deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other |
+| durable-session-tests-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
 | durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
@@ -205,6 +209,7 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
+| durable-session-tests-1 | todo |  |  |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -245,6 +250,7 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 | durable-session-core | 2026-12-02T01:50 | 1 | d9ace963c |
 | durable-storage-memory | 2026-12-02T00:45 | 1 | a3a792ff2 |
 | durable-storage-conformance | 2026-12-02T01:02 | 1 | f7c3cff9a |
+| durable-session-tests-1 | 2026-12-02T02:46 | 1 | b9c2e4857 |
 | durable-sqlite-schema | 2026-12-02T01:15 | 1 | 4528e95cb |
 | durable-search | 2026-12-02T01:31 | 1 | 68c762069 |
 | durable-sqlite-storage | 2026-12-02T01:58 | 1 | c696c2644 |
@@ -299,10 +305,6 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 
 ## Last events
 
-- 2026-12-02T02:29:16+01:00 claim task=ca-config, slot=4, attempt=1
-- 2026-12-02T02:29:16+01:00 audit-claim task=durable-harness-generation, attempt=1
-- 2026-12-02T02:29:17+01:00 started task=durable-session-tests-1, agent=2463
-- 2026-12-02T02:29:17+01:00 started task=ca-config, agent=2464
 - 2026-12-02T02:29:17+01:00 started task=audit:durable-harness-generation, agent=2465
 - 2026-12-02T02:29:34+01:00 notes-added task=durable-harness-scheduler-2, text=provider sessions, ended_by_crashes, end-to-end generation
 - 2026-12-02T02:32:19+01:00 done task=durable-harness-tasks, commit=2b3a14ee89b4e952d30c2de38389abcdf99c588c
@@ -329,3 +331,7 @@ After fix-durable-harness-tasks-1 at 2026-12-02T02:43:16+01:00:
 - 2026-12-02T02:43:27+01:00 finished task=fix-durable-harness-tasks-1, state=done, outcome=DONE
 - 2026-12-02T02:43:27+01:00 claim task=fix-durable-harness-generation-1, slot=4, attempt=1
 - 2026-12-02T02:43:28+01:00 started task=fix-durable-harness-generation-1, agent=2469
+- 2026-12-02T02:46:28+01:00 done task=durable-session-tests-1, commit=b9c2e4857a645483fc13322883d7e60be822ddef
+- 2026-12-02T02:46:28+01:00 for-david task=durable-session-tests-1, item=session_documents::adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision: the early tracker in crates/chord/src/delta/tracker.rs stores the op ["s",["other","label"],"y"] where upstream stores ["s",["other"],{"label":"y"}]. Remove the ignore when chord-delta-tracker lands.
+- 2026-12-02T02:46:28+01:00 for-david task=durable-session-tests-1, item=session_documents::writes_and_publishes_replayable_nonempty_structural_no_ops: in the early tracker, shift then unshift is a no-op and writes no commit, where upstream writes a nonempty delta. Remove the ignore when chord-delta-tracker lands.
+- 2026-12-02T02:46:28+01:00 finished task=durable-session-tests-1, state=done, outcome=DONE
