@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:24:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:25:59+01:00; do not edit.
 
 ## Status
 
@@ -55,7 +55,7 @@ Found during the port:
 
 ## Score
 
-After durable-harness-scheduler-1 at 2026-12-02T02:24:09+01:00:
+After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -64,7 +64,7 @@ After durable-harness-scheduler-1 at 2026-12-02T02:24:09+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 48 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 49 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,10 +86,10 @@ After durable-harness-scheduler-1 at 2026-12-02T02:24:09+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 111 |
+| pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 114 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 258 |
+| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 260 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
