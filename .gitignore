@@ -7,3 +7,6 @@ __pycache__/
 !/.port/score.jsonl
 !/.port/audits.json
 !/.port/audits/
+# sqlite3 creates these next to a fixture it opens.
+/fixtures/db/*.sqlite-shm
+/fixtures/db/*.sqlite-wal
