@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:34:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:37:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 136 done, 0 failed, 0 deferred, 4 running, 34 todo, of 174.
+Tasks: 137 done, 0 failed, 0 deferred, 3 running, 34 todo, of 174.
 - Phase 0: 4 of 4 done
-- Phase 1: 28 of 33 done
+- Phase 1: 29 of 33 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 36 of 55 done
@@ -17,7 +17,7 @@ Tasks: 136 done, 0 failed, 0 deferred, 4 running, 34 todo, of 174.
 ## Next
 
 Ready: fix-mcp-client-1, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4.
-Running: diff-chord-delta (agent 2557, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2), fix-chord-delta-core-2 (agent 2556, slot 3).
+Running: diff-chord-delta (agent 2557, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2).
 
 ## For David
 
@@ -84,16 +84,16 @@ Found during the port:
 
 ## Score
 
-After mcp-client at 2026-12-02T06:27:46+01:00:
+After fix-chord-delta-core-2 at 2026-12-02T06:36:57+01:00:
 
-- Upstream cases: 1565 of 3388 passing; 1614 ported, 26 skipped, 49 ignored.
-- Differential tests: 76 of 76 passing.
+- Upstream cases: 1568 of 3388 passing; 1617 ported, 23 skipped, 49 ignored.
+- Differential tests: 78 of 78 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1565 | 0 to 76 | 0 to 123 | 120 |
+| 2026-12-02 | 178 to 1568 | 0 to 78 | 0 to 123 | 121 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -101,7 +101,7 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 291 | 291 | 8 | 0 | 0/0 |
+| chord | 299 | 294 | 294 | 5 | 0 | 2/2 |
 | pi-ai | 649 | 459 | 421 | 2 | 38 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
@@ -114,7 +114,7 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 317 | 8 | 317 | 0 | 0 | 35 |
+| chord | 299 | 320 | 5 | 320 | 0 | 0 | 37 |
 | pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 179 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 104 |
@@ -143,9 +143,6 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to undefined like TypeBox's TryUndefined: js-only: no serde_json::Value is undefined, so an undefined schema has no value to convert to |
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | stop at a schema that cycles through shared JS objects instead of $ref: js-only: a serde_json::Value schema cannot contain itself, so only a $ref can make it recursive (the next case covers that) |
 | chord-delta-pending | crates/chord/tests/upstream/delta_pending.rs | skip | computes one path key per leaf op once folding, none for one batch or structural ops: js-only: it counts JSON.stringify calls; Rust keys the leaf index by the path itself and computes no key text |
-| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | orders new integer-like object keys before strings for recipe-visible reads: js-only: JavaScript objects list integer-like keys before string keys; chord's Json objects keep insertion order (tracker.rs deviation) |
-| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | keeps native integer and string ordering across deletion and re-addition: js-only: JavaScript objects list integer-like keys before string keys; chord's Json objects keep insertion order (tracker.rs deviation) |
-| chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | orders integer-like keys on null-prototype objects: js-only: null prototypes and the integer-like key order of JavaScript objects; chord's Json objects have no prototype and keep insertion order |
 | chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | forwards borrowed mutators to ordinary generic array receivers: js-only: a draft's array methods are Rust methods of the handle and cannot be called on another receiver |
 | chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | matches native structural coercion ordering for splice, fill, and copyWithin: js-only: `valueOf` coercion of offsets inside native array methods; Rust offsets are integers evaluated before the call |
 | chord-delta-tracker-tests | crates/chord/tests/upstream/delta_tracker/tracker.rs | skip | does not report inherited methods as own array properties: js-only: property descriptors and inherited methods of a Proxy |
@@ -415,6 +412,7 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 | fix-ai-anthropic-tests-1-1 | 2026-12-02T05:47 | 1 | b4b926b19 |
 | fix-chord-delta-tracker-1 | 2026-12-02T05:38 | 1 | d6bf72938 |
 | fix-durable-api-4 | 2026-12-02T06:01 | 1 | 5f0b1161d |
+| fix-chord-delta-core-2 | 2026-12-02T06:37 | 1 | 2fa83521e |
 
 ## Failed and deferred
 
@@ -423,8 +421,6 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 
 ## Last events
 
-- 2026-12-02T06:21:59+01:00 finished task=mcp-oauth-1, state=done, outcome=DONE
-- 2026-12-02T06:21:59+01:00 claim task=fix-ca-skills-1, slot=1, attempt=1
 - 2026-12-02T06:21:59+01:00 started task=fix-ca-skills-1, agent=2553
 - 2026-12-02T06:22:10+01:00 notes-added task=mcp-oauth-2, text=early ports from mcp-oauth-1; key order, optional save, redirect_uris, onRedirect; audit
 - 2026-12-02T06:22:44+01:00 for-david task=diff-harness-scenarios, item=audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays.
@@ -453,3 +449,5 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 - 2026-12-02T06:32:37+01:00 audit-done task=mcp-client, findings=10, fix=fix-mcp-client-1
 - 2026-12-02T06:32:37+01:00 finished task=audit:mcp-client, state=done, outcome=AUDITED
 - 2026-12-02T06:32:46+01:00 notes-added task=fix-mcp-client-1, text=raw-object results, plain-fn methods, single-hold locks, export McpHttpErrorKind
+- 2026-12-02T06:37:22+01:00 done task=fix-chord-delta-core-2, commit=2fa83521e51a40ded4c5dc04020ba8e10757a7b4
+- 2026-12-02T06:37:22+01:00 finished task=fix-chord-delta-core-2, state=done, outcome=DONE

@@ -7979,10 +7979,10 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- delta:: delta_apply_immutable:: delta_clone:: delta_append_text:: delta_op_text_retention::"
 done = "python3 scripts/check-task.py fix-chord-delta-core-2"
 notes = "Fix the findings of the audit of chord-delta-core (.port/manual/chord-delta-core.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/chord/src/delta/mod.rs (Json objects) and crates/chord/src/delta/tracker.rs: JavaScript objects list integer-like keys (pi_js::array_index) first in ascending numeric order, then the other keys in insertion order (OrdinaryOwnPropertyKeys). Chord's Json objects keep plain insertion order, so iteration over an object with integer-like keys differs from upstream: recipe-visible reads (Object.keys, entries), the order of ops the tracker emits for new or changed keys, diff_revisions output, and anything sent as a delta to clients. pi_js::stringify already writes JS order, so stored JSON text is unaffected, but deltas and reads are not. Supervisor's decision: make Chord's Json object order be JavaScript's own-keys order everywhere (an insert of an array-index key goes to its sorted place among the leading index keys; other keys append), so every iteration matches upstream without sorting at each read. Un-skip the three js-only cases in crates/chord/tests/upstream/delta_tracker (and any similar skips elsewhere in chord's tests): \"orders new integer-like object keys before strings for recipe-visible reads\", \"keeps native integer and string ordering across deletion and re-addition\", \"orders integer-like keys on null-prototype objects\" (null-prototype objects order the same way in JS), and port them with upstream's assertions. Add a differential test through the oracle comparing the ops and the final JSON of a sequence of writes with integer-like and string keys. Update the deviation note in mod.rs and tracker.rs headers and PORTING.md."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2556
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
