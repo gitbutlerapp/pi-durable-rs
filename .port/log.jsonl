@@ -722,3 +722,4 @@
 {"time": "2026-12-02T04:43:22+01:00", "event": "for-david", "task": "fix-ai-anthropic-src-1", "item": "none. The supervisor decided the federation finding for David: the gap stays, and PORTING.md now has a row for it."}
 {"time": "2026-12-02T04:43:22+01:00", "event": "finished", "task": "fix-ai-anthropic-src-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:43:22+01:00", "event": "claim", "task": "fix-scenarios-provider-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T04:45:38+01:00", "event": "started", "task": "fix-scenarios-provider-1", "agent": 2517}

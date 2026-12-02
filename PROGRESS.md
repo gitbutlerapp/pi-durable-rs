@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:43:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:45:38+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 104 done, 0 failed, 0 deferred, 3 running, 51 todo, of 158.
+Tasks: 104 done, 0 failed, 0 deferred, 4 running, 50 todo, of 158.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 104 done, 0 failed, 0 deferred, 3 running, 51 todo, of 158.
 
 ## Next
 
-Ready: fix-scenarios-provider-1, fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
+Ready: fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-scenarios-provider-1 (agent 2517, slot 2).
 
 ## For David
 
@@ -76,7 +76,7 @@ Found during the port:
 
 ## Score
 
-After fix-ai-anthropic-src-1 at 2026-12-02T04:43:13+01:00:
+After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 
 - Upstream cases: 1097 of 3388 passing; 1136 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
@@ -85,7 +85,7 @@ After fix-ai-anthropic-src-1 at 2026-12-02T04:43:13+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 80 | 88 |
+| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 80 | 89 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -110,7 +110,7 @@ After fix-ai-anthropic-src-1 at 2026-12-02T04:43:13+01:00:
 | pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 171 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
-| pi-durable | 1523 | 323 | 0 | 412 | 0 | 5 | 416 |
+| pi-durable | 1523 | 323 | 0 | 412 | 0 | 5 | 446 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -354,8 +354,6 @@ After fix-ai-anthropic-src-1 at 2026-12-02T04:43:13+01:00:
 
 ## Last events
 
-- 2026-12-02T04:39:30+01:00 notes-added task=diff-harness-scenarios, text=virtual clock and mulberry32
-- 2026-12-02T04:39:38+01:00 done task=ai-codex-src, commit=6cc4a3286a9964f2d2aec0b17928cc67b1acbaa7
 - 2026-12-02T04:39:38+01:00 finished task=ai-codex-src, state=done, outcome=DONE
 - 2026-12-02T04:39:38+01:00 for-david task=ai-anthropic-src, item=audit finding [other] crates/pi-ai/src/api/anthropic_messages.rs:3358: Upstream resolves workload identity federation, and the SDK exchanges and caches the OIDC token. Rust resolves the same config but fails every such request with FEDERATION_NOT_PORTED. The file header records this, but the PORTING.md deviations table does not. David needs to decide whether to port the token exchange or keep the gap.
 - 2026-12-02T04:39:38+01:00 fix-added task=fix-ai-anthropic-src-1, source=ai-anthropic-src, findings=3
@@ -384,3 +382,5 @@ After fix-ai-anthropic-src-1 at 2026-12-02T04:43:13+01:00:
 - 2026-12-02T04:43:22+01:00 done task=fix-ai-anthropic-src-1, commit=a14fbcd00e8d328bfd64f21199c9cc3743530dae
 - 2026-12-02T04:43:22+01:00 for-david task=fix-ai-anthropic-src-1, item=none. The supervisor decided the federation finding for David: the gap stays, and PORTING.md now has a row for it.
 - 2026-12-02T04:43:22+01:00 finished task=fix-ai-anthropic-src-1, state=done, outcome=DONE
+- 2026-12-02T04:43:22+01:00 claim task=fix-scenarios-provider-1, slot=2, attempt=1
+- 2026-12-02T04:45:38+01:00 started task=fix-scenarios-provider-1, agent=2517
