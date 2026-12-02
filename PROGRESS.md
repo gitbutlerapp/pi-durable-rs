@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:14:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:15:28+01:00; do not edit.
 
 ## Status
 
@@ -53,16 +53,16 @@ Found during the port:
 
 ## Score
 
-After durable-harness-skeleton at 2026-12-02T01:14:25+01:00:
+After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 
-- Upstream cases: 524 of 3388 passing; 554 ported, 13 skipped, 30 ignored.
+- Upstream cases: 530 of 3388 passing; 560 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 524 | 0 to 0 | 0 to 0 | 26 |
+| 2026-12-02 | 178 to 530 | 0 to 0 | 0 to 0 | 27 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -73,7 +73,7 @@ After durable-harness-skeleton at 2026-12-02T01:14:25+01:00:
 | pi-ai | 649 | 291 | 262 | 2 | 29 | 0/0 |
 | pi-codemode | 109 | 24 | 24 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 11 | 11 | 0 | 0 | 0/0 |
+| pi-durable | 1523 | 17 | 17 | 0 | 0 | 0/0 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -86,7 +86,7 @@ After durable-harness-skeleton at 2026-12-02T01:14:25+01:00:
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 24 | 7 | 24 | 0 | 0 | 28 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 13 | 0 | 44 | 0 | 0 | 104 |
+| pi-durable | 1523 | 19 | 0 | 50 | 0 | 0 | 114 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
