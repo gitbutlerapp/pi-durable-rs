@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:21:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:21:55+01:00; do not edit.
 
 ## Status
 
@@ -629,7 +629,7 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-harness-tests-ownership-3 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-3.md |
 | fix-durable-harness-tests-ownership-4 | done | 11 findings, fix task fix-fix-durable-harness-tests-ownership-4-1 | .port/audits/fix-durable-harness-tests-ownership-4.md |
-| fix-durable-harness-tests-scheduler-1 | running |  |  |
+| fix-durable-harness-tests-scheduler-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-scheduler-1.md |
 | fix-durable-harness-tests-signals-1 | done | 10 findings, fix task fix-fix-durable-harness-tests-signals-1-1 | .port/audits/fix-durable-harness-tests-signals-1.md |
 | fix-durable-harness-tests-telemetry-1 | done | 2 findings, fix task fix-fix-durable-harness-tests-telemetry-1-1 | .port/audits/fix-durable-harness-tests-telemetry-1.md |
 | fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
@@ -890,8 +890,6 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 
 ## Last events
 
-- 2026-12-02T18:08:49+01:00 fix-added task=fix-fix-durable-harness-tests-telemetry-1-1, source=fix-durable-harness-tests-telemetry-1, findings=2
-- 2026-12-02T18:08:49+01:00 audit-done task=fix-durable-harness-tests-telemetry-1, findings=2, fix=fix-fix-durable-harness-tests-telemetry-1-1
 - 2026-12-02T18:08:49+01:00 finished task=audit:fix-durable-harness-tests-telemetry-1, state=done, outcome=AUDITED
 - 2026-12-02T18:09:02+01:00 notes-added task=fix-fix-durable-harness-tests-telemetry-1-1, text=after -ownership-4-1; async Observer<T> for doc/view/graph; no strong Session ref in observer work, with a GC test; audited
 - 2026-12-02T18:47:48+01:00 done task=fix-durable-harness-tests-signals-1, commit=2ae47d4483397ddc53603f9d6f5c91c23e4a3d9d
@@ -920,3 +918,5 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 - 2026-12-02T19:19:57+01:00 started task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, agent=2823
 - 2026-12-02T19:21:29+01:00 audit-done task=fix-durable-harness-tests-ownership-3, findings=0, fix=
 - 2026-12-02T19:21:29+01:00 finished task=audit:fix-durable-harness-tests-ownership-3, state=done, outcome=AUDITED
+- 2026-12-02T19:21:55+01:00 audit-done task=fix-durable-harness-tests-scheduler-1, findings=0, fix=
+- 2026-12-02T19:21:55+01:00 finished task=audit:fix-durable-harness-tests-scheduler-1, state=done, outcome=AUDITED
