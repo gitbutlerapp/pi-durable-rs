@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:43:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:46:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 205 done, 0 failed, 1 deferred, 3 running, 9 todo, of 218.
+Tasks: 205 done, 0 failed, 1 deferred, 4 running, 8 todo, of 218.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 205 done, 0 failed, 1 deferred, 3 running, 9 todo, of 218.
 
 ## Next
 
-Ready: fix-durable-harness-tests-structured-1, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-ca-skills-1-2 (agent 2740, slot 1).
+Ready: durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Running: durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-ca-skills-1-2 (agent 2740, slot 1), fix-durable-harness-tests-structured-1 (agent 2742, slot 4).
 
 ## For David
 
@@ -111,16 +111,16 @@ Decided:
 
 ## Score
 
-After durable-harness-tests-tasks at 2026-12-02T15:43:44+01:00:
+After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 
 - Upstream cases: 2933 of 3388 passing; 3017 ported, 58 skipped, 84 ignored.
-- Differential tests: 201 of 201 passing.
+- Differential tests: 202 of 202 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2933 | 0 to 201 | 0 to 132 | 190 |
+| 2026-12-02 | 178 to 2933 | 0 to 202 | 0 to 132 | 191 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -137,7 +137,7 @@ After durable-harness-tests-tasks at 2026-12-02T15:43:44+01:00:
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
-| pi_yaml | 0 | 0 | 0 | 0 | 0 | 5/5 |
+| pi_yaml | 0 | 0 | 0 | 0 | 0 | 6/6 |
 
 ## Tests per crate
 
@@ -666,8 +666,6 @@ After durable-harness-tests-tasks at 2026-12-02T15:43:44+01:00:
 
 ## Last events
 
-- 2026-12-02T14:32:50+01:00 notes-added task=fix-durable-harness-tests-scheduler-1, text=after the core-thread change
-- 2026-12-02T14:32:59+01:00 done task=fix-codemode-vm-1, commit=d711dabe0655f413bf30cab232c339703e3eb286
 - 2026-12-02T14:32:59+01:00 finished task=fix-codemode-vm-1, state=done, outcome=DONE
 - 2026-12-02T14:33:00+01:00 fix-added task=fix-fix-durable-harness-tests-context-1-1, source=fix-durable-harness-tests-context-1, findings=1
 - 2026-12-02T14:33:00+01:00 audit-done task=fix-durable-harness-tests-context-1, findings=1, fix=fix-fix-durable-harness-tests-context-1-1
@@ -696,3 +694,5 @@ After durable-harness-tests-tasks at 2026-12-02T15:43:44+01:00:
 - 2026-12-02T15:43:53+01:00 fix-added task=fix-durable-harness-tests-structured-1, source=durable-harness-tests-structured, findings=2
 - 2026-12-02T15:43:53+01:00 audit-done task=durable-harness-tests-structured, findings=2, fix=fix-durable-harness-tests-structured-1
 - 2026-12-02T15:43:53+01:00 finished task=audit:durable-harness-tests-structured, state=done, outcome=AUDITED
+- 2026-12-02T15:43:53+01:00 claim task=fix-durable-harness-tests-structured-1, slot=4, attempt=1
+- 2026-12-02T15:46:59+01:00 started task=fix-durable-harness-tests-structured-1, agent=2742
