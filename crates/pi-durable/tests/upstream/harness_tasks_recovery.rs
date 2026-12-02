@@ -636,8 +636,10 @@ mod task_crash_recovery {
         let aborting = harness.abort_task(id, &context());
         let set = joined.clone();
         tokio::spawn(async move {
-            let _ = aborting.await;
-            set.store(true, Ordering::SeqCst);
+            // Upstream's `.then`: only a resolved abortTask counts as joined.
+            if aborting.await.is_ok() {
+                set.store(true, Ordering::SeqCst);
+            }
         });
         while !get_task(harness.as_ref(), id)
             .await

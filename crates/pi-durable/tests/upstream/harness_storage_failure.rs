@@ -668,7 +668,7 @@ mod a_failed_storage_call {
         assert_failed_end(harness.closed().await, &failure);
         assert_eq!(*signals.lock(), ["aborted"]);
         assert_same_errors(&reports.lock(), &[&failure]);
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -685,7 +685,7 @@ mod a_failed_storage_call {
         assert_rejects_with(root.context(&context(), None).await, &storage.error);
         assert_failed_end(harness.closed().await, &storage.error);
         assert_same_errors(&reports.lock(), &[&storage.error]);
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -720,7 +720,7 @@ mod a_failed_storage_call {
         release.resolve(());
         assert_session_failed(reading.await.unwrap(), &storage.error);
         assert_failed_end(harness.closed().await, &storage.error);
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -824,7 +824,7 @@ mod a_failed_storage_call {
                 .map(|_| ()),
             &failure,
         );
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -894,7 +894,7 @@ mod a_failed_storage_call {
         let (end, idle) = ends.into_iter().next().unwrap();
         assert_watch_failed(end, &failure);
         assert_eq!(idle, "SessionFailed");
-        let _ = opened.harness.close(&context()).await;
+        opened.harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -904,7 +904,7 @@ mod a_failed_storage_call {
         storage.failing.lock().insert("mintId".to_owned());
         assert_rejects_with(append_note(root.as_ref()).await, &storage.error);
         assert_failed_end(harness.closed().await, &storage.error);
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -931,7 +931,7 @@ mod a_failed_storage_call {
             &storage.error,
         );
         assert_eq!(storage.admitted_commits.lock().len(), written);
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -942,7 +942,7 @@ mod a_failed_storage_call {
         storage.fail_next_commit(rejection.clone());
         assert_rejects_with(append_note(root.as_ref()).await, &rejection);
         assert_failed_end(harness.closed().await, &rejection);
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -1072,7 +1072,7 @@ mod a_failed_storage_call {
         append_note(root.as_ref()).await.unwrap();
         assert_failed_end(harness.closed().await, &bug);
         assert_same_errors(&reports.lock(), &[&bug]);
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -1092,7 +1092,7 @@ mod a_failed_storage_call {
         let closing = tokio::spawn(harness.close(&context()));
         held.release();
         assert_rejects_with(committing.await.unwrap(), &failure);
-        let _ = closing.await.unwrap();
+        closing.await.unwrap().unwrap();
         assert_failed_end(harness.closed().await, &failure);
         assert_same_errors(&reports.lock(), &[&failure]);
     }
@@ -1161,7 +1161,7 @@ mod a_failed_storage_call {
         assert_session_failed(reentered.await, &failure);
         release.resolve(());
         *harness_ref.lock() = None;
-        let _ = harness.close(&context()).await;
+        harness.close(&context()).await.unwrap();
     }
 
     #[tokio::test]

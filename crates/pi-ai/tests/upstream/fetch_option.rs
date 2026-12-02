@@ -300,18 +300,20 @@ mod fetch_stream_option {
             serde_json::from_value(json!({ "input": [{ "type": "text", "text": "draw" }] }))
                 .unwrap()
         };
-        let _ = generate_images(
+        generate_images(
             image_model("openrouter-chat-images"),
             images_context(),
             Some(images_options()),
         )
-        .await;
-        let _ = generate_images(
+        .await
+        .unwrap();
+        generate_images(
             image_model("openrouter-images"),
             images_context(),
             Some(images_options()),
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(custom.times(), 2);
         assert_eq!(fallback.times(), 0);
         assert!(Arc::ptr_eq(&global_fetch(), &fallback.fetch));
