@@ -921,3 +921,4 @@
 {"time": "2026-12-02T06:27:58+01:00", "event": "claim", "task": "diff-chord-delta", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T06:27:59+01:00", "event": "started", "task": "fix-chord-delta-core-2", "agent": 2556}
 {"time": "2026-12-02T06:27:59+01:00", "event": "started", "task": "diff-chord-delta", "agent": 2557}
+{"time": "2026-12-02T06:28:21+01:00", "event": "audit-queued", "task": "mcp-client", "text": "supervisor: MCP client the app calls; lenient result reading"}

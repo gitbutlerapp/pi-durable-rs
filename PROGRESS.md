@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:28:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:28:21+01:00; do not edit.
 
 ## Status
 
@@ -265,6 +265,7 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
+| mcp-client | todo |  |  |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
@@ -421,7 +422,6 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 
 ## Last events
 
-- 2026-12-02T06:17:03+01:00 audit-claim task=diff-harness-scenarios, attempt=1
 - 2026-12-02T06:17:03+01:00 started task=chord-output, agent=2551
 - 2026-12-02T06:17:03+01:00 started task=audit:diff-harness-scenarios, agent=2552
 - 2026-12-02T06:19:11+01:00 fix-added task=fix-ca-skills-1, source=ca-skills, findings=10
@@ -451,3 +451,4 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 - 2026-12-02T06:27:58+01:00 claim task=diff-chord-delta, slot=4, attempt=1
 - 2026-12-02T06:27:59+01:00 started task=fix-chord-delta-core-2, agent=2556
 - 2026-12-02T06:27:59+01:00 started task=diff-chord-delta, agent=2557
+- 2026-12-02T06:28:21+01:00 audit-queued task=mcp-client, text=supervisor: MCP client the app calls; lenient result reading
