@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:11:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:11:39+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 78 done, 0 failed, 0 deferred, 4 running, 64 todo, of 146.
+Tasks: 78 done, 0 failed, 0 deferred, 4 running, 65 todo, of 147.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 21 of 28 done
 - Phase 3: 18 of 29 done
-- Phase 4: 15 of 43 done
+- Phase 4: 15 of 44 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider, chord-delta-diff.
+Ready: fix-durable-harness-tool-2, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider.
 Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-2 (agent 2477, slot 4), fix-durable-session-tests-1-2 (agent 2478, slot 2).
 
 ## For David
@@ -319,7 +319,6 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 
 ## Last events
 
-- 2026-12-02T02:51:19+01:00 finished task=audit:durable-session-tests-1, state=done, outcome=AUDITED
 - 2026-12-02T02:52:16+01:00 fix-added task=fix-durable-harness-tool-1, source=durable-harness-tool, findings=4
 - 2026-12-02T02:52:16+01:00 audit-done task=durable-harness-tool, findings=4, fix=fix-durable-harness-tool-1
 - 2026-12-02T02:52:16+01:00 finished task=audit:durable-harness-tool, state=done, outcome=AUDITED
@@ -349,3 +348,4 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 - 2026-12-02T03:10:03+01:00 finished task=fix-durable-harness-tool-1, state=done, outcome=DONE
 - 2026-12-02T03:10:03+01:00 claim task=ai-responses-shared, slot=3, attempt=1
 - 2026-12-02T03:11:34+01:00 started task=ai-responses-shared, agent=2480
+- 2026-12-02T03:11:39+01:00 fix-added task=fix-durable-harness-tool-2, source=durable-harness-tool, findings=1

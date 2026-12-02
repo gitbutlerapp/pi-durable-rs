@@ -534,3 +534,4 @@
 {"time": "2026-12-02T03:10:03+01:00", "event": "finished", "task": "fix-durable-harness-tool-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:10:03+01:00", "event": "claim", "task": "ai-responses-shared", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T03:11:34+01:00", "event": "started", "task": "ai-responses-shared", "agent": 2480}
+{"time": "2026-12-02T03:11:39+01:00", "event": "fix-added", "task": "fix-durable-harness-tool-2", "source": "durable-harness-tool", "findings": 1}
