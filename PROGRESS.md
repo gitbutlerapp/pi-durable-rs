@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 218 done, 0 failed, 1 deferred, 1 running, 6 todo, of 226.
+Tasks: 218 done, 0 failed, 1 deferred, 2 running, 5 todo, of 226.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 218 done, 0 failed, 1 deferred, 1 running, 6 todo, of 226.
 
 ## Next
 
-Ready: fix-ai-auth-1.
-Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: none.
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-ai-auth-1 (agent 2788, slot 1).
 
 ## For David
 
@@ -857,8 +857,6 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 
 ## Last events
 
-- 2026-12-02T16:28:48+01:00 done task=ca-skills-context, commit=c9fed24c08b2b28a0b644c12d7b6965f40366e0e
-- 2026-12-02T16:28:48+01:00 finished task=ca-skills-context, state=done, outcome=DONE
 - 2026-12-02T16:28:49+01:00 claim task=fix-ca-skills-context-1, slot=1, attempt=1
 - 2026-12-02T16:28:49+01:00 started task=fix-ca-skills-context-1, agent=2778
 - 2026-12-02T16:33:21+01:00 done task=mcp-oauth-2, commit=06cc142ba1abf24026ccaea42d3bca428d459a9f
@@ -887,3 +885,5 @@ After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 - 2026-12-02T16:52:17+01:00 fix-added task=fix-ai-auth-1, source=ai-auth, findings=1
 - 2026-12-02T16:52:22+01:00 done task=fix-mcp-oauth-2-1, commit=6f2e296554829ba78dabf9760530f85b7630e352
 - 2026-12-02T16:52:22+01:00 finished task=fix-mcp-oauth-2-1, state=done, outcome=DONE
+- 2026-12-02T16:52:22+01:00 claim task=fix-ai-auth-1, slot=1, attempt=1
+- 2026-12-02T16:52:22+01:00 started task=fix-ai-auth-1, agent=2788

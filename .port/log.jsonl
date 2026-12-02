@@ -1565,3 +1565,4 @@
 {"time": "2026-12-02T16:52:22+01:00", "event": "done", "task": "fix-mcp-oauth-2-1", "commit": "6f2e296554829ba78dabf9760530f85b7630e352", "tests": ["packages/mcp/test/sign-in.test.ts: 26 of 26 cases ported, 26 passing, 0 skipped, 0 ignored", "packages/mcp/test/loopback.test.ts: 6 of 6 cases ported, 6 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi-mcp: 202 of 202 differential (workspace score)"]}
 {"time": "2026-12-02T16:52:22+01:00", "event": "finished", "task": "fix-mcp-oauth-2-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T16:52:22+01:00", "event": "claim", "task": "fix-ai-auth-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T16:52:22+01:00", "event": "started", "task": "fix-ai-auth-1", "agent": 2788}
