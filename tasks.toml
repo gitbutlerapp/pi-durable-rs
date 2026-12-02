@@ -10293,10 +10293,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tools:: harness_tool_gates:: harness_tool_parks::"
 done = "python3 scripts/check-task.py fix-fix-fix-durable-harness-tests-tools-1-1-1"
 notes = "Fix the findings of the audit of fix-fix-durable-harness-tests-tools-1-1 (.port/manual/tools-park-deep-rest.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-durable/src/harness/tool.rs (`same_output`, the Harness-written path at upstream tool.ts:1112): d56cc8b covers it with a unit test only. Add an end-to-end test in crates/pi-durable/tests/upstream/harness_tool_hooks.rs (this task may edit it): an interrupted, restart-limit or aborted result whose afterTool hook rebuilds an equal output drops the slot truncation diagnostic, and one that spreads the result keeps it. Use that file's sqlite, kill and restart helpers. Check the expected stored results against upstream at the pin with a vitest script kept outside the repo, as d56cc8b did.\n- [format-differs] crates/pi-durable/src/harness/tool.rs `park()`: a park whose checkpoint is too deep is refused before the commit's own rules (the deadline and the wait cycle) are checked. In upstream, `copyJson` throws inside the park commit at its own point among those checks. So a park that breaks a commit rule and also has a deep checkpoint gives a different invalid-park reason, and stores a different result. Find upstream's order in the park commit and match it exactly. Test each combination against the oracle: a deep checkpoint with a past deadline, and a deep checkpoint with a wait cycle.\n- [format-differs] same function: an abort-marked cleanup `cancel` gets no checkpoint in Rust, because Rust dropped the deep value without recursion. Check with the oracle what upstream stores there for a deep checkpoint, and store the same."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
