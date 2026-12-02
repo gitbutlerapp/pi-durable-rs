@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:27:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:27:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 136 done, 0 failed, 0 deferred, 2 running, 35 todo, of 173.
+Tasks: 136 done, 0 failed, 0 deferred, 4 running, 33 todo, of 173.
 - Phase 0: 4 of 4 done
 - Phase 1: 28 of 33 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 136 done, 0 failed, 0 deferred, 2 running, 35 todo, of 173.
 
 ## Next
 
-Ready: fix-chord-delta-core-2, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
-Running: fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2).
+Ready: diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2.
+Running: diff-chord-delta (agent 2557, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2), fix-chord-delta-core-2 (agent 2556, slot 3).
 
 ## For David
 
@@ -421,10 +421,6 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 
 ## Last events
 
-- 2026-12-02T06:13:33+01:00 started task=audit:ca-skills, agent=2550
-- 2026-12-02T06:17:02+01:00 done task=diff-harness-scenarios, commit=ebbfe44f473ebbea639525399cc44491bf763253
-- 2026-12-02T06:17:02+01:00 finished task=diff-harness-scenarios, state=done, outcome=DONE
-- 2026-12-02T06:17:02+01:00 claim task=chord-output, slot=3, attempt=1
 - 2026-12-02T06:17:03+01:00 audit-claim task=diff-harness-scenarios, attempt=1
 - 2026-12-02T06:17:03+01:00 started task=chord-output, agent=2551
 - 2026-12-02T06:17:03+01:00 started task=audit:diff-harness-scenarios, agent=2552
@@ -451,3 +447,7 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 - 2026-12-02T06:27:58+01:00 finished task=chord-output, state=done, outcome=DONE
 - 2026-12-02T06:27:58+01:00 done task=mcp-client, commit=34fc3e6c69c23edcc07e8fd412c9157b80972672
 - 2026-12-02T06:27:58+01:00 finished task=mcp-client, state=done, outcome=DONE
+- 2026-12-02T06:27:58+01:00 claim task=fix-chord-delta-core-2, slot=3, attempt=1
+- 2026-12-02T06:27:58+01:00 claim task=diff-chord-delta, slot=4, attempt=1
+- 2026-12-02T06:27:59+01:00 started task=fix-chord-delta-core-2, agent=2556
+- 2026-12-02T06:27:59+01:00 started task=diff-chord-delta, agent=2557

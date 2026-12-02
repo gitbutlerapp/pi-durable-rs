@@ -919,3 +919,5 @@
 {"time": "2026-12-02T06:27:58+01:00", "event": "finished", "task": "mcp-client", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:27:58+01:00", "event": "claim", "task": "fix-chord-delta-core-2", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T06:27:58+01:00", "event": "claim", "task": "diff-chord-delta", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T06:27:59+01:00", "event": "started", "task": "fix-chord-delta-core-2", "agent": 2556}
+{"time": "2026-12-02T06:27:59+01:00", "event": "started", "task": "diff-chord-delta", "agent": 2557}
