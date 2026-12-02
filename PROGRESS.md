@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 193 done, 0 failed, 1 deferred, 3 running, 10 todo, of 207.
+Tasks: 194 done, 0 failed, 1 deferred, 2 running, 10 todo, of 207.
 - Phase 0: 10 of 10 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 56 of 66 done
+- Phase 4: 57 of 66 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-durable-harness-tests-ownership-2, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-env-node-tests-1 (agent 2691, slot 1), fix-durable-harness-tests-recovery-1 (agent 2678, slot 4).
+Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-env-node-tests-1 (agent 2691, slot 1).
 
 ## For David
 
@@ -638,6 +638,7 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 | fix-durable-harness-tests-ownership-1 | 2026-12-02T13:27 | 1 | 442b064f2 |
 | fix-fix-setup-js-compat-5-1 | 2026-12-02T13:09 | 1 | 9985dfe7c |
 | fix-fix-diff-harness-crash-1-1 | 2026-12-02T13:24 | 1 | 31330ee60 |
+| fix-durable-harness-tests-recovery-1 | 2026-12-02T13:27 | 1 | e10ed369a |
 
 ## Failed and deferred
 
@@ -647,8 +648,6 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T12:53:01+01:00 claim task=fix-fix-diff-harness-crash-1-1, slot=1, attempt=1
-- 2026-12-02T12:53:02+01:00 started task=fix-fix-diff-harness-crash-1-1, agent=2673
 - 2026-12-02T12:59:51+01:00 audit-queued task=durable-harness-tests-recovery, text=scheduler abort change; settings-read count that filters by caller stack frame
 - 2026-12-02T12:59:55+01:00 done task=durable-harness-tests-recovery, commit=b6ce2ea97f98b63564ece042a9ac8ccbb34456c0
 - 2026-12-02T12:59:55+01:00 finished task=durable-harness-tests-recovery, state=done, outcome=DONE
@@ -677,3 +676,5 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 - 2026-12-02T13:27:29+01:00 started task=audit:durable-harness-tests-runs, agent=2693
 - 2026-12-02T13:27:38+01:00 done task=fix-durable-harness-tests-ownership-1, commit=442b064f203417ffe3c241cf19fc7bd86439c78b
 - 2026-12-02T13:27:38+01:00 finished task=fix-durable-harness-tests-ownership-1, state=done, outcome=DONE
+- 2026-12-02T13:27:38+01:00 done task=fix-durable-harness-tests-recovery-1, commit=e10ed369a510097c54af1c12ed8223c4b529f6bd
+- 2026-12-02T13:27:38+01:00 finished task=fix-durable-harness-tests-recovery-1, state=done, outcome=DONE
