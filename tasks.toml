@@ -5447,7 +5447,7 @@ done = "python3 scripts/check-task.py mcp-oauth-2"
 notes = "Never open a browser: sign-in hands the URL to a caller-supplied callback; tests use a fake.\nFrom mcp-oauth-1 (ad858b5): crates/pi-mcp/src/oauth/flow.rs, sign_in.rs and callback.rs were ported early and in full by mcp-oauth-1; check them against upstream line by line rather than rewriting, finish loopback.rs and the mod.rs exports. Fix these deviations it recorded, matching upstream:\n- Metadata structs keep unknown fields in a flattened `extra` map, so key order differs from upstream when they are written back. Anything the OAuth code stores (client information, tokens, server metadata in the state stores or on disk) must be written with upstream's key order and fields, byte for byte; keep the JSON object as read (key order included) where upstream spreads or copies it. Test against the oracle.\n- `save_client_information` became required, which removed upstream's \"cannot be persisted\" check; restore upstream's behaviour (optional method, same error when it is missing).\n- An empty `redirect_uris` in client_metadata stands for \"left out\"; upstream distinguishes [] from absent. Use Option<Vec<_>>.\n- `onRedirect` is synchronous; check whether upstream awaits it (a rejected promise from onRedirect must behave as upstream's).\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2761
 slot = 2
 reason = ""
 
