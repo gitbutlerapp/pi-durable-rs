@@ -13,9 +13,6 @@
 //!   non-JSON value a `Json` can hold.
 //! - A published delta's ops are an `Arc<[Op]>` and the admitted write's a `Vec<Op>`, so the case compares them by
 //!   value; the payload of the `s` op is still the snapshot's own subtree.
-//! - Two cases are ignored until task chord-delta-tracker ports upstream's overlay: the early tracker in
-//!   crates/chord/src/delta/tracker.rs diffs the working value against the base, so its ops differ in shape from the
-//!   ops upstream records, and a structural no-op (shift then unshift) leaves no ops.
 //! - An unloaded document reloads with the same content; MemoryStorage's values share their containers, so the case
 //!   checks that the reload read storage, where upstream checks that the reload is a new value.
 //! - Assigning a `Json` places that immutable value: two placements of one value share it, and a later change of the
@@ -444,7 +441,6 @@ mod session_document_transactions {
     }
 
     #[tokio::test]
-    #[ignore = "deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other"]
     async fn adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision() {
         let (
             TestSession {
@@ -567,7 +563,6 @@ mod session_document_transactions {
     }
 
     #[tokio::test]
-    #[ignore = "deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta"]
     async fn writes_and_publishes_replayable_nonempty_structural_no_ops() {
         let (
             TestSession {

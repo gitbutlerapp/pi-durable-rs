@@ -130,8 +130,8 @@ mod tests {
         assert_eq!(
             ops(&recorded),
             json!([
-                ["a", ["message", "content", 0, "text"], "lo"],
-                ["d", ["message", "stale"]]
+                ["d", ["message", "stale"]],
+                ["a", ["message", "content", 0, "text"], "lo"]
             ])
         );
         assert_eq!(
@@ -165,7 +165,7 @@ mod tests {
         });
         assert_eq!(
             ops(&recorded),
-            json!([["p", ["items"], 1, 2, []], ["a", ["text"], "cd"]])
+            json!([["s", ["items"], [1]], ["a", ["text"], "cd"]])
         );
     }
 }

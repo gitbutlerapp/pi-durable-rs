@@ -289,7 +289,7 @@ impl std::ops::Index<usize> for Json {
 }
 
 /// `String(value)` for the values a path segment or an error message can hold.
-fn js_string(value: &Json) -> String {
+pub(crate) fn js_string(value: &Json) -> String {
     match value {
         Json::Null => "null".to_owned(),
         Json::Bool(value) => value.to_string(),
