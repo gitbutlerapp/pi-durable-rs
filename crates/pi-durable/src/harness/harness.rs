@@ -512,14 +512,21 @@ impl HarnessImpl {
                 }),
                 options.telemetry.clone(),
             );
-            let blocked_tasks = tasks.clone();
-            let subscribe_tasks = tasks.clone();
+            // Weak: an attached graph watch keeps the graph, its Session and the Harness, which owns the scheduler. A
+            // scheduler that is gone blocks nothing, and has no changes to subscribe to.
+            let blocked_tasks = Arc::downgrade(&tasks);
+            let subscribe_tasks = Arc::downgrade(&tasks);
             let task_graph = TaskGraphView::new(
                 session.clone(),
                 TaskGraphBlocking {
-                    blocked: Arc::new(move |record| blocked_tasks.blocked_reason(record)),
-                    subscribe_blocked: Arc::new(move |listener| {
-                        subscribe_tasks.subscribe_blocked(listener)
+                    blocked: Arc::new(move |record| {
+                        blocked_tasks
+                            .upgrade()
+                            .and_then(|tasks| tasks.blocked_reason(record))
+                    }),
+                    subscribe_blocked: Arc::new(move |listener| match subscribe_tasks.upgrade() {
+                        Some(tasks) => tasks.subscribe_blocked(listener),
+                        None => Arc::new(|| {}),
                     }),
                 },
             );
@@ -1424,6 +1431,8 @@ impl dyn Harness {
 pub(crate) mod tests {
     use std::collections::{HashMap, HashSet};
     use std::sync::LazyLock;
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
 
     use chord::context::BACKGROUND_CONTEXT;
     use indexmap::IndexMap;
@@ -1543,6 +1552,22 @@ pub(crate) mod tests {
             ),
         );
         phases.insert(
+            "nap".to_owned(),
+            Arc::new(
+                |_task,
+                 runtime: Arc<dyn TaskRuntime<JsonValue, JsonValue, JsonValue, ()>>,
+                 context| {
+                    async move {
+                        let until = runtime.now()? + NAP_MS;
+                        runtime
+                            .sleep_until(until, json!({ "phase": "next" }), &context)
+                            .await
+                    }
+                    .boxed()
+                },
+            ),
+        );
+        phases.insert(
             "stuck".to_owned(),
             Arc::new(|_task, _runtime, _context| async { Ok(()) }.boxed()),
         );
@@ -1651,6 +1676,9 @@ pub(crate) mod tests {
         .unwrap()
     });
 
+    /// How long phase `nap` sleeps before it goes on with `next`.
+    const NAP_MS: f64 = 1000.0;
+
     /// The close signal and provider session set each `probe` phase saw, by its input's `tag`.
     static PROBES: LazyLock<parking_lot::Mutex<HashMap<String, Probe>>> =
         LazyLock::new(Default::default);
@@ -1719,6 +1747,29 @@ pub(crate) mod tests {
         read_only: Option<bool>,
         telemetry: Option<Arc<dyn pi_telemetry::TelemetryContext>>,
     ) -> Opened {
+        let now = Arc::new(parking_lot::Mutex::new(0.0));
+        open_harness_clocked(
+            storage,
+            tools,
+            read_only,
+            telemetry,
+            Arc::new(move || {
+                let mut now = now.lock();
+                *now += 1.0;
+                Ok(*now)
+            }),
+        )
+        .await
+    }
+
+    /// [`open_harness_traced`] over any Storage, with the clock `now`.
+    pub(crate) async fn open_harness_clocked(
+        storage: Arc<dyn Storage>,
+        tools: Vec<ToolRegistration>,
+        read_only: Option<bool>,
+        telemetry: Option<Arc<dyn pi_telemetry::TelemetryContext>>,
+        now: Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync>,
+    ) -> Opened {
         let registry = create_registry::<ToolRegistration>();
         let mut extension = Extension::new("app");
         extension.tasks = Some(vec![AnyTask::new(STEPS.clone())]);
@@ -1729,8 +1780,6 @@ pub(crate) mod tests {
         models.set_provider(faux.provider.clone());
         let reports: Arc<parking_lot::Mutex<Vec<Report>>> = Arc::default();
         let kept = reports.clone();
-        let now = Arc::new(parking_lot::Mutex::new(0.0));
-        let tick = now.clone();
         let harness = <dyn Harness>::open(
             storage,
             HarnessOptions {
@@ -1741,11 +1790,7 @@ pub(crate) mod tests {
                 settings: None,
                 env: None,
                 conversation_created: None,
-                now: Some(Arc::new(move || {
-                    let mut now = tick.lock();
-                    *now += 1.0;
-                    Ok(*now)
-                })),
+                now: Some(now),
                 set_timer: None,
                 on_wake: None,
                 on_report: Some(Arc::new(move |report| {
@@ -1810,6 +1855,109 @@ pub(crate) mod tests {
             .await
             .unwrap();
         downcast_commit::<TaskId>(value).unwrap()
+    }
+
+    /// The Harness clock on tokio's clock, which a paused test advances, from 2026-01-01.
+    fn tokio_clock() -> Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync> {
+        let start = tokio::time::Instant::now();
+        Arc::new(move || Ok(1_767_225_600_000.0 + start.elapsed().as_secs_f64() * 1000.0))
+    }
+
+    /// The state of task `id` as JSON.
+    async fn task_state(harness: &dyn Harness, id: TaskId) -> JsonValue {
+        let record = harness
+            .get_task(id, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap()
+            .unwrap();
+        serde_json::to_value(&record.state).unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_harness_dropped_without_close_wakes_and_runs_its_sleeping_task() {
+        let memory = Arc::new(MemoryStorage::new());
+        let Opened {
+            harness, reports, ..
+        } = open_harness_clocked(memory.clone(), Vec::new(), None, None, tokio_clock()).await;
+        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let id = create_steps(root.as_ref(), json!({ "phase": "nap" })).await;
+        harness.resume().unwrap();
+        for _ in 0..100 {
+            if task_state(harness.as_ref(), id).await["status"] == "sleeping" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!(task_state(harness.as_ref(), id).await["status"], "sleeping");
+        let weak = Arc::downgrade(&harness);
+        drop((harness, root));
+        // Upstream's wake timer closes over the Harness, so it is still there to run the task when it wakes.
+        assert!(weak.upgrade().is_some());
+        tokio::time::sleep(Duration::from_millis(NAP_MS as u64 * 2)).await;
+        let Opened { harness, .. } = open_harness_on(memory, Vec::new(), Some(true)).await;
+        assert_eq!(
+            task_state(harness.as_ref(), id).await,
+            json!({ "status": "terminal", "outcome": { "status": "completed", "result": { "phase": "nap" } } })
+        );
+        assert!(reports.lock().is_empty());
+        harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dropped_harness_reports_the_failed_store_of_its_hold_timer() {
+        use crate::session::session::tests::{Failing, push_note};
+        use crate::types::{CommitOptions, CommitPersistence};
+
+        let failing = Arc::new(Failing::new());
+        let Opened {
+            harness, reports, ..
+        } = open_harness_clocked(failing.clone(), Vec::new(), None, None, tokio_clock()).await;
+        harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let session = harness_impl(harness.as_ref()).unwrap().session().clone();
+        let deferred = Some(CommitOptions {
+            persistence: Some(CommitPersistence::Deferred {
+                within_ms: Some(50.0),
+            }),
+        });
+        // The first commit creates the document, which is stored at once; the second is held.
+        push_note(&session, "stored", None).await.unwrap();
+        push_note(&session, "held", deferred).await.unwrap();
+        failing.fail.store(true, Ordering::SeqCst);
+        drop((harness, session));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        // Upstream's hold timer closes over the Session, which is the Harness: its failed store reaches `onReport`.
+        let kinds: Vec<&str> = reports
+            .lock()
+            .iter()
+            .map(|report| report.info.kind())
+            .collect();
+        assert_eq!(kinds, vec!["storage_failed"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dropped_harness_is_freed_once_nothing_is_pending() {
+        let Opened { harness, .. } = open_harness_clocked(
+            Arc::new(MemoryStorage::new()),
+            Vec::new(),
+            None,
+            None,
+            tokio_clock(),
+        )
+        .await;
+        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let id = create_steps(root.as_ref(), json!({ "n": 1 })).await;
+        harness
+            .wait_for_task(id, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        let weak = Arc::downgrade(&harness);
+        let session = Arc::downgrade(harness_impl(harness.as_ref()).unwrap().session());
+        drop((harness, root));
+        // The eviction of idle documents and the expiry of idle task contexts are background timers that keep the
+        // Harness until they fire; nothing else does.
+        tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
+        assert!(weak.upgrade().is_none());
+        assert!(session.upgrade().is_none());
     }
 
     #[tokio::test]

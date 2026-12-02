@@ -406,8 +406,9 @@ impl ConversationViews {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Observation<ConversationView>, AbortReason>> {
-        // The guard drops the report once it detaches or ends; until then it keeps the Session, as upstream's does.
-        let session = self.session.clone();
+        // The guard drops the report once it detaches or ends; until then it keeps the Session and its owner, as
+        // upstream's does.
+        let session = self.session.keep_alive();
         let attaching = self.attach(
             id,
             window,
@@ -454,8 +455,8 @@ impl ConversationViews {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Arc<dyn WatchHandle<ConversationView>>, AbortReason>> {
-        // The watch drops the report once it ends; until then it keeps the Session, as upstream's does.
-        let session = self.session.clone();
+        // The watch drops the report once it ends; until then it keeps the Session and its owner, as upstream's does.
+        let session = self.session.keep_alive();
         let attaching = self.attach(
             id,
             window,
@@ -558,18 +559,18 @@ impl ConversationViews {
     }
 
     /// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Until it
-    /// runs it keeps the views, their Session and the mount, as upstream's closure does: an attached observer someone
-    /// references keeps what it observes. The cycle through the mount's observers ends when it runs.
+    /// runs it keeps the views, their Session and its owner, and the mount, as upstream's closure does: an attached
+    /// observer someone references keeps what it observes. The cycle through the mount's observers ends when it runs.
     fn release(
         &self,
         id: ConversationId,
         mount: &Arc<Mount>,
         slot: &WindowSlot,
     ) -> crate::types::Detach {
-        let attached = Mutex::new(Some((self.arc(), mount.clone())));
+        let attached = Mutex::new(Some((self.arc(), mount.clone(), self.session.keep_alive())));
         let slot = slot.clone();
         Arc::new(move || {
-            let Some((views, mount)) = attached.lock().take() else {
+            let Some((views, mount, _keep_alive)) = attached.lock().take() else {
                 return;
             };
             let windowed = slot.lock().clone();

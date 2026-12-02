@@ -305,8 +305,9 @@ impl TaskGraphView {
         observer: Arc<dyn Observer<TaskGraph>>,
         context: &Context,
     ) -> BoxFuture<'static, Result<Observation<TaskGraph>, AbortReason>> {
-        // The guard drops the report once it detaches or ends; until then it keeps the Session, as upstream's does.
-        let session = self.inner.session.clone();
+        // The guard drops the report once it detaches or ends; until then it keeps the Session and its owner, as
+        // upstream's does.
+        let session = self.inner.session.keep_alive();
         let attaching = attach(
             &self.inner,
             move |_value, release| {
@@ -349,8 +350,8 @@ impl TaskGraphView {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<TaskGraphWatch, AbortReason>> {
-        // The watch drops the report once it ends; until then it keeps the Session, as upstream's does.
-        let session = self.inner.session.clone();
+        // The watch drops the report once it ends; until then it keeps the Session and its owner, as upstream's does.
+        let session = self.inner.session.keep_alive();
         let attaching = attach(
             &self.inner,
             move |value, release| {
@@ -433,13 +434,17 @@ fn same_observer(a: &Arc<dyn GraphObserver>, b: &Arc<dyn GraphObserver>) -> bool
 }
 
 /// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Until it runs
-/// it keeps the graph, its Session and the mount, as upstream's closure does: an attached observer someone references
-/// keeps what it observes. The cycle through the mount's observers ends when it runs.
+/// it keeps the graph, its Session and its owner, and the mount, as upstream's closure does: an attached observer
+/// someone references keeps what it observes. The cycle through the mount's observers ends when it runs.
 fn release(inner: &Arc<Inner>, mount: &SharedMount, slot: &ObserverSlot) -> Detach {
-    let attached = Mutex::new(Some((inner.clone(), mount.clone())));
+    let attached = Mutex::new(Some((
+        inner.clone(),
+        mount.clone(),
+        inner.session.keep_alive(),
+    )));
     let slot = slot.clone();
     Arc::new(move || {
-        let Some((inner, mount)) = attached.lock().take() else {
+        let Some((inner, mount, _keep_alive)) = attached.lock().take() else {
             return;
         };
         let observer = slot.lock().clone();

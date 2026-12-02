@@ -40,6 +40,10 @@
 //!   runs (a task-local), so the mark survives the conversion of the state to JSON.
 //! - `recordTask` and `erased` are the record conversions of [`TypedRuntime`]; `sessionMethod` is not needed, as the
 //!   runtime calls the Session's methods directly.
+//! - Upstream's timers and queued work close over the scheduler, and through it the Harness, which is the Session.
+//!   Here the Harness owns the scheduler, so the wake and expiry timers, a runtime's timers and the spawned
+//!   reconcile, wake, drain and run hold the scheduler and a `KeepAlive` of the Session and its Harness until they
+//!   end. A scheduler whose Harness is gone arms no timer.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -839,7 +843,11 @@ impl TaskScheduler {
         }
         if reconcile {
             let this = self.arc();
-            tokio::spawn(async move { this.reconcile().await });
+            let keep_alive = self.session.keep_alive();
+            tokio::spawn(async move {
+                this.reconcile().await;
+                drop(keep_alive);
+            });
         }
         for invocation in aborts {
             tokio::spawn(async move { invocation.controller.abort(None) });
@@ -1854,11 +1862,16 @@ impl TaskScheduler {
             disarm();
         }
         let Some(at) = arm else { return };
-        // Weak, as the wake timer's: the expiry only frees the scheduler's own memory, which goes with it.
-        let weak = self.weak.clone();
+        // As the wake timer's (`arm_timer`): the pending timer keeps the scheduler and the Harness until it fires or
+        // is disarmed.
+        let keep_alive = self.session.keep_alive();
+        if keep_alive.orphaned() {
+            return;
+        }
+        let this = self.arc();
         let disarm = self.timers.background(
             Box::new(move || {
-                let Some(this) = weak.upgrade() else { return };
+                let _keep_alive = keep_alive;
                 this.with_state(|state| state.expiry = None);
                 let now = (this.now)();
                 let retention = this.context_retention_ms();
@@ -1868,7 +1881,37 @@ impl TaskScheduler {
             at - (self.now)(),
         );
         if let Some(disarm) = disarm {
-            self.with_state(|state| state.expiry = Some(ArmedTimer { at, disarm }));
+            self.keep_timer(ArmedTimer { at, disarm }, |state| &mut state.expiry);
+        }
+    }
+
+    /// Keep `armed` in the slot `slot` picks, where upstream stores it in the step that arms it. It was armed with the
+    /// mutex released, so a close since then disarmed nothing, and another thread may have armed one too. A pending
+    /// timer keeps the Harness, so the one not kept is disarmed: this one once closing, else the later of the two,
+    /// since the earlier one's firing arms the next.
+    fn keep_timer(
+        &self,
+        armed: ArmedTimer,
+        slot: impl FnOnce(&mut State) -> &mut Option<ArmedTimer>,
+    ) {
+        let dropped = self.with_state(|state| {
+            if state.closing {
+                return Some(armed);
+            }
+            let slot = slot(state);
+            match slot.take() {
+                Some(other) if other.at <= armed.at => {
+                    *slot = Some(other);
+                    Some(armed)
+                }
+                other => {
+                    *slot = Some(armed);
+                    other
+                }
+            }
+        });
+        if let Some(dropped) = dropped {
+            (dropped.disarm)();
         }
     }
 }
@@ -3036,7 +3079,9 @@ impl TaskScheduler {
             return;
         }
         let this = self.arc();
+        let keep_alive = self.session.keep_alive();
         tokio::spawn(async move {
+            let _keep_alive = keep_alive;
             let closing = this.with_state(|state| {
                 state.wake_scheduled = false;
                 state.closing
@@ -3084,21 +3129,26 @@ impl TaskScheduler {
             disarm();
         }
         let Some(at) = arm else { return };
-        // Weak, where upstream's closure keeps the scheduler: the Harness callbacks the scheduler runs tasks with hold
-        // the Harness weakly (harness.rs), so a timer that kept only the scheduler would run tasks whose agent and env
-        // fail with "Session is closed". A Harness dropped without close runs nothing more; its tasks stay as stored
-        // until the next open.
-        let weak = self.weak.clone();
+        // Upstream's closure keeps the scheduler, and through it the Harness, which is the Session: the pending timer
+        // keeps both until it fires or is disarmed, so a Harness dropped without close still wakes and runs its due
+        // tasks. The Harness callbacks the scheduler runs tasks with hold the Harness weakly (harness.rs), so a
+        // scheduler whose Harness is already gone, kept by a handle that holds it alone, arms nothing: its tasks'
+        // agent and env would fail with "Session is closed".
+        let keep_alive = self.session.keep_alive();
+        if keep_alive.orphaned() {
+            return;
+        }
+        let this = self.arc();
         let disarm = self.timers.foreground(
             Box::new(move || {
-                let Some(this) = weak.upgrade() else { return };
+                let _keep_alive = keep_alive;
                 this.with_state(|state| state.timer = None);
                 this.wake_due();
                 this.kick();
             }),
             at - (self.now)(),
         );
-        self.with_state(|state| state.timer = Some(ArmedTimer { at, disarm }));
+        self.keep_timer(ArmedTimer { at, disarm }, |state| &mut state.timer);
     }
 
     /// Wake a call parked at a gate, so its gates are asked again; a sleep whose deadline passed takes the deadline
@@ -3161,7 +3211,11 @@ impl TaskScheduler {
         // Never commit synchronously from a commit or registry listener.
         if start {
             let this = self.arc();
-            tokio::spawn(async move { this.drain().await });
+            let keep_alive = self.session.keep_alive();
+            tokio::spawn(async move {
+                this.drain().await;
+                drop(keep_alive);
+            });
         }
     }
 
@@ -3633,7 +3687,9 @@ impl TaskScheduler {
     fn start(&self, reservation: Reservation) {
         let this = self.arc();
         let invocation = reservation.invocation.clone();
+        let keep_alive = self.session.keep_alive();
         tokio::spawn(async move {
+            let _keep_alive = keep_alive;
             // Upstream's `try` around the invocation reports a throw as `task_error`; Rust's throws are `Err`. The
             // `catch_unwind` stays for a panic: without it the spawned task would die before `end`, `finish` and
             // `kick`, leaving the invocation registered, its waiters pending and the line never draining again.
@@ -5499,8 +5555,12 @@ impl InvocationRuntime {
             state.next_timer
         };
         let weak = Arc::downgrade(&self.invocation);
+        // Upstream's runtime closes over the Harness: a pending timer, such as a tool's progress pacing, keeps the
+        // Session and the Harness until it fires or the invocation's end disarms it.
+        let keep_alive = self.scheduler.session.keep_alive();
         let disarm = self.scheduler.timers.foreground(
             Box::new(move || {
+                let _keep_alive = keep_alive;
                 let Some(invocation) = weak.upgrade() else {
                     return;
                 };
@@ -5515,7 +5575,19 @@ impl InvocationRuntime {
             }),
             delay_ms,
         );
-        self.invocation.state.lock().timers.insert(id, disarm);
+        let ended = {
+            let mut state = self.invocation.state.lock();
+            if state.ended {
+                Some(disarm)
+            } else {
+                state.timers.insert(id, disarm);
+                None
+            }
+        };
+        // The invocation ended while the timer was armed, so its end disarmed everything but this one.
+        if let Some(disarm) = ended {
+            disarm();
+        }
         let weak = Arc::downgrade(&self.invocation);
         Box::new(move || {
             let disarm = weak

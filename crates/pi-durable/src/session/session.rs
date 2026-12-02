@@ -24,6 +24,10 @@
 //!   [`Session`] trait, whose methods return no error, `observe_commits` then ends the observer `failed` with the
 //!   error and `subscribe_close` returns a detach that does nothing; [`SessionImpl::try_observe_commits`] and
 //!   [`SessionImpl::try_subscribe_close`] return the error.
+//! - Upstream's Harness is a Session subclass, so whatever keeps the Session alive keeps the Harness. Here the Harness
+//!   owns the Session and the Session holds it weakly through its hooks. Each pending reference upstream's closures
+//!   make (a timer, a queued dispatch, an attached observer or watch) holds a [`KeepAlive`]: the Session and, while
+//!   it has one, its owner, released when the reference ends.
 //! - `ownsTransaction(tx)` downcasts the `&dyn Tx` (`Tx::as_any`) and returns the [`Transaction`].
 //! - A guarded observer's `advance` returns its throw as `Err`; there are no thenables to observe.
 //! - `GuardedStorage`'s set of calls underway is a count with a notifier. `toWellFormed` of a document key is the key
@@ -121,29 +125,87 @@ impl AsRef<HeldDocument> for HoldRef {
 /// The armed store of held documents: a foreground timer for the earliest deadline, `fired` once its job is queued.
 struct HoldTimer {
     at: f64,
-    disarm: Mutex<Option<crate::types::Disarm>>,
+    disarm: ArmedDisarm,
     fired: AtomicBool,
 }
 
 impl HoldTimer {
     fn disarm(&self) {
-        if let Some(disarm) = self.disarm.lock().take() {
-            disarm();
-        }
+        self.disarm.disarm();
     }
 }
 
 /// The pending eviction: a timer for the oldest idle document, or a line job when the retention is 0.
 struct DocumentSweep {
     at: f64,
-    disarm: Mutex<Option<crate::types::Disarm>>,
+    disarm: ArmedDisarm,
 }
 
 impl DocumentSweep {
     fn disarm(&self) {
-        if let Some(disarm) = self.disarm.lock().take() {
+        self.disarm.disarm();
+    }
+}
+
+/// The disarm of a timer the Session publishes under its lock and arms after releasing it, where upstream arms and
+/// stores it in one synchronous step. A disarm that comes first, from a close or a re-arm on another thread, is
+/// remembered, and the timer is disarmed as soon as it is stored: a pending timer keeps the Session and its owner.
+#[derive(Default)]
+struct ArmedDisarm(Mutex<ArmedState>);
+
+#[derive(Default)]
+enum ArmedState {
+    #[default]
+    Arming,
+    Armed(crate::types::Disarm),
+    Disarmed,
+}
+
+impl ArmedDisarm {
+    /// Keep `disarm` of the armed timer, or call it at once when the timer was disarmed while it was armed.
+    fn store(&self, disarm: crate::types::Disarm) {
+        let mut state = self.0.lock();
+        if matches!(*state, ArmedState::Disarmed) {
+            drop(state);
+            disarm();
+            return;
+        }
+        *state = ArmedState::Armed(disarm);
+    }
+
+    fn disarm(&self) {
+        let previous = std::mem::replace(&mut *self.0.lock(), ArmedState::Disarmed);
+        if let ArmedState::Armed(disarm) = previous {
             disarm();
         }
+    }
+}
+
+/// A pending reference to a Session, as upstream's closures make: the Session and, while it has one, its owner (the
+/// Harness), since upstream's Session is the Harness. Taken where the reference starts and dropped where it ends.
+#[derive(Clone)]
+pub struct KeepAlive {
+    session: Arc<SessionImpl>,
+    owner: Option<Arc<dyn SessionHooks>>,
+}
+
+impl KeepAlive {
+    /// The Session belongs to an owner that is gone: it lives on only through references that hold it alone, and
+    /// what needs its owner fails.
+    pub fn orphaned(&self) -> bool {
+        self.owner.is_none() && self.session.hooks.get().is_some()
+    }
+
+    pub fn session(&self) -> &Arc<SessionImpl> {
+        &self.session
+    }
+}
+
+impl std::ops::Deref for KeepAlive {
+    type Target = SessionImpl;
+
+    fn deref(&self) -> &SessionImpl {
+        &self.session
     }
 }
 
@@ -613,6 +675,14 @@ impl SessionImpl {
         self.weak
             .upgrade()
             .expect("a Session method runs while the Session is alive")
+    }
+
+    /// A pending reference to the Session and its owner (`KeepAlive`).
+    pub fn keep_alive(&self) -> KeepAlive {
+        KeepAlive {
+            session: self.arc(),
+            owner: self.hooks(),
+        }
     }
 
     /// Cache bookkeeping must never change the outcome of the operation it follows: a clock or a retention setting
@@ -1343,10 +1413,10 @@ impl SessionImpl {
         self.assert_usable()?;
         let id = self.next_listener();
         // The detach and the report close over the Session, as upstream's do: an attached observation keeps its
-        // Session alive. The guard drops both once it detaches or ends, which breaks the cycle through
+        // Session and its owner alive. The guard drops both once it detaches or ends, which breaks the cycle through
         // `commit_listeners`.
-        let session = self.arc();
-        let report_session = self.arc();
+        let session = self.keep_alive();
+        let report_session = self.keep_alive();
         let guarded = Arc::new(guard_observer(
             Arc::new(CommitObserverAdapter(observer)) as Arc<dyn SyncObserver<CommitPublication>>,
             Box::new(move || {
@@ -1536,7 +1606,7 @@ impl SessionImpl {
             // The pending sweep stays set until its job runs, so touches while the line is busy queue no more.
             let sweep = Arc::new(DocumentSweep {
                 at,
-                disarm: Mutex::new(None),
+                disarm: ArmedDisarm::default(),
             });
             let delay = at - self.clock();
             state.document_sweep = Some(sweep.clone());
@@ -1546,8 +1616,9 @@ impl SessionImpl {
             }
             (sweep, delay)
         };
-        // The pending sweep keeps the Session alive until it fires or is disarmed, as upstream's timer closure does.
-        let session = self.arc();
+        // The pending sweep keeps the Session and its owner alive until it fires or is disarmed, as upstream's timer
+        // closure does.
+        let session = self.keep_alive();
         let run_sweep = sweep.clone();
         let run = move || {
             session.state.lock().sweep_jobs += 1;
@@ -1592,7 +1663,7 @@ impl SessionImpl {
                     state.document_sweep = None;
                 }
             }
-            Some(disarm) => *sweep.disarm.lock() = Some(disarm),
+            Some(disarm) => sweep.disarm.store(disarm),
         }
     }
 
@@ -2065,15 +2136,16 @@ impl SessionImpl {
             }
             let timer = Arc::new(HoldTimer {
                 at,
-                disarm: Mutex::new(None),
+                disarm: ArmedDisarm::default(),
                 fired: AtomicBool::new(false),
             });
             state.hold_timer = Some(timer.clone());
             (timer, at)
         };
-        // The pending timer keeps the Session alive, as upstream's closure over it does, so what is held is stored even
-        // when every other reference to the Session is gone; disarming it drops that reference.
-        let session = self.arc();
+        // The pending timer keeps the Session and its owner alive, as upstream's closure over it does, so what is held
+        // is stored, and a failure reported to the owner, even when every other reference is gone; disarming it drops
+        // that reference.
+        let session = self.keep_alive();
         let run_timer = timer.clone();
         let run = move || {
             run_timer.fired.store(true, Ordering::SeqCst);
@@ -2097,7 +2169,8 @@ impl SessionImpl {
                         return Ok(());
                     }
                     let holds = job.clone();
-                    job.store_holds(move || holds.all_holds(), &BACKGROUND_CONTEXT)
+                    job.session()
+                        .store_holds(move || holds.all_holds(), &BACKGROUND_CONTEXT)
                         .await
                 }
                 .boxed()
@@ -2108,7 +2181,7 @@ impl SessionImpl {
         let disarm = self
             .timers
             .foreground(Box::new(run), f64::max(0.0, at - self.clock()));
-        *timer.disarm.lock() = Some(disarm);
+        timer.disarm.store(disarm);
     }
 
     /// At publication: publish a stored commit. Its telemetry events first, then the dispatch to `observeCommits()`
@@ -2245,8 +2318,8 @@ impl SessionImpl {
     /// before the Session's own observers run, before the waits they resolve and the aborts they queue. The observers
     /// are those attached when it runs; their guards report a throw.
     fn notify_hosts(&self, publication: CommitPublication, context: &Context) {
-        // The queued dispatch keeps the Session alive until it ran, as upstream's microtask does.
-        let session = self.arc();
+        // The queued dispatch keeps the Session and its owner alive until it ran, as upstream's microtask does.
+        let session = self.keep_alive();
         let context = context.clone();
         tokio::spawn(async move {
             let observers: Vec<_> = session
@@ -2398,7 +2471,7 @@ impl SessionImpl {
             })
         };
         // Upstream's report closes over the Session; an observer drops it once it ends.
-        let report_session = self.arc();
+        let report_session = self.keep_alive();
         let observer = create(
             loaded.tracker.value(),
             detach.clone(),
@@ -2557,9 +2630,10 @@ impl SessionImpl {
         {
             let mut follow = follow.lock();
             follow.unsubscribe_close = Some(unsubscribe_close);
-            // Upstream's detach closes over the Session: until it runs, the observer keeps its Session alive.
+            // Upstream's detach closes over the Session: until it runs, the observer keeps its Session and its owner
+            // alive.
             if follow.attached {
-                follow.session = Some(self.clone());
+                follow.session = Some(self.keep_alive());
             }
         }
         Ok(observer)
@@ -2907,7 +2981,7 @@ struct Follow {
     unsubscribe_close: Option<Detach>,
     /// The Session, while attached, as upstream's detach closes over it: an observer someone references keeps its
     /// Session alive until it detaches. The cycle through the Session's listeners exists only until then.
-    session: Option<Arc<SessionImpl>>,
+    session: Option<KeepAlive>,
     attached: bool,
 }
 
@@ -3816,7 +3890,7 @@ fn document_error(failure: DocumentError) -> AbortReason {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::documents::define_doc;
     use crate::errors::error_message;
@@ -3944,7 +4018,7 @@ mod tests {
     }
 
     /// Push `item` to the root conversation's `notes`, with `options`.
-    fn push_note(
+    pub(crate) fn push_note(
         session: &SessionImpl,
         item: &'static str,
         options: Option<CommitOptions>,
@@ -4531,6 +4605,136 @@ mod tests {
         assert!(commits.ends.lock().is_empty());
     }
 
+    /// A host `setTimer` that holds the first timer of one kind inside the host call until the test lets it go, as a
+    /// thread preempted between the Session's publication of the timer and the store of its disarm. Other timers are
+    /// dropped.
+    struct BlockingTimer {
+        set_timer: SetTimer,
+        /// Gets a message once the held timer is in the host call.
+        arming: std::sync::mpsc::Receiver<()>,
+        /// Lets the host call return.
+        go: std::sync::mpsc::Sender<()>,
+        /// The held timer's callback, until its disarm drops it.
+        callback: Arc<Mutex<Option<crate::types::TimerCallback>>>,
+        disarmed: Arc<AtomicBool>,
+    }
+
+    fn blocking_timer(background: bool) -> BlockingTimer {
+        let (arming_sender, arming) = std::sync::mpsc::channel();
+        let (go, go_receiver) = std::sync::mpsc::channel();
+        let (arming_sender, go_receiver) = (Mutex::new(arming_sender), Mutex::new(go_receiver));
+        let callback: Arc<Mutex<Option<crate::types::TimerCallback>>> = Arc::default();
+        let disarmed = Arc::new(AtomicBool::new(false));
+        let held = AtomicBool::new(false);
+        let set_timer: SetTimer = {
+            let (callback, disarmed) = (callback.clone(), disarmed.clone());
+            Arc::new(
+                move |timer, _delay_ms, options: crate::types::SetTimerOptions| {
+                    if options.background != background || held.swap(true, Ordering::SeqCst) {
+                        return Ok(Some(Box::new(|| {}) as crate::types::Disarm));
+                    }
+                    *callback.lock() = Some(timer);
+                    arming_sender.lock().send(()).unwrap();
+                    go_receiver
+                        .lock()
+                        .recv_timeout(Duration::from_secs(10))
+                        .unwrap();
+                    let (callback, disarmed) = (callback.clone(), disarmed.clone());
+                    Ok(Some(Box::new(move || {
+                        disarmed.store(true, Ordering::SeqCst);
+                        let dropped = callback.lock().take();
+                        drop(dropped);
+                    }) as crate::types::Disarm))
+                },
+            )
+        };
+        BlockingTimer {
+            set_timer,
+            arming,
+            go,
+            callback,
+            disarmed,
+        }
+    }
+
+    /// Wait on another thread until the held timer is in the host call.
+    async fn armed_in_host(arming: std::sync::mpsc::Receiver<()>) {
+        tokio::task::spawn_blocking(move || arming.recv_timeout(Duration::from_secs(10)))
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_hold_timer_disarmed_while_the_host_arms_it_is_disarmed_once_armed() {
+        let BlockingTimer {
+            set_timer,
+            arming,
+            go,
+            callback,
+            disarmed,
+        } = blocking_timer(false);
+        let (_memory, session) = session_with_root_using(CreateSessionOptions {
+            set_timer: Some(set_timer),
+            ..CreateSessionOptions::default()
+        })
+        .await;
+        let deferred = Some(CommitOptions {
+            persistence: Some(CommitPersistence::Deferred {
+                within_ms: Some(50.0),
+            }),
+        });
+        let pushing = tokio::spawn(push_note(&session, "held", deferred));
+        armed_in_host(arming).await;
+        // Another thread fails the Session while the host arms the hold timer: its close disarms the timer before the
+        // Session stored the disarm.
+        session.fail(AbortReason::value("failed"), None, None, None);
+        go.send(()).unwrap();
+        let _ = pushing.await.unwrap();
+        assert!(disarmed.load(Ordering::SeqCst));
+        // The timer no longer references the Session.
+        assert!(callback.lock().is_none());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_document_sweep_disarmed_while_the_host_arms_it_is_disarmed_once_armed() {
+        let BlockingTimer {
+            set_timer,
+            arming,
+            go,
+            callback,
+            disarmed,
+        } = blocking_timer(true);
+        let session = create_session(
+            Arc::new(MemoryStorage::new()),
+            Some(CreateSessionOptions {
+                set_timer: Some(set_timer),
+                document_retention_ms: Some(60_000.0),
+                ..CreateSessionOptions::default()
+            }),
+        );
+        // The root's `notes` goes idle once the commit is published, which arms the sweep.
+        let creating = tokio::spawn(session.commit_with(
+            change(|tx| {
+                async move {
+                    tx.create_root_conversation().await?;
+                    tx.doc(&notes(), root_args(), None).await?;
+                    Ok(())
+                }
+                .boxed()
+            }),
+            &context(),
+            None,
+            None,
+        ));
+        armed_in_host(arming).await;
+        session.fail(AbortReason::value("failed"), None, None, None);
+        go.send(()).unwrap();
+        let _ = creating.await.unwrap();
+        assert!(disarmed.load(Ordering::SeqCst));
+        assert!(callback.lock().is_none());
+    }
+
     #[tokio::test]
     async fn a_commit_reading_a_held_document_stores_it_first() {
         let (memory, session) = session_with_root().await;
@@ -4567,10 +4771,21 @@ mod tests {
 
     /// A `MemoryStorage` whose commits fail while `fail` is set. Its close leaves the backend open, so a test reads
     /// what was stored after the Session closed.
-    struct Failing {
-        memory: MemoryStorage,
-        fail: AtomicBool,
-        closed: AtomicBool,
+    pub(crate) struct Failing {
+        pub(crate) memory: MemoryStorage,
+        pub(crate) fail: AtomicBool,
+        pub(crate) closed: AtomicBool,
+    }
+
+    impl Failing {
+        /// Storage whose commits succeed until `fail` is set.
+        pub(crate) fn new() -> Self {
+            Failing {
+                memory: MemoryStorage::new(),
+                fail: AtomicBool::new(false),
+                closed: AtomicBool::new(false),
+            }
+        }
     }
 
     #[async_trait]
