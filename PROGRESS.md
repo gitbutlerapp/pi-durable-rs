@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:09:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:12:06+01:00; do not edit.
 
 ## Status
 
@@ -80,16 +80,16 @@ Found during the port:
 
 ## Score
 
-After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
+After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 
-- Upstream cases: 1135 of 3388 passing; 1174 ported, 17 skipped, 39 ignored.
+- Upstream cases: 1165 of 3388 passing; 1204 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1135 | 0 to 76 | 0 to 82 | 97 |
+| 2026-12-02 | 178 to 1165 | 0 to 76 | 0 to 82 | 98 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -102,7 +102,7 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 317 | 312 | 0 | 5 | 76/76 |
-| pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
+| pi-mcp | 177 | 88 | 88 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 99 | 99 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
@@ -115,7 +115,7 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
 | pi-durable | 1523 | 361 | 0 | 450 | 0 | 5 | 450 |
-| pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
+| pi-mcp | 177 | 109 | 0 | 108 | 0 | 0 | 21 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
@@ -371,7 +371,6 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 
 ## Last events
 
-- 2026-12-02T05:01:17+01:00 claim task=fix-ai-oauth-providers-1, slot=1, attempt=1
 - 2026-12-02T05:01:17+01:00 audit-claim task=durable-api, attempt=1
 - 2026-12-02T05:01:17+01:00 started task=fix-ai-oauth-providers-1, agent=2523
 - 2026-12-02T05:01:17+01:00 started task=audit:durable-api, agent=2524
@@ -401,3 +400,4 @@ After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 - 2026-12-02T05:08:40+01:00 started task=chord-delta-diff, agent=2527
 - 2026-12-02T05:08:40+01:00 started task=chord-delta-pending, agent=2528
 - 2026-12-02T05:08:40+01:00 started task=audit:ca-model-runtime-src, agent=2529
+- 2026-12-02T05:12:06+01:00 notes-added task=mcp-client, text=replace stand_in; auth_provider; proxy path
