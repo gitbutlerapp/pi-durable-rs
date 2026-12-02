@@ -1,8 +1,8 @@
 //! Port of packages/ai/src/utils/diagnostics.ts at upstream 0b251093e.
 //!
 //! Deviation: thrown values are Rust errors. An error's `name` is the upstream class name for the error types that
-//! have one (`ModelsError`, a `DomException`'s own name such as `AbortError`) and `Error` for the rest; `stack` is
-//! always absent.
+//! have one (`ModelsError`, a `DomException`'s own name such as `AbortError`, the Codex errors) and `Error` for the
+//! rest; `stack` is always absent. The `code` comes from the error types that have one (`ModelsError`, `CodexError`).
 
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use pi_js::abort::DomException;
 
+use crate::api::openai_codex_responses::CodexError;
 use crate::types::{AssistantMessage, JsonObject};
 use crate::utils::models_error::ModelsError;
 
@@ -51,6 +52,9 @@ fn error_name(error: &(dyn Error + 'static)) -> String {
     if let Some(exception) = error.downcast_ref::<DomException>() {
         return exception.name.clone();
     }
+    if let Some(error) = error.downcast_ref::<CodexError>() {
+        return error.name().to_owned();
+    }
     "Error".to_owned()
 }
 
@@ -68,7 +72,8 @@ pub fn extract_diagnostic_error(error: &(dyn Error + 'static)) -> DiagnosticErro
     let message = error.to_string();
     let code = error
         .downcast_ref::<ModelsError>()
-        .map(|error| DiagnosticErrorCode::String(error.code.as_str().to_owned()));
+        .map(|error| DiagnosticErrorCode::String(error.code.as_str().to_owned()))
+        .or_else(|| error.downcast_ref::<CodexError>()?.code());
     DiagnosticErrorInfo {
         message: if message.is_empty() {
             name.clone()
@@ -109,6 +114,8 @@ pub trait HasDiagnostics {
 
 impl HasDiagnostics for AssistantMessage {
     fn diagnostics_mut(&mut self) -> &mut Option<Vec<AssistantMessageDiagnostic>> {
+        // `message.diagnostics = [...]` puts the key last when the message did not have it.
+        self.json.set_key("diagnostics");
         &mut self.diagnostics
     }
 }

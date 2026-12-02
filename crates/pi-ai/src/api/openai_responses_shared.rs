@@ -13,9 +13,12 @@
 //!   `undefined`), and they name content blocks by their index in `output.content`, since Rust can't hold references
 //!   into it. Unfinished tool calls are content indexes, in insertion order like upstream's `Set`.
 //! - Errors are [`OpenAIResponsesError`]; `throw new Error(message)` is its `Error` variant with the same message.
-//! - `finalizeResponse` sets `rawStopReason` and then `errorMessage`; upstream's object writes them in that order when it
-//!   had neither, a Rust message writes the fields it did not read in declaration order (types.rs), `errorMessage`
-//!   first.
+//! - Upstream's object writes the keys it is given (`responseId`, `rawStopReason`, `errorMessage`, `diagnostics`) in
+//!   the order they are first set. The output's `MessageJson` records each assignment and deletion with `set_key` and
+//!   `delete_key`, so an output that started with a key order (read from JSON, or built with
+//!   `MessageJson::with_keys`) writes upstream's order; one without writes declaration order (types.rs).
+//! - Rust only: [`OpenAIResponsesStreamOptions::source_writes`] stands for a source stream that writes to `output`
+//!   while yielding an event (Codex sets `endTurn`), since Rust can't lend `output` to the source and to this function.
 //! - A custom tool call's arguments hold its input as a `SharedText` that grows by each delta, so a partial shares the
 //!   input streamed so far instead of copying it, and streaming costs time and memory linear in its length, as
 //!   upstream's assignment of the same string does.
@@ -237,7 +240,13 @@ pub struct OpenAIResponsesStreamOptions {
     pub grammar_tool_input_properties: Option<IndexMap<String, String>>,
     pub resolve_service_tier: Option<ResolveServiceTier>,
     pub apply_service_tier_pricing: Option<ApplyServiceTierPricing>,
+    /// Rust only: the writes the source stream makes to `output` as it yields `event`, run before the event is
+    /// handled.
+    pub source_writes: Option<SourceWrites>,
 }
+
+/// What a source stream writes to the output as it yields an event.
+pub type SourceWrites = Arc<dyn Fn(&mut AssistantMessage, &ResponseStreamEvent) + Send + Sync>;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ConvertResponsesMessagesOptions {
@@ -1240,6 +1249,7 @@ impl ResponsesStreamState<'_> {
                 .get("id")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
+            self.output.json.set_key("responseId");
         }
         if let Some(usage) = response.get("usage").filter(|usage| truthy(Some(usage))) {
             let input_details = usage.get("input_tokens_details");
@@ -1293,9 +1303,15 @@ impl ResponsesStreamState<'_> {
             Some(reason) if !reason.is_empty() => Some(format!("{}.{reason}", template(status))),
             _ => status.and_then(Value::as_str).map(str::to_owned),
         };
+        self.output.json.set_key("rawStopReason");
         let mapped_stop = map_stop_reason(status, incomplete_reason)?;
         self.output.stop_reason = mapped_stop.stop_reason;
         self.output.error_message = mapped_stop.error_message;
+        if self.output.error_message.is_some() {
+            self.output.json.set_key("errorMessage");
+        } else {
+            self.output.json.delete_key("errorMessage");
+        }
         if self.output.stop_reason == StopReason::Stop
             && self
                 .output
@@ -1337,6 +1353,12 @@ impl ResponsesStreamState<'_> {
     }
 
     async fn handle_event(&mut self, event: ResponseStreamEvent) -> Result<(), ProviderError> {
+        if let Some(source_writes) = self
+            .options
+            .and_then(|options| options.source_writes.as_ref())
+        {
+            source_writes(self.output, &event);
+        }
         if let Some(options) = self.options
             && let Some(on_provider_stream_event) = &options.on_provider_stream_event
         {
@@ -1355,6 +1377,7 @@ impl ResponsesStreamState<'_> {
                     .and_then(|response| response.get("id"))
                     .and_then(Value::as_str)
                     .map(str::to_owned);
+                self.output.json.set_key("responseId");
             }
             "response.output_item.added" => {
                 self.create_slot(&output_index, event.get("item").unwrap_or(&Value::Null))?;
@@ -1447,6 +1470,7 @@ impl ResponsesStreamState<'_> {
                     .and_then(|response| response.get("status"))
                     .and_then(Value::as_str)
                     .map(str::to_owned);
+                self.output.json.set_key("rawStopReason");
                 let error = response.and_then(|response| response.get("error"));
                 let details = response.and_then(|response| response.get("incomplete_details"));
                 let reason = details.and_then(|details| details.get("reason"));

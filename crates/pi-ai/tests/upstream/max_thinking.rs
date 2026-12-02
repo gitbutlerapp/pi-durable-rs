@@ -4,8 +4,6 @@
 //! - `getModel` of `src/compat.ts` is `getBuiltinModel` (providers/all). `it.each` cases are one test per input.
 //! - `onPayload` cannot throw in Rust, so [`capture_codex_max_request`] records the payload and aborts the request's
 //!   signal, which stops the request before it is sent as upstream's throw does.
-//! - The cases that build a Codex request need the OpenAI Codex Responses API (task ai-codex-src, which depends on
-//!   this task). They are ported and ignored until it lands.
 
 use std::sync::Arc;
 
@@ -190,49 +188,41 @@ mod max_thinking_level {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task)"]
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_5_6_sol() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-5.6-sol").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task)"]
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_astra() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6-astra").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task)"]
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_sol() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6-sol").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task)"]
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_luna() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6-luna").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task)"]
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_1_sol() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6.1-sol").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task)"]
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_1_terra() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6.1-terra").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task)"]
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_astra() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6.2-astra").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task)"]
     async fn sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_sol() {
         sends_max_as_the_initial_reasoning_effort_for_openai_codex("gpt-6.2-sol").await;
     }

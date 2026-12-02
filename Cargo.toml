@@ -56,6 +56,7 @@ tracing = "0.1"
 url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 wasmtime = "51"
+zstd = "0.14"
 
 pretty_assertions = "1"
 proptest = "1"

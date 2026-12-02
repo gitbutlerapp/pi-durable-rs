@@ -373,6 +373,16 @@ impl SdkError {
     /// `connect <code> <address>:<port>`, with the URL's host as the address (Node prints the resolved address, which is
     /// the same for an IP host). Any other failure keeps the deepest source's text and has no code.
     pub fn connection_error(error: &reqwest::Error) -> Self {
+        Self {
+            name: "APIConnectionError".to_owned(),
+            cause: Some(Arc::new(Self::fetch_failed(error))),
+            ..Self::new("Connection error.")
+        }
+    }
+
+    /// Rust only: the error undici's `fetch` throws when the request fails before a response or while its body is
+    /// read, `TypeError: fetch failed` with the system error as its cause, built from reqwest's error.
+    pub fn fetch_failed(error: &reqwest::Error) -> Self {
         let mut deepest: &(dyn Error + 'static) = error;
         let mut io_error = None;
         while let Some(source) = deepest.source() {
@@ -397,15 +407,10 @@ impl SdkError {
             },
             _ => Self::new(deepest.to_string()),
         };
-        let fetch_failed = Self {
+        Self {
             name: "TypeError".to_owned(),
             cause: Some(Arc::new(system_error)),
             ..Self::new("fetch failed")
-        };
-        Self {
-            name: "APIConnectionError".to_owned(),
-            cause: Some(Arc::new(fetch_failed)),
-            ..Self::new("Connection error.")
         }
     }
 }

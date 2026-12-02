@@ -272,7 +272,7 @@ fn parse_float(value: &str) -> f64 {
 }
 
 /// `Date.parse` for an HTTP date (`Wed, 21 Oct 2015 07:28:00 GMT`) or an ISO 8601 date; NaN for anything else.
-fn date_parse(value: &str) -> f64 {
+pub(crate) fn date_parse(value: &str) -> f64 {
     let value = value.trim();
     chrono::DateTime::parse_from_rfc2822(value)
         .or_else(|_| chrono::DateTime::parse_from_rfc3339(value))

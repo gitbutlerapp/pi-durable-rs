@@ -1566,7 +1566,7 @@ const ASSISTANT_MESSAGE_KEYS: [&str; 18] = [
 pub struct MessageJson(Option<Arc<ReadJson>>);
 
 /// The record a [`MessageJson`] holds for a message or block read from JSON.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct ReadJson {
     keys: Box<[String]>,
     unmodeled: JsonObject,
@@ -1599,6 +1599,41 @@ impl MessageJson {
 
     fn is_empty(&self) -> bool {
         self.0.is_none()
+    }
+
+    /// The record of an object built in Rust as an object literal with `keys`, in their order. Code that builds
+    /// a message whose keys upstream sets one by one starts from it and reports each later key with
+    /// [`MessageJson::set_key`].
+    pub fn with_keys(keys: &[&str]) -> Self {
+        Self(Some(Arc::new(ReadJson {
+            keys: keys.iter().map(|key| (*key).to_owned()).collect(),
+            unmodeled: JsonObject::new(),
+        })))
+    }
+
+    /// `object[key] = value`: a key the object did not have goes last. Without a record (a message built in Rust
+    /// without [`MessageJson::with_keys`]) the fields keep declaration order and this does nothing.
+    pub fn set_key(&mut self, key: &str) {
+        let Some(read) = &mut self.0 else { return };
+        if read.keys.iter().any(|existing| existing == key) {
+            return;
+        }
+        let read = Arc::make_mut(read);
+        let mut keys = std::mem::take(&mut read.keys).into_vec();
+        keys.push(key.to_owned());
+        read.keys = keys.into_boxed_slice();
+    }
+
+    /// `delete object[key]`: a later assignment of the key puts it last.
+    pub fn delete_key(&mut self, key: &str) {
+        let Some(read) = &mut self.0 else { return };
+        if !read.keys.iter().any(|existing| existing == key) {
+            return;
+        }
+        let read = Arc::make_mut(read);
+        let mut keys = std::mem::take(&mut read.keys).into_vec();
+        keys.retain(|existing| existing != key);
+        read.keys = keys.into_boxed_slice();
     }
 
     /// Write `fields`, a message's typed fields, with the unmodeled keys, in this order.
@@ -2603,8 +2638,7 @@ mod tests {
             pi_js::stringify(&serde_json::to_value(&user).unwrap()),
             image
         );
-        let reordered: TextContent =
-            serde_json::from_str(r#"{"text":"a","type":"text"}"#).unwrap();
+        let reordered: TextContent = serde_json::from_str(r#"{"text":"a","type":"text"}"#).unwrap();
         assert_eq!(reordered, TextContent::new("a"));
         assert_eq!(
             pi_js::stringify(&serde_json::to_value(TextContent::new("a")).unwrap()),
