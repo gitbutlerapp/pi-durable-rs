@@ -1194,7 +1194,7 @@ async fn abort(task: Running, runtime: Runtime, context: Context) -> Result<(), 
         _ => Vec::new(),
     };
     let task_id = runtime.task_id();
-    let now = runtime.now()?;
+    let runtime_ = runtime.clone();
     runtime
         .commit(
             change(move |tx, _| {
@@ -1227,7 +1227,8 @@ async fn abort(task: Running, runtime: Runtime, context: Context) -> Result<(), 
                             call,
                             &result,
                             ToolResultMeta {
-                                timestamp: now,
+                                // Read per result, as upstream's `{ timestamp: runtime.now() }`.
+                                timestamp: runtime_.now()?,
                                 duration_ms: None,
                             },
                         )

@@ -1837,19 +1837,27 @@ pub(crate) mod tests {
         read_only: Option<bool>,
         telemetry: Option<Arc<dyn pi_telemetry::TelemetryContext>>,
     ) -> Opened {
+        open_harness_clocked(storage, tools, read_only, telemetry, counter_clock()).await
+    }
+
+    /// A clock that counts its reads: 1, 2, 3, and so on. With `PI_CLOCK_TRACE` set, each read prints its number and
+    /// a backtrace to stderr, to compare which code reads the clock with an upstream run that records a stack per
+    /// read.
+    pub(crate) fn counter_clock() -> Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync> {
         let now = Arc::new(parking_lot::Mutex::new(0.0));
-        open_harness_clocked(
-            storage,
-            tools,
-            read_only,
-            telemetry,
-            Arc::new(move || {
-                let mut now = now.lock();
-                *now += 1.0;
-                Ok(*now)
-            }),
-        )
-        .await
+        let trace = std::env::var_os("PI_CLOCK_TRACE").is_some();
+        Arc::new(move || {
+            let mut now = now.lock();
+            *now += 1.0;
+            if trace {
+                eprintln!(
+                    "CLOCK {}\n{}\nENDCLOCK",
+                    *now,
+                    std::backtrace::Backtrace::force_capture()
+                );
+            }
+            Ok(*now)
+        })
     }
 
     /// [`open_harness_traced`] over any Storage, with the clock `now`.
@@ -2273,7 +2281,7 @@ pub(crate) mod tests {
         assert_eq!(
             entries,
             vec![
-                r#"{"model":[{"role":"user","content":"hi","timestamp":20}],"kind":"pi.user","id":7,"conversationId":1}"#,
+                r#"{"model":[{"role":"user","content":"hi","timestamp":19}],"kind":"pi.user","id":7,"conversationId":1}"#,
                 r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"hello"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":0,"cacheWrite":2,"totalTokens":4,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":10,"conversationId":1,"byTaskId":9}"#,
             ]
         );
@@ -2583,7 +2591,7 @@ pub(crate) mod tests {
                 assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
                 assert_eq!(
                     entries.last().unwrap(),
-                    r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":75}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
+                    r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":67}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
                 );
                 session_id
             })
@@ -2968,9 +2976,9 @@ pub(crate) mod tests {
                             (sleepers, sleepers + 1.0),
                             "{sleepers} sleeping"
                         );
-                        // Upstream's call reads it `sleepers + 2` times: after the admission's read, its document loads touch
-                        // the cache once before their first `await`, where Rust's touch it twice.
-                        assert_eq!(admitted - start, sleepers + 3.0, "{sleepers} sleeping");
+                        // Two reads during the call, as upstream's: the admission's own, and its `InboxDoc` load touching
+                        // the cache before the load's first `await`. What comes after that `await` runs after the call.
+                        assert_eq!(admitted - start, sleepers + 2.0, "{sleepers} sleeping");
                         harness.close(&BACKGROUND_CONTEXT).await.unwrap();
                     })
                     .await;

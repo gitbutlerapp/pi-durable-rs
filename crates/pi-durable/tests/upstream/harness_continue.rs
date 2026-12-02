@@ -17,7 +17,8 @@
 //! - "answers a run that failed, without a new user message" and "starts the inputs queued behind a continue with
 //!   nothing to answer under afterFailedRun continue" run their bodies after the open through `Harness::run_on_core`,
 //!   as upstream's run on the Harness's event loop: a caller off the core is only resumed before the core's next step
-//!   (PORTING.md, "Runtime").
+//!   (PORTING.md, "Runtime"). "places inputs a failed run left queued first, and they join its run" does too, so
+//!   `pi.live` is read before the continue's run ends.
 
 use std::path::PathBuf;
 use std::pin::pin;
@@ -922,32 +923,39 @@ mod continue_ {
             answer("both handled").into(),
         ]);
         let (harness, root) = open(&setup).await;
-        submit(root.as_ref(), input("first")).await;
-        reached.promise.clone().await.unwrap();
-        let queued = submit(
-            root.as_ref(),
-            json!({ "type": "input", "content": "second", "whenBusy": "followUp" }),
-        )
-        .await;
-        gate.resolve(());
-        harness.wait_for_idle(&context()).await.unwrap();
-        assert_eq!(status(&queued).await["status"], "queued");
+        // The body runs on the Harness's core, as upstream's runs on its event loop: `pi.live` is read before the core
+        // goes on with the continue's run, which the faux provider answers at once.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                submit(root.as_ref(), input("first")).await;
+                reached.promise.clone().await.unwrap();
+                let queued = submit(
+                    root.as_ref(),
+                    json!({ "type": "input", "content": "second", "whenBusy": "followUp" }),
+                )
+                .await;
+                gate.resolve(());
+                harness.wait_for_idle(&context()).await.unwrap();
+                assert_eq!(status(&queued).await["status"], "queued");
 
-        let resumed = submit(root.as_ref(), continue_()).await;
-        let live_state = live(harness.as_ref(), root.id()).await.expect("pi.live");
-        assert_eq!(
-            live_state["run"]["inputs"],
-            json!([queued.id().get(), resumed.id().get()])
-        );
-        let (by_queued, by_continue) = (wait(&queued).await, wait(&resumed).await);
-        assert_eq!(
-            answer_text(root.as_ref(), &by_continue).await.as_deref(),
-            Some("both handled")
-        );
-        assert_match_object(
-            &by_queued,
-            &json!({ "status": "done", "answer": by_continue["answer"] }),
-        );
-        harness.close(&context()).await.unwrap();
+                let resumed = submit(root.as_ref(), continue_()).await;
+                let live_state = live(harness.as_ref(), root.id()).await.expect("pi.live");
+                assert_eq!(
+                    live_state["run"]["inputs"],
+                    json!([queued.id().get(), resumed.id().get()])
+                );
+                let (by_queued, by_continue) = (wait(&queued).await, wait(&resumed).await);
+                assert_eq!(
+                    answer_text(root.as_ref(), &by_continue).await.as_deref(),
+                    Some("both handled")
+                );
+                assert_match_object(
+                    &by_queued,
+                    &json!({ "status": "done", "answer": by_continue["answer"] }),
+                );
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 }

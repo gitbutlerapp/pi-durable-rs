@@ -685,20 +685,28 @@ impl<F: Future> Future for Proxied<F> {
 /// settled, as in JavaScript.
 pub async fn promise<F: Future>(future: F) -> F::Output {
     let mut future = std::pin::pin!(future);
-    let ready = std::future::poll_fn(|context| {
-        Poll::Ready(match future.as_mut().poll(context) {
-            Poll::Ready(value) => Some(value),
-            Poll::Pending => None,
-        })
+    let mut waited = false;
+    // A future pending at its first poll returns `Pending` to the executor, so a yield inside it is one.
+    let (value, at_once) = std::future::poll_fn(|context| match future.as_mut().poll(context) {
+        Poll::Ready(value) => Poll::Ready((value, !waited)),
+        Poll::Pending => {
+            waited = true;
+            Poll::Pending
+        }
     })
     .await;
-    match ready {
-        Some(value) => {
-            microtask().await;
-            value
-        }
-        None => future.await,
+    if at_once {
+        microtask().await;
     }
+    value
+}
+
+/// `await f()` for an async function `f` upstream awaits: the caller resumes a microtask after `f` returned, whether
+/// `f` waited or not, where a Rust caller of a nested future goes on in the same poll.
+pub async fn returned<F: Future>(future: F) -> F::Output {
+    let value = future.await;
+    microtask().await;
+    value
 }
 
 /// `await Promise.resolve()`: let the tasks already queued on the core run (the microtasks queued before), then go on,

@@ -14,7 +14,10 @@
 //! - "answers not_found, invalid, ..." and "throws on reading a value of a newer version, or of an older one without
 //!   migrate" run their bodies after the open through `Harness::run_on_core`, as upstream's run on the Harness's event
 //!   loop: a caller off the core is only resumed before the core's next step (PORTING.md, "Runtime"), and each
-//!   delivery must come before the task's handler goes on.
+//!   delivery must come before the task's handler goes on. "holds no invocation while it waits, and wakes on the first
+//!   listed key holding a value" runs its body after the open that way too: a watch delivers on the tokio runtime it is
+//!   started on (chord's `watch.rs`), so the task graph's watch, started on the core, has taken the task's sleeping
+//!   publication when the test reads `graph.value()`, as upstream's drain microtask has.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -581,68 +584,75 @@ mod sleeping_on_signals {
     async fn holds_no_invocation_while_it_waits_and_wakes_on_the_first_listed_key_holding_a_value()
     {
         let harness = open(Arc::new(MemoryStorage::new()), &[&ASK], wake_options(None)).await;
-        let graph = harness.watch_task_graph(&context()).await.unwrap();
-        graph
-            .start(Arc::new(|_call, _context| async { Ok(()) }.boxed()))
-            .unwrap();
-        let id = start(harness.as_ref(), json!({ "keys": ["a", "b"] })).await;
-        harness.resume().unwrap();
-        until_status(&harness, id, TaskStatus::Sleeping).await;
-        eventually(|| !harness.wake().active).await;
-        assert_eq!(
-            js_of(
-                &graph
-                    .value()
+        // The body runs on the Harness's core, as upstream's runs on its event loop: the graph's watch delivers on
+        // the runtime it is started on, so started on the core it takes each publication before the reads that see it.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let graph = harness.watch_task_graph(&context()).await.unwrap();
+                graph
+                    .start(Arc::new(|_call, _context| async { Ok(()) }.boxed()))
+                    .unwrap();
+                let id = start(harness.as_ref(), json!({ "keys": ["a", "b"] })).await;
+                harness.resume().unwrap();
+                until_status(&harness, id, TaskStatus::Sleeping).await;
+                eventually(|| !harness.wake().active).await;
+                assert_eq!(
+                    js_of(
+                        &graph
+                            .value()
+                            .tasks
+                            .get(&id.to_string())
+                            .expect("the task")
+                            .state
+                    ),
+                    json!({
+                        "status": "sleeping",
+                        "phase": "answered",
+                        "signals": [
+                            { "signal": "test.answer", "key": "a" },
+                            { "signal": "test.answer", "key": "b" },
+                        ],
+                    })
+                );
+                graph.stop().await;
+                // Without `until` there is no deadline to wake for.
+                assert_eq!(wake_json(harness.as_ref()), json!({ "active": false }));
+                let inspection = harness.inspect(&context()).await.unwrap();
+                let state = &inspection
                     .tasks
-                    .get(&id.to_string())
+                    .iter()
+                    .find(|task| task.record.id == id)
                     .expect("the task")
-                    .state
-            ),
-            json!({
-                "status": "sleeping",
-                "phase": "answered",
-                "signals": [
-                    { "signal": "test.answer", "key": "a" },
-                    { "signal": "test.answer", "key": "b" },
-                ],
+                    .state;
+                assert!(
+                    matches!(state, TaskInspectionState::Sleeping { until: None }),
+                    "{state:?}"
+                );
+                assert_eq!(
+                    signal(
+                        harness.as_ref(),
+                        id,
+                        answer(),
+                        "b",
+                        json!({ "text": "bee" })
+                    )
+                    .await,
+                    SignalResult::Delivered
+                );
+                assert_eq!(
+                    outcome(harness.as_ref(), id).await,
+                    json!({
+                        "status": "completed",
+                        "result": {
+                            "wake": { "reason": "signal", "signal": "test.answer", "key": "b" },
+                            "states": [null, { "kind": "value", "value": { "text": "bee" } }],
+                        },
+                    })
+                );
+                harness.close(&context()).await.unwrap();
             })
-        );
-        graph.stop().await;
-        // Without `until` there is no deadline to wake for.
-        assert_eq!(wake_json(harness.as_ref()), json!({ "active": false }));
-        let inspection = harness.inspect(&context()).await.unwrap();
-        let state = &inspection
-            .tasks
-            .iter()
-            .find(|task| task.record.id == id)
-            .expect("the task")
-            .state;
-        assert!(
-            matches!(state, TaskInspectionState::Sleeping { until: None }),
-            "{state:?}"
-        );
-        assert_eq!(
-            signal(
-                harness.as_ref(),
-                id,
-                answer(),
-                "b",
-                json!({ "text": "bee" })
-            )
-            .await,
-            SignalResult::Delivered
-        );
-        assert_eq!(
-            outcome(harness.as_ref(), id).await,
-            json!({
-                "status": "completed",
-                "result": {
-                    "wake": { "reason": "signal", "signal": "test.answer", "key": "b" },
-                    "states": [null, { "kind": "value", "value": { "text": "bee" } }],
-                },
-            })
-        );
-        harness.close(&context()).await.unwrap();
+            .await;
     }
 
     #[tokio::test]

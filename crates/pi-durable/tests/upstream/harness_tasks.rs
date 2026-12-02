@@ -1872,61 +1872,71 @@ mod task_scheduling {
             &[&held_child, &other_child, &held_task, &other_task],
         )
         .await;
-        let other = start(root.as_ref(), &other_task).await;
-        let held = start(root.as_ref(), &held_task).await;
-        harness.resume().unwrap();
-        {
-            let harness = harness.clone();
-            eventually(move || {
-                let harness = harness.clone();
-                async move {
-                    task_status(harness.as_ref(), other).await == Some(TaskStatus::Completing)
-                        && task_status(harness.as_ref(), held).await == Some(TaskStatus::Completing)
+        // The body runs on the Harness's core, as upstream's runs on its event loop: `gate.resolve()` queues both
+        // children's continuations at once, so the other child's publication comes first, as the hooks expect. Off the
+        // core each wakeup enters the core on its own, and the held child could run ahead of the other one.
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                let other = start(root.as_ref(), &other_task).await;
+                let held = start(root.as_ref(), &held_task).await;
+                harness.resume().unwrap();
+                {
+                    let harness = harness.clone();
+                    eventually(move || {
+                        let harness = harness.clone();
+                        async move {
+                            task_status(harness.as_ref(), other).await
+                                == Some(TaskStatus::Completing)
+                                && task_status(harness.as_ref(), held).await
+                                    == Some(TaskStatus::Completing)
+                        }
+                        .boxed()
+                    })
+                    .await;
                 }
-                .boxed()
+                flush().await;
+                // Both children end together. The other child's publication asks for a finalize pass over its holder alone; the
+                // held child's terminal record is published from that pass's decision region, after the pass took its checks.
+                let state: Arc<Mutex<Held>> = Arc::default();
+                {
+                    let state = state.clone();
+                    *storage.publishing.lock() =
+                        Some(Arc::new(Box::new(move |storage, publish| {
+                            let held_child_ended =
+                                storage.commits.lock().last().is_some_and(|writes| {
+                                    ends(writes, |task| task.kind == "test.held-child")
+                                });
+                            let mut state = state.lock();
+                            if !state.released && state.publication.is_none() && held_child_ended {
+                                state.publication = Some(publish);
+                            } else {
+                                drop(state);
+                                publish();
+                            }
+                        })));
+                }
+                {
+                    let state = state.clone();
+                    let other_key = format!("task:{other}");
+                    on_touch(harness.as_ref(), move |key| {
+                        let mut state = state.lock();
+                        if state.publication.is_some() && key == other_key {
+                            queue_microtask(state.publication.take().unwrap());
+                            state.released = true;
+                        }
+                    });
+                }
+                gate.resolve(());
+                eventually(|| state.lock().released).await;
+                eventually_status(&harness, held, TaskStatus::Terminal).await;
+                assert_eq!(
+                    task_status(harness.as_ref(), other).await,
+                    Some(TaskStatus::Terminal)
+                );
+                harness.close(&context()).await.unwrap();
             })
             .await;
-        }
-        flush().await;
-        // Both children end together. The other child's publication asks for a finalize pass over its holder alone; the
-        // held child's terminal record is published from that pass's decision region, after the pass took its checks.
-        let state: Arc<Mutex<Held>> = Arc::default();
-        {
-            let state = state.clone();
-            *storage.publishing.lock() = Some(Arc::new(Box::new(move |storage, publish| {
-                let held_child_ended = storage
-                    .commits
-                    .lock()
-                    .last()
-                    .is_some_and(|writes| ends(writes, |task| task.kind == "test.held-child"));
-                let mut state = state.lock();
-                if !state.released && state.publication.is_none() && held_child_ended {
-                    state.publication = Some(publish);
-                } else {
-                    drop(state);
-                    publish();
-                }
-            })));
-        }
-        {
-            let state = state.clone();
-            let other_key = format!("task:{other}");
-            on_touch(harness.as_ref(), move |key| {
-                let mut state = state.lock();
-                if state.publication.is_some() && key == other_key {
-                    queue_microtask(state.publication.take().unwrap());
-                    state.released = true;
-                }
-            });
-        }
-        gate.resolve(());
-        eventually(|| state.lock().released).await;
-        eventually_status(&harness, held, TaskStatus::Terminal).await;
-        assert_eq!(
-            task_status(harness.as_ref(), other).await,
-            Some(TaskStatus::Terminal)
-        );
-        harness.close(&context()).await.unwrap();
     }
 
     // #11892

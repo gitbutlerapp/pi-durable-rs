@@ -309,7 +309,8 @@ async fn delivers_every_outcome_in_line_order() {
         let violations = Violations::default();
         // Each job's tag, kind and future, until it settled.
         let mut jobs: Vec<(String, Kind, Option<Job>)> = Vec::new();
-        // Line positions of the jobs found settled, the highest first; an unknown position counts as the latest.
+        // The highest line position of the jobs found settled. A job that ran on the core after this poll read the
+        // positions is looked up again once it settled, since it logs its tag before that.
         let mut highest_settled: Option<usize> = None;
         let mut settled = 0;
         std::future::poll_fn(|cx| {
@@ -338,7 +339,11 @@ async fn delivers_every_outcome_in_line_order() {
                             (Err(error), false) if message(error) == "own" => {}
                             (result, _) => violations.push(format!("{tag} ({kind:?}) settled with {result:?}")),
                         }
-                        let position = position.unwrap_or(usize::MAX);
+                        // A job that ran after the positions were read: its tag is on the line now, as every kind
+                        // logs it before it settles.
+                        let position = position.unwrap_or_else(|| {
+                            line.lock().iter().position(|logged| logged == tag).unwrap_or(usize::MAX)
+                        });
                         highest_settled = Some(highest_settled.map_or(position, |highest| highest.max(position)));
                     }
                     Poll::Pending => {

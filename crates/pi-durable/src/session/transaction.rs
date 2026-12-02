@@ -58,7 +58,7 @@ use crate::documents::{
 };
 use crate::errors::ReadAfterWrite;
 use crate::ids::{Identity, check_identity, id_from_number};
-use crate::session::core_thread::CoreHandle;
+use crate::session::core_thread::{CoreHandle, promise, returned};
 use crate::signals::{SUBMISSION_SETTLED, SignalResult, SignalToken, deliver_signal, is_settled};
 use crate::types::{
     CheckpointInfo, ConversationId, ConversationOwner, ConversationOwnership, ConversationParent,
@@ -354,22 +354,117 @@ type Tracked<T> = Shared<BoxFuture<'static, Result<T, AbortReason>>>;
 
 /// Run a tracked operation up to its first pending `await`, as calling an async function does in JavaScript: what
 /// upstream does before its first `await` (minting IDs, starting Storage reads, staging) happens at the call, not
-/// when the caller first polls. An operation still pending then runs on to its end as a task of the core, as a
-/// JavaScript promise does whether or not anyone awaits it: two appends waiting at the same unpublished commit mint
-/// their IDs in call order, not in the order their callers poll them. Called without the state lock, which the
+/// when the caller first polls. The rest runs on its own (`as_promise()`). Called without the state lock, which the
 /// operation may take.
 fn start<T: Clone + Send + Sync + 'static>(tracked: &Tracked<T>) {
-    if tracked.clone().now_or_never().is_some() {
-        return;
+    drop(tracked.clone().now_or_never());
+}
+
+/// `operation` as a JavaScript promise: its first poll runs it up to its first pending `await`, and a rest still
+/// pending then goes on as a task of the core, as a promise's chain runs whether or not anyone awaits it. Only that
+/// task polls the operation; its awaiters wait for the task and all resume from the one wakeup its end queues, as the
+/// continuations of a settled promise do. An awaiter that polled the operation itself would run it a step ahead of
+/// the operations its peers wait for: two appends at one unpublished commit would mint their IDs out of call order.
+/// The task is spawned when what the first poll waits for wakes it, as a JavaScript continuation is queued when its
+/// promise settles: a task queued at the call would run the operation past a Storage read released later, ahead of
+/// what was queued between the call and the release.
+fn as_promise<T: Send + 'static>(operation: BoxFuture<'static, T>) -> BoxFuture<'static, T> {
+    async move {
+        let mut operation = operation;
+        let forward = Arc::new(Forward {
+            rest: parking_lot::Mutex::new(Rest::Starting { woken: false }),
+        });
+        let first = {
+            let waker = std::task::Waker::from(forward.clone());
+            let mut poll_context = std::task::Context::from_waker(&waker);
+            operation.as_mut().poll(&mut poll_context)
+        };
+        if let std::task::Poll::Ready(value) = first {
+            return value;
+        }
+        let spawner = match CoreHandle::current() {
+            Some(core) => Spawner::Core(core),
+            // A transaction used without a Session (its own unit tests) runs on the caller's runtime.
+            None => match tokio::runtime::Handle::try_current() {
+                Ok(runtime) => Spawner::Runtime(runtime),
+                Err(_) => return operation.await,
+            },
+        };
+        let (sender, receiver) = futures::channel::oneshot::channel();
+        let rest = async move {
+            let ran = std::panic::AssertUnwindSafe(operation).catch_unwind().await;
+            let _ = sender.send(ran);
+        }
+        .boxed();
+        forward.install(rest, spawner);
+        match receiver.await {
+            Ok(Ok(value)) => value,
+            // A panic in the operation resumes in its awaiters.
+            Ok(Err(panic)) => std::panic::resume_unwind(panic),
+            // Dropped unrun only as the runtime shuts down, when nothing polls this any more.
+            Err(_) => future::pending().await,
+        }
     }
-    let rest = tracked.clone().map(drop);
-    match CoreHandle::current() {
-        Some(core) => drop(core.spawn(rest)),
-        // A transaction used without a Session (its own unit tests) runs on the caller's runtime.
-        None => {
-            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-                drop(runtime.spawn(rest));
+    .boxed()
+}
+
+/// Where `as_promise()` spawns the rest of an operation.
+enum Spawner {
+    Core(CoreHandle),
+    Runtime(tokio::runtime::Handle),
+}
+
+impl Spawner {
+    fn spawn(self, rest: BoxFuture<'static, ()>) {
+        match self {
+            Self::Core(core) => drop(core.spawn(rest)),
+            Self::Runtime(runtime) => drop(runtime.spawn(rest)),
+        }
+    }
+}
+
+/// The rest of an operation `as_promise()` runs: waiting for the end of the first poll, waiting for its wakeup, or
+/// spawned.
+enum Rest {
+    Starting { woken: bool },
+    Waiting(BoxFuture<'static, ()>, Spawner),
+    Spawned,
+}
+
+/// The waker of an operation's first poll (`as_promise()`): its wakeup spawns the task that runs the rest.
+struct Forward {
+    rest: parking_lot::Mutex<Rest>,
+}
+
+impl Forward {
+    /// Hand over the rest after the first poll: spawned now if the first poll's wakeup came already.
+    fn install(&self, rest: BoxFuture<'static, ()>, spawner: Spawner) {
+        let mut state = self.rest.lock();
+        if matches!(*state, Rest::Starting { woken: true }) {
+            *state = Rest::Spawned;
+            drop(state);
+            spawner.spawn(rest);
+        } else {
+            *state = Rest::Waiting(rest, spawner);
+        }
+    }
+}
+
+impl std::task::Wake for Forward {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        let mut state = self.rest.lock();
+        match std::mem::replace(&mut *state, Rest::Spawned) {
+            Rest::Starting { .. } => *state = Rest::Starting { woken: true },
+            Rest::Waiting(rest, spawner) => {
+                drop(state);
+                spawner.spawn(rest);
             }
+            // The task polls the operation with its own waker; a wakeup the first poll registered is stale.
+            Rest::Spawned => {}
         }
     }
 }
@@ -752,9 +847,7 @@ impl Transaction {
     ) -> BoxFuture<'static, Result<Option<HeadMarker>, AbortReason>> {
         self.read("latestHeadMarker", |tx| {
             async move {
-                tx.host()
-                    .latest_head_marker(conversation_id, &tx.context())
-                    .await
+                promise(tx.host().latest_head_marker(conversation_id, &tx.context())).await
             }
             .boxed()
         })
@@ -765,12 +858,8 @@ impl Transaction {
         conversation_id: ConversationId,
     ) -> BoxFuture<'static, Result<Option<EntryId>, AbortReason>> {
         self.read("latestEntryId", |tx| {
-            async move {
-                tx.host()
-                    .latest_entry_id(conversation_id, &tx.context())
-                    .await
-            }
-            .boxed()
+            async move { promise(tx.host().latest_entry_id(conversation_id, &tx.context())).await }
+                .boxed()
         })
     }
 
@@ -871,7 +960,7 @@ impl Transaction {
         self.assert_open()?;
         let mut owner = None;
         if let Some(owner_task_id) = owner_task_id {
-            let task = self.current_task(owner_task_id).await?;
+            let task = returned(self.current_task(owner_task_id)).await?;
             self.assert_open()?;
             let Some(task) = task else {
                 return Err(error(format!(
@@ -931,7 +1020,7 @@ impl Transaction {
                 value: record.clone(),
             });
         }
-        self.host().conversation_created(&self, &record).await?;
+        promise(self.host().conversation_created(&self, &record)).await?;
         self.assert_open()?;
         Ok(record)
     }
@@ -1043,7 +1132,7 @@ impl Transaction {
                 let mut owner = None;
                 if let TaskOwnership::Task { task_id } = options.ownership {
                     // Validated again against the owner's final candidate during assembly.
-                    let found = tx.current_task(task_id).await?;
+                    let found = returned(tx.current_task(task_id)).await?;
                     tx.assert_open()?;
                     let Some(found) = found else {
                         return Err(error(format!("Task owner {task_id} does not exist")));
@@ -1469,9 +1558,13 @@ impl Transaction {
         let loaded = if skip_load {
             None
         } else {
-            self.host()
-                .load(&definition, &address_id, &address, &self.context())
-                .await?
+            // `await this.#host.load(...)`: the load's synchronous part (a cache hit's touch) runs at the call, and the
+            // acquisition goes on a microtask later, also when the load found the document at once.
+            promise(
+                self.host()
+                    .load(&definition, &address_id, &address, &self.context()),
+            )
+            .await?
         };
         self.assert_open()?;
         if let Some(loaded) = loaded {
@@ -1491,7 +1584,7 @@ impl Transaction {
                 self.require_conversation(conversation_id).await?;
             }
             DocumentScope::Task { task_id } => {
-                let task = self.current_task(task_id).await?;
+                let task = returned(self.current_task(task_id)).await?;
                 let Some(task) = task else {
                     return Err(error(format!("Task {task_id} does not exist")));
                 };
@@ -1649,7 +1742,8 @@ impl Transaction {
             }
             Ok(prepared) => {
                 let result = match prepared {
-                    Ok(()) => self.assemble().await,
+                    // `return await this.#assemble()`.
+                    Ok(()) => returned(self.assemble()).await,
                     Err(failure) => Err(failure),
                 };
                 if result.is_err() {
@@ -1945,7 +2039,7 @@ impl Transaction {
             }
             reject_fork_source_writes(&state)?;
         }
-        self.validate_owners().await?;
+        returned(self.validate_owners()).await?;
         let replaced: Vec<(TaskId, AnyTaskRecord)> = {
             let state = self.inner.state.lock();
             state
@@ -1961,7 +2055,7 @@ impl Transaction {
                 .collect()
         };
         for (id, record) in replaced {
-            let committed = self.committed_task(id).await?;
+            let committed = promise(self.committed_task(id)).await?;
             let Some(committed) = committed else {
                 return Err(error(format!("Task {id} does not exist")));
             };
@@ -2091,7 +2185,7 @@ impl Transaction {
             let owner = match known {
                 Some(owner) => Some(owner),
                 None => {
-                    let current = self.current_task(task_id).await?;
+                    let current = returned(self.current_task(task_id)).await?;
                     let mut state = self.inner.state.lock();
                     let task = state.task_entry(task_id);
                     if let Some(current) = current {
@@ -2133,7 +2227,7 @@ impl Transaction {
         }
         for record in settling {
             if let Some(notify) = record.notify.clone() {
-                self.notify(record, notify).await?;
+                returned(self.notify(record, notify)).await?;
             }
         }
 
@@ -2228,7 +2322,7 @@ impl Transaction {
         record: SubmissionRecord,
         notify: SubmissionNotify,
     ) -> Result<(), AbortReason> {
-        let committed = self.committed_task(notify.task_id).await?;
+        let committed = promise(self.committed_task(notify.task_id)).await?;
         let mut state = self.inner.state.lock();
         let target = state.candidate(notify.task_id).or(committed);
         let delivered = deliver_signal(
@@ -2270,7 +2364,7 @@ impl Transaction {
             owners
         };
         for (what, task_id) in owners {
-            let task = self.current_task(task_id).await?;
+            let task = returned(self.current_task(task_id)).await?;
             let Some(task) = task else {
                 return Err(error(format!("{what} {task_id} does not exist")));
             };
@@ -2298,14 +2392,16 @@ impl Transaction {
         let id = state.next_operation;
         state.next_operation += 1;
         let inner = Arc::downgrade(&self.inner);
-        let tracked = async move {
-            let result = operation.await;
-            if let Some(inner) = inner.upgrade() {
-                inner.state.lock().pending_operations.shift_remove(&id);
+        let tracked = as_promise(
+            async move {
+                let result = operation.await;
+                if let Some(inner) = inner.upgrade() {
+                    inner.state.lock().pending_operations.shift_remove(&id);
+                }
+                result
             }
-            result
-        }
-        .boxed()
+            .boxed(),
+        )
         .shared();
         let settled = tracked.clone();
         state.pending_operations.insert(
@@ -2431,7 +2527,7 @@ impl Transaction {
         let candidate = self.inner.state.lock().candidate(id);
         match candidate {
             Some(candidate) => Ok(Some(candidate)),
-            None => self.committed_task(id).await,
+            None => promise(self.committed_task(id)).await,
         }
     }
 
@@ -2442,9 +2538,9 @@ impl Transaction {
         task.committed_read
             .get_or_insert_with(|| {
                 let storage = self.storage();
-                async move { storage.task(id, &context).await }
-                    .boxed()
-                    .shared()
+                // Its readers resume in the order they awaited it, as a JavaScript promise's do: only its own task
+                // polls the read.
+                as_promise(async move { storage.task(id, &context).await }.boxed()).shared()
             })
             .clone()
     }

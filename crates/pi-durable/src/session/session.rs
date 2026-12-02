@@ -1908,7 +1908,9 @@ impl SessionImpl {
             context.clone(),
             scope.unwrap_or_default(),
         );
-        let result = match change(&tx).await {
+        // Upstream's `await change(tx)`, `await tx.settleFailure()` and `await tx.settleSuccess()` each resume a
+        // microtask after the call returned.
+        let result = match crate::session::core_thread::returned(change(&tx)).await {
             // A callback that caught a failed read must not commit, nor succeed as if it had.
             Ok(result) => self.assert_healthy().map(|()| result),
             Err(error) => Err(error),
@@ -1916,12 +1918,12 @@ impl SessionImpl {
         let result = match result {
             Ok(result) => result,
             Err(error) => {
-                tx.settle_failure().await;
+                crate::session::core_thread::returned(tx.settle_failure()).await;
                 self.sweep_documents();
                 return Err(error);
             }
         };
-        let writes = match tx.settle_success().await {
+        let writes = match crate::session::core_thread::returned(tx.settle_success()).await {
             Ok(writes) => writes,
             Err(error) => {
                 // Settlement aborted every change already.
@@ -3835,7 +3837,9 @@ impl GuardedStorage {
         run: impl Future<Output = Result<T, AbortReason>>,
     ) -> Result<T, AbortReason> {
         let underway = self.begin()?;
-        let result = run.await;
+        // Upstream's `return await call`: the caller goes on a microtask after the backend settled, also when it
+        // settled at once (MemoryStorage), so what the caller does after its `await` never runs during its call.
+        let result = crate::session::core_thread::promise(run).await;
         drop(underway);
         match result {
             Ok(result) => {
@@ -3877,7 +3881,9 @@ impl Storage for GuardedStorage {
         context: &Context,
     ) -> Result<CommitResult, AbortReason> {
         let _underway = self.begin()?;
-        self.storage.commit(batches, receive, context).await
+        // `return await call`, as in `call()`: the writer publishes a microtask after the backend settled, never
+        // inside the admission that sent the batch.
+        crate::session::core_thread::promise(self.storage.commit(batches, receive, context)).await
     }
 
     /// The backend's own scope for a publication (`Storage::publishing`); not a call to guard.
@@ -4363,6 +4369,66 @@ pub(crate) mod tests {
             tokio::task::yield_now().await;
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    /// Upstream (oracle run at the pin): a callback that leaves `tx.doc(Late)` unawaited fails its commit on a
+    /// `MemoryStorage` nothing gates, whose reads settle at once. The load's `await` of a Storage read always yields,
+    /// so the acquisition is still pending when the callback returns: the commit rejects, and the acquisition then
+    /// sees the settled transaction.
+    #[tokio::test]
+    async fn a_doc_left_pending_on_an_ungated_memory_storage_fails_the_commit() {
+        let (memory, session) = session_with_root().await;
+        let late = AnyDocToken {
+            definition: define_doc(DocDefinition::<JsonObject> {
+                common: CommonDocDefinition {
+                    kind: "test.late".to_owned(),
+                    version: 1,
+                    migrate: None,
+                    checkpoint_when: Arc::new(|_, _, _| Ok(false)),
+                },
+                semantics: DocumentSemantics::Session,
+                initial: Arc::new(|| Ok(Json::from(serde_json::json!({ "count": 0 })))),
+                _value: PhantomData,
+            })
+            .unwrap()
+            .definition,
+        };
+        type Acquisition = BoxFuture<'static, Result<chord::delta::Draft, AbortReason>>;
+        let pending: Arc<Mutex<Option<Acquisition>>> = Arc::default();
+        let stash = pending.clone();
+        let token = late.clone();
+        let committed = session
+            .commit_with(
+                change(move |tx| {
+                    async move {
+                        *stash.lock() = Some(tx.doc(&token, DocArgs::session(), None));
+                        Ok(())
+                    }
+                    .boxed()
+                }),
+                &context(),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(
+            error_message(&committed.unwrap_err()),
+            "Session commit callback settled before its pending Tx operations"
+        );
+        let acquisition = pending.lock().take().unwrap();
+        assert_eq!(
+            error_message(&acquisition.await.unwrap_err()),
+            "Transaction has settled"
+        );
+        // Nothing was written: the document was never created.
+        assert!(
+            session
+                .snapshot(&late, DocArgs::session(), &context())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        drop(memory);
     }
 
     /// Upstream (oracle run at the pin): a Tx operation started at the call runs to its end on its own. Both appends

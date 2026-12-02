@@ -1543,7 +1543,13 @@ impl TaskScheduler {
         let ObservedCommit::Stored { changes, .. } = publication else {
             return;
         };
-        let now = (self.now)();
+        // Read outside the state lock, as it is the host's, once per idle kept range with an expiry that the commit
+        // appended to, in the order upstream's `#advanceContexts()` reads it.
+        let now: HashMap<ConversationId, f64> = self
+            .with_state(|state| state.expiry_checks(changes))
+            .into_iter()
+            .map(|conversation_id| (conversation_id, (self.now)()))
+            .collect();
         let (changed, dirty) = self.with_state(|state| {
             state.advance_contexts(changes, now);
             let mut updated: Vec<Arc<AnyTaskRecord>> = Vec::new();
@@ -1730,7 +1736,27 @@ impl State {
 
     /// Extend each kept context range with the entries a stored commit appended to its conversation, so a later read
     /// needs no Storage scan. Entries are published in ID order.
-    fn advance_contexts(&mut self, changes: &[CommitChange], now: f64) {
+    /// The conversations whose kept range `advance_contexts()` checks for expiry, which reads the clock: idle ranges
+    /// with an expiry that `changes` append entries to, in the order of their first entry.
+    fn expiry_checks(&self, changes: &[CommitChange]) -> IndexSet<ConversationId> {
+        let mut checks = IndexSet::new();
+        for change in changes {
+            let CommitChange::Table(TableCommitChange::Entry { value }) = change else {
+                continue;
+            };
+            if self
+                .contexts
+                .get(&value.conversation_id)
+                .is_some_and(|kept| kept.idle_since.is_some() && kept.expires_at.is_some())
+            {
+                checks.insert(value.conversation_id);
+            }
+        }
+        checks
+    }
+
+    /// `now` holds the clock read for each conversation `expiry_checks()` named.
+    fn advance_contexts(&mut self, changes: &[CommitChange], now: HashMap<ConversationId, f64>) {
         if self.contexts.is_empty() {
             return;
         }
@@ -1754,7 +1780,11 @@ impl State {
             // An idle range past its retention is dropped here too: entry-only commits do not run `settle_idle()`, and
             // a host may decline the expiry timer. `expires_at` was fixed when it went idle, so no settings are read
             // here.
-            if kept.idle_since.is_some() && kept.expires_at.is_some_and(|at| at <= now) {
+            if kept.idle_since.is_some()
+                && kept
+                    .expires_at
+                    .is_some_and(|at| now.get(&conversation_id).is_some_and(|now| at <= *now))
+            {
                 self.drop_context(conversation_id);
                 continue;
             }
@@ -3703,13 +3733,21 @@ impl TaskScheduler {
     ) -> Result<SchedulerInspection, AbortReason> {
         self.published().await?;
         self.load_scopes(false).await?;
-        let now = (self.now)();
         let records: Vec<Arc<AnyTaskRecord>> =
             self.with_state(|state| state.live.values().cloned().collect());
         let mut tasks = Vec::new();
         for record in records {
             let task = snapshot.task(&record.kind);
-            let state = self.with_state(|state| state.inspect_task(&record, task, now));
+            // The clock is read per record that is not running, completing or waiting, as upstream's
+            // `#inspectTask()` reads it, and outside the state lock.
+            let settled = self.with_state(|state| state.inspect_settled(&record));
+            let state = match settled {
+                Some(state) => state,
+                None => {
+                    let now = (self.now)();
+                    self.with_state(|state| state.inspect_task(&record, task, now))
+                }
+            };
             tasks.push(TaskInspection {
                 record: (*record).clone(),
                 state,
@@ -3777,7 +3815,9 @@ impl TaskScheduler {
         let this = self.arc();
         let invocation = reservation.invocation.clone();
         let keep_alive = self.session.keep_alive();
-        spawn_on_core(async move {
+        // Upstream's `void (async () => ...)()` runs the invocation at the call up to its first wait, so its first
+        // step's commit takes its place on the line before the drain loop's next reservation pass.
+        drop(start_on_core(async move {
             let _keep_alive = keep_alive;
             // Upstream's `try` around the invocation reports a throw as `task_error`; Rust's throws are `Err`. The
             // `catch_unwind` stays for a panic: without it the spawned task would die before `end`, `finish` and
@@ -3814,7 +3854,7 @@ impl TaskScheduler {
             }
             invocation.finish();
             this.kick();
-        });
+        }));
     }
 
     /// Run phase handlers, each preceded by a step that decides on the line whether the invocation continues.
@@ -4718,21 +4758,30 @@ impl State {
         }
     }
 
+    /// The state of a record that is running, completing or waiting, which `inspect_task()` decides without the
+    /// clock.
+    fn inspect_settled(&self, record: &AnyTaskRecord) -> Option<TaskInspectionState> {
+        if self.invocations.contains_key(&record.id) {
+            return Some(TaskInspectionState::Running);
+        }
+        if matches!(record.state, TaskState::Completing { .. }) {
+            return Some(TaskInspectionState::Completing);
+        }
+        let on = self.waiting_on(record, false);
+        if !on.is_empty() {
+            return Some(TaskInspectionState::Waiting { on });
+        }
+        None
+    }
+
     fn inspect_task(
         &self,
         record: &AnyTaskRecord,
         task: Option<AnyTask>,
         now: f64,
     ) -> TaskInspectionState {
-        if self.invocations.contains_key(&record.id) {
-            return TaskInspectionState::Running;
-        }
-        if matches!(record.state, TaskState::Completing { .. }) {
-            return TaskInspectionState::Completing;
-        }
-        let on = self.waiting_on(record, false);
-        if !on.is_empty() {
-            return TaskInspectionState::Waiting { on };
+        if let Some(state) = self.inspect_settled(record) {
+            return state;
         }
         if self.asleep(record, now) {
             let until = match &record.state {
@@ -5670,9 +5719,10 @@ impl InvocationRuntime {
                 range
             });
             let ended = this.invocation.ended();
-            // The settings are read where upstream's `this.#contextRetentionMs()` reads them, outside the state's lock
-            // as they are host code: once when the range is kept for an idle conversation, and once more for the
-            // expiry of a new idle period. `Some(new_expiry)` when it is kept idle.
+            // The settings and the clock are read where upstream's `this.#contextRetentionMs()` and `this.#now()` read
+            // them, outside the state's lock as they are host code: the retention once when the range is kept for an
+            // idle conversation, then the clock for a new idle period (`kept?.idleSince ?? this.#now()`), then the
+            // retention once more for its expiry. `Some((expiring, new_period))` when it is kept idle.
             let kept_idle = range.as_ref().and_then(|range| {
                 scheduler.with_state(|state| {
                     let kept = state.contexts.get(&conversation_id);
@@ -5681,9 +5731,10 @@ impl InvocationRuntime {
                         && kept.is_none_or(|kept| kept.range.bounds.tail <= range.bounds.tail)
                         && state.inactive(conversation_id);
                     keeps.then(|| {
-                        kept.is_none_or(|kept| {
-                            kept.idle_since.is_none() || kept.expires_at.is_none()
-                        })
+                        let new_period = kept.is_none_or(|kept| kept.idle_since.is_none());
+                        let expiring =
+                            new_period || kept.is_some_and(|kept| kept.expires_at.is_none());
+                        (expiring, new_period)
                     })
                 })
             });
@@ -5691,11 +5742,14 @@ impl InvocationRuntime {
                 Some(_) => scheduler.context_retention_ms(),
                 None => 0.0,
             };
+            let now = match kept_idle {
+                Some((_, true)) if retention > 0.0 => Some((scheduler.now)()),
+                _ => None,
+            };
             let expiry_retention = match kept_idle {
-                Some(true) if retention > 0.0 => scheduler.context_retention_ms(),
+                Some((true, _)) if retention > 0.0 => scheduler.context_retention_ms(),
                 _ => retention,
             };
-            let now = (scheduler.now)();
             let expiry = scheduler.with_state(|state| {
                 // Keep it unless the invocation ended or a concurrent read already kept a newer range.
                 let Some(range) = range else { return false };
@@ -5722,9 +5776,12 @@ impl InvocationRuntime {
                 if retention <= 0.0 {
                     return false;
                 }
-                // An idle period that already started keeps its expiry and its place; a new one starts now.
+                // An idle period that already started keeps its expiry and its place; a new one starts now. Nothing
+                // runs between the reads above and here, so the period the reads were made for is the one found.
                 let kept_since = kept.and_then(|kept| kept.idle_since);
-                let idle_since = kept_since.unwrap_or(now);
+                let Some(idle_since) = kept_since.or(now) else {
+                    return false;
+                };
                 let expires_at = match (kept_since, kept.and_then(|kept| kept.expires_at)) {
                     (Some(_), Some(expires_at)) => expires_at,
                     _ => idle_since + expiry_retention,
