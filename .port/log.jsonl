@@ -1223,3 +1223,8 @@
 {"time": "2026-12-02T10:35:00+01:00", "event": "claim", "task": "durable-harness-tests-inbox", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T10:35:00+01:00", "event": "claim", "task": "durable-harness-tests-nested", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T10:35:00+01:00", "event": "audit-claim", "task": "durable-harness-tests-generation", "attempt": 1}
+{"time": "2026-12-02T10:35:01+01:00", "event": "started", "task": "fix-diff-harness-crash-1", "agent": 2634}
+{"time": "2026-12-02T10:35:01+01:00", "event": "started", "task": "durable-harness-tests-hooks", "agent": 2635}
+{"time": "2026-12-02T10:35:01+01:00", "event": "started", "task": "durable-harness-tests-inbox", "agent": 2636}
+{"time": "2026-12-02T10:35:01+01:00", "event": "started", "task": "durable-harness-tests-nested", "agent": 2637}
+{"time": "2026-12-02T10:35:01+01:00", "event": "started", "task": "audit:durable-harness-tests-generation", "agent": 2638}

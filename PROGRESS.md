@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:35:00+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:35:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 179 done, 0 failed, 1 deferred, 0 running, 16 todo, of 196.
+Tasks: 179 done, 0 failed, 1 deferred, 4 running, 12 todo, of 196.
 - Phase 0: 6 of 6 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 179 done, 0 failed, 1 deferred, 0 running, 16 todo, of 196.
 
 ## Next
 
-Ready: fix-diff-harness-crash-1, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler.
+Ready: durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry.
+Running: durable-harness-tests-hooks (agent 2635, slot 2), durable-harness-tests-inbox (agent 2636, slot 3), durable-harness-tests-nested (agent 2637, slot 4), fix-diff-harness-crash-1 (agent 2634, slot 1).
 
 ## For David
 
@@ -393,7 +394,7 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tests-compaction | done | 2 findings, fix task fix-durable-harness-tests-compaction-1 | .port/audits/durable-harness-tests-compaction.md |
 | durable-harness-tests-context | running |  |  |
-| durable-harness-tests-generation | todo |  |  |
+| durable-harness-tests-generation | running |  |  |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
@@ -617,16 +618,6 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 
 ## Last events
 
-- 2026-12-02T09:51:34+01:00 done task=durable-harness-tests-compaction, commit=0cb09f1b1503e94a10cdd0256388c3987235a05d
-- 2026-12-02T09:51:34+01:00 finished task=durable-harness-tests-compaction, state=done, outcome=DONE
-- 2026-12-02T09:51:34+01:00 claim task=durable-harness-tests-generation, slot=3, attempt=1
-- 2026-12-02T09:51:35+01:00 audit-claim task=durable-harness-tests-compaction, attempt=1
-- 2026-12-02T09:51:35+01:00 started task=durable-harness-tests-generation, agent=2619
-- 2026-12-02T09:51:35+01:00 started task=audit:durable-harness-tests-compaction, agent=2620
-- 2026-12-02T09:54:07+01:00 fix-added task=fix-durable-harness-tests-compaction-1, source=durable-harness-tests-compaction, findings=2
-- 2026-12-02T09:54:07+01:00 audit-done task=durable-harness-tests-compaction, findings=2, fix=fix-durable-harness-tests-compaction-1
-- 2026-12-02T09:54:07+01:00 finished task=audit:durable-harness-tests-compaction, state=done, outcome=AUDITED
-- 2026-12-02T09:54:20+01:00 notes-added task=fix-durable-harness-tests-compaction-1, text=reason: None for the abort; check other files
 - 2026-12-02T10:01:41+01:00 deferred task=fix-durable-sqlite-storage-2, reason=check-task passes, but I did not land. With the change, the crash tests compaction-then-turn 2 and 3 ("TypeScript writes, Rust resumes") fail, and they pass on main, so the workspace check would fail. The branch at d385aef has three parts. (1) The chord driver runs SQLite synchronously on the caller's thread. One rusqlite connection and upstream's SerialOperationQueue sit behind a parking_lot mutex that is never held across an await. Operations queued behind a transaction run inside its release. The SQLite thread and its channels are gone. rusqlite's prepare_cached holds the statements, and an IndexSet keeps upstream's order of the 256-statement LRU. (2) Each upstream await in node.ts, storage.ts, commit.ts and statements.ts takes one tokio yield. A commit then takes 37 to 42 turns in Rust against about 40 microtasks in TypeScript. I measured this with a tick counter in both runners. (3) All sqlite tests pass, and 175 of 176 scenario tests pass, which is what main has. Even so, nested-
 - 2026-12-02T10:01:41+01:00 for-david task=fix-durable-sqlite-storage-2, item=How to make the order of concurrent Harness tasks match TypeScript. Matching upstream's turns only in the SQLite storage does not do it, and it costs 7 times as much per commit. Three ways forward: (a) a single-thread executor with a cheap FIFO microtask queue, plus a port of every upstream await in Session and Harness, which is a large task of its own; (b) compare the scenario and crash events of independent concurrent tasks without their relative order; (c) keep the SQLite thread.
 - 2026-12-02T10:01:41+01:00 finished task=fix-durable-sqlite-storage-2, state=done, outcome=DEFERRED
@@ -647,3 +638,13 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 - 2026-12-02T10:34:59+01:00 finished task=durable-harness-tests-generation, state=done, outcome=DONE
 - 2026-12-02T10:35:00+01:00 done task=fix-setup-js-compat-3, commit=720ad2ef0e784d88f2de0e97339690a935442d1e
 - 2026-12-02T10:35:00+01:00 finished task=fix-setup-js-compat-3, state=done, outcome=DONE
+- 2026-12-02T10:35:00+01:00 claim task=fix-diff-harness-crash-1, slot=1, attempt=1
+- 2026-12-02T10:35:00+01:00 claim task=durable-harness-tests-hooks, slot=2, attempt=1
+- 2026-12-02T10:35:00+01:00 claim task=durable-harness-tests-inbox, slot=3, attempt=1
+- 2026-12-02T10:35:00+01:00 claim task=durable-harness-tests-nested, slot=4, attempt=1
+- 2026-12-02T10:35:00+01:00 audit-claim task=durable-harness-tests-generation, attempt=1
+- 2026-12-02T10:35:01+01:00 started task=fix-diff-harness-crash-1, agent=2634
+- 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-hooks, agent=2635
+- 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-inbox, agent=2636
+- 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-nested, agent=2637
+- 2026-12-02T10:35:01+01:00 started task=audit:durable-harness-tests-generation, agent=2638
