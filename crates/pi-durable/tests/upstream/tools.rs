@@ -29,7 +29,7 @@ use pi_durable::env::{
     ShellOutputWindow, TextLineReader, WatchTarget,
 };
 use pi_durable::harness::types::{
-    Agent, CommitValue, ConversationHandle, ExecuteToolOptions, NestedToolCall,
+    Agent, CommitValue, ConversationHandle, ExecuteToolOptions, ModelRef, NestedToolCall,
     NestedToolExecutionResult, OutputChunk, RegistrySnapshot, RetainedOutput, SettledTask,
     ToolDiagnostic, ToolExecutionApi, ToolExecutionResult, ToolRegistration, ToolReturn,
     ToolTaskOptions,
@@ -57,7 +57,7 @@ fn create_temp_dir() -> tempfile::TempDir {
         .unwrap()
 }
 
-fn node_env(cwd: &str) -> NodeExecutionEnv {
+pub(crate) fn node_env(cwd: &str) -> NodeExecutionEnv {
     NodeExecutionEnv::new(NodeExecutionEnvOptions {
         cwd: cwd.to_owned(),
         ..NodeExecutionEnvOptions::default()
@@ -78,6 +78,8 @@ pub(crate) struct FakeApi {
     /// Every `output()` call: the chunk and what the environment skipped before it.
     pub calls: Mutex<Vec<(String, Option<ShellOutputSkip>)>>,
     pub diagnostics: Mutex<Vec<ToolDiagnostic>>,
+    /// The conversation's model and the models it resolves in; `None`: no model.
+    pub model: Option<(ModelRef, Arc<dyn Models>)>,
 }
 
 pub(crate) fn fake_api(env: Option<Arc<dyn ExecutionEnv>>) -> Arc<FakeApi> {
@@ -86,6 +88,7 @@ pub(crate) fn fake_api(env: Option<Arc<dyn ExecutionEnv>>) -> Arc<FakeApi> {
         output_window: None,
         calls: Mutex::new(Vec::new()),
         diagnostics: Mutex::new(Vec::new()),
+        model: None,
     })
 }
 
@@ -152,10 +155,10 @@ impl ToolExecutionApi for FakeApi {
     fn registry(&self) -> Arc<dyn RegistrySnapshot> {
         unreachable!("the tools never call it")
     }
-    /// No model: `read` treats it as one that sees images.
+    /// Without a model, `read` treats it as one that sees images.
     async fn agent(&self, _context: &Context) -> Result<Agent, AbortReason> {
         Ok(Agent {
-            model: None,
+            model: self.model.as_ref().map(|(model, _)| model.clone()),
             thinking_level: ModelThinkingLevel::Off,
             extensions: Vec::new(),
             tools: Vec::new(),
@@ -169,7 +172,8 @@ impl ToolExecutionApi for FakeApi {
         })
     }
     fn models(&self) -> Arc<dyn Models> {
-        unreachable!("the tools never call it without a model")
+        let (_, models) = self.model.as_ref().expect("the tools never call it without a model");
+        models.clone()
     }
     fn env(&self) -> Option<Arc<dyn ExecutionEnv>> {
         self.env.clone()
@@ -384,7 +388,7 @@ async fn delay(ms: u64) {
 
 /// The methods a test environment changes; each defaults to the `NodeExecutionEnv`'s own.
 #[async_trait]
-trait Hooks: Send + Sync + 'static {
+pub(crate) trait Hooks: Send + Sync + 'static {
     fn id(&self) -> Option<&str> {
         None
     }
@@ -430,14 +434,14 @@ trait Hooks: Send + Sync + 'static {
 }
 
 /// A `NodeExecutionEnv` with some methods replaced by `hooks`, as upstream's subclasses replace them.
-struct HookEnv<H> {
-    inner: NodeExecutionEnv,
-    hooks: H,
+pub(crate) struct HookEnv<H> {
+    pub(crate) inner: NodeExecutionEnv,
+    pub(crate) hooks: H,
     _dir: Option<Arc<tempfile::TempDir>>,
 }
 
 impl<H: Hooks> HookEnv<H> {
-    fn new(cwd: &str, hooks: H) -> Arc<Self> {
+    pub(crate) fn new(cwd: &str, hooks: H) -> Arc<Self> {
         Arc::new(Self {
             inner: node_env(cwd),
             hooks,
