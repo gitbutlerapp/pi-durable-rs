@@ -13,8 +13,8 @@
 //!   [`ProviderSessions`] attached to the runtime's signal; without one the session ID is recorded nowhere else.
 //! - `createGeneration` passes `submissionIds` through the Session's own `Transaction`, the only `Tx` that takes them.
 //! - `endedByCrashes` marks the JSON form of the terminal state (`scheduler::ended_by_crashes`).
-//! - pi-ai's `onPayload` cannot reject, so a `beforeProviderRequest` chain that rejects (on an abort) sends the
-//!   payload as replaced so far; the aborted signal fails the request anyway.
+//! - A `beforeProviderRequest` chain that rejects fails pi-ai's `onPayload` with a [`ProviderPayloadError`], which
+//!   carries the rejection's reason as the provider's thrown error.
 //! - Hook rejections are `PlainError`s; the aggregate of several is `HookTaskRequestsRejected`.
 
 use std::collections::HashSet;
@@ -34,7 +34,7 @@ use pi_ai::models::{
 };
 use pi_ai::types::{
     AssistantContent, AssistantMessage, AssistantMessageEvent, DeferredFetchOptions,
-    DeferredHandle, Message, Model, ModelThinkingLevel, ProviderRequestOptions,
+    DeferredHandle, Message, Model, ModelThinkingLevel, ProviderError, ProviderRequestOptions,
     SimpleStreamOptions, StopReason, ThinkingLevel, ToolCall,
 };
 use pi_ai::utils::overflow::is_context_overflow;
@@ -797,7 +797,10 @@ async fn request(task: Running, runtime: Runtime, context: Context) -> Result<()
         let context = context.clone();
         options.base.base.on_payload = Some(Arc::new(move |payload, model: &Model| {
             provider_payload(runtime.clone(), model.clone(), payload, context.clone())
-                .map(Some)
+                .map(|payload| match payload {
+                    Ok(payload) => Ok(Some(payload)),
+                    Err(reason) => Err(Box::new(ProviderPayloadError(reason)) as ProviderError),
+                })
                 .boxed()
         }));
     }
@@ -1742,7 +1745,7 @@ async fn provider_payload(
     model: Model,
     payload: JsonValue,
     context: Context,
-) -> JsonValue {
+) -> Result<JsonValue, AbortReason> {
     let current = Arc::new(Mutex::new(payload));
     let api = hook_api(&runtime);
     let hooks = runtime.hooks();
@@ -1770,9 +1773,25 @@ async fn provider_payload(
             }),
         )
     };
-    // A signalled invocation rejects the chain; the request it would have sent is aborted anyway.
-    let _ = chain.await;
-    current.lock().clone()
+    chain.await?;
+    let current = current.lock().clone();
+    Ok(current)
+}
+
+/// The rejection of a `beforeProviderRequest` chain, thrown from `onPayload`: the provider reports its reason.
+#[derive(Debug)]
+struct ProviderPayloadError(AbortReason);
+
+impl fmt::Display for ProviderPayloadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl std::error::Error for ProviderPayloadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.as_error().and_then(|error| error.source())
+    }
 }
 
 /// The partial of a streamed event, for the events that carry one.

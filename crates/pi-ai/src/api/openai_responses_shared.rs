@@ -1362,7 +1362,7 @@ impl ResponsesStreamState<'_> {
         if let Some(options) = self.options
             && let Some(on_provider_stream_event) = &options.on_provider_stream_event
         {
-            on_provider_stream_event(event.clone(), self.model).await;
+            on_provider_stream_event(event.clone(), self.model).await?;
         }
         let output_index = output_index_key(&event);
         let delta = str_field(&event, "delta");

@@ -428,7 +428,7 @@ mod openai_codex_streaming {
                 options.on_provider_stream_event = Some(Arc::new(move |event, event_model| {
                     events.lock().push(event);
                     models.lock().push(event_model.clone());
-                    Box::pin(async {})
+                    Box::pin(async { Ok(()) })
                 }));
             })),
         );
@@ -853,7 +853,7 @@ mod openai_codex_streaming {
                 options.session_id = Some(session_id);
                 options.on_payload = Some(Arc::new(move |payload, _model| {
                     *payload_slot.lock() = Some(payload);
-                    Box::pin(async { None })
+                    Box::pin(async { Ok(None) })
                 }));
             })),
         )
@@ -1340,7 +1340,7 @@ mod openai_codex_streaming {
             Some(sse_options(&token, |options| {
                 options.on_payload = Some(Arc::new(move |payload, _model| {
                     *tools_slot.lock() = payload.get("tools").cloned();
-                    Box::pin(async { None })
+                    Box::pin(async { Ok(None) })
                 }));
             })),
         )

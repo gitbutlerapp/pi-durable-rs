@@ -1172,10 +1172,10 @@ impl Sender<'_> {
                 let on_response = on_response.clone();
                 let model = model.clone();
                 Box::pin(async move {
-                    if let Some(on_response) = on_response {
-                        on_response(error_response, &model).await;
+                    match on_response {
+                        Some(on_response) => on_response(error_response, &model).await,
+                        None => Ok(()),
                     }
-                    Ok(())
                 })
             })),
         };
@@ -1392,7 +1392,7 @@ async fn run_stream(
         }
         params = built.params;
         if let Some(on_payload) = options.and_then(|options| options.on_payload.as_ref())
-            && let Some(next_params) = on_payload(Value::Object(params.clone()), model).await
+            && let Some(next_params) = on_payload(Value::Object(params.clone()), model).await?
         {
             params = object(next_params);
             params.insert("stream".to_owned(), Value::Bool(true));
@@ -1461,7 +1461,7 @@ async fn run_stream(
             },
             model,
         )
-        .await;
+        .await?;
     }
     stream.push(AssistantMessageEvent::Start {
         partial: output.clone(),
@@ -1475,7 +1475,7 @@ async fn run_stream(
         if let Some(on_provider_stream_event) =
             options.and_then(|options| options.on_provider_stream_event.as_ref())
         {
-            on_provider_stream_event(event.clone(), model).await;
+            on_provider_stream_event(event.clone(), model).await?;
         }
         match event["type"].as_str() {
             Some("message_start") => {
@@ -3129,7 +3129,7 @@ impl Error for AnthropicApiError {}
 
 impl AnthropicApiError {
     /// `APIError.generate(status, errorResponse, message, headers)` for a response with an error status.
-    fn generate(
+    pub fn generate(
         status: f64,
         error: Option<Value>,
         message: Option<String>,
@@ -3817,7 +3817,7 @@ mod tests {
                 if Some(seen.fetch_add(1, Ordering::SeqCst) + 1) == abort_after {
                     abort.abort(None);
                 }
-                Box::pin(async {})
+                Box::pin(async { Ok(()) })
             }));
             let model: Model = serde_json::from_value(scenario.model.clone()).unwrap();
             let context: Context = serde_json::from_value(scenario.context.clone()).unwrap();

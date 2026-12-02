@@ -7,8 +7,6 @@
 //!   and ignored until their APIs land.
 //!   `buildBaseOptions` and `resolveSamplingParams`, which give the sampling params these payloads carry, have unit
 //!   tests in api/simple_options.rs.
-//! - `onPayload` cannot throw in Rust, so the capture records the payload and aborts the request's signal, which
-//!   stops the request before it is sent as upstream's throw does.
 //! - `DirectSamplingOptions` is `ProviderStreamOptions` with `reasoningEffort` and `reasoningSummary` in `extra`.
 //! - `it.each` cases are one test per API.
 
@@ -20,7 +18,6 @@ use pi_ai::types::{
     SimpleStreamOptions, ThinkingLevel, TranscriptContext,
 };
 use pi_ai::utils::transcript::normalize_context;
-use pi_js::AbortController;
 use serde_json::{Value, json};
 
 fn make_context() -> TranscriptContext {
@@ -62,23 +59,16 @@ fn object(value: Value) -> serde_json::Map<String, Value> {
 /// The payload `onPayload` recorded.
 type Captured = Arc<Mutex<Option<Value>>>;
 
-/// `capturingOptions(onCapture)`: the API key and an `onPayload` that records the payload and stops the request.
-fn capturing_options() -> (
-    Option<String>,
-    OnPayload<Model>,
-    pi_js::AbortSignal,
-    Captured,
-) {
+/// `capturingOptions(onCapture)`: the API key and an `onPayload` that records the payload and throws to stop the
+/// request.
+fn capturing_options() -> (Option<String>, OnPayload<Model>, Captured) {
     let captured: Captured = Arc::new(Mutex::new(None));
-    let controller = Arc::new(AbortController::new());
-    let signal = controller.signal().clone();
     let on_capture = captured.clone();
     let on_payload: OnPayload<Model> = Arc::new(move |payload, _model| {
         *on_capture.lock() = Some(payload);
-        controller.abort(None);
-        Box::pin(async { None })
+        Box::pin(async { Err("payload captured".into()) })
     });
-    (Some("fake-key".to_owned()), on_payload, signal, captured)
+    (Some("fake-key".to_owned()), on_payload, captured)
 }
 
 /// `stream(model, context, options)` of compat.ts: the API module of `model.api`.
@@ -110,10 +100,9 @@ fn stream_simple(
 }
 
 async fn capture_payload(model: &Model, mut options: ProviderStreamOptions) -> Value {
-    let (api_key, on_payload, signal, captured) = capturing_options();
+    let (api_key, on_payload, captured) = capturing_options();
     options.api_key = api_key;
     options.on_payload = Some(on_payload);
-    options.signal = Some(signal);
 
     stream(model, &make_context(), options).result().await;
 
@@ -124,10 +113,9 @@ async fn capture_payload(model: &Model, mut options: ProviderStreamOptions) -> V
 }
 
 async fn capture_simple_payload(model: &Model, mut options: SimpleStreamOptions) -> Value {
-    let (api_key, on_payload, signal, captured) = capturing_options();
+    let (api_key, on_payload, captured) = capturing_options();
     options.api_key = api_key;
     options.on_payload = Some(on_payload);
-    options.signal = Some(signal);
 
     stream_simple(model, &make_context(), options)
         .result()

@@ -1,9 +1,6 @@
 //! Port of packages/ai/test/anthropic-strict-tool-fallback.test.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - `onPayload` cannot throw in Rust. "does not downgrade a hook exception" stops the request from the hook by
-//!   aborting its signal, the one way a hook can end a request before it is sent, so the result is `aborted` where
-//!   upstream's is `error`; the rest of the case (no request sent, no diagnostics) is checked as upstream checks it.
 //! - The pi-messages API comes in phase 7, so the case that streams through it is ported and ignored.
 //! - `afterEach(() => cleanupSessionResources())` cleans every session; Rust runs the tests of this target in parallel
 //!   in one process, so each case cleans the sessions it used. The cases hold the environment lock (env_lock.rs),
@@ -15,12 +12,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::FutureExt;
 use parking_lot::Mutex;
-use pi_ai::api::anthropic_messages::{AnthropicOptions, stream_anthropic};
+use pi_ai::api::anthropic_messages::{AnthropicApiError, AnthropicOptions, stream_anthropic};
 use pi_ai::providers::model_schema::CacheRetention;
 use pi_ai::session_resources::cleanup_session_resources;
 use pi_ai::types::{
-    AssistantMessage, Context, FetchFunction, Model, OnPayload, OnResponse, StopReason, Tool,
-    TranscriptContext,
+    AssistantMessage, Context, FetchFunction, Model, OnPayload, OnResponse, ProviderError,
+    StopReason, Tool, TranscriptContext,
 };
 use pi_ai::utils::transcript::normalize_context;
 use pi_js::abort::AbortController;
@@ -272,13 +269,13 @@ mod anthropic_preferred_strict_tool_fallback {
             let mut payload = payload;
             payload["inference_geo"] = json!("us");
             payload["stream"] = json!(false);
-            async move { Some(payload) }.boxed()
+            async move { Ok(Some(payload)) }.boxed()
         });
         let statuses = Arc::new(Mutex::new(Vec::<f64>::new()));
         let seen = statuses.clone();
         let on_response: OnResponse<Model> = Arc::new(move |response, _model| {
             seen.lock().push(response.status);
-            async {}.boxed()
+            async { Ok(()) }.boxed()
         });
         let options = h.options_with(|options| {
             options.base.on_payload = Some(on_payload);
@@ -554,23 +551,24 @@ mod anthropic_preferred_strict_tool_fallback {
         let _env = lock_env_async().await;
         let _after_each = AfterEach(&[]);
         let h = harness(|_, _| success_response());
-        // The hook ends the request before it is sent; Rust hooks cannot throw, so it aborts.
-        let controller = AbortController::new();
-        let abort = controller.clone();
         let on_payload: OnPayload<Model> = Arc::new(move |_payload, _model| {
-            abort.abort(None);
-            async { None }.boxed()
+            let error = AnthropicApiError::generate(
+                400.0,
+                Some(
+                    json!({ "error": { "type": "invalid_request_error", "message": GRAMMAR_ERROR } }),
+                ),
+                Some(GRAMMAR_ERROR.to_owned()),
+                http::HeaderMap::new(),
+            );
+            async move { Err(Box::new(error) as ProviderError) }.boxed()
         });
         let result = stream_result(
             &model(),
             &context(vec![tool("lookup", Some("prefer"))]),
-            h.options_with(|options| {
-                options.base.on_payload = Some(on_payload);
-                options.base.signal = Some(controller.signal().clone());
-            }),
+            h.options_with(|options| options.base.on_payload = Some(on_payload)),
         )
         .await;
-        assert_eq!(result.stop_reason, StopReason::Aborted);
+        assert_eq!(result.stop_reason, StopReason::Error);
         assert_eq!(h.payloads().len(), 0);
         assert!(result.diagnostics.is_none());
     }

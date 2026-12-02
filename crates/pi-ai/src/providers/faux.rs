@@ -1064,7 +1064,7 @@ impl FauxInner {
                 },
                 request_model,
             )
-            .await;
+            .await?;
         }
         let Some(step) = step else {
             let mut message = create_error_message(
@@ -1201,7 +1201,7 @@ impl FauxInner {
                 },
                 request_model,
             )
-            .await;
+            .await?;
         }
         let signal = fetch_options
             .as_ref()
@@ -1314,7 +1314,7 @@ impl FauxInner {
                 },
                 &request_model,
             )
-            .await;
+            .await?;
         }
         Ok(())
     }

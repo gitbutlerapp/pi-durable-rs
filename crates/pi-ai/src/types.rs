@@ -348,14 +348,22 @@ pub struct ProviderResponse {
     pub headers: IndexMap<String, String>,
 }
 
-/// `onPayload`: returns the payload to send instead, or `None` to keep it unchanged.
-pub type OnPayload<TModel> =
-    Arc<dyn Fn(Value, &TModel) -> BoxFuture<'static, Option<Value>> + Send + Sync>;
-/// `onResponse`.
-pub type OnResponse<TModel> =
-    Arc<dyn Fn(ProviderResponse, &TModel) -> BoxFuture<'static, ()> + Send + Sync>;
-/// `onProviderStreamEvent`.
-pub type OnProviderStreamEvent = Arc<dyn Fn(Value, &Model) -> BoxFuture<'static, ()> + Send + Sync>;
+/// `onPayload`: returns the payload to send instead, or `None` to keep it unchanged. `Err` is upstream's throw: the
+/// provider ends the request with it, as its `catch` does, without sending anything.
+pub type OnPayload<TModel> = Arc<
+    dyn Fn(Value, &TModel) -> BoxFuture<'static, Result<Option<Value>, ProviderError>>
+        + Send
+        + Sync,
+>;
+/// `onResponse`. `Err` is upstream's throw, handled where the provider awaits the hook.
+pub type OnResponse<TModel> = Arc<
+    dyn Fn(ProviderResponse, &TModel) -> BoxFuture<'static, Result<(), ProviderError>>
+        + Send
+        + Sync,
+>;
+/// `onProviderStreamEvent`. `Err` is upstream's throw, which ends the stream with an error result.
+pub type OnProviderStreamEvent =
+    Arc<dyn Fn(Value, &Model) -> BoxFuture<'static, Result<(), ProviderError>> + Send + Sync>;
 
 /// Authentication, HTTP transport, and lifecycle callbacks shared by provider requests.
 pub struct ProviderRequestOptions<TModel = Model> {

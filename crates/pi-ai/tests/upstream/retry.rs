@@ -381,7 +381,7 @@ mod retryassistantcall {
                 calls
                     .lock()
                     .push((attempt, max_attempts, delay_ms, error_message));
-                Box::pin(async {})
+                Box::pin(async { Ok(()) })
             },
         ))
     }
@@ -390,7 +390,7 @@ mod retryassistantcall {
         let calls = calls.clone();
         Some(Box::new(move |success, attempt, final_error| {
             calls.lock().push((success, attempt, final_error));
-            Box::pin(async {})
+            Box::pin(async { Ok(()) })
         }))
     }
 
@@ -403,7 +403,8 @@ mod retryassistantcall {
             None,
             None,
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(res.content, text_content("ok"));
         assert_eq!(produce.times(), 1);
     }
@@ -422,7 +423,8 @@ mod retryassistantcall {
             None,
             Some(&callbacks),
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(res.stop_reason, StopReason::Aborted);
         assert_eq!(produce.times(), 1);
         assert!(scheduled.lock().is_empty());
@@ -444,7 +446,8 @@ mod retryassistantcall {
             None,
             Some(&callbacks),
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(res.stop_reason, StopReason::Error);
         assert_eq!(produce.times(), 1);
         assert!(scheduled.lock().is_empty());
@@ -467,7 +470,8 @@ mod retryassistantcall {
             None,
             Some(&callbacks),
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(res.stop_reason, StopReason::Error);
         assert_eq!(produce.times(), 4); // 1 initial + 3 retries
         assert_eq!(scheduled.lock().len(), 3);
@@ -506,7 +510,8 @@ mod retryassistantcall {
             None,
             Some(&callbacks),
         )
-        .await;
+        .await
+        .unwrap();
 
         let delays: Vec<f64> = scheduled.lock().iter().map(|call| call.2).collect();
         assert_eq!(delays, [10.0, 15.0, 15.0, 15.0]);
@@ -534,13 +539,12 @@ mod retryassistantcall {
             Some(controller.signal()),
             Some(&callbacks),
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(res.content, text_content("recovered"));
         assert_eq!(produce.times(), 4);
         assert!(finished.lock().contains(&(true, 3.0, None)));
-        // Upstream checks `getEventListeners(controller.signal, "abort")` is empty. Node's listener count has no
-        // Rust API: the backoff sleep waits on `AbortSignal::wait()`, whose future removes its listener when it is
-        // dropped, at the end of each sleep.
+        assert_eq!(controller.signal().listener_count(), 0);
     }
 
     #[tokio::test]
@@ -563,7 +567,8 @@ mod retryassistantcall {
             None,
             Some(&callbacks),
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(res.stop_reason, StopReason::Aborted);
         assert_eq!(produce.times(), 2);
         assert!(finished.lock().contains(&(false, 1.0, None)));
@@ -585,7 +590,8 @@ mod retryassistantcall {
             None,
             Some(&callbacks),
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(res.stop_reason, StopReason::Error);
         assert_eq!(produce.times(), 1);
         assert!(scheduled.lock().is_empty());
@@ -610,13 +616,13 @@ mod retryassistantcall {
                     scheduled_calls
                         .lock()
                         .push((attempt, max_attempts, delay_ms, error_message));
-                    Box::pin(async {})
+                    Box::pin(async { Ok(()) })
                 },
             )),
             on_retry_attempt_start: Some(Box::new(move || {
                 attempt_start_events.lock().push("attempt-start".to_owned());
                 *attempt_start_calls.lock() += 1;
-                Box::pin(async {})
+                Box::pin(async { Ok(()) })
             })),
             ..RetryCallbacks::default()
         };
@@ -633,7 +639,8 @@ mod retryassistantcall {
             None,
             Some(&callbacks),
         )
-        .await;
+        .await
+        .unwrap();
         assert_eq!(res.content, text_content("recovered"));
         assert_eq!(scheduled.lock().len(), 2);
         assert_eq!(*attempt_starts.lock(), 2);
@@ -682,6 +689,7 @@ mod retryassistantcall {
             controller.abort(None);
         };
         let (res, ()) = tokio::join!(p, abort);
+        let res = res.unwrap();
         assert_eq!(res.stop_reason, StopReason::Aborted);
         assert_eq!(res.error_message, None);
         assert_eq!(produce.times(), 1);

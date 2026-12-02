@@ -553,7 +553,7 @@ async fn run_request(
         configuration_update_effort,
     )?;
     if let Some(on_payload) = options.and_then(|options| options.on_payload.as_ref())
-        && let Some(next_body) = on_payload(body.clone(), model).await
+        && let Some(next_body) = on_payload(body.clone(), model).await?
     {
         body = next_body;
     }
@@ -756,7 +756,7 @@ async fn run_request(
                     },
                     model,
                 )
-                .await;
+                .await?;
             }
 
             if fetched.status().is_success() {
@@ -1377,8 +1377,10 @@ fn map_codex_events(
                     Ok(event) => event,
                     Err(error) => return Some((Err(error), None)),
                 };
-                if let Some(on_provider_stream_event) = &on_provider_stream_event {
-                    on_provider_stream_event(event.clone(), &model).await;
+                if let Some(on_provider_stream_event) = &on_provider_stream_event
+                    && let Err(error) = on_provider_stream_event(event.clone(), &model).await
+                {
+                    return Some((Err(error), None));
                 }
                 let Some(r#type) = event
                     .get("type")
@@ -3019,7 +3021,7 @@ mod tests {
         let captured = payload.clone();
         options.on_payload = Some(Arc::new(move |body, _model| {
             *captured.lock() = Some(body);
-            Box::pin(async { None })
+            Box::pin(async { Ok(None) })
         }));
         let abort_on = case.get("abort").and_then(Value::as_str).map(str::to_owned);
         let stop = controller.clone();
@@ -3028,7 +3030,7 @@ mod tests {
             if event.get("type").and_then(Value::as_str) == abort_type.as_deref() {
                 stop.abort(None);
             }
-            Box::pin(async {})
+            Box::pin(async { Ok(()) })
         }));
         options.fetch = Some(fake_fetch(
             case.get("status")

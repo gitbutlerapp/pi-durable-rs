@@ -6,8 +6,6 @@
 //! Anthropic Messages cases run; OpenAI Responses and OpenAI Completions with the kimi-coding catalog come in phase 7,
 //! so their cases are ported with their assertions on the payload JSON and ignored. [`capture_payload`] and
 //! [`get_model`] are the only code that changes once those providers exist.
-//! - `onPayload` cannot throw in Rust, so the capture records the payload and aborts the request's signal, which
-//!   stops the request before it is sent as upstream's throw does.
 
 use std::sync::Arc;
 
@@ -19,7 +17,6 @@ use pi_ai::types::{
 use pi_ai::utils::transcript::{
     TranscriptToolSupport, TranscriptTools, normalize_context, resolve_transcript_tools,
 };
-use pi_js::AbortController;
 use serde_json::{Value, json};
 
 fn tool(name: &str) -> Tool {
@@ -37,20 +34,16 @@ fn tool(name: &str) -> Tool {
 async fn capture_payload(model: &Value, context: &Context) -> Value {
     let model: Model = serde_json::from_value(model.clone()).expect("a model");
     let captured: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
-    let controller = AbortController::new();
     let on_capture = captured.clone();
-    let abort = controller.clone();
     let on_payload: OnPayload<Model> = Arc::new(move |payload, _model| {
         *on_capture.lock() = Some(payload);
-        abort.abort(None);
-        Box::pin(async { None })
+        Box::pin(async { Err("payload captured".into()) })
     });
     let options = SimpleStreamOptions {
         base: StreamOptions {
             base: ProviderRequestOptions {
                 api_key: Some("test-key".to_owned()),
                 on_payload: Some(on_payload),
-                signal: Some(controller.signal().clone()),
                 ..ProviderRequestOptions::default()
             },
             ..StreamOptions::default()

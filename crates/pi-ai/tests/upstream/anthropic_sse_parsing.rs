@@ -227,6 +227,7 @@ mod anthropic_raw_sse_parsing {
                 tokio::task::yield_now().await;
                 events.lock().push(event);
                 models.lock().push(event_model);
+                Ok(())
             }
             .boxed()
         });
@@ -441,7 +442,7 @@ mod anthropic_raw_sse_parsing {
         let on_payload: OnPayload<Model> = Arc::new(|payload, _model| {
             let mut payload = payload;
             payload["stream"] = json!(false);
-            async move { Some(payload) }.boxed()
+            async move { Ok(Some(payload)) }.boxed()
         });
         options.base.on_payload = Some(on_payload);
 

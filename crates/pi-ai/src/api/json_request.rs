@@ -3,8 +3,8 @@
 //! Deviations:
 //! - Upstream throws an `Error` with `status`, `headers` and `body` fields for an HTTP failure or a timeout, and lets
 //!   any other error through. Rust returns a [`JsonRequestError`]: [`JsonHttpError`] carries the fields, and the
-//!   other variants are the missing API key, a failed `fetch` or body read, a body that is no JSON, and the errors of
-//!   `retryProviderRequest`.
+//!   other variants are the missing API key, a failed `fetch` or body read, a body that is no JSON, a throwing
+//!   `onPayload` or `onResponse`, and the errors of `retryProviderRequest`.
 //! - `fetch` takes no signal in Rust: each attempt races the request and its body against the combined signal.
 //! - `isRecord(unknown)` takes a JSON value.
 
@@ -64,6 +64,9 @@ pub enum JsonRequestError {
     /// The provider asked for a retry delay above `maxRetryDelayMs`.
     #[error("{0}")]
     RetryDelay(String),
+    /// `onPayload` or `onResponse` threw.
+    #[error("{0}")]
+    Hook(ProviderError),
 }
 
 impl AsProviderError for JsonRequestError {
@@ -144,7 +147,9 @@ pub async fn post_json_request<TModel: BaseModel>(
     let api_key = options.api_key.clone().unwrap_or_default();
     let mut payload = body;
     if let Some(on_payload) = &options.on_payload
-        && let Some(transformed) = on_payload(payload.clone(), model).await
+        && let Some(transformed) = on_payload(payload.clone(), model)
+            .await
+            .map_err(JsonRequestError::Hook)?
     {
         payload = transformed;
     }
@@ -217,7 +222,8 @@ pub async fn post_json_request<TModel: BaseModel>(
                         },
                         model,
                     )
-                    .await;
+                    .await
+                    .map_err(JsonRequestError::Hook)?;
                 }
                 let ok = next.status().is_success();
                 let text = next

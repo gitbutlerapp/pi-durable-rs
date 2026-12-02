@@ -9,6 +9,7 @@
 //!   also folds U+212A (Kelvin sign) and U+017F (long s) into ASCII letters, where JavaScript's non-Unicode `/i` does
 //!   not.
 //! - `RetryCallbacks` holds boxed async closures. `onRetryFinished`'s optional `finalError` is an `Option<String>`.
+//!   A callback's `Err` is upstream's throw: `retryAssistantCall` rejects with it at once, so it returns a `Result`.
 //! - `RetrySleepAbortError` is not a type: the Rust sleep fails only when the signal aborts, so the branch that
 //!   rethrows other errors has nothing to rethrow.
 
@@ -21,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use pi_js::abort::AbortSignal;
 
-use crate::types::{AssistantMessage, StopReason};
+use crate::types::{AssistantMessage, ProviderError, StopReason};
 
 /// JavaScript `\s`.
 const S: &str = r"[\s\u{FEFF}]";
@@ -256,13 +257,18 @@ pub fn retry_delay_ms(policy: &RetryPolicy, attempt: f64) -> f64 {
 }
 
 /// `onRetryScheduled(attempt, maxAttempts, delayMs, errorMessage)`.
-pub type OnRetryScheduled =
-    Box<dyn Fn(f64, f64, f64, String) -> BoxFuture<'static, ()> + Send + Sync>;
+pub type OnRetryScheduled = Box<
+    dyn Fn(f64, f64, f64, String) -> BoxFuture<'static, Result<(), ProviderError>> + Send + Sync,
+>;
 /// `onRetryAttemptStart()`.
-pub type OnRetryAttemptStart = Box<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
+pub type OnRetryAttemptStart =
+    Box<dyn Fn() -> BoxFuture<'static, Result<(), ProviderError>> + Send + Sync>;
 /// `onRetryFinished(success, attempt, finalError)`.
-pub type OnRetryFinished =
-    Box<dyn Fn(bool, f64, Option<String>) -> BoxFuture<'static, ()> + Send + Sync>;
+pub type OnRetryFinished = Box<
+    dyn Fn(bool, f64, Option<String>) -> BoxFuture<'static, Result<(), ProviderError>>
+        + Send
+        + Sync,
+>;
 
 /// Optional callbacks emitted by [`retry_assistant_call`] around each retry.
 #[derive(Default)]
@@ -276,9 +282,15 @@ pub struct RetryCallbacks {
 }
 
 impl RetryCallbacks {
-    async fn retry_finished(&self, success: bool, attempt: f64, final_error: Option<String>) {
-        if let Some(callback) = &self.on_retry_finished {
-            callback(success, attempt, final_error).await;
+    async fn retry_finished(
+        &self,
+        success: bool,
+        attempt: f64,
+        final_error: Option<String>,
+    ) -> Result<(), ProviderError> {
+        match &self.on_retry_finished {
+            Some(callback) => callback(success, attempt, final_error).await,
+            None => Ok(()),
         }
     }
 }
@@ -327,7 +339,7 @@ pub async fn retry_assistant_call<F, Fut>(
     policy: Option<&RetryPolicy>,
     signal: Option<&AbortSignal>,
     callbacks: Option<&RetryCallbacks>,
-) -> AssistantMessage
+) -> Result<AssistantMessage, ProviderError>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = AssistantMessage>,
@@ -348,17 +360,17 @@ where
         // Abort: terminal but not successful. Never retry an aborted message.
         if response.stop_reason == StopReason::Aborted {
             if let Some((last_attempt, _)) = &last_retry {
-                callbacks.retry_finished(false, *last_attempt, None).await;
+                callbacks.retry_finished(false, *last_attempt, None).await?;
             }
-            return response;
+            return Ok(response);
         }
 
         // Success: non-error, non-abort responses return as-is.
         if response.stop_reason != StopReason::Error {
             if let Some((last_attempt, _)) = &last_retry {
-                callbacks.retry_finished(true, *last_attempt, None).await;
+                callbacks.retry_finished(true, *last_attempt, None).await?;
             }
-            return response;
+            return Ok(response);
         }
 
         // Non-retryable, or budget exhausted: return the final error message.
@@ -366,9 +378,9 @@ where
             if let Some((last_attempt, _)) = &last_retry {
                 callbacks
                     .retry_finished(false, *last_attempt, response.error_message.clone())
-                    .await;
+                    .await?;
             }
-            return response;
+            return Ok(response);
         }
 
         attempt += 1.0;
@@ -381,7 +393,7 @@ where
         let policy = policy.expect("retries happen only with a policy");
         let delay_ms = retry_delay_ms(policy, attempt);
         if let Some(callback) = &callbacks.on_retry_scheduled {
-            callback(attempt, max_attempts, delay_ms, error_message.clone()).await;
+            callback(attempt, max_attempts, delay_ms, error_message.clone()).await?;
         }
 
         // Normalize aborts during retry backoff to the same AssistantMessage shape as
@@ -389,15 +401,15 @@ where
         if sleep(delay_ms, signal).await.is_err() {
             callbacks
                 .retry_finished(false, attempt, Some(error_message))
-                .await;
-            return AssistantMessage {
+                .await?;
+            return Ok(AssistantMessage {
                 stop_reason: StopReason::Aborted,
                 error_message: None,
                 ..response
-            };
+            });
         }
         if let Some(callback) = &callbacks.on_retry_attempt_start {
-            callback().await;
+            callback().await?;
         }
     }
 }

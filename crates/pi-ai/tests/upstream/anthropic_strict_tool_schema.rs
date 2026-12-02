@@ -1,8 +1,6 @@
 //! Port of packages/ai/test/anthropic-strict-tool-schema.test.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - `onPayload` cannot throw in Rust, so `captureFirstTool` records the payload and aborts the request's signal, which
-//!   stops the request before it is sent as upstream's `PayloadCaptured` throw does.
 //! - TypeBox schemas are written out as the JSON Schema `Type.*` builds.
 
 use std::sync::Arc;
@@ -11,12 +9,15 @@ use futures::FutureExt;
 use parking_lot::Mutex;
 use pi_ai::api::anthropic_messages::{AnthropicOptions, stream_anthropic};
 use pi_ai::providers::model_schema::CacheRetention;
-use pi_ai::types::{Context, Model, OnPayload, Tool};
+use pi_ai::types::{Context, Model, OnPayload, ProviderError, Tool};
 use pi_ai::utils::transcript::normalize_context;
-use pi_js::abort::AbortController;
 use serde_json::{Value, json};
 
 use crate::env_lock::lock_env_async;
+
+#[derive(Debug, thiserror::Error)]
+#[error("payload captured")]
+struct PayloadCaptured;
 
 fn create_model() -> Model {
     serde_json::from_value(json!({
@@ -56,19 +57,15 @@ fn create_strict_tool(parameters: Value) -> Tool {
 
 async fn capture_first_tool(tool: Tool) -> Value {
     let payload = Arc::new(Mutex::new(None::<Value>));
-    let controller = AbortController::new();
-    let abort = controller.clone();
     let captured = payload.clone();
     let on_payload: OnPayload<Model> = Arc::new(move |value, _model| {
         *captured.lock() = Some(value);
-        abort.abort(None);
-        async { None }.boxed()
+        async { Err(Box::new(PayloadCaptured) as ProviderError) }.boxed()
     });
     let mut options = AnthropicOptions::default();
     options.base.api_key = Some("test-key".to_owned());
     options.base.cache_retention = Some(CacheRetention::None);
     options.base.on_payload = Some(on_payload);
-    options.base.signal = Some(controller.signal().clone());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

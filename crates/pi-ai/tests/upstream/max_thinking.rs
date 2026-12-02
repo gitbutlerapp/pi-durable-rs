@@ -2,8 +2,6 @@
 //!
 //! Deviations:
 //! - `getModel` of `src/compat.ts` is `getBuiltinModel` (providers/all). `it.each` cases are one test per input.
-//! - `onPayload` cannot throw in Rust, so [`capture_codex_max_request`] records the payload and aborts the request's
-//!   signal, which stops the request before it is sent as upstream's throw does.
 
 use std::sync::Arc;
 
@@ -14,7 +12,6 @@ use pi_ai::models::{clamp_thinking_level, get_supported_thinking_levels};
 use pi_ai::providers::all::get_builtin_model;
 use pi_ai::types::{Context, Model, ModelThinkingLevel, SimpleStreamOptions, ThinkingLevel};
 use pi_ai::utils::transcript::normalize_context;
-use pi_js::AbortController;
 use serde_json::{Value, json};
 
 fn get_model(provider: &str, id: &str) -> Option<Model> {
@@ -64,19 +61,15 @@ async fn capture_codex_max_request(model: &Model) -> Option<Value> {
         ..Context::default()
     });
     let payload: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
-    let controller = Arc::new(AbortController::new());
     let mut options = SimpleStreamOptions {
         reasoning: Some(ThinkingLevel::Max),
         ..SimpleStreamOptions::default()
     };
     options.api_key = Some(mock_token());
-    options.signal = Some(controller.signal().clone());
     let captured = payload.clone();
-    let stop = controller.clone();
     options.on_payload = Some(Arc::new(move |request, _model| {
         *captured.lock() = Some(request);
-        stop.abort(None);
-        Box::pin(async { None })
+        Box::pin(async { Err("payload captured".into()) })
     }));
     stream_simple_openai_codex_responses(model, &context, Some(options))
         .result()

@@ -474,7 +474,7 @@ fn counting_on_payload(calls: &Arc<AtomicUsize>) -> OnPayload<Model> {
     let calls = calls.clone();
     Arc::new(move |_payload, _model| {
         calls.fetch_add(1, Ordering::SeqCst);
-        async { None }.boxed()
+        async { Ok(None) }.boxed()
     })
 }
 
@@ -1104,7 +1104,7 @@ mod anthropic_message_threads {
                 if event["type"] == "message_start" {
                     on_abort.abort(None);
                 }
-                async {}.boxed()
+                async { Ok(()) }.boxed()
             });
             with_options(move |options| {
                 options.base.signal = Some(signal.clone());
