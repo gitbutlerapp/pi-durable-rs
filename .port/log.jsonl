@@ -1318,3 +1318,6 @@
 {"time": "2026-12-02T12:38:53+01:00", "event": "started", "task": "fix-durable-harness-tests-ownership-1", "agent": 2671}
 {"time": "2026-12-02T12:39:12+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-ownership-3", "source": "durable-harness-tests-ownership", "findings": 1}
 {"time": "2026-12-02T12:39:15+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-ownership-3", "text": "flake in finalizes_many_held_siblings; after -2 (same file); audited"}
+{"time": "2026-12-02T12:44:32+01:00", "event": "fix-added", "task": "fix-fix-setup-js-compat-5-1", "source": "fix-setup-js-compat-5", "findings": 3}
+{"time": "2026-12-02T12:44:32+01:00", "event": "audit-done", "task": "fix-setup-js-compat-5", "findings": 3, "fix": "fix-fix-setup-js-compat-5-1"}
+{"time": "2026-12-02T12:44:32+01:00", "event": "finished", "task": "audit:fix-setup-js-compat-5", "state": "done", "outcome": "AUDITED"}

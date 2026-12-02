@@ -448,11 +448,11 @@
   "result": "0 findings"
  },
  "fix-setup-js-compat-5": {
-  "status": "running",
+  "status": "done",
   "commit": "2fb00edf34c08aacdc9153eae210ce83567a1bf2",
-  "agent": 2670,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "3 findings, fix task fix-fix-setup-js-compat-5-1"
  },
  "durable-harness-tests-ownership": {
   "status": "done",
