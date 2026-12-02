@@ -552,3 +552,4 @@
 {"time": "2026-12-02T03:17:00+01:00", "event": "finished", "task": "fix-compat-fixture-dbs-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:17:00+01:00", "event": "claim", "task": "fix-durable-harness-tool-2", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T03:17:00+01:00", "event": "started", "task": "fix-durable-harness-tool-2", "agent": 2483}
+{"time": "2026-12-02T03:17:09+01:00", "event": "notes-added", "task": "compat-golden-read", "text": "compare delta replay at earlier points"}

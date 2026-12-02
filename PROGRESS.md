@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:17:00+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:17:09+01:00; do not edit.
 
 ## Status
 
@@ -324,7 +324,6 @@ After fix-compat-fixture-dbs-1 at 2026-12-02T03:16:45+01:00:
 
 ## Last events
 
-- 2026-12-02T03:04:54+01:00 started task=fix-durable-harness-generation-2, agent=2477
 - 2026-12-02T03:04:59+01:00 fix-added task=fix-durable-session-tests-1-2, source=durable-session-tests-1, findings=1
 - 2026-12-02T03:07:47+01:00 done task=compat-fixture-dbs, commit=c8e6608b2a2a9a55ab351c5d9ec02291bdc9b004
 - 2026-12-02T03:07:47+01:00 finished task=compat-fixture-dbs, state=done, outcome=DONE
@@ -354,3 +353,4 @@ After fix-compat-fixture-dbs-1 at 2026-12-02T03:16:45+01:00:
 - 2026-12-02T03:17:00+01:00 finished task=fix-compat-fixture-dbs-1, state=done, outcome=DONE
 - 2026-12-02T03:17:00+01:00 claim task=fix-durable-harness-tool-2, slot=4, attempt=1
 - 2026-12-02T03:17:00+01:00 started task=fix-durable-harness-tool-2, agent=2483
+- 2026-12-02T03:17:09+01:00 notes-added task=compat-golden-read, text=compare delta replay at earlier points
