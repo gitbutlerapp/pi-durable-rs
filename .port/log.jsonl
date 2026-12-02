@@ -1322,3 +1322,4 @@
 {"time": "2026-12-02T12:44:32+01:00", "event": "audit-done", "task": "fix-setup-js-compat-5", "findings": 3, "fix": "fix-fix-setup-js-compat-5-1"}
 {"time": "2026-12-02T12:44:32+01:00", "event": "finished", "task": "audit:fix-setup-js-compat-5", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T12:44:32+01:00", "event": "audit-claim", "task": "fix-diff-harness-crash-1", "attempt": 1}
+{"time": "2026-12-02T12:44:32+01:00", "event": "started", "task": "audit:fix-diff-harness-crash-1", "agent": 2672}

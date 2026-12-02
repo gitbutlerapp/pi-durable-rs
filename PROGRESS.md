@@ -422,7 +422,7 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
-| fix-diff-harness-crash-1 | todo |  |  |
+| fix-diff-harness-crash-1 | running |  |  |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
@@ -636,8 +636,6 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 
 ## Last events
 
-- 2026-12-02T12:30:23+01:00 fix-added task=fix-durable-harness-tests-ownership-1, source=durable-harness-tests-ownership, findings=2
-- 2026-12-02T12:32:36+01:00 notes-added task=fix-durable-harness-tests-ownership-1, text=audited (scheduler ordering)
 - 2026-12-02T12:32:39+01:00 audit-done task=fix-setup-js-compat-4, findings=0, fix=
 - 2026-12-02T12:32:39+01:00 finished task=audit:fix-setup-js-compat-4, state=done, outcome=AUDITED
 - 2026-12-02T12:32:40+01:00 audit-claim task=durable-harness-tests-ownership, attempt=1
@@ -666,3 +664,5 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 - 2026-12-02T12:44:32+01:00 fix-added task=fix-fix-setup-js-compat-5-1, source=fix-setup-js-compat-5, findings=3
 - 2026-12-02T12:44:32+01:00 audit-done task=fix-setup-js-compat-5, findings=3, fix=fix-fix-setup-js-compat-5-1
 - 2026-12-02T12:44:32+01:00 finished task=audit:fix-setup-js-compat-5, state=done, outcome=AUDITED
+- 2026-12-02T12:44:32+01:00 audit-claim task=fix-diff-harness-crash-1, attempt=1
+- 2026-12-02T12:44:32+01:00 started task=audit:fix-diff-harness-crash-1, agent=2672
