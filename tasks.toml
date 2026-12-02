@@ -9365,7 +9365,7 @@ done = "python3 scripts/check-task.py fix-codemode-vm-1"
 notes = "Fix the findings of the audit of codemode-vm (.port/manual/codemode-deliver.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-codemode/tests/upstream/deterministic.rs:175: a spawned task drops the Result of `run.deliver` with `let _ =`. Upstream calls `run.deliver` inside queueMicrotask, so a throw there fails the vitest run. Unwrapping inside the tokio::spawn task would not fail the test either, because a panic in a spawned task is lost unless the test joins it. Make the test fail on a deliver error: keep the JoinHandle and await it (or send the Result back through a channel) and assert it is Ok, at the point upstream's run would see the uncaught error. Sweep crates/pi-codemode/tests/ for the same pattern (a spawned task whose error or panic is dropped where upstream's throw would fail the test) and fix each."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2723
 slot = 4
 reason = ""
 

@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:18:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:23:17+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 199 done, 0 failed, 1 deferred, 3 running, 10 todo, of 213.
+Tasks: 199 done, 0 failed, 1 deferred, 4 running, 9 todo, of 213.
 - Phase 0: 11 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 199 done, 0 failed, 1 deferred, 3 running, 10 todo, of 213.
 
 ## Next
 
-Ready: fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-durable-harness-tests-context-1 (agent 2721, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Running: durable-harness-tests-scheduler (agent 2692, slot 2), fix-codemode-vm-1 (agent 2723, slot 4), fix-durable-harness-tests-context-1 (agent 2721, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -111,7 +111,7 @@ Decided:
 
 ## Score
 
-After fix-fix-fix-setup-js-compat-5-1-1 at 2026-12-02T14:18:13+01:00:
+After fix-durable-harness-tests-context-1 at 2026-12-02T14:23:13+01:00:
 
 - Upstream cases: 2765 of 3388 passing; 2849 ported, 57 skipped, 84 ignored.
 - Differential tests: 201 of 201 passing.
@@ -120,7 +120,7 @@ After fix-fix-fix-setup-js-compat-5-1-1 at 2026-12-02T14:18:13+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2765 | 0 to 201 | 0 to 132 | 183 |
+| 2026-12-02 | 178 to 2765 | 0 to 201 | 0 to 132 | 184 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -657,8 +657,6 @@ After fix-fix-fix-setup-js-compat-5-1-1 at 2026-12-02T14:18:13+01:00:
 
 ## Last events
 
-- 2026-12-02T13:49:30+01:00 fix-added task=fix-durable-harness-tests-ownership-4, source=durable-harness-tests-ownership, findings=1
-- 2026-12-02T13:49:37+01:00 notes-added task=fix-durable-harness-tests-ownership-4, text=Harness core not on its own thread as PLAN/PORTING require; audited, priority up
 - 2026-12-02T13:49:37+01:00 decision task=fix-durable-harness-tests-ownership-4, text=The Harness core runs on a dedicated current-thread runtime per Harness whatever runtime the caller uses (PLAN 'Harness concurrency'); tests must also pass on a multi-thread runtime
 - 2026-12-02T13:58:37+01:00 done task=durable-harness-tests-signals, commit=ff0ea24d6ef23f12d873f3a2aff5799c2f4a94a4
 - 2026-12-02T13:58:37+01:00 finished task=durable-harness-tests-signals, state=done, outcome=DONE
@@ -687,3 +685,5 @@ After fix-fix-fix-setup-js-compat-5-1-1 at 2026-12-02T14:18:13+01:00:
 - 2026-12-02T14:08:34+01:00 started task=fix-durable-harness-tests-context-1, agent=2721
 - 2026-12-02T14:18:36+01:00 done task=fix-fix-fix-setup-js-compat-5-1-1, commit=ec025a6afdab4d6b0ad38bc0d49568a1e9c1ceab
 - 2026-12-02T14:18:36+01:00 finished task=fix-fix-fix-setup-js-compat-5-1-1, state=done, outcome=DONE
+- 2026-12-02T14:18:36+01:00 claim task=fix-codemode-vm-1, slot=4, attempt=1
+- 2026-12-02T14:23:17+01:00 started task=fix-codemode-vm-1, agent=2723

@@ -1426,3 +1426,4 @@
 {"time": "2026-12-02T14:18:36+01:00", "event": "done", "task": "fix-fix-fix-setup-js-compat-5-1-1", "commit": "ec025a6afdab4d6b0ad38bc0d49568a1e9c1ceab", "tests": ["(no upstream test file; check is cargo test -p pi-js): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); differential 201 of 201 workspace-wide"]}
 {"time": "2026-12-02T14:18:36+01:00", "event": "finished", "task": "fix-fix-fix-setup-js-compat-5-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T14:18:36+01:00", "event": "claim", "task": "fix-codemode-vm-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T14:23:17+01:00", "event": "started", "task": "fix-codemode-vm-1", "agent": 2723}
