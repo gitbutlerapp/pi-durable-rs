@@ -1659,3 +1659,4 @@
 {"time": "2026-12-02T19:46:33+01:00", "event": "started", "task": "fix-fix-durable-harness-tests-signals-1-1", "agent": 2832}
 {"time": "2026-12-02T19:46:33+01:00", "event": "started", "task": "fix-fix-durable-harness-tests-telemetry-1-1", "agent": 2833}
 {"time": "2026-12-02T19:46:33+01:00", "event": "started", "task": "audit:fix-fix-durable-harness-tests-ownership-4-1", "agent": 2834}
+{"time": "2026-12-02T19:47:07+01:00", "event": "for-david", "task": "fix-fix-durable-harness-tests-ownership-4-1", "item": "Info: a caller on a current-thread runtime holds the Harness core after its block_on returns, until that runtime runs again or is dropped (other threads' calls wait meanwhile), and deadlocks if it blocks its thread on another thread's call into the same core. run_on_core avoids both. Documented in PORTING.md \"Runtime\"; the audit looks for a release that does not depend on the caller's progress."}

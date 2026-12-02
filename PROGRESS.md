@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:46:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:47:07+01:00; do not edit.
 
 ## Status
 
@@ -99,6 +99,7 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 - 2026-12-02 fix-fix-durable-harness-tests-ownership-4-1: A caller on a single-threaded runtime still holds the core while its `block_on` has returned, until that runtime runs again or is dropped. It also waits forever if it blocks its thread (a `join`, a blocking receive) on another thread's call into the same core while it holds the core. This is documented in PORTING.md "Runtime" as a limit, not fixed.
+- 2026-12-02 fix-fix-durable-harness-tests-ownership-4-1: Info: a caller on a current-thread runtime holds the Harness core after its block_on returns, until that runtime runs again or is dropped (other threads' calls wait meanwhile), and deadlocks if it blocks its thread on another thread's call into the same core. run_on_core avoids both. Documented in PORTING.md "Runtime"; the audit looks for a release that does not depend on the caller's progress.
 
 Decided:
 
@@ -893,7 +894,6 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 
 ## Last events
 
-- 2026-12-02T18:57:45+01:00 audit-done task=fix-durable-harness-tests-signals-1, findings=10, fix=fix-fix-durable-harness-tests-signals-1-1
 - 2026-12-02T18:57:45+01:00 finished task=audit:fix-durable-harness-tests-signals-1, state=done, outcome=AUDITED
 - 2026-12-02T18:57:54+01:00 notes-added task=fix-fix-durable-harness-tests-signals-1-1, text=after -ownership-4-1; sweep call-time starts that stop at the first Pending; exact clock reads; exact oracle assertions; audited
 - 2026-12-02T18:58:41+01:00 done task=fix-durable-harness-tests-scheduler-1, commit=1887a92ece97ef28ba9950d5090f235826f7fed3
@@ -923,3 +923,4 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 - 2026-12-02T19:46:33+01:00 started task=fix-fix-durable-harness-tests-signals-1-1, agent=2832
 - 2026-12-02T19:46:33+01:00 started task=fix-fix-durable-harness-tests-telemetry-1-1, agent=2833
 - 2026-12-02T19:46:33+01:00 started task=audit:fix-fix-durable-harness-tests-ownership-4-1, agent=2834
+- 2026-12-02T19:47:07+01:00 for-david task=fix-fix-durable-harness-tests-ownership-4-1, item=Info: a caller on a current-thread runtime holds the Harness core after its block_on returns, until that runtime runs again or is dropped (other threads' calls wait meanwhile), and deadlocks if it blocks its thread on another thread's call into the same core. run_on_core avoids both. Documented in PORTING.md "Runtime"; the audit looks for a release that does not depend on the caller's progress.
