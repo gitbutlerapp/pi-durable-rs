@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:36:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:36:25+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 122 done, 0 failed, 0 deferred, 3 running, 44 todo, of 169.
+Tasks: 122 done, 0 failed, 0 deferred, 4 running, 43 todo, of 169.
 - Phase 0: 4 of 4 done
 - Phase 1: 24 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 122 done, 0 failed, 0 deferred, 3 running, 44 todo, of 169.
 
 ## Next
 
-Ready: fix-chord-delta-tracker-1, fix-ai-anthropic-tests-1-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
-Running: fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4).
+Ready: fix-ai-anthropic-tests-1-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
+Running: fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4), fix-chord-delta-tracker-1 (agent 2539, slot 2).
 
 ## For David
 
@@ -383,8 +383,6 @@ After ai-codex-tests-1 at 2026-12-02T05:36:13+01:00:
 
 ## Last events
 
-- 2026-12-02T05:19:50+01:00 claim task=ai-anthropic-tests-1, slot=4, attempt=1
-- 2026-12-02T05:21:15+01:00 started task=ai-anthropic-tests-1, agent=2533
 - 2026-12-02T05:21:34+01:00 done task=fix-durable-api-1, commit=6a2458c35079bda6359e6e35d9dbdc0f10d7bbf2
 - 2026-12-02T05:21:34+01:00 finished task=fix-durable-api-1, state=done, outcome=DONE
 - 2026-12-02T05:21:34+01:00 claim task=fix-ca-model-runtime-src-1, slot=1, attempt=1
@@ -413,3 +411,5 @@ After ai-codex-tests-1 at 2026-12-02T05:36:13+01:00:
 - 2026-12-02T05:33:47+01:00 finished task=audit:chord-delta-tracker, state=done, outcome=AUDITED
 - 2026-12-02T05:36:24+01:00 done task=ai-codex-tests-1, commit=6b338d32ef92b030f0510c070089ff144a85354c
 - 2026-12-02T05:36:24+01:00 finished task=ai-codex-tests-1, state=done, outcome=DONE
+- 2026-12-02T05:36:24+01:00 claim task=fix-chord-delta-tracker-1, slot=2, attempt=1
+- 2026-12-02T05:36:25+01:00 started task=fix-chord-delta-tracker-1, agent=2539
