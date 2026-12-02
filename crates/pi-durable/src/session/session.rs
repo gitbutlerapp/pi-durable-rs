@@ -1342,19 +1342,20 @@ impl SessionImpl {
     ) -> Result<CommitObservation, AbortReason> {
         self.assert_usable()?;
         let id = self.next_listener();
-        let session = self.weak.clone();
-        let report_session = self.weak.clone();
+        // The detach and the report close over the Session, as upstream's do: an attached observation keeps its
+        // Session alive. The guard drops both once it detaches or ends, which breaks the cycle through
+        // `commit_listeners`.
+        let session = self.arc();
+        let report_session = self.arc();
         let guarded = Arc::new(guard_observer(
             Arc::new(CommitObserverAdapter(observer)) as Arc<dyn SyncObserver<CommitPublication>>,
             Box::new(move || {
-                if let Some(session) = session.upgrade() {
-                    session.state.lock().commit_listeners.shift_remove(&id);
-                }
+                let removed = session.state.lock().commit_listeners.shift_remove(&id);
+                // Dropped once the lock is released.
+                drop(removed);
             }),
             Arc::new(move |error, context: Option<&Context>| {
-                if let Some(session) = report_session.upgrade() {
-                    session.report(error, LISTENER, context);
-                }
+                report_session.report(error, LISTENER, context);
             }),
         ));
         self.state
@@ -1545,12 +1546,10 @@ impl SessionImpl {
             }
             (sweep, delay)
         };
-        let session = self.weak.clone();
+        // The pending sweep keeps the Session alive until it fires or is disarmed, as upstream's timer closure does.
+        let session = self.arc();
         let run_sweep = sweep.clone();
         let run = move || {
-            let Some(session) = session.upgrade() else {
-                return;
-            };
             session.state.lock().sweep_jobs += 1;
             let job = session.clone();
             let sweep = run_sweep;
@@ -2072,13 +2071,12 @@ impl SessionImpl {
             state.hold_timer = Some(timer.clone());
             (timer, at)
         };
-        let session = self.weak.clone();
+        // The pending timer keeps the Session alive, as upstream's closure over it does, so what is held is stored even
+        // when every other reference to the Session is gone; disarming it drops that reference.
+        let session = self.arc();
         let run_timer = timer.clone();
         let run = move || {
             run_timer.fired.store(true, Ordering::SeqCst);
-            let Some(session) = session.upgrade() else {
-                return;
-            };
             let job = session.clone();
             let timer = run_timer;
             let work = session.maintain(move |_| {
@@ -2247,12 +2245,10 @@ impl SessionImpl {
     /// before the Session's own observers run, before the waits they resolve and the aborts they queue. The observers
     /// are those attached when it runs; their guards report a throw.
     fn notify_hosts(&self, publication: CommitPublication, context: &Context) {
-        let session = self.weak.clone();
+        // The queued dispatch keeps the Session alive until it ran, as upstream's microtask does.
+        let session = self.arc();
         let context = context.clone();
         tokio::spawn(async move {
-            let Some(session) = session.upgrade() else {
-                return;
-            };
             let observers: Vec<_> = session
                 .state
                 .lock()
@@ -2370,12 +2366,13 @@ impl SessionImpl {
             unpin: self.pin_document(&address_id, loaded.record.id),
             unsubscribe_commit: None,
             unsubscribe_close: None,
+            session: None,
             attached: true,
         }));
         let detach: Detach = {
             let follow = follow.clone();
             Arc::new(move || {
-                let (commit, close, unpin) = {
+                let (commit, close, unpin, session) = {
                     let mut follow = follow.lock();
                     if !follow.attached {
                         return;
@@ -2385,6 +2382,7 @@ impl SessionImpl {
                         follow.unsubscribe_commit.take(),
                         follow.unsubscribe_close.take(),
                         follow.unpin.clone(),
+                        follow.session.take(),
                     )
                 };
                 if let Some(commit) = commit {
@@ -2394,17 +2392,17 @@ impl SessionImpl {
                     close();
                 }
                 unpin();
+                // The last reference may go here, outside every lock: the Session then drops its listeners, and this
+                // observation with them.
+                drop(session);
             })
         };
-        let report_session = self.weak.clone();
+        // Upstream's report closes over the Session; an observer drops it once it ends.
+        let report_session = self.arc();
         let observer = create(
             loaded.tracker.value(),
             detach.clone(),
-            Arc::new(move |error| {
-                if let Some(session) = report_session.upgrade() {
-                    session.report(error, LISTENER, None);
-                }
-            }),
+            Arc::new(move |error| report_session.report(error, LISTENER, None)),
         );
         let listener: InternalListener = {
             let follow = follow.clone();
@@ -2541,6 +2539,7 @@ impl SessionImpl {
         let close_listener: Arc<CloseListener> = {
             let observer = observer.clone();
             let session = self.weak.clone();
+            let detach = detach.clone();
             Arc::new(move || {
                 detach();
                 let failure = session.upgrade().and_then(|session| session.failure());
@@ -2548,8 +2547,21 @@ impl SessionImpl {
                 Ok(())
             })
         };
-        let unsubscribe_close = self.try_subscribe_close(close_listener)?;
-        follow.lock().unsubscribe_close = Some(unsubscribe_close);
+        let unsubscribe_close = match self.try_subscribe_close(close_listener) {
+            Ok(unsubscribe_close) => unsubscribe_close,
+            Err(error) => {
+                detach();
+                return Err(error);
+            }
+        };
+        {
+            let mut follow = follow.lock();
+            follow.unsubscribe_close = Some(unsubscribe_close);
+            // Upstream's detach closes over the Session: until it runs, the observer keeps its Session alive.
+            if follow.attached {
+                follow.session = Some(self.clone());
+            }
+        }
         Ok(observer)
     }
 
@@ -2893,6 +2905,9 @@ struct Follow {
     unpin: Unpin,
     unsubscribe_commit: Option<Detach>,
     unsubscribe_close: Option<Detach>,
+    /// The Session, while attached, as upstream's detach closes over it: an observer someone references keeps its
+    /// Session alive until it detaches. The cycle through the Session's listeners exists only until then.
+    session: Option<Arc<SessionImpl>>,
     attached: bool,
 }
 
@@ -3860,8 +3875,36 @@ mod tests {
 
     /// A Session over a fresh `MemoryStorage`, with the root conversation and its `notes` document created.
     async fn session_with_root() -> (Arc<MemoryStorage>, Arc<SessionImpl>) {
+        session_with_root_using(CreateSessionOptions::default()).await
+    }
+
+    /// A host `setTimer` that drops background timers, so no eviction timer keeps the Session alive, and arms
+    /// foreground ones natively.
+    fn no_eviction_timer() -> Option<SetTimer> {
+        Some(Arc::new(
+            |callback, delay_ms, options: crate::types::SetTimerOptions| {
+                if options.background {
+                    return Ok(Some(Box::new(|| {}) as crate::types::Disarm));
+                }
+                Ok(Some(crate::timers::native_timer(
+                    callback, delay_ms, options,
+                )))
+            },
+        ))
+    }
+
+    /// The Session clock on tokio's clock, which a paused test advances.
+    fn tokio_clock() -> Option<SessionClock> {
+        let start = tokio::time::Instant::now();
+        Some(Arc::new(move || Ok(start.elapsed().as_secs_f64() * 1000.0)))
+    }
+
+    /// `session_with_root()` with `options`.
+    async fn session_with_root_using(
+        options: CreateSessionOptions,
+    ) -> (Arc<MemoryStorage>, Arc<SessionImpl>) {
         let memory = Arc::new(MemoryStorage::new());
-        let session = create_session(memory.clone(), None);
+        let session = create_session(memory.clone(), Some(options));
         session
             .commit_with(
                 change(|tx| {
@@ -4414,6 +4457,78 @@ mod tests {
         settle().await;
         assert_eq!(session.document_cache_sizes().held, 0);
         assert_eq!(stored_notes(&failing.memory).await, items(&["soon"]));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pending_hold_timer_keeps_its_session_until_it_stored_the_held_commits() {
+        // No eviction timer, so nothing but the hold timer can keep the Session alive.
+        let (memory, session) = session_with_root_using(CreateSessionOptions {
+            set_timer: no_eviction_timer(),
+            ..CreateSessionOptions::default()
+        })
+        .await;
+        let deferred = Some(CommitOptions {
+            persistence: Some(CommitPersistence::Deferred {
+                within_ms: Some(50.0),
+            }),
+        });
+        push_note(&session, "held", deferred).await.unwrap();
+        settle().await;
+        let weak = Arc::downgrade(&session);
+        drop(session);
+        settle().await;
+        // Every handle is gone, but the timer that stores the held commit still references the Session.
+        assert!(weak.upgrade().is_some());
+        assert_eq!(stored_notes(&memory).await, items(&[]));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        settle().await;
+        assert_eq!(stored_notes(&memory).await, items(&["held"]));
+        // Once it ran, nothing keeps the Session.
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pending_document_sweep_keeps_its_session_until_it_evicted_what_expired() {
+        let (_memory, session) = session_with_root_using(CreateSessionOptions {
+            now: tokio_clock(),
+            document_retention_ms: Some(50.0),
+            ..CreateSessionOptions::default()
+        })
+        .await;
+        settle().await;
+        assert_eq!(session.document_cache_sizes().idle, 1);
+        let weak = Arc::downgrade(&session);
+        drop(session);
+        settle().await;
+        // The sweep timer references the Session, as upstream's timer closure does.
+        assert!(weak.upgrade().is_some());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        settle().await;
+        // The sweep evicted the idle document and armed no other timer.
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[tokio::test]
+    async fn an_attached_commit_observation_keeps_its_session_until_it_detaches() {
+        // No eviction timer, so nothing but the observation can keep the Session alive.
+        let (_memory, session) = session_with_root_using(CreateSessionOptions {
+            set_timer: no_eviction_timer(),
+            ..CreateSessionOptions::default()
+        })
+        .await;
+        let commits = Arc::new(Commits::default());
+        let observation = session.observe_commits(commits.clone());
+        append(&session, "seen").await.unwrap();
+        let weak = Arc::downgrade(&session);
+        drop(session);
+        settle().await;
+        // The commit made before the last handle went was dispatched, and the observation keeps the Session.
+        assert_eq!(commits.seqs.lock().len(), 1);
+        assert!(weak.upgrade().is_some());
+        observation.detach();
+        settle().await;
+        assert!(weak.upgrade().is_none());
+        assert!(commits.ends.lock().is_empty());
     }
 
     #[tokio::test]

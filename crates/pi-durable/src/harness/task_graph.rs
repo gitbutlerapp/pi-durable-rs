@@ -11,8 +11,8 @@
 //! - `observe`, `watch` and `attach` are plain functions that put the attachment on the Session line at the call, as
 //!   upstream's do before their first `await`, and return the rest as a future.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
 
 use chord::context::{BACKGROUND_CONTEXT, Context, without_abort_signal};
 use chord::delta::{Json, Op, Seg};
@@ -305,16 +305,15 @@ impl TaskGraphView {
         observer: Arc<dyn Observer<TaskGraph>>,
         context: &Context,
     ) -> BoxFuture<'static, Result<Observation<TaskGraph>, AbortReason>> {
-        let session = Arc::downgrade(&self.inner.session);
+        // The guard drops the report once it detaches or ends; until then it keeps the Session, as upstream's does.
+        let session = self.inner.session.clone();
         let attaching = attach(
             &self.inner,
             move |_value, release| {
                 // `(error) => this.#session.report(error)`: the guard's context is dropped, so a listener error
                 // records no report event on a context.
                 let report: GuardReport = Arc::new(move |error, _context: Option<&Context>| {
-                    if let Some(session) = session.upgrade() {
-                        session.report(error, ReportInfo::ListenerError, None);
-                    }
+                    session.report(error, ReportInfo::ListenerError, None);
                 });
                 let guarded = Arc::new(guard_observer(
                     Arc::new(ObserverAdapter(observer))
@@ -350,18 +349,15 @@ impl TaskGraphView {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<TaskGraphWatch, AbortReason>> {
-        let session = Arc::downgrade(&self.inner.session);
+        // The watch drops the report once it ends; until then it keeps the Session, as upstream's does.
+        let session = self.inner.session.clone();
         let attaching = attach(
             &self.inner,
             move |value, release| {
                 let watch = Arc::new(Watch::new(
                     value,
                     move || release(),
-                    move |error| {
-                        if let Some(session) = session.upgrade() {
-                            session.report(error, ReportInfo::ListenerError, None);
-                        }
-                    },
+                    move |error| session.report(error, ReportInfo::ListenerError, None),
                 ));
                 (watch.clone(), watch as Arc<dyn GraphObserver>)
             },
@@ -436,13 +432,14 @@ fn same_observer(a: &Arc<dyn GraphObserver>, b: &Arc<dyn GraphObserver>) -> bool
     std::ptr::addr_eq(Arc::as_ptr(a), Arc::as_ptr(b))
 }
 
-/// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one.
+/// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Until it runs
+/// it keeps the graph, its Session and the mount, as upstream's closure does: an attached observer someone references
+/// keeps what it observes. The cycle through the mount's observers ends when it runs.
 fn release(inner: &Arc<Inner>, mount: &SharedMount, slot: &ObserverSlot) -> Detach {
-    let inner: Weak<Inner> = Arc::downgrade(inner);
-    let mount = Arc::downgrade(mount);
+    let attached = Mutex::new(Some((inner.clone(), mount.clone())));
     let slot = slot.clone();
     Arc::new(move || {
-        let Some(mount) = mount.upgrade() else {
+        let Some((inner, mount)) = attached.lock().take() else {
             return;
         };
         let observer = slot.lock().clone();
@@ -455,7 +452,7 @@ fn release(inner: &Arc<Inner>, mount: &SharedMount, slot: &ObserverSlot) -> Deta
             }
             state.observers.is_empty()
         };
-        if empty && let Some(inner) = inner.upgrade() {
+        if empty {
             let mut current = inner.mount.lock();
             if current
                 .as_ref()
@@ -1039,5 +1036,59 @@ mod tests {
                 false
             )]
         );
+    }
+    /// A Session with the root conversation and no eviction timer, so only what observes it can keep it alive.
+    async fn session_without_timers() -> Arc<SessionImpl> {
+        use crate::harness::inbox::tests::commit;
+        use crate::session::session::{CreateSessionOptions, create_session};
+        use crate::storage::memory::MemoryStorage;
+
+        let session = create_session(
+            Arc::new(MemoryStorage::new()),
+            Some(CreateSessionOptions {
+                set_timer: Some(Arc::new(|_, _, _| {
+                    Ok(Some(Box::new(|| {}) as crate::types::Disarm))
+                })),
+                ..CreateSessionOptions::default()
+            }),
+        );
+        commit(&session, |tx| {
+            async move {
+                tx.create_root_conversation().await?;
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        session
+    }
+
+    #[tokio::test]
+    async fn an_attached_watch_or_observation_keeps_the_graph_and_its_session_until_it_ends() {
+        let session = session_without_timers().await;
+        let graph = TaskGraphView::new(
+            session.clone(),
+            TaskGraphBlocking {
+                blocked: Arc::new(|_| None),
+                subscribe_blocked: Arc::new(|_| Arc::new(|| {})),
+            },
+        );
+        let watch = graph.watch(&BACKGROUND_CONTEXT).await.unwrap();
+        let observation = graph
+            .observe(Arc::new(Throws), &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        let (weak_session, weak_inner) = (Arc::downgrade(&session), Arc::downgrade(&graph.inner));
+        drop((session, graph));
+        tokio::task::yield_now().await;
+        // Upstream's release closes over the graph, which holds the Session.
+        assert!(weak_session.upgrade().is_some());
+        assert!(weak_inner.upgrade().is_some());
+        watch.stop().await;
+        assert!(weak_session.upgrade().is_some());
+        observation.detach();
+        assert!(weak_inner.upgrade().is_none());
+        assert!(weak_session.upgrade().is_none());
     }
 }

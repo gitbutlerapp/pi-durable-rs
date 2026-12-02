@@ -1528,11 +1528,10 @@ mod session_document_watches {
             (watch, Arc::downgrade(&session), Arc::downgrade(&listener))
         }
 
-        // Control: a running watch keeps its listener, so the collection below is real. A Rust Session lives as long as
-        // its owners' `Arc`s: the watch holds it weakly (session.rs), so the control checks the listener only.
+        // Control: a running watch keeps its Session, so the collection below is real.
         let running = acquire(false).await;
         collect().await;
-        assert!(running.2.upgrade().is_some());
+        assert!(running.1.upgrade().is_some());
         running.0.stop().await;
 
         let stopped = acquire(true).await;

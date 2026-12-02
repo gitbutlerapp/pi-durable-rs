@@ -24,7 +24,7 @@
 
 use std::collections::VecDeque;
 use std::future::Future;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -360,13 +360,20 @@ where
                 return Ok(());
             }
         }
-        let watch: Weak<Self> = Arc::downgrade(self);
-        let id = signal.add_abort_listener(move || {
-            if let Some(watch) = watch.upgrade() {
-                watch.abort();
+        // The listener keeps the watch, as upstream's does, until the abort fires or the watch's end removes it.
+        let watch = self.clone();
+        let id = signal.add_abort_listener(move || watch.abort());
+        {
+            let mut state = self.state.lock();
+            if state.end.is_none() {
+                state.abort = Some((signal.clone(), id));
+            } else {
+                // Another thread ended the watch since the check above, so its end removed no listener.
+                drop(state);
+                signal.remove_abort_listener(id);
+                return Ok(());
             }
-        });
-        self.state.lock().abort = Some((signal.clone(), id));
+        }
         if signal.aborted() {
             self.abort();
         }
@@ -999,5 +1006,65 @@ where
 
     fn closed(&self) -> Closed {
         self.lifecycle.closed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use pi_js::abort::AbortController;
+
+    use super::*;
+
+    /// A watch's `closed`, a weak reference to it, and whether it detached.
+    type Forgotten = (
+        Closed,
+        std::sync::Weak<WatchLifecycle<Json, JsonFrames<Json>>>,
+        Arc<AtomicBool>,
+    );
+
+    /// A watch of the number 1 with `observe_abort` on `signal`, stopped first when `stop`, with every handle to it
+    /// dropped.
+    fn forgotten(signal: &AbortSignal, stop: bool) -> Forgotten {
+        let detached = Arc::new(AtomicBool::new(false));
+        let watch = {
+            let detached = detached.clone();
+            Watch::new(
+                Json::from(1.0),
+                move || detached.store(true, Ordering::SeqCst),
+                |_| {},
+            )
+        };
+        watch.observe_abort(signal).unwrap();
+        if stop {
+            drop(watch.stop());
+        }
+        let closed = watch.closed();
+        let weak = Arc::downgrade(&watch.lifecycle);
+        (closed, weak, detached)
+    }
+
+    #[tokio::test]
+    async fn an_abort_listener_keeps_its_watch_until_the_abort_ends_it() {
+        let controller = AbortController::new();
+        let (closed, weak, detached) = forgotten(controller.signal(), false);
+        // Upstream's listener closes over the watch, so the signal keeps it.
+        assert!(weak.upgrade().is_some());
+        controller.abort(None);
+        assert_eq!(closed.await, WatchEnd::Aborted);
+        assert!(detached.load(Ordering::SeqCst));
+        assert!(weak.upgrade().is_none());
+        assert_eq!(controller.signal().listener_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_watch_ended_before_its_abort_is_released_by_the_signal() {
+        let controller = AbortController::new();
+        let (closed, weak, detached) = forgotten(controller.signal(), true);
+        assert_eq!(closed.await, WatchEnd::Stopped);
+        assert!(detached.load(Ordering::SeqCst));
+        assert!(weak.upgrade().is_none());
+        assert_eq!(controller.signal().listener_count(), 0);
     }
 }

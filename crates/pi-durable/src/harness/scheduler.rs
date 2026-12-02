@@ -1854,6 +1854,7 @@ impl TaskScheduler {
             disarm();
         }
         let Some(at) = arm else { return };
+        // Weak, as the wake timer's: the expiry only frees the scheduler's own memory, which goes with it.
         let weak = self.weak.clone();
         let disarm = self.timers.background(
             Box::new(move || {
@@ -3083,6 +3084,10 @@ impl TaskScheduler {
             disarm();
         }
         let Some(at) = arm else { return };
+        // Weak, where upstream's closure keeps the scheduler: the Harness callbacks the scheduler runs tasks with hold
+        // the Harness weakly (harness.rs), so a timer that kept only the scheduler would run tasks whose agent and env
+        // fail with "Session is closed". A Harness dropped without close runs nothing more; its tasks stay as stored
+        // until the next open.
         let weak = self.weak.clone();
         let disarm = self.timers.foreground(
             Box::new(move || {

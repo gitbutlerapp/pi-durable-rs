@@ -406,7 +406,8 @@ impl ConversationViews {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Observation<ConversationView>, AbortReason>> {
-        let session = Arc::downgrade(&self.session);
+        // The guard drops the report once it detaches or ends; until then it keeps the Session, as upstream's does.
+        let session = self.session.clone();
         let attaching = self.attach(
             id,
             window,
@@ -415,9 +416,7 @@ impl ConversationViews {
                 // no report event on a context.
                 let report: crate::session::session::GuardReport =
                     Arc::new(move |error, _context: Option<&Context>| {
-                        if let Some(session) = session.upgrade() {
-                            session.report(error, ReportInfo::ListenerError, None);
-                        }
+                        session.report(error, ReportInfo::ListenerError, None);
                     });
                 let guarded = Arc::new(guard_observer(
                     Arc::new(ObserverAdapter(observer))
@@ -455,7 +454,8 @@ impl ConversationViews {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Arc<dyn WatchHandle<ConversationView>>, AbortReason>> {
-        let session = Arc::downgrade(&self.session);
+        // The watch drops the report once it ends; until then it keeps the Session, as upstream's does.
+        let session = self.session.clone();
         let attaching = self.attach(
             id,
             window,
@@ -463,11 +463,7 @@ impl ConversationViews {
                 let watch = Arc::new(Watch::new(
                     value,
                     move || release(),
-                    move |error| {
-                        if let Some(session) = session.upgrade() {
-                            session.report(error, ReportInfo::ListenerError, None);
-                        }
-                    },
+                    move |error| session.report(error, ReportInfo::ListenerError, None),
                 ));
                 (watch.clone(), watch as Arc<dyn ViewObserver>)
             },
@@ -561,18 +557,19 @@ impl ConversationViews {
         })
     }
 
-    /// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one.
+    /// The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Until it
+    /// runs it keeps the views, their Session and the mount, as upstream's closure does: an attached observer someone
+    /// references keeps what it observes. The cycle through the mount's observers ends when it runs.
     fn release(
         &self,
         id: ConversationId,
         mount: &Arc<Mount>,
         slot: &WindowSlot,
     ) -> crate::types::Detach {
-        let views = self.weak.clone();
-        let mount = Arc::downgrade(mount);
+        let attached = Mutex::new(Some((self.arc(), mount.clone())));
         let slot = slot.clone();
         Arc::new(move || {
-            let (Some(views), Some(mount)) = (views.upgrade(), mount.upgrade()) else {
+            let Some((views, mount)) = attached.lock().take() else {
                 return;
             };
             let windowed = slot.lock().clone();
@@ -1142,6 +1139,54 @@ mod tests {
         assert_eq!(ends.len(), 1);
         assert_eq!(ends[0].kind(), "failed");
         assert!(views.mounts.lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_attached_watch_or_observation_keeps_the_views_and_their_session_until_it_ends() {
+        use crate::session::session::{CreateSessionOptions, create_session};
+        use crate::storage::memory::MemoryStorage;
+
+        // No eviction timer, so only what observes the Session can keep it alive.
+        let session = create_session(
+            Arc::new(MemoryStorage::new()),
+            Some(CreateSessionOptions {
+                set_timer: Some(Arc::new(|_, _, _| {
+                    Ok(Some(Box::new(|| {}) as crate::types::Disarm))
+                })),
+                ..CreateSessionOptions::default()
+            }),
+        );
+        session
+            .commit_with(
+                change(|tx| async move { tx.create_root_conversation().await.map(|_| ()) }.boxed()),
+                &context(),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        let views = ConversationViews::with_mounted(session.clone(), &NOTES);
+        let watch = views
+            .watch(ROOT_CONVERSATION_ID, &context(), None)
+            .await
+            .unwrap();
+        let calls = Arc::new(Calls::default());
+        let observation = views
+            .observe(ROOT_CONVERSATION_ID, calls.clone(), &context(), None)
+            .await
+            .unwrap();
+        let (weak_session, weak_views) = (Arc::downgrade(&session), Arc::downgrade(&views));
+        drop((session, views));
+        tokio::task::yield_now().await;
+        // Upstream's release closes over the views, which hold the Session.
+        assert!(weak_session.upgrade().is_some());
+        assert!(weak_views.upgrade().is_some());
+        watch.stop().await;
+        assert!(weak_session.upgrade().is_some());
+        (observation.detach)();
+        assert!(weak_views.upgrade().is_none());
+        assert!(weak_session.upgrade().is_none());
+        assert!(calls.ends.lock().is_empty());
     }
 
     /// An observer whose listener throws.

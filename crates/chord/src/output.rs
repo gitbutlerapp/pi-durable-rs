@@ -688,12 +688,11 @@ impl Progress {
         // The timer holds the slot while the host arms it, so a reentrant mark arms no second one.
         state.timer = Some(ArmedTimer { id, disarm: None });
         drop(state);
-        let progress = Arc::downgrade(self);
+        // The pending timer keeps the Progress, as upstream's closure does, so a commit it paces is written even when
+        // every other handle is gone; `stop` disarms it.
+        let progress = self.clone();
         let disarm = (self.clock.set_timer)(
             Box::new(move || {
-                let Some(progress) = progress.upgrade() else {
-                    return;
-                };
                 {
                     let mut state = progress.state.lock();
                     if state.timer.as_ref().is_none_or(|timer| timer.id != id) {
@@ -769,9 +768,55 @@ impl Progress {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_pending_progress_timer_keeps_its_progress_until_it_wrote() {
+        let writes = Arc::new(AtomicUsize::new(0));
+        let now = Arc::new(AtomicUsize::new(0));
+        let timers: Arc<Mutex<Vec<TimerCallback>>> = Arc::default();
+        let progress = {
+            let writes = writes.clone();
+            let now = now.clone();
+            let timers = timers.clone();
+            Progress::new(
+                Box::new(move || {
+                    writes.fetch_add(1, Ordering::SeqCst);
+                    async { Ok(0) }.boxed()
+                }),
+                Box::new(|_| Ok(())),
+                1000.0,
+                Some(ProgressClock {
+                    now: Arc::new(move || now.load(Ordering::SeqCst) as f64),
+                    set_timer: Arc::new(move |callback, _| {
+                        timers.lock().push(callback);
+                        Box::new(|| {})
+                    }),
+                }),
+            )
+        };
+        // The first change commits at once; the second waits for the timer.
+        progress.mark_and_wait().await.unwrap();
+        progress.mark();
+        assert_eq!(writes.load(Ordering::SeqCst), 1);
+        let weak = Arc::downgrade(&progress);
+        drop(progress);
+        // Upstream's timer closes over the Progress, so the pending commit is still written.
+        assert!(weak.upgrade().is_some());
+        now.store(1000, Ordering::SeqCst);
+        let callback = timers.lock().pop().unwrap();
+        callback();
+        assert_eq!(writes.load(Ordering::SeqCst), 2);
+        // Once the write settled, nothing keeps it.
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        assert!(weak.upgrade().is_none());
+    }
 
     fn limits(max_bytes: usize, max_lines: usize, retain: Retain) -> OutputLimits {
         OutputLimits {
