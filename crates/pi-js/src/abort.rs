@@ -314,6 +314,11 @@ impl AbortSignal {
             .retain(|(listener, _)| *listener != id);
     }
 
+    /// `getEventListeners(signal, "abort").length` (`node:events`): the listeners added and not yet removed or run.
+    pub fn listener_count(&self) -> usize {
+        self.inner.lock().listeners.len()
+    }
+
     /// `AbortSignal.any(signals)`: a signal aborted with the reason of the first of `signals` to abort, aborted
     /// already when one of them is.
     pub fn any(signals: &[AbortSignal]) -> AbortSignal {
@@ -730,5 +735,18 @@ mod tests {
         assert!(wait.as_mut().poll(&mut cx).is_pending());
         controller.abort(None);
         assert!(wait.as_mut().poll(&mut cx).is_ready());
+    }
+
+    #[test]
+    fn listener_count_counts_listeners_not_yet_removed_or_run() {
+        let controller = AbortController::new();
+        let signal = controller.signal();
+        let first = signal.add_abort_listener(|| {});
+        signal.add_abort_listener(|| {});
+        assert_eq!(signal.listener_count(), 2);
+        signal.remove_abort_listener(first);
+        assert_eq!(signal.listener_count(), 1);
+        controller.abort(None);
+        assert_eq!(signal.listener_count(), 0);
     }
 }
