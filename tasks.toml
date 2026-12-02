@@ -6864,10 +6864,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::tool::"
 done = "python3 scripts/check-task.py fix-durable-harness-tool-2"
 notes = "Fix the findings of the audit of durable-harness-tool (.port/manual/durable-harness-tool.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-js/src/text_decoder.rs: the shared decoder follows the WHATWG standard in the one case where Node differs: with ignoreBOM false, when a stream's first text comes from bytes held back from an earlier chunk, Node drops a U+FEFF that starts in the same call (`E2 82` then `AC EF BB BF` gives \"€\" in Node, \"€\\u{feff}\" by the standard). Upstream runs on Node, so the port must match Node, not the standard (the supervisor's earlier note asked for the standard by mistake). Match Node's behaviour exactly in this case, add these inputs (ignoreBOM false, with a BOM after held-back bytes, split at every position) to crates/pi-js/data/record_text_decoder.mjs, re-record text_decoder.json with the dev shell's Node, and make the Rust test match the whole recording. Keep ignoreBOM true behaviour as it is."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
