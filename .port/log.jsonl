@@ -810,3 +810,4 @@
 {"time": "2026-12-02T05:19:50+01:00", "event": "done", "task": "fix-chord-delta-diff-1", "commit": "43da06a7ba3d0380951f49d7719cf1b53555b037", "tests": ["packages/chord/test/delta-diff.test.ts: 27 of 27 cases ported, 27 passing, 0 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); chord_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T05:19:50+01:00", "event": "finished", "task": "fix-chord-delta-diff-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:19:50+01:00", "event": "claim", "task": "ai-anthropic-tests-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T05:21:15+01:00", "event": "started", "task": "ai-anthropic-tests-1", "agent": 2533}
