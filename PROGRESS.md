@@ -597,7 +597,6 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 
 ## Last events
 
-- 2026-12-02T08:30:20+01:00 done task=diff-ai-streams, commit=815bdc2cbc8ae334279d9377252fa96058b66e8d
 - 2026-12-02T08:30:20+01:00 for-david task=diff-ai-streams, item=Streams recorded from real Anthropic and Codex traffic need credentials, so none are here yet. Every fixture is synthetic.
 - 2026-12-02T08:30:20+01:00 finished task=diff-ai-streams, state=done, outcome=DONE
 - 2026-12-02T08:30:20+01:00 claim task=fix-durable-harness-tool-3, slot=2, attempt=1
@@ -627,3 +626,4 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 - 2026-12-02T08:49:22+01:00 started task=fix-durable-harness-scheduler-1-1, agent=2600
 - 2026-12-02T08:49:22+01:00 started task=audit:diff-codemode-journal, agent=2601
 - 2026-12-02T08:49:44+01:00 fix-added task=fix-durable-sqlite-storage-2, source=durable-sqlite-storage, findings=1
+- 2026-12-02T08:49:44+01:00 notes-added task=fix-durable-sqlite-storage-2, text=synchronous SQLite on the calling thread; audited
