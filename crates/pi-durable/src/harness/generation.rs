@@ -1917,7 +1917,7 @@ async fn stream_response(
                 }
             }
             // The `Stream` impl takes an event only in the poll that returns it, so a branch above that wins drops
-            // none; the inherent `next()` takes it when the select builds its future.
+            // none.
             event = futures::StreamExt::next(&mut iterator) => {
                 let Some(event) = event else { break };
                 // A partial without content, such as pi-ai's opening `start` event, shows nothing; a deferred

@@ -5,6 +5,9 @@
 //!   iterate. Each [`EventStream::iter`] is one of upstream's `[Symbol.asyncIterator]()` generators: iterators share
 //!   the queue, and each event goes to one of them. [`EventStreamIterator::next`] registers its waiter when called,
 //!   as calling a generator's `next()` runs it up to its `await`; the iterator is also a `futures::Stream`.
+//! - A JavaScript promise keeps its value whether or not anyone awaits it; a Rust future that is dropped, for example
+//!   when it loses a `select!`, would lose the event it took. A `next()` future or an iterator dropped before it
+//!   returned its event gives the event back: to the oldest waiting consumer, or to the front of the queue.
 //! - Events are values: a partial is a clone of the provider's message, not the same object. The clone shares the text,
 //!   thinking, signatures and tool call arguments a stream grows (types.rs, `SharedText` and `ToolCallArguments`), so
 //!   it costs the number of content blocks, not their length, and a stream costs time and memory linear in its
@@ -59,6 +62,11 @@ impl<T> FifoQueue<T> {
     fn dequeue(&mut self) -> Option<T> {
         self.items.pop_front()
     }
+
+    /// Puts back a value [`FifoQueue::dequeue`] returned, so it is the next one out again.
+    fn requeue(&mut self, value: T) {
+        self.items.push_front(value);
+    }
 }
 
 /// A consumer waiting for the next event: `Some(event)`, or `None` when the stream ended.
@@ -68,6 +76,29 @@ struct EventStreamState<T> {
     queue: FifoQueue<T>,
     waiting: FifoQueue<Waiter<T>>,
     done: bool,
+}
+
+impl<T> EventStreamState<T> {
+    /// Hands `event` to the oldest consumer still waiting, if any; returns it when none is. A consumer that stopped
+    /// waiting (its future was dropped) passes the event on to the next one.
+    fn deliver(&mut self, mut event: T) -> Option<T> {
+        while let Some(waiter) = self.waiting.dequeue() {
+            match waiter.send(Some(event)) {
+                Ok(()) => return None,
+                Err(Some(returned)) => event = returned,
+                Err(None) => unreachable!("an event was sent"),
+            }
+        }
+        Some(event)
+    }
+
+    /// An event a consumer took and dropped before returning it. A consumer waits only while the queue is empty, so
+    /// handing it to a waiting consumer or putting it at the queue's front keeps it ahead of every later event.
+    fn give_back(&mut self, event: T) {
+        if let Some(event) = self.deliver(event) {
+            self.queue.requeue(event);
+        }
+    }
 }
 
 type IsComplete<T> = Box<dyn Fn(&T) -> bool + Send + Sync>;
@@ -139,19 +170,10 @@ impl<T: Send + 'static, R: Clone + Send + Sync + 'static> EventStream<T, R> {
             self.resolve_final_result((self.inner.extract_result)(&event));
         }
 
-        // Deliver to waiting consumer or queue it. A consumer that stopped waiting (its future was dropped) passes
-        // the event on to the next one.
-        let mut event = event;
-        while let Some(waiter) = state.waiting.dequeue() {
-            match waiter.send(Some(event)) {
-                Ok(()) => return,
-                Err(returned) => match returned {
-                    Some(returned) => event = returned,
-                    None => unreachable!("an event was sent"),
-                },
-            }
+        // Deliver to waiting consumer or queue it
+        if let Some(event) = state.deliver(event) {
+            state.queue.enqueue(event);
         }
-        state.queue.enqueue(event);
     }
 
     pub fn end(&self, result: Option<R>) {
@@ -193,50 +215,90 @@ impl<T: Send + 'static, R: Clone + Send + Sync + 'static> EventStream<T, R> {
     }
 }
 
-enum NextEvent<T> {
+enum Next<T> {
+    /// Taken from the queue: `Some(event)`, or `None` when the stream was done and drained.
     Ready(Option<T>),
     Waiting(oneshot::Receiver<Option<T>>),
+}
+
+/// One call of upstream's generator `next()`: the event it took, or its waiter. Dropped before it returned its event,
+/// it gives the event back to the stream, so a future that loses a `select!` loses nothing.
+pub struct NextEvent<T, R = T> {
+    inner: Arc<EventStreamInner<T, R>>,
+    /// `None` once the event was returned.
+    next: Option<Next<T>>,
+}
+
+// The event is moved out, never pinned.
+impl<T, R> Unpin for NextEvent<T, R> {}
+
+impl<T, R> Future for NextEvent<T, R> {
+    type Output = Option<T>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<T>> {
+        let event = match self.next.as_mut() {
+            Some(Next::Ready(event)) => event.take(),
+            Some(Next::Waiting(receiver)) => match Pin::new(receiver).poll(cx) {
+                Poll::Ready(event) => event.ok().flatten(),
+                Poll::Pending => return Poll::Pending,
+            },
+            None => panic!("NextEvent polled after it returned"),
+        };
+        self.next = None;
+        Poll::Ready(event)
+    }
+}
+
+impl<T, R> Drop for NextEvent<T, R> {
+    fn drop(&mut self) {
+        let event = match self.next.take() {
+            Some(Next::Ready(event)) => event,
+            Some(Next::Waiting(mut receiver)) => {
+                // Closed, the waiter takes no event a later push would send; one sent already is still there.
+                receiver.close();
+                receiver.try_recv().ok().flatten()
+            }
+            None => None,
+        };
+        if let Some(event) = event {
+            self.inner.state.lock().give_back(event);
+        }
+    }
 }
 
 /// One consumer of an [`EventStream`].
 pub struct EventStreamIterator<T, R = T> {
     inner: Arc<EventStreamInner<T, R>>,
-    pending: Option<oneshot::Receiver<Option<T>>>,
+    /// The waiter of a poll that returned `Pending`; the next poll or `next()` continues it.
+    pending: Option<NextEvent<T, R>>,
 }
 
 impl<T, R> EventStreamIterator<T, R> {
-    fn start_next(&mut self) -> NextEvent<T> {
-        if let Some(pending) = self.pending.take() {
-            return NextEvent::Waiting(pending);
-        }
-        let mut state = self.inner.state.lock();
-        if let Some(event) = state.queue.dequeue() {
-            NextEvent::Ready(Some(event))
-        } else if state.done {
-            NextEvent::Ready(None)
-        } else {
-            let (sender, receiver) = oneshot::channel();
-            state.waiting.enqueue(sender);
-            NextEvent::Waiting(receiver)
-        }
-    }
-
-    /// The next event, or `None` once the stream is done and drained. The waiter is registered now, before the
-    /// returned future is first polled.
-    #[allow(
+    /// The next event, or `None` once the stream is done and drained. The event is taken, or the waiter registered,
+    /// now, before the returned future is first polled.
+    #[expect(
         clippy::should_implement_trait,
         reason = "upstream's async iterator next(); the iterator is a futures Stream too"
     )]
-    pub fn next(&mut self) -> impl Future<Output = Option<T>> + Send + 'static
-    where
-        T: Send + 'static,
-    {
-        let next = self.start_next();
-        async move {
-            match next {
-                NextEvent::Ready(event) => event,
-                NextEvent::Waiting(receiver) => receiver.await.ok().flatten(),
+    pub fn next(&mut self) -> NextEvent<T, R> {
+        if let Some(pending) = self.pending.take() {
+            return pending;
+        }
+        let next = {
+            let mut state = self.inner.state.lock();
+            if let Some(event) = state.queue.dequeue() {
+                Next::Ready(Some(event))
+            } else if state.done {
+                Next::Ready(None)
+            } else {
+                let (sender, receiver) = oneshot::channel();
+                state.waiting.enqueue(sender);
+                Next::Waiting(receiver)
             }
+        };
+        NextEvent {
+            inner: self.inner.clone(),
+            next: Some(next),
         }
     }
 }
@@ -246,14 +308,11 @@ impl<T, R> Stream for EventStreamIterator<T, R> {
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<T>> {
         let this = self.get_mut();
-        let mut receiver = match this.start_next() {
-            NextEvent::Ready(event) => return Poll::Ready(event),
-            NextEvent::Waiting(receiver) => receiver,
-        };
-        match Pin::new(&mut receiver).poll(cx) {
-            Poll::Ready(event) => Poll::Ready(event.ok().flatten()),
+        let mut next = this.next();
+        match Pin::new(&mut next).poll(cx) {
+            Poll::Ready(event) => Poll::Ready(event),
             Poll::Pending => {
-                this.pending = Some(receiver);
+                this.pending = Some(next);
                 Poll::Pending
             }
         }
@@ -552,6 +611,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures::FutureExt;
 
     #[tokio::test]
     async fn delivers_pushed_events_and_the_result() {
@@ -563,5 +623,93 @@ mod tests {
         assert_eq!(iterator.next().await, Some(2));
         assert_eq!(iterator.next().await, None);
         assert_eq!(stream.result().await, 2);
+    }
+
+    fn numbers() -> EventStream<i32> {
+        EventStream::new(|_: &i32| false, |event| *event)
+    }
+
+    #[tokio::test]
+    async fn a_next_future_that_loses_a_select_keeps_its_event() {
+        let stream = numbers();
+        let mut iterator = stream.iter();
+        stream.push(1);
+        stream.push(2);
+        tokio::select! {
+            biased;
+            () = std::future::ready(()) => {}
+            event = iterator.next() => panic!("the ready branch wins, not {event:?}"),
+        }
+        assert_eq!(iterator.next().now_or_never(), Some(Some(1)));
+        assert_eq!(iterator.next().now_or_never(), Some(Some(2)));
+    }
+
+    #[tokio::test]
+    async fn a_waiting_next_future_that_loses_a_select_after_the_push_keeps_its_event() {
+        let stream = numbers();
+        let mut iterator = stream.iter();
+        let mut next = iterator.next();
+        stream.push(1);
+        tokio::select! {
+            biased;
+            () = std::future::ready(()) => {}
+            event = &mut next => panic!("the ready branch wins, not {event:?}"),
+        }
+        drop(next);
+        stream.push(2);
+        assert_eq!(iterator.next().now_or_never(), Some(Some(1)));
+        assert_eq!(iterator.next().now_or_never(), Some(Some(2)));
+    }
+
+    #[tokio::test]
+    async fn a_dropped_next_future_hands_its_event_to_a_waiting_consumer() {
+        let stream = numbers();
+        let mut first = stream.iter();
+        let mut second = stream.iter();
+        let first_next = first.next();
+        let second_next = second.next();
+        stream.push(1);
+        drop(first_next);
+        assert_eq!(second_next.now_or_never(), Some(Some(1)));
+    }
+
+    #[tokio::test]
+    async fn a_stream_poll_that_loses_a_select_keeps_its_event() {
+        let stream = numbers();
+        let mut iterator = stream.iter();
+        assert_eq!(StreamExt::next(&mut iterator).now_or_never(), None);
+        stream.push(1);
+        tokio::select! {
+            biased;
+            () = std::future::ready(()) => {}
+            event = StreamExt::next(&mut iterator) => panic!("the ready branch wins, not {event:?}"),
+        }
+        assert_eq!(StreamExt::next(&mut iterator).now_or_never(), Some(Some(1)));
+    }
+
+    #[tokio::test]
+    async fn an_iterator_dropped_while_waiting_gives_back_its_event() {
+        let stream = numbers();
+        let mut dropped = stream.iter();
+        assert_eq!(StreamExt::next(&mut dropped).now_or_never(), None);
+        stream.push(1);
+        drop(dropped);
+        assert_eq!(stream.iter().next().now_or_never(), Some(Some(1)));
+    }
+
+    #[tokio::test]
+    async fn a_given_back_event_goes_to_the_front_of_the_queue() {
+        let stream = numbers();
+        let mut iterator = stream.iter();
+        stream.push(1);
+        stream.push(2);
+        let second = {
+            let first = iterator.next();
+            let second = iterator.next();
+            drop(first);
+            second
+        };
+        assert_eq!(second.now_or_never(), Some(Some(2)));
+        assert_eq!(iterator.next().now_or_never(), Some(Some(1)));
     }
 }
