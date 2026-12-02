@@ -12,9 +12,6 @@
 //!   plain Session, with the patch's `state` and `abortRequested` applied to the record.
 //! - `class Failing extends ControlledStorage` with its `commit` override is harness_ownership's `Hooked` storage
 //!   over a `ControlledStorage`, refusing the batch that finalizes the chosen task.
-//! - The parallel round's two result entries are compared in call ID order: the two calls end at once, and their
-//!   relative order is the interleaving of two independent tasks, which Rust does not match (PORTING.md,
-//!   "Deviations from upstream").
 //! - `invalidFinalStream()` and the `models` Proxy are harness_generation's `with_stream(invalid_final_stream())`: the
 //!   final message holds a non-finite number, since a Rust message cannot hold a function, so the run failure's
 //!   `detail` names the non-finite number where upstream's names the function.
@@ -2756,12 +2753,10 @@ mod tool_rounds {
             &json!({ "status": "unanswered", "reason": "aborted" }),
         );
         let entries = all_entries(root.as_ref(), None).await.unwrap();
-        // The two calls end at once, in an order the interleaving of their tasks decides (PORTING.md, "Deviations").
-        let mut ids: Vec<String> = tool_results(&entries)
+        let ids: Vec<String> = tool_results(&entries)
             .into_iter()
             .map(|result| result["toolCallId"].as_str().expect("a call ID").to_owned())
             .collect();
-        ids.sort();
         assert_eq!(ids, ["c1", "c2"]);
         let current = live(harness.as_ref(), root.id()).await.unwrap();
         assert!(current["runFailure"]["first"].is_number());

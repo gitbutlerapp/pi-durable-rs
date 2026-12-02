@@ -15,8 +15,6 @@
 //!   "published")`. `published()` cannot fail; a hook that panics is what upstream's throw is, which the writer takes
 //!   as an adoption failure. It exists only with the `test-hooks` feature, which pi-durable's own tests turn on.
 
-#[cfg(feature = "test-hooks")]
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
@@ -38,17 +36,24 @@ use crate::types::{
 type AnyTaskRecord = TaskRecord;
 
 #[cfg(feature = "test-hooks")]
-thread_local! {
-    static PUBLISHED_SPY: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
-}
+type PublishedSpies = parking_lot::Mutex<HashMap<std::thread::ThreadId, Box<dyn FnMut() + Send>>>;
+
+#[cfg(feature = "test-hooks")]
+static PUBLISHED_SPY: std::sync::LazyLock<PublishedSpies> =
+    std::sync::LazyLock::new(Default::default);
 
 #[cfg(feature = "test-hooks")]
 /// Rust only, for tests (`vi.spyOn(CachedStorage.prototype, "published")`): run `hook` at the start of every
-/// [`CachedStorage::published`] on this thread until it is replaced or cleared with `None`. A Session on a
-/// current-thread runtime publishes on that runtime's thread, so a test's hook reaches only its own Sessions.
+/// [`CachedStorage::published`] of the Sessions this thread opened until it is replaced or cleared with `None`. A
+/// Session publishes on its core thread, which knows the thread that opened it (`core_thread::opener_thread`), so a
+/// test's hook reaches only its own Sessions.
 #[doc(hidden)]
-pub fn spy_published(hook: Option<Box<dyn FnMut()>>) {
-    PUBLISHED_SPY.with(|spy| *spy.borrow_mut() = hook);
+pub fn spy_published(hook: Option<Box<dyn FnMut() + Send>>) {
+    let thread = std::thread::current().id();
+    match hook {
+        Some(hook) => PUBLISHED_SPY.lock().insert(thread, hook),
+        None => PUBLISHED_SPY.lock().remove(&thread),
+    };
 }
 
 /// Records kept per table, for tests that bound memory.
@@ -133,11 +138,7 @@ impl CachedStorage {
     /// Apply a batch `commit()` stored, when the Session publishes it.
     pub fn published(&self, writes: &[StorageWrite]) {
         #[cfg(feature = "test-hooks")]
-        PUBLISHED_SPY.with(|spy| {
-            if let Some(hook) = spy.borrow_mut().as_mut() {
-                hook();
-            }
-        });
+        crate::session::core_thread::run_spy(&PUBLISHED_SPY, |hook| hook());
         let mut tables = self.tables.lock();
         for write in writes {
             match write {

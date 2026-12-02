@@ -10,7 +10,15 @@
 //!   when the run waits for something and nothing else can happen.
 //! - "Nothing else can happen". TypeScript counts 20 turns of the event loop, where SQLite is synchronous. Here SQLite
 //!   answers from a thread of its own, so the runner counts in-flight Storage calls: the run is idle once no Storage
-//!   call is in flight and the runtime has had `IDLE_YIELDS` turns in a row without one starting.
+//!   call is in flight and the Harness's runtime has had `IDLE_YIELDS` turns in a row without one starting. The
+//!   Harness's work runs on its Session's core thread (`pi_durable::session::core_thread`), not on the runner's
+//!   runtime, so the runner counts the turns on that core: each Storage call names the core it was made on, and the
+//!   counting loop runs there as one task of the core (`Runner::on_core`). Before a Storage call named one, the turns
+//!   are the runner's own.
+//! - Two modes (`Mode`). `harness` runs the runner on a current-thread runtime, `harness-mt` on a multi-threaded one
+//!   with 4 workers: the runner's steps run as a task that moves between the workers, and timers fire, gates open and
+//!   faux responses queue from tasks of their own, so the core gets its calls from several threads. Both must match
+//!   TypeScript's run, as upstream's ordering does not depend on the thread its caller runs on.
 //! - The storage records commits and crashes as `recordingStorage` does: once `crash.afterCommit` batches are stored,
 //!   that `commit()` and every later Storage call of the incarnation fail with "scenario crash".
 //! - A scenario with `database` starts from a copy of that file, as the runner does, and one with `crash.stop` ends at
@@ -69,6 +77,7 @@ use pi_durable::harness::types::{
     ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolPark, ToolRegistration,
     ToolReturn,
 };
+use pi_durable::session::core_thread::CoreHandle;
 use pi_durable::signals::{SignalDefinition, SignalToken, define_signal};
 use pi_durable::types::{
     CommitChange, CommitObserver, CommitPublication, CommitResult, ConversationId,
@@ -91,7 +100,27 @@ const IDLE_YIELDS: usize = 200;
 /// How many times the runner waits 10 ms of real time for work outside the runtime before it gives up.
 const STALL_POLLS: usize = 1000;
 
+/// The runtime the runner, and with it the Harness's caller, runs on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// A current-thread runtime: every call the core gets comes from the one thread of the runner.
+    CurrentThread,
+    /// A multi-threaded runtime with 4 workers: the runner's calls come from whichever worker runs it at the time, and
+    /// timers, gates and faux responses from other tasks.
+    MultiThread,
+}
+
+/// The `harness` check: the scenario run on a current-thread runtime.
 pub fn check(scenario: &Scenario) -> Outcome {
+    check_in(scenario, Mode::CurrentThread)
+}
+
+/// The `harness-mt` check: the scenario run on a multi-threaded runtime.
+pub fn check_multi_thread(scenario: &Scenario) -> Outcome {
+    check_in(scenario, Mode::MultiThread)
+}
+
+fn check_in(scenario: &Scenario, mode: Mode) -> Outcome {
     let directory = match tempfile::tempdir() {
         Ok(directory) => directory,
         Err(error) => return Outcome::Failed(format!("tempdir: {error}")),
@@ -103,13 +132,17 @@ pub fn check(scenario: &Scenario) -> Outcome {
     {
         return Outcome::Failed(format!("database {database}: {error}"));
     }
-    let recorded = match run_spec(&scenario.spec, &path) {
+    let recorded = match run_spec_in(&scenario.spec, &path, mode) {
         Ok(recorded) => recorded,
         Err(Problem::NotYet(what)) => return Outcome::NotYet(what),
         Err(Problem::Failed(what)) => return Outcome::Differs(what),
     };
     if let Ok(out) = std::env::var("PI_SCENARIOS_OUT") {
-        write_run(&Path::new(&out).join(&scenario.name), &recorded, &path);
+        let name = match mode {
+            Mode::CurrentThread => scenario.name.clone(),
+            Mode::MultiThread => format!("{}-mt", scenario.name),
+        };
+        write_run(&Path::new(&out).join(name), &recorded, &path);
     }
     if let Some(difference) = events_difference(&scenario.events, &recorded.events) {
         return Outcome::Differs(difference);
@@ -132,7 +165,14 @@ pub fn check(scenario: &Scenario) -> Outcome {
 
 /// Runs `spec` as the runner does on the SQLite file at `path`, fresh or a copy of another run's (the caller copies
 /// `database`), with the scenario's clock and random generator as the process's globals for the run.
+/// Only the differential tests (tests/diff/crash.rs) call it, so the scenarios target has no use for it.
+#[allow(dead_code)]
 pub(crate) fn run_spec(spec: &Value, path: &Path) -> Result<Recorded, Problem> {
+    run_spec_in(spec, path, Mode::CurrentThread)
+}
+
+/// `run_spec` with the runner on the runtime `mode` names.
+pub(crate) fn run_spec_in(spec: &Value, path: &Path, mode: Mode) -> Result<Recorded, Problem> {
     let start = spec["clock"]["start"]
         .as_f64()
         .unwrap_or(DEFAULT_CLOCK_START);
@@ -141,11 +181,26 @@ pub(crate) fn run_spec(spec: &Value, path: &Path) -> Result<Recorded, Problem> {
     // Restores the globals on every way out of this function, a panic included, so later checks run on the real clock
     // and generator.
     let _globals = GlobalsGuard::install(time.clone());
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| failed(format!("tokio runtime: {error}")))?;
-    let result = runtime.block_on(run(spec, path, time));
+    let runtime = match mode {
+        Mode::CurrentThread => tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build(),
+        Mode::MultiThread => tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(4)
+            .enable_all()
+            .build(),
+    }
+    .map_err(|error| failed(format!("tokio runtime: {error}")))?;
+    let run = run(spec.clone(), path.to_owned(), time, mode);
+    let result = match mode {
+        Mode::CurrentThread => runtime.block_on(run),
+        // The runner runs as a task of the workers, not on the thread that blocks on it.
+        Mode::MultiThread => runtime.block_on(async {
+            tokio::spawn(run)
+                .await
+                .unwrap_or_else(|error| Err(failed(format!("the runner panicked: {error}"))))
+        }),
+    };
     drop(runtime);
     result
 }
@@ -414,6 +469,8 @@ struct RunState {
     in_flight: AtomicUsize,
     /// Storage calls started, to tell that work happened between two looks.
     started: AtomicU64,
+    /// The core thread the open incarnation's latest Storage call was made on: where the Harness's work runs.
+    core: Mutex<Option<CoreHandle>>,
     /// Code mode runs, each with whether its VM is running script code now.
     vms: Mutex<Vec<TrackedVm>>,
     gates: Arc<Gates>,
@@ -698,6 +755,7 @@ struct Runner {
     registry: Arc<dyn pi_durable::harness::types::Registry>,
     signals: Arc<Vec<(String, SignalToken<JsonValue>)>>,
     settings: HarnessSettings,
+    mode: Mode,
 }
 
 /// One open Harness: `state` of the runner.
@@ -710,6 +768,7 @@ struct Opened {
 
 /// What `fauxSetup` of the runner returns: the incarnation's faux core and models, and the `respond` steps run on the
 /// core so far.
+#[derive(Clone)]
 struct Faux {
     core: FauxCore,
     models: Arc<dyn MutableModels>,
@@ -724,8 +783,12 @@ impl Faux {
     }
 }
 
-async fn run(spec: &Value, path: &Path, time: Arc<FakeTime>) -> Result<Recorded, Problem> {
-    let spec = spec.clone();
+async fn run(
+    spec: Value,
+    path: std::path::PathBuf,
+    time: Arc<FakeTime>,
+    mode: Mode,
+) -> Result<Recorded, Problem> {
     let state = Arc::new(RunState::default());
     for name in spec["released"].as_array().into_iter().flatten() {
         state.gates.release(name.as_str().unwrap_or_default());
@@ -769,10 +832,11 @@ async fn run(spec: &Value, path: &Path, time: Arc<FakeTime>) -> Result<Recorded,
         spec,
         time,
         state,
-        path: path.to_owned(),
+        path,
         registry,
         signals,
         settings,
+        mode,
     };
     runner.main().await?;
     let state = &runner.state;
@@ -835,6 +899,8 @@ impl Runner {
                 return Ok(());
             }
             self.state.crashed.store(false, Ordering::SeqCst);
+            // The crashed incarnation's core is not the reopened one's.
+            self.state.core.lock().take();
             self.state.incarnation.fetch_add(1, Ordering::SeqCst);
             self.state.push(json!({ "type": "reopen" }));
             let reopened: Result<Opened, Stop> = async {
@@ -1125,7 +1191,7 @@ impl Runner {
                 self.run_until_idle().await?;
                 match self.time.next() {
                     Some(at) if at <= until => {
-                        self.time.fire_next();
+                        self.fire_next().await;
                     }
                     _ => break,
                 }
@@ -1147,7 +1213,7 @@ impl Runner {
             while task_id.is_none() {
                 self.run_until_idle().await?;
                 task_id = self.find_tool_task(harness, call_id).await?;
-                if task_id.is_none() && !self.time.fire_next() {
+                if task_id.is_none() && !self.fire_next().await {
                     break;
                 }
             }
@@ -1234,9 +1300,9 @@ impl Runner {
                     .map_err(harness_error("fork submission.wait"))?;
             }
         } else if let Some(responses) = step.get("respond") {
-            state
-                .faux
-                .respond(self.faux_responses(responses, &state.now)?);
+            let more = self.faux_responses(responses, &state.now)?;
+            let faux = state.faux.clone();
+            self.caller(move || faux.respond(more)).await;
         } else if step.get("resume").is_some() {
             harness.resume().map_err(harness_error("resume"))?;
         } else if let Some(name) = step.get("release") {
@@ -1246,11 +1312,13 @@ impl Runner {
             let name = name.as_str().unwrap_or_default();
             loop {
                 self.run_until_idle().await?;
-                if self.state.gates.held(name) || !self.time.fire_next() {
+                if self.state.gates.held(name) || !self.fire_next().await {
                     break;
                 }
             }
-            self.state.gates.release(name);
+            let gates = self.state.gates.clone();
+            let name = name.to_owned();
+            self.caller(move || gates.release(&name)).await;
         } else {
             return Err(failed(format!("unknown step {step}")).into());
         }
@@ -1302,39 +1370,92 @@ impl Runner {
         Ok(None)
     }
 
-    /// Runs the runtime `count` turns.
+    /// Runs `count` turns of the Harness's runtime (module docs, "Nothing else can happen").
     async fn turns(&self, count: usize) {
-        for _ in 0..count {
-            tokio::task::yield_now().await;
+        self.on_core(move || async move {
+            for _ in 0..count {
+                tokio::task::yield_now().await;
+            }
+            true
+        })
+        .await;
+    }
+
+    /// Whether the Harness's runtime had `IDLE_YIELDS` turns in a row in which no Storage call started or was in
+    /// flight, no code mode VM ran script code and the scenario did not crash. Ends at the first turn that had any.
+    async fn quiet(&self) -> bool {
+        let state = self.state.clone();
+        self.on_core(move || {
+            let state = state.clone();
+            async move {
+                let started = state.started.load(Ordering::SeqCst);
+                for _ in 0..IDLE_YIELDS {
+                    tokio::task::yield_now().await;
+                    if state.crashed.load(Ordering::SeqCst)
+                        || state.busy()
+                        || state.started.load(Ordering::SeqCst) != started
+                    {
+                        return false;
+                    }
+                }
+                true
+            }
+        })
+        .await
+    }
+
+    /// Runs the future `count` makes as one task of the core the latest Storage call named, so its turns are the
+    /// core's, or on the runner's runtime before a Storage call named one or once that core stopped.
+    async fn on_core<F, C>(&self, count: C) -> bool
+    where
+        C: Fn() -> F,
+        F: Future<Output = bool> + Send + 'static,
+    {
+        let core = self.state.core.lock().clone();
+        if let Some(core) = core
+            && let Ok(quiet) = core.spawn(count()).await
+        {
+            return quiet;
+        }
+        count().await
+    }
+
+    /// Runs `call`, a call of the runner's own into the Harness's world: in place on a current-thread runtime, as a
+    /// task of its own on a multi-threaded one, so the core gets it from another thread than the runner's steps.
+    async fn caller<R: Send + 'static>(&self, call: impl FnOnce() -> R + Send + 'static) -> R {
+        match self.mode {
+            Mode::CurrentThread => call(),
+            Mode::MultiThread => match tokio::spawn(async move { call() }).await {
+                Ok(result) => result,
+                Err(error) => std::panic::resume_unwind(error.into_panic()),
+            },
         }
     }
 
-    /// Lets the runtime run until nothing can happen without a timer (module docs).
+    /// Fires the earliest timer (`FakeTime::fire_next`) as a call of the runner (`caller`).
+    async fn fire_next(&self) -> bool {
+        let time = self.time.clone();
+        self.caller(move || time.fire_next()).await
+    }
+
+    /// Lets the Harness run until nothing can happen without a timer (module docs).
     async fn run_until_idle(&self) -> Result<(), Stop> {
-        let mut quiet = 0;
         let mut stalls = 0;
-        let mut started = self.state.started.load(Ordering::SeqCst);
-        while quiet < IDLE_YIELDS {
-            tokio::task::yield_now().await;
+        loop {
             if self.state.crashed.load(Ordering::SeqCst) {
                 return Err(Stop::Crashed);
             }
-            let now_started = self.state.started.load(Ordering::SeqCst);
+            if self.quiet().await {
+                return Ok(());
+            }
             if self.state.busy() {
-                quiet = 0;
                 stalls += 1;
                 if stalls > STALL_POLLS * 100 {
                     return Err(failed("scenario stalled on Storage").into());
                 }
                 tokio::time::sleep(std::time::Duration::from_micros(100)).await;
-            } else if now_started != started {
-                quiet = 0;
-            } else {
-                quiet += 1;
             }
-            started = now_started;
         }
-        Ok(())
     }
 
     /// `value` once the work its future's end started has run: TypeScript's `settle()` sees a promise settle only
@@ -1351,26 +1472,28 @@ impl Runner {
         let mut future = pin!(future);
         let mut stalls = 0;
         loop {
-            let mut quiet = 0;
-            let mut started = self.state.started.load(Ordering::SeqCst);
-            while quiet < IDLE_YIELDS {
-                if let Poll::Ready(value) = futures::poll!(future.as_mut()) {
-                    return Ok(self.drained(value).await);
-                }
+            // The future is polled while the core counts its turns: a future that does work of its own on the
+            // runner's runtime goes on meanwhile, as a promise chain does on the event loop.
+            loop {
                 if self.state.crashed.load(Ordering::SeqCst) {
+                    // As TypeScript's `settle()`, which checks `done` before `crashed`: a future that settled in the
+                    // turns that crashed returns its value, as the signal of tool-signal's crash point 10 does.
+                    if let Poll::Ready(value) = futures::poll!(future.as_mut()) {
+                        return Ok(self.drained(value).await);
+                    }
                     return Err(Stop::Crashed);
                 }
-                tokio::task::yield_now().await;
-                let now_started = self.state.started.load(Ordering::SeqCst);
-                if self.state.busy() {
-                    quiet = 0;
-                    tokio::time::sleep(std::time::Duration::from_micros(100)).await;
-                } else if now_started != started {
-                    quiet = 0;
-                } else {
-                    quiet += 1;
+                match futures::future::select(future.as_mut(), pin!(self.quiet())).await {
+                    futures::future::Either::Left((value, _)) => {
+                        return Ok(self.drained(value).await);
+                    }
+                    futures::future::Either::Right((true, _)) => break,
+                    futures::future::Either::Right((false, _)) => {
+                        if self.state.busy() {
+                            tokio::time::sleep(std::time::Duration::from_micros(100)).await;
+                        }
+                    }
                 }
-                started = now_started;
             }
             if let Poll::Ready(value) = futures::poll!(future.as_mut()) {
                 return Ok(self.drained(value).await);
@@ -1378,7 +1501,7 @@ impl Runner {
             if self.state.crashed.load(Ordering::SeqCst) {
                 return Err(Stop::Crashed);
             }
-            if self.time.fire_next() {
+            if self.fire_next().await {
                 continue;
             }
             stalls += 1;
@@ -2023,6 +2146,9 @@ impl RecordingStorage {
     fn enter(&self) -> Result<InFlight, AbortReason> {
         if self.own.dead.load(Ordering::SeqCst) {
             return Err(crash_error());
+        }
+        if let Some(core) = CoreHandle::current() {
+            *self.run.core.lock() = Some(core);
         }
         self.run.in_flight.fetch_add(1, Ordering::SeqCst);
         self.run.started.fetch_add(1, Ordering::SeqCst);

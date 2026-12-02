@@ -75,6 +75,7 @@ use crate::harness::types::{
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
+use crate::session::core_thread::spawn_on_core;
 use crate::signals::{SignalState, SignalToken};
 use crate::tasks::define_task;
 use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES};
@@ -1216,8 +1217,9 @@ async fn run(
         .await;
         // Every tool's `execute` is an async function upstream, so `await tool.execute(...)` resumes one microtask
         // after the body returns or throws. Awaiting a finished Rust future takes no turn, so take that one here, and
-        // every tool (bash, read, code mode, a scenario's tool) resumes in TypeScript's order.
-        tokio::task::yield_now().await;
+        // every tool (bash, read, code mode, a scenario's tool) resumes in TypeScript's order. A microtask of the core,
+        // not `yield_now`, which there waits for the core's whole queue.
+        crate::session::core_thread::microtask().await;
         measured = Some((pi_js::globals::performance_now() - started_at).round());
         returned
     }
@@ -1249,6 +1251,11 @@ async fn run(
     let overflow = take_too_deep(&mut returned);
     // Details still waiting for a progress commit settle with the next commit, the park's or the result's.
     let pending = attempt.end().await?;
+    // Upstream's `await attempt.end()` and `await finalResult(...)` below resume a microtask after their async
+    // functions returned. Rust takes those turns too, so of two tools of one round the one that ends at once publishes
+    // its result after what the other does in those turns, as upstream does (scenario nested-tools-parallel,
+    // harness_park_children's `park_on_their_handles_with_policy_any_and_collect_the_results_by_key_across_wakes`).
+    crate::session::core_thread::microtask().await;
     let settled: Result<bool, AbortReason> = async {
         if let Err(overflow) = overflow {
             return Err(AbortReason::error(overflow));
@@ -1285,6 +1292,7 @@ async fn run(
         };
         let reported = attempt.reported.clone();
         let settled = final_result(runtime, input, call, tool, result, &reported, context).await?;
+        crate::session::core_thread::microtask().await;
         settle(
             runtime,
             input,
@@ -1417,7 +1425,7 @@ impl Api {
                 let runtime = self.runtime.clone();
                 let context = call_context.clone();
                 let slot = self.made_nested_memo.clone();
-                tokio::spawn(async move {
+                spawn_on_core(async move {
                     let memo = runtime
                         .memo_or(MADE_NESTED_CALLS, JsonValue::Bool(true), &context)
                         .await;
@@ -1444,7 +1452,7 @@ impl Api {
             let progress = options.progress;
             let abandon_on_restart = !self.resumes;
             let context = call_context.clone();
-            tokio::spawn(async move {
+            spawn_on_core(async move {
                 memo.await?;
                 start_nested_call(
                     &runtime,
@@ -4659,12 +4667,12 @@ mod tests {
             assert_eq!(
                 stored(root.as_ref()).await,
                 vec![
-                    r#"{"model":[{"role":"user","content":"go","timestamp":24}],"kind":"pi.user","id":7,"conversationId":1}"#,
-                    r#"{"model":[{"role":"system","content":"","toolsAdded":[{"name":"outer","description":"The outer tool","parameters":{"type":"object"}},{"name":"inner","description":"The inner tool","parameters":{"type":"object"}}],"timestamp":52}],"kind":"pi.system","id":10,"conversationId":1,"byTaskId":9}"#,
+                    r#"{"model":[{"role":"user","content":"go","timestamp":21}],"kind":"pi.user","id":7,"conversationId":1}"#,
+                    r#"{"model":[{"role":"system","content":"","toolsAdded":[{"name":"outer","description":"The outer tool","parameters":{"type":"object"}},{"name":"inner","description":"The inner tool","parameters":{"type":"object"}}],"timestamp":49}],"kind":"pi.system","id":10,"conversationId":1,"byTaskId":9}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"toolCall","id":"call-1","name":"outer","arguments":{}}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":0,"cacheWrite":47,"totalTokens":49,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"toolUse","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":11,"conversationId":1,"byTaskId":9}"#,
                     r#"{"kind":"app.step","data":"first","id":17,"conversationId":1,"byTaskId":16}"#,
                     r#"{"kind":"app.step","data":"second","id":18,"conversationId":1,"byTaskId":16}"#,
-                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"outer","content":[{"type":"text","text":"outer done"}],"details":{"step":1},"isError":false,"durationMs":0,"timestamp":206}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":19,"conversationId":1,"byTaskId":12}"#,
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-1","toolName":"outer","content":[{"type":"text","text":"outer done"}],"details":{"step":1},"isError":false,"durationMs":0,"timestamp":209}],"data":{"diagnostics":[]},"kind":"pi.tool-result","id":19,"conversationId":1,"byTaskId":12}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"finished"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":47,"cacheWrite":12,"totalTokens":61,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":21,"conversationId":1,"byTaskId":20}"#,
                 ]
             );
@@ -4728,25 +4736,28 @@ mod tests {
                 .await
                 .unwrap();
             root.submit(input("go"), &BACKGROUND_CONTEXT).await.unwrap();
-            // Wait until the call parks.
-            let mut polls = 0;
-            let parked = loop {
-                polls += 1;
-                let inspection = opened.harness.inspect(&BACKGROUND_CONTEXT).await.unwrap();
-                if let Some(task) = inspection.tasks.iter().find(|task| {
-                    task.record.kind == "pi.tool"
-                        && task.record.state.status() == crate::types::TaskStatus::Sleeping
-                }) {
-                    break task.record.id;
+            // Wait until the call parks. The wait reads tasks by id, which reads no clock: the counter clock stamps
+            // the tool result, and a wait that reads it would stamp it by how often it polled the core.
+            let start = std::time::Instant::now();
+            let parked = 'parked: loop {
+                for id in 1..=32 {
+                    let Some(record) = opened
+                        .harness
+                        .get_task(TaskId(id), &BACKGROUND_CONTEXT)
+                        .await
+                        .unwrap()
+                    else {
+                        continue;
+                    };
+                    if record.kind == "pi.tool"
+                        && record.state.status() == crate::types::TaskStatus::Sleeping
+                    {
+                        break 'parked record.id;
+                    }
                 }
                 assert!(
-                    polls < 10_000,
-                    "{:?} {:?}",
-                    inspection
-                        .tasks
-                        .iter()
-                        .map(|task| (&task.record.kind, task.record.state.status()))
-                        .collect::<Vec<_>>(),
+                    start.elapsed() < std::time::Duration::from_secs(10),
+                    "the call never parked: {:?}",
                     opened
                         .reports
                         .lock()
@@ -4777,7 +4788,7 @@ mod tests {
             );
             assert_eq!(
                 stored(root.as_ref()).await[3],
-                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":147}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
+                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":140}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
             );
             assert_eq!(stored(root.as_ref()).await.len(), 4);
             assert!(opened.reports.lock().is_empty());
@@ -4808,7 +4819,7 @@ mod tests {
             assert_eq!(
                 stored[3..],
                 [
-                    r#"{"model":[{"role":"toolResult","toolCallId":"call-w","toolName":"waiter","content":[{"type":"text","text":"<harness>\n[error] Tool waiter returned an invalid park: task 999 is not owned by the call\n</harness>"}],"isError":true,"durationMs":0,"timestamp":101}],"data":{"diagnostics":[{"severity":"error","code":"invalid_park","message":"Tool waiter returned an invalid park: task 999 is not owned by the call"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#,
+                    r#"{"model":[{"role":"toolResult","toolCallId":"call-w","toolName":"waiter","content":[{"type":"text","text":"<harness>\n[error] Tool waiter returned an invalid park: task 999 is not owned by the call\n</harness>"}],"isError":true,"durationMs":0,"timestamp":102}],"data":{"diagnostics":[{"severity":"error","code":"invalid_park","message":"Tool waiter returned an invalid park: task 999 is not owned by the call"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#,
                     r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"after"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":26,"cacheWrite":35,"totalTokens":63,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":15,"conversationId":1,"byTaskId":14}"#,
                 ]
             );

@@ -14,9 +14,6 @@
 //!   `ControlledStorage` and delegates every Storage method.
 //! - `setTimeout(..., 0)` in a handler is a spawned task that yields once before it runs, and `queueMicrotask` a
 //!   spawned task. Replacing `session.touch` is `SessionImpl::set_touch_hook`.
-//! - "runs a waiter whose last dependency is published while a reservation pass plans": Rust's reservation pass plans
-//!   over the waiter before the parent's terminal commit reaches `publishing`, so the held publication is let go at
-//!   the next yield instead of at the waiter's touch (the comment in the test).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -2003,15 +2000,9 @@ mod task_scheduling {
         // the reconcile pass that finalizes the parent, admitted before the reservation pass. The parent's terminal record
         // is held until that pass, which still sees the parent live, has decided to drop the waiter; it is published before
         // the pass applies that decision.
-        //
-        // Rust starts the writer's flush as a task of its own, so the reservation pass plans over the waiter before the
-        // parent's terminal commit reaches `publishing`, and the pass takes its candidates, plans and merges them without
-        // a yield (PORTING.md, the relative order of independent tasks). The held publication is then let go at the next
-        // yield: the parent still ends after a pass dropped the waiter, and the waiter must run all the same.
         let state: Arc<Mutex<Held>> = Arc::default();
-        let planned = Arc::new(AtomicBool::new(false));
         {
-            let (state, planned) = (state.clone(), planned.clone());
+            let state = state.clone();
             *storage.publishing.lock() = Some(Arc::new(Box::new(move |storage, publish| {
                 let parent_ended = storage
                     .commits
@@ -2020,13 +2011,7 @@ mod task_scheduling {
                     .any(|writes| ends(writes, |task| task.id == parent));
                 let mut state = state.lock();
                 if !state.released && state.publication.is_none() && parent_ended {
-                    if planned.load(Ordering::SeqCst) {
-                        state.released = true;
-                        drop(state);
-                        queue_microtask(publish);
-                    } else {
-                        state.publication = Some(publish);
-                    }
+                    state.publication = Some(publish);
                 } else {
                     drop(state);
                     publish();
@@ -2034,15 +2019,11 @@ mod task_scheduling {
             })));
         }
         {
-            let (state, planned) = (state.clone(), planned.clone());
+            let state = state.clone();
             let waiter_key = format!("task:{waiter}");
             on_touch(harness.as_ref(), move |key| {
-                if key != waiter_key {
-                    return;
-                }
-                planned.store(true, Ordering::SeqCst);
                 let mut state = state.lock();
-                if state.publication.is_some() {
+                if state.publication.is_some() && key == waiter_key {
                     let publish = state.publication.take().unwrap();
                     state.released = true;
                     queue_microtask(publish);
@@ -2051,7 +2032,6 @@ mod task_scheduling {
         }
         gate.resolve(());
         eventually(|| state.lock().released).await;
-        assert!(planned.load(Ordering::SeqCst));
         eventually_status(&harness, waiter, TaskStatus::Terminal).await;
         harness.close(&context()).await.unwrap();
     }

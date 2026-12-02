@@ -7,9 +7,11 @@
 //! - Errors of any kind (`unknown`) are [`AbortReason`]s; `new SessionFailed(error)` is
 //!   `AbortReason::error(SessionFailed::new(error))`, and `new Error(message)` a [`PlainError`].
 //! - Promises are shared futures: a part's `outcome` ([`Outcome`]) and its gate ([`Gate`]). `void this.#flush(parts)`
-//!   spawns the flush on the current tokio runtime (PORTING.md, "Runtime": the Harness core runs on one thread), so
-//!   the call starts once the admitting job yields, not synchronously inside `admit()`.
-//! - `hop()` (a macrotask) and `await Promise.resolve()` (a microtask) are both `tokio::task::yield_now()`.
+//!   is `core_thread::start_now`: the flush runs inside `admit()` up to its first suspension, the storage call, as
+//!   upstream's does, and then goes on as a task of the core (PORTING.md, "Runtime"). After each storage call it takes
+//!   one microtask, as `await this.#send(parts)` resumes one later, before it takes the next batch.
+//! - `hop()` (a macrotask) is `core_thread::hop`, which also lets a single-threaded host runtime run the continuations
+//!   the last publication woke.
 //! - Every host callback the writer reaches returns its throw as `Err`: Storage's `commit`, and its publication scope
 //!   through `WriterHost.publishing`. What upstream's two `catch`es still take is a throw the writer did not expect,
 //!   which in Rust is a panic, a bug in Durable's own code. They stay `catch_unwind`, as each guards shared state:
@@ -42,6 +44,7 @@ use parking_lot::Mutex;
 use pi_js::AbortReason;
 
 use crate::errors::SessionFailed;
+use crate::session::core_thread::spawn_on_core;
 use crate::types::{CommitResult, Seq, StorageWrite};
 
 /// What failed a part's publication: memory could not adopt it, or one of the Session's own observers threw.
@@ -303,7 +306,10 @@ impl Inner {
             state.flight = true;
             std::mem::take(&mut state.queue)
         };
-        tokio::spawn(self.clone().flush(parts));
+        // Upstream's `void this.#flush(parts)` runs the flush at once, up to its first wait (the storage call, or the
+        // hop between two publications), as here; the rest goes on as a task of the core.
+        let rest = crate::session::core_thread::start_now(self.clone().flush(parts));
+        drop(spawn_on_core(rest));
     }
 
     /// Send and publish `parts`, then what was admitted meanwhile. Never fails: a panic the writer did not expect
@@ -312,12 +318,23 @@ impl Inner {
         // Upstream catches any throw of `#send` here. Host failures reach it as `Err` and settle the parts inside
         // `send`; what is left is a panic, which would otherwise leave `flight` set and every part's outcome and gate
         // pending, so the writer would never send again.
-        let sent = AssertUnwindSafe(self.send(&parts)).catch_unwind().await;
-        if let Err(panic) = sent {
-            self.abandon(&parts, panic_reason(panic));
+        let mut parts = parts;
+        loop {
+            let sent = AssertUnwindSafe(self.send(&parts)).catch_unwind().await;
+            if let Err(panic) = sent {
+                self.abandon(&parts, panic_reason(panic));
+            }
+            // Upstream's `#pump()` at the end starts the next flush at once, here in this task, after `await
+            // this.#send(parts)` resumed: a microtask, so what the publications queued (the delivery of the outcomes
+            // they released) comes first.
+            crate::session::core_thread::microtask().await;
+            let mut state = self.state.lock();
+            if state.queue.is_empty() {
+                state.flight = false;
+                return;
+            }
+            parts = std::mem::take(&mut state.queue);
         }
-        self.state.lock().flight = false;
-        self.pump();
     }
 
     /// Store `parts` in one call, then publish them in order; settles every one of them.
@@ -640,9 +657,10 @@ fn panic_reason(panic: Box<dyn Any + Send>) -> AbortReason {
     AbortReason::error(PlainError { message })
 }
 
-/// Yield to the event loop once: work queued before it, such as wait continuations, runs first.
+/// Yield to the event loop once: work queued before it, such as wait continuations, runs first
+/// (`core_thread::hop`).
 async fn hop() {
-    tokio::task::yield_now().await;
+    crate::session::core_thread::hop().await;
 }
 
 #[cfg(test)]
@@ -778,8 +796,21 @@ mod tests {
         }
     }
 
+    /// Run `test` on a core thread of its own, as a Session's writer runs on the Session's core.
+    async fn on_core<F>(test: impl FnOnce() -> F + Send + 'static)
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let core = crate::session::core_thread::Core::start();
+        core.handle().call(move || test().boxed()).await;
+    }
+
     #[tokio::test]
     async fn sends_what_was_admitted_meanwhile_as_one_call_and_publishes_in_line_order() {
+        on_core(sends_what_was_admitted_meanwhile).await;
+    }
+
+    async fn sends_what_was_admitted_meanwhile() {
         let host = Host::new(None);
         let writer = Writer::new(host.clone());
         let a = writer.admit(spec(&host, 0, Some(write(1)), "a"));
@@ -811,6 +842,10 @@ mod tests {
 
     #[tokio::test]
     async fn fails_the_session_at_a_refused_batch() {
+        on_core(fails_at_a_refused_batch).await;
+    }
+
+    async fn fails_at_a_refused_batch() {
         let host = Host::new(Some(1));
         let writer = Writer::new(host.clone());
         // Admitted while the first call is in flight, so the second call carries two batches.

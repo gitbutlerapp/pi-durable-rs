@@ -6,6 +6,10 @@
 //!   native timer declines no background timer: Rust never runs in Cloudflare Workers.
 //! - A host `setTimer` that throws returns `Err` with the thrown value.
 //! - `setTimeout`'s delay rules (1 ms for NaN or a delay below 1, whole fractional delays) are `set_timeout`.
+//! - A timer armed on a core thread (`session::core_thread`) calls back on it: the native timer sleeps on the runtime
+//!   the Session was opened on and then calls back on the core, and a host timer that fires on another thread does the
+//!   same (`CoreHandle::enter`). A timer disarmed after it fired but before its callback ran does not call back, as a
+//!   cleared JavaScript timer does not.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,6 +17,7 @@ use std::time::Duration;
 
 use pi_js::AbortReason;
 
+use crate::session::core_thread::CoreHandle;
 use crate::types::{Disarm, SetTimer, SetTimerOptions, TimerCallback};
 
 /// Longest delay `setTimeout` supports; a longer one is waited for in several steps.
@@ -21,7 +26,9 @@ const MAX_TIMER_DELAY: f64 = 2_147_483_647.0;
 /// The default `HarnessOptions.setTimer`: a tokio sleep, waiting out delays beyond `setTimeout`'s limit in steps.
 /// Needs a tokio runtime.
 pub fn native_timer(callback: TimerCallback, delay_ms: f64, _options: SetTimerOptions) -> Disarm {
-    let handle = tokio::spawn(async move {
+    let core = CoreHandle::current();
+    let (callback, disarmed) = core_callback(callback);
+    let sleep = async move {
         // `Math.max(0, NaN)` is NaN, which `set_timeout` turns into 1 ms like any delay below 1.
         let mut remaining = if delay_ms.is_nan() {
             delay_ms
@@ -34,8 +41,41 @@ pub fn native_timer(callback: TimerCallback, delay_ms: f64, _options: SetTimerOp
         }
         set_timeout(remaining).await;
         callback();
+    };
+    let handle = match &core {
+        Some(core) => core.shared().spawn(sleep),
+        None => tokio::spawn(sleep),
+    };
+    Box::new(move || {
+        disarmed.store(true, Ordering::SeqCst);
+        handle.abort();
+    })
+}
+
+/// `callback` as the core it was armed on runs it: on the core, as `CoreHandle::enter` runs a call, and not at all once the returned flag is set (the timer was disarmed on the core). Off a core thread, `callback`.
+fn core_callback(callback: TimerCallback) -> (TimerCallback, Arc<AtomicBool>) {
+    let disarmed = Arc::new(AtomicBool::new(false));
+    let Some(core) = CoreHandle::current() else {
+        return (callback, disarmed);
+    };
+    let flag = disarmed.clone();
+    let wrapped: TimerCallback = Box::new(move || {
+        let run = move || {
+            if !flag.load(Ordering::SeqCst) {
+                callback();
+            }
+        };
+        core.enter(run);
     });
-    Box::new(move || handle.abort())
+    (wrapped, disarmed)
+}
+
+/// A host timer's disarm that also keeps a queued callback from running.
+fn disarming(disarm: Disarm, disarmed: Arc<AtomicBool>) -> Disarm {
+    Box::new(move || {
+        disarmed.store(true, Ordering::SeqCst);
+        disarm();
+    })
 }
 
 /// Waits as Node's `setTimeout(callback, delayMs)` does before it calls back. Node turns a delay that is NaN, below 1
@@ -78,6 +118,7 @@ impl Timers {
         let Some(arm) = &self.arm else {
             return native_timer(callback, delay_ms, options);
         };
+        let (callback, disarmed) = core_callback(callback);
         // The host gets the callback; it is shared so the fallback can still call it when the host declines.
         let shared = Arc::new(parking_lot::Mutex::new(Some(callback)));
         let host_callback = {
@@ -89,7 +130,7 @@ impl Timers {
             })
         };
         match arm(host_callback, delay_ms, options) {
-            Ok(Some(disarm)) => return disarm,
+            Ok(Some(disarm)) => return disarming(disarm, disarmed),
             Ok(None) => self.fall_back(AbortReason::error(DeclinedTimer)),
             Err(error) => self.fall_back(error),
         }
@@ -107,8 +148,9 @@ impl Timers {
         let Some(arm) = &self.arm else {
             return Some(native_timer(callback, delay_ms, options));
         };
+        let (callback, disarmed) = core_callback(callback);
         match arm(callback, delay_ms, options) {
-            Ok(disarm) => disarm,
+            Ok(disarm) => disarm.map(|disarm| disarming(disarm, disarmed)),
             Err(error) => {
                 (self.report)(error);
                 None

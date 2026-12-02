@@ -1,11 +1,15 @@
 //! End-to-end scenarios against TypeScript's recorded runs (RUNBOOK.md, "Score"; fixtures/scenarios/README.md).
 //!
-//! Every scenario in `fixtures/scenarios/` gets four checks:
+//! Every scenario in `fixtures/scenarios/` gets five checks:
 //! - `fixture`: the scenario and its expected files parse, and each expected file is already in normal form.
 //! - `provider` (`stage_provider.rs`): the Rust faux provider streams the recorded events for each recorded request.
 //! - `storage` (`stage_storage.rs`): Rust storage applies the recorded commits to a fresh file and its dump equals
 //!   `dump.json`.
 //! - `harness` (`stage_harness.rs`): Rust runs the whole scenario; its requests, commits, events and dump equal.
+//! - `harness-mt`: the `harness` check with the runner on a multi-threaded runtime (`stage_harness::Mode`). It is
+//!   gated with its scenario's `harness` check: required when `harness` is, and protected when `harness` is, so a
+//!   scenario that matches on one thread must match from several. `scripts/score.py` counts only `provider`, `storage`
+//!   and `harness`, so the score and `protected.txt` stay as they were.
 //!
 //! A check that can't run yet or differs is reported and doesn't fail the target. Two things fail it: a check listed
 //! in `fixtures/scenarios/protected.txt` that is not ok, and, when `PI_SCENARIOS_REQUIRE` names check kinds
@@ -28,7 +32,7 @@ pub mod stage_provider;
 pub mod stage_storage;
 
 /// The check kinds, in the order each scenario runs them.
-const CHECKS: [&str; 4] = ["fixture", "provider", "storage", "harness"];
+const CHECKS: [&str; 5] = ["fixture", "provider", "storage", "harness", "harness-mt"];
 
 /// libtest flags that take a value as the next argument.
 const FLAGS_WITH_VALUE: [&str; 6] = [
@@ -249,12 +253,21 @@ fn fixture_problem(scenario: &Scenario) -> Option<String> {
     None
 }
 
+/// The check whose requirement and protection also hold for `kind`: `harness` for `harness-mt`, else `kind` itself.
+fn gated_as(kind: &'static str) -> &'static str {
+    match kind {
+        "harness-mt" => "harness",
+        kind => kind,
+    }
+}
+
 fn run_check(kind: &str, scenario: &Scenario) -> Outcome {
     match kind {
         "fixture" => check_fixture(scenario),
         "provider" => stage_provider::check(scenario),
         "storage" => stage_storage::check(scenario),
         "harness" => stage_harness::check(scenario),
+        "harness-mt" => stage_harness::check_multi_thread(scenario),
         _ => unreachable!("unknown check {kind}"),
     }
 }
@@ -366,7 +379,11 @@ fn main() -> ExitCode {
                 Ok(scenario) => run_check(kind, scenario),
                 Err(problem) => Outcome::Failed(problem.clone()),
             };
-            let must = required.contains(kind) || protected.contains(&id);
+            let gate = format!("{name}::{}", gated_as(kind));
+            let must = required.contains(kind)
+                || required.contains(gated_as(kind))
+                || protected.contains(&id)
+                || protected.contains(&gate);
             let fails = match &outcome {
                 Outcome::Ok => false,
                 Outcome::NotYet(_) | Outcome::Differs(_) => must,
@@ -384,6 +401,8 @@ fn main() -> ExitCode {
             if fails && !matches!(outcome, Outcome::Failed(_)) {
                 let why = if protected.contains(&id) {
                     "protected"
+                } else if protected.contains(&gate) {
+                    "protected with its harness check"
                 } else {
                     "required by PI_SCENARIOS_REQUIRE"
                 };

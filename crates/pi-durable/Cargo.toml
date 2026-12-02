@@ -65,6 +65,10 @@ name = "pi_durable_compat"
 path = "tests/compat/main.rs"
 
 [[test]]
+name = "ordering"
+path = "tests/ordering/main.rs"
+
+[[test]]
 name = "pi_durable_scenarios"
 path = "tests/scenarios/main.rs"
 harness = false

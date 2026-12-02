@@ -32,8 +32,6 @@
 //!   `vi.spyOn(Transaction.prototype, "adopt" | "adoptHeld" | "discard")`, as Rust has no prototype to patch. They exist only with
 //!   the `test-hooks` feature, which pi-durable's own tests turn on; the app's build has no hook and no check.
 
-#[cfg(feature = "test-hooks")]
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -80,22 +78,35 @@ type AnyTaskRecord = TaskRecord;
 
 #[cfg(feature = "test-hooks")]
 /// A test's stand-in for a spied method: runs at the start of each call, and its `Err` is the call's throw.
-pub type SpyHook = Box<dyn FnMut() -> Result<(), AbortReason>>;
+pub type SpyHook = Box<dyn FnMut() -> Result<(), AbortReason> + Send>;
 
 #[cfg(feature = "test-hooks")]
-thread_local! {
-    static ADOPT_SPY: RefCell<Option<SpyHook>> = const { RefCell::new(None) };
-    static ADOPT_HELD_SPY: RefCell<Option<SpyHook>> = const { RefCell::new(None) };
-    static DISCARD_SPY: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
+type Spies<H> = std::sync::LazyLock<parking_lot::Mutex<HashMap<std::thread::ThreadId, H>>>;
+
+#[cfg(feature = "test-hooks")]
+static ADOPT_SPY: Spies<SpyHook> = std::sync::LazyLock::new(Default::default);
+#[cfg(feature = "test-hooks")]
+static ADOPT_HELD_SPY: Spies<SpyHook> = std::sync::LazyLock::new(Default::default);
+#[cfg(feature = "test-hooks")]
+static DISCARD_SPY: Spies<Box<dyn FnMut() + Send>> = std::sync::LazyLock::new(Default::default);
+
+#[cfg(feature = "test-hooks")]
+fn set_spy<H>(spies: &Spies<H>, hook: Option<H>) {
+    let thread = std::thread::current().id();
+    match hook {
+        Some(hook) => spies.lock().insert(thread, hook),
+        None => spies.lock().remove(&thread),
+    };
 }
 
 #[cfg(feature = "test-hooks")]
 /// Rust only, for tests (`vi.spyOn(Transaction.prototype, "adopt")`): run `hook` at the start of every
-/// [`Transaction::adopt`] on this thread until it is replaced or cleared with `None`. A Session on a current-thread
-/// runtime adopts on that runtime's thread, so a test's hook reaches only its own Sessions.
+/// [`Transaction::adopt`] of the Sessions this thread opened until it is replaced or cleared with `None`. A Session
+/// adopts on its core thread, which knows the thread that opened it (`core_thread::opener_thread`), so a test's hook
+/// reaches only its own Sessions.
 #[doc(hidden)]
 pub fn spy_adopt(hook: Option<SpyHook>) {
-    ADOPT_SPY.with(|spy| *spy.borrow_mut() = hook);
+    set_spy(&ADOPT_SPY, hook);
 }
 
 #[cfg(feature = "test-hooks")]
@@ -103,25 +114,20 @@ pub fn spy_adopt(hook: Option<SpyHook>) {
 /// [`Transaction::adopt_held`].
 #[doc(hidden)]
 pub fn spy_adopt_held(hook: Option<SpyHook>) {
-    ADOPT_HELD_SPY.with(|spy| *spy.borrow_mut() = hook);
+    set_spy(&ADOPT_HELD_SPY, hook);
 }
 
 #[cfg(feature = "test-hooks")]
 /// Rust only, for tests (`vi.spyOn(Transaction.prototype, "discard")`): as [`spy_adopt`], for
 /// [`Transaction::discard`], which cannot fail, so the hook returns nothing.
 #[doc(hidden)]
-pub fn spy_discard(hook: Option<Box<dyn FnMut()>>) {
-    DISCARD_SPY.with(|spy| *spy.borrow_mut() = hook);
+pub fn spy_discard(hook: Option<Box<dyn FnMut() + Send>>) {
+    set_spy(&DISCARD_SPY, hook);
 }
 
 #[cfg(feature = "test-hooks")]
-fn run_spy(
-    spy: &'static std::thread::LocalKey<RefCell<Option<SpyHook>>>,
-) -> Result<(), AbortReason> {
-    spy.with(|spy| match spy.borrow_mut().as_mut() {
-        Some(hook) => hook(),
-        None => Ok(()),
-    })
+fn run_spy(spies: &Spies<SpyHook>) -> Result<(), AbortReason> {
+    crate::session::core_thread::run_spy(spies, |hook| hook()).unwrap_or(Ok(()))
 }
 
 /// A staged submission change: a settlement, or the placement of a queued submission at its entry.
@@ -1605,11 +1611,7 @@ impl Transaction {
     /// Abort every prepared change after Storage failure or when no write is required.
     pub fn discard(&self) {
         #[cfg(feature = "test-hooks")]
-        DISCARD_SPY.with(|spy| {
-            if let Some(hook) = spy.borrow_mut().as_mut() {
-                hook();
-            }
-        });
+        crate::session::core_thread::run_spy(&DISCARD_SPY, |hook| hook());
         self.inner.state.lock().abort_changes();
     }
 

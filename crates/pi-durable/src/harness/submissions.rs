@@ -102,6 +102,11 @@ pub struct Submissions {
 }
 
 impl Submissions {
+    /// The core thread of the Session the submissions are on.
+    pub(crate) fn core(&self) -> &crate::session::core_thread::CoreHandle {
+        self.session.core()
+    }
+
     /// `telemetry` defaults to the no-op context.
     pub fn new(
         session: Arc<SessionImpl>,
@@ -422,6 +427,7 @@ impl Submissions {
 }
 
 /// The `Submission` handle `Submissions` returns.
+#[derive(Clone)]
 pub struct SubmissionHandle {
     pub id: SubmissionId,
     pub submissions: Arc<Submissions>,
@@ -436,6 +442,7 @@ impl Submission for SubmissionHandle {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>> {
+        crate::off_core!(self.submissions.session.core(), this = self.clone(), [context] => this.status(&context));
         self.submissions.status(self.id, context)
     }
 
@@ -443,6 +450,7 @@ impl Submission for SubmissionHandle {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<SettledSubmissionRecord, AbortReason>> {
+        crate::off_core!(self.submissions.session.core(), this = self.clone(), [context] => this.wait(&context));
         self.submissions.wait(self.id, context)
     }
 
@@ -450,6 +458,7 @@ impl Submission for SubmissionHandle {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<SubmissionAbortResult, AbortReason>> {
+        crate::off_core!(self.submissions.session.core(), this = self.clone(), [context] => this.abort(&context));
         let id = self.id;
         let aborted = self.submissions.abort(id, context, None);
         async move {

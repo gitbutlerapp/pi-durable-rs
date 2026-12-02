@@ -11,14 +11,10 @@
 //!   span, before anything else runs on the line.
 //! - `queueMicrotask` is `tokio::spawn` on the current runtime, as the Session does.
 //! - Upstream's `#drain` calls `#start` in the span that delivers the reservation, and `#runAbort` checks `#closing`
-//!   before it calls the handler. That delivery comes many microtasks after the end that freed the task, so after
-//!   `await abortTask(id); await close()` the check sees the seal and the handler never runs. Tokio polls a `block_on`
-//!   future only after the spawned tasks queued before it, so here the chain from that end to the start would run
-//!   before the caller resumes, and close would wait forever on an abort handler that ignores its signal. `drain`
-//!   therefore yields once (`tokio::task::yield_now`) between a pass's reservation and its starts: the runtime defers
-//!   the drain until it has polled the tasks woken before, the `block_on` future included. Every handler starts
-//!   there, whatever made its task ready (an end, a signal, a wake timer, a delivery). One yield per pass, not one per
-//!   start, keeps the starts in reservation order, since tokio wakes deferred tasks last in, first out.
+//!   before it calls the handler. After `await abortTask(id); await close()` that check sees the seal, as the
+//!   caller's continuation runs before the drain gets there. Here too: the core hands a result to a caller on another
+//!   thread one microtask after it resolved and runs only that caller's calls until it resumed
+//!   (`core_thread::Delivered`), so its `close()` seals the Harness before the drain starts the handler.
 //! - `open`, `abort`, `waitForTask` and `abortConversation` are plain functions that do what upstream does before
 //!   their first `await` at the call (subscriptions, the read or commit on the Session line) and return the rest as
 //!   a future, as a JavaScript async method runs up to its first `await` when called.
@@ -101,6 +97,7 @@ use crate::harness::types::{
     TaskInspectionState, Unsubscribe, Wake,
 };
 use crate::harness::util::{Waiters, closed_error, conversation_entries, scan_all};
+use crate::session::core_thread::{listener_on_core, spawn_on_core};
 use crate::session::keys::{
     ALL_KEYS, INTENT_KEY, ROOTS_KEY, conversation_key, owned_key, task_key,
 };
@@ -879,13 +876,13 @@ impl TaskScheduler {
         if reconcile {
             let this = self.arc();
             let keep_alive = self.session.keep_alive();
-            tokio::spawn(async move {
+            spawn_on_core(async move {
                 this.reconcile().await;
                 drop(keep_alive);
             });
         }
         for invocation in aborts {
-            tokio::spawn(async move { invocation.controller.abort(None) });
+            spawn_on_core(async move { invocation.controller.abort(None) });
         }
     }
 
@@ -920,23 +917,27 @@ impl TaskScheduler {
             return futures::future::ready(Err(error)).boxed();
         }
         let weak = self.weak.clone();
-        let unsubscribe = self.registry.subscribe(Arc::new(move || {
-            let Some(this) = weak.upgrade() else { return };
-            this.with_state(|state| state.publications += 1);
-            this.notify_blocked();
-            // Calls parked at a gate are asked again: the gates installed now decide (spec suspendable §5.2).
-            let sleeping: Vec<Arc<AnyTaskRecord>> = this.with_state(|state| {
-                state
-                    .sleeping
-                    .iter()
-                    .map(|id| state.live[id].clone())
-                    .collect()
-            });
-            for record in sleeping {
-                this.wake_gate(&record);
-            }
-            this.kick();
-        }));
+        // The host changes the registry on its own thread: the change reaches the scheduler on its core.
+        let unsubscribe = self.registry.subscribe(listener_on_core(
+            self.session.core(),
+            Arc::new(move || {
+                let Some(this) = weak.upgrade() else { return };
+                this.with_state(|state| state.publications += 1);
+                this.notify_blocked();
+                // Calls parked at a gate are asked again: the gates installed now decide (spec suspendable §5.2).
+                let sleeping: Vec<Arc<AnyTaskRecord>> = this.with_state(|state| {
+                    state
+                        .sleeping
+                        .iter()
+                        .map(|id| state.live[id].clone())
+                        .collect()
+                });
+                for record in sleeping {
+                    this.wake_gate(&record);
+                }
+                this.kick();
+            }),
+        ));
         self.with_state(|state| state.unsubscribe_registry = Some(unsubscribe));
         let this = self.arc();
         let committed = self.session.commit_with(
@@ -3128,7 +3129,7 @@ impl TaskScheduler {
         }
         let this = self.arc();
         let keep_alive = self.session.keep_alive();
-        tokio::spawn(async move {
+        spawn_on_core(async move {
             let _keep_alive = keep_alive;
             let closing = this.with_state(|state| {
                 state.wake_scheduled = false;
@@ -3262,7 +3263,7 @@ impl TaskScheduler {
         if start {
             let this = self.arc();
             let keep_alive = self.session.keep_alive();
-            tokio::spawn(async move {
+            spawn_on_core(async move {
                 this.drain().await;
                 drop(keep_alive);
             });
@@ -3279,11 +3280,8 @@ impl TaskScheduler {
                 more
             }) {
                 let reservations = self.reserve().await?;
-                // Let the tasks woken so far run first, so a close they call seals the Harness before a handler
-                // starts (see the header).
-                if !reservations.is_empty() {
-                    tokio::task::yield_now().await;
-                }
+                // The callers on other threads whose results are on their way resume first, so a close they call
+                // seals the Harness before a handler starts (see the header).
                 for reservation in reservations {
                     self.start(reservation);
                 }
@@ -3584,7 +3582,7 @@ impl TaskScheduler {
                 });
                 // Blocked now without a commit: the graph and the host's wake must hear it.
                 let weak = self.weak.clone();
-                tokio::spawn(async move {
+                spawn_on_core(async move {
                     if let Some(this) = weak.upgrade() {
                         this.notify_blocked();
                     }
@@ -3751,7 +3749,7 @@ impl TaskScheduler {
         let this = self.arc();
         let invocation = reservation.invocation.clone();
         let keep_alive = self.session.keep_alive();
-        tokio::spawn(async move {
+        spawn_on_core(async move {
             let _keep_alive = keep_alive;
             // Upstream's `try` around the invocation reports a throw as `task_error`; Rust's throws are `Err`. The
             // `catch_unwind` stays for a panic: without it the spawned task would die before `end`, `finish` and
@@ -5291,7 +5289,7 @@ impl InvocationRuntime {
             let closed = watch.closed();
             let kept = Arc::downgrade(&watch);
             let weak = Arc::downgrade(&invocation);
-            tokio::spawn(async move {
+            spawn_on_core(async move {
                 closed.await;
                 if let (Some(invocation), Some(watch)) = (weak.upgrade(), kept.upgrade()) {
                     invocation
@@ -6953,9 +6951,36 @@ mod tests {
         extension.tasks = Some(vec![AnyTask::new(STEPS.clone())]);
         registry.install(Arc::new(extension)).unwrap();
         let session = crate::session::session::create_session(Arc::new(MemoryStorage::new()), None);
+        // The scheduler is core work: it is made, opened and resumed on the Session's core, as the Harness does.
+        let opened = session.clone();
+        let scheduler = session
+            .core()
+            .call(move || {
+                async move {
+                    let scheduler = new_scheduler(opened, registry, timers, on_wake);
+                    scheduler
+                        .open(&chord::context::BACKGROUND_CONTEXT)
+                        .await
+                        .unwrap();
+                    scheduler.resume().unwrap();
+                    scheduler
+                }
+                .boxed()
+            })
+            .await;
+        (session, scheduler)
+    }
+
+    /// A scheduler over `session` with `registry`, the host's timers and `onWake`, not yet opened.
+    fn new_scheduler(
+        session: Arc<SessionImpl>,
+        registry: Arc<dyn crate::harness::types::Registry<crate::harness::types::ToolRegistration>>,
+        timers: Timers,
+        on_wake: Option<OnWake>,
+    ) -> Arc<TaskScheduler> {
         let models = pi_ai::models::create_models(None);
         let resolve = registry.clone();
-        let scheduler = TaskScheduler::new(TaskSchedulerOptions {
+        TaskScheduler::new(TaskSchedulerOptions {
             telemetry: None,
             session: session.clone(),
             storage: session.storage(),
@@ -6988,13 +7013,7 @@ mod tests {
             conversation: Arc::new(|_, _, _| async { Ok(None) }.boxed()),
             context: chord::context::BACKGROUND_CONTEXT.clone(),
             read_only: None,
-        });
-        scheduler
-            .open(&chord::context::BACKGROUND_CONTEXT)
-            .await
-            .unwrap();
-        scheduler.resume().unwrap();
-        (session, scheduler)
+        })
     }
 
     /// Create an `app.steps` task with `input` on a new root conversation.
@@ -7027,9 +7046,12 @@ mod tests {
             .unwrap()
     }
 
-    /// Host timers that fire every timer at once on another thread, before the host call returns: a timer for a time
-    /// already passed that fires while the thread that armed it is preempted before it stores the timer. Counts the
-    /// timers armed and fired.
+    /// Host timers that fire every timer at once, before the host call returns: a timer for a time already passed that
+    /// fires before the scheduler that armed it stores the timer. Counts the timers armed and fired.
+    ///
+    /// The timer fires on the thread that arms it, the core: a host timer that fires on another thread enters the core
+    /// through its inbox, so it runs once the scheduler is done arming, and a host that waited for it there would wait
+    /// forever.
     fn firing_timers() -> (Timers, Arc<std::sync::atomic::AtomicUsize>) {
         use std::sync::atomic::AtomicUsize;
 
@@ -7037,13 +7059,7 @@ mod tests {
         let set_timer: crate::types::SetTimer = {
             let fired = fired.clone();
             Arc::new(move |callback, _delay_ms, _options| {
-                let runtime = tokio::runtime::Handle::current();
-                std::thread::spawn(move || {
-                    let _runtime = runtime.enter();
-                    callback();
-                })
-                .join()
-                .unwrap();
+                callback();
                 fired.fetch_add(1, Ordering::SeqCst);
                 Ok(Some(Box::new(|| {}) as Disarm))
             })
@@ -7054,43 +7070,67 @@ mod tests {
         )
     }
 
+    /// Run `test` with `scheduler` on the core of the Session `scheduler` runs over, as the Harness's own calls run.
+    async fn on_core<F>(
+        session: &SessionImpl,
+        scheduler: Arc<TaskScheduler>,
+        test: impl FnOnce(Arc<TaskScheduler>) -> F + Send + 'static,
+    ) where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        session.core().call(move || test(scheduler).boxed()).await;
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_wake_timer_that_fires_before_it_is_kept_does_not_stop_the_next_wake() {
         let (timers, fired) = firing_timers();
         // An `onWake` leaves the built-in timer to the test: the scheduler's own wakes never arm it.
-        let (_session, scheduler) = open_scheduler_with(timers, Some(Arc::new(|_| Ok(())))).await;
-        // Each wake is for the same time, already passed: a wake whose timer is still kept is not armed again, so a
-        // fired timer kept as armed would stop every later wake for its time, and the task due then would never wake.
-        for armed in 1..=20 {
-            scheduler.arm_timer(Some(0.5));
-            assert_eq!(fired.load(Ordering::SeqCst), armed);
-            assert!(scheduler.with_state(|state| state.timer.is_none()));
-        }
-        scheduler.join().await.unwrap();
+        let (session, scheduler) = open_scheduler_with(timers, Some(Arc::new(|_| Ok(())))).await;
+        on_core(&session, scheduler, move |scheduler| async move {
+            // Each wake is for the same time, already passed: a wake whose timer is still kept is not armed again, so
+            // a fired timer kept as armed would stop every later wake for its time, and the task due then would never
+            // wake.
+            for armed in 1..=20 {
+                scheduler.arm_timer(Some(0.5));
+                assert_eq!(fired.load(Ordering::SeqCst), armed);
+                assert!(scheduler.with_state(|state| state.timer.is_none()));
+            }
+            scheduler.join().await.unwrap();
+        })
+        .await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_expiry_timer_that_fires_before_it_is_kept_does_not_stop_the_next_expiry() {
         let (timers, fired) = firing_timers();
-        let (_session, scheduler) = open_scheduler_with(timers, None).await;
-        let idle_since = 1.0 - scheduler.context_retention_ms() - 1.0;
-        for armed in 1..=20 {
-            scheduler.with_state(|state| state.mark_idle(ConversationId(7), idle_since));
-            scheduler.schedule_expiry();
-            assert_eq!(fired.load(Ordering::SeqCst), armed);
-            assert!(
-                scheduler.with_state(|state| state.expiry.is_none() && state.idle_order.is_empty())
-            );
-        }
-        scheduler.join().await.unwrap();
+        let (session, scheduler) = open_scheduler_with(timers, None).await;
+        on_core(&session, scheduler, move |scheduler| async move {
+            let idle_since = 1.0 - scheduler.context_retention_ms() - 1.0;
+            for armed in 1..=20 {
+                scheduler.with_state(|state| state.mark_idle(ConversationId(7), idle_since));
+                scheduler.schedule_expiry();
+                assert_eq!(fired.load(Ordering::SeqCst), armed);
+                assert!(
+                    scheduler.with_state(|state| {
+                        state.expiry.is_none() && state.idle_order.is_empty()
+                    })
+                );
+            }
+            scheduler.join().await.unwrap();
+        })
+        .await;
     }
 
     #[tokio::test]
     async fn runs_a_task_through_the_runtime_with_commits_in_call_order() {
         let (session, scheduler) = open_scheduler().await;
         let id = create_steps(&session, json!({ "n": 2 })).await;
-        let settled = scheduler
-            .wait_for_task(id, &chord::context::BACKGROUND_CONTEXT)
+        let settled = session
+            .core()
+            .call({
+                let scheduler = scheduler.clone();
+                move || scheduler.wait_for_task(id, &chord::context::BACKGROUND_CONTEXT)
+            })
             .await
             .unwrap();
         assert_eq!(
@@ -7134,39 +7174,45 @@ mod tests {
                 ),
             ]
         );
-        scheduler.join().await.unwrap();
+        on_core(&session, scheduler, |scheduler| async move {
+            scheduler.join().await.unwrap();
+        })
+        .await;
     }
 
     #[tokio::test]
     async fn blocked_subjects_without_a_definition_are_missing_their_task() {
         let (session, scheduler) = open_scheduler().await;
         let id = create_steps(&session, json!({ "n": 1 })).await;
-        let settled = scheduler
-            .wait_for_task(id, &chord::context::BACKGROUND_CONTEXT)
-            .await
-            .unwrap();
-        let mut record: TaskRecord = settled;
-        assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
-        record.state = pi_js::from_value(pending()).unwrap();
-        assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
-        record.kind = "app.unknown".to_owned();
-        let subject = blocked_subject(&record);
-        assert_eq!(
-            (
-                subject.id,
-                subject.kind.as_str(),
-                subject.version,
-                subject.status
-            ),
-            (id, "app.unknown", 1, TaskStatus::Pending)
-        );
-        assert_eq!(
-            scheduler.blocked_reason(&subject),
-            Some(BlockedReason::MissingTask)
-        );
-        record.abort_requested = true;
-        assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
-        scheduler.join().await.unwrap();
+        on_core(&session, scheduler, move |scheduler| async move {
+            let settled = scheduler
+                .wait_for_task(id, &chord::context::BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            let mut record: TaskRecord = settled;
+            assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
+            record.state = pi_js::from_value(pending()).unwrap();
+            assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
+            record.kind = "app.unknown".to_owned();
+            let subject = blocked_subject(&record);
+            assert_eq!(
+                (
+                    subject.id,
+                    subject.kind.as_str(),
+                    subject.version,
+                    subject.status
+                ),
+                (id, "app.unknown", 1, TaskStatus::Pending)
+            );
+            assert_eq!(
+                scheduler.blocked_reason(&subject),
+                Some(BlockedReason::MissingTask)
+            );
+            record.abort_requested = true;
+            assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
+            scheduler.join().await.unwrap();
+        })
+        .await;
     }
 
     /// The run in TypeScript at the pin: `app.steps` as harness.rs's tests define it, under a telemetry context whose

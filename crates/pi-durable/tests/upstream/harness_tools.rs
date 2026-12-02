@@ -1,9 +1,6 @@
 //! Port of packages/durable/test/harness-tools.test.ts at upstream 0b251093e.
 //!
 //! Deviations from upstream:
-//! - Parallel tools append their results in completion order, and Rust's tasks complete in another order than
-//!   upstream's microtasks (PORTING.md, "Deviations"), so results are picked by call ID where upstream destructures
-//!   them by position.
 //! - `${call.arguments.text}!` is [`js_template`], which writes a value as a JavaScript template does.
 //! - Temporary directories are `tempfile` directories, removed when the test ends.
 //! - Documents, task inputs, and diagnostics are compared as JSON, so `undefined` is an absent member or `null` in a
@@ -534,8 +531,8 @@ mod tool_round {
         )
         .await;
         assert_eq!(status, "done");
-        let results = by_id(&entries);
-        let (ghost, echo) = (&results["c1"], &results["c2"]);
+        let results = results(&entries);
+        let (ghost, echo) = (&results[0], &results[1]);
         assert_match_object(
             &serde_json::to_value(ghost).unwrap(),
             &json!({ "toolCallId": "c1", "isError": true }),
@@ -756,7 +753,7 @@ mod tool_round {
         )
         .await;
         assert_eq!(status, "done");
-        let late = &by_id(&entries)["c2"];
+        let late = &results(&entries)[1];
         assert_eq!(
             result_text(late),
             "<harness>\n[error] Tool second is not available\n</harness>"

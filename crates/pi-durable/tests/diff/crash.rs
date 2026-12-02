@@ -46,8 +46,10 @@
 //! (fixtures/scenarios/README.md), so at tool-signal's point 4 the new process's retry after its 2000 ms backoff
 //! starts the tool before the signal goes out.
 //!
-//! The order of two independent tasks that run at once is not matched (PORTING.md, "Deviations from upstream"), so
-//! scenarios where such tasks race order their work with gates (fixtures/scenarios/README.md, "Gates").
+//! `summaryResponses` relaxes no order of Rust's against TypeScript's: both resumed runs get the same queues, and their
+//! requests and commits are compared with the reference in order. It covers an order that depends on time, the
+//! turn's repeated request waiting out its retry backoff while a compaction asks for its summary, the kind of order
+//! PORTING.md ("Deviations from upstream") leaves to scenarios' gates (fixtures/scenarios/README.md, "Gates").
 //!
 //! With `PI_CRASH_OUT` set, every run's files stay in `<PI_CRASH_OUT>/<scenario>/<N>/`.
 

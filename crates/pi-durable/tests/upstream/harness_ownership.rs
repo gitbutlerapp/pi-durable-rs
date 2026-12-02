@@ -1340,11 +1340,16 @@ mod ownership {
         frees_an_owner_once_the_last_work_below_ended_tasks_ends(false).await;
     }
 
-    // A current-thread runtime, as for every Harness (PORTING.md, "Runtime"): on a multi-thread one a job on another
-    // thread can read the scheduler between a commit's writer unregistering its keys and its publication, and finalize
-    // a sibling twice ("Task N is already terminal").
-    #[tokio::test]
+    // A multi-thread runtime: the Harness's core runs on its own thread whatever the caller's runtime, so no job reads
+    // the scheduler between a commit's writer unregistering its keys and its publication, which finalized a sibling
+    // twice ("Task N is already terminal") while jobs ran on the caller's worker threads.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn finalizes_many_held_siblings_that_end_together_in_one_pass() {
+        finalizes_many_held_siblings().await;
+    }
+
+    /// The body of `finalizes_many_held_siblings_that_end_together_in_one_pass`, which `rust_port` repeats.
+    pub(super) async fn finalizes_many_held_siblings() {
         let t = tasks();
         let Opened { harness, root, .. } = open_memory(&t).await;
         // Top holds 1000 held children, each holding one live leaf; the leaves end in one commit.
@@ -3197,5 +3202,17 @@ mod owned_conversations_from_tools_and_supervisors {
         // The root never waited for the background supervisor.
         opened.root.wait_for_idle(&context()).await.unwrap();
         opened.harness.close(&context()).await.unwrap();
+    }
+}
+
+/// Rust only: repetitions on a multi-thread runtime of a case whose failure there showed a Harness core running on its
+/// caller's worker threads.
+mod rust_port {
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn finalizes_many_held_siblings_that_end_together_in_one_pass_50_times_on_a_multi_thread_runtime()
+     {
+        for _ in 0..50 {
+            super::ownership::finalizes_many_held_siblings().await;
+        }
     }
 }

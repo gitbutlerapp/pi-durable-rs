@@ -7,7 +7,9 @@ test target `pi_durable_scenarios` (`crates/pi-durable/tests/scenarios/`). RUNBO
 - `expected/<name>/`: TypeScript's recorded run, written by `scripts/record-scenarios.sh` with
   `oracle/run-scenario.mjs`. Never edit these to match Rust; change the scenario and record it again.
 - `protected.txt`: checks that matched at a landing, one `<scenario>::<check>` per line. `scripts/score.py protect`
-  adds to it; the target fails when one of them stops matching.
+  adds to it; the target fails when one of them stops matching. The `harness-mt` check runs the `harness` check with
+  the Rust runner on a multi-threaded tokio runtime, and is protected and required whenever its scenario's `harness`
+  check is; the score does not count it.
 
 ## Recorded files
 
@@ -88,8 +90,9 @@ clock then. With `gate`, the response waits for that gate before it is built and
 
 ## Gates
 
-The order of two independent tasks that run at once, such as parallel tool calls or a compaction and a generation, is
-decided by upstream's microtask counts. It is not part of upstream's contract, and Rust does not match it (PORTING.md,
+Two independent tasks that run at once without I/O between them, such as nested calls that resolve at once, run in
+upstream's order in Rust too (PORTING.md, "Ordering guarantees"). Their order is not matched where it depends on I/O
+timing: a SQLite answer, a provider stream, a timer, such as a compaction racing a generation (PORTING.md,
 "Deviations from upstream"). A scenario that runs such tasks at once orders their work with named gates, so only one
 of them can go on between two steps:
 

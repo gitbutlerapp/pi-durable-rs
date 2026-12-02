@@ -11,11 +11,11 @@
 //!   set of jobs whose outcome is not settled and the deliveries waiting for them ([`SessionImpl::fence`]): a chain of
 //!   nested futures would poll as deep as it is long, and overflow the stack with tens of thousands of queued jobs,
 //!   where a promise chain does not. `#enqueue` and `#maintain`
-//!   register a job in line order when they are called, as upstream does, and spawn it as a task on the current tokio
-//!   runtime, so it runs as a promise chain does, whether or not anyone polls the handle they return. Dropping the
+//!   register a job in line order when they are called, as upstream does, and spawn it as a task on the Session's
+//!   core (`core_thread`), so it runs as a promise chain does, whether or not anyone polls the handle they return. Dropping the
 //!   handle does not cancel the job. Their callbacks are therefore `'static`.
-//! - `queueMicrotask` and `SETTLED.then` (the host dispatch of a commit) spawn a task on the current tokio runtime: it
-//!   runs after the publication that queued it, before the continuations of the waits that publication resolves.
+//! - `queueMicrotask` and `SETTLED.then` (the host dispatch of a commit) spawn a task on the core: it runs after the
+//!   publication that queued it, before the continuations of the waits that publication resolves.
 //! - Errors (`unknown`) are [`AbortReason`]s. The throw of a host observer (`advance` and `end`), a close listener, a
 //!   telemetry adapter and a Storage scope is its `Err`, which the Session handles as upstream's catch does. A panic
 //!   is a bug and is not caught.
@@ -60,6 +60,7 @@ use crate::documents::{
 };
 use crate::errors::{ReadOnlySession, SessionFailed, StorageRequestError};
 use crate::ids::{Identity, identity_problem};
+use crate::session::core_thread::{Core, CoreHandle, detach_here};
 use crate::timers::{Timers, host_timers};
 use crate::types::{
     CloseListener, CommitChange, CommitChangeFn, CommitObservation, CommitObserver, CommitOptions,
@@ -271,13 +272,14 @@ fn settled() -> Signal {
     futures::future::ready(()).boxed().shared()
 }
 
-/// Run a line job as its own task on the current tokio runtime, and return a handle that resolves with its result. A
+/// Run a line job as its own task on the Session's core, and return a handle that resolves with its result. A
 /// JavaScript promise chain runs whether or not anyone awaits it; so does the job, in line order, whatever its caller
 /// polls. Dropping the handle does not cancel the job. A panic in the job resumes in whoever awaits the handle.
 fn spawn_job<R: Send + 'static>(
+    core: &CoreHandle,
     job: impl Future<Output = R> + Send + 'static,
 ) -> BoxFuture<'static, R> {
-    let handle = tokio::spawn(job);
+    let handle = core.spawn(job);
     async move {
         match handle.await {
             Ok(result) => result,
@@ -555,6 +557,8 @@ pub struct SessionImpl {
     /// instance instead.
     #[cfg(feature = "test-hooks")]
     touch_hook: Mutex<Option<TouchHook>>,
+    /// The thread the Session's core runs on (`core_thread`); last, so it stops after the rest is dropped.
+    core: Core,
 }
 
 /// What `SessionImpl::set_touch_hook()` installs.
@@ -583,6 +587,7 @@ impl SessionImpl {
             .shared();
         let read_only = options.read_only;
         let now = options.now.unwrap_or_else(|| Arc::new(|| Ok(date_now())));
+        let core = Core::start();
         Arc::new_cyclic(|weak: &Weak<SessionImpl>| {
             // A read-only Session shows a Storage another process writes, so nothing it reads stays current.
             let cached = (!read_only).then(|| Arc::new(CachedStorage::new(storage.clone())));
@@ -677,8 +682,14 @@ impl SessionImpl {
                     failed: Some(failed_sender),
                     closed: Some(closed_sender),
                 }),
+                core,
             }
         })
+    }
+
+    /// The core thread the Session and its Harness run on.
+    pub fn core(&self) -> &CoreHandle {
+        self.core.handle()
     }
 
     /// Set the members a subclass overrides (`SessionHooks`); once.
@@ -864,6 +875,14 @@ impl SessionImpl {
         at: Option<usize>,
         own: Option<&[usize]>,
     ) {
+        if !self.core().on_core() {
+            let this = self.arc();
+            let context = context.cloned();
+            let own = own.map(<[usize]>::to_vec);
+            return self
+                .core()
+                .call_sync(move || this.fail(error, context.as_ref(), at, own.as_deref()));
+        }
         let failed = {
             let mut state = self.state.lock();
             if state.failure.is_some() {
@@ -903,6 +922,7 @@ impl SessionImpl {
         scope: Option<TransactionScope>,
         options: Option<CommitOptions>,
     ) -> BoxFuture<'static, Result<T, AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [context] => this.commit_with(change, &context, scope, options));
         let within_ms = match self
             .assert_usable()
             .and_then(|()| self.deferral(options.and_then(|options| options.persistence)))
@@ -931,6 +951,7 @@ impl SessionImpl {
         change: CommitWithFn<'static, T>,
         context: &Context,
     ) -> BoxFuture<'static, Result<T, AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [context] => this.commit_internal(change, &context));
         if let Err(error) = self.assert_usable() {
             return futures::future::ready(Err(error)).boxed();
         }
@@ -994,6 +1015,7 @@ impl SessionImpl {
         + Send
         + 'static,
     ) -> BoxFuture<'static, Result<T, AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [] => this.read_on_line(job));
         if let Err(error) = self.assert_usable() {
             return futures::future::ready(Err(error)).boxed();
         }
@@ -1280,7 +1302,7 @@ impl SessionImpl {
             state.closing = Some(closing.clone());
             closing
         };
-        tokio::spawn(closing.clone());
+        drop(self.core().spawn(closing.clone()));
         self.notify_close();
         closing
     }
@@ -1398,6 +1420,7 @@ impl SessionImpl {
         &self,
         writes: impl FnOnce() -> Vec<StorageWrite> + Send + 'static,
     ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [] => this.write_at_close(writes));
         let session = self.arc();
         self.maintain(move |index| {
             async move {
@@ -1444,6 +1467,7 @@ impl SessionImpl {
         &self,
         observer: Arc<dyn CommitObserver>,
     ) -> Result<CommitObservation, AbortReason> {
+        crate::off_core_sync!(self.core(), this = self.arc(), [] => this.try_observe_commits(observer));
         self.assert_usable()?;
         let id = self.next_listener();
         // The detach and the report close over the Session, as upstream's do: an attached observation keeps its
@@ -1467,7 +1491,7 @@ impl SessionImpl {
             .commit_listeners
             .insert(id, guarded.clone());
         Ok(CommitObservation {
-            detach: Arc::new(move || guarded.detach()),
+            detach: detach_here(Arc::new(move || guarded.detach())),
         })
     }
 
@@ -1482,15 +1506,16 @@ impl SessionImpl {
     /// They run at the commit's publication, synchronously, so they call no Storage method, run no task code, and
     /// contain every host callback; the waits they resolve and the aborts they queue run after host observers.
     pub fn follow_commits(&self, listener: InternalListener) -> Result<Detach, AbortReason> {
+        crate::off_core_sync!(self.core(), this = self.arc(), [] => this.follow_commits(listener));
         self.assert_usable()?;
         let id = self.next_listener();
         self.state.lock().internal_listeners.insert(id, listener);
         let session = self.weak.clone();
-        Ok(Arc::new(move || {
+        Ok(detach_here(Arc::new(move || {
             if let Some(session) = session.upgrade() {
                 session.state.lock().internal_listeners.shift_remove(&id);
             }
-        }))
+        })))
     }
 
     // early: needed by durable-harness-tests-lifecycle
@@ -1505,20 +1530,22 @@ impl SessionImpl {
     /// Register a listener called synchronously when close begins, also when a failure closes the Session (`failure`
     /// is then set). It must not block or call Session operations; a throw is reported.
     pub fn try_subscribe_close(&self, listener: Arc<CloseListener>) -> Result<Detach, AbortReason> {
+        crate::off_core_sync!(self.core(), this = self.arc(), [] => this.try_subscribe_close(listener));
         self.assert_usable()?;
         let id = self.next_listener();
         self.state.lock().close_listeners.insert(id, listener);
         let session = self.weak.clone();
-        Ok(Arc::new(move || {
+        Ok(detach_here(Arc::new(move || {
             if let Some(session) = session.upgrade() {
                 session.state.lock().close_listeners.shift_remove(&id);
             }
-        }))
+        })))
     }
 
     /// Drop every loaded tracker on the mutation line, held changes stored first; later access cold-loads from
     /// Storage.
     pub fn unload_documents(&self) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [] => this.unload_documents());
         let session = self.arc();
         self.maintain(move |_| {
             async move {
@@ -1541,6 +1568,7 @@ impl SessionImpl {
     /// how many sweep jobs were queued on the line so far, how many documents have held changes, how many live tasks
     /// have their documents indexed, and how many conversations have their newest entry kept.
     pub fn document_cache_sizes(&self) -> DocumentCacheSizes {
+        crate::off_core_sync!(self.core(), this = self.arc(), [] => this.document_cache_sizes());
         let state = self.state.lock();
         DocumentCacheSizes {
             cached: state.documents.len(),
@@ -1556,6 +1584,7 @@ impl SessionImpl {
     /// Internal, for tests that bound memory: jobs whose outcome is not delivered yet, keys with an unpublished
     /// writer, and record reads in flight in the cache. All three are 0 once the line is idle.
     pub fn line_sizes(&self) -> LineSizes {
+        crate::off_core_sync!(self.core(), this = self.arc(), [] => this.line_sizes());
         LineSizes {
             outstanding: self.state.lock().outstanding,
             unpublished: self.writer.unpublished(),
@@ -1681,7 +1710,7 @@ impl SessionImpl {
             drop(work);
         };
         if delay <= 0.0 {
-            tokio::spawn(async move { run() });
+            drop(self.core().spawn(async move { run() }));
             return;
         }
         // A timer that fires early sweeps nothing and arms the next one.
@@ -2355,7 +2384,7 @@ impl SessionImpl {
         // The queued dispatch keeps the Session and its owner alive until it ran, as upstream's microtask does.
         let session = self.keep_alive();
         let context = context.clone();
-        tokio::spawn(async move {
+        drop(self.core().spawn(async move {
             let observers: Vec<_> = session
                 .state
                 .lock()
@@ -2366,7 +2395,7 @@ impl SessionImpl {
             for observer in observers {
                 observer.advance(&publication, &context);
             }
-        });
+        }));
     }
 
     /// On the line, as one job: load the document at `resolved` and `attach` to it, so the attachment sees every
@@ -2421,7 +2450,7 @@ impl SessionImpl {
             false,
         );
         // The rest of upstream's async frame, its `finally` included, runs whether or not anyone polls the result.
-        spawn_job(async move {
+        spawn_job(self.core(), async move {
             let attached = attached.await;
             // Upstream's `finally { removeEventListener(...) }`. The guard also removes it when the runtime cancels
             // this job as it shuts down.
@@ -2775,7 +2804,7 @@ impl SessionImpl {
             session: session.clone(),
             index: job.index,
         };
-        spawn_job(async move {
+        spawn_job(self.core(), async move {
             let mut guard = JobGuard {
                 session: session.clone(),
                 job: job.clone(),
@@ -2797,7 +2826,9 @@ impl SessionImpl {
                     after: Some(after),
                 }) => {
                     admitted = true;
-                    let published = after.await;
+                    // `await outcome` resumes a microtask after the publication settled it, after the host dispatch it
+                    // queued, even when the writer published at the admission (`core_thread::promise`).
+                    let published = crate::session::core_thread::promise(after).await;
                     session.ended(&job);
                     published.map(|()| value)
                 }
@@ -2901,7 +2932,7 @@ impl SessionImpl {
             (job, previous, line_done)
         };
         let session = self.arc();
-        spawn_job(async move {
+        spawn_job(self.core(), async move {
             previous.await;
             let result = session.on_line(&job, work).await;
             drop(line_done);
@@ -3241,6 +3272,7 @@ impl DocumentReader for SessionImpl {
         args: DocArgs,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [token, context] => DocumentReader::snapshot(&*this, &token, args, &context));
         self.snapshot_impl(token, args, context)
     }
 
@@ -3251,6 +3283,7 @@ impl DocumentReader for SessionImpl {
         at: EntryId,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [token, context] => DocumentReader::snapshot_as_of(&*this, &token, args, at, &context));
         self.snapshot_as_of_impl(token, args, at, context)
     }
 }
@@ -3262,6 +3295,7 @@ impl DocumentObserver for SessionImpl {
         args: DocArgs,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [token, context] => DocumentObserver::watch_doc(&*this, &token, args, &context));
         self.watch_doc_impl(token, args, context)
     }
 }
@@ -3278,6 +3312,7 @@ impl Session for SessionImpl {
     }
 
     fn close(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [context] => Session::close(&*this, &context));
         let closing = self.begin_close(context);
         let context = context.clone();
         async move { await_with_context(closing, &context).await }.boxed()
@@ -3294,10 +3329,12 @@ impl Session for SessionImpl {
         observer: Arc<dyn Observer<JsonObject>>,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<Observation<JsonObject>>, AbortReason>> {
+        crate::off_core!(self.core(), this = self.arc(), [token, context] => Session::observe_doc(&*this, &token, args, observer, &context));
         self.observe_doc_impl(token, args, observer, context)
     }
 
     fn observe_commits(&self, observer: Arc<dyn CommitObserver>) -> CommitObservation {
+        crate::off_core_sync!(self.core(), this = self.arc(), [] => Session::observe_commits(&*this, observer));
         match self.try_observe_commits(observer.clone()) {
             Ok(observation) => observation,
             Err(error) => {
@@ -3312,6 +3349,7 @@ impl Session for SessionImpl {
     }
 
     fn subscribe_close(&self, listener: Box<CloseListener>) -> Detach {
+        crate::off_core_sync!(self.core(), this = self.arc(), [] => Session::subscribe_close(&*this, listener));
         self.try_subscribe_close(Arc::from(listener))
             .unwrap_or_else(|_| Arc::new(|| {}))
     }
@@ -3536,7 +3574,7 @@ pub fn observation<T>(
 ) -> Observation<T> {
     Observation {
         value,
-        detach: Arc::new(move || guarded.detach()),
+        detach: detach_here(Arc::new(move || guarded.detach())),
     }
 }
 
@@ -3967,6 +4005,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::documents::define_doc;
     use crate::errors::error_message;
+    use crate::session::core_thread::{eventually, eventually_async, steady};
     use crate::storage::memory::MemoryStorage;
     use crate::types::{
         CommitResult, CommonDocDefinition, DocDefinition, DocumentFork, DocumentHistory,
@@ -4040,10 +4079,15 @@ pub(crate) mod tests {
         ))
     }
 
-    /// The Session clock on tokio's clock, which a paused test advances.
+    /// The Session clock on tokio's clock, which a paused test advances: the clock of the test's runtime, also when
+    /// the core thread reads it, as the Session's timers sleep there.
     fn tokio_clock() -> Option<SessionClock> {
+        let runtime = tokio::runtime::Handle::current();
         let start = tokio::time::Instant::now();
-        Some(Arc::new(move || Ok(start.elapsed().as_secs_f64() * 1000.0)))
+        Some(Arc::new(move || {
+            let _runtime = runtime.enter();
+            Ok(start.elapsed().as_secs_f64() * 1000.0)
+        }))
     }
 
     /// `session_with_root()` with `options`.
@@ -4577,31 +4621,32 @@ pub(crate) mod tests {
             closed: AtomicBool::new(false),
         });
         let session = create_session(failing.clone(), None);
-        session
-            .commit_with(
-                change(|tx| {
-                    async move {
-                        tx.create_root_conversation().await?;
-                        tx.doc(&notes(), root_args(), None).await?;
-                        Ok(())
-                    }
-                    .boxed()
-                }),
-                &context(),
-                None,
-                None,
-            )
-            .await
-            .unwrap();
+        steady(session.commit_with(
+            change(|tx| {
+                async move {
+                    tx.create_root_conversation().await?;
+                    tx.doc(&notes(), root_args(), None).await?;
+                    Ok(())
+                }
+                .boxed()
+            }),
+            &context(),
+            None,
+            None,
+        ))
+        .await
+        .unwrap();
         let deferred = Some(CommitOptions {
             persistence: Some(CommitPersistence::Deferred {
                 within_ms: Some(50.0),
             }),
         });
-        push_note(&session, "soon", deferred).await.unwrap();
+        steady(push_note(&session, "soon", deferred)).await.unwrap();
         assert_eq!(session.document_cache_sizes().held, 1);
         tokio::time::sleep(Duration::from_millis(100)).await;
         settle().await;
+        // The timer fired on the test's runtime; the store runs on the core.
+        eventually(|| session.document_cache_sizes().held == 0).await;
         assert_eq!(session.document_cache_sizes().held, 0);
         assert_eq!(stored_notes(&failing.memory).await, items(&["soon"]));
     }
@@ -4609,17 +4654,17 @@ pub(crate) mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_pending_hold_timer_keeps_its_session_until_it_stored_the_held_commits() {
         // No eviction timer, so nothing but the hold timer can keep the Session alive.
-        let (memory, session) = session_with_root_using(CreateSessionOptions {
+        let (memory, session) = steady(session_with_root_using(CreateSessionOptions {
             set_timer: no_eviction_timer(),
             ..CreateSessionOptions::default()
-        })
+        }))
         .await;
         let deferred = Some(CommitOptions {
             persistence: Some(CommitPersistence::Deferred {
                 within_ms: Some(50.0),
             }),
         });
-        push_note(&session, "held", deferred).await.unwrap();
+        steady(push_note(&session, "held", deferred)).await.unwrap();
         settle().await;
         let weak = Arc::downgrade(&session);
         drop(session);
@@ -4629,18 +4674,21 @@ pub(crate) mod tests {
         assert_eq!(stored_notes(&memory).await, items(&[]));
         tokio::time::sleep(Duration::from_millis(100)).await;
         settle().await;
+        // The timer fired on the test's runtime; the store runs on the core.
+        eventually_async(|| async { stored_notes(&memory).await == items(&["held"]) }).await;
         assert_eq!(stored_notes(&memory).await, items(&["held"]));
         // Once it ran, nothing keeps the Session.
+        eventually(|| weak.upgrade().is_none()).await;
         assert!(weak.upgrade().is_none());
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_pending_document_sweep_keeps_its_session_until_it_evicted_what_expired() {
-        let (_memory, session) = session_with_root_using(CreateSessionOptions {
+        let (_memory, session) = steady(session_with_root_using(CreateSessionOptions {
             now: tokio_clock(),
             document_retention_ms: Some(50.0),
             ..CreateSessionOptions::default()
-        })
+        }))
         .await;
         settle().await;
         assert_eq!(session.document_cache_sizes().idle, 1);
@@ -4651,6 +4699,8 @@ pub(crate) mod tests {
         assert!(weak.upgrade().is_some());
         tokio::time::sleep(Duration::from_millis(100)).await;
         settle().await;
+        // The sweep runs on the core once its timer fired on the test's runtime.
+        eventually(|| weak.upgrade().is_none()).await;
         // The sweep evicted the idle document and armed no other timer.
         assert!(weak.upgrade().is_none());
     }
@@ -4678,40 +4728,42 @@ pub(crate) mod tests {
         assert!(commits.ends.lock().is_empty());
     }
 
-    /// A host `setTimer` that holds the first timer of one kind inside the host call until the test lets it go, as a
-    /// thread preempted between the Session's publication of the timer and the store of its disarm. Other timers are
-    /// dropped.
-    struct BlockingTimer {
+    /// A host `setTimer` that runs `during` inside the first host call for a timer of one kind, as a host that calls
+    /// back into the Session while it arms the timer, between the Session's publication of the timer and the store of
+    /// its disarm. Other timers are dropped.
+    ///
+    /// The Session arms its timers on its core, and a call from another thread enters the core only once the host
+    /// call returned: only a host that calls the Session on the core, inside the call, can reach it in between.
+    struct ReentrantTimer {
         set_timer: SetTimer,
-        /// Gets a message once the held timer is in the host call.
-        arming: std::sync::mpsc::Receiver<()>,
-        /// Lets the host call return.
-        go: std::sync::mpsc::Sender<()>,
+        /// What the held host call runs before it returns.
+        during: During,
         /// The held timer's callback, until its disarm drops it.
         callback: Arc<Mutex<Option<crate::types::TimerCallback>>>,
         disarmed: Arc<AtomicBool>,
     }
 
-    fn blocking_timer(background: bool) -> BlockingTimer {
-        let (arming_sender, arming) = std::sync::mpsc::channel();
-        let (go, go_receiver) = std::sync::mpsc::channel();
-        let (arming_sender, go_receiver) = (Mutex::new(arming_sender), Mutex::new(go_receiver));
+    /// What the held host call of a [`ReentrantTimer`] runs, set by the test.
+    type During = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+    fn reentrant_timer(background: bool) -> ReentrantTimer {
+        let during: During = Arc::default();
         let callback: Arc<Mutex<Option<crate::types::TimerCallback>>> = Arc::default();
         let disarmed = Arc::new(AtomicBool::new(false));
         let held = AtomicBool::new(false);
         let set_timer: SetTimer = {
-            let (callback, disarmed) = (callback.clone(), disarmed.clone());
+            let (during, callback, disarmed) = (during.clone(), callback.clone(), disarmed.clone());
             Arc::new(
                 move |timer, _delay_ms, options: crate::types::SetTimerOptions| {
                     if options.background != background || held.swap(true, Ordering::SeqCst) {
                         return Ok(Some(Box::new(|| {}) as crate::types::Disarm));
                     }
                     *callback.lock() = Some(timer);
-                    arming_sender.lock().send(()).unwrap();
-                    go_receiver
+                    let run = during
                         .lock()
-                        .recv_timeout(Duration::from_secs(10))
-                        .unwrap();
+                        .take()
+                        .expect("the test set what the host call runs");
+                    run();
                     let (callback, disarmed) = (callback.clone(), disarmed.clone());
                     Ok(Some(Box::new(move || {
                         disarmed.store(true, Ordering::SeqCst);
@@ -4721,32 +4773,32 @@ pub(crate) mod tests {
                 },
             )
         };
-        BlockingTimer {
+        ReentrantTimer {
             set_timer,
-            arming,
-            go,
+            during,
             callback,
             disarmed,
         }
     }
 
-    /// Wait on another thread until the held timer is in the host call.
-    async fn armed_in_host(arming: std::sync::mpsc::Receiver<()>) {
-        tokio::task::spawn_blocking(move || arming.recv_timeout(Duration::from_secs(10)))
-            .await
-            .unwrap()
-            .unwrap();
+    /// Fail `session` from inside the host call that arms the held timer.
+    fn fail_during(during: &During, session: &Arc<SessionImpl>) {
+        let session = Arc::downgrade(session);
+        *during.lock() = Some(Box::new(move || {
+            if let Some(session) = session.upgrade() {
+                session.fail(AbortReason::value("failed"), None, None, None);
+            }
+        }));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_hold_timer_disarmed_while_the_host_arms_it_is_disarmed_once_armed() {
-        let BlockingTimer {
+        let ReentrantTimer {
             set_timer,
-            arming,
-            go,
+            during,
             callback,
             disarmed,
-        } = blocking_timer(false);
+        } = reentrant_timer(false);
         let (_memory, session) = session_with_root_using(CreateSessionOptions {
             set_timer: Some(set_timer),
             ..CreateSessionOptions::default()
@@ -4757,13 +4809,10 @@ pub(crate) mod tests {
                 within_ms: Some(50.0),
             }),
         });
-        let pushing = tokio::spawn(push_note(&session, "held", deferred));
-        armed_in_host(arming).await;
-        // Another thread fails the Session while the host arms the hold timer: its close disarms the timer before the
-        // Session stored the disarm.
-        session.fail(AbortReason::value("failed"), None, None, None);
-        go.send(()).unwrap();
-        let _ = pushing.await.unwrap();
+        // The host fails the Session while it arms the hold timer: the close disarms the timer before the Session
+        // stored the disarm.
+        fail_during(&during, &session);
+        let _ = push_note(&session, "held", deferred).await;
         assert!(disarmed.load(Ordering::SeqCst));
         // The timer no longer references the Session.
         assert!(callback.lock().is_none());
@@ -4771,13 +4820,12 @@ pub(crate) mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_document_sweep_disarmed_while_the_host_arms_it_is_disarmed_once_armed() {
-        let BlockingTimer {
+        let ReentrantTimer {
             set_timer,
-            arming,
-            go,
+            during,
             callback,
             disarmed,
-        } = blocking_timer(true);
+        } = reentrant_timer(true);
         let session = create_session(
             Arc::new(MemoryStorage::new()),
             Some(CreateSessionOptions {
@@ -4786,24 +4834,23 @@ pub(crate) mod tests {
                 ..CreateSessionOptions::default()
             }),
         );
+        fail_during(&during, &session);
         // The root's `notes` goes idle once the commit is published, which arms the sweep.
-        let creating = tokio::spawn(session.commit_with(
-            change(|tx| {
-                async move {
-                    tx.create_root_conversation().await?;
-                    tx.doc(&notes(), root_args(), None).await?;
-                    Ok(())
-                }
-                .boxed()
-            }),
-            &context(),
-            None,
-            None,
-        ));
-        armed_in_host(arming).await;
-        session.fail(AbortReason::value("failed"), None, None, None);
-        go.send(()).unwrap();
-        let _ = creating.await.unwrap();
+        let _ = session
+            .commit_with(
+                change(|tx| {
+                    async move {
+                        tx.create_root_conversation().await?;
+                        tx.doc(&notes(), root_args(), None).await?;
+                        Ok(())
+                    }
+                    .boxed()
+                }),
+                &context(),
+                None,
+                None,
+            )
+            .await;
         assert!(disarmed.load(Ordering::SeqCst));
         assert!(callback.lock().is_none());
     }

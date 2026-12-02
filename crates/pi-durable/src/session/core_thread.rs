@@ -1,0 +1,810 @@
+//! The core thread of a Session and the Harness on it. Rust only: upstream has no file for it, as JavaScript runs all
+//! of it on its one thread.
+//!
+//! PLAN.md, "Harness concurrency", and PORTING.md, "Runtime": a Harness's core (the Session line, the writer, the
+//! scheduler, task state, publication, observers) runs on one thread of its own, on a current-thread tokio runtime,
+//! whatever runtime its caller uses. Upstream's ordering guarantees come from JavaScript's single thread; here they come
+//! from that thread and from how work enters and leaves it:
+//! - Every task of the core runs on the core thread, without tokio's cooperative budget
+//!   (`tokio::task::unconstrained`): a ready channel or timer never returns `Pending` to make a task yield, so a
+//!   section that runs straight through in JavaScript runs straight through here.
+//! - A call from another thread enters the core through its inbox and runs there while the caller waits, so it ran
+//!   at the call, as a JavaScript call runs its synchronous part at once; the calls of one thread run in the order it
+//!   makes them ([`CoreHandle::enter`]). A call made on the core thread (from a tool, hook or observer) runs at once.
+//! - The result of a call from another thread is handed over as JavaScript resumes an `await`: the core waits until
+//!   the woken caller has resumed (on a single-threaded runtime, until its task yields again), running the calls it
+//!   makes meanwhile and nothing else ([`Delivered`], [`hold`]). What the caller does right after its `await` therefore
+//!   comes before the core's next step, as a microtask comes before the next task in JavaScript.
+//! - A caller on a single-threaded runtime holds the core for each synchronous stretch of its code ([`Segment`]):
+//!   nothing else runs on the core between the calls it makes without yielding.
+//! - The runtime polls its local queue (tasks woken on the core thread: the microtasks) before work from other threads
+//!   and the drivers (I/O completions, timers: the macrotasks), `global_queue_interval` and `event_interval` set to
+//!   their maximum. This is close to JavaScript's split, but no guarantee rests on it: one that spans several tasks
+//!   orders them explicitly.
+//! - Timers sleep on the runtime the Session was opened on (the shared runtime), and their callbacks run on the core.
+//!
+//! A caller on a multi-threaded runtime runs in parallel with the core between its calls: the core waits only until
+//! it resumed after an `await` (polled the result), not until it yields again, which nothing can observe there.
+//!
+//! The thread stops once the Session is dropped or the runtime it was opened on shuts down, as a Session's tasks on
+//! that runtime ended with it before; the core's tasks are dropped then.
+
+use std::cell::RefCell;
+use std::future::Future;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::task::{Context, Poll, Waker};
+use std::thread::ThreadId;
+use std::time::Duration;
+
+use futures::FutureExt;
+use futures::channel::oneshot;
+use futures::future::BoxFuture;
+use parking_lot::Mutex;
+use tokio::runtime::{Builder, Handle, RuntimeFlavor};
+use tokio::task::JoinHandle;
+
+/// Stack of the core thread: the futures of a deep task tree are polled on it.
+const CORE_STACK_BYTES: usize = 16 * 1024 * 1024;
+
+/// How long the core waits at most, without a message, for a caller it holds for ([`hold`]): one whose runtime stopped
+/// polling it, or that keeps a result's future without polling it again, holds back the core no longer.
+const HOLD_LIMIT: Duration = Duration::from_secs(2);
+
+thread_local! {
+    /// The core whose thread this is.
+    static CURRENT: RefCell<Option<CoreHandle>> = const { RefCell::new(None) };
+    /// The cores this thread holds in its current synchronous stretch ([`Segment`]).
+    static SEGMENTS: RefCell<Vec<Segment>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A Session's core thread, owned by the Session: dropping it stops the thread.
+pub struct Core {
+    handle: CoreHandle,
+    _stop: oneshot::Sender<()>,
+}
+
+/// A handle to a core thread, for running work on it.
+#[derive(Clone)]
+pub struct CoreHandle {
+    runtime: Handle,
+    thread: ThreadId,
+    /// The runtime the Session was opened on, where timers sleep; `None` when it was opened outside one.
+    shared: Option<Handle>,
+    /// The thread the Session was opened on.
+    opener: ThreadId,
+    inbox: Arc<Inbox>,
+}
+
+/// What enters the core from other threads, in the order it was sent.
+struct Inbox {
+    sender: Mutex<Sender<Message>>,
+    /// Read only on the core thread, by [`pump`] and [`hold`].
+    receiver: Mutex<Receiver<Message>>,
+    /// Wakes [`pump`].
+    posted: tokio::sync::Notify,
+    /// Calls that entered from other threads so far ([`hop`]).
+    entered: AtomicU64,
+    next_hold: AtomicU64,
+}
+
+enum Message {
+    /// A call to run.
+    Entry(Entry),
+    /// Hold the core for the caller until its `Release` comes ([`hold`]).
+    Hold(u64),
+    Release(u64),
+    /// Wake a task of the core that something on another thread woke ([`Proxied`]).
+    Wake(Waker),
+}
+
+/// A call that entered the core from another thread.
+type Entry = Box<dyn FnOnce() + Send>;
+
+impl Inbox {
+    fn post(&self, message: Message) {
+        // A core that stopped dropped the receiver; the caller finds that out.
+        let _ = self.sender.lock().send(message);
+        self.posted.notify_one();
+    }
+
+    fn hold_id(&self) -> u64 {
+        self.next_hold.fetch_add(1, Ordering::SeqCst)
+    }
+}
+
+/// Run what enters the core while it holds for nobody.
+async fn pump(inbox: Arc<Inbox>) {
+    loop {
+        inbox.posted.notified().await;
+        let Some(receiver) = inbox.receiver.try_lock() else {
+            continue;
+        };
+        while let Ok(message) = receiver.try_recv() {
+            match message {
+                Message::Entry(entry) => entry(),
+                Message::Hold(id) => hold_with(&receiver, id),
+                Message::Release(_) => {}
+                Message::Wake(waker) => waker.wake(),
+            }
+        }
+    }
+}
+
+/// Hold the core for hold `id`: block the core thread, running the calls that enter meanwhile and nothing else,
+/// until `id` and every hold that began meanwhile are released, or no message came for [`HOLD_LIMIT`].
+fn hold(inbox: &Inbox, id: u64) {
+    // A hold begun inside a call run by a hold is part of that hold.
+    if let Some(receiver) = inbox.receiver.try_lock() {
+        hold_with(&receiver, id);
+    }
+}
+
+fn hold_with(receiver: &Receiver<Message>, id: u64) {
+    let mut open = vec![id];
+    while !open.is_empty() {
+        match receiver.recv_timeout(HOLD_LIMIT) {
+            Ok(Message::Entry(entry)) => entry(),
+            Ok(Message::Hold(id)) => open.push(id),
+            Ok(Message::Release(id)) => open.retain(|open| *open != id),
+            // Queued now, run once the hold ends.
+            Ok(Message::Wake(waker)) => waker.wake(),
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+/// Releases hold `id` when dropped: with the task that marks the end of a caller's stretch on a single-threaded
+/// runtime, run or dropped with that runtime.
+struct Release {
+    inbox: Arc<Inbox>,
+    id: u64,
+    ended: Option<Arc<AtomicBool>>,
+}
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        if let Some(ended) = &self.ended {
+            ended.store(true, Ordering::SeqCst);
+        }
+        self.inbox.post(Message::Release(self.id));
+    }
+}
+
+/// The caller's runtime when it is a single-threaded one: there a task spawned now runs once the caller's task yields
+/// and the tasks woken before it ran.
+fn single_threaded_caller() -> Option<Handle> {
+    Handle::try_current()
+        .ok()
+        .filter(|caller| caller.runtime_flavor() == RuntimeFlavor::CurrentThread)
+}
+
+/// The end of a caller's stretch on the single-threaded runtime `caller`: releases the hold once the caller's task
+/// yields.
+fn release_when_yielded(caller: &Handle, release: Release) {
+    drop(caller.spawn(async move { drop(release) }));
+}
+
+impl Core {
+    /// Start a core thread. Called once per Session, from the runtime it is opened on.
+    pub fn start() -> Core {
+        let shared = Handle::try_current().ok();
+        let (stop, stopped) = oneshot::channel::<()>();
+        // Stops the core when the opening runtime shuts down and drops its tasks.
+        let (guard, unguarded) = oneshot::channel::<()>();
+        let (ready, started) = std::sync::mpsc::sync_channel::<(Handle, ThreadId)>(1);
+        let opener = std::thread::current().id();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let inbox = Arc::new(Inbox {
+            sender: Mutex::new(sender),
+            receiver: Mutex::new(receiver),
+            posted: tokio::sync::Notify::new(),
+            entered: AtomicU64::new(0),
+            next_hold: AtomicU64::new(0),
+        });
+        let handle_shared = shared.clone();
+        let handle_inbox = inbox.clone();
+        std::thread::Builder::new()
+            .name("pi-durable-core".to_owned())
+            .stack_size(CORE_STACK_BYTES)
+            .spawn(move || {
+                let runtime = Builder::new_current_thread()
+                    .enable_all()
+                    .global_queue_interval(u32::MAX)
+                    .event_interval(u32::MAX)
+                    .build()
+                    .expect("the core runtime builds");
+                let handle = CoreHandle {
+                    runtime: runtime.handle().clone(),
+                    thread: std::thread::current().id(),
+                    shared: handle_shared,
+                    opener,
+                    inbox: handle_inbox,
+                };
+                CURRENT.with(|current| *current.borrow_mut() = Some(handle.clone()));
+                let _ = ready.send((handle.runtime.clone(), handle.thread));
+                // Not proxied: the inbox wakes it.
+                runtime.spawn(tokio::task::unconstrained(pump(handle.inbox.clone())));
+                runtime.block_on(async move {
+                    futures::future::select(stopped, unguarded).await;
+                });
+                // Dropping the runtime drops the core's tasks, on this thread, with `CURRENT` still set.
+                drop(runtime);
+                CURRENT.with(|current| current.borrow_mut().take());
+            })
+            .expect("the core thread starts");
+        let (runtime, thread) = started.recv().expect("the core thread starts");
+        if let Some(shared) = &shared {
+            shared.spawn(async move {
+                let _guard = guard;
+                futures::future::pending::<()>().await;
+            });
+        } else {
+            // Only the Session's drop stops it.
+            std::mem::forget(guard);
+        }
+        Core {
+            handle: CoreHandle {
+                runtime,
+                thread,
+                shared,
+                opener,
+                inbox,
+            },
+            _stop: stop,
+        }
+    }
+
+    pub fn handle(&self) -> &CoreHandle {
+        &self.handle
+    }
+}
+
+impl CoreHandle {
+    /// The core whose thread the caller runs on, if it runs on one.
+    pub fn current() -> Option<CoreHandle> {
+        CURRENT.with(|current| current.borrow().clone())
+    }
+
+    /// Whether the caller runs on this core's thread.
+    pub fn on_core(&self) -> bool {
+        std::thread::current().id() == self.thread
+    }
+
+    /// Spawn a task of the core, without tokio's cooperative budget. From the core thread it joins the local queue
+    /// behind the tasks woken before it; from another thread it enters once the core has run what it has.
+    pub fn spawn<F>(&self, future: F) -> JoinHandle<F::Output>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        self.runtime.spawn(tokio::task::unconstrained(Proxied {
+            future,
+            proxy: None,
+            inbox: self.inbox.clone(),
+        }))
+    }
+
+    /// Run a call on the core: at once on the core thread; from another thread, its synchronous part `call` runs on the
+    /// core as [`CoreHandle::enter`] runs it, and the future it returns as a task of the core, whose result reaches
+    /// the caller as [`Delivered`] hands it over. A panic in the call resumes in the caller. The call runs whether or
+    /// not the result is polled, as a JavaScript promise chain does.
+    pub fn call<R: Send + 'static>(
+        &self,
+        call: impl FnOnce() -> BoxFuture<'static, R> + Send + 'static,
+    ) -> BoxFuture<'static, R> {
+        if self.on_core() {
+            return call();
+        }
+        let core = self.clone();
+        self.enter(move || {
+            let (deliver, delivered) = delivery(core.inbox.clone());
+            let future = call();
+            drop(core.spawn(async move {
+                // A core that stops drops `deliver`, and the caller waits forever, as for a promise that never
+                // settles.
+                let result = AssertUnwindSafe(future).catch_unwind().await;
+                // The caller's continuation is a microtask queued at the resolution: the ones queued before it, such
+                // as a document sweep the call's end queued, and the chains they go on with, run first.
+                microtask().await;
+                deliver.send(result);
+            }));
+            delivered.boxed()
+        })
+    }
+
+    /// Run a synchronous call on the core and return its result, as [`CoreHandle::enter`] does.
+    pub fn call_sync<R: Send + 'static>(&self, call: impl FnOnce() -> R + Send + 'static) -> R {
+        self.enter(call)
+    }
+
+    /// Run `call` on the core and return its result: at once on the core thread. From another thread, the call
+    /// enters the core's inbox and the caller waits while the core runs it, so it ran at the call. A panic in the
+    /// call resumes in the caller.
+    ///
+    /// A caller on a single-threaded runtime holds the core from its first call until its task yields ([`Segment`]).
+    pub fn enter<R: Send + 'static>(&self, call: impl FnOnce() -> R + Send + 'static) -> R {
+        if self.on_core() {
+            return call();
+        }
+        self.inbox.entered.fetch_add(1, Ordering::SeqCst);
+        Segment::hold(self);
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        self.inbox.post(Message::Entry(Box::new(move || {
+            let _ = sender.send(catch_unwind(AssertUnwindSafe(call)));
+        })));
+        match receiver.recv() {
+            Ok(Ok(result)) => result,
+            Ok(Err(panic)) => resume_unwind(panic),
+            Err(_) => panic!("the core thread stopped before it ran a call"),
+        }
+    }
+
+    /// The runtime timers sleep on: the one the Session was opened on, else the core's own.
+    pub fn shared(&self) -> &Handle {
+        self.shared.as_ref().unwrap_or(&self.runtime)
+    }
+}
+
+/// A core held by a caller on a single-threaded runtime for one synchronous stretch of its code: from its first call
+/// until its task yields, the core runs the calls it makes and nothing else, as nothing runs in JavaScript between the
+/// calls of one synchronous stretch of code. A task spawned on the caller's runtime at the first call ends it.
+struct Segment {
+    core: ThreadId,
+    ended: Arc<AtomicBool>,
+}
+
+impl Segment {
+    /// Hold `core` for the caller's current stretch, if it runs on a single-threaded runtime and does not yet.
+    fn hold(core: &CoreHandle) {
+        let Some(caller) = single_threaded_caller() else {
+            return;
+        };
+        let held = SEGMENTS.with(|segments| {
+            let mut segments = segments.borrow_mut();
+            segments.retain(|segment| !segment.ended.load(Ordering::SeqCst));
+            segments.iter().any(|segment| segment.core == core.thread)
+        });
+        if held {
+            return;
+        }
+        let id = core.inbox.hold_id();
+        let ended = Arc::new(AtomicBool::new(false));
+        core.inbox.post(Message::Hold(id));
+        SEGMENTS.with(|segments| {
+            segments.borrow_mut().push(Segment {
+                core: core.thread,
+                ended: ended.clone(),
+            })
+        });
+        release_when_yielded(
+            &caller,
+            Release {
+                inbox: core.inbox.clone(),
+                id,
+                ended: Some(ended),
+            },
+        );
+    }
+}
+
+/// The result of a call from another thread ([`CoreHandle::call`]): the core sends it, the caller polls it.
+struct Slot<R> {
+    result: Option<std::thread::Result<R>>,
+    waker: Option<Waker>,
+    /// The single-threaded runtime of the caller's last poll, if it was one.
+    caller: Option<Handle>,
+    /// The hold the core keeps until the woken caller resumed ([`Deliver::send`]).
+    hold: Option<Release>,
+}
+
+struct Deliver<R> {
+    slot: Arc<Mutex<Slot<R>>>,
+    inbox: Arc<Inbox>,
+}
+
+/// The caller's side of a call's result.
+struct Delivered<R> {
+    slot: Arc<Mutex<Slot<R>>>,
+}
+
+fn delivery<R>(inbox: Arc<Inbox>) -> (Deliver<R>, Delivered<R>) {
+    let slot = Arc::new(Mutex::new(Slot {
+        result: None,
+        waker: None,
+        caller: None,
+        hold: None,
+    }));
+    (
+        Deliver {
+            slot: slot.clone(),
+            inbox,
+        },
+        Delivered { slot },
+    )
+}
+
+impl<R> Deliver<R> {
+    /// Hand the result to the caller. One that waits for it is woken, and the core holds until it resumed: on a
+    /// single-threaded runtime until its task yields again, else until it took the result or dropped the future.
+    /// Runs on the core, in the task that ran the call.
+    fn send(self, result: std::thread::Result<R>) {
+        let id = self.inbox.hold_id();
+        let (waker, caller) = {
+            let mut slot = self.slot.lock();
+            slot.result = Some(result);
+            let waker = slot.waker.take();
+            let caller = slot.caller.take();
+            if waker.is_some() && caller.is_none() {
+                slot.hold = Some(Release {
+                    inbox: self.inbox.clone(),
+                    id,
+                    ended: None,
+                });
+            }
+            (waker, caller)
+        };
+        let Some(waker) = waker else { return };
+        waker.wake();
+        if let Some(caller) = &caller {
+            // The woken task runs before this marker, as both queue on the caller's runtime from this thread in this
+            // order.
+            release_when_yielded(
+                caller,
+                Release {
+                    inbox: self.inbox.clone(),
+                    id,
+                    ended: None,
+                },
+            );
+        }
+        hold(&self.inbox, id);
+    }
+}
+
+impl<R> Future for Delivered<R> {
+    type Output = R;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<R> {
+        let mut slot = self.slot.lock();
+        if let Some(result) = slot.result.take() {
+            let release = slot.hold.take();
+            drop(slot);
+            drop(release);
+            return match result {
+                Ok(result) => Poll::Ready(result),
+                Err(panic) => resume_unwind(panic),
+            };
+        }
+        slot.waker = Some(context.waker().clone());
+        slot.caller = single_threaded_caller();
+        Poll::Pending
+    }
+}
+
+impl<R> Drop for Delivered<R> {
+    fn drop(&mut self) {
+        let release = self.slot.lock().hold.take();
+        drop(release);
+    }
+}
+
+/// The thread that opened the Session whose core the caller runs on, else the caller's own: what a test's spy is keyed
+/// by, so a test's hook reaches only the Sessions it opened.
+pub fn opener_thread() -> ThreadId {
+    CoreHandle::current().map_or_else(|| std::thread::current().id(), |core| core.opener)
+}
+
+/// Run the hook `spies` holds for the thread that opened the caller's Session (`opener_thread`), if any. The hook runs
+/// outside the lock, so it may set or clear a spy itself; a hook it set replaces it.
+#[cfg(feature = "test-hooks")]
+pub fn run_spy<H, R>(
+    spies: &parking_lot::Mutex<std::collections::HashMap<ThreadId, H>>,
+    run: impl FnOnce(&mut H) -> R,
+) -> Option<R> {
+    let thread = opener_thread();
+    let mut hook = spies.lock().remove(&thread)?;
+    let result = run(&mut hook);
+    spies.lock().entry(thread).or_insert(hook);
+    Some(result)
+}
+
+/// Spawn a task of the core the caller runs on, as [`CoreHandle::spawn`]. Off a core thread (a Session used without
+/// one, which is a bug) it spawns on the current runtime.
+pub fn spawn_on_core<F>(future: F) -> JoinHandle<F::Output>
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    match CoreHandle::current() {
+        Some(core) => core.spawn(future),
+        None => {
+            debug_assert!(false, "core work ran off its core thread");
+            tokio::spawn(tokio::task::unconstrained(future))
+        }
+    }
+}
+
+/// Await a core task as its caller would await the call: a panic resumes in the caller; a task cancelled because the
+/// core stopped never resolves, as nothing is left to poll it then.
+pub fn join<R: Send + 'static>(handle: JoinHandle<R>) -> BoxFuture<'static, R> {
+    async move {
+        match handle.await {
+            Ok(result) => result,
+            Err(error) => match error.try_into_panic() {
+                Ok(panic) => resume_unwind(panic),
+                Err(_) => futures::future::pending().await,
+            },
+        }
+    }
+    .boxed()
+}
+
+/// Run `future` up to its first wait now, as a JavaScript async function runs up to its first `await` at its call,
+/// and return the rest. It is polled once with a waker that does nothing; the caller's first poll registers its own
+/// waker, and every future rechecks its state when polled, so no wakeup is lost.
+pub fn start_now<'a, T: Send + 'a>(
+    future: impl Future<Output = T> + Send + 'a,
+) -> BoxFuture<'a, T> {
+    let mut future = future.boxed();
+    let mut poll_context = Context::from_waker(futures::task::noop_waker_ref());
+    match future.as_mut().poll(&mut poll_context) {
+        Poll::Ready(value) => futures::future::ready(value).boxed(),
+        Poll::Pending => future,
+    }
+}
+
+/// A task of the core whose wakeups from other threads enter through the inbox ([`Message::Wake`]), so the tasks one
+/// event on another thread wakes (such as a promise two handlers await, resolved by a host) join the core's queue
+/// together and in order, as the continuations a JavaScript resolution queues do, and after what the core runs now.
+struct Proxied<F> {
+    future: F,
+    proxy: Option<(Arc<WakeProxy>, Waker)>,
+    inbox: Arc<Inbox>,
+}
+
+struct WakeProxy {
+    waker: Mutex<Waker>,
+    inbox: Arc<Inbox>,
+    core: ThreadId,
+}
+
+impl std::task::Wake for WakeProxy {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        let waker = self.waker.lock().clone();
+        if std::thread::current().id() == self.core {
+            waker.wake();
+        } else {
+            self.inbox.post(Message::Wake(waker));
+        }
+    }
+}
+
+impl<F: Future> Future for Proxied<F> {
+    type Output = F::Output;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
+        // SAFETY: `future` is never moved out of the pinned `Proxied`; the other fields are not pinned.
+        let this = unsafe { self.get_unchecked_mut() };
+        let proxied = match &this.proxy {
+            Some((proxy, proxied)) => {
+                let mut waker = proxy.waker.lock();
+                if !waker.will_wake(context.waker()) {
+                    *waker = context.waker().clone();
+                }
+                proxied.clone()
+            }
+            None => {
+                let proxy = Arc::new(WakeProxy {
+                    waker: Mutex::new(context.waker().clone()),
+                    inbox: this.inbox.clone(),
+                    core: std::thread::current().id(),
+                });
+                let proxied = Waker::from(proxy.clone());
+                this.proxy = Some((proxy, proxied.clone()));
+                proxied
+            }
+        };
+        let mut proxied_context = Context::from_waker(&proxied);
+        unsafe { Pin::new_unchecked(&mut this.future) }.poll(&mut proxied_context)
+    }
+}
+
+/// `await promise` for a promise `future` stands for: a JavaScript `await` resumes a microtask after the promise
+/// settled, also when it was settled already, while a Rust future that is ready at its first poll goes on at once.
+/// Here the caller yields one microtask in that case; a future that was pending resumes from its wakeup, queued when it
+/// settled, as in JavaScript.
+pub async fn promise<F: Future>(future: F) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    let ready = std::future::poll_fn(|context| {
+        Poll::Ready(match future.as_mut().poll(context) {
+            Poll::Ready(value) => Some(value),
+            Poll::Pending => None,
+        })
+    })
+    .await;
+    match ready {
+        Some(value) => {
+            microtask().await;
+            value
+        }
+        None => future.await,
+    }
+}
+
+/// `await Promise.resolve()`: let the tasks already queued on the core run (the microtasks queued before), then go on,
+/// ahead of work from other threads, I/O completions and timers. The task wakes itself once, which puts it at the end
+/// of the core's local queue.
+pub async fn microtask() {
+    struct Once(bool);
+    impl std::future::Future for Once {
+        type Output = ();
+        fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+            if self.0 {
+                return Poll::Ready(());
+            }
+            self.0 = true;
+            context.waker().wake_by_ref();
+            Poll::Pending
+        }
+    }
+    Once(false).await;
+}
+
+/// `setImmediate`: go on once everything the core can run now has run. Tokio's `yield_now` resumes a task only after
+/// the local queue is empty, the calls from other threads have run and the drivers were polled (I/O completions and
+/// timers due), which on the core's runtime is everything a macrotask comes after.
+pub async fn macrotask() {
+    tokio::task::yield_now().await;
+}
+
+/// Upstream writer's `hop()`, a macrotask between two publications, so what the first resolves runs before the second
+/// is published. The callers of calls it resolved resume within it, as [`Delivered`] hands their results over. A
+/// continuation that awaits something else the core resolves (such as a Session's `closed()`) is woken only: on a
+/// single-threaded host runtime (the one the Session was opened on) the hop also lets that runtime run what it has
+/// queued, and then runs on the core what it called, until a round brings nothing new to the core.
+pub async fn hop() {
+    let Some(core) = CoreHandle::current() else {
+        macrotask().await;
+        return;
+    };
+    let host = core
+        .shared
+        .clone()
+        .filter(|host| host.runtime_flavor() == RuntimeFlavor::CurrentThread);
+    loop {
+        let entered = core.inbox.entered.load(Ordering::SeqCst);
+        macrotask().await;
+        let Some(host) = &host else { return };
+        let (ran, done) = oneshot::channel::<()>();
+        drop(host.spawn(async move {
+            let _ = ran.send(());
+        }));
+        // A host runtime that shut down dropped the marker: nothing more comes from it.
+        let _ = done.await;
+        macrotask().await;
+        if core.inbox.entered.load(Ordering::SeqCst) == entered {
+            return;
+        }
+    }
+}
+
+/// `detach` as a caller on any thread may call it: on the core, at once there, else as a call on the core that the
+/// caller waits for, so nothing is delivered to what it detached once it returns.
+pub fn detach_on_core(core: &CoreHandle, detach: crate::types::Detach) -> crate::types::Detach {
+    let core = core.clone();
+    std::sync::Arc::new(move || {
+        let detach = detach.clone();
+        core.call_sync(move || detach());
+    })
+}
+
+/// [`detach_on_core`] on the core the caller runs on, for a detach the core creates and hands to a host; `detach` itself
+/// off a core.
+pub fn detach_here(detach: crate::types::Detach) -> crate::types::Detach {
+    match CoreHandle::current() {
+        Some(core) => detach_on_core(&core, detach),
+        None => detach,
+    }
+}
+
+/// A synchronous listener the core gives a host, which may call it on any thread: on the core it runs at once, from
+/// another thread as a call on the core that the caller waits for, so it has run when the host's call returns, as
+/// upstream's synchronous listener has.
+pub fn listener_on_core(
+    core: &CoreHandle,
+    listener: std::sync::Arc<dyn Fn() + Send + Sync>,
+) -> std::sync::Arc<dyn Fn() + Send + Sync> {
+    let core = core.clone();
+    std::sync::Arc::new(move || {
+        let listener = listener.clone();
+        core.call_sync(move || listener());
+    })
+}
+
+/// The start of a method of the core's public API: when the caller runs on another thread, the rest of the method is a
+/// call on `core` ([`CoreHandle::call`]) and the method returns its future. `this` is bound to `owned`, and each name
+/// in `[...]` to an owned copy of the reference it names; owned arguments move into the call.
+#[macro_export]
+macro_rules! off_core {
+    ($core:expr, $this:ident = $owned:expr, [$($arg:ident),*] => $call:expr) => {
+        let core = $core;
+        if !core.on_core() {
+            let core = core.clone();
+            let $this = $owned;
+            $(let $arg = ::std::borrow::ToOwned::to_owned($arg);)*
+            return core.call(move || $call);
+        }
+    };
+}
+
+/// [`off_core!`] for a synchronous method: from another thread, the call runs on `core` and the caller waits for it
+/// ([`CoreHandle::call_sync`]).
+#[macro_export]
+macro_rules! off_core_sync {
+    ($core:expr, $this:ident = $owned:expr, [$($arg:ident),*] => $call:expr) => {
+        let core = $core;
+        if !core.on_core() {
+            let core = core.clone();
+            let $this = $owned;
+            $(let $arg = ::std::borrow::ToOwned::to_owned($arg);)*
+            return core.call_sync(move || $call);
+        }
+    };
+}
+
+/// Wait until `check` holds, for at most 10 s of real time, for what a test awaits that runs on a core: the check
+/// runs on the caller's runtime between yields, so the core and the timers due on that runtime go on meanwhile. A
+/// paused clock does not advance while it waits.
+#[cfg(test)]
+#[track_caller]
+pub(crate) fn eventually(check: impl Fn() -> bool) -> impl Future<Output = ()> {
+    let location = std::panic::Location::caller();
+    eventually_at(location, move || futures::future::ready(check()))
+}
+
+/// [`eventually`] with an async `check`.
+#[cfg(test)]
+#[track_caller]
+pub(crate) fn eventually_async<F: Future<Output = bool>>(
+    check: impl Fn() -> F,
+) -> impl Future<Output = ()> {
+    eventually_at(std::panic::Location::caller(), check)
+}
+
+#[cfg(test)]
+async fn eventually_at<F: Future<Output = bool>>(
+    location: &'static std::panic::Location<'static>,
+    check: impl Fn() -> F,
+) {
+    let start = std::time::Instant::now();
+    while !check().await {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "condition not reached (eventually at {location})"
+        );
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Await `future`, which waits for work on a core, without letting a paused clock advance meanwhile. Tokio advances a
+/// paused clock to the next timer whenever the runtime has nothing to run, and the core's work does not count: a test
+/// on a paused clock that awaits the core would fire the Session's timers, which sleep on the test's runtime, while
+/// the core still runs. Yields to the caller's runtime between polls, which keeps it busy.
+#[cfg(test)]
+pub(crate) async fn steady<F: Future>(future: F) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    loop {
+        if let Poll::Ready(value) = futures::poll!(future.as_mut()) {
+            return value;
+        }
+        tokio::task::yield_now().await;
+    }
+}

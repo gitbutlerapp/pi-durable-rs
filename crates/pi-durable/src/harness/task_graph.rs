@@ -338,7 +338,9 @@ impl TaskGraphView {
             let guarded = attached.observer;
             Ok(Observation {
                 value: attached.value,
-                detach: Arc::new(move || guarded.detach()) as Detach,
+                detach: crate::session::core_thread::detach_here(Arc::new(move || {
+                    guarded.detach()
+                })),
             })
         }
         .boxed()

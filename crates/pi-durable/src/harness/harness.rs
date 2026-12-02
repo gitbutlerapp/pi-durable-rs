@@ -116,6 +116,7 @@ struct CreateOptions {
     init: Option<ConversationInit>,
 }
 
+#[derive(Clone)]
 struct ConversationImpl {
     id: ConversationId,
     host: Arc<HarnessImpl>,
@@ -128,6 +129,7 @@ impl Conversation for ConversationImpl {
     }
 
     fn agent(&self, context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.agent(&context));
         self.host.resolve_agent(self.id, None, context)
     }
 
@@ -136,6 +138,7 @@ impl Conversation for ConversationImpl {
         change: AgentChange,
         context: &Context,
     ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.configure(change, &context));
         let id = self.id;
         self.host.session.commit_with(
             Box::new(move |tx| async move { configure(tx, id, &change).await }.boxed()),
@@ -150,6 +153,7 @@ impl Conversation for ConversationImpl {
         submission: SubmissionDraft,
         context: &Context,
     ) -> BoxFuture<'static, Result<Arc<dyn Submission>, AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.submit(submission, &context));
         self.host.submissions.submit(self.id, submission, context)
     }
 
@@ -166,6 +170,7 @@ impl Conversation for ConversationImpl {
         handoff: Option<String>,
         context: &Context,
     ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.reset(handoff, &context));
         let mut entry = EntryDraft::new(RESET_ENTRY.kind.clone());
         entry.head = Some(DraftHead::SelfEntry);
         let mut keys = vec!["kind", "head"];
@@ -199,6 +204,7 @@ impl Conversation for ConversationImpl {
         instructions: Option<String>,
         context: &Context,
     ) -> BoxFuture<'static, Result<TaskId, AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.compact(instructions, &context));
         if let Err(error) = self.host.tasks.resume() {
             return failed(error);
         }
@@ -221,6 +227,7 @@ impl Conversation for ConversationImpl {
         context: &Context,
         options: Option<CommitOptions>,
     ) -> BoxFuture<'static, Result<CommitValue, AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.commit(change, &context, options));
         let change: CommitWithFn<'static, CommitValue> = Box::new(move |tx| change(tx));
         self.host.session.commit_with(
             change,
@@ -238,6 +245,7 @@ impl Conversation for ConversationImpl {
         context: &Context,
         at: Option<EntryId>,
     ) -> BoxFuture<'static, Result<ContextView, AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.context(&context, at));
         let storage = self.host.session.storage();
         read_context(&self.host.session, storage, self.id, context, at)
     }
@@ -249,6 +257,7 @@ impl Conversation for ConversationImpl {
         cursor: Option<Cursor>,
         context: &Context,
     ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.entries(query, limit, cursor, &context));
         let scan = conversation_entries(self.id, &query);
         let context = context.clone();
         self.host.session.read_on_line(move |storage| {
@@ -267,6 +276,7 @@ impl Conversation for ConversationImpl {
         options: ConversationCreateOptions,
         context: &Context,
     ) -> BoxFuture<'static, Result<Arc<dyn Conversation>, AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.fork(at, options, &context));
         self.host.create(
             CreateTarget::Fork {
                 parent_id: self.id,
@@ -286,6 +296,7 @@ impl Conversation for ConversationImpl {
         context: &Context,
         options: Option<ConversationAbortOptions>,
     ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.abort(&context, options));
         if let Err(error) = self.host.tasks.resume() {
             return failed(error);
         }
@@ -296,6 +307,7 @@ impl Conversation for ConversationImpl {
     }
 
     fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.wait_for_idle(&context));
         if let Err(error) = self.host.tasks.resume() {
             return failed(error);
         }
@@ -307,6 +319,7 @@ impl Conversation for ConversationImpl {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<ConversationWatch, AbortReason>> {
+        crate::off_core!(self.host.session.core(), this = self.clone(), [context] => this.watch(&context, window));
         self.host.views.watch(self.id, context, window)
     }
 }
@@ -849,11 +862,13 @@ impl Session for HarnessImpl {
 
 impl Harness for HarnessImpl {
     fn resume(&self) -> Result<(), AbortReason> {
+        crate::off_core_sync!(self.session.core(), this = self.arc(), [] => this.resume());
         self.session.assert_usable()?;
         self.tasks.resume()
     }
 
     fn wake(&self) -> Wake {
+        crate::off_core_sync!(self.session.core(), this = self.arc(), [] => this.wake());
         self.tasks.wake()
     }
 
@@ -862,6 +877,7 @@ impl Harness for HarnessImpl {
         context: &Context,
         options: Option<RootOptions>,
     ) -> BoxFuture<'static, Result<Arc<dyn Conversation>, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.root(&context, options));
         let options = options.unwrap_or_default();
         self.create(
             CreateTarget::Root,
@@ -878,6 +894,7 @@ impl Harness for HarnessImpl {
         id: ConversationId,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<Arc<dyn Conversation>>, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.conversation(id, &context));
         if let Err(error) = self.session.assert_usable() {
             return failed(error);
         }
@@ -902,6 +919,7 @@ impl Harness for HarnessImpl {
         options: ConversationCreateOptions,
         context: &Context,
     ) -> BoxFuture<'static, Result<Arc<dyn Conversation>, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.create_conversation(options, &context));
         self.create(
             CreateTarget::Independent {
                 ownership: options.ownership,
@@ -919,6 +937,7 @@ impl Harness for HarnessImpl {
         id: TaskId,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.get_task(id, &context));
         let read = context.clone();
         self.session
             .read_on_line(move |storage| async move { storage.task(id, &read).await }.boxed())
@@ -928,6 +947,7 @@ impl Harness for HarnessImpl {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<HarnessInspection, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.inspect(&context));
         let tasks = self.tasks.clone();
         let registry = self.registry.clone();
         let context = context.clone();
@@ -970,6 +990,7 @@ impl Harness for HarnessImpl {
         id: SubmissionId,
         context: &Context,
     ) -> BoxFuture<'static, Result<Option<Arc<dyn Submission>>, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.submission(id, &context));
         self.submissions.get(id, context)
     }
 
@@ -979,6 +1000,7 @@ impl Harness for HarnessImpl {
         context: &Context,
         conversation_id: Option<ConversationId>,
     ) -> BoxFuture<'static, Result<AbortSubmissionResult, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.abort_submission(id, &context, conversation_id));
         self.submissions.abort(id, context, conversation_id)
     }
 
@@ -987,6 +1009,7 @@ impl Harness for HarnessImpl {
         id: TaskId,
         context: &Context,
     ) -> BoxFuture<'static, Result<AbortTaskResult, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.abort_task(id, &context));
         self.tasks.abort(id, context, false)
     }
 
@@ -998,6 +1021,7 @@ impl Harness for HarnessImpl {
         value: JsonValue,
         context: &Context,
     ) -> BoxFuture<'static, Result<SignalResult, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [token, key, context] => this.signal(task_id, &token, &key, value, &context));
         if let Err(error) = self.tasks.resume() {
             return failed(error);
         }
@@ -1018,6 +1042,7 @@ impl Harness for HarnessImpl {
         id: TaskId,
         context: &Context,
     ) -> BoxFuture<'static, Result<SettledTask, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.wait_for_task(id, &context));
         if let Err(error) = self.tasks.resume() {
             return failed(error);
         }
@@ -1025,6 +1050,7 @@ impl Harness for HarnessImpl {
     }
 
     fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.wait_for_idle(&context));
         if let Err(error) = self.tasks.resume() {
             return failed(error);
         }
@@ -1033,6 +1059,7 @@ impl Harness for HarnessImpl {
 
     /// Sum every conversation's committed `pi.usage`. Each document is read at its own point; totals only grow.
     fn usage(&self, context: &Context) -> BoxFuture<'static, Result<UsageState, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.usage(&context));
         let read = context.clone();
         let scanned = self.session.read_on_line(move |storage| {
             async move {
@@ -1082,6 +1109,7 @@ impl Harness for HarnessImpl {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<TaskGraphWatch, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.watch_task_graph(&context));
         self.task_graph.watch(context)
     }
 
@@ -1092,6 +1120,7 @@ impl Harness for HarnessImpl {
         context: &Context,
         window: Option<ConversationWindow>,
     ) -> BoxFuture<'static, Result<Observation<ConversationView>, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.observe_conversation(id, observer, &context, window));
         if let Err(error) = self.session.assert_usable() {
             return failed(error);
         }
@@ -1103,6 +1132,7 @@ impl Harness for HarnessImpl {
         observer: Arc<dyn Observer<TaskGraph>>,
         context: &Context,
     ) -> BoxFuture<'static, Result<Observation<TaskGraph>, AbortReason>> {
+        crate::off_core!(self.session.core(), this = self.arc(), [context] => this.observe_task_graph(observer, &context));
         if let Err(error) = self.session.assert_usable() {
             return failed(error);
         }
@@ -1254,6 +1284,7 @@ fn bound_conversation(
     })
 }
 
+#[derive(Clone)]
 struct BoundConversation {
     id: ConversationId,
     binding: Arc<dyn InvocationBinding>,
@@ -1276,6 +1307,7 @@ impl ConversationHandle for BoundConversation {
         submission: SubmissionDraft,
         context: &Context,
     ) -> BoxFuture<'static, Result<Arc<dyn Submission>, AbortReason>> {
+        crate::off_core!(self.submissions.core(), this = self.clone(), [context] => this.submit(submission, &context));
         if let Err(error) = self.binding.check() {
             return failed(error);
         }
@@ -1283,11 +1315,13 @@ impl ConversationHandle for BoundConversation {
             self.submissions
                 .submit(self.id, submission, &bind(&*self.binding, context));
         let binding = self.binding.clone();
+        let core = self.submissions.core().clone();
         async move {
             let submission = submitted.await?;
             Ok(Arc::new(BoundSubmission {
                 submission,
                 binding,
+                core,
             }) as Arc<dyn Submission>)
         }
         .boxed()
@@ -1309,6 +1343,7 @@ impl ConversationHandle for BoundConversation {
         context: &Context,
         options: Option<ConversationAbortOptions>,
     ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.submissions.core(), this = self.clone(), [context] => this.abort(&context, options));
         if let Err(error) = self.binding.check() {
             return failed(error);
         }
@@ -1318,6 +1353,7 @@ impl ConversationHandle for BoundConversation {
     }
 
     fn wait_for_idle(&self, context: &Context) -> BoxFuture<'static, Result<(), AbortReason>> {
+        crate::off_core!(self.submissions.core(), this = self.clone(), [context] => this.wait_for_idle(&context));
         if let Err(error) = self.binding.check() {
             return failed(error);
         }
@@ -1327,9 +1363,11 @@ impl ConversationHandle for BoundConversation {
 }
 
 /// A submission whose operations check the invocation first and run under its signal.
+#[derive(Clone)]
 struct BoundSubmission {
     submission: Arc<dyn Submission>,
     binding: Arc<dyn InvocationBinding>,
+    core: crate::session::core_thread::CoreHandle,
 }
 
 impl Submission for BoundSubmission {
@@ -1341,6 +1379,7 @@ impl Submission for BoundSubmission {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>> {
+        crate::off_core!(&self.core, this = self.clone(), [context] => this.status(&context));
         if let Err(error) = self.binding.check() {
             return failed(error);
         }
@@ -1352,6 +1391,7 @@ impl Submission for BoundSubmission {
         context: &Context,
     ) -> BoxFuture<'static, Result<crate::harness::types::SettledSubmissionRecord, AbortReason>>
     {
+        crate::off_core!(&self.core, this = self.clone(), [context] => this.wait(&context));
         if let Err(error) = self.binding.check() {
             return failed(error);
         }
@@ -1362,6 +1402,7 @@ impl Submission for BoundSubmission {
         &self,
         context: &Context,
     ) -> BoxFuture<'static, Result<SubmissionAbortResult, AbortReason>> {
+        crate::off_core!(&self.core, this = self.clone(), [context] => this.abort(&context));
         if let Err(error) = self.binding.check() {
             return failed(error);
         }
@@ -1418,7 +1459,16 @@ impl dyn Harness {
             )));
         }
         let harness = HarnessImpl::new(storage, options, context);
-        let opening = harness.open_tasks(context);
+        // The open's commit and everything after it run on the Harness's core thread.
+        let opening = {
+            let harness = harness.clone();
+            let context = context.clone();
+            harness
+                .session
+                .core()
+                .clone()
+                .call(move || harness.open_tasks(&context))
+        };
         let context = context.clone();
         async move {
             if let Err(error) = opening.await {
@@ -1458,6 +1508,7 @@ pub(crate) mod tests {
     use crate::harness::types::{
         AnyTask, Extension, InputSubmissionDraft, ModelRef, downcast_commit,
     };
+    use crate::session::core_thread::{eventually, eventually_async, steady};
     use crate::storage::memory::MemoryStorage;
     use crate::tasks::define_task;
     use crate::types::{
@@ -1893,20 +1944,36 @@ pub(crate) mod tests {
         downcast_commit::<TaskId>(value).unwrap()
     }
 
-    /// The Harness clock on tokio's clock, which a paused test advances, from 2026-01-01.
+    /// The Harness clock on tokio's clock, which a paused test advances, from 2026-01-01: the clock of the test's
+    /// runtime, also when the core thread reads it, as the Harness's timers sleep there.
     fn tokio_clock() -> Arc<dyn Fn() -> Result<f64, AbortReason> + Send + Sync> {
+        let runtime = tokio::runtime::Handle::current();
         let start = tokio::time::Instant::now();
-        Arc::new(move || Ok(1_767_225_600_000.0 + start.elapsed().as_secs_f64() * 1000.0))
+        Arc::new(move || {
+            let _runtime = runtime.enter();
+            Ok(1_767_225_600_000.0 + start.elapsed().as_secs_f64() * 1000.0)
+        })
     }
 
-    /// The state of task `id` as JSON.
+    /// The state of task `id` as JSON, read without letting a paused clock advance meanwhile.
     async fn task_state(harness: &dyn Harness, id: TaskId) -> JsonValue {
-        let record = harness
-            .get_task(id, &BACKGROUND_CONTEXT)
+        let record = steady(harness.get_task(id, &BACKGROUND_CONTEXT))
             .await
             .unwrap()
             .unwrap();
         serde_json::to_value(&record.state).unwrap()
+    }
+
+    /// The status of task `id` as `storage` has it.
+    async fn stored_status(
+        storage: &MemoryStorage,
+        id: TaskId,
+    ) -> Option<crate::types::TaskStatus> {
+        storage
+            .task(id, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap()
+            .map(|record| record.state.status())
     }
 
     #[tokio::test(start_paused = true)]
@@ -1914,9 +1981,18 @@ pub(crate) mod tests {
         let memory = Arc::new(MemoryStorage::new());
         let Opened {
             harness, reports, ..
-        } = open_harness_clocked(memory.clone(), Vec::new(), None, None, tokio_clock()).await;
-        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
-        let id = create_steps(root.as_ref(), json!({ "phase": "nap" })).await;
+        } = steady(open_harness_clocked(
+            memory.clone(),
+            Vec::new(),
+            None,
+            None,
+            tokio_clock(),
+        ))
+        .await;
+        let root = steady(harness.root(&BACKGROUND_CONTEXT, None))
+            .await
+            .unwrap();
+        let id = steady(create_steps(root.as_ref(), json!({ "phase": "nap" }))).await;
         harness.resume().unwrap();
         for _ in 0..100 {
             if task_state(harness.as_ref(), id).await["status"] == "sleeping" {
@@ -1930,6 +2006,11 @@ pub(crate) mod tests {
         // Upstream's wake timer closes over the Harness, so it is still there to run the task when it wakes.
         assert!(weak.upgrade().is_some());
         tokio::time::sleep(Duration::from_millis(NAP_MS as u64 * 2)).await;
+        // The wake timer fired on the test's runtime; the task runs on the core.
+        eventually_async(|| async {
+            stored_status(&memory, id).await == Some(crate::types::TaskStatus::Terminal)
+        })
+        .await;
         let Opened { harness, .. } = open_harness_on(memory, Vec::new(), Some(true)).await;
         assert_eq!(
             task_state(harness.as_ref(), id).await,
@@ -1947,8 +2028,17 @@ pub(crate) mod tests {
         let failing = Arc::new(Failing::new());
         let Opened {
             harness, reports, ..
-        } = open_harness_clocked(failing.clone(), Vec::new(), None, None, tokio_clock()).await;
-        harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        } = steady(open_harness_clocked(
+            failing.clone(),
+            Vec::new(),
+            None,
+            None,
+            tokio_clock(),
+        ))
+        .await;
+        steady(harness.root(&BACKGROUND_CONTEXT, None))
+            .await
+            .unwrap();
         let session = harness_impl(harness.as_ref()).unwrap().session().clone();
         let deferred = Some(CommitOptions {
             persistence: Some(CommitPersistence::Deferred {
@@ -1956,11 +2046,13 @@ pub(crate) mod tests {
             }),
         });
         // The first commit creates the document, which is stored at once; the second is held.
-        push_note(&session, "stored", None).await.unwrap();
-        push_note(&session, "held", deferred).await.unwrap();
+        steady(push_note(&session, "stored", None)).await.unwrap();
+        steady(push_note(&session, "held", deferred)).await.unwrap();
         failing.fail.store(true, Ordering::SeqCst);
         drop((harness, session));
         tokio::time::sleep(Duration::from_millis(100)).await;
+        // The hold timer fired on the test's runtime; its store runs on the core.
+        eventually(|| !reports.lock().is_empty()).await;
         // Upstream's hold timer closes over the Session, which is the Harness: its failed store reaches `onReport`.
         let kinds: Vec<&str> = reports
             .lock()
@@ -1972,18 +2064,19 @@ pub(crate) mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_dropped_harness_is_freed_once_nothing_is_pending() {
-        let Opened { harness, .. } = open_harness_clocked(
+        let Opened { harness, .. } = steady(open_harness_clocked(
             Arc::new(MemoryStorage::new()),
             Vec::new(),
             None,
             None,
             tokio_clock(),
-        )
+        ))
         .await;
-        let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
-        let id = create_steps(root.as_ref(), json!({ "n": 1 })).await;
-        harness
-            .wait_for_task(id, &BACKGROUND_CONTEXT)
+        let root = steady(harness.root(&BACKGROUND_CONTEXT, None))
+            .await
+            .unwrap();
+        let id = steady(create_steps(root.as_ref(), json!({ "n": 1 }))).await;
+        steady(harness.wait_for_task(id, &BACKGROUND_CONTEXT))
             .await
             .unwrap();
         let weak = Arc::downgrade(&harness);
@@ -1992,6 +2085,8 @@ pub(crate) mod tests {
         // The eviction of idle documents and the expiry of idle task contexts are background timers that keep the
         // Harness until they fire; nothing else does.
         tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
+        // The timers fired on the test's runtime; what they free runs on the core.
+        eventually(|| weak.upgrade().is_none() && session.upgrade().is_none()).await;
         assert!(weak.upgrade().is_none());
         assert!(session.upgrade().is_none());
     }
@@ -2046,6 +2141,8 @@ pub(crate) mod tests {
             pi_js::stringify(&serde_json::to_value(&settled.state).unwrap()),
             r#"{"status":"terminal","outcome":{"status":"faulted","error":{"message":"Task app.steps phase stuck returned without durable progress"}}}"#
         );
+        // Reported once the fault is durable, after the wait resumed, as in TypeScript.
+        eventually(|| !reports.lock().is_empty()).await;
         let kinds: Vec<&str> = reports
             .lock()
             .iter()
@@ -2151,7 +2248,7 @@ pub(crate) mod tests {
         assert_eq!(
             entries,
             vec![
-                r#"{"model":[{"role":"user","content":"hi","timestamp":24}],"kind":"pi.user","id":7,"conversationId":1}"#,
+                r#"{"model":[{"role":"user","content":"hi","timestamp":21}],"kind":"pi.user","id":7,"conversationId":1}"#,
                 r#"{"model":[{"role":"assistant","content":[{"type":"text","text":"hello"}],"api":"faux","provider":"faux","model":"faux-1","usage":{"input":0,"output":2,"cacheRead":0,"cacheWrite":2,"totalTokens":4,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":0,"thinkingLevel":"off"}],"kind":"pi.assistant","id":10,"conversationId":1,"byTaskId":9}"#,
             ]
         );
@@ -2290,6 +2387,8 @@ pub(crate) mod tests {
             pi_js::stringify(&serde_json::to_value(&settled.state).unwrap()),
             r#"{"status":"terminal","outcome":{"status":"completed","result":"answered"}}"#
         );
+        // Reported after the wait resumed, as in TypeScript.
+        eventually(|| !reports.lock().is_empty()).await;
         let reports = reports.lock().clone();
         assert_eq!(reports.len(), 1);
         assert_eq!(
@@ -2453,7 +2552,7 @@ pub(crate) mod tests {
         assert_eq!(kinds, vec!["pi.compaction".to_owned()]);
         assert_eq!(
             entries.last().unwrap(),
-            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":93}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
+            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nthe summary\n</summary>"}],"timestamp":90}],"data":{"reason":"manual"},"id":12,"conversationId":1,"head":9,"byTaskId":11}"#
         );
         let cleaned = cleaned_up(async { harness.close(&BACKGROUND_CONTEXT).await.unwrap() }).await;
         assert!(cleaned.contains(&session_id), "{cleaned:?}");
@@ -2471,6 +2570,9 @@ pub(crate) mod tests {
             .await
             .unwrap();
         let runtime = KEPT.lock().remove("ended").unwrap();
+        // The invocation ends after the wait resumed, as in TypeScript, where it is still live until a macrotask
+        // later.
+        eventually(|| runtime.now().is_err()).await;
         let ended = format!("Task {id} invocation has ended");
         assert_eq!(runtime.now().unwrap_err().to_string(), ended);
         assert_eq!(
@@ -3222,6 +3324,7 @@ pub(crate) mod tests {
             Arc::new(BoundSubmission {
                 submission,
                 binding: unended(),
+                core: harness_impl(harness).unwrap().session().core().clone(),
             })
         }
 
