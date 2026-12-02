@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:37:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:37:23+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 137 done, 0 failed, 0 deferred, 3 running, 34 todo, of 174.
+Tasks: 137 done, 0 failed, 0 deferred, 4 running, 33 todo, of 174.
 - Phase 0: 4 of 4 done
 - Phase 1: 29 of 33 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 137 done, 0 failed, 0 deferred, 3 running, 34 todo, of 174.
 
 ## Next
 
-Ready: fix-mcp-client-1, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4.
-Running: diff-chord-delta (agent 2557, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2).
+Ready: diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2.
+Running: diff-chord-delta (agent 2557, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2), fix-mcp-client-1 (agent 2559, slot 3).
 
 ## For David
 
@@ -421,8 +421,6 @@ After fix-chord-delta-core-2 at 2026-12-02T06:36:57+01:00:
 
 ## Last events
 
-- 2026-12-02T06:21:59+01:00 started task=fix-ca-skills-1, agent=2553
-- 2026-12-02T06:22:10+01:00 notes-added task=mcp-oauth-2, text=early ports from mcp-oauth-1; key order, optional save, redirect_uris, onRedirect; audit
 - 2026-12-02T06:22:44+01:00 for-david task=diff-harness-scenarios, item=audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays.
 - 2026-12-02T06:22:44+01:00 fix-added task=fix-diff-harness-scenarios-1, source=diff-harness-scenarios, findings=3
 - 2026-12-02T06:22:44+01:00 audit-done task=diff-harness-scenarios, findings=4, fix=fix-diff-harness-scenarios-1
@@ -451,3 +449,5 @@ After fix-chord-delta-core-2 at 2026-12-02T06:36:57+01:00:
 - 2026-12-02T06:32:46+01:00 notes-added task=fix-mcp-client-1, text=raw-object results, plain-fn methods, single-hold locks, export McpHttpErrorKind
 - 2026-12-02T06:37:22+01:00 done task=fix-chord-delta-core-2, commit=2fa83521e51a40ded4c5dc04020ba8e10757a7b4
 - 2026-12-02T06:37:22+01:00 finished task=fix-chord-delta-core-2, state=done, outcome=DONE
+- 2026-12-02T06:37:22+01:00 claim task=fix-mcp-client-1, slot=3, attempt=1
+- 2026-12-02T06:37:23+01:00 started task=fix-mcp-client-1, agent=2559
