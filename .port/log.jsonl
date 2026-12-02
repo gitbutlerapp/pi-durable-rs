@@ -1123,3 +1123,5 @@
 {"time": "2026-12-02T08:31:35+01:00", "event": "started", "task": "fix-durable-harness-tool-3", "agent": 2595}
 {"time": "2026-12-02T08:31:35+01:00", "event": "started", "task": "audit:diff-ai-streams", "agent": 2596}
 {"time": "2026-12-02T08:31:47+01:00", "event": "fix-added", "task": "fix-ai-streaming-json-2", "source": "ai-streaming-json", "findings": 1}
+{"time": "2026-12-02T08:33:27+01:00", "event": "done", "task": "fix-telemetry-memory-2", "commit": "79dbfe8198bc143769328a14d3656f4935c2917d", "tests": ["packages/telemetry/test/conformance.test.ts: 2 of 2 cases ported, 2 passing, 0 skipped, 0 ignored", "packages/telemetry/test/store.test.ts: 6 of 6 cases ported, 6 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi-telemetry: no differential tests of its own (workspace 155 of 155 differential)"]}
+{"time": "2026-12-02T08:33:27+01:00", "event": "finished", "task": "fix-telemetry-memory-2", "state": "done", "outcome": "DONE"}
