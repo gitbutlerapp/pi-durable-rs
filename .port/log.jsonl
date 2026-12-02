@@ -1333,3 +1333,4 @@
 {"time": "2026-12-02T12:53:01+01:00", "event": "finished", "task": "fix-setup-js-compat-6", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T12:53:01+01:00", "event": "claim", "task": "fix-fix-diff-harness-crash-1-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T12:53:02+01:00", "event": "started", "task": "fix-fix-diff-harness-crash-1-1", "agent": 2673}
+{"time": "2026-12-02T12:59:51+01:00", "event": "audit-queued", "task": "durable-harness-tests-recovery", "text": "scheduler abort change; settings-read count that filters by caller stack frame"}

@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:53:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:59:51+01:00; do not edit.
 
 ## Status
 
@@ -109,16 +109,16 @@ Decided:
 
 ## Score
 
-After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
+After durable-harness-tests-recovery at 2026-12-02T12:59:35+01:00:
 
-- Upstream cases: 2586 of 3388 passing; 2670 ported, 57 skipped, 84 ignored.
+- Upstream cases: 2653 of 3388 passing; 2737 ported, 57 skipped, 84 ignored.
 - Differential tests: 197 of 197 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2586 | 0 to 197 | 0 to 132 | 172 |
+| 2026-12-02 | 178 to 2653 | 0 to 197 | 0 to 132 | 173 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -131,7 +131,7 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 1047 | 1042 | 1 | 5 | 118/118 |
+| pi-durable | 1523 | 1114 | 1109 | 1 | 5 | 118/118 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -145,7 +145,7 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 256 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 110 |
-| pi-durable | 1523 | 1122 | 1 | 1258 | 0 | 5 | 519 |
+| pi-durable | 1523 | 1189 | 1 | 1325 | 0 | 5 | 519 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 31 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -403,6 +403,7 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
 | durable-harness-tests-ownership | done | 2 findings, fix task fix-durable-harness-tests-ownership-2 | .port/audits/durable-harness-tests-ownership.md |
+| durable-harness-tests-recovery | todo |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -637,7 +638,6 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 
 ## Last events
 
-- 2026-12-02T12:33:23+01:00 decided task=fix-ai-models-src-1, ref_time=2026-12-02T00:47:49+01:00, decision=David: leave as is., ref_item=crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detaile
 - 2026-12-02T12:33:23+01:00 decided task=ai-retry-http, ref_time=2026-12-02T00:49:48+01:00, decision=David: leave as is., ref_item=In validation_probes.rs, 4 cases assert what Rust does instead of upstream's res
 - 2026-12-02T12:33:23+01:00 decided task=fix-ai-retry-http-1, ref_time=2026-12-02T00:54:54+01:00, decision=David: leave as is., ref_item=none new. The bigint/undefined conversion question is already listed for David.
 - 2026-12-02T12:35:47+01:00 fix-added task=fix-durable-harness-tests-ownership-2, source=durable-harness-tests-ownership, findings=2
@@ -667,3 +667,4 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 - 2026-12-02T12:53:01+01:00 finished task=fix-setup-js-compat-6, state=done, outcome=DONE
 - 2026-12-02T12:53:01+01:00 claim task=fix-fix-diff-harness-crash-1-1, slot=1, attempt=1
 - 2026-12-02T12:53:02+01:00 started task=fix-fix-diff-harness-crash-1-1, agent=2673
+- 2026-12-02T12:59:51+01:00 audit-queued task=durable-harness-tests-recovery, text=scheduler abort change; settings-read count that filters by caller stack frame
