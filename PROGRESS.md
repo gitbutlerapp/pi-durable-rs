@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:02:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:04:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 57 done, 0 failed, 0 deferred, 4 running, 76 todo, of 137.
+Tasks: 58 done, 0 failed, 0 deferred, 3 running, 76 todo, of 137.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
-- Phase 2: 16 of 26 done
+- Phase 2: 17 of 26 done
 - Phase 3: 16 of 28 done
 - Phase 4: 4 of 37 done
 - Phase 5: 0 of 13 done
@@ -17,7 +17,7 @@ Tasks: 57 done, 0 failed, 0 deferred, 4 running, 76 todo, of 137.
 ## Next
 
 Ready: fix-durable-sqlite-storage-1, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol.
-Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-3 (agent 2449, slot 2).
+Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), fix-codemode-execution-1 (agent 2446, slot 4).
 
 ## For David
 
@@ -54,7 +54,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
+After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -63,7 +63,7 @@ After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 41 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 42 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -87,7 +87,7 @@ After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 110 |
 | pi-codemode | 109 | 116 | 7 | 116 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 195 |
+| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 196 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -266,6 +266,7 @@ After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
 | fix-durable-tools-1-1 | 2026-12-02T01:33 | 1 | 3b827952c |
 | fix-durable-session-core-1 | 2026-12-02T01:55 | 1 | 92c935226 |
 | fix-durable-session-core-2 | 2026-12-02T02:00 | 1 | 794022bee |
+| fix-durable-session-core-3 | 2026-12-02T02:04 | 1 | 82c685447 |
 
 ## Failed and deferred
 
@@ -274,8 +275,6 @@ After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
 
 ## Last events
 
-- 2026-12-02T01:52:52+01:00 notes-added task=chord-output, text=From durable-tools-2 (ffc9113): character_end is already in crates/chord/src/out
-- 2026-12-02T01:53:59+01:00 fix-added task=fix-durable-session-core-2, source=durable-session-core, findings=1
 - 2026-12-02T01:53:59+01:00 audit-done task=durable-session-core, findings=1, fix=fix-durable-session-core-2
 - 2026-12-02T01:53:59+01:00 finished task=audit:durable-session-core, state=done, outcome=AUDITED
 - 2026-12-02T01:54:55+01:00 done task=ai-api-shared, commit=e55a2b160cd08258ce52dad931606c0408ba8831
@@ -304,3 +303,5 @@ After fix-durable-session-core-2 at 2026-12-02T01:59:35+01:00:
 - 2026-12-02T02:02:32+01:00 fix-added task=fix-durable-sqlite-storage-1, source=durable-sqlite-storage, findings=2
 - 2026-12-02T02:02:32+01:00 audit-done task=durable-sqlite-storage, findings=2, fix=fix-durable-sqlite-storage-1
 - 2026-12-02T02:02:32+01:00 finished task=audit:durable-sqlite-storage, state=done, outcome=AUDITED
+- 2026-12-02T02:04:09+01:00 done task=fix-durable-session-core-3, commit=82c6854476bb8c00c54a842bdfee9ae74c1e892f
+- 2026-12-02T02:04:09+01:00 finished task=fix-durable-session-core-3, state=done, outcome=DONE
