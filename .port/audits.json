@@ -238,10 +238,10 @@
   "result": "0 findings"
  },
  "ai-anthropic-src": {
-  "status": "todo",
+  "status": "running",
   "commit": "170495dc7a7735ea4bd8931acf3c43653653e832",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
