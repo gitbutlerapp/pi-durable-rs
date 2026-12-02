@@ -44,10 +44,11 @@ pub struct SummaryRequest {
 pub enum CompactionCheckpoint {
     Select,
     Summarize(SummaryRequest),
+    /// Upstream writes `{ phase: "retry", ...request, until }`, so `until` comes after the request's fields.
     Retry {
-        until: f64,
         #[serde(flatten)]
         request: SummaryRequest,
+        until: f64,
     },
 }
 
@@ -109,4 +110,22 @@ pub fn estimate_context(view: &ContextView, extra: &[Message]) -> f64 {
 /// Messages as plain text, so the summarizer reads a transcript instead of continuing it.
 pub fn serialize_conversation(messages: &[Message]) -> String {
     todo!()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn retry_checkpoints_keep_upstreams_key_order() {
+        let stored = r#"{"phase":"retry","attempt":2,"model":{"provider":"p","modelId":"m"},"thinkingLevel":"off","streamOptions":{},"maxTokens":1000,"tail":7,"firstKept":3,"until":1700000000000}"#;
+        let checkpoint: CompactionCheckpoint = serde_json::from_str(stored).unwrap();
+        assert!(matches!(checkpoint, CompactionCheckpoint::Retry { until, .. } if until == 1.7e12));
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&checkpoint).unwrap()),
+            stored
+        );
+    }
 }

@@ -266,6 +266,8 @@ impl AbortSignal {
     }
 
     /// `signal.addEventListener("abort", listener, { once: true })`. A listener added to an aborted signal never runs.
+    /// Code that checks [`AbortSignal::aborted`] first uses [`AbortSignal::add_abort_listener_or_run`] instead, since
+    /// another thread may abort the signal between the check and this call.
     pub fn add_abort_listener(&self, listener: impl FnOnce() + Send + 'static) -> AbortListenerId {
         let mut state = self.inner.lock();
         let id = AbortListenerId(state.next_listener);
@@ -274,6 +276,28 @@ impl AbortSignal {
             state.listeners.push((id, Box::new(listener)));
         }
         id
+    }
+
+    /// `listener` as an abort listener, or run at once when the signal is aborted already. The check and the
+    /// registration happen under the signal's lock, so an abort from another thread cannot fall between them, as it can
+    /// between [`AbortSignal::aborted`] and [`AbortSignal::add_abort_listener`]. JavaScript code that checks
+    /// `signal.aborted` and then adds a listener has no such window, since nothing aborts in between. Returns the
+    /// listener's id, or `None` when it ran.
+    pub fn add_abort_listener_or_run(
+        &self,
+        listener: impl FnOnce() + Send + 'static,
+    ) -> Option<AbortListenerId> {
+        {
+            let mut state = self.inner.lock();
+            if state.reason.is_none() {
+                let id = AbortListenerId(state.next_listener);
+                state.next_listener += 1;
+                state.listeners.push((id, Box::new(listener)));
+                return Some(id);
+            }
+        }
+        listener();
+        None
     }
 
     /// `signal.removeEventListener("abort", listener)`.
@@ -308,15 +332,28 @@ impl AbortSignal {
             }
         }
         let weak_result = Arc::downgrade(&result.inner);
+        // A source another thread aborted since the check above has handed out its dependents already: the result
+        // takes its reason here, under the source's lock, or it would never abort.
+        let mut aborted = None;
         for source in &sources {
             let mut state = source.lock();
+            if let Some(reason) = &state.reason {
+                aborted.get_or_insert_with(|| reason.clone());
+                continue;
+            }
             // Drop entries of dependents that are gone, so a long-lived source keeps only live ones.
             state
                 .dependents
                 .retain(|dependent| dependent.strong_count() > 0);
             state.dependents.push(weak_result.clone());
         }
-        result.inner.lock().sources = Some(sources.iter().map(Arc::downgrade).collect());
+        {
+            let mut state = result.inner.lock();
+            state.sources = Some(sources.iter().map(Arc::downgrade).collect());
+            if state.reason.is_none() {
+                state.reason = aborted;
+            }
+        }
         result
     }
 
@@ -483,7 +520,7 @@ impl Future for WaitAborted {
             None => {
                 let waker = Arc::new(Mutex::new(Some(cx.waker().clone())));
                 let woken = waker.clone();
-                let id = self.signal.add_abort_listener(move || {
+                let Some(id) = self.signal.add_abort_listener_or_run(move || {
                     let waker = woken
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -491,16 +528,14 @@ impl Future for WaitAborted {
                     if let Some(waker) = waker {
                         waker.wake();
                     }
-                });
+                }) else {
+                    // The signal aborted after the check above.
+                    return Poll::Ready(());
+                };
                 self.listener = Some((id, waker));
             }
         }
-        // The signal may have aborted between the check and adding the listener, which then never runs.
-        if self.signal.aborted() {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
-        }
+        Poll::Pending
     }
 }
 
@@ -612,6 +647,72 @@ mod tests {
             controller.signal().clone(),
         ]);
         assert!(combined.aborted());
+    }
+
+    #[test]
+    fn add_abort_listener_or_run_runs_a_listener_of_an_aborted_signal() {
+        let controller = AbortController::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        let id = controller.signal().add_abort_listener_or_run(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        assert!(id.is_some());
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        controller.abort(None);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let counted = calls.clone();
+        let id = controller.signal().add_abort_listener_or_run(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        assert!(id.is_none());
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn add_abort_listener_or_run_runs_every_listener_once_under_aborts_from_another_thread() {
+        // Each round adds a listener while another thread aborts the signal: it runs exactly once, whichever wins.
+        for _ in 0..2000 {
+            let controller = AbortController::new();
+            let calls = Arc::new(AtomicUsize::new(0));
+            let start = Arc::new(std::sync::Barrier::new(2));
+            let aborter = {
+                let controller = controller.clone();
+                let start = start.clone();
+                std::thread::spawn(move || {
+                    start.wait();
+                    controller.abort(None);
+                })
+            };
+            start.wait();
+            let counted = calls.clone();
+            controller.signal().add_abort_listener_or_run(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            });
+            aborter.join().unwrap();
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+        }
+    }
+
+    #[test]
+    fn any_is_aborted_when_a_source_aborts_from_another_thread() {
+        for _ in 0..2000 {
+            let first = AbortController::new();
+            let second = AbortController::new();
+            let start = Arc::new(std::sync::Barrier::new(2));
+            let aborter = {
+                let second = second.clone();
+                let start = start.clone();
+                std::thread::spawn(move || {
+                    start.wait();
+                    second.abort(None);
+                })
+            };
+            start.wait();
+            let combined = AbortSignal::any(&[first.signal().clone(), second.signal().clone()]);
+            aborter.join().unwrap();
+            assert!(combined.aborted());
+        }
     }
 
     #[test]

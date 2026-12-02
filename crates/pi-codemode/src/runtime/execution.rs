@@ -371,12 +371,13 @@ impl Execution {
                 execution.on_abort();
             } else {
                 let weak = Arc::downgrade(&execution);
-                let listener = signal.add_abort_listener(move || {
+                // Runs at once when another thread aborted the signal since the check above.
+                let listener = signal.add_abort_listener_or_run(move || {
                     if let Some(execution) = weak.upgrade() {
                         execution.on_abort();
                     }
                 });
-                execution.lock().abort_listener = Some(listener);
+                execution.lock().abort_listener = listener;
             }
         }
         if execution.lock().finished {

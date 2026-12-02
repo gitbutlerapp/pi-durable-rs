@@ -12,7 +12,7 @@ use std::sync::{Arc, LazyLock};
 use chord::json::TypeError;
 use chord::watch::PlainError;
 use indexmap::IndexMap;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 use pi_js::AbortReason;
 use regex::Regex;
 
@@ -138,9 +138,16 @@ struct RegistryImpl<T: AsToolRegistration> {
 
 impl<T: AsToolRegistration> RegistryImpl<T> {
     /// Build and validate the next state, which fails on a task name collision, then publish it synchronously.
-    fn publish(&self, extensions: Vec<Arc<Extension<T>>>) -> Result<(), AbortReason> {
-        let next = Arc::new(RegistryState::new(extensions)?);
-        *self.current.lock() = next;
+    /// `current` is the lock the caller read the extensions under: holding it from the read to the store keeps a
+    /// concurrent install or uninstall from building on the same old list and dropping this change. Listeners run
+    /// after it is released, so they can read a snapshot or change the registry.
+    fn publish(
+        &self,
+        mut current: MutexGuard<'_, Arc<RegistryState<T>>>,
+        extensions: Vec<Arc<Extension<T>>>,
+    ) -> Result<(), AbortReason> {
+        *current = Arc::new(RegistryState::new(extensions)?);
+        drop(current);
         let listeners: Vec<RegistryListener> =
             self.listeners.lock().listeners.values().cloned().collect();
         for listener in listeners {
@@ -175,7 +182,8 @@ impl<T: AsToolRegistration> RegistryReader<T> for RegistryImpl<T> {
 impl<T: AsToolRegistration> Registry<T> for RegistryImpl<T> {
     fn install(&self, extension: Arc<Extension<T>>) -> Result<(), AbortReason> {
         validate_extension(&extension)?;
-        let current = self.current.lock().extensions.clone();
+        let guard = self.current.lock();
+        let current = guard.extensions.clone();
         let index = current
             .iter()
             .position(|installed| installed.name == extension.name);
@@ -191,11 +199,12 @@ impl<T: AsToolRegistration> Registry<T> for RegistryImpl<T> {
                 next
             }
         };
-        self.publish(next)
+        self.publish(guard, next)
     }
 
     fn uninstall(&self, extension: &Extension<T>) {
-        let current = self.current.lock().extensions.clone();
+        let guard = self.current.lock();
+        let current = guard.extensions.clone();
         if !current
             .iter()
             .any(|installed| installed.name == extension.name)
@@ -207,7 +216,7 @@ impl<T: AsToolRegistration> Registry<T> for RegistryImpl<T> {
             .filter(|installed| installed.name != extension.name)
             .collect();
         // Removing an extension cannot add a task name collision.
-        self.publish(next)
+        self.publish(guard, next)
             .expect("a registry without an extension is valid");
     }
 }
@@ -415,5 +424,43 @@ mod tests {
             "Task pi.tool of extension x is already installed"
         );
         assert!(registry.snapshot().installed().is_empty());
+    }
+
+    #[test]
+    fn concurrent_installs_and_uninstalls_keep_every_change() {
+        let registry = create_default_registry();
+        let published = Arc::new(AtomicUsize::new(0));
+        let counter = published.clone();
+        let _detach = registry.subscribe(Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+        std::thread::scope(|scope| {
+            for thread in 0..8 {
+                let registry = &registry;
+                scope.spawn(move || {
+                    for at in 0..50 {
+                        registry
+                            .install(Arc::new(Extension::new(format!("t{thread}-{at}"))))
+                            .unwrap();
+                        if at % 2 == 1 {
+                            registry.uninstall(&Extension::new(format!("t{thread}-{at}")));
+                        }
+                    }
+                });
+            }
+        });
+        let mut installed: Vec<String> = registry
+            .snapshot()
+            .installed()
+            .iter()
+            .map(|extension| extension.name.clone())
+            .collect();
+        installed.sort();
+        let mut expected: Vec<String> = (0..8)
+            .flat_map(|thread| (0..50).step_by(2).map(move |at| format!("t{thread}-{at}")))
+            .collect();
+        expected.sort();
+        assert_eq!(installed, expected);
+        assert_eq!(published.load(Ordering::SeqCst), 8 * 75);
     }
 }

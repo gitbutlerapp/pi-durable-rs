@@ -86,7 +86,7 @@ pub enum ToolTaskCheckpoint {
 /// so the receipt stays small and the result retires with the caller. A version 1 result has no `kind`; treat it as
 /// a model-issued call's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", remote = "Self")]
 pub enum ToolTaskResult {
     #[serde(rename_all = "camelCase")]
     Model {
@@ -95,6 +95,26 @@ pub enum ToolTaskResult {
         control: Option<ToolControl>,
     },
     Nested,
+}
+
+impl Serialize for ToolTaskResult {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        ToolTaskResult::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ToolTaskResult {
+    /// A result without `kind` is a version 1 result, `{ entryId, control? }`: a model-issued call's, as upstream
+    /// reads it (`outcome.result.kind !== "nested"`, generation.ts).
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = JsonValue::deserialize(deserializer)?;
+        if let JsonValue::Object(object) = &mut value
+            && !object.contains_key("kind")
+        {
+            object.insert("kind".into(), JsonValue::String("model".into()));
+        }
+        ToolTaskResult::deserialize(value).map_err(serde::de::Error::custom)
+    }
 }
 
 /// `NestedCallState.kind`.
@@ -181,4 +201,33 @@ pub async fn append_tool_result(
     meta: ToolResultMeta,
 ) -> Result<TypedEntry<ToolResultData>, AbortReason> {
     todo!()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn tool_task_results_read_a_version_1_result_as_a_model_issued_calls() {
+        let v1: ToolTaskResult =
+            serde_json::from_value(json!({ "entryId": 4, "control": { "terminate": true } }))
+                .unwrap();
+        assert_eq!(
+            serde_json::to_value(&v1).unwrap(),
+            json!({ "kind": "model", "entryId": 4, "control": { "terminate": true } })
+        );
+        let model: ToolTaskResult =
+            serde_json::from_value(json!({ "kind": "model", "entryId": 5 })).unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&model).unwrap()),
+            r#"{"kind":"model","entryId":5}"#
+        );
+        let nested: ToolTaskResult = serde_json::from_value(json!({ "kind": "nested" })).unwrap();
+        assert_eq!(nested, ToolTaskResult::Nested);
+        assert!(serde_json::from_value::<ToolTaskResult>(json!({ "kind": "other" })).is_err());
+        assert!(serde_json::from_value::<ToolTaskResult>(json!({})).is_err());
+    }
 }

@@ -100,7 +100,10 @@ where
                             let _ = waiter.send(Err(reason));
                         }
                     };
-                    listener = Some((signal.add_abort_listener(on_abort), signal));
+                    // Run at once when another thread aborted the context since the check above.
+                    if let Some(id) = signal.add_abort_listener_or_run(on_abort) {
+                        listener = Some((id, signal));
+                    }
                 }
             }
         }
@@ -240,6 +243,33 @@ mod tests {
         let already = waiters.add(8, &context);
         assert!(waiters.keys().is_empty());
         assert_eq!(already.await.unwrap_err().to_string(), "stop");
+    }
+
+    #[tokio::test]
+    async fn waiters_reject_when_the_context_aborts_from_another_thread() {
+        // Each round adds a wait while another thread aborts its context: the wait rejects whichever comes first.
+        let waiters: Waiters<u32, u32> = Waiters::new();
+        for round in 0..2000 {
+            let controller = AbortController::new();
+            let context = with_abort_signal(controller.signal(), &BACKGROUND_CONTEXT);
+            let start = Arc::new(std::sync::Barrier::new(2));
+            let aborter = {
+                let controller = controller.clone();
+                let start = start.clone();
+                std::thread::spawn(move || {
+                    start.wait();
+                    controller.abort(Some(plain("stop")));
+                })
+            };
+            start.wait();
+            let wait = waiters.add(round, &context);
+            aborter.join().unwrap();
+            let settled = tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+                .await
+                .expect("the abort rejects the wait");
+            assert_eq!(settled.unwrap_err().to_string(), "stop");
+            assert!(waiters.keys().is_empty());
+        }
     }
 
     #[tokio::test]

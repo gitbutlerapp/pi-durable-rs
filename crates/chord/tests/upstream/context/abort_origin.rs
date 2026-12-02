@@ -50,12 +50,14 @@ fn with_linked_abort_signal(signal: &AbortSignal, context: &Context) -> Linked {
             let release = release.clone();
             let linked = linked.clone();
             let weak = source.downgrade();
-            let forward = source.add_abort_listener(move || {
+            let Some(forward) = source.add_abort_listener_or_run(move || {
                 release();
                 if let Some(source) = weak.upgrade() {
                     abort_from(&linked, &source);
                 }
-            });
+            }) else {
+                break;
+            };
             listeners
                 .lock()
                 .unwrap()

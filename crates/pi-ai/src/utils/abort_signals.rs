@@ -47,11 +47,14 @@ pub fn combine_abort_signals(signals: &[Option<&AbortSignal>]) -> CombinedAbortS
         let listener_controller = controller.clone();
         // A listener holds a weak reference: the source signal must not keep itself alive through its own listener.
         let source = signal.downgrade();
-        let listener = signal.add_abort_listener(move || {
+        // Runs at once when another thread aborted the signal since the check above.
+        let Some(listener) = signal.add_abort_listener_or_run(move || {
             if let Some(source) = source.upgrade() {
                 abort(&listener_controller, &source);
             }
-        });
+        }) else {
+            break;
+        };
         listeners.push((signal.clone(), listener));
     }
 
