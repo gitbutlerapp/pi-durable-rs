@@ -32,7 +32,9 @@ use pi_ai::providers::faux::{
 use pi_ai::types::StopReason;
 use pi_durable::documents::AnyDocToken;
 use pi_durable::harness::harness::harness_impl;
-use pi_durable::harness::types::{OutputChunk, PartialProgressPolicy, SubmissionDraft, ToolReturn};
+use pi_durable::harness::types::{
+    CommitValue, OutputChunk, PartialProgressPolicy, SubmissionDraft, ToolReturn,
+};
 use pi_durable::session::session::{DocumentCacheSizes, SessionImpl, SessionOptions, set_default_document_retention};
 use pi_durable::timers::native_timer;
 use pi_durable::types::{
@@ -868,16 +870,22 @@ mod document_cache_retention {
             .await
             .unwrap();
         let root_id = root.id();
-        let session = harness_impl(harness.as_ref()).expect("a Harness").session().clone();
-        commit(&session, move |tx| {
-            async move {
-                let draft = tx.doc(&test_doc(), DocArgs::owned(root_id), None).await?;
-                add(&draft, 1.0)
-            }
-            .boxed()
-        })
+        root.commit(
+            Box::new(move |tx: &dyn Tx| {
+                async move {
+                    let draft = tx.doc(&test_doc(), DocArgs::owned(root_id), None).await?;
+                    add(&draft, 1.0)?;
+                    Ok(Box::new(()) as CommitValue)
+                }
+                .boxed()
+            }),
+            &context(),
+            None,
+        )
         .await
         .unwrap();
+        // `harness as unknown as SessionImpl`: the Harness's Session, for its cache sizes and its line.
+        let session = harness_impl(harness.as_ref()).expect("a Harness").session().clone();
         assert!(session.document_cache_sizes().cached > 0);
         setup.settings.lock().document_retention_ms = Some(0.0);
         harness
