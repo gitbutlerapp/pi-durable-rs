@@ -6,8 +6,8 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 178 done, 0 failed, 1 deferred, 1 running, 16 todo, of 196.
-- Phase 0: 5 of 6 done
+Tasks: 179 done, 0 failed, 1 deferred, 0 running, 16 todo, of 196.
+- Phase 0: 6 of 6 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
@@ -17,7 +17,6 @@ Tasks: 178 done, 0 failed, 1 deferred, 1 running, 16 todo, of 196.
 ## Next
 
 Ready: fix-diff-harness-crash-1, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler.
-Running: fix-setup-js-compat-3 (agent 2615, slot 1).
 
 ## For David
 
@@ -607,6 +606,7 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 | fix-ai-streaming-json-2 | 2026-12-02T09:06 | 1 | e1205bfca |
 | fix-durable-harness-scheduler-1-1 | 2026-12-02T09:06 | 1 | 8cd25ea9f |
 | fix-setup-js-compat-2 | 2026-12-02T09:33 | 1 | 9b1e31c2a |
+| fix-setup-js-compat-3 | 2026-12-02T10:35 | 1 | 720ad2ef0 |
 | fix-durable-harness-tests-compaction-1 | 2026-12-02T10:13 | 1 | 0cc0b6ea9 |
 
 ## Failed and deferred
@@ -617,8 +617,6 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 
 ## Last events
 
-- 2026-12-02T09:39:33+01:00 claim task=fix-setup-js-compat-3, slot=1, attempt=1
-- 2026-12-02T09:39:33+01:00 started task=fix-setup-js-compat-3, agent=2615
 - 2026-12-02T09:51:34+01:00 done task=durable-harness-tests-compaction, commit=0cb09f1b1503e94a10cdd0256388c3987235a05d
 - 2026-12-02T09:51:34+01:00 finished task=durable-harness-tests-compaction, state=done, outcome=DONE
 - 2026-12-02T09:51:34+01:00 claim task=durable-harness-tests-generation, slot=3, attempt=1
@@ -647,3 +645,5 @@ After fix-setup-js-compat-3 at 2026-12-02T10:34:37+01:00:
 - 2026-12-02T10:34:55+01:00 notes-added task=durable-harness-tests-hooks, text=supervisor: claim lost (the land-lock wait note broke loop.js's JSON parse before start_agent); back to todo
 - 2026-12-02T10:34:59+01:00 done task=durable-harness-tests-generation, commit=d461c3d0a2cae2c3654bb9ed5449134a9ec391a0
 - 2026-12-02T10:34:59+01:00 finished task=durable-harness-tests-generation, state=done, outcome=DONE
+- 2026-12-02T10:35:00+01:00 done task=fix-setup-js-compat-3, commit=720ad2ef0e784d88f2de0e97339690a935442d1e
+- 2026-12-02T10:35:00+01:00 finished task=fix-setup-js-compat-3, state=done, outcome=DONE
