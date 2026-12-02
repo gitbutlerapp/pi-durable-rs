@@ -8,12 +8,14 @@
 //!   On Windows it is `cmd.exe /d /s /c command`, Node's default shell there.
 //! - `process.platform` is [`platform`], which tests replace as upstream's tests do.
 //! - `vi.spyOn(shellModule, "getShellConfig")` is [`stub_get_shell_config`]: a replacement for the shell
-//!   configuration this file reads, for the calling thread only.
+//!   configuration this file reads, for the calling thread only. It exists only with the `test-hooks` feature, which
+//!   pi-coding-agent's own tests turn on.
 //! - Where upstream throws, [`resolve_config_value_or_throw`] and [`resolve_headers_or_throw`] return a
 //!   [`ResolveConfigValueError`] with upstream's message.
 //! - The command cache is process wide, as upstream's module state is. It is not locked while a command runs, so
 //!   two threads that resolve the same uncached command at once may both run it.
 
+#[cfg(feature = "test-hooks")]
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -235,11 +237,13 @@ pub fn resolve_config_value(config: &str, env: Option<&ProviderEnv>) -> Option<S
     }
 }
 
+#[cfg(feature = "test-hooks")]
 thread_local! {
     /// What `getShellConfig` returns on this thread instead, as upstream's tests mock it.
     static SHELL_CONFIG_STUB: RefCell<Option<ShellConfig>> = const { RefCell::new(None) };
 }
 
+#[cfg(feature = "test-hooks")]
 /// Replaces `getShellConfig()` for the calling thread, as upstream's tests do with
 /// `vi.spyOn(shellModule, "getShellConfig").mockReturnValue(config)`; `None` restores it.
 #[doc(hidden)]
@@ -248,6 +252,7 @@ pub fn stub_get_shell_config(config: Option<ShellConfig>) {
 }
 
 fn shell_config() -> Result<ShellConfig, ShellConfigError> {
+    #[cfg(feature = "test-hooks")]
     if let Some(config) = SHELL_CONFIG_STUB.with(|stub| stub.borrow().clone()) {
         return Ok(config);
     }

@@ -6,13 +6,15 @@
 //!   `resolve`, `normalize`, `join`, `relative` and `isAbsolute`. `node:path` itself follows the real platform, as
 //!   Node's binds at load; [`platform`] is `process.platform`, which tests replace with [`stub_platform`] as
 //!   upstream's tests do with `Object.defineProperty(process, "platform", ...)`. The stub holds for the calling
-//!   thread only, so tests that run in parallel do not see each other's.
+//!   thread only, so tests that run in parallel do not see each other's. The stub exists only with the `test-hooks`
+//!   feature, which pi-coding-agent's own tests turn on.
 //! - `url.fileURLToPath` is ported as [`file_url_to_path`] for the file URLs `normalizePath` accepts. It throws in
 //!   Node, so [`normalize_path`] and [`resolve_path`] return a [`FileUrlToPathError`] with Node's message.
 //! - `getFileRevision` reads `dev`, `ino` and the nanosecond times on Unix. Elsewhere `dev` and `ino` are 0 and the
 //!   times are the modification time, which std reads.
 //! - `os.homedir()` is `std::env::home_dir()`, which reads `HOME` first as Node does.
 
+#[cfg(feature = "test-hooks")]
 use std::cell::Cell;
 
 use super::child_process::{SpawnSyncOptions, StdioOption, spawn_process_sync};
@@ -306,6 +308,7 @@ pub fn mark_path_ignored_by_cloud_sync(path: &str) {
 // Node globals: process.platform, os.homedir(), process.cwd(), url.fileURLToPath
 // =============================================================================
 
+#[cfg(feature = "test-hooks")]
 thread_local! {
     /// A replacement for `process.platform` on this thread, as upstream's tests assign it.
     static PLATFORM_STUB: Cell<Option<&'static str>> = const { Cell::new(None) };
@@ -313,6 +316,7 @@ thread_local! {
 
 /// `process.platform`: `darwin`, `linux`, `win32` and so on, or what [`stub_platform`] set on this thread.
 pub fn platform() -> &'static str {
+    #[cfg(feature = "test-hooks")]
     if let Some(platform) = PLATFORM_STUB.with(Cell::get) {
         return platform;
     }
@@ -330,6 +334,7 @@ fn real_platform() -> &'static str {
 /// Replaces `process.platform` for the calling thread, as upstream's tests do with
 /// `Object.defineProperty(process, "platform", ...)`; `None` restores it. `node:path` and calls into the operating
 /// system keep the real platform's rules.
+#[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub fn stub_platform(platform: Option<&'static str>) {
     PLATFORM_STUB.with(|stub| stub.set(platform));

@@ -29,7 +29,8 @@
 //!   that is dropped without being called removes its lock instead. The synchronous lock has no mtime updates:
 //!   upstream's never run either, since `withLock` releases the lock before the event loop runs again.
 //! - `vi.spyOn(lockfile, "lock")` and `vi.spyOn(lockfile, "lockSync")` are [`lockfile::stub_lock`] and
-//!   [`lockfile::stub_lock_sync`], which hold for the calling thread only.
+//!   [`lockfile::stub_lock_sync`], which hold for the calling thread only. They exist only with the `test-hooks`
+//!   feature, which pi-coding-agent's own tests turn on.
 //! - Node errors with a `code` (`ELOCKED`, `EPERM`, `ENOENT`) are [`ErrnoException`]s.
 //! - `Math.random()` for the lock retry jitter comes from std's randomly seeded hasher.
 
@@ -1316,6 +1317,7 @@ pub fn read_stored_credential(provider_id: &str, auth_path: Option<&str>) -> Opt
 /// the directory's mtime every `update` milliseconds; a lock whose mtime is older than `stale` milliseconds is
 /// taken over. Locks of one process exclude each other too.
 pub mod lockfile {
+    #[cfg(feature = "test-hooks")]
     use std::cell::RefCell;
     use std::io;
     use std::sync::{Arc, OnceLock};
@@ -1357,6 +1359,7 @@ pub mod lockfile {
         pub on_compromised: Option<OnCompromised>,
     }
 
+    #[cfg(feature = "test-hooks")]
     thread_local! {
         static LOCK_STUB: RefCell<Option<LockFn>> = const { RefCell::new(None) };
         static LOCK_SYNC_STUB: RefCell<Option<LockSyncFn>> = const { RefCell::new(None) };
@@ -1364,12 +1367,14 @@ pub mod lockfile {
 
     /// Replaces [`lock`] for the calling thread, as upstream's tests do with `vi.spyOn(lockfile, "lock")`; `None`
     /// restores it. [`original_lock`] stays the real one.
+    #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn stub_lock(stub: Option<LockFn>) {
         LOCK_STUB.with(|slot| *slot.borrow_mut() = stub);
     }
 
     /// Replaces [`lock_sync`] for the calling thread; `None` restores it.
+    #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn stub_lock_sync(stub: Option<LockSyncFn>) {
         LOCK_SYNC_STUB.with(|slot| *slot.borrow_mut() = stub);
@@ -1380,6 +1385,7 @@ pub mod lockfile {
         file: &str,
         options: LockOptions,
     ) -> BoxFuture<'static, Result<Release, ErrnoException>> {
+        #[cfg(feature = "test-hooks")]
         if let Some(stub) = LOCK_STUB.with(|slot| slot.borrow().clone()) {
             return stub(file, options);
         }
@@ -1388,6 +1394,7 @@ pub mod lockfile {
 
     /// `lockfile.lockSync(file, options)`.
     pub fn lock_sync(file: &str, options: LockOptions) -> Result<ReleaseSync, ErrnoException> {
+        #[cfg(feature = "test-hooks")]
         if let Some(stub) = LOCK_SYNC_STUB.with(|slot| slot.borrow().clone()) {
             return stub(file, options);
         }

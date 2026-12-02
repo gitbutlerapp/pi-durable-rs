@@ -264,6 +264,7 @@ name = "chord"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "chord",
  "futures",
  "indexmap",
  "parking_lot 0.13.0",
@@ -1874,6 +1875,7 @@ dependencies = [
  "libc",
  "parking_lot 0.13.0",
  "pi-ai",
+ "pi-coding-agent",
  "pi-js",
  "pi-oracle",
  "pi-schema",
@@ -1907,6 +1909,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "pi-ai",
  "pi-codemode",
+ "pi-durable",
  "pi-js",
  "pi-oracle",
  "pi-schema",
@@ -1957,6 +1960,7 @@ dependencies = [
  "libc",
  "parking_lot 0.13.0",
  "pi-js",
+ "pi-mcp",
  "pi-oracle",
  "pi-schema",
  "pretty_assertions",

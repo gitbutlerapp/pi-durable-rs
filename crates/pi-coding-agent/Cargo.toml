@@ -9,6 +9,12 @@ autotests = false
 [lints]
 workspace = true
 
+[features]
+# Test-only hooks: `stub_platform`, `stub_get_shell_config`, `stub_lock` and `stub_lock_sync`. pi-coding-agent's own
+# tests turn it on through the dev-dependency on itself below; the app's build leaves it off, so the hooks cost nothing
+# there.
+test-hooks = []
+
 [dependencies]
 pi-js = { workspace = true }
 pi-ai = { workspace = true }
@@ -29,6 +35,7 @@ libc = { workspace = true }
 reqwest = { workspace = true }
 
 [dev-dependencies]
+pi-coding-agent = { path = ".", features = ["test-hooks"] }
 http = { workspace = true }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }

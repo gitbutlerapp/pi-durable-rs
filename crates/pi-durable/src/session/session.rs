@@ -1391,6 +1391,7 @@ impl SessionImpl {
     // early: needed by durable-harness-tests-lifecycle
     /// The number of internal commit followers (`followCommits`), for tests that check an acquisition cancelled on the
     /// line leaves none behind; upstream's test wraps `followCommits` to count them.
+    #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn commit_follower_count(&self) -> usize {
         self.state.lock().internal_listeners.len()

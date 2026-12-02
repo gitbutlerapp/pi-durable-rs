@@ -1390,18 +1390,22 @@ mod publications {
         let kinds: Vec<&str> = seen.iter().map(observed_kind).collect();
         assert_eq!(kinds, ["memory", "memory", "memory", "stored"]);
         // The storing commit shows its own operations; the held ones were shown already. The timer showed nothing.
+        // Every change, as upstream maps them: a table change or a document change other than `change` is `false`.
+        let document_ops = |change: &DocumentCommitChange| match change {
+            DocumentCommitChange::Change { ops, .. } => json_of(&ops.to_vec()),
+            _ => json!(false),
+        };
         let ops: Vec<serde_json::Value> = seen
             .iter()
-            .map(|publication| {
-                serde_json::Value::Array(
-                    observed_document_changes(publication)
-                        .iter()
-                        .map(|change| match change {
-                            DocumentCommitChange::Change { ops, .. } => json_of(&ops.to_vec()),
-                            _ => json!(false),
-                        })
-                        .collect(),
-                )
+            .map(|publication| match publication {
+                ObservedCommit::Stored { changes, .. } => changes
+                    .iter()
+                    .map(|change| match change {
+                        CommitChange::Document(document) => document_ops(document),
+                        CommitChange::Table(_) => json!(false),
+                    })
+                    .collect(),
+                ObservedCommit::Memory { changes } => changes.iter().map(document_ops).collect(),
             })
             .collect();
         assert_eq!(

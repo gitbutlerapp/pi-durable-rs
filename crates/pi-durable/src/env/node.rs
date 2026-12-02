@@ -50,11 +50,13 @@ use super::{
 
 pub use super::node_watch::NodeWatchOptions;
 
+#[cfg(feature = "test-hooks")]
 /// A replacement for `process.platform`, as upstream's tests assign it.
 static PLATFORM_STUB: Mutex<Option<&'static str>> = Mutex::new(None);
 
 /// `process.platform`: `darwin`, `linux`, `win32` and so on, or what [`stub_platform`] set.
 pub(crate) fn platform() -> &'static str {
+    #[cfg(feature = "test-hooks")]
     if let Some(platform) = *PLATFORM_STUB.lock() {
         return platform;
     }
@@ -68,6 +70,7 @@ pub(crate) fn platform() -> &'static str {
 /// Replaces `process.platform` for the checks that choose a shell, its command transport and how commands are
 /// killed, as upstream's tests do with `Object.defineProperty(process, "platform", ...)`; `None` restores it. Calls
 /// into the operating system keep the real platform's.
+#[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub fn stub_platform(platform: Option<&'static str>) {
     *PLATFORM_STUB.lock() = platform;

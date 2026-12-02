@@ -5,8 +5,10 @@
 //! Deviation: JavaScript's `===` is [`Json::same`] (containers by identity, primitives by value), and a `Map` keyed by
 //! values keys on [`Identity`], which compares the same way.
 //! Deviation: every read of an item of an array the diff walks goes through [`item`] or [`items`], which count it
-//! (see [`item_reads`]). Upstream's tests count these reads with a Proxy on the arrays; a Rust slice has no read hook.
+//! (see `item_reads`). Upstream's tests count these reads with a Proxy on the arrays; a Rust slice has no read hook.
+//! The count exists only with the `test-hooks` feature, which chord's own tests turn on; without it a read costs nothing.
 
+#[cfg(feature = "test-hooks")]
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -16,6 +18,7 @@ use super::{Json, JsonObject, Op, Seg, overlap, owned_slice};
 const DEFAULT_OVERLAP_SCAN: usize = 65_536;
 const MAX_DELTA_OPERATIONS: usize = 4_096;
 
+#[cfg(feature = "test-hooks")]
 thread_local! {
     static ITEM_READS: Cell<usize> = const { Cell::new(0) };
 }
@@ -23,14 +26,20 @@ thread_local! {
 /// How many items of arrays the diffs on this thread have read so far. A test takes the difference around one diff, as
 /// upstream's tests count `items[index]` reads through a Proxy. Deep comparisons of two items (`equal_json`,
 /// `semantically_aligned`) read no array the diff walks and count nothing.
+#[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub fn item_reads() -> usize {
     ITEM_READS.with(Cell::get)
 }
 
+#[cfg(feature = "test-hooks")]
 fn count_read() {
     ITEM_READS.with(|reads| reads.set(reads.get() + 1));
 }
+
+#[cfg(not(feature = "test-hooks"))]
+#[inline(always)]
+fn count_read() {}
 
 /// `values[index]`, counted.
 fn item(values: &[Json], index: usize) -> &Json {

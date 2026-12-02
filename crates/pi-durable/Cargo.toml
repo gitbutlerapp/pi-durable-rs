@@ -9,6 +9,11 @@ autotests = false
 [lints]
 workspace = true
 
+[features]
+# Test-only hooks, such as `spy_adopt`, `spy_adopt_held` and `spy_published`. pi-durable's own tests turn it on through
+# the dev-dependency on itself below; the app's build leaves it off, so the hooks cost nothing there.
+test-hooks = []
+
 [dependencies]
 pi-js = { workspace = true }
 chord = { workspace = true }
@@ -38,6 +43,7 @@ tracing = { workspace = true }
 wasmtime = { workspace = true }
 
 [dev-dependencies]
+pi-durable = { path = ".", features = ["test-hooks"] }
 image = { workspace = true }
 pretty_assertions = { workspace = true }
 proptest = { workspace = true }

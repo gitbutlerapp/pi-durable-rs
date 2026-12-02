@@ -386,6 +386,7 @@ impl ConversationViews {
     // early: needed by durable-harness-tests-lifecycle
     /// The number of conversation view mounts, for tests that check no cancelled observer kept one; upstream's test
     /// compares view values by identity, which a Rust value does not have.
+    #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn mount_count(&self) -> usize {
         self.mounts.lock().len()

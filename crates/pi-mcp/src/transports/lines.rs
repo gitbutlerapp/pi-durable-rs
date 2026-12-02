@@ -40,6 +40,7 @@ struct LineReaderState {
     stdout_chunks: Vec<Vec<u8>>,
     stdout_pending_bytes: usize,
     stderr_buffer: Vec<u8>,
+    #[cfg(feature = "test-hooks")]
     stdout_joins: usize,
 }
 
@@ -57,6 +58,7 @@ impl JsonRpcLineReader {
     }
 
     /// How many times the chunks of a pending message were joined.
+    #[cfg(feature = "test-hooks")]
     #[doc(hidden)]
     pub fn stdout_joins(&self) -> usize {
         self.state.lock().stdout_joins
@@ -104,7 +106,10 @@ impl JsonRpcLineReader {
                     joined.extend_from_slice(line);
                     line = &joined;
                     state.stdout_pending_bytes = 0;
-                    state.stdout_joins += 1;
+                    #[cfg(feature = "test-hooks")]
+                    {
+                        state.stdout_joins += 1;
+                    }
                 }
                 start = newline + 1;
                 if line.len() > max_message_bytes {

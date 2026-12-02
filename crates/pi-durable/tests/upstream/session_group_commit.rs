@@ -1492,7 +1492,7 @@ mod group_commit_a_publication_that_throws {
         assert_session_failed(&after.await.unwrap_err());
         assert_eq!(published.lock().len(), 0);
         assert_closed_failed_with(&session, &failure).await;
-        let _ = session.close(&context()).await;
+        session.close(&context()).await.unwrap();
     }
 
     #[tokio::test]
@@ -1526,7 +1526,7 @@ mod group_commit_a_publication_that_throws {
                 .failure()
                 .is_some_and(|error| error.ptr_eq(&failure))
         );
-        let _ = session.close(&context()).await;
+        session.close(&context()).await.unwrap();
         assert_closed_failed_with(&session, &failure).await;
         let sizes = session.line_sizes();
         assert_eq!(
@@ -1567,7 +1567,7 @@ mod group_commit_a_publication_that_throws {
         assert_session_failed(&after.await.unwrap_err());
         assert_eq!(published.lock().len(), 1);
         assert_closed_failed_with_message(&session, "cache write failed").await;
-        let _ = session.close(&context()).await;
+        session.close(&context()).await.unwrap();
     }
 }
 
