@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:45:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:54:37+01:00; do not edit.
 
 ## Status
 
@@ -906,8 +906,6 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 
 ## Last events
 
-- 2026-12-02T21:49:23+01:00 started task=audit:fix-fix-fix-durable-harness-tests-ownership-4-1-1, agent=2861
-- 2026-12-02T21:53:49+01:00 fix-added task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, source=fix-fix-fix-durable-harness-tests-ownership-4-1-1, findings=5
 - 2026-12-02T21:53:49+01:00 audit-done task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, findings=5, fix=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1
 - 2026-12-02T21:53:49+01:00 finished task=audit:fix-fix-fix-durable-harness-tests-ownership-4-1-1, state=done, outcome=AUDITED
 - 2026-12-02T21:53:51+01:00 claim task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, slot=2, attempt=1
@@ -936,3 +934,5 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 - 2026-12-02T23:34:00+01:00 notes-added task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, text=after signals-1-1-1; chain-modelled microtask counts per path with oracle tests; stamps and 35 stay exact; controlled clock in the idle-opener test; audited
 - 2026-12-02T23:34:04+01:00 requeue task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, reason=cancelled outside the supervisor, text=LOST: cancelled outside the supervisor
 - 2026-12-02T23:34:04+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, state=cancelled, outcome=REQUEUE
+- 2026-12-02T23:54:37+01:00 notes-added task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, text=David's rule: microtask counts only where a test observes them; unobservable offsets to PORTING.md
+- 2026-12-02T23:54:37+01:00 decision task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, text=David, 2026-12-02: copy upstream's microtask counts only where an upstream test, a guarantee test or a differential scenario observes them, naming that test; unobservable microtask offsets go into PORTING.md as known differences, not fixed and with no oracle test.
