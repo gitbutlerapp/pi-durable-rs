@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:15:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:15:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 115 done, 0 failed, 0 deferred, 4 running, 45 todo, of 164.
+Tasks: 115 done, 0 failed, 0 deferred, 4 running, 46 todo, of 165.
 - Phase 0: 4 of 4 done
-- Phase 1: 20 of 29 done
+- Phase 1: 20 of 30 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
 - Phase 4: 31 of 52 done
@@ -16,7 +16,7 @@ Tasks: 115 done, 0 failed, 0 deferred, 4 running, 45 todo, of 164.
 
 ## Next
 
-Ready: ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
+Ready: fix-chord-delta-diff-1, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client.
 Running: chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
@@ -374,7 +374,6 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 
 ## Last events
 
-- 2026-12-02T05:04:31+01:00 started task=fix-durable-api-2, agent=2525
 - 2026-12-02T05:04:35+01:00 audit-queued task=ca-model-runtime-src, text=supervisor: reported divergences in model runtime
 - 2026-12-02T05:08:39+01:00 done task=fix-durable-images-1, commit=0a0d606e3a602d5dac3c0939971c9047680dc626
 - 2026-12-02T05:08:39+01:00 finished task=fix-durable-images-1, state=done, outcome=DONE
@@ -404,3 +403,4 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 - 2026-12-02T05:14:41+01:00 finished task=chord-delta-diff, state=done, outcome=DONE
 - 2026-12-02T05:14:41+01:00 claim task=schema-conformance, slot=3, attempt=1
 - 2026-12-02T05:15:52+01:00 started task=schema-conformance, agent=2531
+- 2026-12-02T05:15:59+01:00 fix-added task=fix-chord-delta-diff-1, source=chord-delta-diff, findings=1
