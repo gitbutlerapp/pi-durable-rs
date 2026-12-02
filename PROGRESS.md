@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:41:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:44:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 87 done, 0 failed, 0 deferred, 4 running, 60 todo, of 151.
+Tasks: 88 done, 0 failed, 0 deferred, 3 running, 60 todo, of 151.
 - Phase 0: 4 of 4 done
-- Phase 1: 18 of 29 done
+- Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 19 of 30 done
 - Phase 4: 19 of 45 done
@@ -17,7 +17,7 @@ Tasks: 87 done, 0 failed, 0 deferred, 4 running, 60 todo, of 151.
 ## Next
 
 Ready: fix-ca-config-auth-1, compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
-Running: schema-coerce (agent 2487, slot 3), durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
+Running: durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
 
 ## For David
 
@@ -65,16 +65,16 @@ Found during the port:
 
 ## Score
 
-After ca-config-auth at 2026-12-02T03:40:31+01:00:
+After schema-coerce at 2026-12-02T03:44:11+01:00:
 
-- Upstream cases: 914 of 3388 passing; 960 ported, 13 skipped, 46 ignored.
+- Upstream cases: 958 of 3388 passing; 1004 ported, 17 skipped, 46 ignored.
 - Differential tests: 7 of 7 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 914 | 0 to 7 | 0 to 0 | 71 |
+| 2026-12-02 | 178 to 958 | 0 to 7 | 0 to 0 | 72 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -88,7 +88,7 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 147 | 143 | 0 | 4 | 7/7 |
 | pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
-| pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
+| pi-schema | 329 | 99 | 99 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
 ## Tests per crate
@@ -101,7 +101,7 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 55 |
 | pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 327 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
-| pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
+| pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -120,6 +120,10 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | caps the interrupt budget and memory at the remote's limits: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | tells the remote to stop when the caller aborts: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
 | codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | reports a failing or vanishing remote as a sandbox error: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
+| schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | still coerces when the Function constructor is unavailable: js-only: it replaces globalThis.Function, which has no Rust counterpart (the Rust port never generates code) |
+| schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to a bigint like TypeBox's TryBigInt: js-only: no serde_json::Value is a bigint, so a bigint schema has no value to convert to |
+| schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to undefined like TypeBox's TryUndefined: js-only: no serde_json::Value is undefined, so an undefined schema has no value to convert to |
+| schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | stop at a schema that cycles through shared JS objects instead of $ref: js-only: a serde_json::Value schema cannot contain itself, so only a $ref can make it recursive (the next case covers that) |
 | durable-session-tests-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision` | deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other |
 | durable-session-tests-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
 | durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
@@ -248,6 +252,7 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 | codemode-quickjs-host | 2026-12-01T23:38 | 1 | 8fa79ee0e |
 | codemode-vm | 2026-12-02T01:19 | 1 | a714071cd |
 | codemode-execution | 2026-12-02T01:38 | 1 | bbee85b2d |
+| schema-coerce | 2026-12-02T03:44 | 1 | f07d54b1a |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -327,8 +332,6 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 
 ## Last events
 
-- 2026-12-02T03:25:07+01:00 for-david task=ai-responses-shared, item=constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length is ignored as deferred. Every AssistantMessageEvent carries a copy of the message as `partial` (event_stream.rs, "events are values"), so each toolcall_delta copies the input streamed so far. The cost is quadratic: measured ratio 30 to 46 against the bound of 25. Making it linear needs partials that share content, for example Arc-backed message content or argument strings. That is a types.rs and event_stream.rs design decision for David, and it affects every provider.
-- 2026-12-02T03:25:07+01:00 finished task=ai-responses-shared, state=done, outcome=DONE
 - 2026-12-02T03:25:07+01:00 claim task=mcp-transports, slot=3, attempt=1
 - 2026-12-02T03:25:08+01:00 started task=mcp-transports, agent=2485
 - 2026-12-02T03:25:20+01:00 fix-added task=fix-ai-responses-shared-1, source=ai-responses-shared, findings=1
@@ -357,3 +360,5 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 - 2026-12-02T03:40:45+01:00 started task=durable-codemode-src, agent=2489
 - 2026-12-02T03:40:45+01:00 started task=audit:durable-harness-scheduler-2, agent=2490
 - 2026-12-02T03:41:44+01:00 fix-added task=fix-ca-config-auth-1, source=ca-config-auth, findings=2
+- 2026-12-02T03:44:20+01:00 done task=schema-coerce, commit=f07d54b1ad4e709457b905b314e2654cb63de43e
+- 2026-12-02T03:44:20+01:00 finished task=schema-coerce, state=done, outcome=DONE

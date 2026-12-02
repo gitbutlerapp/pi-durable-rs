@@ -823,10 +823,10 @@ skip_limit = 10
 check = "cargo test -p pi-schema --test pi_schema_upstream -- coerce::"
 done = "python3 scripts/check-task.py schema-coerce"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2487
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
