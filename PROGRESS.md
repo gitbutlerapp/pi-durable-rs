@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:25:30+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:32:14+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 83 done, 0 failed, 0 deferred, 4 running, 63 todo, of 150.
+Tasks: 84 done, 0 failed, 0 deferred, 3 running, 63 todo, of 150.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 19 of 30 done
-- Phase 4: 17 of 45 done
+- Phase 4: 18 of 45 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
 Ready: fix-ai-responses-shared-1, schema-coerce, compat-cross-writer, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), mcp-transports (agent 2485, slot 3), fix-durable-harness-generation-3 (agent 2482, slot 2).
+Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), mcp-transports (agent 2485, slot 3).
 
 ## For David
 
@@ -64,7 +64,7 @@ Found during the port:
 
 ## Score
 
-After ai-responses-shared at 2026-12-02T03:24:47+01:00:
+After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 
 - Upstream cases: 844 of 3388 passing; 890 ported, 13 skipped, 46 ignored.
 - Differential tests: 7 of 7 passing.
@@ -73,7 +73,7 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 844 | 0 to 7 | 0 to 0 | 67 |
+| 2026-12-02 | 178 to 844 | 0 to 7 | 0 to 0 | 68 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -95,10 +95,10 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 662 | 0 | 56 | 134 |
+| pi-ai | 649 | 441 | 2 | 662 | 0 | 56 | 140 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 310 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 314 |
 | pi-mcp | 177 | 56 | 0 | 56 | 0 | 0 | 14 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -313,6 +313,7 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 | fix-durable-session-tests-1-2 | 2026-12-02T03:14 | 1 | 03f903daf |
 | fix-durable-harness-tool-2 | 2026-12-02T03:21 | 1 | 6b8e62100 |
 | fix-compat-fixture-dbs-1 | 2026-12-02T03:17 | 1 | 7b60960bc |
+| fix-durable-harness-generation-3 | 2026-12-02T03:32 | 1 | 13272f0f4 |
 
 ## Failed and deferred
 
@@ -321,8 +322,6 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 
 ## Last events
 
-- 2026-12-02T03:11:50+01:00 done task=fix-durable-harness-generation-2, commit=713a87997f5f5d93fcf5f881eeef3fc561187efd
-- 2026-12-02T03:11:50+01:00 finished task=fix-durable-harness-generation-2, state=done, outcome=DONE
 - 2026-12-02T03:11:50+01:00 fix-added task=fix-compat-fixture-dbs-1, source=compat-fixture-dbs, findings=1
 - 2026-12-02T03:11:50+01:00 audit-done task=compat-fixture-dbs, findings=1, fix=fix-compat-fixture-dbs-1
 - 2026-12-02T03:11:50+01:00 finished task=audit:compat-fixture-dbs, state=done, outcome=AUDITED
@@ -351,3 +350,5 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 - 2026-12-02T03:25:20+01:00 fix-added task=fix-ai-responses-shared-1, source=ai-responses-shared, findings=1
 - 2026-12-02T03:25:20+01:00 notes-added task=ai-codex-src, text=built message key order; waits for fix-ai-responses-shared-1
 - 2026-12-02T03:25:20+01:00 notes-added task=ai-anthropic-src, text=built message key order; waits for fix-ai-responses-shared-1
+- 2026-12-02T03:32:14+01:00 done task=fix-durable-harness-generation-3, commit=13272f0f464ea5c475b2624dbdf714caed8d1d73
+- 2026-12-02T03:32:14+01:00 finished task=fix-durable-harness-generation-3, state=done, outcome=DONE

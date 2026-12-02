@@ -6928,10 +6928,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::generation::"
 done = "python3 scripts/check-task.py fix-durable-harness-generation-3"
 notes = "Fix the findings of the audit of durable-harness-generation (.port/manual/durable-harness-generation.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai/src/types.rs (content block unions): a stored block whose `type` the port does not model fails to deserialize, so the whole entry fails to read. David's app database has such blocks: 3 user-message blocks of type \"file\", which the agent app writes for attachments, for example {\"type\":\"file\",\"file\":\"594f5228...csv\",\"name\":\"Visa-....csv\",\"mimeType\":\"text/csv\",\"size\":83080,\"number\":1}. Upstream pi-ai has no \"file\" type, but TypeScript's types are erased, so upstream reads, copies and writes these blocks unchanged. Add an unknown-block variant to every content block union (user, assistant and tool result content, and UserInput's blocks) that keeps the block's raw JSON with its key order and writes it back unchanged, like pi-mcp's ContentBlock::Unsupported(Value). Wherever upstream code reads a block's fields (provider request building, transcript and context code, compaction serializing, estimate_context), do exactly what upstream's code does with a block of an unknown type: grep the upstream switches and ifs on `type` and follow each one, so a \"file\" block is skipped, counted or passed on as upstream would. Tests: an entry with a \"file\" block reads, copies through convertPartial and the inbox boundary, and writes back byte for byte; a conversation holding one builds the same provider request and context estimate as upstream. Add a \"file\" block to the compat fixture databases' coverage too if a fixture can hold one (fixtures/db and crates/pi-durable/tests/compat/fixture_dbs.rs), or say in NOTES why not."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2482
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
