@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:25:08+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:25:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 83 done, 0 failed, 0 deferred, 4 running, 62 todo, of 149.
+Tasks: 83 done, 0 failed, 0 deferred, 4 running, 63 todo, of 150.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
-- Phase 3: 19 of 29 done
+- Phase 3: 19 of 30 done
 - Phase 4: 17 of 45 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Ready: fix-ai-responses-shared-1, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, chord-delta-diff.
 Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), mcp-transports (agent 2485, slot 3), fix-durable-harness-generation-3 (agent 2482, slot 2).
 
 ## For David
@@ -321,7 +321,6 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 
 ## Last events
 
-- 2026-12-02T03:10:03+01:00 claim task=ai-responses-shared, slot=3, attempt=1
 - 2026-12-02T03:11:34+01:00 started task=ai-responses-shared, agent=2480
 - 2026-12-02T03:11:39+01:00 fix-added task=fix-durable-harness-tool-2, source=durable-harness-tool, findings=1
 - 2026-12-02T03:11:50+01:00 done task=fix-durable-harness-generation-2, commit=713a87997f5f5d93fcf5f881eeef3fc561187efd
@@ -351,3 +350,4 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 - 2026-12-02T03:25:07+01:00 finished task=ai-responses-shared, state=done, outcome=DONE
 - 2026-12-02T03:25:07+01:00 claim task=mcp-transports, slot=3, attempt=1
 - 2026-12-02T03:25:08+01:00 started task=mcp-transports, agent=2485
+- 2026-12-02T03:25:20+01:00 fix-added task=fix-ai-responses-shared-1, source=ai-responses-shared, findings=1
