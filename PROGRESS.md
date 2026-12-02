@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 69 done, 0 failed, 0 deferred, 3 running, 70 todo, of 142.
+Tasks: 69 done, 0 failed, 0 deferred, 4 running, 69 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
@@ -16,8 +16,8 @@ Tasks: 69 done, 0 failed, 0 deferred, 3 running, 70 todo, of 142.
 
 ## Next
 
-Ready: fix-durable-harness-tasks-1, fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage.
-Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3).
+Ready: fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider.
+Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-tasks-1 (agent 2468, slot 4).
 
 ## For David
 
@@ -298,8 +298,6 @@ After ca-config at 2026-12-02T02:39:23+01:00:
 
 ## Last events
 
-- 2026-12-02T02:29:16+01:00 finished task=durable-harness-generation, state=done, outcome=DONE
-- 2026-12-02T02:29:16+01:00 done task=fix-durable-harness-context-1, commit=0a95dcc8fda2c53f7d85b5a1d7ae4157387f52d7
 - 2026-12-02T02:29:16+01:00 finished task=fix-durable-harness-context-1, state=done, outcome=DONE
 - 2026-12-02T02:29:16+01:00 audit-done task=durable-harness-scheduler-1, findings=0, fix=
 - 2026-12-02T02:29:16+01:00 finished task=audit:durable-harness-scheduler-1, state=done, outcome=AUDITED
@@ -328,3 +326,5 @@ After ca-config at 2026-12-02T02:39:23+01:00:
 - 2026-12-02T02:35:48+01:00 notes-added task=fix-durable-harness-tasks-1, text=check every guard report's context
 - 2026-12-02T02:39:35+01:00 done task=ca-config, commit=785dabb765dff20e931e2e5182a62a1875d09323
 - 2026-12-02T02:39:35+01:00 finished task=ca-config, state=done, outcome=DONE
+- 2026-12-02T02:39:35+01:00 claim task=fix-durable-harness-tasks-1, slot=4, attempt=1
+- 2026-12-02T02:39:35+01:00 started task=fix-durable-harness-tasks-1, agent=2468
