@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:21:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:22:06+01:00; do not edit.
 
 ## Status
 
@@ -479,7 +479,6 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 
 ## Last events
 
-- 2026-12-02T07:09:03+01:00 finished task=telemetry-memory, state=done, outcome=DONE
 - 2026-12-02T07:09:03+01:00 claim task=fix-fix-ca-skills-1-1, slot=3, attempt=1
 - 2026-12-02T07:09:03+01:00 started task=fix-fix-ca-skills-1-1, agent=2569
 - 2026-12-02T07:09:09+01:00 fix-added task=fix-telemetry-memory-1, source=telemetry-memory, findings=2
@@ -509,3 +508,4 @@ After fix-telemetry-memory-1 at 2026-12-02T07:21:15+01:00:
 - 2026-12-02T07:21:53+01:00 fix-added task=fix-durable-session-tests-2-1, source=durable-session-tests-2, findings=2
 - 2026-12-02T07:21:53+01:00 audit-done task=durable-session-tests-2, findings=3, fix=fix-durable-session-tests-2-1
 - 2026-12-02T07:21:53+01:00 finished task=audit:durable-session-tests-2, state=done, outcome=AUDITED
+- 2026-12-02T07:22:06+01:00 notes-added task=fix-durable-session-tests-2-1, text=test-hooks cargo feature for spy hooks and chord item_reads
