@@ -516,5 +516,12 @@
   "agent": 2726,
   "attempts": 1,
   "result": ""
+ },
+ "durable-harness-tests-scheduler": {
+  "status": "running",
+  "commit": "b372a52140b8787007b31309399a5990bfe2503b",
+  "agent": 0,
+  "attempts": 1,
+  "result": ""
  }
 }

@@ -1433,3 +1433,7 @@
 {"time": "2026-12-02T14:23:28+01:00", "event": "audit-claim", "task": "fix-durable-harness-tests-context-1", "attempt": 1}
 {"time": "2026-12-02T14:28:53+01:00", "event": "started", "task": "durable-harness-tests-structured", "agent": 2725}
 {"time": "2026-12-02T14:28:53+01:00", "event": "started", "task": "audit:fix-durable-harness-tests-context-1", "agent": 2726}
+{"time": "2026-12-02T14:29:09+01:00", "event": "done", "task": "durable-harness-tests-scheduler", "commit": "b372a52140b8787007b31309399a5990bfe2503b", "tests": ["packages/durable/test/harness-group-commit.test.ts: 17 of 17 cases ported, 17 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-observers.test.ts: 18 of 18 cases ported, 18 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-scheduler-indexes.test.ts: 5 of 5 cases ported, 5 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-scheduler-retention.test.ts: 14 of 14 cases ported, 14 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 42 of 42 differential, pi_durable_compat: 76 of 76"]}
+{"time": "2026-12-02T14:29:09+01:00", "event": "finished", "task": "durable-harness-tests-scheduler", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T14:29:09+01:00", "event": "claim", "task": "durable-harness-tests-tasks", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T14:29:09+01:00", "event": "audit-claim", "task": "durable-harness-tests-scheduler", "attempt": 1}

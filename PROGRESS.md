@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:28:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:29:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 200 done, 0 failed, 1 deferred, 4 running, 8 todo, of 213.
+Tasks: 201 done, 0 failed, 1 deferred, 3 running, 8 todo, of 213.
 - Phase 0: 11 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 62 of 70 done
+- Phase 4: 63 of 70 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-scheduler (agent 2692, slot 2), durable-harness-tests-structured (agent 2725, slot 1), fix-codemode-vm-1 (agent 2723, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Running: durable-harness-tests-structured (agent 2725, slot 1), fix-codemode-vm-1 (agent 2723, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -408,6 +408,7 @@ After durable-harness-tests-scheduler at 2026-12-02T14:28:51+01:00:
 | durable-harness-tests-ownership | done | 2 findings, fix task fix-durable-harness-tests-ownership-2 | .port/audits/durable-harness-tests-ownership.md |
 | durable-harness-tests-recovery | done | 1 findings, fix task fix-durable-harness-tests-recovery-1 | .port/audits/durable-harness-tests-recovery.md |
 | durable-harness-tests-runs | done | 0 findings | .port/audits/durable-harness-tests-runs.md |
+| durable-harness-tests-scheduler | todo |  |  |
 | durable-harness-tests-signals | done | 0 findings | .port/audits/durable-harness-tests-signals.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
@@ -548,6 +549,7 @@ After durable-harness-tests-scheduler at 2026-12-02T14:28:51+01:00:
 | durable-harness-tests-ownership | 2026-12-02T12:29 | 1 | 2c747faa1 |
 | durable-harness-tests-recovery | 2026-12-02T12:59 | 1 | b6ce2ea97 |
 | durable-harness-tests-runs | 2026-12-02T13:24 | 1 | 58bce7f49 |
+| durable-harness-tests-scheduler | 2026-12-02T14:29 | 1 | b372a5214 |
 | durable-harness-tests-signals | 2026-12-02T13:58 | 1 | ff0ea24d6 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
@@ -659,8 +661,6 @@ After durable-harness-tests-scheduler at 2026-12-02T14:28:51+01:00:
 
 ## Last events
 
-- 2026-12-02T13:58:38+01:00 claim task=fix-fix-fix-setup-js-compat-5-1-1, slot=4, attempt=1
-- 2026-12-02T13:58:38+01:00 audit-claim task=durable-harness-tests-signals, attempt=1
 - 2026-12-02T13:58:38+01:00 started task=fix-durable-harness-tests-ownership-4, agent=2714
 - 2026-12-02T13:58:38+01:00 started task=fix-fix-fix-setup-js-compat-5-1-1, agent=2715
 - 2026-12-02T13:58:38+01:00 started task=audit:durable-harness-tests-signals, agent=2716
@@ -689,3 +689,5 @@ After durable-harness-tests-scheduler at 2026-12-02T14:28:51+01:00:
 - 2026-12-02T14:23:28+01:00 audit-claim task=fix-durable-harness-tests-context-1, attempt=1
 - 2026-12-02T14:28:53+01:00 started task=durable-harness-tests-structured, agent=2725
 - 2026-12-02T14:28:53+01:00 started task=audit:fix-durable-harness-tests-context-1, agent=2726
+- 2026-12-02T14:29:09+01:00 done task=durable-harness-tests-scheduler, commit=b372a52140b8787007b31309399a5990bfe2503b
+- 2026-12-02T14:29:09+01:00 finished task=durable-harness-tests-scheduler, state=done, outcome=DONE
