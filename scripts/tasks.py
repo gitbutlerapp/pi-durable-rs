@@ -120,6 +120,8 @@ def take_lock(wait):
     # The lock scripts/land.sh holds from rebase to fast-forward; a commit on main in between would break the merge.
     # A landing holds it for minutes; 20 minutes of waiting stays inside loop.js's 30-minute bash timeout.
     deadline = time.time() + 20 * 60
+    # The app kills a bash call that prints nothing for 5 minutes, so a long wait says so once a minute.
+    next_note = time.time() + 60
     while True:
         try:
             LOCK.mkdir()
@@ -134,6 +136,9 @@ def take_lock(wait):
                 continue
             if not wait or time.time() > deadline:
                 return False
+            if time.time() > next_note:
+                print(f"waiting for the land lock ({LOCK})", flush=True)
+                next_note = time.time() + 60
             time.sleep(5)
 
 
