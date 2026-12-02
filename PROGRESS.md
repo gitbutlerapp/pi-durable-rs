@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:58:29+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:01:14+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 108 done, 0 failed, 0 deferred, 4 running, 49 todo, of 161.
+Tasks: 108 done, 0 failed, 0 deferred, 4 running, 50 todo, of 162.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 26 of 34 done
-- Phase 4: 28 of 50 done
+- Phase 4: 28 of 51 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: fix-ai-oauth-providers-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
+Ready: fix-durable-api-1, fix-ai-oauth-providers-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
 Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3).
 
 ## For David
@@ -76,16 +76,16 @@ Found during the port:
 
 ## Score
 
-After fix-ai-codex-src-1 at 2026-12-02T04:57:57+01:00:
+After durable-api at 2026-12-02T05:00:45+01:00:
 
-- Upstream cases: 1097 of 3388 passing; 1136 ported, 17 skipped, 39 ignored.
+- Upstream cases: 1135 of 3388 passing; 1174 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1097 | 0 to 76 | 0 to 82 | 92 |
+| 2026-12-02 | 178 to 1135 | 0 to 76 | 0 to 82 | 93 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -97,7 +97,7 @@ After fix-ai-codex-src-1 at 2026-12-02T04:57:57+01:00:
 | pi-ai | 649 | 377 | 344 | 2 | 33 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 279 | 274 | 0 | 5 | 76/76 |
+| pi-durable | 1523 | 317 | 312 | 0 | 5 | 76/76 |
 | pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 99 | 99 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -110,7 +110,7 @@ After fix-ai-codex-src-1 at 2026-12-02T04:57:57+01:00:
 | pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 179 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
-| pi-durable | 1523 | 323 | 0 | 412 | 0 | 5 | 447 |
+| pi-durable | 1523 | 361 | 0 | 450 | 0 | 5 | 447 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -360,7 +360,6 @@ After fix-ai-codex-src-1 at 2026-12-02T04:57:57+01:00:
 
 ## Last events
 
-- 2026-12-02T04:45:45+01:00 audit-done task=ai-codex-src, findings=6, fix=fix-ai-codex-src-1
 - 2026-12-02T04:45:45+01:00 finished task=audit:ai-codex-src, state=done, outcome=AUDITED
 - 2026-12-02T04:45:55+01:00 notes-added task=fix-ai-codex-src-1, text=check-then-act across pi-ai; shared terminated error
 - 2026-12-02T04:46:06+01:00 done task=fix-durable-harness-tests-lifecycle-1, commit=c962e95520006199b604bfdbe5158c3c2d994085
@@ -390,3 +389,4 @@ After fix-ai-codex-src-1 at 2026-12-02T04:57:57+01:00:
 - 2026-12-02T04:58:16+01:00 claim task=mcp-streamable-http, slot=2, attempt=1
 - 2026-12-02T04:58:16+01:00 started task=mcp-streamable-http, agent=2522
 - 2026-12-02T04:58:22+01:00 fix-added task=fix-ai-oauth-providers-1, source=ai-oauth-providers, findings=1
+- 2026-12-02T05:01:14+01:00 fix-added task=fix-durable-api-1, source=durable-api, findings=1
