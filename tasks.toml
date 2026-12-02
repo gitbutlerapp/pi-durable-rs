@@ -8350,10 +8350,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- text:: json_parse:: uuid:: message_types:: lax_message_content::"
 done = "python3 scripts/check-task.py fix-ai-types-3"
 notes = "Fix the findings of the audit of ai-types (.port/manual/ai-types.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-ai/src/types.rs (ImageContent.data, changed by compat-golden-read 3d5b6f9): the agent app stores file-backed images as {type:\"image\", file, mimeType, width, height} without `data`, and Rust now reads a missing data as \"\" and leaves it out on write-back while it stays empty. That conflates two stored forms: an image stored with `\"data\": \"\"` would be written back without the field. Upstream keeps `data` undefined when absent and \"\" when empty. Make `data` an Option (absent stays absent, \"\" stays \"\"), keep every other member of the block as read (the app's `file`, `width`, `height` and any other fields, in their key order) so the block writes back byte for byte, and update every provider that reads image data (anthropic, codex, responses-shared, faux, transform_messages, durable images and tools) to do what upstream does with an undefined data (check each through the oracle or upstream's code). Keep the test image_blocks_without_data_write_back_unchanged and add one for \"data\": \"\" and one for a block with extra members. Rerun scripts/golden-read.sh (it reuses today's read-only copy) and confirm it still passes."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]
