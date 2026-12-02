@@ -1073,3 +1073,4 @@
 {"time": "2026-12-02T07:57:53+01:00", "event": "started", "task": "fix-durable-session-tests-4-1", "agent": 2586}
 {"time": "2026-12-02T07:57:59+01:00", "event": "audit-queued", "task": "fix-durable-session-tests-3-1", "text": "supervisor: broad lifetime changes across session, harness and chord"}
 {"time": "2026-12-02T07:58:02+01:00", "event": "audit-claim", "task": "fix-durable-session-tests-3-1", "attempt": 1}
+{"time": "2026-12-02T07:58:02+01:00", "event": "started", "task": "audit:fix-durable-session-tests-3-1", "agent": 2587}

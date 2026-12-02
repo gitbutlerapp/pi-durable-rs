@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:57:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:58:02+01:00; do not edit.
 
 ## Status
 
@@ -340,7 +340,7 @@ After fix-durable-session-tests-3-1 at 2026-12-02T07:57:34+01:00:
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
-| fix-durable-session-tests-3-1 | todo |  |  |
+| fix-durable-session-tests-3-1 | running |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -518,8 +518,6 @@ After fix-durable-session-tests-3-1 at 2026-12-02T07:57:34+01:00:
 
 ## Last events
 
-- 2026-12-02T07:37:20+01:00 claim task=fix-schema-compiler-2, slot=4, attempt=1
-- 2026-12-02T07:37:20+01:00 started task=fix-schema-compiler-2, agent=2581
 - 2026-12-02T07:38:07+01:00 fix-added task=fix-durable-session-tests-3-1, source=durable-session-tests-3, findings=1
 - 2026-12-02T07:38:07+01:00 audit-done task=durable-session-tests-3, findings=1, fix=fix-durable-session-tests-3-1
 - 2026-12-02T07:38:07+01:00 finished task=audit:durable-session-tests-3, state=done, outcome=AUDITED
@@ -548,3 +546,5 @@ After fix-durable-session-tests-3-1 at 2026-12-02T07:57:34+01:00:
 - 2026-12-02T07:57:53+01:00 claim task=fix-durable-session-tests-4-1, slot=3, attempt=1
 - 2026-12-02T07:57:53+01:00 started task=fix-durable-session-tests-4-1, agent=2586
 - 2026-12-02T07:57:59+01:00 audit-queued task=fix-durable-session-tests-3-1, text=supervisor: broad lifetime changes across session, harness and chord
+- 2026-12-02T07:58:02+01:00 audit-claim task=fix-durable-session-tests-3-1, attempt=1
+- 2026-12-02T07:58:02+01:00 started task=audit:fix-durable-session-tests-3-1, agent=2587
