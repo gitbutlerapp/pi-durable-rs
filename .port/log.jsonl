@@ -736,3 +736,4 @@
 {"time": "2026-12-02T04:46:06+01:00", "event": "started", "task": "fix-durable-images-2", "agent": 2518}
 {"time": "2026-12-02T04:46:16+01:00", "event": "notes-added", "task": "fix-durable-images-1", "text": "waits for fix-durable-images-2"}
 {"time": "2026-12-02T04:46:40+01:00", "event": "audit-queued", "task": "fix-durable-harness-tests-lifecycle-1", "text": "supervisor: ~50 harness methods reshaped to act at the call"}
+{"time": "2026-12-02T04:46:48+01:00", "event": "audit-claim", "task": "fix-durable-harness-tests-lifecycle-1", "attempt": 1}
