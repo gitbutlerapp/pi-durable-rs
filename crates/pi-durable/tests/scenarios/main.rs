@@ -285,7 +285,11 @@ fn required_kinds() -> (BTreeSet<&'static str>, Vec<String>) {
     let value = std::env::var("PI_SCENARIOS_REQUIRE").unwrap_or_default();
     let mut kinds = BTreeSet::new();
     let mut problems = Vec::new();
-    for name in value.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+    for name in value
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
         if name == "all" {
             kinds.extend(CHECKS);
         } else if let Some(kind) = CHECKS.iter().find(|kind| **kind == name) {

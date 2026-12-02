@@ -1770,7 +1770,8 @@ mod tests {
         assert_eq!(seqs, expected);
         let page = storage
             .scan_entries(
-                &serde_json::from_value(json!({ "conversationId": 1, "order": "ascending" })).unwrap(),
+                &serde_json::from_value(json!({ "conversationId": 1, "order": "ascending" }))
+                    .unwrap(),
                 1000,
                 None,
                 &BACKGROUND_CONTEXT,

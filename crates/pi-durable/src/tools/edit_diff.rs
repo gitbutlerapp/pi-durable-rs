@@ -737,7 +737,12 @@ fn diff_lines(old_str: &str, new_str: &str) -> Vec<Change> {
             );
             if base_path.old_pos + 1 >= old_len && new_pos + 1 >= new_len {
                 // If we have hit the end of both strings, then we are done
-                return build_values(&components, base_path.last_component, &new_tokens, &old_tokens);
+                return build_values(
+                    &components,
+                    base_path.last_component,
+                    &new_tokens,
+                    &old_tokens,
+                );
             }
             best_path[slot(diagonal_path)] = Some(base_path);
             if base_path.old_pos + 1 >= old_len {
@@ -1195,10 +1200,9 @@ mod tests {
     #[test]
     fn diff_lines_matches_the_diff_package_on_random_texts() {
         type Recorded = (String, String, Vec<(String, usize, String)>);
-        let cases: Vec<Recorded> = serde_json::from_str(include_str!(
-            "../../tests/diff/data/diff_lines_8.0.4.json"
-        ))
-        .unwrap();
+        let cases: Vec<Recorded> =
+            serde_json::from_str(include_str!("../../tests/diff/data/diff_lines_8.0.4.json"))
+                .unwrap();
         assert_eq!(cases.len(), 3000);
         let mut differing = Vec::new();
         for (index, (old_str, new_str, expected)) in cases.iter().enumerate() {

@@ -2219,12 +2219,11 @@ pub(crate) mod tests {
             harness, reports, ..
         } = open_harness().await;
         let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
-        let id = create_steps(
-            root.as_ref(),
-            json!({ "phase": "keep", "tag": "ended" }),
-        )
-        .await;
-        harness.wait_for_task(id, &BACKGROUND_CONTEXT).await.unwrap();
+        let id = create_steps(root.as_ref(), json!({ "phase": "keep", "tag": "ended" })).await;
+        harness
+            .wait_for_task(id, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
         let runtime = KEPT.lock().remove("ended").unwrap();
         let ended = format!("Task {id} invocation has ended");
         assert_eq!(runtime.now().unwrap_err().to_string(), ended);
@@ -2246,7 +2245,11 @@ pub(crate) mod tests {
     async fn a_read_only_harness_refuses_submits_and_waits_before_any_work() {
         let storage = Arc::new(MemoryStorage::new());
         let writer = open_harness_on(storage.clone(), Vec::new(), None).await;
-        let root = writer.harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+        let root = writer
+            .harness
+            .root(&BACKGROUND_CONTEXT, None)
+            .await
+            .unwrap();
         let write = || SubmissionDraft {
             request_id: None,
             notify: None,
@@ -2279,7 +2282,11 @@ pub(crate) mod tests {
             .unwrap();
         // Settled, yet the wait is refused before it reads.
         assert_eq!(
-            handle.wait(&BACKGROUND_CONTEXT).await.unwrap_err().to_string(),
+            handle
+                .wait(&BACKGROUND_CONTEXT)
+                .await
+                .unwrap_err()
+                .to_string(),
             refused
         );
         viewer.harness.close(&BACKGROUND_CONTEXT).await.unwrap();

@@ -5487,7 +5487,11 @@ impl InvocationRuntime {
         })
     }
 
-    pub fn report(&self, failure: AbortReason, from: Option<ReportFrom>) -> Result<(), AbortReason> {
+    pub fn report(
+        &self,
+        failure: AbortReason,
+        from: Option<ReportFrom>,
+    ) -> Result<(), AbortReason> {
         self.ended()?;
         // The task's own failure names the task's extension; any other names whose code failed, if anyone's.
         let task = self.invocation.report_task();
