@@ -2826,10 +2826,10 @@ skip_limit = 10
 check = "PI_SCENARIOS_REQUIRE=provider cargo test -p pi-durable --test pi_durable_scenarios"
 done = "python3 scripts/check-task.py scenarios-provider"
 notes = "Fill crates/pi-durable/tests/scenarios/stage_provider.rs: for each request in a scenario's expected requests.jsonl, give the Rust faux provider the same scenario responses and request, and compare the streamed events with the recorded ones (event kinds, order, partial and final AssistantMessage JSON). A difference is a pi-ai bug: fix it in pi-ai (CHANGED OUTSIDE TASK FILES). Done when every provider check is ok."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]

@@ -680,3 +680,4 @@
 {"time": "2026-12-02T04:30:01+01:00", "event": "for-david", "task": "ai-anthropic-src", "item": "`options.client` (a prebuilt SDK client such as AnthropicVertex) does not exist, because the port has no SDK."}
 {"time": "2026-12-02T04:30:01+01:00", "event": "for-david", "task": "ai-anthropic-src", "item": "My file holds minimal copies of github-copilot-headers.ts (hasCopilotVisionInput, buildCopilotDynamicHeaders) and utils/openrouter-cost.ts (isOpenRouterModel, applyOpenRouterReportedCost), with comments naming the source. Both upstream files are phase 7 and have no task yet. Their tasks should replace these copies."}
 {"time": "2026-12-02T04:30:01+01:00", "event": "finished", "task": "ai-anthropic-src", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T04:30:01+01:00", "event": "claim", "task": "scenarios-provider", "slot": 4, "attempt": 1}
