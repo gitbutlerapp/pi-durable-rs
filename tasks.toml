@@ -8618,3 +8618,56 @@ agent = 2593
 slot = 4
 reason = ""
 
+[[task]]
+id = "fix-ai-provider-tests-1"
+title = "Fix audit findings in ai-provider-tests"
+phase = 3
+kind = "fix"
+crate = "pi-ai"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/ai/test/fetch-option.test.ts",
+  "packages/ai/test/pre-generation-error.test.ts",
+  "packages/ai/test/provider-error-body-passthrough.test.ts",
+  "packages/ai/test/provider-error-body-regression.test.ts",
+  "packages/ai/test/provider-error-response.test.ts",
+  "packages/ai/test/streaming-tool-arguments.test.ts",
+  "packages/ai/test/system-message-replay.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-ai/tests/upstream/fetch_option.rs",
+  "crates/pi-ai/tests/upstream/pre_generation_error.rs",
+  "crates/pi-ai/tests/upstream/provider_error_body_passthrough.rs",
+  "crates/pi-ai/tests/upstream/provider_error_body_regression.rs",
+  "crates/pi-ai/tests/upstream/provider_error_response.rs",
+  "crates/pi-ai/tests/upstream/streaming_tool_arguments.rs",
+  "crates/pi-ai/tests/upstream/system_message_replay.rs",
+]
+test_modules = [
+  "fetch_option",
+  "pre_generation_error",
+  "provider_error_body_passthrough",
+  "provider_error_body_regression",
+  "provider_error_response",
+  "streaming_tool_arguments",
+  "system_message_replay",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 1187
+priority = 90
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-ai --test pi_ai_upstream -- fetch_option:: pre_generation_error:: provider_error_body_passthrough:: provider_error_body_regression:: provider_error_response:: streaming_tool_arguments:: system_message_replay::"
+done = "python3 scripts/check-task.py fix-ai-provider-tests-1"
+notes = "Fix the findings of the audit of ai-provider-tests (.port/manual/ai-provider-tests.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-ai/tests/upstream/{pre_generation_error,fetch_option,provider_error_body_passthrough,provider_error_body_regression,provider_error_response,streaming_tool_arguments}.rs: whole tests are #[ignore = \"phase 7: ...\"] when only some of their providers or rows are phase 7, so the parts that exercise ported providers (anthropic-messages, openai-codex-responses, faux, and any other API already in crates/pi-ai/src/api) never run. For example pre_generation_error's Anthropic and Codex part passes with --ignored but is ignored. Split each such test so every row or provider that is ported runs as its own test with upstream's assertions, and only the phase-7 rows stay ignored with \"phase 7: <api>\". Name the split tests after upstream's case plus the provider. Report the new counts."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
