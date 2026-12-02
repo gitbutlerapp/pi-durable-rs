@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:16:42+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:23:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 161 done, 0 failed, 0 deferred, 4 running, 23 todo, of 188.
+Tasks: 162 done, 0 failed, 0 deferred, 3 running, 23 todo, of 188.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 38 done
 - Phase 2: 34 of 35 done
-- Phase 3: 34 of 37 done
+- Phase 3: 35 of 37 done
 - Phase 4: 37 of 56 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-telemetry-memory-2, fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
-Running: ai-provider-tests (agent 2590, slot 4), diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-ai-codex-tests-2-1 (agent 2592, slot 3).
+Running: diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-ai-codex-tests-2-1 (agent 2592, slot 3).
 
 ## For David
 
@@ -97,19 +97,20 @@ Found during the port:
 - 2026-12-02 fix-durable-session-tests-3-1: audit finding [other] crates/pi-durable/src/session/session.rs:1272: upstream's Session object is the Harness (a subclass), so whatever keeps the Session alive also keeps the Harness hooks: report to `onReport`, `conversationCreated`, `membershipKeys`, `beforeClose`. After this commit, a pending hold timer, a pending sweep, a commit observation, a document watch or a conversation-view watch keeps the `SessionImpl` alive. They do not keep the `HarnessImpl`, because `SessionImpl.hooks` is a `Weak<dyn SessionHooks>` (harness.rs:541). With the Harness dropped, a hold timer's failed store or a watch listener's error goes to `SessionImpl::report`, which does nothing without hooks, so the report is lost where upstream delivers it to `onReport`. Matching upstream needs a decision on whether a Session kept alive by these references should keep its Harness, for example by holding the hooks strongly and breaking the cycle at close.
 - 2026-12-02 ai-models-tests: model_cost_tiers.rs has a local port of `openRouterCost` (providers/openrouter-api.ts, phase 7), a cut-down `buildOpenRouterCatalog` (catalog/sources/openrouter.ts) and `getAiGatewayCost` (catalog/sources/vercel-ai-gateway.ts). The catalog generator is out of scope, so these live in the test file. They should be replaced by the real ports when those exist.
 - 2026-12-02 ai-models-tests: identity.rs: the 4 "client identity in requests" cases need api/openai-completions.ts and are `#[ignore = "phase 7: openai-completions"]`. Stub stream functions that panic stand in for the completions API.
+- 2026-12-02 ai-provider-tests: none. Every ignored test is "phase 7: <provider>": openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, mistral-conversations, pi-messages, bedrock-converse-stream and the openrouter image APIs.
 
 ## Score
 
-After ai-models-tests at 2026-12-02T08:16:00+01:00:
+After ai-provider-tests at 2026-12-02T08:23:34+01:00:
 
-- Upstream cases: 2059 of 3388 passing; 2130 ported, 56 skipped, 71 ignored.
+- Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
 - Differential tests: 100 of 100 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2059 | 0 to 100 | 0 to 123 | 145 |
+| 2026-12-02 | 178 to 2074 | 0 to 100 | 0 to 123 | 146 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -119,7 +120,7 @@ After ai-models-tests at 2026-12-02T08:16:00+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
-| pi-ai | 649 | 620 | 563 | 2 | 57 | 0/0 |
+| pi-ai | 649 | 647 | 578 | 2 | 69 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 534 | 530 | 0 | 4 | 76/76 |
@@ -133,7 +134,7 @@ After ai-models-tests at 2026-12-02T08:16:00+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 49 |
-| pi-ai | 649 | 739 | 2 | 947 | 0 | 69 | 185 |
+| pi-ai | 649 | 786 | 2 | 968 | 0 | 94 | 187 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
 | pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 457 |
@@ -273,6 +274,31 @@ After ai-models-tests at 2026-12-02T08:16:00+01:00:
 | ai-models-tests | crates/pi-ai/tests/upstream/identity.rs | ignore `keeps_impersonating_model_headers_over_the_identity_user_agent` | phase 7: openai-completions |
 | ai-models-tests | crates/pi-ai/tests/upstream/identity.rs | ignore `merges_request_identity_over_the_models_and_wrapper_identities` | phase 7: openai-completions |
 | ai-models-tests | crates/pi-ai/tests/upstream/identity.rs | ignore `sends_the_opencode_session_header_to_custom_providers_pointing_at_opencode` | phase 7: openai-completions |
+| ai-provider-tests | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `passes_fetch_through_streamsimple_to_openai_sdk_adapters` | phase 7: openai-completions, openai-responses, azure-openai-responses |
+| ai-provider-tests | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `uses_fetch_for_mistral_codex_sse_and_pi_messages_http_requests` | phase 7: mistral-conversations, pi-messages |
+| ai-provider-tests | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `passes_fetch_through_streamsimple_to_the_google_genai_sdk_adapters` | phase 7: google-generative-ai, google-vertex |
+| ai-provider-tests | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `keeps_the_global_dispatcher_for_google_adapters_when_no_fetch_is_given` | phase 7: google-generative-ai, google-vertex |
+| ai-provider-tests | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `uses_fetch_for_image_generation` | phase 7: openrouter-chat-images, openrouter-images |
+| ai-provider-tests | crates/pi-ai/tests/upstream/pre_generation_error.rs | ignore `throws_synchronously_when_auth_is_missing` | phase 7: azure-openai-responses, google-generative-ai, mistral-conversations, openai-completions, openai-responses |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_body_passthrough.rs | ignore `surfaces_the_http_body_reason_instead_of_an_opaque_status_message_openrouter_chat_images` | phase 7: openrouter-chat-images |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `openai_completions_body_blind_text_surfaces_status_body` | phase 7: openai-completions |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `openai_completions_does_not_double_print_the_openrouter_metadata_raw_extra` | phase 7: openai-completions |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `openai_responses_status_only_keeps_the_prefix_and_surfaces_the_body` | phase 7: openai-responses |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `bedrock_body_blind_surfaces_the_gateway_body_instead_of_unknown_unknownerror` | phase 7: bedrock-converse-stream |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `bedrock_preserves_the_sdk_validation_message_when_the_response_body_is_a_stream` | phase 7: bedrock-converse-stream |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_response.rs | ignore `openai_completions_reports_each_failed_attempt_to_onresponse` | phase 7: openai-completions |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_response.rs | ignore `openai_responses_reports_each_failed_attempt_to_onresponse` | phase 7: openai-responses |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_response.rs | ignore `azure_openai_responses_reports_each_failed_attempt_to_onresponse` | phase 7: azure-openai-responses |
+| ai-provider-tests | crates/pi-ai/tests/upstream/provider_error_response.rs | ignore `google_generative_ai_reports_each_failed_attempt_to_onresponse` | phase 7: google-generative-ai |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: openai-completions |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: openai-completions |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: openai-completions |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: mistral-conversations |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: mistral-conversations |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: mistral-conversations |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: pi-messages |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: pi-messages |
+| ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: pi-messages |
 | durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `projects_provider_owned_methods_names_and_status` | phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers |
@@ -433,6 +459,7 @@ After ai-models-tests at 2026-12-02T08:16:00+01:00:
 | ai-anthropic-tests-2 | 2026-12-02T07:50 | 1 | 5ba0c72c5 |
 | ai-codex-tests-2 | 2026-12-02T08:10 | 1 | 07e31c251 |
 | ai-models-tests | 2026-12-02T08:16 | 1 | 89126afee |
+| ai-provider-tests | 2026-12-02T08:23 | 1 | 2ae36e2bf |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -536,9 +563,6 @@ After ai-models-tests at 2026-12-02T08:16:00+01:00:
 
 ## Last events
 
-- 2026-12-02T07:59:51+01:00 finished task=fix-durable-session-tests-4-1, state=done, outcome=DONE
-- 2026-12-02T07:59:52+01:00 claim task=ai-models-tests, slot=3, attempt=1
-- 2026-12-02T07:59:52+01:00 started task=ai-models-tests, agent=2588
 - 2026-12-02T08:02:34+01:00 for-david task=fix-durable-session-tests-3-1, item=audit finding [other] crates/pi-durable/src/harness/scheduler.rs:3087: upstream's wake timer (`arm_timer`) and expiry timer (`schedule_expiry`, 1857) close over the scheduler, and through it the Harness, which is the Session. If every handle drops without `close()`, upstream still runs due tasks (sleep wake-ups, retry backoffs) and expires contexts. Rust's timers are weak, so a sleeping task's wake-up does not run until the database is opened again and the scheduler reconciles. No Rust caller drops a Harness without close: `Harness::open` is used only by tests and codemode/tool internals, and the agent app's server is TypeScript and keeps its Harness. So this is not observable today. Matching upstream would need the timers to hold the `HarnessImpl` (a strong timer → Harness reference released on disarm or fire, as the hold timer now does) instead of `Weak<TaskScheduler>`. That makes the agent, env and conversation callbacks hold the Harness while a timer is pending. David should decide this together with the next item.
 - 2026-12-02T08:02:34+01:00 for-david task=fix-durable-session-tests-3-1, item=audit finding [other] crates/pi-durable/src/session/session.rs:1272: upstream's Session object is the Harness (a subclass), so whatever keeps the Session alive also keeps the Harness hooks: report to `onReport`, `conversationCreated`, `membershipKeys`, `beforeClose`. After this commit, a pending hold timer, a pending sweep, a commit observation, a document watch or a conversation-view watch keeps the `SessionImpl` alive. They do not keep the `HarnessImpl`, because `SessionImpl.hooks` is a `Weak<dyn SessionHooks>` (harness.rs:541). With the Harness dropped, a hold timer's failed store or a watch listener's error goes to `SessionImpl::report`, which does nothing without hooks, so the report is lost where upstream delivers it to `onReport`. Matching upstream needs a decision on whether a Session kept alive by these references should keep its Harness, for example by holding the hooks strongly and breaking the cycle at close.
 - 2026-12-02T08:02:34+01:00 fix-added task=fix-fix-durable-session-tests-3-1-1, source=fix-durable-session-tests-3-1, findings=2
@@ -566,3 +590,6 @@ After ai-models-tests at 2026-12-02T08:16:00+01:00:
 - 2026-12-02T08:16:23+01:00 claim task=fix-ai-codex-tests-2-1, slot=3, attempt=1
 - 2026-12-02T08:16:23+01:00 started task=fix-ai-codex-tests-2-1, agent=2592
 - 2026-12-02T08:16:33+01:00 fix-added task=fix-telemetry-memory-2, source=telemetry-memory, findings=1
+- 2026-12-02T08:23:53+01:00 done task=ai-provider-tests, commit=2ae36e2bf7a1040e7b48695be1fd7d24129690fd
+- 2026-12-02T08:23:53+01:00 for-david task=ai-provider-tests, item=none. Every ignored test is "phase 7: <provider>": openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, mistral-conversations, pi-messages, bedrock-converse-stream and the openrouter image APIs.
+- 2026-12-02T08:23:53+01:00 finished task=ai-provider-tests, state=done, outcome=DONE
