@@ -32,10 +32,10 @@ use serde_json::{Map, Value, json};
 /// The adapter module of the oracle runner, relative to `oracle/`.
 const ADAPTER: &str = "./adapters/fixture-dbs.mjs";
 /// Page size of every scan: small, so the scans also follow cursors.
-const PAGE: usize = 3;
+pub(crate) const PAGE: usize = 3;
 
 /// The workspace root: the main checkout or a slot.
-fn workspace_root() -> PathBuf {
+pub(crate) fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
@@ -67,7 +67,7 @@ fn schema_version(path: &Path) -> String {
 }
 
 /// The `sqlite3 .dump` text of a database file.
-fn dump(path: &Path) -> String {
+pub(crate) fn dump(path: &Path) -> String {
     sqlite3(path, ".dump")
 }
 
@@ -207,7 +207,7 @@ async fn check_reads(name: &str, version: &str) {
 }
 
 /// JSON text with one array item per line, so a difference shows which record differs.
-fn pretty(value: &Value) -> String {
+pub(crate) fn pretty(value: &Value) -> String {
     match value {
         Value::Array(items) => items.iter().map(pretty).collect::<Vec<_>>().join("\n"),
         Value::Object(map) if map.contains_key("items") => {
@@ -250,7 +250,7 @@ where
 }
 
 /// What `readAll` in `oracle/adapters/fixture-dbs.mjs` returns, read through Rust's storage, key for key.
-async fn read_all(storage: &SqliteStorage, limit: usize) -> Map<String, Value> {
+pub(crate) async fn read_all(storage: &SqliteStorage, limit: usize) -> Map<String, Value> {
     let context: &Context = &BACKGROUND_CONTEXT;
     let conversations = scan_all(limit, |n, c| async move {
         storage
