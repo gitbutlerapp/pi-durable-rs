@@ -3478,10 +3478,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- env::node:: env::node_watch::"
 done = "python3 scripts/check-task.py durable-env-node"
 notes = "Processes in their own process group (killpg on abort), file watching with notify (workspace dependency), spill to temp files as upstream."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2429
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -4078,7 +4078,7 @@ audit = false
 skip_limit = 50
 check = "cargo test -p pi-durable --test pi_durable_upstream -- env_node:: env_node_conformance:: env_node_list_race:: env_node_spill:: env_truncate::"
 done = "python3 scripts/check-task.py durable-env-node-tests"
-notes = "env-truncate.test.ts cases that use fixtures/delete-buffer.ts or utf8-byte-length-without-buffer.ts test JS Buffer availability: skip them with that reason."
+notes = "env-truncate.test.ts cases that use fixtures/delete-buffer.ts or utf8-byte-length-without-buffer.ts test JS Buffer availability: skip them with that reason.\nFrom durable-env-node (d134572): use stub_platform(Some(\"win32\")) in place of upstream's Object.defineProperty(process, \"platform\", ...) in the shell-selection and kill tests. For upstream's FailingSpillExecutionEnv (a subclass that overrides createTempFile), add a test hook to env/node.rs that makes temp file creation fail for one NodeExecutionEnv; do not change TMPDIR, because the process environment is shared by tests running in parallel.\n"
 status = "todo"
 attempts = 0
 agent = 0
@@ -6238,9 +6238,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- tools::bash:: tools::write:: tools::edit:: tools::edit_diff:: tools::path_utils:: tools::file_mutation_queue:: tools::env::"
 done = "python3 scripts/check-task.py fix-durable-tools-1-1"
 notes = "Fix the findings of the audit of durable-tools-1 (.port/manual/durable-tools-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/tools/edit_diff.rs: the line diff uses `similar` (Myers), and in 54 of 3000 random small diffs (1.8%) it picks a different minimal alignment than jsdiff 8.0.4 (the `diff` package upstream uses), so the patch and the diff stored in the edit tool's result details differ from TypeScript's. Port jsdiff's diffLines algorithm as upstream runs it (diff 8.0.4 from the oracle build's node_modules: its forward Myers with the same tie-breaking, the line tokenizer and the options edit-diff.ts passes) in place of `similar`, remove the `similar` dependency if nothing else uses it, and add a differential unit test that compares 3000 seeded random line diffs with outputs recorded from diff 8.0.4 (commit the recorded file under the crate's tests and the recording snippet in a comment). PLAN.md's choice of `similar` assumed identical output; identical stored output wins."
-status = "todo"
-attempts = 0
-agent = 0
-slot = 0
+status = "running"
+attempts = 1
+agent = 2437
+slot = 1
 reason = ""
 
