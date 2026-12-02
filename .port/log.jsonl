@@ -473,3 +473,4 @@
 {"time": "2026-12-02T02:35:48+01:00", "event": "notes-added", "task": "fix-durable-harness-tasks-1", "text": "check every guard report's context"}
 {"time": "2026-12-02T02:39:35+01:00", "event": "done", "task": "ca-config", "commit": "785dabb765dff20e931e2e5182a62a1875d09323", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The five files have 53 unit tests between them, all passing. They include the cases from upstream's paths.test.ts and windows-shell-config.test.ts, which no task owns.", "scenarios: 0/120 checks (main: 0/120); pi-coding-agent: 0 of 0 differential"]}
 {"time": "2026-12-02T02:39:35+01:00", "event": "finished", "task": "ca-config", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T02:39:35+01:00", "event": "claim", "task": "fix-durable-harness-tasks-1", "slot": 4, "attempt": 1}
