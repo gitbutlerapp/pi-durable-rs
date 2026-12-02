@@ -198,6 +198,8 @@ pub struct ControlledStorage {
     pub commits: Mutex<Vec<Vec<StorageWrite>>>,
     pub mint_count: AtomicUsize,
     pub document_read_count: AtomicUsize,
+    /// Calls of `submission()`, upstream's `vi.spyOn(storage, "submission")`.
+    pub submission_read_count: AtomicUsize,
     /// Set while a receipt runs, the storage's synchronous step: code that sees it set runs inside `commit()`'s
     /// `receive`.
     pub adopting: AtomicBool,
@@ -433,6 +435,7 @@ impl Storage for ControlledStorage {
         id: SubmissionId,
         call_context: &Context,
     ) -> Result<Option<SubmissionRecord>, AbortReason> {
+        self.submission_read_count.fetch_add(1, Ordering::SeqCst);
         self.check_open()?;
         self.memory.submission(id, call_context).await
     }
