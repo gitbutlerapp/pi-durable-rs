@@ -18,10 +18,14 @@
 //! Not ported: `$ref`, `$recursiveRef` and `$dynamicRef` (they need TypeBox's schema stack), `format` (it needs
 //! TypeBox's format registry), `unevaluatedItems` and `unevaluatedProperties` (they need the evaluated keys the
 //! check context collects) and `~refine`. These keywords pass here. No caller's schema uses them yet.
+//!
+//! Without `$ref` the walks recurse only as deep as the schema, so no cycle can make them recurse without end; the
+//! walks over values (`hash`, `deep_equal`) add stack as the value nests (`checks::grow`), where TypeBox's throw a
+//! RangeError past V8's stack.
 
 use serde_json::{Map, Value, json};
 
-use crate::checks::deep_equal;
+use crate::checks::{deep_equal, grow};
 use crate::shared::{js_entries, shared_regex};
 
 /// `Settings.Get().maxErrors`, TypeBox's default.
@@ -1240,17 +1244,19 @@ fn hash(value: &Value) -> u64 {
             Value::String(text) => string(state, text),
             Value::Array(items) => {
                 op(state, ARRAY);
-                items.iter().for_each(|item| walk(state, item));
+                grow(|| items.iter().for_each(|item| walk(state, item)));
             }
             Value::Object(members) => {
                 op(state, OBJECT);
                 let mut keys: Vec<&String> =
                     members.keys().filter(|key| *key != "constructor").collect();
                 keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-                for key in keys {
-                    string(state, key);
-                    walk(state, &members[key]);
-                }
+                grow(|| {
+                    for key in keys {
+                        string(state, key);
+                        walk(state, &members[key]);
+                    }
+                });
             }
         }
     }

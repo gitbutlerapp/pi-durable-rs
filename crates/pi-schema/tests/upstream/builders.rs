@@ -141,7 +141,7 @@ mod builders {
             json!({ "kind": "text", "text": "a" }),
             json!({ "kind": "image", "url": "u" }),
         ] {
-            assert!(check.check(&value));
+            assert!(check.check(&value).unwrap());
             serde_json::from_value::<Message>(value).unwrap();
         }
         let pair = tuple([str().into(), arr(int()).into()]).typed::<(String, Vec<f64>)>();
@@ -172,7 +172,7 @@ mod builders {
         .typed::<Point>();
         let value = json!({ "x": 1, "y": 2 });
         let validator = compile(&point, &options()).unwrap();
-        assert!(validator.check(&value), "expected a point");
+        assert!(validator.check(&value).unwrap(), "expected a point");
         let value: Static<Schema<Point>> = serde_json::from_value(value).unwrap();
         assert_eq!(value.x + value.y, 3.0);
     }
@@ -187,8 +187,18 @@ mod builders {
         assert_static::<_, Option<i128>>(&metric);
         // Upstream also checks that `3n` passes and `-1n` fails: a bigint is no JSON value, so `serde_json::Value`
         // has none to check, and a JSON number is never a bigint.
-        assert!(!compile(&metric, &options()).unwrap().check(&json!(3)));
-        assert!(!compile(&metric, &options()).unwrap().check(&json!(-1)));
+        assert!(
+            !compile(&metric, &options())
+                .unwrap()
+                .check(&json!(3))
+                .unwrap()
+        );
+        assert!(
+            !compile(&metric, &options())
+                .unwrap()
+                .check(&json!(-1))
+                .unwrap()
+        );
     }
 
     #[test]
@@ -225,7 +235,7 @@ mod builders {
         assert_static::<_, Status>(&status);
         assert_static::<_, Option<Usage>>(&nullable(usage.clone()));
         let value = json!({ "usage": null, "level": "high" });
-        assert!(compile(&status, &options()).unwrap().check(&value));
+        assert!(compile(&status, &options()).unwrap().check(&value).unwrap());
         assert!(matches!(
             serde_json::from_value::<Status>(value).unwrap().level,
             Level::High
@@ -239,8 +249,14 @@ mod builders {
             compile(&usage, &options())
                 .unwrap()
                 .check(&json!("not usage"))
+                .unwrap()
         );
-        assert!(!compile(&level, &options()).unwrap().check(&json!("medium")));
+        assert!(
+            !compile(&level, &options())
+                .unwrap()
+                .check(&json!("medium"))
+                .unwrap()
+        );
     }
 
     #[derive(Debug, Deserialize)]
@@ -281,11 +297,13 @@ mod builders {
         assert_static::<_, Tree>(&tree);
         let validator = compile(&tree, &options()).unwrap();
         assert!(
-            validator.check(&json!({ "name": "a", "children": [{ "name": "b", "children": [] }] }))
+            validator
+                .check(&json!({ "name": "a", "children": [{ "name": "b", "children": [] }] }))
+                .unwrap()
         );
         let deep = json!({ "name": "a", "children": [{ "name": "b", "children": [{ "name": 1, "children": [] }] }] });
         assert_eq!(
-            validator.errors(&deep),
+            validator.errors(&deep).unwrap(),
             vec![error(
                 "/children/0/children/0/name",
                 "type",
@@ -313,12 +331,12 @@ mod builders {
         let root = json!({ "name": "a", "children": [{ "name": "b", "children": [] }] });
         let valid =
             json!({ "tree": root, "list": { "value": 1, "next": { "value": 2, "next": null } } });
-        assert!(validator.check(&valid));
+        assert!(validator.check(&valid).unwrap());
         serde_json::from_value::<Both>(valid).unwrap();
         assert!(!validator.check(
             &json!({ "tree": root, "list": { "value": 1, "next": { "value": "2", "next": null } } })
-        ));
-        assert!(!validator.check(&json!({ "tree": { "name": "a", "children": [{ "name": "b", "children": [{ "name": 3 }] }] } })));
+        ).unwrap());
+        assert!(!validator.check(&json!({ "tree": { "name": "a", "children": [{ "name": "b", "children": [{ "name": 3 }] }] } })).unwrap());
     }
 
     #[test]
@@ -331,10 +349,16 @@ mod builders {
             &options(),
         )
         .unwrap();
-        assert!(validator.check(&json!({ "name": "a" })));
-        assert!(validator.check(&json!({ "name": "a", "tags": ["x", "y"] })));
+        assert!(validator.check(&json!({ "name": "a" })).unwrap());
+        assert!(
+            validator
+                .check(&json!({ "name": "a", "tags": ["x", "y"] }))
+                .unwrap()
+        );
         assert_eq!(
-            validator.errors(&json!({ "name": "", "tags": ["x", "x"], "other": 1 })),
+            validator
+                .errors(&json!({ "name": "", "tags": ["x", "x"], "other": 1 }))
+                .unwrap(),
             vec![
                 error("/name", "minLength", "expected at least 1 characters"),
                 error("/tags", "uniqueItems", "expected unique items"),

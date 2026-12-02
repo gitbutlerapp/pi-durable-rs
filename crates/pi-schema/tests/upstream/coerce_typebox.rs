@@ -32,9 +32,9 @@ fn convert(schema: &Value, value: &Value) -> Value {
         .convert_only(value)
 }
 
-/// `Value.Check`: compile(schema, { formats }).check(value).
+/// `Value.Check`: compile(schema, { formats }).check(value).unwrap().
 fn check(schema: &Value, value: &Value) -> bool {
-    compile(schema, &options()).unwrap().check(value)
+    compile(schema, &options()).unwrap().check(value).unwrap()
 }
 
 /// `Assert.IsEqual`, vitest's `toEqual`: structural, numbers by `Object.is`.

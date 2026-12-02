@@ -1131,7 +1131,7 @@ impl Transaction {
                 // Read after the await: a delivery started alongside, in `join!`, may have staged the key since.
                 let record = tx.inner.state.lock().candidate(task_id).or(committed);
                 let delivered =
-                    deliver_signal(record.as_ref(), &token, &key, &value, tx.host().now()?);
+                    deliver_signal(record.as_ref(), &token, &key, &value, tx.host().now()?)?;
                 if let Some(record) = delivered.record {
                     tx.set_task(record)?;
                 }
@@ -2151,7 +2151,7 @@ impl Transaction {
             &notify.key,
             &record,
             self.host().now()?,
-        );
+        )?;
         if let Some(record) = delivered.record {
             self.stage_task(&mut state, record)?;
         }

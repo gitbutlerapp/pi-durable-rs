@@ -108,7 +108,7 @@ fn check_case(
     valid: bool,
 ) -> Result<(), String> {
     let validator = compile(schema, options).map_err(|error| format!("compile failed: {error}"))?;
-    let checked = validator.check(data);
+    let checked = validator.check(data).unwrap();
     if checked == valid {
         Ok(())
     } else {
@@ -122,8 +122,8 @@ fn errors_agree_case(
     data: &Value,
 ) -> Result<(), String> {
     let validator = compile(schema, options).map_err(|error| format!("compile failed: {error}"))?;
-    let errors = validator.errors(data);
-    let checked = validator.check(data);
+    let errors = validator.errors(data).unwrap();
+    let checked = validator.check(data).unwrap();
     if errors.is_empty() == checked {
         Ok(())
     } else {

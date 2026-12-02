@@ -98,3 +98,10 @@ pub enum CompileError {
     #[error("restart")]
     Restart,
 }
+
+/// Rust-only: upstream's `RangeError: Maximum call stack size exceeded`, which check(), errors(), coerce() and parse()
+/// throw for a `$ref` cycle that consumes nothing (`{ "$ref": "#" }`) or a value nested deeper than the call stack
+/// holds. Rust counts the depth instead of overflowing its stack (`checks::MAX_DEPTH`) and returns this.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("Maximum call stack size exceeded")]
+pub struct StackOverflow;

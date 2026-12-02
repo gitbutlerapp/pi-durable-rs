@@ -33,7 +33,7 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use pi_schema::formats::FORMATS;
 use pi_schema::typebox_errors;
-use pi_schema::types::UnresolvedRefs;
+use pi_schema::types::{StackOverflow, UnresolvedRefs};
 use pi_schema::{CompileError, CompileOptions, Draft, JsonSchema, ParseResult, compile};
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -109,6 +109,13 @@ fn errors_value(errors: &[pi_schema::ValidationError]) -> Value {
     serde_json::to_value(errors).expect("errors serialize")
 }
 
+/// The result, or `{threw: {name, message}}` for `StackOverflow`, where upstream's operation throws its RangeError.
+fn or_threw(result: Result<Value, StackOverflow>) -> Value {
+    result.unwrap_or_else(
+        |error| json!({ "threw": { "name": "RangeError", "message": error.to_string() } }),
+    )
+}
+
 /// What `run` returns, or `{threw: {name: "panic", message}}` if it panics, where upstream's operation would throw.
 fn attempt(run: impl FnOnce() -> Value) -> Value {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
@@ -145,18 +152,26 @@ fn rust_run(schema: &JsonSchema, values: &[Value], options: Options) -> Value {
         .iter()
         .map(|value| {
             let mut result = Map::new();
-            result.insert("check".into(), attempt(|| json!(validator.check(value))));
+            result.insert(
+                "check".into(),
+                attempt(|| or_threw(validator.check(value).map(|valid| json!(valid)))),
+            );
             result.insert(
                 "errors".into(),
-                attempt(|| errors_value(&validator.errors(value))),
+                attempt(|| or_threw(validator.errors(value).map(|errors| errors_value(&errors)))),
             );
             if let Some(coercing) = &coercing {
-                result.insert("coerced".into(), attempt(|| coercing.coerce(value)));
-                let parse = attempt(|| match coercing.parse(value) {
-                    ParseResult::Ok { value } => json!({ "ok": true, "value": value }),
-                    ParseResult::Err { errors } => {
-                        json!({ "ok": false, "errors": errors_value(&errors) })
-                    }
+                result.insert(
+                    "coerced".into(),
+                    attempt(|| or_threw(coercing.coerce(value))),
+                );
+                let parse = attempt(|| {
+                    or_threw(coercing.parse(value).map(|parsed| match parsed {
+                        ParseResult::Ok { value } => json!({ "ok": true, "value": value }),
+                        ParseResult::Err { errors } => {
+                            json!({ "ok": false, "errors": errors_value(&errors) })
+                        }
+                    }))
                 });
                 result.insert("parse".into(), parse);
             }
@@ -194,6 +209,12 @@ fn upstream_run(schema: &JsonSchema, values: &[Value], options: Options) -> Valu
 /// Removes from both runs what differs by a deviation pi-schema's headers record:
 /// - coerce.rs: a `patternProperties` key that is no regular expression, under a keyword compile() does not read
 ///   (`prefixItems` under draft 7), makes upstream's coerce() and parse() throw its SyntaxError; Rust skips it.
+/// - checks.rs: where Rust's walk passes `MAX_DEPTH` and fails with `StackOverflow`, upstream's runs until V8's stack
+///   runs out, and the RangeError may come up inside one of its catch-alls (the resolver's `resolve` with
+///   `unresolvedRefs: "reject"`, `resolveUri`, `sharedRegex`) instead of failing the call: the walk then goes on with a
+///   fallback, and what it returns depends on how much stack the oracle's process had left. The same schema and
+///   value throw the RangeError in a fresh Node process. An operation that failed with `StackOverflow` in Rust is not
+///   compared when upstream's did not throw.
 fn without_known_deviations(rust: &mut Value, upstream: &mut Value) {
     let (Some(rust), Some(upstream)) = (
         rust.get_mut("results").and_then(Value::as_array_mut),
@@ -210,6 +231,18 @@ fn without_known_deviations(rust: &mut Value, upstream: &mut Value) {
                 if let Some(result) = result.as_object_mut() {
                     result.shift_remove("coerced");
                     result.shift_remove("parse");
+                }
+            }
+        }
+        for key in ["check", "errors", "coerced", "parse"] {
+            let range_error = |result: &Value| {
+                result.pointer(&format!("/{key}/threw/name")) == Some(&json!("RangeError"))
+            };
+            if range_error(rust) && !range_error(upstream) {
+                for result in [&mut *rust, &mut *upstream] {
+                    if let Some(result) = result.as_object_mut() {
+                        result.shift_remove(key);
+                    }
                 }
             }
         }
@@ -344,6 +377,52 @@ fn suite_values_match_typescript() {
 #[test]
 fn suite_values_coerced_match_typescript() {
     suite_values(true, true);
+}
+
+/// `$ref` cycles that consume nothing, directly, through definitions, `$dynamicRef`, an annotating schema and the
+/// keywords that apply a subschema to the same value: upstream's check(), errors() and parse() throw
+/// `RangeError: Maximum call stack size exceeded`, and Rust's return `StackOverflow`, which the comparison writes as
+/// that RangeError. A cycle that only some values reach fails only those.
+#[test]
+fn consuming_nothing_cycles_match_typescript() {
+    let schemas = [
+        json!({ "$ref": "#" }),
+        json!({ "$defs": { "a": { "$ref": "#/$defs/a" } }, "$ref": "#/$defs/a" }),
+        json!({ "$defs": { "a": { "$ref": "#/$defs/b" }, "b": { "allOf": [{ "$ref": "#/$defs/a" }] } }, "$ref": "#/$defs/a" }),
+        json!({ "$dynamicAnchor": "a", "$dynamicRef": "#a" }),
+        json!({ "$ref": "#", "unevaluatedProperties": false }),
+        json!({ "not": { "$ref": "#" } }),
+        json!({ "anyOf": [{ "type": "string" }, { "$ref": "#" }] }),
+        json!({ "oneOf": [{ "type": "integer" }, { "$ref": "#" }] }),
+        json!({ "if": { "type": "object" }, "then": { "$ref": "#" } }),
+        json!({ "type": "array", "items": { "anyOf": [{ "type": "integer" }, { "$ref": "#/items" }] } }),
+        json!({ "properties": { "a": { "$ref": "#" } }, "allOf": [{ "$ref": "#/properties/a" }] }),
+    ];
+    let values = [
+        json!(1),
+        json!("s"),
+        json!("3"),
+        json!(null),
+        json!({ "a": 1 }),
+        json!({ "a": { "a": "x" } }),
+        json!([1, "2", [3]]),
+    ];
+    let mut differences = Vec::new();
+    for schema in &schemas {
+        for (coerce, reject) in [(false, false), (true, true)] {
+            let options = Options {
+                draft: Draft::Draft2020_12,
+                formats: false,
+                schemas: false,
+                coerce,
+                reject,
+            };
+            if let Some(report) = difference(schema, &values, options) {
+                differences.push(report);
+            }
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
 
 /// Schemas and values whose objects hold an array-index key after another key. JavaScript enumerates the index key
@@ -1053,8 +1132,10 @@ fn array_schema(inner: BoxedStrategy<Value>) -> impl Strategy<Value = Value> {
 }
 
 fn schema() -> impl Strategy<Value = Value> {
-    schema_tree(true).prop_map(|mut schema| {
-        point_refs_at_own_defs(&mut schema, "#");
+    (schema_tree(true), prop::bool::weighted(0.1)).prop_map(|(mut schema, cyclic)| {
+        if !cyclic {
+            point_refs_at_own_defs(&mut schema, "#");
+        }
         schema
     })
 }
@@ -1142,6 +1223,8 @@ fn schema_tree(odd: bool) -> impl Strategy<Value = Value> {
             2 => inner.clone().prop_map(|schema| json!({ "anyOf": [schema, { "type": "null" }] })),
             1 => (inner.clone(), inner.clone(), inner.clone())
                 .prop_map(|(i, t, e)| json!({ "if": i, "then": t, "else": e })),
+            // A reference to the root: a cycle, which consumes nothing unless a keyword between moves into a member.
+            1 => Just(json!({ "$ref": "#" })),
             // A second definition under an index key, which JavaScript indexes first.
             1 => (inner.clone(), prop::option::of(inner)).prop_map(|(def, other)| {
                 let mut defs = Map::new();
@@ -1157,7 +1240,7 @@ fn schema_tree(odd: bool) -> impl Strategy<Value = Value> {
 
 /// Rewrites each `"$ref": "#/$defs/d"` of a node with its own `$defs.d` to the JSON Pointer of that definition from the
 /// root. As generated, the ref resolves against the root's `$defs`, so a nested one can name itself: a cycle that
-/// consumes nothing, on which both sides recurse without end (see the module's header).
+/// consumes nothing. `schema()` leaves one schema in ten as generated, so such cycles are compared too.
 fn point_refs_at_own_defs(node: &mut Value, pointer: &str) {
     match node {
         Value::Object(members) => {

@@ -13,6 +13,10 @@
 //!   node failed to build) returns false and records the call for `catch_empty_slots`, where upstream's throws a
 //!   TypeError.
 //! - Numbers are `f64`, so `Bound` is `f64` and bigint bounds (TypeBox's `Type.BigInt`) are plain numbers.
+//! - Rust-only: `MAX_DEPTH`, `deeper`, `grow`, `catch_overflow` and `deeper_than` stand for V8's call stack. A walk
+//!   that follows references counts them, and past `MAX_DEPTH` the public call fails with `StackOverflow`
+//!   ("Maximum call stack size exceeded") where upstream's throws a RangeError; the native stack grows as needed
+//!   instead of overflowing, which would abort the process.
 
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -23,7 +27,7 @@ use serde_json::Value;
 
 use crate::annotations::DynamicScope;
 use crate::shared::{SharedRegex, js_entries, js_keys};
-use crate::types::{Check, FormatCheck};
+use crate::types::{Check, FormatCheck, StackOverflow};
 
 pub static ALWAYS: LazyLock<Check> = LazyLock::new(|| Arc::new(|_| true));
 pub static NEVER: LazyLock<Check> = LazyLock::new(|| Arc::new(|_| false));
@@ -124,7 +128,7 @@ pub fn indirect(slot: Slot) -> Check {
         let check = check
             .upgrade()
             .expect("a recursive check outlives its root");
-        check(v)
+        deeper(|| false, || check(v))
     })
 }
 
@@ -147,6 +151,152 @@ pub fn catch_empty_slots<T>(run: impl FnOnce() -> T) -> Option<T> {
     let result = run();
     let called = EMPTY_SLOT_CALLED.replace(outer);
     (!called).then_some(result)
+}
+
+/// Rust-only: how many references a check (or the explainer's walk) may follow inside one another, and how deeply a
+/// value given to coerce() may nest, before the call fails with "Maximum call stack size exceeded".
+///
+/// Upstream recurses on V8's call stack, and a `$ref` cycle that consumes nothing (`{ "$ref": "#" }`) or a value
+/// nested deeper than the stack holds throws `RangeError: Maximum call stack size exceeded`, which its callers catch.
+/// Rust's native stack overflow aborts the process instead, so every recursive walk counts its depth here and fails
+/// the public call once it passes this limit. Node 24 ran out at the pin for nested arrays against
+/// `{ "type": "array", "items": { "$ref": "#" } }` at 3,906 levels in check(), 1,171 in errors() and 2,343 in
+/// parse(); the limit sits below the lowest of them, so a value Rust refuses fails upstream in some call too.
+pub const MAX_DEPTH: usize = 1_000;
+
+/// Rust-only: the stack a step of a recursive walk needs before the next step: the closures of one schema level, or
+/// a clone, a comparison or a JSON text of a value at most [`MAX_DEPTH`] deep.
+const RED_ZONE: usize = 512 * 1024;
+
+/// Rust-only: the size of each stack segment a walk adds when the thread's stack runs low.
+const STACK_SEGMENT: usize = 4 * 1024 * 1024;
+
+thread_local! {
+    /// How many references the running walks on this thread follow inside one another.
+    static DEPTH: Cell<usize> = const { Cell::new(0) };
+    /// Whether a walk passed [`MAX_DEPTH`] since the innermost `catch_overflow`: every later step returns at once,
+    /// as upstream's throw unwinds every frame.
+    static OVERFLOWED: Cell<bool> = const { Cell::new(false) };
+    /// How many `catch_overflow` calls run on this thread, inside one another.
+    static CATCHING: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Rust-only: runs `f` on a stack with room for it, adding a segment when the thread's stack runs low. Walks whose
+/// depth the value bounds (comparing, hashing) need no limit, only the stack.
+pub fn grow<R>(f: impl FnOnce() -> R) -> R {
+    stacker::maybe_grow(RED_ZONE, STACK_SEGMENT, f)
+}
+
+/// Rust-only: one step of a walk through a reference: `step` one level deeper, or `tripped` once the walks are
+/// [`MAX_DEPTH`] deep or one of them already passed it. `tripped` gives the step's result for a call that fails:
+/// `catch_overflow` turns the whole call into the error.
+pub fn deeper<R>(tripped: impl FnOnce() -> R, step: impl FnOnce() -> R) -> R {
+    let depth = DEPTH.get();
+    if depth == 0 && CATCHING.get() == 0 {
+        // A compiled check called directly, outside any public call: an overflow of an earlier such call is over.
+        OVERFLOWED.set(false);
+    }
+    if depth >= MAX_DEPTH || OVERFLOWED.get() {
+        OVERFLOWED.set(true);
+        return tripped();
+    }
+    DEPTH.set(depth + 1);
+    let _restore = RestoreDepth(depth);
+    grow(step)
+}
+
+/// Sets the depth back when a step ends, also when it panics.
+struct RestoreDepth(usize);
+
+impl Drop for RestoreDepth {
+    fn drop(&mut self) {
+        DEPTH.set(self.0);
+    }
+}
+
+/// Ends a `catch_overflow` on this thread, also when its call panics.
+struct EndCatch;
+
+impl Drop for EndCatch {
+    fn drop(&mut self) {
+        CATCHING.set(CATCHING.get() - 1);
+    }
+}
+
+/// Rust-only: the result of `run`, or `StackOverflow` when a walk in it passed [`MAX_DEPTH`], as upstream's
+/// RangeError fails the call (or reaches the `catch` around it).
+pub fn catch_overflow<T>(run: impl FnOnce() -> T) -> Result<T, StackOverflow> {
+    let outer = OVERFLOWED.replace(false);
+    CATCHING.set(CATCHING.get() + 1);
+    let end = EndCatch;
+    let result = run();
+    drop(end);
+    let overflowed = OVERFLOWED.replace(outer);
+    if overflowed {
+        Err(StackOverflow)
+    } else {
+        Ok(result)
+    }
+}
+
+/// Rust-only: a copy of `value` that adds stack as it nests, where `Value::clone` would overflow the thread's stack.
+pub fn clone_value(value: &Value) -> Value {
+    match value {
+        Value::Array(items) => grow(|| Value::Array(items.iter().map(clone_value).collect())),
+        Value::Object(members) => grow(|| {
+            Value::Object(
+                members
+                    .iter()
+                    .map(|(k, v)| (k.clone(), clone_value(v)))
+                    .collect(),
+            )
+        }),
+        _ => value.clone(),
+    }
+}
+
+/// Rust-only: whether `value` nests more than `limit` arrays and objects inside one another, found without recursion.
+pub fn deeper_than(value: &Value, limit: usize) -> bool {
+    enum Children<'v> {
+        Items(std::slice::Iter<'v, Value>),
+        Members(serde_json::map::Values<'v>),
+    }
+    impl<'v> Iterator for Children<'v> {
+        type Item = &'v Value;
+        fn next(&mut self) -> Option<&'v Value> {
+            match self {
+                Children::Items(items) => items.next(),
+                Children::Members(members) => members.next(),
+            }
+        }
+    }
+    fn children(value: &Value) -> Option<Children<'_>> {
+        match value {
+            Value::Array(items) => Some(Children::Items(items.iter())),
+            Value::Object(members) => Some(Children::Members(members.values())),
+            _ => None,
+        }
+    }
+    let Some(root) = children(value) else {
+        return false;
+    };
+    let mut stack = vec![root];
+    while let Some(top) = stack.last_mut() {
+        match top.next() {
+            Some(child) => {
+                if let Some(grandchildren) = children(child) {
+                    if stack.len() >= limit {
+                        return true;
+                    }
+                    stack.push(grandchildren);
+                }
+            }
+            None => {
+                stack.pop();
+            }
+        }
+    }
+    false
 }
 
 /// `check` with `uri` pushed onto the dynamic scope while it runs (only for schemas with `$dynamicRef`).
@@ -660,15 +810,20 @@ pub fn tagged_check(key: String, tags: Vec<Value>, checks: Vec<Check>) -> Check 
 
 /// JSON equality, as `const`, `enum` and `uniqueItems` compare: the same primitives, arrays with equal items in
 /// order, objects with the same keys and equal values (key order does not matter).
+///
+/// Rust-only: it adds stack as the values nest, where upstream's throws a RangeError past V8's stack (a
+/// `uniqueItems` array of two deeply nested equal items).
 pub fn deep_equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| deep_equal(x, y))
+            x.len() == y.len() && grow(|| x.iter().zip(y).all(|(x, y)| deep_equal(x, y)))
         }
         (Value::Object(x), Value::Object(y)) => {
             x.len() == y.len()
-                && x.iter()
-                    .all(|(k, xv)| y.get(k).is_some_and(|yv| deep_equal(xv, yv)))
+                && grow(|| {
+                    x.iter()
+                        .all(|(k, xv)| y.get(k).is_some_and(|yv| deep_equal(xv, yv)))
+                })
         }
         _ => strict_equal(a, b),
     }

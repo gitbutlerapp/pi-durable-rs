@@ -18,14 +18,20 @@ fn compiled(schema: &Value) -> Validator {
 fn accepts(schema: &Value, values: &[Value]) {
     let validator = compiled(schema);
     for value in values {
-        assert!(validator.check(value), "{schema} should accept {value}");
+        assert!(
+            validator.check(value).unwrap(),
+            "{schema} should accept {value}"
+        );
     }
 }
 
 fn rejects(schema: &Value, values: &[Value]) {
     let validator = compiled(schema);
     for value in values {
-        assert!(!validator.check(value), "{schema} should reject {value}");
+        assert!(
+            !validator.check(value).unwrap(),
+            "{schema} should reject {value}"
+        );
     }
 }
 

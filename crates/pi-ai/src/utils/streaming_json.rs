@@ -1316,7 +1316,7 @@ fn is_leaf(value: &Value) -> bool {
 }
 
 /// Drop `value` without recursion, so a deeply nested change doesn't overflow the stack.
-fn drop_deep(value: Value) {
+pub(crate) fn drop_deep(value: Value) {
     match &value {
         Value::Array(elements) if elements.iter().all(is_leaf) => return,
         Value::Object(members) if members.values().all(is_leaf) => return,

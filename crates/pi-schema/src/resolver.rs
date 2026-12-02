@@ -15,6 +15,7 @@ use std::sync::{LazyLock, Mutex};
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use crate::checks::grow;
 use crate::shared::{js_entries, js_order};
 use crate::types::{CompileError, CompileOptions, Draft, JsonSchema, UnresolvedRefs};
 
@@ -190,7 +191,7 @@ impl<'a> Resolver<'a> {
             .is_some_and(|r| std::ptr::eq(*r, node))
     }
 
-    // Walks only keywords that hold subschemas: an `$id` inside `enum`, `const` or an unknown keyword names nothing.
+    // Walks only keywords that hold subschemas (on a stack with room for a deeply nested schema): an `$id` inside `enum`, `const` or an unknown keyword names nothing.
     fn index(&mut self, node: &'a Value, base: &str) {
         let Value::Object(o) = node else { return };
         if self.base_of.contains_key(&node_key(node)) {
@@ -227,20 +228,20 @@ impl<'a> Resolver<'a> {
         }
         for key in SCHEMA_KEYWORDS {
             if let Some(child) = o.get(key) {
-                self.index(child, &b);
+                grow(|| self.index(child, &b));
             }
         }
         for key in MAP_KEYWORDS {
             if let Some(Value::Object(map)) = o.get(key) {
                 for (_, child) in js_entries(map) {
-                    self.index(child, &b);
+                    grow(|| self.index(child, &b));
                 }
             }
         }
         for key in ARRAY_KEYWORDS {
             if let Some(Value::Array(list)) = o.get(key) {
                 for child in list {
-                    self.index(child, &b);
+                    grow(|| self.index(child, &b));
                 }
             }
         }

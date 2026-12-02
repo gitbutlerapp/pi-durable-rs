@@ -35,6 +35,7 @@ fn coerce(schema: &Value, value: &Value) -> Value {
         .into_coercing()
         .unwrap()
         .coerce(value)
+        .unwrap()
 }
 
 /// The coerced `value` property of `{ value }` under an object schema with one required property `value`.
@@ -71,7 +72,7 @@ mod compile_options {
         let plain = compile(&schema, &CompileOptions::default()).unwrap();
         assert!(plain.into_coercing().is_none());
         let coercing = coercing(&schema);
-        assert!(coercing.check(&json!({ "n": 1 })));
+        assert!(coercing.check(&json!({ "n": 1 })).unwrap());
     }
 }
 
@@ -128,9 +129,9 @@ mod coerce {
     #[test]
     fn leaves_values_it_cannot_coerce_for_the_check_to_report() {
         let validator = coercing(&obj([("count", num().into())]).into_value());
-        let coerced = validator.coerce(&json!({ "count": "many" }));
+        let coerced = validator.coerce(&json!({ "count": "many" })).unwrap();
         assert_eq!(coerced, json!({ "count": "many" }));
-        assert!(!validator.check(&coerced));
+        assert!(!validator.check(&coerced).unwrap());
     }
 }
 
@@ -141,7 +142,9 @@ mod parse {
     fn returns_the_coerced_value_when_it_is_valid() {
         let validator =
             coercing(&obj([("count", num().into()), ("tags", arr(str()).into())]).into_value());
-        let result = validator.parse(&json!({ "count": "42", "tags": "a" }));
+        let result = validator
+            .parse(&json!({ "count": "42", "tags": "a" }))
+            .unwrap();
         assert_eq!(result, ok(json!({ "count": 42, "tags": ["a"] })));
     }
 
@@ -150,7 +153,9 @@ mod parse {
         let validator =
             coercing(&obj([("count", num().into()), ("name", str().into())]).into_value());
         assert_eq!(
-            validator.parse(&json!({ "count": "many", "name": 7 })),
+            validator
+                .parse(&json!({ "count": "many", "name": 7 }))
+                .unwrap(),
             ParseResult::Err {
                 errors: vec![error("/count", "type", "expected number, got string")]
             }
@@ -177,11 +182,13 @@ mod validate {
             .unwrap(),
         ];
         for validator in validators {
-            let result = validator.validate(&value);
+            let result = validator.validate(&value).unwrap();
             assert_eq!(result, ok(value.clone()));
             // parse() would turn "42" into 42 and "a" into ["a"]; validate() reports both.
             assert_eq!(
-                validator.validate(&json!({ "count": "42", "tags": "a" })),
+                validator
+                    .validate(&json!({ "count": "42", "tags": "a" }))
+                    .unwrap(),
                 ParseResult::Err {
                     errors: vec![
                         error("/count", "type", "expected number, got string"),
@@ -392,16 +399,16 @@ mod pass_2_typebox_s_conversion_rules_on_json_schema {
         };
         let validator = || compile(&schema, &options).unwrap().into_coercing().unwrap();
         assert_eq!(
-            validator().coerce(&json!({ "count": "2" })),
+            validator().coerce(&json!({ "count": "2" })).unwrap(),
             json!({ "count": 2 })
         );
         let validator = validator();
         assert_eq!(
-            validator.parse(&json!({ "count": "2" })),
+            validator.parse(&json!({ "count": "2" })).unwrap(),
             ok(json!({ "count": 2 }))
         );
         assert_eq!(
-            validator.parse(&json!({ "count": "2" })),
+            validator.parse(&json!({ "count": "2" })).unwrap(),
             ok(json!({ "count": 2 }))
         );
     }
@@ -494,8 +501,8 @@ mod pass_3_primitive_coercion_by_type {
             &json!({ "type": "object", "properties": { "value": { "type": "integer" } }, "required": ["value"] }),
         );
         for input in [json!("abc"), json!("4x"), json!({}), json!(["1", "2"])] {
-            let coerced = validator.coerce(&json!({ "value": input }));
-            assert!(!validator.check(&coerced), "{coerced}");
+            let coerced = validator.coerce(&json!({ "value": input })).unwrap();
+            assert!(!validator.check(&coerced).unwrap(), "{coerced}");
         }
     }
 }
@@ -581,16 +588,21 @@ mod recursive_schemas {
     fn convert_through_a_recursive_union_by_its_first_accepting_branch() {
         let validator = coercing(&tree());
         assert_eq!(
-            validator.parse(&json!({ "t": ["a", ["b"]] })),
+            validator.parse(&json!({ "t": ["a", ["b"]] })).unwrap(),
             ok(json!({ "t": ["a", ["b"]] }))
         );
-        assert_eq!(validator.parse(&json!({ "t": 5 })), ok(json!({ "t": "5" })));
         assert_eq!(
-            validator.parse(&json!({ "t": [5] })),
+            validator.parse(&json!({ "t": 5 })).unwrap(),
+            ok(json!({ "t": "5" }))
+        );
+        assert_eq!(
+            validator.parse(&json!({ "t": [5] })).unwrap(),
             ok(json!({ "t": ["5"] }))
         );
         assert_eq!(
-            coercing(&json_schema()).parse(&json!({ "data": { "a": [1, null] } })),
+            coercing(&json_schema())
+                .parse(&json!({ "data": { "a": [1, null] } }))
+                .unwrap(),
             ok(json!({ "data": { "a": [1, "null"] } }))
         );
     }
@@ -598,10 +610,10 @@ mod recursive_schemas {
     #[test]
     fn leave_a_value_a_recursive_schema_cannot_convert_as_it_is_for_the_check_to_report() {
         let validator = coercing(&tree());
-        let result = validator.parse(&json!({ "t": {} }));
+        let result = validator.parse(&json!({ "t": {} })).unwrap();
         assert!(!is_ok(&result));
         assert_eq!(
-            validator.coerce(&json!({ "t": { "a": 1 } })),
+            validator.coerce(&json!({ "t": { "a": 1 } })).unwrap(),
             json!({ "t": { "a": 1 } })
         );
     }
@@ -617,14 +629,14 @@ mod recursive_schemas {
         });
         let validator = coercing(&schema);
         assert_eq!(
-            validator.parse(&json!({ "value": "42" })),
+            validator.parse(&json!({ "value": "42" })).unwrap(),
             ok(json!({ "value": 42 }))
         );
         assert_eq!(
-            validator.parse(&json!({ "value": ["1", ["2"]] })),
+            validator.parse(&json!({ "value": ["1", ["2"]] })).unwrap(),
             ok(json!({ "value": [1, [2]] }))
         );
-        assert!(!is_ok(&validator.parse(&json!({ "value": {} }))));
+        assert!(!is_ok(&validator.parse(&json!({ "value": {} })).unwrap()));
     }
 
     // skip: stop at a schema that cycles through shared JS objects instead of $ref: js-only: a serde_json::Value schema cannot contain itself, so only a $ref can make it recursive (the next case covers that)
@@ -635,10 +647,10 @@ mod recursive_schemas {
             &json!({ "anyOf": [{ "type": "number" }, { "type": "array", "items": { "$ref": "#" } }] }),
         );
         for _ in 0..20 {
-            assert!(!is_ok(&validator.parse(&json!({}))));
-            assert_eq!(validator.parse(&json!("42")), ok(json!(42)));
+            assert!(!is_ok(&validator.parse(&json!({})).unwrap()));
+            assert_eq!(validator.parse(&json!("42")).unwrap(), ok(json!(42)));
             let input = json!([1, "2", ["3"]]);
-            assert_eq!(validator.parse(&input), ok(json!([1, 2, [3]])));
+            assert_eq!(validator.parse(&input).unwrap(), ok(json!([1, 2, [3]])));
             assert_eq!(input, json!([1, "2", ["3"]]));
         }
     }
@@ -660,7 +672,7 @@ mod recursive_schemas {
         for _ in 0..40 {
             value = json!({ "c": value });
         }
-        let result = validator.parse(&json!({ "s": value }));
+        let result = validator.parse(&json!({ "s": value })).unwrap();
         assert!(!is_ok(&result));
         let mut errors: Vec<ValidationError> = (0..41)
             .map(|i| error(&format!("/s{}/a", "/c".repeat(i)), "required", "missing"))
@@ -693,10 +705,12 @@ mod recursive_schemas {
         });
         let validator = coercing(&schema);
         assert_eq!(
-            validator.parse(&json!({ "t": [5] })),
+            validator.parse(&json!({ "t": [5] })).unwrap(),
             ok(json!({ "t": ["5"] }))
         );
-        assert!(!is_ok(&validator.parse(&json!({ "t": { "a": 1 } }))));
+        assert!(!is_ok(
+            &validator.parse(&json!({ "t": { "a": 1 } })).unwrap()
+        ));
     }
 }
 
@@ -712,7 +726,7 @@ mod member_keywords_across_the_passes {
             "additionalProperties": { "type": "string" },
         });
         assert_eq!(
-            coercing(&record).parse(&json!({ "n1": "1" })),
+            coercing(&record).parse(&json!({ "n1": "1" })).unwrap(),
             ok(json!({ "n1": 1 }))
         );
         let plain = json!({
@@ -737,7 +751,7 @@ mod member_keywords_across_the_passes {
         for schema in schemas {
             let input = json!({ "entry": { "n": null } });
             assert_eq!(
-                coercing(&schema).parse(&input),
+                coercing(&schema).parse(&input).unwrap(),
                 ok(json!({ "entry": {} })),
                 "{schema}"
             );
@@ -751,7 +765,7 @@ mod member_keywords_across_the_passes {
         let schema =
             json!({ "type": "object", "additionalProperties": { "type": ["integer", "null"] } });
         assert_eq!(
-            coercing(&schema).parse(&json!({ "n": null })),
+            coercing(&schema).parse(&json!({ "n": null })).unwrap(),
             ok(json!({ "n": null }))
         );
     }
@@ -760,11 +774,15 @@ mod member_keywords_across_the_passes {
     fn drop_optional_nulls_in_tuple_items_as_in_array_items() {
         let item = obj([("n", opt(int()).into())]);
         assert_eq!(
-            coercing(&arr(item.clone()).into_value()).coerce(&json!([{ "n": null }])),
+            coercing(&arr(item.clone()).into_value())
+                .coerce(&json!([{ "n": null }]))
+                .unwrap(),
             json!([{}])
         );
         assert_eq!(
-            coercing(&tuple([item.into_value()]).into_value()).coerce(&json!([{ "n": null }])),
+            coercing(&tuple([item.into_value()]).into_value())
+                .coerce(&json!([{ "n": null }]))
+                .unwrap(),
             json!([{}])
         );
     }
@@ -786,7 +804,7 @@ mod member_keywords_across_the_passes {
             "anyOf": [{ "required": ["a"] }, { "required": ["b"] }],
         });
         assert_eq!(
-            coercing(&schema).parse(&json!({ "a": "3.5" })),
+            coercing(&schema).parse(&json!({ "a": "3.5" })).unwrap(),
             ok(json!({ "a": 3 }))
         );
     }
@@ -804,7 +822,7 @@ mod member_keywords_across_the_passes {
         ]);
         let input = json!({ "a": "3", "c": "2" });
         assert_eq!(
-            coercing(&schema).parse(&input),
+            coercing(&schema).parse(&input).unwrap(),
             ok(json!({ "a": [3], "c": 2 }))
         );
         assert_eq!(input, json!({ "a": "3", "c": "2" }));

@@ -27,7 +27,7 @@ mod shared_checks {
             &CompileOptions::default(),
         )
         .unwrap();
-        assert!(Arc::ptr_eq(&a.check, &b.check));
+        assert!(Arc::ptr_eq(a.compiled_check(), b.compiled_check()));
     }
 
     #[test]
@@ -49,8 +49,8 @@ mod shared_checks {
         )
         .unwrap();
         assert_eq!(shared_regex_count_with_prefix(prefix), before + 50);
-        assert!(again.check(&json!("unique-0")));
-        let check = Arc::downgrade(&validators[0].check);
+        assert!(again.check(&json!("unique-0")).unwrap());
+        let check = Arc::downgrade(validators[0].compiled_check());
         drop(validators);
         // `again` still uses ^unique-0$; the other 49 patterns are gone.
         assert!(check.upgrade().is_none());

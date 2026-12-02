@@ -31,7 +31,6 @@ use crate::annotations::{
     ignore_annotations, indirect_annotating, isolate_annotations, scoped_annotating,
     unevaluated_items, unevaluated_properties, with_fresh_annotations,
 };
-use crate::checks::declared_object;
 use crate::checks::{
     ALWAYS, Bound, Entry, Guard, IS_ARRAY, IS_OBJECT, NEVER, Slot, TYPE_CHECKS, UNIQUE_CHECK, and,
     any_check, bytes_check, const_check, contains_check, dependent_required_check,
@@ -40,6 +39,7 @@ use crate::checks::{
     open_object, property_count_check, property_names_check, scoped_check, strict_equal,
     string_check, tagged_check, type_check, type_mask,
 };
+use crate::checks::{declared_object, deeper, grow};
 use crate::resolver::{Resolved, Resolver, document_of, node_key, resolve_uri};
 use crate::shared::{js_entries, js_keys, shared_regex};
 use crate::types::{
@@ -278,7 +278,8 @@ impl<'a> Compiler<'a> {
         self.cache.insert(key, indirect(slot.clone()));
         self.building.insert(key);
         let b = self.r.base_for(node, base);
-        let check = self.build(node, o, &b);
+        // A deeply nested schema compiles on a stack with room for it.
+        let check = grow(|| self.build(node, o, &b));
         self.building.remove(&key);
         let check = check?;
         let _ = slot.set(Arc::downgrade(&check));
@@ -487,7 +488,7 @@ impl<'a> Compiler<'a> {
             let found: &HashMap<String, Weak<DynCheck>> =
                 found.get().expect("dynamic lookups are filled at compile");
             match scope.find(|uri| found.get(uri).and_then(Weak::upgrade)) {
-                Some(check) => check(v),
+                Some(check) => deeper(|| false, || check(v)),
                 None => fallback(v),
             }
         }))
@@ -844,7 +845,7 @@ impl<'a> Compiler<'a> {
             .insert(key, indirect_annotating(slot.clone()));
         self.building_annotating.insert(key);
         let b = self.r.base_for(node, base);
-        let check = self.build_annotating(View::whole(o), Some(node), &b);
+        let check = grow(|| self.build_annotating(View::whole(o), Some(node), &b));
         self.building_annotating.remove(&key);
         let check = check?;
         let _ = slot.set(Arc::downgrade(&check));
@@ -1044,7 +1045,7 @@ impl<'a> Compiler<'a> {
             let found: &HashMap<String, Weak<DynAnnotating>> =
                 found.get().expect("dynamic lookups are filled at compile");
             match scope.find(|uri| found.get(uri).and_then(Weak::upgrade)) {
-                Some(check) => check(v, a),
+                Some(check) => deeper(|| false, || check(v, a)),
                 None => fallback(v, a),
             }
         }))
@@ -1266,7 +1267,7 @@ mod tests {
             (json!({ "first": 1 }), true),
             (json!({ "first": "s" }), false),
         ] {
-            assert_eq!(validator.check(&value), valid, "{value}");
+            assert_eq!(validator.check(&value), Ok(valid), "{value}");
         }
     }
 
@@ -1286,7 +1287,12 @@ mod tests {
                 "URI malformed"
             );
             // With `unresolvedRefs: "reject"` the reference names nothing and is `false`.
-            assert!(!crate::compile(&schema, &reject).unwrap().check(&json!("a")));
+            assert!(
+                !crate::compile(&schema, &reject)
+                    .unwrap()
+                    .check(&json!("a"))
+                    .unwrap()
+            );
         }
     }
 

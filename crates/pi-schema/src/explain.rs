@@ -9,6 +9,9 @@
 //! addresses of the `$ref` target and the value, which stay fixed during one errors() call, where upstream keys by
 //! object identity. walk_unevaluated asks the compiler for the annotating check of the node without some keywords
 //! (`Compiler::annotating_without`) instead of building a copy of the node, since the compiler caches by address.
+//!
+//! Rust-only: a step through a `$ref` counts towards `checks::MAX_DEPTH` (`checks::deeper`); past it the walk stops
+//! and the validator's errors() fails with `StackOverflow`, where upstream's walk throws a RangeError.
 
 use std::collections::HashMap;
 
@@ -17,7 +20,7 @@ use serde_json::Value;
 
 use crate::annotations::new_annotations;
 use crate::checks::{
-    NEVER, TYPE_CHECKS, code_points, const_check, contains_check, enum_check, is_multiple,
+    NEVER, TYPE_CHECKS, code_points, const_check, contains_check, deeper, enum_check, is_multiple,
     is_object, js_string, strict_equal, unique_check,
 };
 use crate::compiler::Compiler;
@@ -205,7 +208,19 @@ impl<'a> Explainer<'a> {
         Ok(())
     }
 
+    // A step through a reference counts towards `MAX_DEPTH`: a cycle that consumes nothing walks without end.
     fn walk_ref(
+        &mut self,
+        r#ref: &str,
+        base: &str,
+        v: &Value,
+        path: &str,
+        out: &mut Vec<ValidationError>,
+    ) -> Result<(), CompileError> {
+        deeper(|| Ok(()), || self.walk_ref_step(r#ref, base, v, path, out))
+    }
+
+    fn walk_ref_step(
         &mut self,
         r#ref: &str,
         base: &str,

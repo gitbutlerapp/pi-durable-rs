@@ -12,15 +12,23 @@
 //!   `into_coercing()` returns, where upstream returns the subclass directly (TypeScript picks the type by an
 //!   overload). `CoercingValidator` derefs to its `Validator`.
 //! - The coercer is built per coerce() call, as the explainer is per errors() call (upstream resets its memo per call).
+//! - check(), errors(), validate(), coerce() and parse() return `Err(StackOverflow)` where upstream's throw
+//!   `RangeError: Maximum call stack size exceeded`: for a `$ref` cycle that consumes nothing, a value that recurses
+//!   through more than `checks::MAX_DEPTH` references, and a value nested more than `MAX_DEPTH` levels deep given to
+//!   coerce() or parse(). Upstream's `check` is a property holding a plain function; Rust's is a method, and
+//!   check_fn() returns the plain function, which also returns the error.
 
 use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::checks::{MAX_DEPTH, catch_overflow, clone_value, deeper_than};
 use crate::coerce::Coercer;
 use crate::compiler::Compiler;
 use crate::explain::Explainer;
-use crate::types::{Check, CompileError, CompileOptions, JsonSchema, ParseResult, ValidationError};
+use crate::types::{
+    Check, CompileError, CompileOptions, JsonSchema, ParseResult, StackOverflow, ValidationError,
+};
 
 /// Compiles `schema` into a Validator. Fails if the schema is malformed or a `$ref` names nothing (register other
 /// documents with `options.schemas`). The schema is read, never modified. With `coerce: true` the validator also
@@ -33,8 +41,8 @@ pub fn compile(schema: &JsonSchema, options: &CompileOptions) -> Result<Validato
 /// A compiled schema.
 #[derive(Clone)]
 pub struct Validator {
-    /// Whether `value` is valid. A plain function: it may be passed around without its validator.
-    pub check: Check,
+    /// The compiled check. Call it through `check()`, which turns a walk past `MAX_DEPTH` into its error.
+    check: Check,
     schema: Arc<JsonSchema>,
     options: Arc<CompileOptions>,
 }
@@ -56,19 +64,33 @@ impl Validator {
         }
     }
 
-    /// Whether `value` is valid.
-    pub fn check(&self, value: &Value) -> bool {
-        (self.check)(value)
+    /// Whether `value` is valid. Fails with `StackOverflow` where upstream's throws a RangeError.
+    pub fn check(&self, value: &Value) -> Result<bool, StackOverflow> {
+        catch_overflow(|| (self.check)(value))
+    }
+
+    /// check() as a plain function: it may be passed around without its validator.
+    pub fn check_fn(
+        &self,
+    ) -> impl Fn(&Value) -> Result<bool, StackOverflow> + Clone + Send + Sync + 'static {
+        let check = self.check.clone();
+        move |value: &Value| catch_overflow(|| check(value))
+    }
+
+    /// The compiled check, for telling which checks are shared (`Arc::ptr_eq`). Run it through check() or
+    /// check_fn(): called directly, a walk past `MAX_DEPTH` gives false instead of its error.
+    pub fn compiled_check(&self) -> &Check {
+        &self.check
     }
 
     /// Why `value` is invalid: one error per failing keyword, `[]` when it is valid.
-    pub fn errors(&self, value: &Value) -> Vec<ValidationError> {
-        if self.check(value) {
-            return Vec::new();
+    pub fn errors(&self, value: &Value) -> Result<Vec<ValidationError>, StackOverflow> {
+        if self.check(value)? {
+            return Ok(Vec::new());
         }
         let compiler = compiler(&self.schema, &self.options).expect("the schema compiled");
         let mut explainer = Explainer::new(compiler, &self.schema).expect("the schema compiled");
-        explainer.errors(value)
+        catch_overflow(|| explainer.errors(value))
     }
 
     /// `value` itself when it is valid, else its errors: check() and errors() in one result, without coercion.
@@ -76,16 +98,16 @@ impl Validator {
     /// Not TypeBox's `Value.Parse`, which also clones, fills defaults, converts and strips undeclared properties
     /// before it checks. This only checks: the strict replacement where `Value.Parse` is used to validate (its other
     /// steps change nothing for a valid value of a schema without defaults or extra properties).
-    pub fn validate(&self, value: &Value) -> ParseResult<Value> {
-        if self.check(value) {
+    pub fn validate(&self, value: &Value) -> Result<ParseResult<Value>, StackOverflow> {
+        Ok(if self.check(value)? {
             ParseResult::Ok {
-                value: value.clone(),
+                value: clone_value(value),
             }
         } else {
             ParseResult::Err {
-                errors: self.errors(value),
+                errors: self.errors(value)?,
             }
-        }
+        })
     }
 
     /// The schema this validator was compiled from.
@@ -126,16 +148,23 @@ impl CoercingValidator {
     /// one-item array, an optional `null` dropped, the first union branch the value converts to (the README lists
     /// every rule). Only the changed paths are copied, and `value` is never modified. Values that cannot be coerced
     /// stay as they are.
-    pub fn coerce(&self, value: &Value) -> Value {
+    ///
+    /// Rust-only: a value nested more than `MAX_DEPTH` levels deep fails with `StackOverflow`. The coercer copies and
+    /// compares the subtrees it walks, recursively, so it bounds their depth before it starts; upstream walks until
+    /// V8's stack runs out.
+    pub fn coerce(&self, value: &Value) -> Result<Value, StackOverflow> {
+        if deeper_than(value, MAX_DEPTH) {
+            return Err(StackOverflow);
+        }
         let schema = &self.validator.schema;
         let compiler = compiler(schema, &self.validator.options).expect("the schema compiled");
         let mut coercer = Coercer::new(compiler, schema).expect("the schema compiled");
-        coercer.coerce(value)
+        catch_overflow(|| coercer.coerce(value))
     }
 
     /// Coerces `value`, then checks it: the coerced value when it is valid, else its errors.
-    pub fn parse(&self, value: &Value) -> ParseResult<Value> {
-        self.validate(&self.coerce(value))
+    pub fn parse(&self, value: &Value) -> Result<ParseResult<Value>, StackOverflow> {
+        self.validate(&self.coerce(value)?)
     }
 }
 
@@ -165,11 +194,141 @@ mod tests {
     #[test]
     fn validates_and_explains() {
         let validator = compile(&json!({ "type": "string" }), &CompileOptions::default()).unwrap();
-        assert!(validator.check(&json!("a")));
+        assert_eq!(validator.check(&json!("a")), Ok(true));
         assert_eq!(
             validator.validate(&json!("a")),
-            ParseResult::Ok { value: json!("a") }
+            Ok(ParseResult::Ok { value: json!("a") })
         );
         assert!(compile(&json!(1), &CompileOptions::default()).is_err());
+    }
+
+    fn coercing(schema: &Value) -> CoercingValidator {
+        let options = CompileOptions {
+            coerce: true,
+            ..CompileOptions::default()
+        };
+        compile(schema, &options).unwrap().into_coercing().unwrap()
+    }
+
+    /// `levels` arrays nested inside one another, built without recursion.
+    fn nested_arrays(levels: usize) -> Value {
+        let mut value = json!([]);
+        for _ in 1..levels {
+            value = Value::Array(vec![value]);
+        }
+        value
+    }
+
+    /// Drops `value` without recursion: dropping 100,000 nested arrays recursively overflows a test thread's stack.
+    fn drop_nested(value: Value) {
+        let mut stack = vec![value];
+        while let Some(mut value) = stack.pop() {
+            match &mut value {
+                Value::Array(items) => stack.append(items),
+                Value::Object(members) => {
+                    stack.extend(std::mem::take(members).into_iter().map(|(_, v)| v))
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // Upstream's check() throws `RangeError: Maximum call stack size exceeded` for each of these, and so do errors()
+    // and parse(); coerce() cuts the cycle at its re-entry point and returns the value (Node 24 at the pin).
+    #[test]
+    fn a_ref_cycle_that_consumes_nothing_fails_with_a_stack_overflow() {
+        for schema in [
+            json!({ "$ref": "#" }),
+            json!({ "$defs": { "a": { "$ref": "#/$defs/a" } }, "$ref": "#/$defs/a" }),
+            json!({ "$dynamicAnchor": "a", "$dynamicRef": "#a" }),
+            json!({ "$ref": "#", "unevaluatedProperties": false }),
+            json!({ "not": { "$ref": "#" } }),
+        ] {
+            let validator = coercing(&schema);
+            for value in [json!(1), json!("s"), json!({ "a": 1 }), json!(null)] {
+                assert_eq!(
+                    validator.check(&value),
+                    Err(StackOverflow),
+                    "{schema} {value}"
+                );
+                assert_eq!(validator.check_fn()(&value), Err(StackOverflow));
+                assert_eq!(validator.errors(&value), Err(StackOverflow));
+                assert_eq!(validator.validate(&value), Err(StackOverflow));
+                assert_eq!(validator.coerce(&value), Ok(value.clone()));
+                assert_eq!(validator.parse(&value), Err(StackOverflow));
+                assert_eq!(
+                    StackOverflow.to_string(),
+                    "Maximum call stack size exceeded"
+                );
+            }
+        }
+        // A cycle that a branch never reaches fails only the values that reach it.
+        let validator = coercing(&json!({ "anyOf": [{ "type": "string" }, { "$ref": "#" }] }));
+        assert_eq!(validator.check(&json!("s")), Ok(true));
+        assert_eq!(validator.check(&json!(1)), Err(StackOverflow));
+        assert_eq!(
+            validator.parse(&json!(1)),
+            Ok(ParseResult::Ok { value: json!("1") })
+        );
+        // The thread's next call starts over.
+        let plain = compile(
+            &json!({ "items": { "$ref": "#" } }),
+            &CompileOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(plain.check(&json!([[[]]])), Ok(true));
+        assert_eq!(plain.check(&json!([[1, []]])), Ok(true));
+    }
+
+    #[test]
+    fn a_value_nested_past_the_limit_fails_with_a_stack_overflow() {
+        let validator =
+            coercing(&json!({ "type": "array", "items": { "$ref": "#" }, "minItems": 1 }));
+        let deep = nested_arrays(100_000);
+        assert_eq!(validator.check(&deep), Err(StackOverflow));
+        assert_eq!(validator.errors(&deep), Err(StackOverflow));
+        assert_eq!(validator.validate(&deep), Err(StackOverflow));
+        assert_eq!(validator.coerce(&deep), Err(StackOverflow));
+        assert_eq!(validator.parse(&deep), Err(StackOverflow));
+        drop_nested(deep);
+        // Within the limit the walks recurse as deep as the value, on a stack that grows as they need.
+        let within = nested_arrays(MAX_DEPTH - 1);
+        assert_eq!(validator.check(&within), Ok(false));
+        let errors = validator.errors(&within).unwrap();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].keyword, "minItems");
+        // The innermost, empty array is the one that fails.
+        assert_eq!(errors[0].path, "/0".repeat(MAX_DEPTH - 2));
+        assert_eq!(validator.coerce(&within), Ok(within.clone()));
+        assert!(matches!(
+            validator.parse(&within),
+            Ok(ParseResult::Err { .. })
+        ));
+        let open = coercing(&json!({ "type": "array", "items": { "$ref": "#" } }));
+        assert_eq!(open.check(&within), Ok(true));
+        assert_eq!(
+            open.parse(&within),
+            Ok(ParseResult::Ok {
+                value: within.clone()
+            })
+        );
+        // A schema that does not recurse into the value checks it at any depth.
+        let any = compile(&json!({ "type": "array" }), &CompileOptions::default()).unwrap();
+        let deep = nested_arrays(100_000);
+        assert_eq!(any.check(&deep), Ok(true));
+        let Ok(ParseResult::Ok { value }) = any.validate(&deep) else {
+            panic!("a deep array is an array");
+        };
+        drop_nested(value);
+        drop_nested(deep);
+    }
+
+    #[test]
+    fn unique_items_compares_deeply_nested_items() {
+        let validator =
+            compile(&json!({ "uniqueItems": true }), &CompileOptions::default()).unwrap();
+        let pair = Value::Array(vec![nested_arrays(100_000), nested_arrays(100_000)]);
+        assert_eq!(validator.check(&pair), Ok(false));
+        drop_nested(pair);
     }
 }

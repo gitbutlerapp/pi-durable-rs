@@ -88,7 +88,7 @@ pub fn indirect_annotating(slot: AnnotatingSlot) -> AnnotatingCheck {
         let check = check
             .upgrade()
             .expect("a recursive check outlives its root");
-        check(v, a)
+        crate::checks::deeper(|| false, || check(v, a))
     })
 }
 
@@ -427,17 +427,17 @@ mod tests {
             },
         });
         let validator = compile(&schema, &CompileOptions::default()).unwrap();
-        assert!(!validator.check(&json!({ "strict": ["a", 1] })));
-        assert!(validator.check(&json!({ "loose": ["a", 1] })));
+        assert!(!validator.check(&json!({ "strict": ["a", 1] })).unwrap());
+        assert!(validator.check(&json!({ "loose": ["a", 1] })).unwrap());
         std::thread::scope(|s| {
             s.spawn(|| {
                 for _ in 0..20_000 {
-                    assert!(!validator.check(&json!({ "strict": ["a", 1] })));
+                    assert!(!validator.check(&json!({ "strict": ["a", 1] })).unwrap());
                 }
             });
             s.spawn(|| {
                 for _ in 0..20_000 {
-                    assert!(validator.check(&json!({ "loose": ["a", 1] })));
+                    assert!(validator.check(&json!({ "loose": ["a", 1] })).unwrap());
                 }
             });
         });

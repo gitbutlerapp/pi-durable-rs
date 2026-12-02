@@ -2447,10 +2447,11 @@ fn structured_output_error(
         ..CompileOptions::default()
     };
     let validator = pi_schema::compile(schema, &options).map_err(AbortReason::error)?;
-    if validator.check(value) {
+    // A check that recurses past pi-schema's depth limit fails as upstream's RangeError fails this function.
+    if validator.check(value).map_err(AbortReason::error)? {
         return Ok(None);
     }
-    let errors = validator.errors(value);
+    let errors = validator.errors(value).map_err(AbortReason::error)?;
     let first = errors.first();
     let path = first
         .map(|first| {

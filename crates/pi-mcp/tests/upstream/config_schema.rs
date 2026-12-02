@@ -37,7 +37,7 @@ mod config_schema {
         ];
         for entry in &stdio_entries {
             assert_eq!(kind(entry), "stdio", "{entry}");
-            assert!(check_stdio.check(entry), "{entry}");
+            assert!(check_stdio.check(entry).unwrap(), "{entry}");
         }
         let http_entries = [
             json!({ "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer x" } }),
@@ -58,7 +58,7 @@ mod config_schema {
         ];
         for entry in &http_entries {
             assert_eq!(kind(entry), "http", "{entry}");
-            assert!(check_http.check(entry), "{entry}");
+            assert!(check_http.check(entry).unwrap(), "{entry}");
         }
 
         // Field values both the validator and the schemas reject.
@@ -69,7 +69,7 @@ mod config_schema {
         ];
         for entry in &invalid_stdio {
             assert_eq!(kind(entry), "invalid", "{entry}");
-            assert!(!check_stdio.check(entry), "{entry}");
+            assert!(!check_stdio.check(entry).unwrap(), "{entry}");
         }
         let invalid_http = [
             json!({ "url": "ftp://example.com/mcp" }),
@@ -83,7 +83,7 @@ mod config_schema {
         ];
         for entry in &invalid_http {
             assert_eq!(kind(entry), "invalid", "{entry}");
-            assert!(!check_http.check(entry), "{entry}");
+            assert!(!check_http.check(entry).unwrap(), "{entry}");
         }
     }
 
@@ -91,6 +91,6 @@ mod config_schema {
     fn rejects_unknown_fields_that_the_validator_keeps_for_the_application() {
         let entry = json!({ "command": "server", "exposure": "direct" });
         assert_eq!(kind(&entry), "stdio");
-        assert!(!check_stdio().check(&entry));
+        assert!(!check_stdio().check(&entry).unwrap());
     }
 }

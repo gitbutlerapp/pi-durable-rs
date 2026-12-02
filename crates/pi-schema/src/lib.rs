@@ -24,6 +24,6 @@ pub use builders::{
 pub use checks::deep_equal as equal;
 pub use types::{
     Check, CompileError, CompileOptions, Draft, FormatCheck, JsonSchema, ParseResult,
-    ValidationError,
+    StackOverflow, ValidationError,
 };
 pub use validator::{CoercingValidator, Validator, compile};

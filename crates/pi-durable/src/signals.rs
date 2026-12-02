@@ -384,9 +384,9 @@ pub fn deliver_signal<T: Serialize>(
     key: &str,
     value: &T,
     now: f64,
-) -> Delivery {
+) -> Result<Delivery, AbortReason> {
     let Some(record) = record else {
-        return Delivery::result(SignalResult::NotFound);
+        return Ok(Delivery::result(SignalResult::NotFound));
     };
     let state = &record.state;
     if matches!(
@@ -394,19 +394,29 @@ pub fn deliver_signal<T: Serialize>(
         TaskState::Terminal { .. } | TaskState::Completing { .. }
     ) || record.abort_requested
     {
-        return Delivery::result(SignalResult::Closed);
+        return Ok(Delivery::result(SignalResult::Closed));
     }
     // Values come from outside: the trust boundary of the signal's schema.
+    // A schema check that recurses past pi-schema's depth limit fails the delivery, as upstream's RangeError does.
     let value = match copy_json(value, None) {
-        Ok(value) if !key.is_empty() && token.internals.validator.check(&value) => value,
-        _ => return Delivery::result(SignalResult::Invalid),
+        Ok(value)
+            if !key.is_empty()
+                && token
+                    .internals
+                    .validator
+                    .check(&value)
+                    .map_err(AbortReason::error)? =>
+        {
+            value
+        }
+        _ => return Ok(Delivery::result(SignalResult::Invalid)),
     };
     let name = signal_memo_name(&token.name, key);
     if let Some(stored) = memo_of(record.memos.as_ref(), &name) {
-        return Delivery::result(match stored {
+        return Ok(Delivery::result(match stored {
             SignalMemo::Expired => SignalResult::Closed,
             SignalMemo::Value { .. } => SignalResult::Duplicate,
-        });
+        }));
     }
     if let TaskState::Sleeping {
         until: Some(until),
@@ -422,20 +432,20 @@ pub fn deliver_signal<T: Serialize>(
     {
         let mut memos = Memos::new();
         memos.insert(name, serde_json::json!({ "expired": true }));
-        return Delivery {
+        return Ok(Delivery {
             result: SignalResult::Closed,
             record: Some(with_memos(record, memos)),
-        };
+        });
     }
     let mut memo = serde_json::Map::new();
     memo.insert("version".to_owned(), JsonValue::from(token.version));
     memo.insert("value".to_owned(), value);
     let mut memos = Memos::new();
     memos.insert(name, JsonValue::Object(memo));
-    Delivery {
+    Ok(Delivery {
         result: SignalResult::Delivered,
         record: Some(with_memos(record, memos)),
-    }
+    })
 }
 
 /// A key's state in `memos`, the value migrated to the token's version; `None` while nothing came. Fails for a
@@ -471,7 +481,13 @@ pub fn read_signal<T: DeserializeOwned>(
         )));
     };
     match migrate(value.clone(), version)? {
-        Some(migrated) if token.internals.validator.check(&migrated) => {
+        Some(migrated)
+            if token
+                .internals
+                .validator
+                .check(&migrated)
+                .map_err(AbortReason::error)? =>
+        {
             typed(token, migrated).map(|value| Some(SignalState::Value { value }))
         }
         _ => Err(signal_error(format!(
@@ -723,7 +739,8 @@ mod tests {
             "decision",
             &json!({ "approved": true }),
             0.0,
-        );
+        )
+        .unwrap();
         assert_eq!(delivered.result, SignalResult::Delivered);
         let record = delivered.record.unwrap();
         assert_eq!(
@@ -736,7 +753,8 @@ mod tests {
             "decision",
             &json!({ "approved": false }),
             0.0,
-        );
+        )
+        .unwrap();
         assert_eq!(again, Delivery::result(SignalResult::Duplicate));
         assert_eq!(
             deliver_signal(
@@ -746,15 +764,20 @@ mod tests {
                 &json!({ "approved": 1 }),
                 0.0
             )
+            .unwrap()
             .result,
             SignalResult::Invalid
         );
         assert_eq!(
-            deliver_signal(Some(&task), &token, "", &json!({ "approved": true }), 0.0).result,
+            deliver_signal(Some(&task), &token, "", &json!({ "approved": true }), 0.0)
+                .unwrap()
+                .result,
             SignalResult::Invalid
         );
         assert_eq!(
-            deliver_signal(None, &token, "decision", &json!({ "approved": true }), 0.0).result,
+            deliver_signal(None, &token, "decision", &json!({ "approved": true }), 0.0)
+                .unwrap()
+                .result,
             SignalResult::NotFound
         );
         let mut ended = task.clone();
@@ -771,6 +794,7 @@ mod tests {
                 &json!({ "approved": true }),
                 0.0
             )
+            .unwrap()
             .result,
             SignalResult::Closed
         );
@@ -781,7 +805,8 @@ mod tests {
             "decision",
             &json!({ "approved": true }),
             5.0,
-        );
+        )
+        .unwrap();
         assert_eq!(expired.result, SignalResult::Closed);
         assert_eq!(
             JsonValue::Object(expired.record.unwrap().memos.unwrap()),
@@ -920,7 +945,9 @@ mod tests {
         .unwrap();
         assert!(is_settled(&done));
         assert_eq!(
-            deliver_signal(Some(&task), token, "k", &done, 0.0).result,
+            deliver_signal(Some(&task), token, "k", &done, 0.0)
+                .unwrap()
+                .result,
             SignalResult::Delivered
         );
         let mut placed = done.clone();
@@ -928,7 +955,9 @@ mod tests {
         placed.answer = None;
         assert!(!is_settled(&placed));
         assert_eq!(
-            deliver_signal(Some(&task), token, "k", &placed, 0.0).result,
+            deliver_signal(Some(&task), token, "k", &placed, 0.0)
+                .unwrap()
+                .result,
             SignalResult::Invalid
         );
         let _ = ConversationId(1);

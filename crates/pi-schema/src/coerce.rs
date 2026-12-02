@@ -25,10 +25,14 @@
 //! - Values are `serde_json::Value` and every pass returns an owned value. Where upstream compares results with
 //!   `===` (an object by reference), Rust compares them by value (`deep_equal`); copy-on-write makes the two agree.
 //! - The re-entry stack and the memo compare values by value where upstream compares objects by reference, so two
-//!   equal objects at the same node count as one pair.
+//!   equal objects at the same node count as one pair. The stack keeps a hash of each value (`value_hash`) and
+//!   compares values in full only when their hashes match.
 //! - `undefined` and bigints have no `serde_json::Value`: the `bigint` and `undefined` types convert nothing, and
 //!   `tryString`/`tryNumber`/`tryBoolean`/`tryNull` have no bigint or undefined branch. `tryBigInt` and
 //!   `tryUndefined` are not ported.
+//! - The passes add stack as they recurse (`checks::grow`), and `passes` turns a check that recurses past
+//!   `checks::MAX_DEPTH` into `None`, as upstream's catch turns its RangeError into undefined. The validator refuses
+//!   values nested deeper than `MAX_DEPTH` before coercing them (validator.rs).
 //! - A `patternProperties` key that is no regular expression is skipped; upstream's coerce() throws its SyntaxError.
 //!   compile() rejects such a key wherever the check reads it, so the coercer meets one only where it walks a keyword
 //!   the draft ignores: `prefixItems` under draft 7.
@@ -38,7 +42,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
-use crate::checks::{catch_empty_slots, deep_equal, strict_equal};
+use crate::checks::{catch_empty_slots, catch_overflow, deep_equal, grow, strict_equal};
 use crate::compiler::Compiler;
 use crate::resolver::{is_schema_object, node_key};
 use crate::shared::{SharedRegex, js_entries, js_keys, shared_regex};
@@ -55,7 +59,8 @@ pub struct Coercer<'a> {
     /// recursive schema that meets a value no branch accepts would convert it without end. A pair already on the
     /// stack leaves the value unchanged. Only those two points push, so schemas without references or wraps pay
     /// nothing.
-    entered: Vec<(*const Value, Value)>,
+    /// Each value is kept with its `value_hash`, so a deeply nested value is compared in full only with an equal one.
+    entered: Vec<(*const Value, u64, Value)>,
     /// How often a re-entry was cut short in this coerce() call; results computed across one are not memoized.
     cuts: usize,
     /// Results of `$ref` targets by (node, value) within one coerce() call: a recursive union whose branches all
@@ -98,10 +103,11 @@ impl<'a> Coercer<'a> {
     /// `node` converted for `value` at a re-entry point: unchanged when that pair is already being converted.
     fn reenter(&mut self, node: &'a Value, base: &str, value: &Value, memoize: bool) -> Value {
         let key = node_key(node);
+        let hash = value_hash(value);
         if self
             .entered
             .iter()
-            .any(|(n, v)| *n == key && same_value(v, value))
+            .any(|(n, h, v)| *n == key && *h == hash && same_value(v, value))
         {
             self.cuts += 1;
             return value.clone();
@@ -113,7 +119,7 @@ impl<'a> Coercer<'a> {
             return result.clone();
         }
         let cuts = self.cuts;
-        self.entered.push((key, value.clone()));
+        self.entered.push((key, hash, value.clone()));
         let result = self.convert(node, base, value);
         self.entered.pop();
         if let Some(memo_key) = memo_key
@@ -129,9 +135,10 @@ impl<'a> Coercer<'a> {
     /// Whether `value` passes the schema `node`; `None` when `node` cannot be compiled.
     fn passes(&mut self, node: &'a Value, base: &str, value: &Value) -> Option<bool> {
         let base = self.base_of(node, base);
-        // Upstream's catch also covers the call: a check built on a node that failed to build throws.
+        // Upstream's catch also covers the call: a check built on a node that failed to build throws, and so does
+        // one that recurses past the call stack.
         let check = self.c.check(node, &base).ok()?;
-        catch_empty_slots(|| check(value))
+        catch_empty_slots(|| catch_overflow(|| check(value)))?.ok()
     }
 
     fn base_of(&mut self, node: &'a Value, base: &str) -> String {
@@ -147,6 +154,10 @@ impl<'a> Coercer<'a> {
     // ---------------------------------------------------------------------------------------------------------------
 
     fn drop_optional_nulls(&mut self, value: &Value, schema: &'a Value, base: &str) -> Value {
+        grow(|| self.drop_optional_nulls_step(value, schema, base))
+    }
+
+    fn drop_optional_nulls_step(&mut self, value: &Value, schema: &'a Value, base: &str) -> Value {
         let Some(s) = schema.as_object() else {
             return value.clone();
         };
@@ -222,6 +233,10 @@ impl<'a> Coercer<'a> {
     // ---------------------------------------------------------------------------------------------------------------
 
     fn convert(&mut self, node: &'a Value, base: &str, value: &Value) -> Value {
+        grow(|| self.convert_step(node, base, value))
+    }
+
+    fn convert_step(&mut self, node: &'a Value, base: &str, value: &Value) -> Value {
         let Some(n) = node.as_object() else {
             return value.clone();
         };
@@ -424,6 +439,10 @@ impl<'a> Coercer<'a> {
     // ---------------------------------------------------------------------------------------------------------------
 
     fn coerce_types(&mut self, value: &Value, schema: &'a Value, base: &str) -> Value {
+        grow(|| self.coerce_types_step(value, schema, base))
+    }
+
+    fn coerce_types_step(&mut self, value: &Value, schema: &'a Value, base: &str) -> Value {
         let Some(s) = schema.as_object() else {
             return value.clone();
         };
@@ -546,6 +565,41 @@ fn same_value(a: &Value, b: &Value) -> bool {
         }
         _ => strict_equal(a, b),
     }
+}
+
+/// Rust-only: a hash that values equal by `same_value` share: numbers by their f64 value (`0` and `-0` alike),
+/// objects whatever their key order.
+fn value_hash(value: &Value) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    match value {
+        Value::Null => 0u8.hash(&mut hasher),
+        Value::Bool(b) => (1u8, b).hash(&mut hasher),
+        Value::Number(n) => {
+            let n = n.as_f64().unwrap_or(f64::NAN);
+            (2u8, if n == 0.0 { 0 } else { n.to_bits() }).hash(&mut hasher);
+        }
+        Value::String(s) => (3u8, s).hash(&mut hasher),
+        Value::Array(items) => {
+            4u8.hash(&mut hasher);
+            grow(|| {
+                items
+                    .iter()
+                    .for_each(|item| value_hash(item).hash(&mut hasher))
+            });
+        }
+        Value::Object(members) => {
+            let sum = grow(|| {
+                members.iter().fold(0u64, |sum, (key, member)| {
+                    let mut entry = std::hash::DefaultHasher::new();
+                    (key, value_hash(member)).hash(&mut entry);
+                    sum.wrapping_add(entry.finish())
+                })
+            });
+            (5u8, sum).hash(&mut hasher);
+        }
+    }
+    hasher.finish()
 }
 
 fn schema_object(value: Option<&Value>) -> &Map<String, Value> {

@@ -173,8 +173,12 @@ mod tests {
         };
         let validator =
             crate::compile(&serde_json::json!({ "format": "email" }), &options).expect("compiles");
-        assert!(validator.check(&serde_json::json!("joe.bloggs@example.com")));
-        assert!(!validator.check(&serde_json::json!("2962")));
-        assert!(validator.check(&serde_json::json!(12)));
+        assert!(
+            validator
+                .check(&serde_json::json!("joe.bloggs@example.com"))
+                .unwrap()
+        );
+        assert!(!validator.check(&serde_json::json!("2962")).unwrap());
+        assert!(validator.check(&serde_json::json!(12)).unwrap());
     }
 }

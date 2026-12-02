@@ -79,7 +79,9 @@ mod errors {
     #[test]
     fn reports_a_missing_field_and_an_unknown_field_at_the_field() {
         assert_eq!(
-            compiled(&read()).errors(&json!({ "offset": 0, "extra": true })),
+            compiled(&read())
+                .errors(&json!({ "offset": 0, "extra": true }))
+                .unwrap(),
             vec![
                 error("/path", "required", "missing"),
                 error("/offset", "minimum", "expected >= 1"),
@@ -90,20 +92,25 @@ mod errors {
 
     #[test]
     fn is_empty_for_a_valid_value() {
-        assert_eq!(compiled(&read()).errors(&json!({ "path": "a.ts" })), vec![]);
+        assert_eq!(
+            compiled(&read())
+                .errors(&json!({ "path": "a.ts" }))
+                .unwrap(),
+            vec![]
+        );
     }
 
     #[test]
     fn reports_the_branch_a_tagged_union_s_tag_selects() {
         let validator = compiled(&json!({ "type": "array", "items": block() }));
         assert_eq!(
-            validator.errors(
-                &json!([{ "kind": "text", "text": "a" }, { "kind": "image", "width": -1 }])
-            ),
+            validator
+                .errors(&json!([{ "kind": "text", "text": "a" }, { "kind": "image", "width": -1 }]))
+                .unwrap(),
             vec![error("/1/width", "minimum", "expected >= 0")]
         );
         assert_eq!(
-            validator.errors(&json!([{ "kind": "video" }])),
+            validator.errors(&json!([{ "kind": "video" }])).unwrap(),
             vec![error(
                 "/0/kind",
                 "anyOf",
@@ -117,7 +124,7 @@ mod errors {
         let validator =
             compiled(&json!({ "type": "object", "properties": { "a/b~c": { "type": "string" } } }));
         assert_eq!(
-            validator.errors(&json!({ "a/b~c": 1 })),
+            validator.errors(&json!({ "a/b~c": 1 })).unwrap(),
             vec![error("/a~1b~0c", "type", "expected string, got integer")]
         );
     }
@@ -130,7 +137,7 @@ mod errors {
             "items": { "$ref": "#/$defs/point" },
         }));
         assert_eq!(
-            validator.errors(&json!([{ "x": 1 }, {}])),
+            validator.errors(&json!([{ "x": 1 }, {}])).unwrap(),
             vec![error("/1/x", "required", "missing")]
         );
     }
@@ -143,8 +150,8 @@ mod values {
     fn treats_a_property_set_to_undefined_as_absent() {
         // A property set to undefined is an absent property in Rust.
         let validator = compiled(&read());
-        assert!(validator.check(&json!({ "path": "a.ts" })));
-        assert!(!validator.check(&json!({})));
+        assert!(validator.check(&json!({ "path": "a.ts" })).unwrap());
+        assert!(!validator.check(&json!({})).unwrap());
     }
 
     #[test]
@@ -153,7 +160,7 @@ mod values {
         let validator = compiled(
             &json!({ "type": "object", "properties": { "data": { "type": "bytes", "maxLength": 4 } } }),
         );
-        assert!(!validator.check(&json!({ "data": [1, 2] })));
+        assert!(!validator.check(&json!({ "data": [1, 2] })).unwrap());
     }
 
     // skip: does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object
@@ -166,23 +173,31 @@ mod values {
             "required": ["constructor"],
             "additionalProperties": false,
         }));
-        assert!(!validator.check(&json!({})));
-        assert!(validator.check(&json!({ "constructor": "a" })));
-        assert!(!validator.check(&json!({ "constructor": "a", "toString": "b" })));
+        assert!(!validator.check(&json!({})).unwrap());
+        assert!(validator.check(&json!({ "constructor": "a" })).unwrap());
+        assert!(
+            !validator
+                .check(&json!({ "constructor": "a", "toString": "b" }))
+                .unwrap()
+        );
     }
 
     #[test]
     fn does_not_accept_every_value_for_a_type_named_like_an_object_prototype_member() {
-        assert!(!compiled(&json!({ "type": "constructor" })).check(&json!(1)));
+        assert!(
+            !compiled(&json!({ "type": "constructor" }))
+                .check(&json!(1))
+                .unwrap()
+        );
     }
 
     // skip: rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check
 
     #[test]
     fn checks_a_detached_check_function() {
-        let check = compiled(&read()).check;
+        let check = compiled(&read()).check_fn();
         let values = [json!({ "path": "a" }), json!({ "path": 1 })];
-        let valid: Vec<&Value> = values.iter().filter(|v| check(v)).collect();
+        let valid: Vec<&Value> = values.iter().filter(|v| check(v).unwrap()).collect();
         assert_eq!(valid, vec![&json!({ "path": "a" })]);
     }
 }
@@ -193,16 +208,18 @@ mod options {
     #[test]
     fn treats_format_as_an_annotation_unless_formats_are_given() {
         let schema = json!({ "type": "string", "format": "email" });
-        assert!(compiled(&schema).check(&json!("not an email")));
+        assert!(compiled(&schema).check(&json!("not an email")).unwrap());
         assert!(
             !compile(&schema, &with_formats())
                 .unwrap()
                 .check(&json!("not an email"))
+                .unwrap()
         );
         assert!(
             compile(&schema, &with_formats())
                 .unwrap()
                 .check(&json!("a@example.com"))
+                .unwrap()
         );
     }
 
@@ -222,8 +239,8 @@ mod options {
             &options,
         )
         .unwrap();
-        assert!(validator.check(&json!({ "x": 1 })));
-        assert!(!validator.check(&json!({})));
+        assert!(validator.check(&json!({ "x": 1 })).unwrap());
+        assert!(!validator.check(&json!({})).unwrap());
     }
 
     #[test]
@@ -242,8 +259,13 @@ mod options {
             draft: Some(Draft::Draft7),
             ..CompileOptions::default()
         };
-        assert!(compile(&schema, &draft7).unwrap().check(&json!("ab")));
-        assert!(!compiled(&schema).check(&json!("ab")));
+        assert!(
+            compile(&schema, &draft7)
+                .unwrap()
+                .check(&json!("ab"))
+                .unwrap()
+        );
+        assert!(!compiled(&schema).check(&json!("ab")).unwrap());
     }
 }
 
@@ -258,9 +280,15 @@ mod schemas {
             "required": ["name", "tags"],
             "properties": { "name": { "type": "string" }, "tags": { "type": "array", "items": { "type": "string" } } },
         }));
-        assert!(validator.check(&json!({ "name": "a", "tags": [] })));
+        assert!(
+            validator
+                .check(&json!({ "name": "a", "tags": [] }))
+                .unwrap()
+        );
         assert_eq!(
-            validator.errors(&json!({ "name": "a", "tags": [1] })),
+            validator
+                .errors(&json!({ "name": "a", "tags": [1] }))
+                .unwrap(),
             vec![error("/tags/0", "type", "expected string, got integer")]
         );
     }
@@ -272,10 +300,15 @@ mod schemas {
         schema["$defs"] = json!({ "s": { "type": "string", "pattern": "^a" } });
         let before = pi_js::stringify(&schema);
         let validator = compiled(&schema);
-        assert!(validator.check(&json!({ "kind": "text", "text": "x" })));
+        assert!(
+            validator
+                .check(&json!({ "kind": "text", "text": "x" }))
+                .unwrap()
+        );
         assert_eq!(
             validator
                 .errors(&json!({ "kind": "image", "width": -1 }))
+                .unwrap()
                 .len(),
             1
         );
@@ -292,10 +325,11 @@ mod schemas {
         let validator = compiled(&tree);
         assert!(validator.check(
             &json!({ "value": 1, "children": [{ "value": 2, "children": [{ "value": 3 }] }] })
-        ));
+        ).unwrap());
         assert_eq!(
             validator
-                .errors(&json!({ "value": 1, "children": [{ "value": 2, "children": [{}] }] })),
+                .errors(&json!({ "value": 1, "children": [{ "value": 2, "children": [{}] }] }))
+                .unwrap(),
             vec![error("/children/0/children/0/value", "required", "missing")]
         );
     }
@@ -310,11 +344,11 @@ mod schemas {
             "required": ["count"],
             "$defs": { "count": { "type": "integer" } },
         });
-        assert!(compiled(&schema).check(&json!({ "count": 2 })));
+        assert!(compiled(&schema).check(&json!({ "count": 2 })).unwrap());
         let validator = compile(&schema, &rejecting()).unwrap();
-        assert!(validator.check(&json!({ "count": 2 })));
+        assert!(validator.check(&json!({ "count": 2 })).unwrap());
         assert_eq!(
-            validator.errors(&json!({ "count": "a" })),
+            validator.errors(&json!({ "count": "a" })).unwrap(),
             vec![error("/count", "type", "expected integer, got string")]
         );
         let coercing = CompileOptions {
@@ -326,7 +360,8 @@ mod schemas {
                 .unwrap()
                 .into_coercing()
                 .unwrap()
-                .parse(&json!({ "count": "2" })),
+                .parse(&json!({ "count": "2" }))
+                .unwrap(),
             ParseResult::Ok {
                 value: json!({ "count": 2 })
             }
@@ -343,9 +378,11 @@ mod schemas {
             "unevaluatedProperties": false,
         });
         let validator = compile(&props, &rejecting()).unwrap();
-        assert!(validator.check(&json!({ "count": 2 })));
+        assert!(validator.check(&json!({ "count": 2 })).unwrap());
         assert_eq!(
-            validator.errors(&json!({ "count": 2, "extra": 1 })),
+            validator
+                .errors(&json!({ "count": 2, "extra": 1 }))
+                .unwrap(),
             vec![error("/extra", "unevaluatedProperties", "unknown field")]
         );
         let items = json!({
@@ -355,8 +392,13 @@ mod schemas {
             "$defs": { "count": { "type": "integer" } },
             "unevaluatedItems": false,
         });
-        assert!(compile(&items, &rejecting()).unwrap().check(&json!([2])));
-        assert!(!compiled(&items).check(&json!([2, 3])));
+        assert!(
+            compile(&items, &rejecting())
+                .unwrap()
+                .check(&json!([2]))
+                .unwrap()
+        );
+        assert!(!compiled(&items).check(&json!([2, 3])).unwrap());
     }
 
     #[test]
@@ -374,7 +416,9 @@ mod schemas {
             },
         });
         assert_eq!(
-            compiled(&cloned).errors(&json!({ "count": 2, "extra": 1 })),
+            compiled(&cloned)
+                .errors(&json!({ "count": 2, "extra": 1 }))
+                .unwrap(),
             vec![error("/extra", "unevaluatedProperties", "unknown field")]
         );
         let branch = json!({
@@ -385,7 +429,7 @@ mod schemas {
             ],
         });
         assert_eq!(
-            compiled(&branch).errors(&json!({})),
+            compiled(&branch).errors(&json!({})).unwrap(),
             vec![error("", "type", "expected integer, got object")]
         );
     }
@@ -423,13 +467,14 @@ mod unresolved_references {
     fn reject_only_values_at_their_place_with_unresolvedrefs_reject() {
         for schema in [dangling(), external()] {
             let validator = compile(&schema, &rejecting()).unwrap();
-            assert!(validator.check(&json!({})));
-            assert!(!validator.check(&json!({ "t": 1 })));
+            assert!(validator.check(&json!({})).unwrap());
+            assert!(!validator.check(&json!({ "t": 1 })).unwrap());
         }
         assert_eq!(
             compile(&dangling(), &rejecting())
                 .unwrap()
-                .errors(&json!({ "t": 1 })),
+                .errors(&json!({ "t": 1 }))
+                .unwrap(),
             vec![error(
                 "/t",
                 "$ref",
@@ -449,7 +494,7 @@ mod unresolved_references {
             .into_coercing()
             .unwrap();
         assert_eq!(
-            validator.parse(&json!({ "t": "1" })),
+            validator.parse(&json!({ "t": "1" })).unwrap(),
             ParseResult::Err {
                 errors: vec![error(
                     "/t",
@@ -467,7 +512,7 @@ mod unresolved_references {
             json!({ "type": "object", "required": ["a"], "properties": { "a": { "$ref": "A" } } });
         let validator = compile(&schema, &rejecting()).unwrap();
         assert_eq!(
-            validator.errors(&json!({ "a": { "x": "1" } })),
+            validator.errors(&json!({ "a": { "x": "1" } })).unwrap(),
             vec![error("/a", "$ref", "unresolved reference A")]
         );
     }
@@ -566,18 +611,18 @@ mod leaf_checks_inlined_by_object_and_array_loops {
     #[test]
     fn agree_with_the_standalone_check_as_a_property_a_pattern_property_and_an_item() {
         for (schema, values) in leaves() {
-            let alone = compiled(&schema).check;
+            let alone = compiled(&schema).check_fn();
             let closed = compiled(&json!({
                 "type": "object",
                 "properties": { "p": schema },
                 "additionalProperties": false,
             }))
-            .check;
+            .check_fn();
             let open = compiled(
                 &json!({ "type": "object", "properties": { "p": schema }, "required": ["q"] }),
             )
-            .check;
-            let items = compiled(&json!({ "type": "array", "items": schema })).check;
+            .check_fn();
+            let items = compiled(&json!({ "type": "array", "items": schema })).check_fn();
             for v in values {
                 let expected = alone(&v);
                 assert_eq!(
@@ -606,16 +651,16 @@ mod leaf_checks_inlined_by_object_and_array_loops {
             "required": ["a", "c"],
             "additionalProperties": false,
         }))
-        .check;
-        assert!(check(&json!({ "a": 1, "b": "x", "c": 0 })));
-        assert!(check(&json!({ "c": 0, "b": "x", "a": 1 })));
-        assert!(check(&json!({ "b": "x", "c": 0, "a": 1 })));
-        assert!(!check(&json!({ "a": 1, "c": 0, "a2": 1 })));
-        assert!(!check(&json!({ "c": -1, "a": 1 })));
-        assert!(!check(&json!({ "c": 0, "b": 1, "a": 1 })));
+        .check_fn();
+        assert!(check(&json!({ "a": 1, "b": "x", "c": 0 })).unwrap());
+        assert!(check(&json!({ "c": 0, "b": "x", "a": 1 })).unwrap());
+        assert!(check(&json!({ "b": "x", "c": 0, "a": 1 })).unwrap());
+        assert!(!check(&json!({ "a": 1, "c": 0, "a2": 1 })).unwrap());
+        assert!(!check(&json!({ "c": -1, "a": 1 })).unwrap());
+        assert!(!check(&json!({ "c": 0, "b": 1, "a": 1 })).unwrap());
         // `{ c: 0, b: undefined, a: 1 }`: `b` is absent in Rust.
-        assert!(check(&json!({ "c": 0, "a": 1 })));
-        assert!(!check(&json!({ "c": 0, "b": "x" })));
+        assert!(check(&json!({ "c": 0, "a": 1 })).unwrap());
+        assert!(!check(&json!({ "c": 0, "b": "x" })).unwrap());
     }
 }
 
@@ -625,8 +670,16 @@ mod string_lengths {
     #[test]
     fn count_an_unpaired_high_surrogate_as_one_code_point_and_a_pair_as_one() {
         // "\ud800A", "\ud800" and "\udc00\ud800" hold lone surrogates, which a Rust string cannot; the pair stays.
-        assert!(compiled(&json!({ "type": "string", "maxLength": 1 })).check(&json!("😀")));
-        assert!(!compiled(&json!({ "type": "string", "minLength": 2 })).check(&json!("😀")));
+        assert!(
+            compiled(&json!({ "type": "string", "maxLength": 1 }))
+                .check(&json!("😀"))
+                .unwrap()
+        );
+        assert!(
+            !compiled(&json!({ "type": "string", "minLength": 2 }))
+                .check(&json!("😀"))
+                .unwrap()
+        );
     }
 }
 
@@ -639,8 +692,8 @@ mod error_messages {
         let validator = compiled(
             &json!({ "type": "object", "properties": { "e": { "type": "string", "enum": values } } }),
         );
-        assert!(validator.check(&json!({ "e": "v4999" })));
-        let errors = validator.errors(&json!({ "e": "v5000" }));
+        assert!(validator.check(&json!({ "e": "v4999" })).unwrap());
+        let errors = validator.errors(&json!({ "e": "v5000" })).unwrap();
         let first: String = pi_js::stringify(&Value::Array(values[..20].to_vec()));
         assert_eq!(
             errors[0].message,
@@ -650,7 +703,9 @@ mod error_messages {
             )
         );
         assert_eq!(
-            compiled(&json!({ "enum": ["a", "b"] })).errors(&json!("c")),
+            compiled(&json!({ "enum": ["a", "b"] }))
+                .errors(&json!("c"))
+                .unwrap(),
             vec![error("", "enum", r#"expected one of ["a","b"]"#)]
         );
     }
@@ -658,7 +713,11 @@ mod error_messages {
     #[test]
     fn accept_a_10_000_value_enum() {
         let values: Vec<Value> = (0..10_000).map(|i| json!(format!("member{i}"))).collect();
-        assert!(compiled(&json!({ "enum": values })).check(&json!("member9999")));
+        assert!(
+            compiled(&json!({ "enum": values }))
+                .check(&json!("member9999"))
+                .unwrap()
+        );
     }
 
     #[test]
@@ -670,6 +729,7 @@ mod error_messages {
             }
             compiled(&full)
                 .errors(&json!(["a"]))
+                .unwrap()
                 .first()
                 .map(|e| e.message.clone())
         };
@@ -719,7 +779,8 @@ mod error_messages {
         });
         assert_eq!(
             compiled(&filter)
-                .errors(&json!({ "where": { "and": [{ "field": "a", "eq": 1, "x": 2 }] } })),
+                .errors(&json!({ "where": { "and": [{ "field": "a", "eq": 1, "x": 2 }] } }))
+                .unwrap(),
             vec![
                 error("/where/and/0/eq", "type", "expected string, got integer"),
                 error("/where/and/0/x", "additionalProperties", "unknown field"),
@@ -736,7 +797,9 @@ mod error_messages {
         });
         let shared = json!({ "n": "x" });
         assert_eq!(
-            compiled(&schema).errors(&json!({ "a": shared, "b": shared })),
+            compiled(&schema)
+                .errors(&json!({ "a": shared, "b": shared }))
+                .unwrap(),
             vec![
                 error("/a/n", "type", "expected integer, got string"),
                 error("/b/n", "type", "expected integer, got string"),
@@ -755,16 +818,16 @@ mod typebox_s_extra_formats {
             &with_formats(),
         )
         .unwrap();
-        assert!(url.check(&json!("https://example.com/a?b=1")));
-        assert!(!url.check(&json!("not a url")));
+        assert!(url.check(&json!("https://example.com/a?b=1")).unwrap());
+        assert!(!url.check(&json!("not a url")).unwrap());
         let fragment = compile(
             &json!({ "type": "string", "format": "json-pointer-uri-fragment" }),
             &with_formats(),
         )
         .unwrap();
-        assert!(fragment.check(&json!("#/a/b~1c")));
-        assert!(!fragment.check(&json!("#/a b")));
-        assert!(!fragment.check(&json!("/a")));
+        assert!(fragment.check(&json!("#/a/b~1c")).unwrap());
+        assert!(!fragment.check(&json!("#/a b")).unwrap());
+        assert!(!fragment.check(&json!("/a")).unwrap());
     }
 }
 
@@ -777,13 +840,15 @@ mod typebox_s_javascript_types {
         // assertions on other values remain.
         let validator =
             compiled(&json!({ "anyOf": [{ "type": "bigint", "minimum": 0 }, { "type": "null" }] }));
-        assert!(validator.check(&json!(null)));
+        assert!(validator.check(&json!(null)).unwrap());
         for value in [json!(5), json!("5")] {
-            assert!(!validator.check(&value));
+            assert!(!validator.check(&value).unwrap());
         }
         // Type.BigInt()
         assert_eq!(
-            compiled(&json!({ "type": "bigint" })).errors(&json!(2)),
+            compiled(&json!({ "type": "bigint" }))
+                .errors(&json!(2))
+                .unwrap(),
             vec![error("", "type", "expected bigint, got integer")]
         );
     }
@@ -791,22 +856,38 @@ mod typebox_s_javascript_types {
     #[test]
     fn check_type_undefined_only_undefined_and_a_required_property_with_it_must_be_present() {
         // Type.Undefined(). No serde_json::Value is undefined, so the assertions that one is valid are left out.
-        assert!(!compiled(&json!({ "type": "undefined" })).check(&json!(null)));
+        assert!(
+            !compiled(&json!({ "type": "undefined" }))
+                .check(&json!(null))
+                .unwrap()
+        );
         // Type.Object({ selection: Type.Literal("average"), principalId: Type.Undefined() })
         let validator = compiled(&json!({
             "type": "object",
             "required": ["selection", "principalId"],
             "properties": { "selection": { "type": "string", "const": "average" }, "principalId": { "type": "undefined" } },
         }));
-        assert!(!validator.check(&json!({ "selection": "average" })));
-        assert!(!validator.check(&json!({ "selection": "average", "principalId": "x" })));
-        assert!(!validator.check(&json!({ "selection": "average", "principalId": null })));
+        assert!(!validator.check(&json!({ "selection": "average" })).unwrap());
+        assert!(
+            !validator
+                .check(&json!({ "selection": "average", "principalId": "x" }))
+                .unwrap()
+        );
+        assert!(
+            !validator
+                .check(&json!({ "selection": "average", "principalId": null }))
+                .unwrap()
+        );
         assert_eq!(
-            validator.errors(&json!({ "selection": "average" })),
+            validator
+                .errors(&json!({ "selection": "average" }))
+                .unwrap(),
             vec![error("/principalId", "required", "missing")]
         );
         assert_eq!(
-            validator.errors(&json!({ "selection": "average", "principalId": "x" })),
+            validator
+                .errors(&json!({ "selection": "average", "principalId": "x" }))
+                .unwrap(),
             vec![error(
                 "/principalId",
                 "type",
@@ -830,22 +911,23 @@ mod typebox_s_javascript_types {
                 if closed {
                     schema["additionalProperties"] = json!(false);
                 }
-                assert!(!compiled(&schema).check(&json!({})));
+                assert!(!compiled(&schema).check(&json!({})).unwrap());
             }
         }
         // A required property whose schema does not take undefined stays missing when set to undefined.
         let name = compiled(
             &json!({ "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }),
         );
-        assert!(!name.check(&json!({})));
+        assert!(!name.check(&json!({})).unwrap());
         assert_eq!(
-            name.errors(&json!({})),
+            name.errors(&json!({})).unwrap(),
             vec![error("/name", "required", "missing")]
         );
         // An optional property set to undefined still counts as absent.
         assert!(
             compiled(&json!({ "type": "object", "properties": { "name": { "type": "string" } } }))
                 .check(&json!({}))
+                .unwrap()
         );
     }
 

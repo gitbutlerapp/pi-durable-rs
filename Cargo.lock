@@ -2006,6 +2006,7 @@ dependencies = [
  "regress",
  "serde",
  "serde_json",
+ "stacker",
  "tempfile",
  "thiserror",
  "tokio",
