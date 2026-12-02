@@ -712,3 +712,6 @@
 {"time": "2026-12-02T04:39:55+01:00", "event": "started", "task": "audit:ai-codex-src", "agent": 2515}
 {"time": "2026-12-02T04:40:51+01:00", "event": "fix-added", "task": "fix-durable-images-1", "source": "durable-images", "findings": 1}
 {"time": "2026-12-02T04:40:55+01:00", "event": "notes-added", "task": "fix-durable-images-1", "text": "pi-images as wasm under wasmtime"}
+{"time": "2026-12-02T04:41:29+01:00", "event": "fix-added", "task": "fix-scenarios-provider-1", "source": "scenarios-provider", "findings": 1}
+{"time": "2026-12-02T04:41:29+01:00", "event": "audit-done", "task": "scenarios-provider", "findings": 1, "fix": "fix-scenarios-provider-1"}
+{"time": "2026-12-02T04:41:29+01:00", "event": "finished", "task": "audit:scenarios-provider", "state": "done", "outcome": "AUDITED"}

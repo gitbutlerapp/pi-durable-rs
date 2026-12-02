@@ -7269,3 +7269,32 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-scenarios-provider-1"
+title = "Fix audit findings in scenarios-provider"
+phase = 3
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 59
+audit = false
+skip_limit = 10
+check = "PI_SCENARIOS_REQUIRE=provider cargo test -p pi-durable --test pi_durable_scenarios"
+done = "python3 scripts/check-task.py fix-scenarios-provider-1"
+notes = "Fix the findings of the audit of scenarios-provider (.port/audits/scenarios-provider.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/scenarios/stage_provider.rs:189-205 (used at :100): oracle/run-scenario.mjs adds a `respond` step's responses with `core.appendResponses` when the step runs. A request made before that step, with the queue empty, records the \"No more faux responses queued\" error and takes no response. The Rust check puts every `respond` response in the queue before the first request is replayed. Such a request would then get a response, and the check would report a difference for a correct pi-ai. No scenario has a `respond` step today, so nothing hits it yet. Possible fix: keep a `respond` step's responses out of the queue until the requests before that step are replayed, using recorded requests that ended in that error to place it."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

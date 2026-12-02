@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:41:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:41:29+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 103 done, 0 failed, 0 deferred, 4 running, 50 todo, of 157.
+Tasks: 103 done, 0 failed, 0 deferred, 4 running, 51 todo, of 158.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 23 of 31 done
+- Phase 3: 23 of 32 done
 - Phase 4: 26 of 49 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
+Ready: fix-scenarios-provider-1, fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1.
 Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-ai-anthropic-src-1 (agent 2513, slot 2).
 
 ## For David
@@ -229,7 +229,7 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
-| scenarios-provider | running |  |  |
+| scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
 | schema-compiler | done | 5 findings, fix task fix-schema-compiler-1 | .port/audits/schema-compiler.md |
@@ -352,9 +352,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:30:19+01:00 audit-queued task=ai-anthropic-src, text=supervisor: the app's main provider
-- 2026-12-02T04:30:22+01:00 audit-claim task=ai-anthropic-src, attempt=1
-- 2026-12-02T04:30:22+01:00 started task=audit:ai-anthropic-src, agent=2510
 - 2026-12-02T04:35:28+01:00 done task=scenarios-provider, commit=f7f4a31bef91cc4c6754b0657f1909b53a4e9e5c
 - 2026-12-02T04:35:28+01:00 finished task=scenarios-provider, state=done, outcome=DONE
 - 2026-12-02T04:35:28+01:00 claim task=ca-model-runtime-src, slot=4, attempt=1
@@ -382,3 +379,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:39:55+01:00 started task=audit:ai-codex-src, agent=2515
 - 2026-12-02T04:40:51+01:00 fix-added task=fix-durable-images-1, source=durable-images, findings=1
 - 2026-12-02T04:40:55+01:00 notes-added task=fix-durable-images-1, text=pi-images as wasm under wasmtime
+- 2026-12-02T04:41:29+01:00 fix-added task=fix-scenarios-provider-1, source=scenarios-provider, findings=1
+- 2026-12-02T04:41:29+01:00 audit-done task=scenarios-provider, findings=1, fix=fix-scenarios-provider-1
+- 2026-12-02T04:41:29+01:00 finished task=audit:scenarios-provider, state=done, outcome=AUDITED
