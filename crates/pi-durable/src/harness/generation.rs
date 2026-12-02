@@ -1147,13 +1147,13 @@ async fn yield_(task: Running, runtime: Runtime, context: Context) -> Result<(),
     let continuation = outcomes.iter().find_map(yield_continuation);
     let after_run = asks_after_run(&runtime, &context).await?;
     let conversation_id = runtime.conversation_id();
-    let modes = queue_modes(&runtime);
     let runtime_ = runtime.clone();
     runtime
         .commit(
             change(move |tx, _| {
                 async move {
-                    let boundary = prepare_boundary(tx, conversation_id, modes).await?;
+                    let boundary =
+                        prepare_boundary(tx, conversation_id, queue_modes(&runtime_)).await?;
                     let live = live_doc(tx, conversation_id).await?;
                     if let Some(run) = owned_run(&live, runtime_.task_id())? {
                         delete(&run, "yield")?;
@@ -2258,14 +2258,14 @@ async fn answer(
             .await;
     }
     let after_run = asks_after_run(runtime, context).await?;
-    let modes = queue_modes(runtime);
     let runtime_ = runtime.clone();
     runtime
         .commit(
             change(move |tx, _| {
                 async move {
                     // Queue modes are read on the Session line, when the boundary is decided.
-                    let boundary = prepare_boundary(tx, conversation_id, modes).await?;
+                    let boundary =
+                        prepare_boundary(tx, conversation_id, queue_modes(&runtime_)).await?;
                     let live = live_doc(tx, conversation_id).await?;
                     let entry = append_assistant(tx, conversation_id, &message).await?;
                     conclude_answer(
@@ -2598,13 +2598,13 @@ async fn end_answered_run(
     context: &Context,
 ) -> Result<(), AbortReason> {
     let conversation_id = runtime.conversation_id();
-    let modes = queue_modes(runtime);
     let runtime_ = runtime.clone();
     runtime
         .commit(
             change(move |tx, _| {
                 async move {
-                    let mut boundary = prepare_boundary(tx, conversation_id, modes).await?;
+                    let mut boundary =
+                        prepare_boundary(tx, conversation_id, queue_modes(&runtime_)).await?;
                     let live = live_doc(tx, conversation_id).await?;
                     let placed =
                         apply_boundary(tx, &mut boundary, BoundaryAt::Final, runtime_.now()?)
@@ -2939,7 +2939,6 @@ async fn end_tool_round(
     // Read from the phase's agent, as every agent field; a `configure()` during the round applies at its end.
     let max_turns = runtime.agent(context).await?.max_turns;
     let after_run = terminate && asks_after_run(runtime, context).await?;
-    let modes = queue_modes(runtime);
     let runtime_ = runtime.clone();
     runtime
         .commit(
@@ -2947,7 +2946,8 @@ async fn end_tool_round(
                 async move {
                     let runtime = runtime_;
                     let task_id = runtime.task_id();
-                    let mut boundary = prepare_boundary(tx, conversation_id, modes).await?;
+                    let mut boundary =
+                        prepare_boundary(tx, conversation_id, queue_modes(&runtime)).await?;
                     if !added.is_empty() {
                         add_tools(tx, conversation_id, &added).await?;
                     }
