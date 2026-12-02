@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:15:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T21:49:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 232 done, 0 failed, 1 deferred, 2 running, 0 todo, of 235.
+Tasks: 233 done, 0 failed, 1 deferred, 1 running, 0 todo, of 235.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 85 of 87 done
+- Phase 4: 86 of 87 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-fix-durable-harness-tests-ownership-4-1-1 (agent 2836, slot 4), fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2856, slot 1).
+Running: fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2856, slot 1).
 
 ## For David
 
@@ -118,7 +118,7 @@ Decided:
 
 ## Score
 
-After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
+After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -127,7 +127,7 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 216 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 217 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -643,6 +643,7 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 | fix-fix-durable-harness-tests-ownership-4-1 | done | 5 findings, fix task fix-fix-fix-durable-harness-tests-ownership-4-1-1 | .port/audits/fix-fix-durable-harness-tests-ownership-4-1.md |
 | fix-fix-durable-harness-tests-signals-1-1 | done | 6 findings, fix task fix-fix-fix-durable-harness-tests-signals-1-1-1 | .port/audits/fix-fix-durable-harness-tests-signals-1-1.md |
 | fix-fix-durable-harness-tests-telemetry-1-1 | done | 0 findings | .port/audits/fix-fix-durable-harness-tests-telemetry-1-1.md |
+| fix-fix-fix-durable-harness-tests-ownership-4-1-1 | todo |  |  |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -892,6 +893,7 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 | fix-fix-durable-harness-tests-signals-1-1 | 2026-12-02T21:03 | 1 | 836dc3411 |
 | fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 | 2026-12-02T19:47 | 1 | dda5af88d |
 | fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1 | 2026-12-02T20:12 | 1 | b059011c7 |
+| fix-fix-fix-durable-harness-tests-ownership-4-1-1 | 2026-12-02T21:49 | 1 | 3d3a62956 |
 
 ## Failed and deferred
 
@@ -901,8 +903,6 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 
 ## Last events
 
-- 2026-12-02T19:48:00+01:00 claim task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, slot=1, attempt=1
-- 2026-12-02T19:48:00+01:00 started task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, agent=2835
 - 2026-12-02T19:48:23+01:00 decided task=fix-fix-durable-harness-tests-ownership-4-1, ref_time=2026-12-02T19:41:57+01:00, ref_item=A caller on a single-threaded runtime still holds the core while its `block_on` , decision=David, 2026-12-02: drop the current-thread hold unless the audit finds a release that does not depend on the caller's progress. Tests that need upstream's order run their bodies through run_on_core (the faithful port of a test body on the Harness's event loop), noted in each header and PORTING.md "Runtime". Every caller outside run_on_core gets one promise: resumed before the core's next step. Add a test: a current-thread caller returns from block_on, keeps its runtime idle, and another thread's call still completes.
 - 2026-12-02T19:48:23+01:00 decided task=fix-fix-durable-harness-tests-ownership-4-1, ref_time=2026-12-02T19:47:07+01:00, ref_item=Info: a caller on a current-thread runtime holds the Harness core after its bloc, decision=David, 2026-12-02: drop the current-thread hold unless the audit finds a release that does not depend on the caller's progress. Tests that need upstream's order run their bodies through run_on_core (the faithful port of a test body on the Harness's event loop), noted in each header and PORTING.md "Runtime". Every caller outside run_on_core gets one promise: resumed before the core's next step. Add a test: a current-thread caller returns from block_on, keeps its runtime idle, and another thread's call still completes.
 - 2026-12-02T19:48:23+01:00 decision task=fix-fix-durable-harness-tests-ownership-4-1, text=David, 2026-12-02: drop the current-thread hold unless the audit finds a release that does not depend on the caller's progress. Tests that need upstream's order run their bodies through run_on_core (the faithful port of a test body on the Harness's event loop), noted in each header and PORTING.md "Runtime". Every caller outside run_on_core gets one promise: resumed before the core's next step. Add a test: a current-thread caller returns from block_on, keeps its runtime idle, and another thread's call still completes.
@@ -931,3 +931,5 @@ After fix-fix-durable-harness-tests-signals-1-1 at 2026-12-02T21:02:37+01:00:
 - 2026-12-02T21:10:53+01:00 claim task=fix-fix-fix-durable-harness-tests-signals-1-1-1, slot=1, attempt=1
 - 2026-12-02T21:10:54+01:00 started task=fix-fix-fix-durable-harness-tests-signals-1-1-1, agent=2856
 - 2026-12-02T21:11:15+01:00 notes-added task=fix-fix-fix-durable-harness-tests-signals-1-1-1, text=exact oracle stamps; clock trace and sweep; host awaits always yield; audited
+- 2026-12-02T21:49:22+01:00 done task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, commit=3d3a6295649b837b612e7cbeac13ac6173a5959e
+- 2026-12-02T21:49:22+01:00 finished task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, state=done, outcome=DONE
