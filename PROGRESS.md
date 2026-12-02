@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:33:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:33:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 234 done, 0 failed, 1 deferred, 1 running, 1 todo, of 237.
+Tasks: 234 done, 0 failed, 1 deferred, 2 running, 0 todo, of 237.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 234 done, 0 failed, 1 deferred, 1 running, 1 todo, of 237.
 
 ## Next
 
-Ready: fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1.
-Running: fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2879, slot 1).
+Ready: none.
+Running: fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2879, slot 1), fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 (agent 2882, slot 2).
 
 ## For David
 
@@ -906,8 +906,6 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 
 ## Last events
 
-- 2026-12-02T21:10:54+01:00 started task=fix-fix-fix-durable-harness-tests-signals-1-1-1, agent=2856
-- 2026-12-02T21:11:15+01:00 notes-added task=fix-fix-fix-durable-harness-tests-signals-1-1-1, text=exact oracle stamps; clock trace and sweep; host awaits always yield; audited
 - 2026-12-02T21:49:22+01:00 done task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, commit=3d3a6295649b837b612e7cbeac13ac6173a5959e
 - 2026-12-02T21:49:22+01:00 finished task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, state=done, outcome=DONE
 - 2026-12-02T21:49:23+01:00 audit-claim task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, attempt=1
@@ -936,3 +934,5 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 - 2026-12-02T23:33:43+01:00 started task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, agent=2881
 - 2026-12-02T23:33:49+01:00 requeue task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, reason=cancelled outside the supervisor, text=LOST: cancelled outside the supervisor
 - 2026-12-02T23:33:49+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, state=cancelled, outcome=REQUEUE
+- 2026-12-02T23:33:49+01:00 claim task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, slot=2, attempt=1
+- 2026-12-02T23:33:50+01:00 started task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, agent=2882
