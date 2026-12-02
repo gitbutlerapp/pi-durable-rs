@@ -642,5 +642,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "5 findings, fix task fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1"
+ },
+ "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1": {
+  "status": "todo",
+  "commit": "f7b72a49a260e3153f7ed16a0e57c225b83aaf95",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

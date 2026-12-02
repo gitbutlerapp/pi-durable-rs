@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:15:23+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:28:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 233 done, 0 failed, 1 deferred, 2 running, 0 todo, of 236.
+Tasks: 234 done, 0 failed, 1 deferred, 1 running, 0 todo, of 236.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 86 of 88 done
+- Phase 4: 87 of 88 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2879, slot 1), fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 (agent 2862, slot 2).
+Running: fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2879, slot 1).
 
 ## For David
 
@@ -119,7 +119,7 @@ Decided:
 
 ## Score
 
-After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+01:00:
+After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:27:40+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -128,7 +128,7 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 217 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -645,6 +645,7 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 | fix-fix-durable-harness-tests-signals-1-1 | done | 6 findings, fix task fix-fix-fix-durable-harness-tests-signals-1-1-1 | .port/audits/fix-fix-durable-harness-tests-signals-1-1.md |
 | fix-fix-durable-harness-tests-telemetry-1-1 | done | 0 findings | .port/audits/fix-fix-durable-harness-tests-telemetry-1-1.md |
 | fix-fix-fix-durable-harness-tests-ownership-4-1-1 | done | 5 findings, fix task fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | .port/audits/fix-fix-fix-durable-harness-tests-ownership-4-1-1.md |
+| fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | todo |  |  |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -895,6 +896,7 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 | fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 | 2026-12-02T19:47 | 1 | dda5af88d |
 | fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1 | 2026-12-02T20:12 | 1 | b059011c7 |
 | fix-fix-fix-durable-harness-tests-ownership-4-1-1 | 2026-12-02T21:49 | 1 | 3d3a62956 |
+| fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | 2026-12-02T23:28 | 1 | f7b72a49a |
 
 ## Failed and deferred
 
@@ -904,8 +906,6 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 
 ## Last events
 
-- 2026-12-02T20:25:32+01:00 audit-done task=fix-fix-durable-harness-tests-telemetry-1-1, findings=0, fix=
-- 2026-12-02T20:25:32+01:00 finished task=audit:fix-fix-durable-harness-tests-telemetry-1-1, state=done, outcome=AUDITED
 - 2026-12-02T21:03:00+01:00 done task=fix-fix-durable-harness-tests-signals-1-1, commit=836dc34119bf35946b44abdaa1334e425f7ce33c
 - 2026-12-02T21:03:00+01:00 finished task=fix-fix-durable-harness-tests-signals-1-1, state=done, outcome=DONE
 - 2026-12-02T21:03:01+01:00 audit-claim task=fix-fix-durable-harness-tests-signals-1-1, attempt=1
@@ -934,3 +934,5 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 - 2026-12-02T23:07:33+01:00 finished task=fix-fix-fix-durable-harness-tests-signals-1-1-1, state=done, outcome=RETRY
 - 2026-12-02T23:07:33+01:00 claim task=fix-fix-fix-durable-harness-tests-signals-1-1-1, slot=1, attempt=2
 - 2026-12-02T23:07:33+01:00 started task=fix-fix-fix-durable-harness-tests-signals-1-1-1, agent=2879
+- 2026-12-02T23:28:05+01:00 done task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, commit=f7b72a49a260e3153f7ed16a0e57c225b83aaf95
+- 2026-12-02T23:28:05+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, state=done, outcome=DONE
