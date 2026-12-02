@@ -917,3 +917,5 @@
 {"time": "2026-12-02T06:27:58+01:00", "event": "finished", "task": "chord-output", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:27:58+01:00", "event": "done", "task": "mcp-client", "commit": "34fc3e6c69c23edcc07e8fd412c9157b80972672", "tests": ["packages/mcp/test/client.test.ts: 35 of 35 cases ported, 35 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi-mcp: 0 of 0 differential (none for this task, workspace differential 76 of 76)"]}
 {"time": "2026-12-02T06:27:58+01:00", "event": "finished", "task": "mcp-client", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T06:27:58+01:00", "event": "claim", "task": "fix-chord-delta-core-2", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T06:27:58+01:00", "event": "claim", "task": "diff-chord-delta", "slot": 4, "attempt": 1}
