@@ -8,9 +8,10 @@
 //! - `Date.now()` and `performance.now()` are `pi_js::globals`, which tests replace as upstream's tests spy on the
 //!   globals. `performance.timeOrigin` is the wall clock less `performance.now()` at the first read. `telemetry_now`
 //!   reads both clocks while it holds the anchor's lock, so concurrent callers do not anchor on stale readings.
-//! - `findTraces` with a cursor that is not the JSON this store wrote reads it as no cursor; upstream's `JSON.parse`
-//!   throws, and [`TelemetryStore::find_traces`] has no error. With `limit: 0` and matches upstream throws reading the
-//!   last trace of an empty page; Rust returns the empty page without a cursor.
+//! - `findTraces` reads its cursor as upstream's `JSON.parse(cursor) as [number, string]` does ([`TraceCursor`]): text
+//!   that is not JSON fails with V8's `SyntaxError` (`pi_js::json_parse`), and JSON of another shape is indexed and
+//!   compared with JavaScript's coercions. With `limit: 0` and matches it fails with the `TypeError` upstream throws
+//!   reading the last trace of the empty page.
 
 use std::any::Any;
 use std::cmp::Ordering;
@@ -22,6 +23,7 @@ use parking_lot::Mutex;
 use pi_js::AbortReason;
 use pi_js::globals::{date_now, performance_now};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::metrics::{
     HistogramOptions, InstrumentOptions, MetricKind, TelemetryCounter, TelemetryHistogram,
@@ -779,28 +781,110 @@ fn matches_attributes(
     })
 }
 
+/// The `TypeError` JavaScript throws reading a property of `undefined`.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct TypeError {
+    pub message: String,
+}
+
+/// `JSON.parse(query.cursor) as [number, string]` as `findTraces` reads it: `after[0]` and `after[1]`, `None` where
+/// JavaScript reads `undefined`. A cursor that parses to a falsy value (`null`, `0`, `false`, `""`) is no cursor.
+struct TraceCursor {
+    started_ms: Option<Value>,
+    trace_id: Option<Value>,
+}
+
+impl TraceCursor {
+    fn parse(cursor: &str) -> Result<Option<Self>, AbortReason> {
+        let after = pi_js::json_parse(cursor).map_err(AbortReason::error)?;
+        let truthy = match &after {
+            Value::Null => false,
+            Value::Bool(flag) => *flag,
+            Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
+            Value::String(text) => !text.is_empty(),
+            Value::Array(_) | Value::Object(_) => true,
+        };
+        Ok(truthy.then(|| Self {
+            started_ms: js_index(&after, 0),
+            trace_id: js_index(&after, 1),
+        }))
+    }
+
+    /// `first.startedMs < after[0] || (first.startedMs === after[0] && trace.traceId > after[1])`.
+    fn admits(&self, started_ms: f64, trace_id: &str) -> bool {
+        started_ms < js_to_number(self.started_ms.as_ref())
+            || (self
+                .started_ms
+                .as_ref()
+                .and_then(Value::as_f64)
+                .is_some_and(|after| started_ms == after)
+                && js_string_greater_than(trace_id, self.trace_id.as_ref()))
+    }
+}
+
+/// `value[index]` of a JSON value: an array's item, a string's UTF-16 code unit, an object's member named by the index.
+fn js_index(value: &Value, index: usize) -> Option<Value> {
+    match value {
+        Value::Array(items) => items.get(index).cloned(),
+        Value::String(text) => text
+            .encode_utf16()
+            .nth(index)
+            .map(|unit| Value::String(String::from_utf16_lossy(&[unit]))),
+        Value::Object(members) => members.get(&index.to_string()).cloned(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => None,
+    }
+}
+
+/// `Number(value)` of a JSON value or `undefined`; arrays and objects convert through their string.
+fn js_to_number(value: Option<&Value>) -> f64 {
+    match value {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(flag)) => f64::from(u8::from(*flag)),
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(f64::NAN),
+        Some(value) => pi_js::string_to_number(&pi_js::abort::json_string(value)),
+    }
+}
+
+/// `text > value`: string order when `value` converts to a string (strings, arrays, objects), else numbers.
+fn js_string_greater_than(text: &str, value: Option<&Value>) -> bool {
+    match value {
+        Some(value @ (Value::String(_) | Value::Array(_) | Value::Object(_))) => {
+            compare_strings(text, &pi_js::abort::json_string(value)) == Ordering::Greater
+        }
+        value => pi_js::string_to_number(text) > js_to_number(value),
+    }
+}
+
 impl TelemetryStore for InMemoryTelemetryContext {
-    fn get_trace<'a>(&'a self, trace_id: &'a str) -> BoxFuture<'a, Option<StoredTrace>> {
+    fn get_trace<'a>(
+        &'a self,
+        trace_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<StoredTrace>, AbortReason>> {
         Box::pin(async move {
             let spans: Vec<StoredSpan> = self
                 .stored_spans()
                 .into_iter()
                 .filter(|span| span.trace_id == trace_id)
                 .collect();
-            (!spans.is_empty()).then(|| StoredTrace {
+            Ok((!spans.is_empty()).then(|| StoredTrace {
                 trace_id: trace_id.to_owned(),
                 spans,
-            })
+            }))
         })
     }
 
-    fn find_traces<'a>(&'a self, query: &'a TraceQuery) -> BoxFuture<'a, FoundTraces> {
+    fn find_traces<'a>(
+        &'a self,
+        query: &'a TraceQuery,
+    ) -> BoxFuture<'a, Result<FoundTraces, AbortReason>> {
         Box::pin(async move {
             let limit = query.limit.unwrap_or(20);
-            let after = query
-                .cursor
-                .as_ref()
-                .and_then(|cursor| serde_json::from_str::<(f64, String)>(cursor).ok());
+            let after = match &query.cursor {
+                Some(cursor) => TraceCursor::parse(cursor)?,
+                None => None,
+            };
             let mut grouped: IndexMap<String, StoredTrace> = IndexMap::new();
             for span in self.stored_spans() {
                 grouped
@@ -819,12 +903,9 @@ impl TelemetryStore for InMemoryTelemetryContext {
                     query.name.as_ref().is_none_or(|name| &first.name == name)
                         && query.start_min.is_none_or(|min| first.started_ms >= min)
                         && query.start_max.is_none_or(|max| first.started_ms <= max)
-                        && after.as_ref().is_none_or(|(started_ms, trace_id)| {
-                            first.started_ms < *started_ms
-                                || (first.started_ms == *started_ms
-                                    && compare_strings(&trace.trace_id, trace_id)
-                                        == Ordering::Greater)
-                        })
+                        && after
+                            .as_ref()
+                            .is_none_or(|after| after.admits(first.started_ms, &trace.trace_id))
                         && (!query.errors
                             || trace
                                 .spans
@@ -845,24 +926,32 @@ impl TelemetryStore for InMemoryTelemetryContext {
             });
             let more = matches.len() > limit;
             matches.truncate(limit);
-            let cursor = match matches.last() {
-                Some(last) if more => {
-                    pi_js::to_string(&(last.spans[0].started_ms, &last.trace_id)).ok()
-                }
-                _ => None,
+            let cursor = if more {
+                // `traces.at(-1)!` is undefined on the empty page of `limit: 0`.
+                let Some(last) = matches.last() else {
+                    return Err(AbortReason::error(TypeError {
+                        message: "Cannot read properties of undefined (reading 'spans')".to_owned(),
+                    }));
+                };
+                pi_js::to_string(&(last.spans[0].started_ms, &last.trace_id)).ok()
+            } else {
+                None
             };
-            FoundTraces {
+            Ok(FoundTraces {
                 traces: matches,
                 cursor,
-            }
+            })
         })
     }
 
     /// Read raw measurements as count-one rows, without changing getMetrics() snapshots.
-    fn find_metrics<'a>(&'a self, query: &'a MetricQuery) -> BoxFuture<'a, Vec<StoredMetric>> {
+    fn find_metrics<'a>(
+        &'a self,
+        query: &'a MetricQuery,
+    ) -> BoxFuture<'a, Result<Vec<StoredMetric>, AbortReason>> {
         Box::pin(async move {
             let records = self.state.records.lock();
-            records
+            Ok(records
                 .measurements
                 .iter()
                 .filter(
@@ -895,7 +984,7 @@ impl TelemetryStore for InMemoryTelemetryContext {
                         max: measurement.value,
                     },
                 )
-                .collect()
+                .collect())
         })
     }
 }
@@ -938,5 +1027,165 @@ impl InMemoryTelemetryContext {
                 end_sequence: span.end_sequence,
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::convert::Infallible;
+    use std::time::Duration;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::TelemetryContextExt;
+
+    /// Cursors that are not JSON, and JSON of shapes other than `[number, string]`.
+    const CURSORS: &[&str] = &[
+        "not json",
+        "",
+        "[1,",
+        "{",
+        "[1, \"a\"] x",
+        "null",
+        "0",
+        "false",
+        "\"\"",
+        "5",
+        "true",
+        "{}",
+        "[]",
+        "\"ab\"",
+        "\"9\"",
+        "[1e20]",
+        "[1e20, \"\"]",
+        "[1e20, null]",
+        "[\"1e20\", \"zzz\"]",
+        "[[1e20], [\"zzz\"]]",
+        "{\"0\": 1e20, \"1\": \"\"}",
+        "[null, \"\"]",
+        "[true, \"\"]",
+    ];
+
+    /// A page's trace names, or the name and message of the error it failed with.
+    fn outcome(result: Result<FoundTraces, AbortReason>) -> Value {
+        match result {
+            Ok(found) => json!({
+                "names": found
+                    .traces
+                    .iter()
+                    .map(|trace| trace.spans[0].name.clone())
+                    .collect::<Vec<_>>(),
+            }),
+            Err(error) => {
+                let name = if error.downcast_ref::<pi_js::JsonSyntaxError>().is_some() {
+                    "SyntaxError"
+                } else if error.downcast_ref::<TypeError>().is_some() {
+                    "TypeError"
+                } else {
+                    "Error"
+                };
+                json!({ "error": { "name": name, "message": error.to_string() } })
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn find_traces_fails_and_reads_cursors_as_upstream_does() {
+        let script = format!(
+            r#"(async () => {{
+                const {{ InMemoryTelemetryContext }} = await import("@earendil-works/pi-telemetry");
+                const telemetry = new InMemoryTelemetryContext();
+                const outcome = async (query) => {{
+                    try {{
+                        const found = await telemetry.findTraces(query);
+                        return {{ names: found.traces.map((trace) => trace.spans[0].name) }};
+                    }} catch (error) {{
+                        return {{ error: {{ name: error.name, message: error.message }} }};
+                    }}
+                }};
+                const results = [await outcome({{ limit: 0 }})];
+                await telemetry.startSpan({{ name: "a" }}, () => undefined);
+                await new Promise((resolve) => setTimeout(resolve, 2));
+                await telemetry.startSpan({{ name: "b" }}, () => undefined);
+                results.push(await outcome({{ limit: 0 }}));
+                results.push(await outcome({{ limit: 0, name: "missing" }}));
+                for (const cursor of {cursors}) results.push(await outcome({{ cursor }}));
+                return results;
+            }})()"#,
+            cursors = serde_json::to_string(CURSORS).unwrap(),
+        );
+        let expected = pi_oracle::Oracle::shared()
+            .call("", "eval", &[Value::String(script)])
+            .unwrap();
+
+        let telemetry = InMemoryTelemetryContext::new();
+        let mut results = vec![outcome(
+            telemetry
+                .find_traces(&TraceQuery {
+                    limit: Some(0),
+                    ..TraceQuery::default()
+                })
+                .await,
+        )];
+        for name in ["a", "b"] {
+            telemetry
+                .start_span(SpanOptions::new(name), |_| async {
+                    Ok::<_, Infallible>(())
+                })
+                .await
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        results.push(outcome(
+            telemetry
+                .find_traces(&TraceQuery {
+                    limit: Some(0),
+                    ..TraceQuery::default()
+                })
+                .await,
+        ));
+        results.push(outcome(
+            telemetry
+                .find_traces(&TraceQuery {
+                    limit: Some(0),
+                    name: Some("missing".to_owned()),
+                    ..TraceQuery::default()
+                })
+                .await,
+        ));
+        for cursor in CURSORS {
+            results.push(outcome(
+                telemetry
+                    .find_traces(&TraceQuery {
+                        cursor: Some((*cursor).to_owned()),
+                        ..TraceQuery::default()
+                    })
+                    .await,
+            ));
+        }
+        assert_eq!(Value::Array(results.clone()), expected);
+
+        // Upstream's messages, as the oracle gave them when this test was written.
+        assert_eq!(results[0], json!({ "names": [] }));
+        assert_eq!(
+            results[1],
+            json!({ "error": {
+                "name": "TypeError",
+                "message": "Cannot read properties of undefined (reading 'spans')",
+            } })
+        );
+        assert_eq!(results[2], json!({ "names": [] }));
+        assert_eq!(
+            results[3],
+            json!({ "error": {
+                "name": "SyntaxError",
+                "message": "Unexpected token 'o', \"not json\" is not valid JSON",
+            } })
+        );
+        assert_eq!(
+            results[4],
+            json!({ "error": { "name": "SyntaxError", "message": "Unexpected end of JSON input" } })
+        );
     }
 }

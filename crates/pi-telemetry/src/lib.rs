@@ -15,6 +15,8 @@
 //! - Spans and contexts are `Send + Sync` and callback futures `Send`, so spans can cross tokio tasks and threads.
 //! - `TelemetrySpan::add_event` returns the adapter's throw as `Err`, so callers that catch it upstream (Durable's
 //!   reports and commit events) handle it as their `catch` does.
+//! - [`TelemetryStore`]'s queries return `Result<_, AbortReason>`: `Err` is the value a store's promise rejects with,
+//!   such as the `SyntaxError` of a cursor that is not JSON.
 
 pub mod memory;
 pub mod metrics;
@@ -264,9 +266,18 @@ pub struct FoundTraces {
 /// Read settled traces without depending on a storage backend.
 pub trait TelemetryStore: Send + Sync {
     /// Upstream's query defaults to `{}`: pass `&TraceQuery::default()`.
-    fn find_traces<'a>(&'a self, query: &'a TraceQuery) -> BoxFuture<'a, FoundTraces>;
-    fn get_trace<'a>(&'a self, trace_id: &'a str) -> BoxFuture<'a, Option<StoredTrace>>;
-    fn find_metrics<'a>(&'a self, query: &'a MetricQuery) -> BoxFuture<'a, Vec<StoredMetric>>;
+    fn find_traces<'a>(
+        &'a self,
+        query: &'a TraceQuery,
+    ) -> BoxFuture<'a, Result<FoundTraces, AbortReason>>;
+    fn get_trace<'a>(
+        &'a self,
+        trace_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<StoredTrace>, AbortReason>>;
+    fn find_metrics<'a>(
+        &'a self,
+        query: &'a MetricQuery,
+    ) -> BoxFuture<'a, Result<Vec<StoredMetric>, AbortReason>>;
 }
 
 /// A span callback's failure as an adapter sees it: the name and message of a JavaScript `Error`, or none for any

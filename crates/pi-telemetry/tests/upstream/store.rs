@@ -95,7 +95,7 @@ mod in_memory_store_snapshots {
             .await
             .unwrap();
         assert_eq!(
-            telemetry.get_trace(&id).await,
+            telemetry.get_trace(&id).await.unwrap(),
             Some(StoredTrace {
                 trace_id: id.clone(),
                 spans: vec![StoredSpan {
@@ -158,6 +158,7 @@ mod in_memory_store_snapshots {
         let spans: Vec<StoredSpan> = telemetry
             .find_traces(&TraceQuery::default())
             .await
+            .unwrap()
             .traces
             .into_iter()
             .flat_map(|trace| trace.spans)
@@ -193,6 +194,7 @@ mod in_memory_store_snapshots {
                     ..MetricQuery::default()
                 })
                 .await
+                .unwrap()
                 .iter()
                 .map(|row| (row.interval_ms, row.count, row.sum))
                 .collect::<Vec<_>>(),
@@ -246,6 +248,7 @@ mod in_memory_store_snapshots {
                 ..TraceQuery::default()
             })
             .await
+            .unwrap()
             .traces
             .remove(0);
         let span = &mut trace.spans[0];
@@ -260,6 +263,7 @@ mod in_memory_store_snapshots {
         let fresh = telemetry
             .get_trace(&trace.trace_id)
             .await
+            .unwrap()
             .unwrap()
             .spans
             .remove(0);

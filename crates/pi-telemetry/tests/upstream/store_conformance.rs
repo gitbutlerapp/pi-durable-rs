@@ -235,10 +235,14 @@ pub async fn returns_only_settled_traces(factory: StoreFixtureFactory) {
     let _ = futures::poll!(active.as_mut());
     f.flush().await;
     assert_eq!(
-        f.store().find_traces(&TraceQuery::default()).await.traces,
+        f.store()
+            .find_traces(&TraceQuery::default())
+            .await
+            .unwrap()
+            .traces,
         []
     );
-    assert_eq!(f.store().get_trace("missing").await, None);
+    assert_eq!(f.store().get_trace("missing").await.unwrap(), None);
     let _ = release.send(());
     active.await.unwrap();
     f.flush().await;
@@ -246,6 +250,7 @@ pub async fn returns_only_settled_traces(factory: StoreFixtureFactory) {
         .store()
         .find_traces(&TraceQuery::default())
         .await
+        .unwrap()
         .traces
         .remove(0);
     let mut root = trace
@@ -272,7 +277,7 @@ pub async fn returns_only_settled_traces(factory: StoreFixtureFactory) {
     root.events[0]
         .attributes
         .insert("tags".to_owned(), vec!["changed"].into());
-    let fresh = f.store().get_trace(&trace.trace_id).await;
+    let fresh = f.store().get_trace(&trace.trace_id).await.unwrap();
     let fresh_root = fresh
         .as_ref()
         .and_then(|fresh| fresh.spans.iter().find(|span| span.id == root.id));
@@ -347,6 +352,7 @@ pub async fn filters_traces(factory: StoreFixtureFactory) {
         store
             .find_traces(&query)
             .await
+            .unwrap()
             .traces
             .into_iter()
             .map(|trace| trace.spans[0].name.clone())
@@ -446,7 +452,7 @@ pub async fn pages_complete_traces(factory: StoreFixtureFactory) {
     }
     f.flush().await;
     let store = f.store();
-    let first = store.find_traces(&TraceQuery::default()).await;
+    let first = store.find_traces(&TraceQuery::default()).await.unwrap();
     assert_eq!(first.traces.len(), 20);
     assert!(first.cursor.is_some());
     let rest = store
@@ -454,7 +460,8 @@ pub async fn pages_complete_traces(factory: StoreFixtureFactory) {
             cursor: first.cursor.clone(),
             ..TraceQuery::default()
         })
-        .await;
+        .await
+        .unwrap();
     assert_eq!(rest.traces.len(), 5);
     assert_eq!(rest.cursor, None);
     let all = store
@@ -463,6 +470,7 @@ pub async fn pages_complete_traces(factory: StoreFixtureFactory) {
             ..TraceQuery::default()
         })
         .await
+        .unwrap()
         .traces;
     assert_eq!([first.traces, rest.traces].concat(), all);
     assert!(all.iter().all(|trace| trace.spans.len() == 2));
@@ -476,7 +484,8 @@ pub async fn pages_complete_traces(factory: StoreFixtureFactory) {
                 cursor: cursor.clone(),
                 ..TraceQuery::default()
             })
-            .await;
+            .await
+            .unwrap();
         ids.extend(page.traces.iter().map(|trace| trace.trace_id.clone()));
         cursor = page.cursor;
         if cursor.is_none() {
@@ -511,6 +520,7 @@ pub async fn inherits_remote_trace_ids(factory: StoreFixtureFactory) {
         .store()
         .find_traces(&TraceQuery::default())
         .await
+        .unwrap()
         .traces
         .remove(0);
     let receiver_context = receiver.context();
@@ -534,7 +544,12 @@ pub async fn inherits_remote_trace_ids(factory: StoreFixtureFactory) {
         .await
         .unwrap();
     receiver.flush().await;
-    let continued = receiver.store().get_trace(&sent.trace_id).await.unwrap();
+    let continued = receiver
+        .store()
+        .get_trace(&sent.trace_id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(continued.spans.len(), 1);
     assert_eq!(continued.spans[0].trace_id, sent.trace_id);
     assert_eq!(
@@ -550,6 +565,7 @@ pub async fn inherits_remote_trace_ids(factory: StoreFixtureFactory) {
             ..TraceQuery::default()
         })
         .await
+        .unwrap()
         .traces
         .remove(0);
     assert_ne!(linked.trace_id, sent.trace_id);
@@ -570,7 +586,9 @@ pub async fn inherits_remote_trace_ids(factory: StoreFixtureFactory) {
             .await
             .unwrap();
         // `{ ...carrier, [key]: 42 }`: a carrier is string to string in Rust, so one with a number arrives as JSON
-        // that does not read as a carrier, and the receiver has none to extract.
+        // that does not read as a carrier, and the receiver has none to extract. Upstream's adapters read every key
+        // of the carriers they inject and return their root for a field that is not a string (memory.ts `extract`,
+        // chord's telemetry-ingest recorder), as for no carrier, so the spans and trace ids are the same.
         let mut non_string = serde_json::to_value(&carrier).unwrap();
         non_string[key] = serde_json::json!(42);
         let non_string = serde_json::from_value::<TelemetryCarrier>(non_string).ok();
@@ -588,6 +606,7 @@ pub async fn inherits_remote_trace_ids(factory: StoreFixtureFactory) {
             ..TraceQuery::default()
         })
         .await
+        .unwrap()
         .traces;
     assert_eq!(fallbacks.len(), carrier.len() * 2);
     assert!(fallbacks.iter().all(|trace| {
@@ -626,6 +645,7 @@ pub async fn accepts_external_string_identities(factory: StoreFixtureFactory) {
             ..TraceQuery::default()
         })
         .await
+        .unwrap()
         .traces
         .remove(0);
     assert!(trace.trace_id.starts_with("external-"));
@@ -706,7 +726,7 @@ pub async fn queries_metrics(factory: StoreFixtureFactory) {
         attributes: query_attributes([("method", "read".into()), ("valid", true.into())]),
     };
     let store = f.store();
-    let mut rows = store.find_metrics(&query).await;
+    let mut rows = store.find_metrics(&query).await.unwrap();
     assert_eq!(rows.iter().map(|row| row.count).sum::<f64>(), 2.0);
     assert_eq!(rows.iter().map(|row| row.sum).sum::<f64>(), 5.0);
     assert_eq!(
@@ -728,7 +748,9 @@ pub async fn queries_metrics(factory: StoreFixtureFactory) {
         .attributes
         .insert("method".to_owned(), "changed".into());
     assert_eq!(
-        store.find_metrics(&query).await[0].attributes.get("method"),
+        store.find_metrics(&query).await.unwrap()[0]
+            .attributes
+            .get("method"),
         Some(&"read".into())
     );
     assert_eq!(
@@ -737,7 +759,8 @@ pub async fn queries_metrics(factory: StoreFixtureFactory) {
                 name: "missing".to_owned(),
                 ..MetricQuery::default()
             })
-            .await,
+            .await
+            .unwrap(),
         []
     );
     assert_eq!(
@@ -748,6 +771,7 @@ pub async fn queries_metrics(factory: StoreFixtureFactory) {
                 ..MetricQuery::default()
             })
             .await
+            .unwrap()
             .iter()
             .map(|row| row.sum)
             .sum::<f64>(),
@@ -761,6 +785,7 @@ pub async fn queries_metrics(factory: StoreFixtureFactory) {
                 ..MetricQuery::default()
             })
             .await
+            .unwrap()
             .iter()
             .map(|row| row.sum)
             .sum::<f64>(),
