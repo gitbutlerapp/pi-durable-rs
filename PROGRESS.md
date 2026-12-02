@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T11:49:55+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:09:33+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 182 done, 0 failed, 1 deferred, 4 running, 11 todo, of 198.
+Tasks: 182 done, 0 failed, 1 deferred, 4 running, 12 todo, of 199.
 - Phase 0: 6 of 8 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 49 of 59 done
+- Phase 4: 49 of 60 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools.
+Ready: fix-durable-harness-tests-hooks-1, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry.
 Running: durable-harness-tests-ownership (agent 2653, slot 2), fix-diff-harness-crash-1 (agent 2634, slot 1), fix-setup-js-compat-4 (agent 2650, slot 3), fix-setup-js-compat-5 (agent 2648, slot 4).
 
 ## For David
@@ -395,7 +395,7 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 | durable-harness-tests-compaction | done | 2 findings, fix task fix-durable-harness-tests-compaction-1 | .port/audits/durable-harness-tests-compaction.md |
 | durable-harness-tests-context | running |  |  |
 | durable-harness-tests-generation | done | 0 findings | .port/audits/durable-harness-tests-generation.md |
-| durable-harness-tests-hooks | running |  |  |
+| durable-harness-tests-hooks | done | 1 findings, fix task fix-durable-harness-tests-hooks-1 | .port/audits/durable-harness-tests-hooks.md |
 | durable-harness-tests-inbox | todo |  |  |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
@@ -624,9 +624,6 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 
 ## Last events
 
-- 2026-12-02T10:35:00+01:00 claim task=durable-harness-tests-nested, slot=4, attempt=1
-- 2026-12-02T10:35:00+01:00 audit-claim task=durable-harness-tests-generation, attempt=1
-- 2026-12-02T10:35:01+01:00 started task=fix-diff-harness-crash-1, agent=2634
 - 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-hooks, agent=2635
 - 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-inbox, agent=2636
 - 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-nested, agent=2637
@@ -654,3 +651,6 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 - 2026-12-02T11:29:32+01:00 audit-claim task=durable-harness-tests-hooks, attempt=1
 - 2026-12-02T11:49:33+01:00 started task=durable-harness-tests-ownership, agent=2653
 - 2026-12-02T11:49:33+01:00 started task=audit:durable-harness-tests-hooks, agent=2654
+- 2026-12-02T12:09:33+01:00 fix-added task=fix-durable-harness-tests-hooks-1, source=durable-harness-tests-hooks, findings=1
+- 2026-12-02T12:09:33+01:00 audit-done task=durable-harness-tests-hooks, findings=1, fix=fix-durable-harness-tests-hooks-1
+- 2026-12-02T12:09:33+01:00 finished task=audit:durable-harness-tests-hooks, state=done, outcome=AUDITED

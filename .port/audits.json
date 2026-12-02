@@ -434,10 +434,10 @@
   "result": ""
  },
  "durable-harness-tests-hooks": {
-  "status": "running",
+  "status": "done",
   "commit": "4f60ef3550221f676e2f002b66062d1ea32ac597",
-  "agent": 2654,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-durable-harness-tests-hooks-1"
  }
 }

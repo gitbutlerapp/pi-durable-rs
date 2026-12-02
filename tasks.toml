@@ -8977,3 +8977,53 @@ agent = 2648
 slot = 4
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-tests-hooks-1"
+title = "Fix audit findings in durable-harness-tests-hooks"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-tool-hooks.test.ts",
+  "packages/durable/test/harness-tools-recovery.test.ts",
+  "packages/durable/test/harness-hook-reads.test.ts",
+  "packages/durable/test/harness-hook-tasks.test.ts",
+  "packages/durable/test/harness-host-inputs.test.ts",
+  "packages/durable/test/harness-turn-limit.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_tool_hooks.rs",
+  "crates/pi-durable/tests/upstream/harness_tools_recovery.rs",
+  "crates/pi-durable/tests/upstream/harness_hook_reads.rs",
+  "crates/pi-durable/tests/upstream/harness_hook_tasks.rs",
+  "crates/pi-durable/tests/upstream/harness_host_inputs.rs",
+  "crates/pi-durable/tests/upstream/harness_turn_limit.rs",
+]
+test_modules = [
+  "harness_tool_hooks",
+  "harness_tools_recovery",
+  "harness_hook_reads",
+  "harness_hook_tasks",
+  "harness_host_inputs",
+  "harness_turn_limit",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2258
+priority = 100
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tool_hooks:: harness_tools_recovery:: harness_hook_reads:: harness_hook_tasks:: harness_host_inputs:: harness_turn_limit::"
+done = "python3 scripts/check-task.py fix-durable-harness-tests-hooks-1"
+notes = "Fix the findings of the audit of durable-harness-tests-hooks (.port/audits/durable-harness-tests-hooks.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_turn_limit.rs:245: upstream's Proxy wraps a SQLite storage that has no `publishing` (only `cached-storage.ts`, `session.ts` and test stubs define it), so after the simulated crash the Session still publishes stored commits directly, as `harness_tool_hooks.rs:89` copies and documents; `KillableStorage::publishing` instead drops the publication with `std::mem::forget(publish)` once `dead` is set, under the false comment \"A hung call never returns\", so the killed Harness stops publishing and leaks the closure. No assertion depends on it, but the helper should delegate as the tool-hooks one does."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
