@@ -3159,7 +3159,7 @@ done = "python3 scripts/check-task.py diff-ai-streams"
 notes = "fixtures/streams/: synthetic SSE and WebSocket streams built from the upstream tests' canned events plus generated edge cases (split chunks, unicode across chunk borders, early close). Both sides parse each; compare event sequences and final AssistantMessage JSON. Request shapes: the same context and options through both with a recording transport; compare method, URL, headers (auth values masked) and body. Recording real traffic needs credentials: defer it."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2591
 slot = 2
 reason = ""
 

@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 160 done, 0 failed, 0 deferred, 3 running, 22 todo, of 185.
+Tasks: 160 done, 0 failed, 0 deferred, 4 running, 21 todo, of 185.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 37 done
 - Phase 2: 34 of 35 done
@@ -16,8 +16,8 @@ Tasks: 160 done, 0 failed, 0 deferred, 3 running, 22 todo, of 185.
 
 ## Next
 
-Ready: diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
-Running: ai-models-tests (agent 2588, slot 3), ai-provider-tests (agent 2590, slot 4), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
+Ready: diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox.
+Running: ai-models-tests (agent 2588, slot 3), ai-provider-tests (agent 2590, slot 4), diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
 
 ## For David
 
@@ -529,8 +529,6 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 
 ## Last events
 
-- 2026-12-02T07:57:03+01:00 fix-added task=fix-durable-session-tests-4-1, source=durable-session-tests-4, findings=2
-- 2026-12-02T07:57:03+01:00 audit-done task=durable-session-tests-4, findings=2, fix=fix-durable-session-tests-4-1
 - 2026-12-02T07:57:03+01:00 finished task=audit:durable-session-tests-4, state=done, outcome=AUDITED
 - 2026-12-02T07:57:52+01:00 done task=fix-durable-session-tests-3-1, commit=d273e764ab19f5207cad6f73165ad7fd830fad0c
 - 2026-12-02T07:57:52+01:00 finished task=fix-durable-session-tests-3-1, state=done, outcome=DONE
@@ -559,3 +557,5 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 - 2026-12-02T08:09:56+01:00 started task=ai-provider-tests, agent=2590
 - 2026-12-02T08:10:05+01:00 done task=ai-codex-tests-2, commit=07e31c25132eb12bb3bd4c9daff19879380f2f10
 - 2026-12-02T08:10:05+01:00 finished task=ai-codex-tests-2, state=done, outcome=DONE
+- 2026-12-02T08:10:05+01:00 claim task=diff-ai-streams, slot=2, attempt=1
+- 2026-12-02T08:10:05+01:00 started task=diff-ai-streams, agent=2591
