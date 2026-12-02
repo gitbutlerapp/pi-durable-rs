@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:06:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:12:17+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 170 done, 0 failed, 0 deferred, 4 running, 19 todo, of 193.
+Tasks: 171 done, 0 failed, 0 deferred, 4 running, 18 todo, of 193.
 - Phase 0: 4 of 5 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
-- Phase 3: 38 of 39 done
+- Phase 3: 39 of 39 done
 - Phase 4: 40 of 57 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
-Running: diff-harness-crash (agent 2599, slot 1), fix-ai-streaming-json-2 (agent 2597, slot 3), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
+Ready: durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery.
+Running: diff-harness-crash (agent 2599, slot 1), durable-env-node-tests (agent 0, slot 3), fix-durable-sqlite-storage-2 (agent 2603, slot 2), fix-setup-js-compat-2 (agent 2604, slot 4).
 
 ## For David
 
@@ -104,16 +104,16 @@ Found during the port:
 
 ## Score
 
-After fix-ai-streaming-json-2 at 2026-12-02T09:06:24+01:00:
+After diff-harness-crash at 2026-12-02T09:12:04+01:00:
 
 - Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
-- Differential tests: 158 of 158 passing.
+- Differential tests: 196 of 201 passing.
 - Scenarios: 43 of 44 match TypeScript end to end; checks 131 of 132, provider 44/44, storage 44/44, harness 43/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 158 | 0 to 131 | 155 |
+| 2026-12-02 | 178 to 2074 | 0 to 196 | 0 to 131 | 156 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -126,7 +126,7 @@ After fix-ai-streaming-json-2 at 2026-12-02T09:06:24+01:00:
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 534 | 530 | 0 | 4 | 79/79 |
+| pi-durable | 1523 | 534 | 530 | 0 | 4 | 117/122 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -140,7 +140,7 @@ After fix-ai-streaming-json-2 at 2026-12-02T09:06:24+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 243 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
-| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 476 |
+| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 514 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -592,6 +592,7 @@ After fix-ai-streaming-json-2 at 2026-12-02T09:06:24+01:00:
 | fix-ai-codex-tests-2-1 | 2026-12-02T08:25 | 1 | d08f935c7 |
 | fix-telemetry-memory-2 | 2026-12-02T08:33 | 1 | 79dbfe819 |
 | fix-ai-provider-tests-1 | 2026-12-02T08:33 | 1 | ad01c1dcf |
+| fix-ai-streaming-json-2 | 2026-12-02T09:06 | 1 | e1205bfca |
 | fix-durable-harness-scheduler-1-1 | 2026-12-02T09:06 | 1 | 8cd25ea9f |
 
 ## Failed and deferred
@@ -601,9 +602,6 @@ After fix-ai-streaming-json-2 at 2026-12-02T09:06:24+01:00:
 
 ## Last events
 
-- 2026-12-02T08:42:30+01:00 done task=fix-fix-durable-session-tests-3-1-1, commit=9351077558d73751057f92bf2acc50974964ff53
-- 2026-12-02T08:42:30+01:00 finished task=fix-fix-durable-session-tests-3-1-1, state=done, outcome=DONE
-- 2026-12-02T08:42:30+01:00 claim task=diff-harness-crash, slot=1, attempt=1
 - 2026-12-02T08:42:30+01:00 started task=diff-harness-crash, agent=2599
 - 2026-12-02T08:42:38+01:00 fix-added task=fix-durable-harness-scheduler-1-1, source=durable-harness-scheduler-1, findings=1
 - 2026-12-02T08:49:21+01:00 done task=diff-codemode-journal, commit=de14f84311bf524c8304ccfa50f8dfafddafb53f
@@ -631,3 +629,6 @@ After fix-ai-streaming-json-2 at 2026-12-02T09:06:24+01:00:
 - 2026-12-02T09:06:40+01:00 finished task=fix-durable-harness-scheduler-1-1, state=done, outcome=DONE
 - 2026-12-02T09:06:40+01:00 claim task=fix-setup-js-compat-2, slot=4, attempt=1
 - 2026-12-02T09:06:40+01:00 started task=fix-setup-js-compat-2, agent=2604
+- 2026-12-02T09:06:48+01:00 done task=fix-ai-streaming-json-2, commit=e1205bfca4d17b66c6bdc99b8156bb8cbae26c5e
+- 2026-12-02T09:06:48+01:00 finished task=fix-ai-streaming-json-2, state=done, outcome=DONE
+- 2026-12-02T09:06:49+01:00 claim task=durable-env-node-tests, slot=3, attempt=1
