@@ -841,3 +841,4 @@
 {"time": "2026-12-02T05:36:24+01:00", "event": "finished", "task": "ai-codex-tests-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:36:24+01:00", "event": "claim", "task": "fix-chord-delta-tracker-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T05:36:25+01:00", "event": "started", "task": "fix-chord-delta-tracker-1", "agent": 2539}
+{"time": "2026-12-02T05:36:33+01:00", "event": "notes-added", "task": "fix-ai-anthropic-tests-1-1", "text": "restore listener-count assertions"}

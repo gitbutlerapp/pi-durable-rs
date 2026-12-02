@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:36:25+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:36:33+01:00; do not edit.
 
 ## Status
 
@@ -383,7 +383,6 @@ After ai-codex-tests-1 at 2026-12-02T05:36:13+01:00:
 
 ## Last events
 
-- 2026-12-02T05:21:34+01:00 done task=fix-durable-api-1, commit=6a2458c35079bda6359e6e35d9dbdc0f10d7bbf2
 - 2026-12-02T05:21:34+01:00 finished task=fix-durable-api-1, state=done, outcome=DONE
 - 2026-12-02T05:21:34+01:00 claim task=fix-ca-model-runtime-src-1, slot=1, attempt=1
 - 2026-12-02T05:22:49+01:00 started task=fix-ca-model-runtime-src-1, agent=2534
@@ -413,3 +412,4 @@ After ai-codex-tests-1 at 2026-12-02T05:36:13+01:00:
 - 2026-12-02T05:36:24+01:00 finished task=ai-codex-tests-1, state=done, outcome=DONE
 - 2026-12-02T05:36:24+01:00 claim task=fix-chord-delta-tracker-1, slot=2, attempt=1
 - 2026-12-02T05:36:25+01:00 started task=fix-chord-delta-tracker-1, agent=2539
+- 2026-12-02T05:36:33+01:00 notes-added task=fix-ai-anthropic-tests-1-1, text=restore listener-count assertions
