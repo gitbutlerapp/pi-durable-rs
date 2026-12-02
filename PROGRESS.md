@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:35:42+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:35:48+01:00; do not edit.
 
 ## Status
 
@@ -297,7 +297,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:29:16+01:00 done task=durable-harness-generation, commit=ccb7c70c778868f1a0af08564bd0d54e042d514d
 - 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations.
 - 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through.
 - 2026-12-02T02:29:16+01:00 finished task=durable-harness-generation, state=done, outcome=DONE
@@ -327,3 +326,4 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 - 2026-12-02T02:35:42+01:00 fix-added task=fix-durable-harness-tasks-1, source=durable-harness-tasks, findings=2
 - 2026-12-02T02:35:42+01:00 audit-done task=durable-harness-tasks, findings=2, fix=fix-durable-harness-tasks-1
 - 2026-12-02T02:35:42+01:00 finished task=audit:durable-harness-tasks, state=done, outcome=AUDITED
+- 2026-12-02T02:35:48+01:00 notes-added task=fix-durable-harness-tasks-1, text=check every guard report's context
