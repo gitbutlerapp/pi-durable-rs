@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:15:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:15:45+01:00; do not edit.
 
 ## Status
 
@@ -282,7 +282,6 @@ After durable-harness-docs at 2026-12-02T02:15:36+01:00:
 
 ## Last events
 
-- 2026-12-02T02:00:15+01:00 done task=fix-durable-session-core-2, commit=794022bee46716de3d554f0e6353e08a603425d4
 - 2026-12-02T02:00:15+01:00 finished task=fix-durable-session-core-2, state=done, outcome=DONE
 - 2026-12-02T02:00:15+01:00 claim task=durable-harness-docs, slot=1, attempt=1
 - 2026-12-02T02:00:16+01:00 started task=durable-harness-docs, agent=2451
@@ -312,3 +311,4 @@ After durable-harness-docs at 2026-12-02T02:15:36+01:00:
 - 2026-12-02T02:15:36+01:00 started task=durable-harness-tasks, agent=2455
 - 2026-12-02T02:15:36+01:00 started task=audit:durable-harness-context, agent=2456
 - 2026-12-02T02:15:44+01:00 fix-added task=fix-ai-types-2, source=ai-types, findings=1
+- 2026-12-02T02:15:45+01:00 notes-added task=durable-harness-scheduler-2, text=conversation_views lookup of the Harness
