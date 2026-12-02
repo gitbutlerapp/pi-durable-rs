@@ -1629,10 +1629,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- session_cached_storage:: session_documents:: session_definitions:: session_tables::"
 done = "python3 scripts/check-task.py durable-session-tests-1"
 notes = "setup-document-retention.ts becomes a helper reading PI_DURABLE_DOCUMENT_RETENTION_MS, called from session-support."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
@@ -4786,10 +4786,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --lib -- config:: utils::paths:: utils::child_process:: utils::shell:: utils::text::"
 done = "python3 scripts/check-task.py ca-config"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]

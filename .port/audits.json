@@ -154,10 +154,10 @@
   "result": "0 findings"
  },
  "durable-harness-generation": {
-  "status": "todo",
+  "status": "running",
   "commit": "ccb7c70c778868f1a0af08564bd0d54e042d514d",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

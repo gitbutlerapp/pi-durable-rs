@@ -448,3 +448,6 @@
 {"time": "2026-12-02T02:29:16+01:00", "event": "finished", "task": "fix-durable-harness-context-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:29:16+01:00", "event": "audit-done", "task": "durable-harness-scheduler-1", "findings": 0, "fix": ""}
 {"time": "2026-12-02T02:29:16+01:00", "event": "finished", "task": "audit:durable-harness-scheduler-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T02:29:16+01:00", "event": "claim", "task": "durable-session-tests-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T02:29:16+01:00", "event": "claim", "task": "ca-config", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T02:29:16+01:00", "event": "audit-claim", "task": "durable-harness-generation", "attempt": 1}
