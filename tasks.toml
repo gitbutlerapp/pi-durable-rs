@@ -7435,7 +7435,7 @@ done = "python3 scripts/check-task.py fix-ai-oauth-providers-1"
 notes = "Fix the findings of the audit of ai-oauth-providers (.port/manual/ai-oauth-providers.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [error-text] crates/pi-ai/src/auth/oauth/openai_codex.rs:221: the response's statusText comes from `status.canonical_reason()`, so error messages built from it show the standard reason phrase where upstream (undici) shows the server's own reason phrase, or \"\" for HTTP/2 and responses a custom fetch builds. Use `utils::error_body::response_status_text` (added in b4b578c), which gives undici's statusText, and test the error message for a server reason phrase that differs from the standard one and for an empty one, against upstream. Check every other OAuth flow in crates/pi-ai/src/auth for the same statusText handling."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2523
 slot = 1
 reason = ""
 
