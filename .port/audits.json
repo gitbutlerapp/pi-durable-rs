@@ -399,10 +399,10 @@
   "result": "2 findings, fix task fix-diff-harness-crash-1"
  },
  "durable-harness-tests-compaction": {
-  "status": "running",
+  "status": "done",
   "commit": "0cb09f1b1503e94a10cdd0256388c3987235a05d",
-  "agent": 2620,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "2 findings, fix task fix-durable-harness-tests-compaction-1"
  }
 }

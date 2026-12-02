@@ -1194,3 +1194,6 @@
 {"time": "2026-12-02T09:51:35+01:00", "event": "audit-claim", "task": "durable-harness-tests-compaction", "attempt": 1}
 {"time": "2026-12-02T09:51:35+01:00", "event": "started", "task": "durable-harness-tests-generation", "agent": 2619}
 {"time": "2026-12-02T09:51:35+01:00", "event": "started", "task": "audit:durable-harness-tests-compaction", "agent": 2620}
+{"time": "2026-12-02T09:54:07+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-compaction-1", "source": "durable-harness-tests-compaction", "findings": 2}
+{"time": "2026-12-02T09:54:07+01:00", "event": "audit-done", "task": "durable-harness-tests-compaction", "findings": 2, "fix": "fix-durable-harness-tests-compaction-1"}
+{"time": "2026-12-02T09:54:07+01:00", "event": "finished", "task": "audit:durable-harness-tests-compaction", "state": "done", "outcome": "AUDITED"}
