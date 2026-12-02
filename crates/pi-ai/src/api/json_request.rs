@@ -4,7 +4,9 @@
 //! - Upstream throws an `Error` with `status`, `headers` and `body` fields for an HTTP failure or a timeout, and lets
 //!   any other error through. Rust returns a [`JsonRequestError`]: [`JsonHttpError`] carries the fields, and the
 //!   other variants are the missing API key, a failed `fetch` or body read, a body that is no JSON, a throwing
-//!   `onPayload` or `onResponse`, and the errors of `retryProviderRequest`.
+//!   `onPayload` or `onResponse`, and the errors of `retryProviderRequest`. A hook's error is retried when its type is
+//!   one of this crate's provider errors with a retryable status (`thrown_provider_error_fields`), as upstream
+//!   retries a thrown error by its `status` and `headers`.
 //! - `fetch` takes no signal in Rust: each attempt races the request and its body against the combined signal.
 //! - `isRecord(unknown)` takes a JSON value.
 
@@ -23,7 +25,7 @@ use crate::utils::identity::{ClientIdentityTarget, get_identity_headers};
 use crate::utils::json_parse::{JsonSyntaxError, json_parse};
 use crate::utils::provider_retry::{
     AsProviderError, ProviderErrorFields, ProviderRetryError, ProviderRetryOptions,
-    retry_provider_request,
+    retry_provider_request, thrown_provider_error_fields,
 };
 
 /// An HTTP failure in the shape `retryProviderRequest` and `normalizeProviderError` understand.
@@ -76,6 +78,9 @@ impl AsProviderError for JsonRequestError {
                 status: error.status,
                 headers: error.headers.as_ref(),
             }),
+            // A hook's throw is retried as upstream retries it: by the shape of the thrown error, such as an SDK
+            // `APIError` with status 429 thrown from `onResponse`.
+            JsonRequestError::Hook(error) => thrown_provider_error_fields(error.as_ref()),
             _ => None,
         }
     }
@@ -448,6 +453,72 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "No API key for provider: pi");
+    }
+
+    /// Upstream retries an error `onResponse` throws when its shape is a provider error with a retryable status, such
+    /// as the Anthropic SDK's `RateLimitError`; a throw of any other error fails at once.
+    #[tokio::test]
+    async fn retries_a_hook_error_with_a_retryable_status() {
+        use crate::api::anthropic_messages::AnthropicApiError;
+
+        let url = url::Url::parse("http://127.0.0.1:9/v1/decide").unwrap();
+        let hook_calls = Arc::new(Mutex::new(0));
+        let on_response = |rate_limited: bool| -> crate::types::OnResponse<Model> {
+            let hook_calls = hook_calls.clone();
+            Arc::new(move |_response, _model| {
+                let call = {
+                    let mut calls = hook_calls.lock();
+                    *calls += 1;
+                    *calls
+                };
+                Box::pin(async move {
+                    if call > 1 {
+                        return Ok(());
+                    }
+                    if !rate_limited {
+                        return Err("hook failed".into());
+                    }
+                    let mut headers = http::HeaderMap::new();
+                    headers.insert("retry-after-ms", http::HeaderValue::from_static("0"));
+                    Err(Box::new(AnthropicApiError::generate(
+                        429.0,
+                        Some(
+                            json!({ "type": "error", "error": { "type": "rate_limit_error", "message": "slow down" } }),
+                        ),
+                        None,
+                        headers,
+                    )) as crate::types::ProviderError)
+                })
+            })
+        };
+
+        let (fetch, seen) = respond(vec![(200, r#"{"ok":1}"#), (200, r#"{"ok":2}"#)]);
+        let options = ProviderRequestOptions::<Model> {
+            api_key: Some("key".to_owned()),
+            fetch: Some(fetch),
+            on_response: Some(on_response(true)),
+            ..ProviderRequestOptions::default()
+        };
+        let value = post_json_request("Pi", &url, &model(), json!({}), Some(&options), None)
+            .await
+            .unwrap();
+        assert_eq!(value, json!({ "ok": 2 }));
+        assert_eq!(seen.lock().len(), 2);
+
+        *hook_calls.lock() = 0;
+        let (fetch, seen) = respond(vec![(200, r#"{"ok":1}"#), (200, r#"{"ok":2}"#)]);
+        let options = ProviderRequestOptions::<Model> {
+            api_key: Some("key".to_owned()),
+            fetch: Some(fetch),
+            on_response: Some(on_response(false)),
+            ..ProviderRequestOptions::default()
+        };
+        let error = post_json_request("Pi", &url, &model(), json!({}), Some(&options), None)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, JsonRequestError::Hook(_)));
+        assert_eq!(error.to_string(), "hook failed");
+        assert_eq!(seen.lock().len(), 1);
     }
 
     #[test]

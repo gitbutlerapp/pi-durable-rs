@@ -2194,7 +2194,7 @@ mod openai_codex_streaming {
                 async move {
                     let message = stream.result().await;
                     attempts.lock().push(message.clone());
-                    message
+                    Ok(message)
                 }
             },
             Some(&RetryPolicy {

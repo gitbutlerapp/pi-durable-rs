@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use pi_ai::providers::faux::{FauxAssistantMessageOptions, faux_assistant_message};
-use pi_ai::types::{AssistantContent, AssistantMessage, StopReason, TextContent};
+use pi_ai::types::{AssistantContent, AssistantMessage, ProviderError, StopReason, TextContent};
 use pi_ai::utils::retry::{
     RetryCallbacks, RetryPolicy, is_retryable_assistant_error, retry_assistant_call, retry_delay_ms,
 };
@@ -354,13 +354,13 @@ mod retryassistantcall {
         fn with(
             &self,
             respond: impl Fn(usize) -> AssistantMessage,
-        ) -> impl FnMut() -> std::future::Ready<AssistantMessage> {
+        ) -> impl FnMut() -> std::future::Ready<Result<AssistantMessage, ProviderError>> {
             let calls = self.calls.clone();
             move || {
                 let mut calls = calls.lock();
                 let n = *calls;
                 *calls += 1;
-                std::future::ready(respond(n))
+                std::future::ready(Ok(respond(n)))
             }
         }
 

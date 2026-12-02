@@ -10,6 +10,9 @@
 //!   not.
 //! - `RetryCallbacks` holds boxed async closures. `onRetryFinished`'s optional `finalError` is an `Option<String>`.
 //!   A callback's `Err` is upstream's throw: `retryAssistantCall` rejects with it at once, so it returns a `Result`.
+//! - `produce` returns a `Result`: its `Err` is upstream's rejected promise, which `retryAssistantCall` passes on at
+//!   once without retrying and without calling `onRetryFinished`, as upstream's `await produce()` throws out of the
+//!   loop.
 //! - `RetrySleepAbortError` is not a type: the Rust sleep fails only when the signal aborts, so the branch that
 //!   rethrows other errors has nothing to rethrow.
 
@@ -342,7 +345,7 @@ pub async fn retry_assistant_call<F, Fut>(
 ) -> Result<AssistantMessage, ProviderError>
 where
     F: FnMut() -> Fut,
-    Fut: Future<Output = AssistantMessage>,
+    Fut: Future<Output = Result<AssistantMessage, ProviderError>>,
 {
     let no_callbacks = RetryCallbacks::default();
     let callbacks = callbacks.unwrap_or(&no_callbacks);
@@ -355,7 +358,7 @@ where
     // (attempt, errorMessage) of the last retry scheduled.
     let mut last_retry: Option<(f64, String)> = None;
     loop {
-        let response = produce().await;
+        let response = produce().await?;
 
         // Abort: terminal but not successful. Never retry an aborted message.
         if response.stop_reason == StopReason::Aborted {
@@ -454,5 +457,69 @@ mod tests {
         assert!(limited(r#"{"code":"1308"}"#));
         assert!(limited(r#"{"code": 1308"#));
         assert!(!limited(r#"{"code":13080}"#));
+    }
+
+    /// Upstream's `await produce()` throws out of the loop: a rejected attempt is not retried, even after a retry was
+    /// scheduled, and `onRetryFinished` is not called.
+    #[tokio::test(start_paused = true)]
+    async fn a_rejected_produce_rejects_at_once() {
+        let calls = std::sync::Arc::new(parking_lot::Mutex::new(0));
+        let finished = std::sync::Arc::new(parking_lot::Mutex::new(0));
+        let callbacks = RetryCallbacks {
+            on_retry_finished: Some(Box::new({
+                let finished = finished.clone();
+                move |_, _, _| {
+                    *finished.lock() += 1;
+                    Box::pin(async { Ok(()) })
+                }
+            })),
+            ..RetryCallbacks::default()
+        };
+        let policy = RetryPolicy {
+            enabled: true,
+            max_retries: 3.0,
+            base_delay_ms: 1.0,
+            max_agent_delay_ms: None,
+        };
+        let result = retry_assistant_call(
+            || {
+                let call = {
+                    let mut calls = calls.lock();
+                    *calls += 1;
+                    *calls
+                };
+                async move {
+                    if call == 1 {
+                        let mut message: AssistantMessage = serde_json::from_value(serde_json::json!({
+                            "role": "assistant",
+                            "content": [],
+                            "api": "test-api",
+                            "provider": "test-provider",
+                            "model": "test-model",
+                            "usage": {
+                                "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+                                "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
+                            },
+                            "stopReason": "error",
+                            "timestamp": 0,
+                        }))
+                        .expect("an assistant message");
+                        message.error_message = Some("terminated".to_owned());
+                        return Ok(message);
+                    }
+                    Err::<AssistantMessage, ProviderError>("produce failed".into())
+                }
+            },
+            Some(&policy),
+            None,
+            Some(&callbacks),
+        )
+        .await;
+        assert_eq!(
+            result.map(|_| ()).map_err(|error| error.to_string()),
+            Err("produce failed".to_owned())
+        );
+        assert_eq!(*calls.lock(), 2);
+        assert_eq!(*finished.lock(), 0);
     }
 }

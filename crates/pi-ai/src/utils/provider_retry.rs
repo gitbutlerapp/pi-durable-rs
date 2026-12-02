@@ -2,7 +2,9 @@
 //!
 //! Deviations:
 //! - Upstream recognizes a provider error by its shape: an `Error` with a `status` (a number or undefined) and
-//!   `headers` (a `Headers` or undefined). In Rust the request's error type says so through [`AsProviderError`].
+//!   `headers` (a `Headers` or undefined). In Rust the request's error type says so through [`AsProviderError`]. An
+//!   error a hook throws (`onPayload`, `onResponse`) is a boxed `ProviderError`, which
+//!   [`thrown_provider_error_fields`] recognizes by its type: the provider error types of this crate.
 //! - The errors this module throws itself (the abort, the retry delay above the limit, the error of the
 //!   `onErrorResponse` callback) and the request's own error are the variants of [`ProviderRetryError`].
 //! - `Number.parseFloat` and `Date.parse` are ported for the header values they read: `Date.parse` takes the HTTP date
@@ -83,6 +85,51 @@ impl<E> ProviderRetryError<E> {
             _ => "Error",
         }
     }
+}
+
+/// `isProviderError(error)` for a thrown error of any type, such as one a hook threw: the fields of this crate's
+/// provider error types, which have upstream's `status` and `headers` shape. [`JsonHttpError`] and
+/// [`AnthropicApiError`] (the SDK's `APIError`) carry a status and headers; the SDK's connection errors
+/// ([`SdkError`] named `APIConnectionError` or `APIConnectionTimeoutError`) have neither. Any other error is no
+/// provider error.
+///
+/// [`JsonHttpError`]: crate::api::json_request::JsonHttpError
+/// [`AnthropicApiError`]: crate::api::anthropic_messages::AnthropicApiError
+/// [`SdkError`]: crate::utils::error_body::SdkError
+pub fn thrown_provider_error_fields<'a>(
+    error: &'a (dyn std::error::Error + 'static),
+) -> Option<ProviderErrorFields<'a>> {
+    use crate::api::anthropic_messages::AnthropicApiError;
+    use crate::api::json_request::{JsonHttpError, JsonRequestError};
+    use crate::utils::error_body::SdkError;
+
+    if let Some(error) = error.downcast_ref::<JsonRequestError>() {
+        return error.as_provider_error();
+    }
+    if let Some(error) = error.downcast_ref::<JsonHttpError>() {
+        return Some(ProviderErrorFields {
+            status: error.status,
+            headers: error.headers.as_ref(),
+        });
+    }
+    if let Some(error) = error.downcast_ref::<AnthropicApiError>() {
+        return Some(ProviderErrorFields {
+            status: error.status,
+            headers: error.headers.as_ref(),
+        });
+    }
+    if let Some(error) = error.downcast_ref::<SdkError>()
+        && matches!(
+            error.name(),
+            "APIConnectionError" | "APIConnectionTimeoutError"
+        )
+    {
+        return Some(ProviderErrorFields {
+            status: None,
+            headers: None,
+        });
+    }
+    None
 }
 
 /// Mirrors the pinned OpenAI/Anthropic SDK retry policy; review when either SDK is upgraded.
