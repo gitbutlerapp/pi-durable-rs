@@ -1190,3 +1190,5 @@
 {"time": "2026-12-02T09:39:33+01:00", "event": "started", "task": "fix-setup-js-compat-3", "agent": 2615}
 {"time": "2026-12-02T09:51:34+01:00", "event": "done", "task": "durable-harness-tests-compaction", "commit": "0cb09f1b1503e94a10cdd0256388c3987235a05d", "tests": ["packages/durable/test/harness-compaction.test.ts: 102 of 102 cases ported, 102 passing, 0 skipped, 0 ignored", "scenarios: 131/132 checks (main: 131/132); pi_durable_diff: 41 of 46 differential, pi_durable_compat: 76 of 76"]}
 {"time": "2026-12-02T09:51:34+01:00", "event": "finished", "task": "durable-harness-tests-compaction", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T09:51:34+01:00", "event": "claim", "task": "durable-harness-tests-generation", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T09:51:35+01:00", "event": "audit-claim", "task": "durable-harness-tests-compaction", "attempt": 1}
