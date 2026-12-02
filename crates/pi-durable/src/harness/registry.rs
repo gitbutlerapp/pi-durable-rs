@@ -22,9 +22,8 @@ use crate::harness::generation::GENERATION_TASK;
 use crate::harness::tool::TOOL_TASK;
 use crate::harness::types::{
     AnyTask, AsToolRegistration, Extension, ExtensionSection, ExtensionTool, Registry,
-    RegistryListener, RegistryReader, RegistrySnapshot, ToolRegistration,
+    RegistryListener, RegistryReader, RegistrySnapshot, ToolRegistration, Unsubscribe,
 };
-use crate::types::Detach;
 
 const SECTION_KEY_SOURCE: &str = "^[a-z][a-z0-9_-]*$";
 static SECTION_KEY: LazyLock<Regex> =
@@ -162,7 +161,7 @@ impl<T: AsToolRegistration> RegistryReader<T> for RegistryImpl<T> {
         self.current.lock().clone()
     }
 
-    fn subscribe(&self, listener: RegistryListener) -> Detach {
+    fn subscribe(&self, listener: RegistryListener) -> Unsubscribe {
         let id = {
             let mut listeners = self.listeners.lock();
             let id = listeners.next;
@@ -175,6 +174,7 @@ impl<T: AsToolRegistration> RegistryReader<T> for RegistryImpl<T> {
             if let Some(listeners) = listeners.upgrade() {
                 listeners.lock().listeners.shift_remove(&id);
             }
+            Ok(())
         })
     }
 }
@@ -383,7 +383,7 @@ mod tests {
         registry.uninstall(&Extension::new("missing"));
         assert_eq!(published.load(Ordering::SeqCst), 4);
         assert!(registry.snapshot().task("app.job").is_none());
-        detach();
+        detach().unwrap();
         registry.install(Arc::new(Extension::new("c"))).unwrap();
         assert_eq!(published.load(Ordering::SeqCst), 4);
     }

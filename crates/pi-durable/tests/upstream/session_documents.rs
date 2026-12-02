@@ -1514,7 +1514,9 @@ mod session_document_transactions {
             Ok(())
         }
 
-        fn end(&self, _end: chord::watch::WatchEnd) {}
+        fn end(&self, _end: chord::watch::WatchEnd) -> Result<(), pi_js::AbortReason> {
+            Ok(())
+        }
     }
 
     #[tokio::test]
@@ -1561,9 +1563,15 @@ mod session_document_transactions {
         let TestSession { session, .. } = open_test_session();
         let calls = Arc::new(Mutex::new(Vec::<&str>::new()));
         let active = calls.clone();
-        session.subscribe_close(Box::new(move || active.lock().push("active")));
+        session.subscribe_close(Box::new(move || {
+            active.lock().push("active");
+            Ok(())
+        }));
         let removed = calls.clone();
-        let unsubscribe = session.subscribe_close(Box::new(move || removed.lock().push("removed")));
+        let unsubscribe = session.subscribe_close(Box::new(move || {
+            removed.lock().push("removed");
+            Ok(())
+        }));
         unsubscribe();
         session.close(&context()).await.unwrap();
         assert_eq!(*calls.lock(), vec!["active"]);

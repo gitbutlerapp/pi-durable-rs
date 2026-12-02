@@ -72,7 +72,10 @@ async fn open_read_only(
             now: None,
             set_timer: None,
             on_wake,
-            on_report: Some(Arc::new(move |report| reports.lock().push(report.error))),
+            on_report: Some(Arc::new(move |report| {
+                reports.lock().push(report.error);
+                Ok(())
+            })),
             read_only: Some(true),
         },
         &context(),

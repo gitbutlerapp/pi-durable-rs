@@ -134,6 +134,7 @@ impl Submissions {
                     .waiters
                     .reject_all(closed_error(submissions.session.failure().as_ref()));
             }
+            Ok(())
         }));
         submissions
     }

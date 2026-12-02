@@ -13,7 +13,7 @@ use chord::context::Context;
 use chord::watch::{NativeWatchCall, WatchEnd};
 
 use crate::harness::types::{
-    AsToolRegistration, RegistryListener, RegistryReader, RegistrySnapshot,
+    AsToolRegistration, RegistryListener, RegistryReader, RegistrySnapshot, Unsubscribe,
 };
 use crate::types::Detach;
 
@@ -71,11 +71,15 @@ impl<T: AsToolRegistration> RegistryReader<T> for Reader<T> {
         self.value.value()
     }
 
-    fn subscribe(&self, listener: RegistryListener) -> Detach {
-        let observation = self
+    fn subscribe(&self, listener: RegistryListener) -> Unsubscribe {
+        let detach = self
             .value
-            .observe(Arc::new(Listener { listener }), &self.context);
-        observation.detach
+            .observe(Arc::new(Listener { listener }), &self.context)
+            .detach;
+        Arc::new(move || {
+            detach();
+            Ok(())
+        })
     }
 }
 
@@ -161,7 +165,7 @@ mod tests {
             &context,
         );
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-        detach();
+        detach().unwrap();
         assert_eq!(value.detached.load(Ordering::SeqCst), 1);
     }
 }

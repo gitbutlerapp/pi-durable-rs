@@ -45,7 +45,9 @@ impl<T: Send> Observer<T> for Recorder<T> {
         Ok(())
     }
 
-    fn end(&self, _end: WatchEnd) {}
+    fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {
+        Ok(())
+    }
 }
 
 /// What [`view_history`] records.

@@ -10,9 +10,12 @@
 //!   spawns the flush on the current tokio runtime (PORTING.md, "Runtime": the Harness core runs on one thread), so
 //!   the call starts once the admitting job yields, not synchronously inside `admit()`.
 //! - `hop()` (a macrotask) and `await Promise.resolve()` (a microtask) are both `tokio::task::yield_now()`.
-//! - A thrown error the writer did not expect is a panic: `#flush` catches it with `catch_unwind` and abandons the
-//!   parts. A panic in the read caches or a part's `publish` is an adoption failure, as upstream's `catch` makes a
-//!   throw there.
+//! - Every host callback the writer reaches returns its throw as `Err`: Storage's `commit`, and its publication scope
+//!   through `WriterHost.publishing`. What upstream's two `catch`es still take is a throw the writer did not expect,
+//!   which in Rust is a panic, a bug in Durable's own code. They stay `catch_unwind`, as each guards shared state:
+//!   `#flush`'s abandons the parts, so no outcome or gate is stranded and the line goes on; the publication's makes a
+//!   panic in the read caches or a part's `publish` an adoption failure, which fails the Session, as memory may be
+//!   behind what is stored.
 //! - `PartSpec.publish` and `discard` are `FnOnce`: the writer calls each at most once. A part's writes move into the
 //!   storage call, so `Part` keeps `index`, `keys` and `context` but not `writes`.
 //! - `WriterHost.publishing` takes the publication as a boxed closure, as `Storage::publishing` does, and returns a
@@ -302,6 +305,9 @@ impl Inner {
     /// Send and publish `parts`, then what was admitted meanwhile. Never fails: a panic the writer did not expect
     /// fails the Session and settles the parts (`abandon()`), so no outcome or gate is stranded.
     async fn flush(self: Arc<Self>, parts: Vec<Arc<Admitted>>) {
+        // Upstream catches any throw of `#send` here. Host failures reach it as `Err` and settle the parts inside
+        // `send`; what is left is a panic, which would otherwise leave `flight` set and every part's outcome and gate
+        // pending, so the writer would never send again.
         let sent = AssertUnwindSafe(self.send(&parts)).catch_unwind().await;
         if let Err(panic) = sent {
             self.abandon(&parts, panic_reason(panic));
@@ -432,7 +438,9 @@ impl Inner {
                     // after it.
                     inner.unregister(&part);
                     // A throw anywhere in it, the read caches included, leaves memory behind what is stored: like an
-                    // adoption's.
+                    // adoption's. No host code runs here (`publish` returns an adoption's failure), so what upstream's
+                    // catch takes is a panic. It must fail the Session: a storage scope may run this outside `send`,
+                    // where nothing else would see it.
                     let ran = catch_unwind(AssertUnwindSafe(|| {
                         if let Some(writes) = index.and_then(|index| batches.get(index)) {
                             inner.host.stored(writes);

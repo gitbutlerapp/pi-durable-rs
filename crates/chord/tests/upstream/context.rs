@@ -186,7 +186,7 @@ mod context {
                             |child| async move {
                                 assert_eq!(child.value(key_ref).map(String::as_str), Some("owner"));
                                 assert_eq!(child.abort_signal(), context_ref.abort_signal());
-                                child.telemetry().add_event("started", None);
+                                child.telemetry().add_event("started", None).unwrap();
                                 let link: Arc<dyn TelemetryContext> = child.telemetry();
                                 trace_in(
                                     SpanOptions::new("inner"),

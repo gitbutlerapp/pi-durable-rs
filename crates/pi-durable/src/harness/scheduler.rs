@@ -29,7 +29,12 @@
 //!   moves `abortReason` last, a new `restarts` goes last).
 //! - The runtime is [`InvocationRuntime`], the erased one over JSON (upstream's `ErasedRuntime`); a phase handler
 //!   gets a [`TypedRuntime`] over it, which converts records and states, and `AnyTaskDefinition::run_phase` runs the
-//!   handler. A panic in a handler counts as a throw.
+//!   handler. A handler's throw is its `Err`; a panic in a handler counts as a throw too (see `start` and the phase
+//!   loop for why those `catch_unwind`s stay).
+//! - The host callbacks the scheduler guards return their throw as `Err`, which it handles as upstream's `catch` does:
+//!   `onWake`, a task's `migrate`, the registry's unsubscribe, the blocked listeners and the telemetry adapter's
+//!   `add` and `record`. The phase duration metric's throw is reported as a telemetry error, where upstream's
+//!   propagates out of the phase's span and fails the invocation.
 //! - `closeSignals` and `providerSessionsByRuntime`, keyed by the runtime object upstream, are attached to the
 //!   runtime's signal (`AbortSignal::attach`): [`close_signal`] and [`provider_sessions`] take the signal.
 //! - `endedByCrashes(state, message)` marks the state object upstream; here it marks the runtime commit whose change
@@ -43,7 +48,7 @@ use std::fmt;
 use std::future::Future;
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
@@ -73,11 +78,12 @@ use crate::errors::{ReadOnlySession, error_message};
 use crate::harness::agent::agent_hooks;
 use crate::harness::context::{ContextRange, advance_range, range_entry, read_context_from};
 use crate::harness::generation::ProviderSessions;
+use crate::harness::task_graph::BlockedListener;
 use crate::harness::telemetry::DURABLE_TELEMETRY_SCHEMA;
 use crate::harness::types::{
     AbortTaskResult, Agent, AnyTask, ContextView, ConversationHandle, HookApi, OnWake,
     RegistryReader, RegistrySnapshot, Scheduling, Settings, SettledTask, TaskInspection,
-    TaskInspectionState, Wake,
+    TaskInspectionState, Unsubscribe, Wake,
 };
 use crate::harness::util::{Waiters, closed_error, conversation_entries, scan_all};
 use crate::session::keys::{
@@ -577,7 +583,7 @@ struct State {
     timer: Option<ArmedTimer>,
     last_wake: Option<Wake>,
     wake_scheduled: bool,
-    blocked_listeners: IndexMap<u64, Arc<dyn Fn() + Send + Sync>>,
+    blocked_listeners: IndexMap<u64, BlockedListener>,
     next_listener: u64,
     reconcile_scheduled: bool,
     /// Reconcile passes underway that had work when they started.
@@ -589,7 +595,7 @@ struct State {
     /// The keys the decision region underway reads.
     reading: RefCell<Option<IndexSet<String>>>,
     cascade_pending: bool,
-    unsubscribe_registry: Option<Detach>,
+    unsubscribe_registry: Option<Unsubscribe>,
     enabled: bool,
     closing: bool,
     dirty: bool,
@@ -665,7 +671,7 @@ where
     Box::new(f)
 }
 
-/// What a panic, a throw of a host callback here, reports.
+/// A panic in a task invocation or its handler as the error it reports.
 fn panic_reason(panic: Box<dyn std::any::Any + Send>) -> AbortReason {
     let message = if let Some(message) = panic.downcast_ref::<&str>() {
         (*message).to_owned()
@@ -854,6 +860,7 @@ impl TaskScheduler {
             if let Some(this) = weak.upgrade() {
                 this.seal();
             }
+            Ok(())
         })) {
             return futures::future::ready(Err(error)).boxed();
         }
@@ -988,7 +995,7 @@ impl TaskScheduler {
 
     /// Call `listener` when blocked reasons may have changed without a commit: a registry change or a failed
     /// migration.
-    pub fn subscribe_blocked(&self, listener: Arc<dyn Fn() + Send + Sync>) -> Detach {
+    pub fn subscribe_blocked(&self, listener: BlockedListener) -> Detach {
         let id = self.with_state(|state| {
             let id = state.next_listener;
             state.next_listener += 1;
@@ -2946,10 +2953,8 @@ impl TaskScheduler {
     /// must not throw, so a throwing adapter is reported.
     fn count_active(&self, delta: f64, kind: &str) {
         let attributes = SpanAttributes::from([("task".to_owned(), AttributeValue::from(kind))]);
-        if let Err(panic) = catch_unwind(AssertUnwindSafe(|| {
-            self.active_metric.add(delta, Some(&attributes));
-        })) {
-            (self.report)(panic_reason(panic), TELEMETRY, None);
+        if let Err(error) = self.active_metric.add(delta, Some(&attributes)) {
+            (self.report)(error, TELEMETRY, None);
         }
     }
 }
@@ -2984,9 +2989,9 @@ impl TaskScheduler {
         self.closed
             .abort(Some(closed_error(self.session.failure().as_ref())));
         if let Some(unsubscribe) = unsubscribe
-            && let Err(panic) = catch_unwind(AssertUnwindSafe(|| unsubscribe()))
+            && let Err(error) = unsubscribe()
         {
-            (self.report)(panic_reason(panic), REGISTRY, None);
+            (self.report)(error, REGISTRY, None);
         }
         let error = closed_error(self.session.failure().as_ref());
         let (expiry, timer) = self.with_state(|state| {
@@ -3036,11 +3041,7 @@ impl TaskScheduler {
             if last == Some(wake) {
                 return;
             }
-            let delivered = match catch_unwind(AssertUnwindSafe(|| on_wake(wake))) {
-                Ok(result) => result,
-                Err(panic) => Err(panic_reason(panic)),
-            };
-            match delivered {
+            match on_wake(wake) {
                 // Only a delivered wake counts: after a throw, the next change or kick offers it again.
                 Ok(()) => this.with_state(|state| state.last_wake = Some(wake)),
                 Err(error) => (this.report)(error, ON_WAKE, None),
@@ -3121,11 +3122,11 @@ impl TaskScheduler {
     }
 
     fn notify_blocked(&self) {
-        let listeners: Vec<Arc<dyn Fn() + Send + Sync>> =
+        let listeners: Vec<BlockedListener> =
             self.with_state(|state| state.blocked_listeners.values().cloned().collect());
         for listener in listeners {
-            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| listener())) {
-                (self.report)(panic_reason(panic), ReportInfo::ListenerError, None);
+            if let Err(error) = listener() {
+                (self.report)(error, ReportInfo::ListenerError, None);
             }
         }
     }
@@ -3426,15 +3427,13 @@ impl TaskScheduler {
             Fit::Fits { task, .. } => task,
         };
         let definition = task.definition.clone();
-        let migrated = catch_unwind(AssertUnwindSafe(|| {
-            definition.migrate_json(
+        let migrated = definition
+            .migrate_json(
                 record.input.clone(),
                 checkpoint_of(&record.state).clone(),
                 record.version,
             )
-        }))
-        .unwrap_or_else(|panic| Some(Err(panic_reason(panic))))
-        .unwrap_or_else(|| Err(missing_migration(record, definition.version())));
+            .unwrap_or_else(|| Err(missing_migration(record, definition.version())));
         match migrated {
             Ok((input, checkpoint)) => {
                 let mut next = (**record).clone();
@@ -3618,6 +3617,9 @@ impl TaskScheduler {
         let this = self.arc();
         let invocation = reservation.invocation.clone();
         tokio::spawn(async move {
+            // Upstream's `try` around the invocation reports a throw as `task_error`; Rust's throws are `Err`. The
+            // `catch_unwind` stays for a panic: without it the spawned task would die before `end`, `finish` and
+            // `kick`, leaving the invocation registered, its waiters pending and the line never draining again.
             let ran = AssertUnwindSafe(async {
                 match invocation.mode {
                     InvocationMode::Run => this.run(reservation).await,
@@ -3715,6 +3717,9 @@ impl TaskScheduler {
                     *phase.agent.lock() = None;
                     let definition = run.lock().task.clone();
                     let name = phase_name(&checkpoint);
+                    // A handler's throw is its `Err`, which upstream's `try` around the handler takes. A panic in the
+                    // app's handler is caught too and counted as a throw: escaping, it would end the invocation
+                    // without a fault record, so the task would stay `running` and be reserved and panic again.
                     let ran = AssertUnwindSafe(definition.definition.run_phase(
                         &name,
                         (*task).clone(),
@@ -3872,10 +3877,8 @@ impl TaskScheduler {
                 ]);
                 let metric = self.duration_metric.clone();
                 let span_context: &dyn TelemetryContext = &*span;
-                if let Err(panic) = catch_unwind(AssertUnwindSafe(|| {
-                    metric.record(elapsed, Some(&attributes), Some(span_context));
-                })) {
-                    (self.report)(panic_reason(panic), TELEMETRY, None);
+                if let Err(error) = metric.record(elapsed, Some(&attributes), Some(span_context)) {
+                    (self.report)(error, TELEMETRY, None);
                 }
                 Ok::<T, std::convert::Infallible>(value)
             })
@@ -3975,6 +3978,8 @@ impl TaskScheduler {
                 invocation: invocation.clone(),
                 phase,
             });
+            // As for a phase handler: a panic in the app's abort handler counts as its throw, so the task still
+            // reaches a terminal record instead of staying `running` to be reserved and panic again.
             let ran = AssertUnwindSafe(definition.definition.run_abort(
                 (*task).clone(),
                 runtime,
@@ -5028,7 +5033,7 @@ impl InvocationRuntime {
                 invocation
                     .context()
                     .telemetry()
-                    .add_event("pi.durable.checkpoint", Some(&attributes));
+                    .add_event("pi.durable.checkpoint", Some(&attributes))?;
             }
             Ok(())
         }

@@ -3,8 +3,6 @@
 //! Deviations from upstream:
 //! - `configure()` reports upstream's `RangeError` as an [`AbortReason`] holding a [`RangeError`] with the same
 //!   message.
-//! - A wrapper (`Wrap.wrap`) cannot return an error in Rust, so a wrapper that throws is one that panics:
-//!   `resolve_agent` catches the panic, drops the wrapper's target, and reports the panic message as a plain error.
 //! - `resolveSettings` spreads partial objects over the defaults. Rust partials have no explicitly undefined fields,
 //!   so an absent field always keeps its default.
 //! - `addTools` assigns `modelTools` whole, which upstream's draft records as no change for an equal value; Rust
@@ -12,7 +10,6 @@
 
 use std::collections::HashSet;
 use std::marker::PhantomData;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, LazyLock};
 
 use chord::delta::{Draft, Json};
@@ -737,42 +734,26 @@ fn select_extensions<T: AsToolRegistration>(
         .collect()
 }
 
-/// The message of a panic payload, for the error a panicking wrapper reports.
-fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
-    if let Some(text) = payload.downcast_ref::<&str>() {
-        (*text).to_owned()
-    } else if let Some(text) = payload.downcast_ref::<String>() {
-        text.clone()
-    } else {
-        "Wrapper panicked".to_owned()
-    }
-}
-
 fn apply_wrap<V: Clone>(
     items: &mut IndexMap<String, V>,
     target: &str,
-    wrap: impl Fn(V) -> V,
+    wrap: impl Fn(V) -> Result<V, AbortReason>,
     name_of: impl Fn(&V) -> String,
     report: &dyn Fn(AbortReason),
 ) {
     let Some(item) = items.get(target).cloned() else {
         return;
     };
-    let result = match catch_unwind(AssertUnwindSafe(|| wrap(item))) {
-        Ok(wrapped) => {
-            let name = name_of(&wrapped);
-            if name == target {
-                Ok(wrapped)
-            } else {
-                Err(AbortReason::error(PlainError {
-                    message: format!("Wrapper renamed {target} to {name}"),
-                }))
-            }
+    let result = wrap(item).and_then(|wrapped| {
+        let name = name_of(&wrapped);
+        if name == target {
+            Ok(wrapped)
+        } else {
+            Err(AbortReason::error(PlainError {
+                message: format!("Wrapper renamed {target} to {name}"),
+            }))
         }
-        Err(payload) => Err(AbortReason::error(PlainError {
-            message: panic_message(payload.as_ref()),
-        })),
-    };
+    });
     match result {
         Ok(wrapped) => {
             items.insert(target.to_owned(), wrapped);
@@ -1127,16 +1108,20 @@ mod tests {
         extra.wraps = Some(vec![
             Wrap::Section {
                 section: "rules".into(),
-                wrap: Arc::new(|section| PromptSection {
-                    key: "renamed".into(),
-                    ..section
+                wrap: Arc::new(|section| {
+                    Ok(PromptSection {
+                        key: "renamed".into(),
+                        ..section
+                    })
                 }),
             },
             Wrap::Section {
                 section: "intro".into(),
-                wrap: Arc::new(|section| PromptSection {
-                    tag: Some(false),
-                    ..section
+                wrap: Arc::new(|section| {
+                    Ok(PromptSection {
+                        tag: Some(false),
+                        ..section
+                    })
                 }),
             },
             Wrap::Section {
@@ -1212,13 +1197,17 @@ mod tests {
     }
 
     #[test]
-    fn a_panicking_wrapper_drops_its_target_and_is_reported() {
+    fn a_throwing_wrapper_drops_its_target_and_is_reported() {
         let registry = create_registry::<ToolRegistration>();
         let mut base = Extension::new("base");
         base.sections = Some(vec![section("intro")]);
         base.wraps = Some(vec![Wrap::Section {
             section: "intro".into(),
-            wrap: Arc::new(|_| panic!("boom")),
+            wrap: Arc::new(|_| {
+                Err(AbortReason::error(PlainError {
+                    message: "boom".to_owned(),
+                }))
+            }),
         }]);
         registry.install(Arc::new(base)).unwrap();
         let reports = Mutex::new(Vec::new());

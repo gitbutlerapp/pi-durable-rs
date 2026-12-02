@@ -247,7 +247,8 @@ mod noop_telemetry_context {
         };
         let result = NOOP_TELEMETRY_CONTEXT
             .start_span(options, |span| async move {
-                span.add_event("event", Some(&attributes([("count", 1.into())])));
+                span.add_event("event", Some(&attributes([("count", 1.into())])))
+                    .unwrap();
                 span.set_attributes(&attributes([("complete", true.into())]));
                 span.set_status(&SpanStatus::Error {
                     error: Some(SpanError {

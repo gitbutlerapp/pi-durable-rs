@@ -296,8 +296,12 @@ impl Storage for CachedStorage {
     }
 
     /// The backend's own scope for a publication (`Storage.publishing`).
-    fn publishing(&self, publish: Box<dyn FnOnce() + Send>, context: &Context) {
-        scope_of(self.storage.as_ref(), publish, context);
+    fn publishing(
+        &self,
+        publish: Box<dyn FnOnce() + Send>,
+        context: &Context,
+    ) -> Result<(), AbortReason> {
+        scope_of(self.storage.as_ref(), publish, context)
     }
 
     async fn mint_id(&self) -> Result<u64, AbortReason> {
@@ -483,8 +487,12 @@ impl Storage for CachedStorage {
 
 /// Run `publish` in `storage`'s publication scope (`Storage.publishing`), for a wrapper to expose as its own; a
 /// storage without a scope of its own runs it directly.
-pub fn scope_of(storage: &dyn Storage, publish: Box<dyn FnOnce() + Send>, context: &Context) {
-    storage.publishing(publish, context);
+pub fn scope_of(
+    storage: &dyn Storage,
+    publish: Box<dyn FnOnce() + Send>,
+    context: &Context,
+) -> Result<(), AbortReason> {
+    storage.publishing(publish, context)
 }
 
 /// A map bounded to `capacity` entries that drops the least recently used one.

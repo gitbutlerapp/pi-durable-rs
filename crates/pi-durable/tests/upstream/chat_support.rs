@@ -147,6 +147,7 @@ pub async fn open_chat(
             on_report: Some(Arc::new(move |report| {
                 reports.lock().push(report.error);
                 infos.lock().push(report.info);
+                Ok(())
             })),
             read_only: None,
         },

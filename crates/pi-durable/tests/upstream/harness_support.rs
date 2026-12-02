@@ -98,8 +98,10 @@ pub async fn open_harness(
             set_timer: None,
             on_wake: None,
             on_report: options.on_report.map(|on_report| {
-                Arc::new(move |report: pi_durable::types::Report| on_report(report.error))
-                    as Arc<dyn Fn(pi_durable::types::Report) + Send + Sync>
+                Arc::new(move |report: pi_durable::types::Report| {
+                    on_report(report.error);
+                    Ok(())
+                }) as pi_durable::harness::types::OnReport
             }),
             read_only: None,
         },

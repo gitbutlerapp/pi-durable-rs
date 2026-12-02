@@ -350,8 +350,12 @@ impl Storage for FailingClose {
             .await
     }
 
-    fn publishing(&self, publish: Box<dyn FnOnce() + Send>, publish_context: &Context) {
-        self.controlled.publishing(publish, publish_context);
+    fn publishing(
+        &self,
+        publish: Box<dyn FnOnce() + Send>,
+        publish_context: &Context,
+    ) -> Result<(), AbortReason> {
+        self.controlled.publishing(publish, publish_context)
     }
 
     async fn mint_id(&self) -> Result<u64, AbortReason> {
@@ -604,7 +608,10 @@ mod harness_open {
         let reports: Arc<Mutex<Vec<AbortReason>>> = Arc::default();
         let kept = reports.clone();
         let mut options = harness_options(create_registry::<ToolRegistration>());
-        options.on_report = Some(Arc::new(move |report| kept.lock().push(report.error)));
+        options.on_report = Some(Arc::new(move |report| {
+            kept.lock().push(report.error);
+            Ok(())
+        }));
         match <dyn Harness>::open(storage, options, &context()).await {
             Ok(_) => panic!("expected open to fail"),
             Err(error) => assert!(message(&error).contains("disk full"), "{error}"),

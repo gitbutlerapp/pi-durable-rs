@@ -324,8 +324,12 @@ impl Storage for ControlledStorage {
         self.memory.commit(batches, &mut step, commit_context).await
     }
 
-    fn publishing(&self, publish: Box<dyn FnOnce() + Send>, publish_context: &Context) {
-        self.memory.publishing(publish, publish_context);
+    fn publishing(
+        &self,
+        publish: Box<dyn FnOnce() + Send>,
+        publish_context: &Context,
+    ) -> Result<(), AbortReason> {
+        self.memory.publishing(publish, publish_context)
     }
 
     async fn mint_id(&self) -> Result<u64, AbortReason> {
@@ -583,8 +587,12 @@ impl Storage for LateResolvingStorage {
         Ok(result)
     }
 
-    fn publishing(&self, publish: Box<dyn FnOnce() + Send>, publish_context: &Context) {
-        self.controlled.publishing(publish, publish_context);
+    fn publishing(
+        &self,
+        publish: Box<dyn FnOnce() + Send>,
+        publish_context: &Context,
+    ) -> Result<(), AbortReason> {
+        self.controlled.publishing(publish, publish_context)
     }
 
     async fn mint_id(&self) -> Result<u64, AbortReason> {
@@ -778,7 +786,9 @@ impl CommitObserver for Publications {
         Ok(())
     }
 
-    fn end(&self, _end: chord::watch::WatchEnd) {}
+    fn end(&self, _end: chord::watch::WatchEnd) -> Result<(), pi_js::AbortReason> {
+        Ok(())
+    }
 }
 
 /// Session kernel plus its controlled storage and every committed publication.

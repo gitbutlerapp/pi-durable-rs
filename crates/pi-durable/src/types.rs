@@ -2232,7 +2232,8 @@ pub type DocumentWatch = Arc<dyn WatchHandle<JsonObject>>;
 /// adapter follows the next Session) or with the error that failed the Session; never after `detach()`.
 pub trait Observer<T>: Send + Sync {
     fn advance(&self, call: WatchCall<T>, context: &Context) -> Result<(), AbortReason>;
-    fn end(&self, end: WatchEnd);
+    /// `Err` is its throw, which is reported.
+    fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
 }
 
 /// A synchronous observer of stored commits (`Session.observeCommits()`): `advance` gets each `CommitPublication`,
@@ -2243,11 +2244,15 @@ pub trait CommitObserver: Send + Sync {
         publication: &CommitPublication,
         context: &Context,
     ) -> Result<(), AbortReason>;
-    fn end(&self, end: WatchEnd);
+    /// `Err` is its throw, which is reported.
+    fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
 }
 
 /// Detaches an observer.
 pub type Detach = Arc<dyn Fn() + Send + Sync>;
+
+/// A listener of a Session's close (`subscribeClose`); `Err` is its throw, which is reported.
+pub type CloseListener = dyn Fn() -> Result<(), AbortReason> + Send + Sync;
 
 /// An attached `CommitObserver`: how to detach it. Idempotent: no `advance` or `end` follows it.
 #[derive(Clone)]
@@ -2384,7 +2389,7 @@ pub trait Session: DocumentObserver + DocumentReader + Send + Sync {
     fn observe_commits(&self, observer: Arc<dyn CommitObserver>) -> CommitObservation;
     /// Observe close synchronously when it begins, also when a failed Storage call closes the Session. The listener
     /// must not block or call Session APIs. Returns the unsubscribe function.
-    fn subscribe_close(&self, listener: Box<dyn Fn() + Send + Sync>) -> Detach;
+    fn subscribe_close(&self, listener: Box<CloseListener>) -> Detach;
 }
 
 /// What `Storage.commit()` stored: the number of durable batches (`stored`: every one), and, when one was refused
@@ -2436,9 +2441,15 @@ pub trait Storage: Send + Sync {
     /// Optional. Run `publish`, the Session's publication of one stored or held commit (its cache write-through,
     /// adoption, and observers), inside this storage's own scope, such as a store's attached host batch, so what the
     /// publication marks lands together. Call `publish` exactly once, now or soon after; the Session publishes the
-    /// next commit only once it ran. The default publishes directly, as the Session does without it.
-    fn publishing(&self, publish: Box<dyn FnOnce() + Send>, _context: &Context) {
+    /// next commit only once it ran. The default publishes directly, as the Session does without it. `Err` is the
+    /// scope's throw: the Session reports it and publishes directly, unless `publish` ran.
+    fn publishing(
+        &self,
+        publish: Box<dyn FnOnce() + Send>,
+        _context: &Context,
+    ) -> Result<(), AbortReason> {
         publish();
+        Ok(())
     }
 
     /// Return a fresh candidate from the Session-global numeric ID namespace, greater than every ID minted since this

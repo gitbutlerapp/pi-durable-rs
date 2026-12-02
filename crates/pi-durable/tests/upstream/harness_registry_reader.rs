@@ -242,7 +242,7 @@ mod registryreader {
         install();
         assert_eq!(*calls.lock(), ["reentrant"]);
         assert!(reader.snapshot().task("app.done").unwrap().same(&done));
-        unsubscribe();
+        unsubscribe().unwrap();
         assert!(value.conflicts.lock().is_empty());
     }
 
@@ -340,8 +340,9 @@ impl Observer<ConversationView> for Viewer {
         Ok(())
     }
 
-    fn end(&self, end: WatchEnd) {
+    fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {
         *self.ended.lock() = Some(end);
+        Ok(())
     }
 }
 

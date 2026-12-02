@@ -5,7 +5,7 @@
 //!   implementing `AsToolRegistration`.
 //! - `HarnessSettings.extensions` holds extensions of `ToolRegistration`s; `resolveAgent()` selects by name, so the
 //!   settings name the `AppTool` extensions with extensions of the same names.
-//! - A wrapper that throws panics; `resolveAgent()` reports the panic's message as the failure.
+//! - A wrapper's throw is its `Err`.
 //! - Identity (`toBe`) of snapshots, extensions, tasks and hook handlers is pointer equality.
 
 use std::sync::Arc;
@@ -543,16 +543,16 @@ mod agent_resolution {
             each.wraps = Some(vec![
                 wrap_tool(&bash, |mut inner: AppTool| {
                     inner.tool.description = format!("{} (timed)", inner.tool.description);
-                    inner
+                    Ok(inner)
                 }),
                 wrap_tool(&bash, |mut inner: AppTool| {
                     inner.tool.description = format!("{} [2]", inner.tool.description);
-                    inner
+                    Ok(inner)
                 }),
                 // No `grep` is selected: the wrapper does nothing and reports nothing.
                 wrap_tool(&tool("grep"), move |_| {
                     grep_calls.lock().push("grep".to_owned());
-                    tool("grep")
+                    Ok(tool("grep"))
                 }),
             ]);
             Arc::new(define_extension(each))
@@ -618,12 +618,12 @@ mod agent_resolution {
         let broken = {
             let mut each = extension("broken");
             each.wraps = Some(vec![
-                wrap_tool(&read, |_| panic!("wrapper failed")),
+                wrap_tool(&read, |_| Err(thrown("wrapper failed"))),
                 wrap_tool(&edit, |mut inner: AppTool| {
                     inner.tool.name = "renamed".to_owned();
-                    inner
+                    Ok(inner)
                 }),
-                wrap_section("cwd", |_| panic!("section wrapper failed")),
+                wrap_section("cwd", |_| Err(thrown("section wrapper failed"))),
             ]);
             Arc::new(define_extension(each))
         };
@@ -661,7 +661,7 @@ mod agent_resolution {
             each.wraps = Some(vec![
                 wrap_section("cwd", |inner: PromptSection<AppTool>| {
                     let render = inner.render.clone();
-                    PromptSection {
+                    Ok(PromptSection {
                         render: Arc::new(move |input, ctx| {
                             let render = render.clone();
                             async move {
@@ -671,10 +671,10 @@ mod agent_resolution {
                             .boxed()
                         }),
                         ..inner
-                    }
+                    })
                 }),
                 // Instructions are not wrapped.
-                wrap_section("instructions", |_| panic!("never")),
+                wrap_section("instructions", |_| Err(thrown("never"))),
             ]);
             Arc::new(define_extension(each))
         };
@@ -816,4 +816,11 @@ mod agent_resolution {
         );
         assert_eq!(configured.cwd.as_deref(), Some("/w"));
     }
+}
+
+/// `new Error(message)` as a wrapper throws it.
+fn thrown(message: &str) -> AbortReason {
+    AbortReason::error(chord::watch::PlainError {
+        message: message.to_owned(),
+    })
 }

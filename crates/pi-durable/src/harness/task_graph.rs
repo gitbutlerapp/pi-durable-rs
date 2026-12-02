@@ -120,7 +120,10 @@ pub type TaskGraphWatch = Arc<dyn WatchHandle<TaskGraph>>;
 /// `TaskGraphBlocking.blocked`.
 pub type BlockedOf = Arc<dyn Fn(&BlockedSubject) -> Option<BlockedReason> + Send + Sync>;
 /// `TaskGraphBlocking.subscribeBlocked`.
-pub type SubscribeBlocked = Arc<dyn Fn(Arc<dyn Fn() + Send + Sync>) -> Detach + Send + Sync>;
+pub type SubscribeBlocked = Arc<dyn Fn(BlockedListener) -> Detach + Send + Sync>;
+
+/// Called when blocked reasons may have changed without a commit; `Err` is its throw, which the scheduler reports.
+pub type BlockedListener = Arc<dyn Fn() -> Result<(), AbortReason> + Send + Sync>;
 
 /// What follows the graph: a watch, or a guarded host observer.
 trait GraphObserver: Send + Sync {
@@ -166,8 +169,8 @@ impl SyncObserver<WatchCall<TaskGraph>> for ObserverAdapter {
         self.0.advance(call.clone(), context)
     }
 
-    fn end(&self, end: WatchEnd) {
-        self.0.end(end);
+    fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
+        self.0.end(end)
     }
 }
 
@@ -267,11 +270,12 @@ impl TaskGraphView {
             if let Some(inner) = refresher.upgrade() {
                 refresh_blocked(&inner);
             }
+            Ok(())
         }));
         let closer = Arc::downgrade(&inner);
         let _ = session.try_subscribe_close(Arc::new(move || {
             let Some(inner) = closer.upgrade() else {
-                return;
+                return Ok(());
             };
             inner.closed.store(true, Ordering::SeqCst);
             let ends = close_ends(inner.session.failure().as_ref());
@@ -285,15 +289,11 @@ impl TaskGraphView {
                 } else {
                     ends.observer.clone()
                 };
-                contained(
-                    || {
-                        observer.end(end);
-                        Ok(())
-                    },
-                    |error| inner.report(error),
-                );
+                // A watch's end and a guarded observer's cannot fail: the guard reports the host observer's throw.
+                observer.end(end);
             }
             *inner.mount.lock() = None;
+            Ok(())
         }));
         Self { inner }
     }
@@ -971,7 +971,9 @@ mod tests {
             }))
         }
 
-        fn end(&self, _end: WatchEnd) {}
+        fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {
+            Ok(())
+        }
     }
 
     /// Records reports, and whether each came with a context.

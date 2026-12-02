@@ -54,10 +54,10 @@ use crate::harness::view::{ConversationView, ConversationWindow};
 use crate::signals::{SignalKey, SignalResult, SignalState, SignalToken};
 use crate::types::{
     CommitChangeFn, CommitOptions, ConversationId, ConversationOwnership, ConversationRecord,
-    CreatableTask, Cursor, Detach, DocumentObserver, DocumentReader, EntryDraft, EntryId,
-    EntryQuery, EntryRecord, JoinPolicy, Observation, Observer, Page, PhaseHandler, Report,
-    Session, SetTimer, SubmissionId, SubmissionNotify, SubmissionRecord, Task, TaskId, TaskOptions,
-    TaskRecord, Tx, WakeReason,
+    CreatableTask, Cursor, DocumentObserver, DocumentReader, EntryDraft, EntryId, EntryQuery,
+    EntryRecord, JoinPolicy, Observation, Observer, Page, PhaseHandler, Report, Session, SetTimer,
+    SubmissionId, SubmissionNotify, SubmissionRecord, Task, TaskId, TaskOptions, TaskRecord, Tx,
+    WakeReason,
 };
 
 /// JSON object of tool arguments and other plain records: JavaScript's `JsonObject` outside documents.
@@ -972,10 +972,11 @@ impl std::fmt::Debug for HookRegistration {
     }
 }
 
-/// `Wrap.wrap` of a tool.
-pub type WrapTool<T> = Arc<dyn Fn(T) -> T + Send + Sync>;
-/// `Wrap.wrap` of a section.
-pub type WrapSection<T> = Arc<dyn Fn(PromptSection<T>) -> PromptSection<T> + Send + Sync>;
+/// `Wrap.wrap` of a tool; `Err` is its throw.
+pub type WrapTool<T> = Arc<dyn Fn(T) -> Result<T, AbortReason> + Send + Sync>;
+/// `Wrap.wrap` of a section; `Err` is its throw.
+pub type WrapSection<T> =
+    Arc<dyn Fn(PromptSection<T>) -> Result<PromptSection<T>, AbortReason> + Send + Sync>;
 
 /// Built by `wrapTool()` and `wrapSection()`; targets a tool name or a section key. Wrappers are pure.
 pub enum Wrap<T: AsToolRegistration = ToolRegistration> {
@@ -1113,13 +1114,17 @@ pub trait RegistrySnapshot<T: AsToolRegistration = ToolRegistration>: Send + Syn
 /// A registry listener: called synchronously after every publication.
 pub type RegistryListener = Arc<dyn Fn() + Send + Sync>;
 
+/// What `RegistryReader::subscribe` returns: removes the listener. `Err` is its throw, which the scheduler reports at
+/// close.
+pub type Unsubscribe = Arc<dyn Fn() -> Result<(), AbortReason> + Send + Sync>;
+
 /// Read side of a registry consumed by a Harness.
 pub trait RegistryReader<T: AsToolRegistration = ToolRegistration>: Send + Sync {
     /// Immutable view of the whole current registry.
     fn snapshot(&self) -> Arc<dyn RegistrySnapshot<T>>;
     /// Called synchronously after every publication; wakes the scheduler to reconsider blocked tasks. Returns the
     /// unsubscribe function.
-    fn subscribe(&self, listener: RegistryListener) -> Detach;
+    fn subscribe(&self, listener: RegistryListener) -> Unsubscribe;
 }
 
 /// Application-owned registry of extensions.
@@ -1569,6 +1574,9 @@ pub type EnvBuilder = Arc<
 /// `HarnessOptions.onWake`.
 pub type OnWake = Arc<dyn Fn(Wake) -> Result<(), AbortReason> + Send + Sync>;
 
+/// `HarnessOptions.onReport`; `Err` is its throw.
+pub type OnReport = Arc<dyn Fn(Report) -> Result<(), AbortReason> + Send + Sync>;
+
 /// `HarnessOptions.conversationCreated`.
 pub type ConversationCreated = Arc<
     dyn for<'t> Fn(&'t dyn Tx, ConversationRecord) -> BoxFuture<'t, Result<(), AbortReason>>
@@ -1618,7 +1626,7 @@ pub struct HarnessOptions<T: AsToolRegistration = ToolRegistration> {
     /// faulted, and the error that fails the Session, once: one `Report`, the `error` and what happened (`kind` and
     /// the fields of its `ReportInfo`). A host can tell a failed Session (`storage_failed`, often a platform reset)
     /// from a faulted task (`task_faulted`). Its own throw or rejection is dropped.
-    pub on_report: Option<Arc<dyn Fn(Report) + Send + Sync>>,
+    pub on_report: Option<OnReport>,
     /// Open for reading only, as a viewer of a session that another process drives, for example a synced copy on a
     /// device that only shows it. Open recovers nothing: a `running` task stays as committed. Every commit with writes
     /// rejects with `ReadOnlySession` before it reaches Storage, and so does `resume()` and every call that enables

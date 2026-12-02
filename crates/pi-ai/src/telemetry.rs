@@ -11,6 +11,9 @@
 //!   pi-telemetry, and then spawned on tokio until the request's result ends it. An adapter that has not started
 //!   the span by then records nothing of the request. Dropping the observer without a result also ends the span.
 //! - The monotonic clock is `tokio::time::Instant`, so tests with a paused clock control durations.
+//! - An adapter's throw is the `Err` of `add_event`, `record` and `add`. It ends the observer call there, as upstream's
+//!   throw does, but goes nowhere: `LazyStreamObserver` has no error path, where upstream's throw leaves the stream's
+//!   forwarding. `onResult` still ends the span.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -19,6 +22,7 @@ use std::task::Context;
 
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
+use pi_js::AbortReason;
 use pi_telemetry::metrics::TelemetryMetrics;
 use pi_telemetry::{
     AttributeValue, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS, SchemaTelemetrySpan,
@@ -237,15 +241,30 @@ impl ModelRequestObserver {
 
 impl LazyStreamObserver for ModelRequestObserver {
     fn on_event(&mut self, event: &AssistantMessageEvent) {
+        // An adapter's throw ends the call here; see the module notes.
+        let _ = self.observe_event(event);
+    }
+
+    fn on_result(&mut self, message: Option<&AssistantMessage>) {
+        // An adapter's throw skips the rest of the telemetry; see the module notes.
+        let _ = self.observe_result(message);
+        if let Some(finish) = self.finish.take() {
+            let _ = finish.send(());
+        }
+    }
+}
+
+impl ModelRequestObserver {
+    fn observe_event(&mut self, event: &AssistantMessageEvent) -> Result<(), AbortReason> {
         let span = self.span();
         if self.first {
             self.first = false;
-            span.add_event("pi.ai.first_chunk", None);
+            span.add_event("pi.ai.first_chunk", None)?;
             self.instruments.first_chunk_duration.record(
                 elapsed_ms(self.started),
                 Some(&self.attributes),
                 Some(span.as_ref()),
-            );
+            )?;
         }
         match event {
             AssistantMessageEvent::ToolcallDelta {
@@ -283,7 +302,7 @@ impl LazyStreamObserver for ModelRequestObserver {
                             AttributeValue::from(pi_js::utf16_len(content) as f64),
                         ),
                     ])),
-                );
+                )?;
             }
             AssistantMessageEvent::ToolcallEnd {
                 content_index,
@@ -305,13 +324,14 @@ impl LazyStreamObserver for ModelRequestObserver {
                             AttributeValue::from(tool_call.name.as_str()),
                         ),
                     ])),
-                );
+                )?;
             }
             _ => {}
         }
+        Ok(())
     }
 
-    fn on_result(&mut self, message: Option<&AssistantMessage>) {
+    fn observe_result(&mut self, message: Option<&AssistantMessage>) -> Result<(), AbortReason> {
         if let Some(message) = message {
             let span = self.span();
             let stop = stop_reason_name(message.stop_reason);
@@ -361,7 +381,7 @@ impl LazyStreamObserver for ModelRequestObserver {
                 elapsed_ms(self.started),
                 Some(&with_attribute(&self.attributes, "stop", stop)),
                 Some(span.as_ref()),
-            );
+            )?;
             if !self.poll
                 || !matches!(
                     message.stop_reason,
@@ -372,27 +392,25 @@ impl LazyStreamObserver for ModelRequestObserver {
                 tokens.add(
                     message.usage.input,
                     Some(&with_attribute(&self.attributes, "kind", "input")),
-                );
+                )?;
                 tokens.add(
                     message.usage.output,
                     Some(&with_attribute(&self.attributes, "kind", "output")),
-                );
+                )?;
                 tokens.add(
                     message.usage.cache_read,
                     Some(&with_attribute(&self.attributes, "kind", "cache_read")),
-                );
+                )?;
                 tokens.add(
                     message.usage.cache_write,
                     Some(&with_attribute(&self.attributes, "kind", "cache_write")),
-                );
+                )?;
                 self.instruments
                     .cost
-                    .add(message.usage.cost.total, Some(&self.attributes));
+                    .add(message.usage.cost.total, Some(&self.attributes))?;
             }
         }
-        if let Some(finish) = self.finish.take() {
-            let _ = finish.send(());
-        }
+        Ok(())
     }
 }
 

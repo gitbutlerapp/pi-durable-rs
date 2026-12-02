@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use chord::json::JsonValue;
+use pi_js::AbortReason;
 use serde::Serialize;
 
 use crate::harness::types::{
@@ -79,7 +80,7 @@ where
 /// `invalid_park`.
 pub fn wrap_tool<T: AsToolRegistration>(
     tool: &T,
-    wrapper: impl Fn(T) -> T + Send + Sync + 'static,
+    wrapper: impl Fn(T) -> Result<T, AbortReason> + Send + Sync + 'static,
 ) -> Wrap<T> {
     Wrap::Tool {
         tool: tool.registration().name.clone(),
@@ -90,7 +91,7 @@ pub fn wrap_tool<T: AsToolRegistration>(
 /// Wrap the section `key` wherever the wrapping extension is selected.
 pub fn wrap_section<T: AsToolRegistration>(
     key: impl Into<String>,
-    wrapper: impl Fn(PromptSection<T>) -> PromptSection<T> + Send + Sync + 'static,
+    wrapper: impl Fn(PromptSection<T>) -> Result<PromptSection<T>, AbortReason> + Send + Sync + 'static,
 ) -> Wrap<T> {
     Wrap::Section {
         section: key.into(),
@@ -119,7 +120,7 @@ mod tests {
 
     #[test]
     fn wrap_section_targets_the_key() {
-        let wrap = wrap_section::<ToolRegistration>("notes", |section| section);
+        let wrap = wrap_section::<ToolRegistration>("notes", Ok);
         assert!(matches!(wrap, Wrap::Section { section, .. } if section == "notes"));
     }
 }

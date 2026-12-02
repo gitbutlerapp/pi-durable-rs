@@ -627,7 +627,7 @@ fn examples() -> Examples {
     let timing = extension(Extension {
         wraps: Some(vec![wrap_tool(&bash_tool, |tool: ToolRegistration| {
             let base = tool.execute.clone();
-            ToolRegistration {
+            Ok(ToolRegistration {
                 execute: Arc::new(move |args, api, context| {
                     let base = base.clone();
                     async move {
@@ -639,7 +639,7 @@ fn examples() -> Examples {
                     .boxed()
                 }),
                 ..tool
-            }
+            })
         })]),
         ..Extension::new("timing")
     });

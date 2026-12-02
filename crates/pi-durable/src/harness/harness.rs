@@ -16,7 +16,6 @@
 //!   the rest as a future. `admit` stays an `async fn`: it borrows the caller's transaction.
 
 use std::any::Any;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, LazyLock, Weak};
 
 use async_trait::async_trait;
@@ -58,8 +57,9 @@ use crate::harness::types::{
     CommitValue, CompactionReason, ContextView, Conversation, ConversationAbortOptions,
     ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationWatch, EnvBuilder,
     EnvTarget, Harness, HarnessInspection, HarnessModels, HarnessOptions, HarnessSettings,
-    HarnessSettingsSource, RegistryReader, RegistrySnapshot, RootOptions, SettledTask, Submission,
-    SubmissionAbortResult, SubmissionDraft, SubmissionDraftKind, ToolRegistration, Wake,
+    HarnessSettingsSource, OnReport, RegistryReader, RegistrySnapshot, RootOptions, SettledTask,
+    Submission, SubmissionAbortResult, SubmissionDraft, SubmissionDraftKind, ToolRegistration,
+    Wake,
 };
 use crate::harness::usage::{USAGE_DOC, UsageState, add_usage_state};
 use crate::harness::util::{conversation_entries, scan_all};
@@ -69,12 +69,12 @@ use crate::session::transaction::{Transaction, TransactionScope};
 use crate::signals::{SignalResult, SignalToken};
 use crate::timers::host_timers;
 use crate::types::{
-    CommitChangeFn, CommitObservation, CommitObserver, CommitOptions, ConversationId,
-    ConversationOwnership, ConversationQuery, ConversationRecord, Cursor, Detach, DocArgs,
-    DocumentObserver, DocumentReader, DocumentWatch, DraftHead, EntryDraft, EntryId, EntryQuery,
-    EntryRecord, JsonObject, KeyOrder, Observation, Observer, Page, ROOT_CONVERSATION_ID, Report,
-    ReportInfo, Session, SessionEnd, Storage, SubmissionId, SubmissionQuery, SubmissionRecord,
-    SubmissionStatus, TaskId, TaskRecord, Tx,
+    CloseListener, CommitChangeFn, CommitObservation, CommitObserver, CommitOptions,
+    ConversationId, ConversationOwnership, ConversationQuery, ConversationRecord, Cursor, Detach,
+    DocArgs, DocumentObserver, DocumentReader, DocumentWatch, DraftHead, EntryDraft, EntryId,
+    EntryQuery, EntryRecord, JsonObject, KeyOrder, Observation, Observer, Page,
+    ROOT_CONVERSATION_ID, Report, ReportInfo, Session, SessionEnd, Storage, SubmissionId,
+    SubmissionQuery, SubmissionRecord, SubmissionStatus, TaskId, TaskRecord, Tx,
 };
 
 const SCAN_PAGE_SIZE: usize = 256;
@@ -829,7 +829,7 @@ impl Session for HarnessImpl {
         Session::observe_commits(&*self.session, observer)
     }
 
-    fn subscribe_close(&self, listener: Box<dyn Fn() + Send + Sync>) -> Detach {
+    fn subscribe_close(&self, listener: Box<CloseListener>) -> Detach {
         Session::subscribe_close(&*self.session, listener)
     }
 }
@@ -1100,10 +1100,7 @@ impl Harness for HarnessImpl {
 /// Report to `onReport`, then count it and record its event. Never throws, since reports also come from inside
 /// Storage's `adopt`: a throwing `onReport` is dropped, and so is a throwing metric or event, as reporting it would
 /// report again.
-fn safe_report(
-    on_report: Option<Arc<dyn Fn(Report) + Send + Sync>>,
-    telemetry: Arc<dyn TelemetryContext>,
-) -> ReportFn {
+fn safe_report(on_report: Option<OnReport>, telemetry: Arc<dyn TelemetryContext>) -> ReportFn {
     let reports = create_typed_metrics(
         telemetry
             .metrics()
@@ -1117,13 +1114,7 @@ fn safe_report(
                 info: info.clone(),
                 error,
             };
-            contained(
-                || {
-                    on_report(report);
-                    Ok(())
-                },
-                |_| {},
-            );
+            contained(|| on_report(report), |_| {});
         }
         let mut attributes =
             SpanAttributes::from([("type".to_owned(), AttributeValue::from(info.kind()))]);
@@ -1191,14 +1182,12 @@ fn safe_report(
         }
         let kind = SpanAttributes::from([("type".to_owned(), AttributeValue::from(info.kind()))]);
         // Dropped: see above.
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            reports.add(1.0, Some(&kind));
-            if let Some(context) = context {
-                context
-                    .telemetry()
-                    .add_event("pi.durable.report", Some(&attributes));
-            }
-        }));
+        let _ = reports.add(1.0, Some(&kind)).and_then(|()| match context {
+            Some(context) => context
+                .telemetry()
+                .add_event("pi.durable.report", Some(&attributes)),
+            None => Ok(()),
+        });
     })
 }
 
@@ -1752,7 +1741,10 @@ pub(crate) mod tests {
                 })),
                 set_timer: None,
                 on_wake: None,
-                on_report: Some(Arc::new(move |report| kept.lock().push(report))),
+                on_report: Some(Arc::new(move |report| {
+                    kept.lock().push(report);
+                    Ok(())
+                })),
                 read_only,
             },
             &BACKGROUND_CONTEXT,
@@ -2499,7 +2491,9 @@ pub(crate) mod tests {
                 Ok(())
             }
 
-            fn end(&self, _end: WatchEnd) {}
+            fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {
+                Ok(())
+            }
         }
 
         #[tokio::test]

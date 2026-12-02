@@ -30,9 +30,9 @@ use pi_durable::harness::registry::create_registry;
 use pi_durable::harness::types::{
     AnyTask, Extension, Harness, HarnessModels, HarnessOptions, HarnessSettings,
     HarnessSettingsSource, OnWake, Registry, RegistryListener, RegistryReader, RegistrySnapshot,
-    ToolRegistration,
+    ToolRegistration, Unsubscribe,
 };
-use pi_durable::types::{Detach, NextTaskState, ReportInfo, SetTimer, Storage, TaskOutcome};
+use pi_durable::types::{NextTaskState, ReportInfo, SetTimer, Storage, TaskOutcome};
 use pi_js::AbortReason;
 use pi_js::abort::AbortSignal;
 use pi_telemetry::TelemetryContext;
@@ -197,6 +197,7 @@ pub async fn open_tasks(
             on_report: Some(Arc::new(move |report| {
                 kept_reports.lock().push(report.error);
                 kept_infos.lock().push(report.info);
+                Ok(())
             })),
             read_only: None,
         },
@@ -245,17 +246,17 @@ impl RegistryReader for CountingReader {
         self.registry.snapshot()
     }
 
-    fn subscribe(&self, listener: RegistryListener) -> Detach {
+    fn subscribe(&self, listener: RegistryListener) -> Unsubscribe {
         self.count.fetch_add(1, Ordering::SeqCst);
         let unsubscribe = self.registry.subscribe(listener);
         let active = AtomicBool::new(true);
         let count = self.count.clone();
         Arc::new(move || {
             if !active.swap(false, Ordering::SeqCst) {
-                return;
+                return Ok(());
             }
             count.fetch_sub(1, Ordering::SeqCst);
-            unsubscribe();
+            unsubscribe()
         })
     }
 }

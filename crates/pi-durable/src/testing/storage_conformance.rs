@@ -327,8 +327,12 @@ impl Storage for ReceiptCheck {
         Ok(result)
     }
 
-    fn publishing(&self, publish: Box<dyn FnOnce() + Send>, publishing_context: &Context) {
-        self.storage.publishing(publish, publishing_context);
+    fn publishing(
+        &self,
+        publish: Box<dyn FnOnce() + Send>,
+        publishing_context: &Context,
+    ) -> Result<(), AbortReason> {
+        self.storage.publishing(publish, publishing_context)
     }
 
     async fn mint_id(&self) -> Result<u64, AbortReason> {

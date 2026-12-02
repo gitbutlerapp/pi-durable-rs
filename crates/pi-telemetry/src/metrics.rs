@@ -3,12 +3,14 @@
 //! Deviations from upstream: the TypeScript types that restrict instrument names to a schema's metrics of one kind
 //! and measurement attributes to its attribute definitions (`MetricNames`, `MeasurementArguments`,
 //! `DuplicateMetricNames`) check nothing at runtime, so Rust takes names and attributes as values.
-//! `TelemetryMetricAttributeDefinition` cannot restrict `cardinality` to `"low"` in its type.
+//! `TelemetryMetricAttributeDefinition` cannot restrict `cardinality` to `"low"` in its type. An instrument's `add` and
+//! `record` return the adapter's throw as `Err`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+use pi_js::AbortReason;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -45,21 +47,24 @@ impl From<&InstrumentOptions> for HistogramOptions {
     }
 }
 
+/// `Err` is the adapter's throw.
 pub trait TelemetryCounter: Send + Sync {
-    fn add(&self, value: f64, attributes: Option<&SpanAttributes>);
+    fn add(&self, value: f64, attributes: Option<&SpanAttributes>) -> Result<(), AbortReason>;
 }
 
+/// `Err` is the adapter's throw.
 pub trait TelemetryUpDownCounter: Send + Sync {
-    fn add(&self, value: f64, attributes: Option<&SpanAttributes>);
+    fn add(&self, value: f64, attributes: Option<&SpanAttributes>) -> Result<(), AbortReason>;
 }
 
+/// `Err` is the adapter's throw.
 pub trait TelemetryHistogram: Send + Sync {
     fn record(
         &self,
         value: f64,
         attributes: Option<&SpanAttributes>,
         context: Option<&dyn TelemetryContext>,
-    );
+    ) -> Result<(), AbortReason>;
 }
 
 /// Optional adapter capability with synchronous factories and recording methods.

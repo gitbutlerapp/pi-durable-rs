@@ -328,8 +328,12 @@ impl TelemetrySpan for WithMetrics {
         self.inner.add_link(link);
     }
 
-    fn add_event(&self, name: &str, attributes: Option<&SpanAttributes>) {
-        self.inner.add_event(name, attributes);
+    fn add_event(
+        &self,
+        name: &str,
+        attributes: Option<&SpanAttributes>,
+    ) -> Result<(), pi_js::AbortReason> {
+        self.inner.add_event(name, attributes)
     }
 
     fn set_attributes(&self, attributes: &SpanAttributes) {

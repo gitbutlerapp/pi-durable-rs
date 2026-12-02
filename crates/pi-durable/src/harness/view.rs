@@ -132,8 +132,8 @@ impl SyncObserver<WatchCall<ConversationView>> for ObserverAdapter {
         self.0.advance(call.clone(), context)
     }
 
-    fn end(&self, end: WatchEnd) {
-        self.0.end(end);
+    fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
+        self.0.end(end)
     }
 }
 
@@ -344,7 +344,7 @@ impl ConversationViews {
         let closer = Arc::downgrade(&views);
         let _ = session.try_subscribe_close(Arc::new(move || {
             let Some(views) = closer.upgrade() else {
-                return;
+                return Ok(());
             };
             views.closed.store(true, Ordering::SeqCst);
             let ends = close_ends(views.session.failure().as_ref());
@@ -368,15 +368,11 @@ impl ConversationViews {
                 } else {
                     ends.observer.clone()
                 };
-                contained(
-                    || {
-                        observer.end(end);
-                        Ok(())
-                    },
-                    |error| views.report(error),
-                );
+                // A watch's end and a guarded observer's cannot fail: the guard reports the host observer's throw.
+                observer.end(end);
             }
             views.mounts.lock().clear();
+            Ok(())
         }));
         views
     }
@@ -927,8 +923,9 @@ mod tests {
             Ok(())
         }
 
-        fn end(&self, end: WatchEnd) {
+        fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {
             self.ends.lock().push(end);
+            Ok(())
         }
     }
 
@@ -1158,7 +1155,9 @@ mod tests {
             }))
         }
 
-        fn end(&self, _end: WatchEnd) {}
+        fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {
+            Ok(())
+        }
     }
 
     /// Records reports, and whether each came with a context.

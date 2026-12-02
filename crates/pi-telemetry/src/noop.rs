@@ -6,6 +6,7 @@
 use std::sync::{Arc, LazyLock};
 
 use futures::future::BoxFuture;
+use pi_js::AbortReason;
 
 use crate::metrics::{
     HistogramOptions, InstrumentOptions, TelemetryCounter, TelemetryHistogram, TelemetryMetrics,
@@ -29,13 +30,17 @@ fn start_noop_span<'a>(_options: SpanOptions, callback: SpanCallback<'a>) -> Box
 struct NoopCounter;
 
 impl TelemetryCounter for NoopCounter {
-    fn add(&self, _value: f64, _attributes: Option<&SpanAttributes>) {}
+    fn add(&self, _value: f64, _attributes: Option<&SpanAttributes>) -> Result<(), AbortReason> {
+        Ok(())
+    }
 }
 
 struct NoopUpDownCounter;
 
 impl TelemetryUpDownCounter for NoopUpDownCounter {
-    fn add(&self, _value: f64, _attributes: Option<&SpanAttributes>) {}
+    fn add(&self, _value: f64, _attributes: Option<&SpanAttributes>) -> Result<(), AbortReason> {
+        Ok(())
+    }
 }
 
 struct NoopHistogram;
@@ -46,7 +51,8 @@ impl TelemetryHistogram for NoopHistogram {
         _value: f64,
         _attributes: Option<&SpanAttributes>,
         _context: Option<&dyn TelemetryContext>,
-    ) {
+    ) -> Result<(), AbortReason> {
+        Ok(())
     }
 }
 
@@ -126,7 +132,13 @@ impl TelemetryContext for NoopTelemetrySpan {
 
 impl TelemetrySpan for NoopTelemetrySpan {
     fn add_link(&self, _link: &SpanLink) {}
-    fn add_event(&self, _name: &str, _attributes: Option<&SpanAttributes>) {}
+    fn add_event(
+        &self,
+        _name: &str,
+        _attributes: Option<&SpanAttributes>,
+    ) -> Result<(), AbortReason> {
+        Ok(())
+    }
     fn set_attributes(&self, _attributes: &SpanAttributes) {}
     fn set_status(&self, _status: &SpanStatus) {}
 }

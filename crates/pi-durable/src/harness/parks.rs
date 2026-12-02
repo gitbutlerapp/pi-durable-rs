@@ -16,6 +16,7 @@ use std::sync::{Arc, LazyLock, Weak};
 
 use futures::FutureExt;
 use parking_lot::Mutex;
+use pi_js::AbortReason;
 
 use crate::harness::types::{AsToolRegistration, ToolExecute, ToolPark, ToolReturn};
 
@@ -78,7 +79,10 @@ fn add_composite(execute: &ToolExecute) {
 
 /// Apply `wrap` to `tool` as tool wrappers apply (spec suspendable §9): the first wrapper of a base gets a copy whose
 /// `execute()` records every park it returns in its run's api, so the composite's own parks are told apart.
-pub fn wrap_composite<T: AsToolRegistration>(tool: T, wrap: &dyn Fn(T) -> T) -> T {
+pub fn wrap_composite<T: AsToolRegistration>(
+    tool: T,
+    wrap: &dyn Fn(T) -> Result<T, AbortReason>,
+) -> Result<T, AbortReason> {
     let base = if is_composite(&tool.registration().execute) {
         tool
     } else {
@@ -99,9 +103,9 @@ pub fn wrap_composite<T: AsToolRegistration>(tool: T, wrap: &dyn Fn(T) -> T) -> 
         });
         base
     };
-    let composite = wrap(base);
+    let composite = wrap(base)?;
     add_composite(&composite.registration().execute);
-    composite
+    Ok(composite)
 }
 
 #[cfg(test)]
@@ -167,7 +171,7 @@ mod tests {
         // The wrapper returns its base's park for `until`, and a park of its own otherwise.
         let composite = wrap_composite(base, &|base: ToolRegistration| {
             let inner = base.execute.clone();
-            ToolRegistration {
+            Ok(ToolRegistration {
                 execute: Arc::new(move |args, api, context| {
                     let inner = inner.clone();
                     async move {
@@ -179,8 +183,9 @@ mod tests {
                     .boxed()
                 }),
                 ..base
-            }
-        });
+            })
+        })
+        .unwrap();
         let parks = Arc::new(parking_lot::Mutex::new(Vec::new()));
         let api = Arc::new(RecordingApi {
             base_parks: Some(parks.clone()),
@@ -208,11 +213,12 @@ mod tests {
 
         // A second wrapper wraps the composite itself, which already records its base's parks.
         let outer = wrap_composite(composite.clone(), &|tool: ToolRegistration| {
-            ToolRegistration {
+            Ok(ToolRegistration {
                 description: "outer".to_owned(),
                 ..tool
-            }
-        });
+            })
+        })
+        .unwrap();
         assert!(Arc::ptr_eq(&outer.execute, &composite.execute));
     }
 }

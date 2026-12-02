@@ -15,6 +15,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
+use pi_js::AbortReason;
 use serde::{Deserialize, Serialize};
 
 use crate::metrics::{
@@ -299,8 +300,12 @@ impl TelemetrySpan for InMemoryInertSpan {
         NOOP_TELEMETRY_CONTEXT.add_link(link);
     }
 
-    fn add_event(&self, name: &str, attributes: Option<&SpanAttributes>) {
-        NOOP_TELEMETRY_CONTEXT.add_event(name, attributes);
+    fn add_event(
+        &self,
+        name: &str,
+        attributes: Option<&SpanAttributes>,
+    ) -> Result<(), AbortReason> {
+        NOOP_TELEMETRY_CONTEXT.add_event(name, attributes)
     }
 
     fn set_attributes(&self, attributes: &SpanAttributes) {
@@ -375,7 +380,11 @@ impl TelemetrySpan for InMemorySpan {
         self.record(|recorded| recorded.links.extend(copy));
     }
 
-    fn add_event(&self, name: &str, attributes: Option<&SpanAttributes>) {
+    fn add_event(
+        &self,
+        name: &str,
+        attributes: Option<&SpanAttributes>,
+    ) -> Result<(), AbortReason> {
         let now = performance_now();
         self.record(|recorded| {
             recorded.events.push(MutableRecordedTelemetryEvent {
@@ -384,6 +393,7 @@ impl TelemetrySpan for InMemorySpan {
                 attributes: copy_attributes(attributes),
             });
         });
+        Ok(())
     }
 
     fn set_attributes(&self, attributes: &SpanAttributes) {
@@ -514,14 +524,16 @@ impl InMemoryInstrument {
 }
 
 impl TelemetryCounter for InMemoryInstrument {
-    fn add(&self, value: f64, attributes: Option<&SpanAttributes>) {
+    fn add(&self, value: f64, attributes: Option<&SpanAttributes>) -> Result<(), AbortReason> {
         self.measure(value, attributes, None);
+        Ok(())
     }
 }
 
 impl TelemetryUpDownCounter for InMemoryInstrument {
-    fn add(&self, value: f64, attributes: Option<&SpanAttributes>) {
+    fn add(&self, value: f64, attributes: Option<&SpanAttributes>) -> Result<(), AbortReason> {
         self.measure(value, attributes, None);
+        Ok(())
     }
 }
 
@@ -531,8 +543,9 @@ impl TelemetryHistogram for InMemoryInstrument {
         value: f64,
         attributes: Option<&SpanAttributes>,
         context: Option<&dyn TelemetryContext>,
-    ) {
+    ) -> Result<(), AbortReason> {
         self.measure(value, attributes, context);
+        Ok(())
     }
 }
 

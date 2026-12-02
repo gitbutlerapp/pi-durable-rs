@@ -13,6 +13,8 @@
 //!   are types only, with no runtime behaviour; Rust takes names and attributes as values and checks nothing, as
 //!   upstream does at runtime. [`SchemaTelemetrySpan`] is [`TelemetrySpan`].
 //! - Spans and contexts are `Send + Sync` and callback futures `Send`, so spans can cross tokio tasks and threads.
+//! - `TelemetrySpan::add_event` returns the adapter's throw as `Err`, so callers that catch it upstream (Durable's
+//!   reports and commit events) handle it as their `catch` does.
 
 pub mod memory;
 pub mod metrics;
@@ -26,6 +28,7 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use indexmap::IndexMap;
+use pi_js::AbortReason;
 use serde::{Deserialize, Serialize};
 
 use crate::metrics::{MetricKind, TelemetryMetricDefinition, TelemetryMetrics};
@@ -372,7 +375,9 @@ impl<C: TelemetryContext + ?Sized> TelemetryContextExt for C {}
 
 pub trait TelemetrySpan: TelemetryContext {
     fn add_link(&self, link: &SpanLink);
-    fn add_event(&self, name: &str, attributes: Option<&SpanAttributes>);
+    /// `Err` is the adapter's throw.
+    fn add_event(&self, name: &str, attributes: Option<&SpanAttributes>)
+    -> Result<(), AbortReason>;
     fn set_attributes(&self, attributes: &SpanAttributes);
     fn set_status(&self, status: &SpanStatus);
 }

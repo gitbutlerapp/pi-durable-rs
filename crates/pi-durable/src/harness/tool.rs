@@ -2760,7 +2760,7 @@ async fn start_nested_call(
         attributes.insert("tool.name".into(), name.into());
         context
             .telemetry()
-            .add_event("pi.durable.replay", Some(&attributes));
+            .add_event("pi.durable.replay", Some(&attributes))?;
     }
     Ok(id)
 }

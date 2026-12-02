@@ -13,8 +13,9 @@
 //!   handle does not cancel the job. Their callbacks are therefore `'static`.
 //! - `queueMicrotask` and `SETTLED.then` (the host dispatch of a commit) spawn a task on the current tokio runtime: it
 //!   runs after the publication that queued it, before the continuations of the waits that publication resolves.
-//! - Errors (`unknown`) are [`AbortReason`]s. A host observer's throw is its `Err`; a close listener's throw, a
-//!   telemetry adapter's and a Storage scope's are panics, which the Session catches as upstream catches the throw.
+//! - Errors (`unknown`) are [`AbortReason`]s. The throw of a host observer (`advance` and `end`), a close listener, a
+//!   telemetry adapter and a Storage scope is its `Err`, which the Session handles as upstream's catch does. A panic
+//!   is a bug and is not caught.
 //! - The clock (`now`) and the retention callbacks return their throw as `Err`, which the Session handles as
 //!   upstream's catch does: now, and the default.
 //! - The overloads of `snapshot`, `watchDoc`, `observeDoc` and `snapshotAsOf` take the owner and key as [`DocArgs`].
@@ -28,10 +29,8 @@
 //! - `GuardedStorage`'s set of calls underway is a count with a notifier. `toWellFormed` of a document key is the key
 //!   itself: a Rust string has no lone surrogates.
 
-use std::any::Any;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -56,7 +55,7 @@ use crate::errors::{ReadOnlySession, SessionFailed, StorageRequestError};
 use crate::ids::{Identity, identity_problem};
 use crate::timers::{Timers, host_timers};
 use crate::types::{
-    CommitChange, CommitChangeFn, CommitObservation, CommitObserver, CommitOptions,
+    CloseListener, CommitChange, CommitChangeFn, CommitObservation, CommitObserver, CommitOptions,
     CommitPersistence, CommitPublication, CommitResult, ConversationId, ConversationQuery,
     ConversationRecord, Cursor, Detach, DocArgs, DocumentAddress, DocumentCommitChange,
     DocumentContent, DocumentId, DocumentObserver, DocumentPoint, DocumentQuery, DocumentReader,
@@ -411,7 +410,7 @@ struct State {
     /// The Session's own listeners, such as its scheduler's: they keep memory in step with storage, so a throw fails
     /// it.
     internal_listeners: IndexMap<u64, InternalListener>,
-    close_listeners: IndexMap<u64, Arc<dyn Fn() + Send + Sync>>,
+    close_listeners: IndexMap<u64, Arc<CloseListener>>,
     next_listener: u64,
     /// The end of the last line job: the line runs one job at a time.
     tail: Signal,
@@ -1263,13 +1262,7 @@ impl SessionImpl {
             timer.disarm();
         }
         for listener in listeners {
-            contained(
-                || {
-                    listener();
-                    Ok(())
-                },
-                |error| self.report(error, LISTENER, None),
-            );
+            contained(|| listener(), |error| self.report(error, LISTENER, None));
         }
     }
 
@@ -1404,10 +1397,7 @@ impl SessionImpl {
 
     /// Register a listener called synchronously when close begins, also when a failure closes the Session (`failure`
     /// is then set). It must not block or call Session operations; a throw is reported.
-    pub fn try_subscribe_close(
-        &self,
-        listener: Arc<dyn Fn() + Send + Sync>,
-    ) -> Result<Detach, AbortReason> {
+    pub fn try_subscribe_close(&self, listener: Arc<CloseListener>) -> Result<Detach, AbortReason> {
         self.assert_usable()?;
         let id = self.next_listener();
         self.state.lock().close_listeners.insert(id, listener);
@@ -2243,14 +2233,11 @@ impl SessionImpl {
         failure
     }
 
-    /// At publication: record a commit's telemetry event. A panicking adapter is reported, as publication must not
+    /// At publication: record a commit's telemetry event. A throwing adapter is reported, as publication must not
     /// fail.
     fn event(&self, name: &str, attributes: &SpanAttributes, context: &Context) {
-        let telemetry = context.telemetry();
-        if let Err(panic) = catch_unwind(AssertUnwindSafe(|| {
-            telemetry.add_event(name, Some(attributes));
-        })) {
-            self.report(panic_reason(panic), TELEMETRY, Some(context));
+        if let Err(error) = context.telemetry().add_event(name, Some(attributes)) {
+            self.report(error, TELEMETRY, Some(context));
         }
     }
 
@@ -2549,13 +2536,14 @@ impl SessionImpl {
         };
         let unsubscribe_commit = self.follow_commits(listener)?;
         follow.lock().unsubscribe_commit = Some(unsubscribe_commit);
-        let close_listener: Arc<dyn Fn() + Send + Sync> = {
+        let close_listener: Arc<CloseListener> = {
             let observer = observer.clone();
             let session = self.weak.clone();
             Arc::new(move || {
                 detach();
                 let failure = session.upgrade().and_then(|session| session.failure());
                 observer.end(close_end_of(&*observer, &close_ends(failure.as_ref())));
+                Ok(())
             })
         };
         let unsubscribe_close = self.try_subscribe_close(close_listener)?;
@@ -2793,7 +2781,7 @@ impl SessionImpl {
     }
 
     /// Run one commit's publication inside the Storage's own scope (`Storage::publishing`), such as a store host's
-    /// batch. `None` when it ran at once, else settles once it ran. A Storage that panics instead of running it is
+    /// batch. `None` when it ran at once, else settles once it ran. A Storage that throws instead of running it is
     /// reported, and the publication runs directly: the commit is stored, so it must be published.
     fn publishing(
         &self,
@@ -2813,10 +2801,8 @@ impl SessionImpl {
             }
         };
         let scoped = run.clone();
-        if let Err(panic) = catch_unwind(AssertUnwindSafe(|| {
-            self.storage.publishing(Box::new(scoped), context);
-        })) {
-            self.report(panic_reason(panic), LISTENER, Some(context));
+        if let Err(error) = self.storage.publishing(Box::new(scoped), context) {
+            self.report(error, LISTENER, Some(context));
             run();
         }
         if once.lock().is_none() {
@@ -3151,7 +3137,9 @@ impl Session for SessionImpl {
         match self.try_observe_commits(observer.clone()) {
             Ok(observation) => observation,
             Err(error) => {
-                observer.end(WatchEnd::Failed { error });
+                if let Err(error) = observer.end(WatchEnd::Failed { error }) {
+                    self.report(error, LISTENER, None);
+                }
                 CommitObservation {
                     detach: Arc::new(|| {}),
                 }
@@ -3159,28 +3147,26 @@ impl Session for SessionImpl {
         }
     }
 
-    fn subscribe_close(&self, listener: Box<dyn Fn() + Send + Sync>) -> Detach {
+    fn subscribe_close(&self, listener: Box<CloseListener>) -> Detach {
         self.try_subscribe_close(Arc::from(listener))
             .unwrap_or_else(|_| Arc::new(|| {}))
     }
 }
 
-/// Run a host callback that must not fail its caller: an `Err` or a panic goes to `on_error`.
+/// Run a host callback that must not fail its caller: its `Err`, the callback's throw, goes to `on_error`.
 pub fn contained(
     callback: impl FnOnce() -> Result<(), AbortReason>,
     on_error: impl FnOnce(AbortReason),
 ) {
-    match catch_unwind(AssertUnwindSafe(callback)) {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => on_error(error),
-        Err(panic) => on_error(panic_reason(panic)),
+    if let Err(error) = callback() {
+        on_error(error);
     }
 }
 
 /// A synchronous observer as Durable attaches it: `Observer` (`advance` gets a `WatchCall`) or `CommitObserver`.
 pub trait SyncObserver<A>: Send + Sync {
     fn advance(&self, call: &A, context: &Context) -> Result<(), AbortReason>;
-    fn end(&self, end: WatchEnd);
+    fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
 }
 
 /// A `CommitObserver` as a [`SyncObserver`].
@@ -3191,8 +3177,8 @@ impl SyncObserver<CommitPublication> for CommitObserverAdapter {
         self.0.advance(call, context)
     }
 
-    fn end(&self, end: WatchEnd) {
-        self.0.end(end);
+    fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
+        self.0.end(end)
     }
 }
 
@@ -3204,8 +3190,8 @@ impl SyncObserver<WatchCall<JsonObject>> for DocumentObserverAdapter {
         self.0.advance(call.clone(), context)
     }
 
-    fn end(&self, end: WatchEnd) {
-        self.0.end(end);
+    fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
+        self.0.end(end)
     }
 }
 
@@ -3244,13 +3230,7 @@ impl<A> GuardedObserver<A> {
             let end = WatchEnd::ListenerError {
                 error: to_error(error),
             };
-            contained(
-                || {
-                    observer.end(end);
-                    Ok(())
-                },
-                |error| report(error, None),
-            );
+            contained(|| observer.end(end), |error| report(error, None));
         }
     }
 
@@ -3264,24 +3244,14 @@ impl<A> GuardedObserver<A> {
         let Some((observer, report)) = current else {
             return;
         };
-        let result = match catch_unwind(AssertUnwindSafe(|| observer.advance(call, context))) {
-            Ok(result) => result,
-            Err(panic) => Err(panic_reason(panic)),
-        };
-        if let Err(error) = result {
+        if let Err(error) = observer.advance(call, context) {
             self.fault(&observer, &report, error, context);
         }
     }
 
     pub fn end(&self, end: WatchEnd) {
         if let Some((observer, report)) = self.release() {
-            contained(
-                || {
-                    observer.end(end);
-                    Ok(())
-                },
-                |error| report(error, None),
-            );
+            contained(|| observer.end(end), |error| report(error, None));
         }
     }
 
@@ -3590,8 +3560,12 @@ impl Storage for GuardedStorage {
     }
 
     /// The backend's own scope for a publication (`Storage::publishing`); not a call to guard.
-    fn publishing(&self, publish: Box<dyn FnOnce() + Send>, context: &Context) {
-        scope_of(&*self.storage, publish, context);
+    fn publishing(
+        &self,
+        publish: Box<dyn FnOnce() + Send>,
+        context: &Context,
+    ) -> Result<(), AbortReason> {
+        scope_of(&*self.storage, publish, context)
     }
 
     async fn mint_id(&self) -> Result<u64, AbortReason> {
@@ -3824,18 +3798,6 @@ fn document_error(failure: DocumentError) -> AbortReason {
     }
 }
 
-/// A panic's payload as the error it stands for.
-fn panic_reason(panic: Box<dyn Any + Send>) -> AbortReason {
-    let message = if let Some(message) = panic.downcast_ref::<&str>() {
-        (*message).to_owned()
-    } else if let Some(message) = panic.downcast_ref::<String>() {
-        message.clone()
-    } else {
-        "panic".to_owned()
-    };
-    error(message)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4017,8 +3979,9 @@ mod tests {
             Ok(())
         }
 
-        fn end(&self, end: WatchEnd) {
+        fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {
             self.ends.lock().push(end);
+            Ok(())
         }
     }
 
@@ -4307,7 +4270,9 @@ mod tests {
             Ok(())
         }
 
-        fn end(&self, _end: WatchEnd) {}
+        fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {
+            Ok(())
+        }
     }
 
     #[tokio::test]
@@ -4668,7 +4633,10 @@ mod tests {
         let closing = Arc::new(AtomicBool::new(false));
         let closed = closing.clone();
         session
-            .try_subscribe_close(Arc::new(move || closed.store(true, Ordering::SeqCst)))
+            .try_subscribe_close(Arc::new(move || {
+                closed.store(true, Ordering::SeqCst);
+                Ok(())
+            }))
             .unwrap();
         session
             .commit_with(
@@ -4833,9 +4801,10 @@ mod tests {
             Ok(())
         }
 
-        fn end(&self, end: WatchEnd) {
+        fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {
             self.calls.lock().push(format!("end {end:?}"));
             self.ends.lock().push(end);
+            Ok(())
         }
     }
 
@@ -4896,24 +4865,17 @@ mod tests {
     }
 
     #[test]
-    fn contained_reports_errors_and_panics() {
+    fn contained_reports_errors() {
         let reported = Mutex::new(Vec::new());
         contained(
             || Err(error("failed")),
             |error| reported.lock().push(error_message(&error)),
         );
         contained(
-            || panic!("panicked"),
-            |error| reported.lock().push(error_message(&error)),
-        );
-        contained(
             || Ok(()),
             |error| reported.lock().push(error_message(&error)),
         );
-        assert_eq!(
-            reported.lock().clone(),
-            vec!["failed".to_owned(), "panicked".to_owned()]
-        );
+        assert_eq!(reported.lock().clone(), vec!["failed".to_owned()]);
     }
 
     #[tokio::test]

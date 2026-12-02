@@ -78,21 +78,35 @@ mod metrics {
         let metrics = Arc::new(create_typed_metrics(adapter.clone(), &[&traffic, &latency]));
         metrics
             .counter("network.bytes")
-            .add(128.0, Some(&attributes([("direction", "out".into())])));
-        metrics.up_down_counter("network.active").add(1.0, None);
-        metrics.up_down_counter("network.active").add(-1.0, None);
+            .add(128.0, Some(&attributes([("direction", "out".into())])))
+            .unwrap();
+        metrics
+            .up_down_counter("network.active")
+            .add(1.0, None)
+            .unwrap();
+        metrics
+            .up_down_counter("network.active")
+            .add(-1.0, None)
+            .unwrap();
         let typed = metrics.clone();
         adapter
             .start_span(SpanOptions::new("request"), |span| async move {
-                typed.histogram("call.duration").record(
-                    12.0,
-                    Some(&attributes([("method", "read".into())])),
-                    Some(&*span),
-                );
-                typed.histogram("call.duration").record(13.0, None, None);
                 typed
                     .histogram("call.duration")
-                    .record(14.0, None, Some(&*span));
+                    .record(
+                        12.0,
+                        Some(&attributes([("method", "read".into())])),
+                        Some(&*span),
+                    )
+                    .unwrap();
+                typed
+                    .histogram("call.duration")
+                    .record(13.0, None, None)
+                    .unwrap();
+                typed
+                    .histogram("call.duration")
+                    .record(14.0, None, Some(&*span))
+                    .unwrap();
                 Ok::<_, Infallible>(())
             })
             .await
@@ -136,11 +150,10 @@ mod metrics {
         }));
         let adapter = InMemoryTelemetryContext::new();
         let metrics = create_typed_metrics(adapter.clone(), &[&schema]);
-        metrics.histogram("required").record(
-            1.0,
-            Some(&attributes([("cache", true.into())])),
-            None,
-        );
+        metrics
+            .histogram("required")
+            .record(1.0, Some(&attributes([("cache", true.into())])), None)
+            .unwrap();
         let measurements = adapter.get_metrics();
         assert_eq!(measurements.len(), 1);
         assert_eq!(measurements[0].description.as_deref(), Some("Required tag"));
@@ -163,11 +176,13 @@ mod metrics {
         );
         telemetry
             .start_span(SpanOptions::new("request"), |span| async move {
-                histogram.record(
-                    1.0,
-                    Some(&attributes([("tags", vec!["original"].into())])),
-                    Some(&*span),
-                );
+                histogram
+                    .record(
+                        1.0,
+                        Some(&attributes([("tags", vec!["original"].into())])),
+                        Some(&*span),
+                    )
+                    .unwrap();
                 Ok::<_, Infallible>(())
             })
             .await
@@ -209,8 +224,10 @@ mod metrics {
             &NOOP_TELEMETRY_METRICS.counter("other", None)
         ));
         // `Object.isFrozen` on the instruments: they have no state to change.
-        counter.add(1.0, Some(&attributes));
-        active.add(-1.0, Some(&attributes));
-        histogram.record(1.0, Some(&attributes), Some(&**NOOP_TELEMETRY_CONTEXT));
+        counter.add(1.0, Some(&attributes)).unwrap();
+        active.add(-1.0, Some(&attributes)).unwrap();
+        histogram
+            .record(1.0, Some(&attributes), Some(&**NOOP_TELEMETRY_CONTEXT))
+            .unwrap();
     }
 }
