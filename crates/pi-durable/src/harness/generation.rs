@@ -3492,6 +3492,56 @@ mod tests {
         .unwrap();
     }
 
+    /// `convert_partial()`'s `copyJson(partial)` copies the content blocks as they are stored too: each block's keys in
+    /// their order and the keys the block types do not model, such as a provider's that this port does not model.
+    #[tokio::test]
+    async fn convert_partial_keeps_the_stored_block_key_order_and_unmodeled_keys() {
+        let session = session_with_root().await;
+        let mut stored = partial();
+        stored["content"] = json!([
+            { "text": "Hel", "cacheHint": { "z": 1, "a": 2 }, "type": "text", "textSignature": "sig" },
+            { "thinkingSignature": "t", "type": "thinking", "thinking": "hm", "providerId": "r1" },
+            {
+                "arguments": { "b": 1, "a": 2 }, "name": "read", "id": "call_1", "type": "toolCall",
+                "serverSide": true,
+            },
+        ]);
+        let written = stored.clone();
+        commit(&session, move |tx| {
+            async move {
+                let live = live_draft(tx).await?;
+                set(
+                    &live,
+                    "generation",
+                    json!({ "attempt": 1, "message": written }),
+                )?;
+                convert_partial(tx, &live, ROOT_CONVERSATION_ID).await?;
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        commit(&session, move |tx| {
+            async move {
+                let entry = tx.latest_entry_id(ROOT_CONVERSATION_ID).await?.unwrap();
+                let record = tx.entry(entry).await?.unwrap();
+                let mut message = stored;
+                message["stopReason"] = json!("aborted");
+                assert_eq!(
+                    pi_js::to_string(&record).unwrap(),
+                    pi_js::stringify(&json!({
+                        "model": [message], "kind": "pi.assistant", "id": entry.0, "conversationId": 1,
+                    }))
+                );
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+    }
+
     /// `startRun()` writes `{ taskId, inputs, turns, first? }` and creates a generation at `prepare`, attempt 1;
     /// `keepFailure` keeps `runFailure`.
     #[tokio::test]
@@ -3667,6 +3717,30 @@ mod tests {
             result: None,
         };
         assert_eq!(yield_continuation(&aborted), None);
+    }
+
+    /// A continuation is the task result's `continue` value as is: the user message `concludeAnswer()` builds from it
+    /// holds each item's keys in their order, with the keys the content types do not model.
+    #[test]
+    fn yield_continuations_keep_the_content_json() {
+        let content = json!([
+            { "text": "go on", "type": "text", "cacheControl": { "type": "ephemeral" } },
+            { "mimeType": "image/png", "data": "AA", "type": "image", "detail": "low" },
+        ]);
+        let outcome = TaskOutcome::Completed {
+            result: json!({ "continue": content }),
+        };
+        let continues = yield_continuation(&outcome).unwrap();
+        let user: Message = from_json(json!({
+            "role": "user",
+            "content": continues,
+            "timestamp": 7,
+        }))
+        .unwrap();
+        assert_eq!(
+            pi_js::to_string(&user).unwrap(),
+            pi_js::stringify(&json!({ "role": "user", "content": content, "timestamp": 7 }))
+        );
     }
 
     #[test]

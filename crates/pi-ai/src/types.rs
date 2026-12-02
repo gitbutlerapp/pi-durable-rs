@@ -35,10 +35,11 @@
 //!   different orders and stored JSON keeps them: the order it was read with, or the one the provider sets. Without
 //!   one it writes `input, output, cacheRead, cacheWrite, totalTokens, cost`, then the optional counters, the order of
 //!   the object Anthropic, OpenAI Codex and faux start from and append counters to.
-//! - Messages keep the order of the keys of the JSON they were read from and the keys they do not model in a
-//!   [`MessageJson`] field, so a stored message written back, such as durable generation.ts `convertPartial`'s
-//!   `{ ...copyJson(partial), stopReason }` or a queued write's entry draft, keeps the object's order and every
-//!   field, as the copy does.
+//! - Messages and their content blocks (`TextContent`, `ThinkingContent`, `ImageContent`, `ToolCall`) keep the order
+//!   of the keys of the JSON they were read from and the keys they do not model in a [`MessageJson`] field, so a
+//!   stored message written back, such as durable generation.ts `convertPartial`'s `{ ...copyJson(partial),
+//!   stopReason }`, a queued write's entry draft or an `onYield` task's `continue` content, keeps every object's
+//!   order and every field, as the copy does. Blocks from providers this port does not model keep their keys.
 //!
 //! Not ported:
 //! - `ApiOptionsMap`, `ApiStreamOptions`: type-level mapping from an API name to its options type, which Rust can't
@@ -693,13 +694,17 @@ tag!(ImageType::Image = "image");
 tag!(ToolCallType::ToolCall = "toolCall");
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct TextContent {
     pub r#type: TextType,
     pub text: String,
     /// e.g., for OpenAI responses, message metadata (legacy id string or TextSignatureV1 JSON)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_signature: Option<String>,
+    /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
+    /// model (crate docs, deviations).
+    #[serde(skip)]
+    pub json: MessageJson,
 }
 
 impl TextContent {
@@ -708,12 +713,13 @@ impl TextContent {
             r#type: TextType::Text,
             text: text.into(),
             text_signature: None,
+            json: MessageJson::default(),
         }
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct ThinkingContent {
     pub r#type: ThinkingType,
     pub thinking: String,
@@ -725,6 +731,10 @@ pub struct ThinkingContent {
     /// to the API for multi-turn continuity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub redacted: Option<bool>,
+    /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
+    /// model (crate docs, deviations).
+    #[serde(skip)]
+    pub json: MessageJson,
 }
 
 impl ThinkingContent {
@@ -734,18 +744,23 @@ impl ThinkingContent {
             thinking: thinking.into(),
             thinking_signature: None,
             redacted: None,
+            json: MessageJson::default(),
         }
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct ImageContent {
     pub r#type: ImageType,
     /// base64 encoded image data
     pub data: String,
     /// e.g., "image/jpeg", "image/png"
     pub mime_type: String,
+    /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
+    /// model (crate docs, deviations).
+    #[serde(skip)]
+    pub json: MessageJson,
 }
 
 impl ImageContent {
@@ -754,12 +769,13 @@ impl ImageContent {
             r#type: ImageType::Image,
             data: data.into(),
             mime_type: mime_type.into(),
+            json: MessageJson::default(),
         }
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct ToolCall {
     pub r#type: ToolCallType,
     pub id: String,
@@ -775,6 +791,10 @@ pub struct ToolCall {
     /// Describes the problem and includes the text the model sent; tool argument validation fails with it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arguments_error: Option<String>,
+    /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
+    /// model (crate docs, deviations).
+    #[serde(skip)]
+    pub json: MessageJson,
 }
 
 impl ToolCall {
@@ -787,6 +807,7 @@ impl ToolCall {
             thought_signature: None,
             namespace: None,
             arguments_error: None,
+            json: MessageJson::default(),
         }
     }
 }
@@ -1167,15 +1188,21 @@ const ASSISTANT_MESSAGE_KEYS: [&str; 18] = [
     "thinkingLevel",
 ];
 
-/// What the JSON object a message was read from holds beyond the message's typed fields: the order of its keys and
-/// the values of the keys the message type does not model. A message writes the keys in that order, then the keys it
-/// has that the order does not list, as JavaScript appends a key an object did not have. A message built in Rust has
-/// neither and writes its fields in declaration order.
+/// What the JSON object a message or content block was read from holds beyond its typed fields: the order of its keys
+/// and the values of the keys its type does not model. A message or block writes the keys in that order, then the
+/// keys it has that the order does not list, as JavaScript appends a key an object did not have. One built in Rust
+/// has neither and writes its fields in declaration order.
 ///
 /// Equality compares the unmodeled values and ignores the order, as `toEqual` does.
+///
+/// One pointer wide, so blocks built in Rust, which have no record, stay as small as their fields.
 #[derive(Clone, Debug, Default)]
-pub struct MessageJson {
-    keys: Option<Arc<[String]>>,
+pub struct MessageJson(Option<Arc<ReadJson>>);
+
+/// The record a [`MessageJson`] holds for a message or block read from JSON.
+#[derive(Debug)]
+struct ReadJson {
+    keys: Box<[String]>,
     unmodeled: JsonObject,
 }
 
@@ -1191,14 +1218,11 @@ impl MessageJson {
             unmodeled.insert(key.clone(), value.take());
             false
         });
-        Self {
-            keys: Some(keys),
-            unmodeled,
-        }
+        Self(Some(Arc::new(ReadJson { keys, unmodeled })))
     }
 
     fn is_empty(&self) -> bool {
-        self.keys.is_none() && self.unmodeled.is_empty()
+        self.0.is_none()
     }
 
     /// Write `fields`, a message's typed fields, with the unmodeled keys, in this order.
@@ -1208,11 +1232,14 @@ impl MessageJson {
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
-        for (key, value) in &self.unmodeled {
+        let Some(read) = &self.0 else {
+            return fields.serialize(serializer);
+        };
+        for (key, value) in &read.unmodeled {
             fields.entry(key.clone()).or_insert_with(|| value.clone());
         }
         let mut map = serializer.serialize_map(Some(fields.len()))?;
-        for key in self.keys.as_deref().unwrap_or_default() {
+        for key in &read.keys {
             if let Some(value) = fields.shift_remove(key) {
                 map.serialize_entry(key, &value)?;
             }
@@ -1222,15 +1249,24 @@ impl MessageJson {
         }
         map.end()
     }
+
+    /// The values of the keys the type does not model.
+    fn unmodeled(&self) -> Option<&JsonObject> {
+        self.0
+            .as_deref()
+            .map(|read| &read.unmodeled)
+            .filter(|unmodeled| !unmodeled.is_empty())
+    }
 }
 
 impl PartialEq for MessageJson {
     fn eq(&self, other: &Self) -> bool {
-        self.unmodeled == other.unmodeled
+        self.unmodeled() == other.unmodeled()
     }
 }
 
-/// Serde for a message type that keeps a [`MessageJson`] in its `json` field; `$keys` lists the keys it models.
+/// Serde for a message or content block type that keeps a [`MessageJson`] in its `json` field; `$keys` lists the keys
+/// it models.
 macro_rules! keeps_message_json {
     ($name:ident, $keys:expr) => {
         impl Serialize for $name {
@@ -1248,7 +1284,7 @@ macro_rules! keeps_message_json {
         }
 
         impl<'de> Deserialize<'de> for $name {
-            /// Reads a message, the order of its keys and the keys it does not model.
+            /// Reads a message or block, the order of its keys and the keys it does not model.
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 let mut object = JsonObject::deserialize(deserializer)?;
                 let json = MessageJson::take(&mut object, &$keys);
@@ -1287,6 +1323,24 @@ keeps_message_json!(
         "isError",
         "durationMs",
         "timestamp",
+    ]
+);
+keeps_message_json!(TextContent, ["type", "text", "textSignature"]);
+keeps_message_json!(
+    ThinkingContent,
+    ["type", "thinking", "thinkingSignature", "redacted"]
+);
+keeps_message_json!(ImageContent, ["type", "data", "mimeType"]);
+keeps_message_json!(
+    ToolCall,
+    [
+        "type",
+        "id",
+        "name",
+        "arguments",
+        "thoughtSignature",
+        "namespace",
+        "argumentsError",
     ]
 );
 
@@ -2076,6 +2130,35 @@ mod tests {
         );
         let read: AssistantMessage = serde_json::from_value(value).unwrap();
         assert_eq!(read, built);
+    }
+
+    /// Content blocks read from JSON write their keys in the order they read them, with the keys they do not model;
+    /// equality ignores the order. Blocks built in Rust write declaration order.
+    #[test]
+    fn content_blocks_keep_the_order_and_unmodeled_keys_they_were_read_with() {
+        let text = concat!(
+            r#"[{"text":"a","type":"text","cache":{"b":1,"a":2}},"#,
+            r#"{"thinking":"t","redacted":false,"type":"thinking","extra":1},"#,
+            r#"{"arguments":{"z":1,"y":2},"type":"toolCall","name":"n","id":"c","server":true}]"#,
+        );
+        let content: Vec<AssistantContent> = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&content).unwrap()),
+            text
+        );
+        let image = r#"[{"mimeType":"image/png","type":"image","data":"AA","detail":"low"}]"#;
+        let user: Vec<TextOrImageContent> = serde_json::from_str(image).unwrap();
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(&user).unwrap()),
+            image
+        );
+        let reordered: TextContent =
+            serde_json::from_str(r#"{"text":"a","type":"text"}"#).unwrap();
+        assert_eq!(reordered, TextContent::new("a"));
+        assert_eq!(
+            pi_js::stringify(&serde_json::to_value(TextContent::new("a")).unwrap()),
+            r#"{"type":"text","text":"a"}"#
+        );
     }
 
     /// Every message role keeps the order and unmodeled keys of the JSON it was read from, through `Message`.
