@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:32:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:32:39+01:00; do not edit.
 
 ## Status
 
@@ -421,7 +421,7 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
-| fix-setup-js-compat-4 | running |  |  |
+| fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | todo |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -631,11 +631,6 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 
 ## Last events
 
-- 2026-12-02T12:09:47+01:00 started task=fix-setup-js-compat-5, agent=2659
-- 2026-12-02T12:09:59+01:00 requeue task=fix-diff-harness-crash-1, reason=the main checkout was dirty when it tried to land, text=4: the crash lost the model request. Upstream retries it after a 2000 ms backoff, which is past `advance: 0`, so the signal step finds no tool task.
-- tool-signal 7: the `ask` tool is unsafe to replay, so upstream fails it as interrupted and no task is left to signal.
-
-The disk was full, which broke one test run. Each slot's target directory holds about 120 GB. In my slot, target/debug/build and target/debug/incremental held 118 GB of old build outputs, and I deleted the ones older than an hour.
 - 2026-12-02T12:09:59+01:00 finished task=fix-diff-harness-crash-1, state=done, outcome=REQUEUE
 - 2026-12-02T12:09:59+01:00 claim task=fix-setup-js-compat-4, slot=1, attempt=1
 - 2026-12-02T12:09:59+01:00 started task=fix-setup-js-compat-4, agent=2660
@@ -664,3 +659,5 @@ The disk was full, which broke one test run. Each slot's target directory holds 
 - 2026-12-02T12:29:10+01:00 started task=durable-harness-tests-runs, agent=2668
 - 2026-12-02T12:30:23+01:00 fix-added task=fix-durable-harness-tests-ownership-1, source=durable-harness-tests-ownership, findings=2
 - 2026-12-02T12:32:36+01:00 notes-added task=fix-durable-harness-tests-ownership-1, text=audited (scheduler ordering)
+- 2026-12-02T12:32:39+01:00 audit-done task=fix-setup-js-compat-4, findings=0, fix=
+- 2026-12-02T12:32:39+01:00 finished task=audit:fix-setup-js-compat-4, state=done, outcome=AUDITED

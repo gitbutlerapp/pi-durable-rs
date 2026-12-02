@@ -441,11 +441,11 @@
   "result": "1 findings, fix task fix-durable-harness-tests-hooks-1"
  },
  "fix-setup-js-compat-4": {
-  "status": "running",
+  "status": "done",
   "commit": "b0b46714900ebf1eed0f563a86767e00f4d429ce",
-  "agent": 2667,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  },
  "fix-setup-js-compat-5": {
   "status": "todo",
