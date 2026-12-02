@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:50:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:50:46+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 107 done, 0 failed, 0 deferred, 3 running, 50 todo, of 160.
+Tasks: 107 done, 0 failed, 0 deferred, 4 running, 49 todo, of 160.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 107 done, 0 failed, 0 deferred, 3 running, 50 todo, of 160.
 
 ## Next
 
-Ready: fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-ai-codex-src-1 (agent 2520, slot 2).
+Ready: mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-images-1 (agent 2521, slot 3), fix-ai-codex-src-1 (agent 2520, slot 2).
 
 ## For David
 
@@ -359,8 +359,6 @@ After fix-durable-images-2 at 2026-12-02T04:50:36+01:00:
 
 ## Last events
 
-- 2026-12-02T04:41:36+01:00 notes-added task=fix-scenarios-provider-1, text=record respond step positions
-- 2026-12-02T04:43:22+01:00 done task=fix-ai-anthropic-src-1, commit=a14fbcd00e8d328bfd64f21199c9cc3743530dae
 - 2026-12-02T04:43:22+01:00 for-david task=fix-ai-anthropic-src-1, item=none. The supervisor decided the federation finding for David: the gap stays, and PORTING.md now has a row for it.
 - 2026-12-02T04:43:22+01:00 finished task=fix-ai-anthropic-src-1, state=done, outcome=DONE
 - 2026-12-02T04:43:22+01:00 claim task=fix-scenarios-provider-1, slot=2, attempt=1
@@ -389,3 +387,5 @@ After fix-durable-images-2 at 2026-12-02T04:50:36+01:00:
 - 2026-12-02T04:50:14+01:00 notes-added task=durable-harness-tests-runs, text=missing call-time tests
 - 2026-12-02T04:50:45+01:00 done task=fix-durable-images-2, commit=1492530cba561764d7ba89367ae6c4c36f294ff3
 - 2026-12-02T04:50:45+01:00 finished task=fix-durable-images-2, state=done, outcome=DONE
+- 2026-12-02T04:50:45+01:00 claim task=fix-durable-images-1, slot=3, attempt=1
+- 2026-12-02T04:50:46+01:00 started task=fix-durable-images-1, agent=2521
