@@ -11,7 +11,9 @@
 //! - `exec` runs the child in its own process group, not in its own session as Node's `detached` does with `setsid`.
 //!   Killing the process group still kills the command's descendants. A new session needs a `pre_exec` hook, which
 //!   makes std spawn with `fork` instead of `posix_spawn`, and on macOS a forked child of a process that runs FSEvents
-//!   streams (the native watcher) was killed with SIGKILL before `exec` in about one run of ten. Output is read in a `select!` loop instead of stream events: spill writes are awaited in
+//!   streams (the native watcher) was killed with SIGKILL before `exec` in about one run of ten. For the same reason `exec` looks a
+//!   program without a slash up in the child's `PATH` itself, as libuv does, and spawns it at its full path: std
+//!   forks to look it up. Output is read in a `select!` loop instead of stream events: spill writes are awaited in
 //!   the loop, which pauses reading as upstream's backpressure does, and the 100 ms post-exit grace counts only time
 //!   spent waiting for output. An `exec` future dropped before its command exited kills the command's process group;
 //!   a JavaScript promise cannot be dropped.
@@ -1335,6 +1337,25 @@ async fn wait_aborted(signal: Option<&AbortSignal>) {
     }
 }
 
+/// The paths `exec` tries to spawn `program` at, in order: libuv's `uv__spawn_resolve_and_spawn`, which Node's
+/// `spawn` uses on macOS. A program without a slash is looked up in the child's `PATH` (`/usr/bin:/bin` without
+/// one), and every entry is tried until one spawns. An entry that is missing, not a directory or not executable
+/// moves on to the next; EACCES from any entry wins over a later ENOENT.
+///
+/// Rust's std looks a program up itself only by forking: with the child's `PATH` set and a program without a slash
+/// it spawns with `fork` and `execvp` instead of `posix_spawn`. On macOS a forked child of a process that runs
+/// FSEvents streams was killed with SIGKILL before `exec` under load, and `exec("sh", ...)` returned exit code 137.
+/// Spawning at a full path keeps std on `posix_spawn`.
+fn spawn_candidates(program: &str, env: &IndexMap<String, String>, posix: bool) -> Vec<String> {
+    if !posix || program.contains('/') {
+        return vec![program.to_owned()];
+    }
+    let path = env.get("PATH").map_or("/usr/bin:/bin", String::as_str);
+    path.split(':')
+        .map(|dir| format!("{dir}/{program}"))
+        .collect()
+}
+
 /// A process killed by a signal (e.g. OOM killer) has no exit code; map it to the conventional 128 + signal number so
 /// callers do not mistake it for a successful exit.
 fn exit_code_of(status: ExitStatus) -> i32 {
@@ -1964,25 +1985,50 @@ impl Shell for NodeExecutionEnv {
             extra_env.as_ref(),
             options.inherit_env.unwrap_or(true),
         );
-        let mut spawn = tokio::process::Command::new(&program);
-        spawn
-            .args(&args)
-            .current_dir(&cwd)
-            .env_clear()
-            .envs(&env)
-            .stdin(if stdin_command.is_none() {
-                Stdio::null()
-            } else {
-                Stdio::piped()
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        #[cfg(unix)]
-        if platform() != "win32" {
-            // Node's `detached`: a process group of its own, so killing the group kills the command's descendants.
-            spawn.process_group(0);
+        let command_at = |candidate: &str| {
+            let mut spawn = tokio::process::Command::new(candidate);
+            #[cfg(unix)]
+            spawn.arg0(&program);
+            spawn
+                .args(&args)
+                .current_dir(&cwd)
+                .env_clear()
+                .envs(&env)
+                .stdin(if stdin_command.is_none() {
+                    Stdio::null()
+                } else {
+                    Stdio::piped()
+                })
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            #[cfg(unix)]
+            if platform() != "win32" {
+                // Node's `detached`: a process group of its own, so killing the group kills the command's
+                // descendants.
+                spawn.process_group(0);
+            }
+            spawn
+        };
+        let mut spawned: Result<tokio::process::Child, io::Error> =
+            Err(io::Error::from_raw_os_error(libc::ENOENT));
+        let mut saw_eacces = false;
+        for candidate in spawn_candidates(&program, &env, platform() != "win32") {
+            spawned = command_at(&candidate).spawn();
+            match &spawned {
+                Err(error) if error.raw_os_error() == Some(libc::EACCES) => saw_eacces = true,
+                Err(error)
+                    if matches!(error.raw_os_error(), Some(libc::ENOENT | libc::ENOTDIR)) => {}
+                _ => break,
+            }
         }
-        let mut child = match spawn.spawn() {
+        if saw_eacces
+            && spawned.as_ref().is_err_and(|error| {
+                matches!(error.raw_os_error(), Some(libc::ENOENT | libc::ENOTDIR))
+            })
+        {
+            spawned = Err(io::Error::from_raw_os_error(libc::EACCES));
+        }
+        let mut child = match spawned {
             Ok(child) => child,
             Err(error) => {
                 let code = error
@@ -2760,6 +2806,93 @@ mod tests {
             .unwrap_err();
         assert_eq!(missing.code, ExecutionErrorCode::SpawnError);
         assert_eq!(missing.message, "spawn /definitely/missing/program ENOENT");
+    }
+
+    #[tokio::test]
+    async fn looks_a_program_up_on_the_child_s_path_and_keeps_its_name_as_argv0() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let env = env(root.path());
+        let (missing_dir, bin, not_executable) = (
+            root.path().join("missing"),
+            root.path().join("bin"),
+            root.path().join("not-executable"),
+        );
+        std::fs::create_dir(&bin).unwrap();
+        std::fs::create_dir(&not_executable).unwrap();
+        std::fs::write(not_executable.join("tool"), "#!/bin/sh\necho wrong\n").unwrap();
+        let tool = bin.join("tool");
+        std::fs::write(&tool, "#!/bin/sh\nprintf '%s %s' \"$0\" \"$1\"\n").unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path_of = |dirs: &[&std::path::Path]| {
+            dirs.iter()
+                .map(|dir| dir.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(":")
+        };
+        let output = Arc::new(Mutex::new(String::new()));
+        let sink = Arc::clone(&output);
+        let options = |path: String| ShellExecOptions {
+            env: Some(IndexMap::from([("PATH".to_owned(), path)])),
+            inherit_env: Some(false),
+            on_output: Some({
+                let sink = Arc::clone(&sink);
+                Arc::new(move |text: &str, _: &Context, _: &ShellOutputInfo| {
+                    sink.lock().push_str(text);
+                    Ok(())
+                })
+            }),
+            ..ShellExecOptions::default()
+        };
+        // The missing entry and the entry whose `tool` is not executable are skipped, as libuv skips them.
+        let result = env
+            .exec(
+                vec!["tool".to_owned(), "arg".to_owned()].into(),
+                Some(options(path_of(&[&missing_dir, &not_executable, &bin]))),
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.exit_code, 0);
+        // A script's interpreter gets the path the program was found at, as from libuv.
+        assert_eq!(*output.lock(), format!("{} arg", tool.display()));
+
+        // A binary gets the name it was called by as argv[0], as from libuv.
+        output.lock().clear();
+        let result = env
+            .exec(
+                vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "printf %s \"$0\"".to_owned(),
+                ]
+                .into(),
+                Some(options("/bin".to_owned())),
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(output.lock().as_str(), "sh");
+
+        let missing = env
+            .exec(
+                vec!["tool".to_owned()].into(),
+                Some(options(path_of(&[&missing_dir]))),
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(missing.message, "spawn tool ENOENT");
+        let not_executable = env
+            .exec(
+                vec!["tool".to_owned()].into(),
+                Some(options(path_of(&[&not_executable, &missing_dir]))),
+                &BACKGROUND_CONTEXT,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(not_executable.message, "spawn tool EACCES");
     }
 
     #[tokio::test]
