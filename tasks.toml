@@ -2984,10 +2984,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- anthropic_auth_token:: anthropic_cache_write_1h_cost:: anthropic_eager_tool_input_compat:: anthropic_empty_thinking_signature_compat:: anthropic_error_tool_result_images:: anthropic_federation:: anthropic_force_adaptive_thinking:: anthropic_mid_conversation_effort:: anthropic_temperature_compat:: anthropic_thinking_disable:: cache_retention::"
 done = "python3 scripts/check-task.py ai-anthropic-tests-2"
 notes = "Credential-gated cases get #[ignore = \"credentials: <VAR>\"]; cases for phase-7 providers in cache-retention.test.ts get #[ignore = \"phase 7: <provider>\"].\nFrom ai-models-schema (60c197e): the env-api-keys tests in pi_ai_upstream set real process environment variables under a lock local to that module. anthropic_auth_token reads the same variables, and modules of one test binary run in parallel: move that lock to one shared helper of the pi_ai_upstream target and use it in both modules.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2580
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -8381,10 +8381,10 @@ skip_limit = 10
 check = "scripts/golden-read.sh"
 done = "python3 scripts/check-task.py fix-compat-golden-read-1"
 notes = "Fix the findings of the audit of compat-golden-read (.port/audits/compat-golden-read.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-durable/examples/golden_read.rs:736: the task asks for every built-in document value to be read into its Rust type, written back and compared byte for byte; the typed check reads only the stored base revisions (`WHERE r.kind = 'base'`). A value that only exists after deltas are applied, such as the current value of a document with deltas after its base (the app database has 4,080 delta revisions), is never read into `AgentState`, `InboxState` and the other value types. A delta that gives a value a shape the Rust types reject goes unreported, because the dump compares only the raw JSON from replay.\nIt waits for fix-ai-types-3, which changes ImageContent and reruns golden-read.sh. Read into the Rust types every current document value (after replaying its deltas) and every revision value the dump reads at earlier points, not only base revisions, and write each back for the byte-for-byte comparison.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:45:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:50:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 153 done, 0 failed, 0 deferred, 4 running, 26 todo, of 183.
+Tasks: 154 done, 0 failed, 0 deferred, 3 running, 26 todo, of 183.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
 - Phase 2: 30 of 33 done
-- Phase 3: 31 of 36 done
+- Phase 3: 32 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-compat-golden-read-1, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests.
-Running: durable-session-tests-4 (agent 2578, slot 2), ai-anthropic-tests-2 (agent 2580, slot 1), fix-schema-compiler-2 (agent 2581, slot 4), fix-durable-session-tests-3-1 (agent 2582, slot 3).
+Running: durable-session-tests-4 (agent 2578, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-durable-session-tests-3-1 (agent 2582, slot 3).
 
 ## For David
 
@@ -91,19 +91,20 @@ Found during the port:
 - 2026-12-02 durable-session-tests-2: audit finding [other] crates/pi-durable/src/session/transaction.rs:1615: upstream's `adopt`, `adoptHeld` and `CachedStorage.published` have no test hook; Rust adds thread-local spy hooks (`spy_adopt`, `spy_adopt_held`, `spy_published`, also `cached_storage.rs:132` and `transaction.rs:1733`) that are compiled into release builds and cost a thread-local lookup and a `RefCell` borrow on every call. David should decide whether to put them behind a test-only cargo feature or accept the cost.
 - 2026-12-02 compat-golden-read: Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust.
 - 2026-12-02 fix-fix-ca-skills-1-1: Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the supervisor decided. It is the same open question as the existing lone-surrogate item: matching it needs a string type that can hold lone surrogates. It is now a row in PORTING.md's deviation table.
+- 2026-12-02 ai-anthropic-tests-2: 3 cases are ignored with credentials: ANTHROPIC_API_KEY: anthropic_thinking_disable E2E and the two cache_retention cases that upstream skips without the key. They run once David provides the key.
 
 ## Score
 
-After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
+After ai-anthropic-tests-2 at 2026-12-02T07:50:33+01:00:
 
-- Upstream cases: 1863 of 3388 passing; 1914 ported, 56 skipped, 51 ignored.
+- Upstream cases: 1930 of 3388 passing; 1996 ported, 56 skipped, 66 ignored.
 - Differential tests: 99 of 99 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1863 | 0 to 99 | 0 to 123 | 137 |
+| 2026-12-02 | 178 to 1930 | 0 to 99 | 0 to 123 | 138 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -112,7 +113,7 @@ After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
-| pi-ai | 649 | 459 | 421 | 2 | 38 | 0/0 |
+| pi-ai | 649 | 541 | 488 | 2 | 53 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 479 | 476 | 0 | 3 | 76/76 |
@@ -126,7 +127,7 @@ After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 46 |
-| pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 182 |
+| pi-ai | 649 | 649 | 2 | 861 | 0 | 65 | 182 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
 | pi-durable | 1523 | 529 | 0 | 620 | 0 | 3 | 452 |
@@ -241,6 +242,26 @@ After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
 | ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_pi_s_built_in_tools_read_write_edit_bash` | credentials: ANTHROPIC_OAUTH_TOKEN |
 | ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_not_map_find_to_glob_find_is_not_a_cc_tool_name` | credentials: ANTHROPIC_OAUTH_TOKEN |
 | ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_custom_tools_that_don_t_match_any_cc_tool_names` | credentials: ANTHROPIC_OAUTH_TOKEN |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/anthropic_thinking_disable.rs | ignore `disables_thinking_for_claude_reasoning_models` | credentials: ANTHROPIC_API_KEY |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_use_default_cache_ttl_no_ttl_field_when_pi_cache_retention_is_not_set` | credentials: ANTHROPIC_API_KEY |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_use_1h_cache_ttl_when_pi_cache_retention_long` | credentials: ANTHROPIC_API_KEY |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_not_set_prompt_cache_retention_when_pi_cache_retention_is_not_set` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_set_prompt_cache_retention_to_24h_when_pi_cache_retention_long` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_set_prompt_cache_retention_for_non_api_openai_com_baseurl_by_default` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_prompt_cache_retention_when_supportslongcacheretention_is_false` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_prompt_cache_key_and_disable_implicit_writes_when_cacheretention_is_none` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_prompt_cache_options_for_models_that_reject_it` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_use_the_supported_long_cache_field_for_gpt_4o_mini` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_use_the_supported_long_cache_field_for_gpt_6_astra` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_use_the_supported_long_cache_field_for_gpt_6_sol` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_use_the_supported_long_cache_field_for_gpt_6_luna` | phase 7: openai-responses |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_set_prompt_cache_retention_for_non_api_openai_com_baseurl_by_default` | phase 7: openai-completions |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_prompt_cache_retention_when_supportslongcacheretention_is_false` | phase 7: openai-completions |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_long_cache_retention_for_opencode_deepseek_v4_1_flash` | phase 7: openai-completions |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_long_cache_retention_for_opencode_deepseek_v4_pro` | phase 7: openai-completions |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_long_cache_retention_for_opencode_minimax_m2_7` | phase 7: openai-completions |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_strict_field_on_tools_for_cerebras_gpt_oss_120b` | phase 7: openai-completions |
+| ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_strict_field_on_tools_for_cerebras_qwen_3_8_27b` | phase 7: openai-completions |
 | durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `projects_provider_owned_methods_names_and_status` | phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers |
@@ -391,6 +412,7 @@ After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
 | scenarios-provider | 2026-12-02T04:35 | 1 | f7f4a31be |
 | ai-anthropic-tests-1 | 2026-12-02T05:32 | 1 | 61d5d567d |
 | ai-codex-tests-1 | 2026-12-02T05:36 | 1 | 6b338d32e |
+| ai-anthropic-tests-2 | 2026-12-02T07:50 | 1 | 5ba0c72c5 |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -490,9 +512,6 @@ After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
 
 ## Last events
 
-- 2026-12-02T07:28:46+01:00 audit-done task=compat-golden-read, findings=1, fix=fix-compat-golden-read-1
-- 2026-12-02T07:28:46+01:00 finished task=audit:compat-golden-read, state=done, outcome=AUDITED
-- 2026-12-02T07:28:51+01:00 notes-added task=fix-compat-golden-read-1, text=type-check replayed values; waits for fix-ai-types-3
 - 2026-12-02T07:30:30+01:00 done task=fix-fix-ca-skills-1-1, commit=768412753f5c479c8d858e04cb1d61b6c349bdba
 - 2026-12-02T07:30:30+01:00 for-david task=fix-fix-ca-skills-1-1, item=Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the supervisor decided. It is the same open question as the existing lone-surrogate item: matching it needs a string type that can hold lone surrogates. It is now a row in PORTING.md's deviation table.
 - 2026-12-02T07:30:30+01:00 finished task=fix-fix-ca-skills-1-1, state=done, outcome=DONE
@@ -520,3 +539,6 @@ After fix-ai-types-3 at 2026-12-02T07:39:45+01:00:
 - 2026-12-02T07:39:57+01:00 finished task=fix-ai-types-3, state=done, outcome=DONE
 - 2026-12-02T07:39:57+01:00 claim task=fix-durable-session-tests-3-1, slot=3, attempt=1
 - 2026-12-02T07:39:58+01:00 started task=fix-durable-session-tests-3-1, agent=2582
+- 2026-12-02T07:50:49+01:00 done task=ai-anthropic-tests-2, commit=5ba0c72c5f626450d12a02513bd491c398616b65
+- 2026-12-02T07:50:49+01:00 for-david task=ai-anthropic-tests-2, item=3 cases are ignored with credentials: ANTHROPIC_API_KEY: anthropic_thinking_disable E2E and the two cache_retention cases that upstream skips without the key. They run once David provides the key.
+- 2026-12-02T07:50:49+01:00 finished task=ai-anthropic-tests-2, state=done, outcome=DONE
