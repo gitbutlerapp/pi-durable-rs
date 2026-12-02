@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:09:56+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:10:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 159 done, 0 failed, 0 deferred, 4 running, 22 todo, of 185.
+Tasks: 160 done, 0 failed, 0 deferred, 3 running, 22 todo, of 185.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 37 done
 - Phase 2: 34 of 35 done
-- Phase 3: 32 of 36 done
+- Phase 3: 33 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
-Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), ai-provider-tests (agent 2590, slot 4), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
+Running: ai-models-tests (agent 2588, slot 3), ai-provider-tests (agent 2590, slot 4), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
 
 ## For David
 
@@ -425,6 +425,7 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 | ai-anthropic-tests-1 | 2026-12-02T05:32 | 1 | 61d5d567d |
 | ai-codex-tests-1 | 2026-12-02T05:36 | 1 | 6b338d32e |
 | ai-anthropic-tests-2 | 2026-12-02T07:50 | 1 | 5ba0c72c5 |
+| ai-codex-tests-2 | 2026-12-02T08:10 | 1 | 07e31c251 |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -528,8 +529,6 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 
 ## Last events
 
-- 2026-12-02T07:53:36+01:00 started task=ai-codex-tests-2, agent=2584
-- 2026-12-02T07:53:36+01:00 started task=audit:durable-session-tests-4, agent=2585
 - 2026-12-02T07:57:03+01:00 fix-added task=fix-durable-session-tests-4-1, source=durable-session-tests-4, findings=2
 - 2026-12-02T07:57:03+01:00 audit-done task=durable-session-tests-4, findings=2, fix=fix-durable-session-tests-4-1
 - 2026-12-02T07:57:03+01:00 finished task=audit:durable-session-tests-4, state=done, outcome=AUDITED
@@ -558,3 +557,5 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 - 2026-12-02T08:07:56+01:00 finished task=fix-schema-compiler-2, state=done, outcome=DONE
 - 2026-12-02T08:07:56+01:00 claim task=ai-provider-tests, slot=4, attempt=1
 - 2026-12-02T08:09:56+01:00 started task=ai-provider-tests, agent=2590
+- 2026-12-02T08:10:05+01:00 done task=ai-codex-tests-2, commit=07e31c25132eb12bb3bd4c9daff19879380f2f10
+- 2026-12-02T08:10:05+01:00 finished task=ai-codex-tests-2, state=done, outcome=DONE
