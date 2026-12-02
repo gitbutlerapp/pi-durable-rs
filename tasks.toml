@@ -3525,7 +3525,7 @@ done = "python3 scripts/check-task.py durable-harness-support"
 notes = "Helpers only; done when they compile and the next tasks can use them."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2488
 slot = 1
 reason = ""
 
@@ -3725,7 +3725,7 @@ done = "python3 scripts/check-task.py durable-codemode-src"
 notes = ""
 status = "running"
 attempts = 1
-agent = 0
+agent = 2489
 slot = 4
 reason = ""
 

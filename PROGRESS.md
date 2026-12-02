@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 87 done, 0 failed, 0 deferred, 2 running, 61 todo, of 150.
+Tasks: 87 done, 0 failed, 0 deferred, 4 running, 59 todo, of 150.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 87 done, 0 failed, 0 deferred, 2 running, 61 todo, of 150.
 
 ## Next
 
-Ready: durable-harness-support, durable-codemode-src, compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff.
-Running: schema-coerce (agent 2487, slot 3), fix-ai-responses-shared-1 (agent 2486, slot 2).
+Ready: compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
+Running: schema-coerce (agent 2487, slot 3), durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
 
 ## For David
 
@@ -208,7 +208,7 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
 | durable-harness-generation | done | 1 findings, fix task fix-durable-harness-generation-1 | .port/audits/durable-harness-generation.md |
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
-| durable-harness-scheduler-2 | todo |  |  |
+| durable-harness-scheduler-2 | running |  |  |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
@@ -327,12 +327,6 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 
 ## Last events
 
-- 2026-12-02T03:17:00+01:00 started task=fix-durable-harness-tool-2, agent=2483
-- 2026-12-02T03:17:09+01:00 notes-added task=compat-golden-read, text=compare delta replay at earlier points
-- 2026-12-02T03:21:42+01:00 done task=fix-durable-harness-tool-2, commit=6b8e6210067380c67b04ccb9f5b4ec8322fe0360
-- 2026-12-02T03:21:42+01:00 finished task=fix-durable-harness-tool-2, state=done, outcome=DONE
-- 2026-12-02T03:21:43+01:00 claim task=ca-config-auth, slot=4, attempt=1
-- 2026-12-02T03:21:43+01:00 started task=ca-config-auth, agent=2484
 - 2026-12-02T03:25:07+01:00 done task=ai-responses-shared, commit=ea8703d4fd485eabe6c6aaffa686c4a61c74674e
 - 2026-12-02T03:25:07+01:00 for-david task=ai-responses-shared, item=constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length is ignored as deferred. Every AssistantMessageEvent carries a copy of the message as `partial` (event_stream.rs, "events are values"), so each toolcall_delta copies the input streamed so far. The cost is quadratic: measured ratio 30 to 46 against the bound of 25. Making it linear needs partials that share content, for example Arc-backed message content or argument strings. That is a types.rs and event_stream.rs design decision for David, and it affects every provider.
 - 2026-12-02T03:25:07+01:00 finished task=ai-responses-shared, state=done, outcome=DONE
@@ -357,3 +351,9 @@ After ca-config-auth at 2026-12-02T03:40:31+01:00:
 - 2026-12-02T03:40:45+01:00 finished task=durable-harness-scheduler-2, state=done, outcome=DONE
 - 2026-12-02T03:40:45+01:00 done task=ca-config-auth, commit=ebb2ffbe1e7558a71d0d83b7750c7d690a69598f
 - 2026-12-02T03:40:45+01:00 finished task=ca-config-auth, state=done, outcome=DONE
+- 2026-12-02T03:40:45+01:00 claim task=durable-harness-support, slot=1, attempt=1
+- 2026-12-02T03:40:45+01:00 claim task=durable-codemode-src, slot=4, attempt=1
+- 2026-12-02T03:40:45+01:00 audit-claim task=durable-harness-scheduler-2, attempt=1
+- 2026-12-02T03:40:45+01:00 started task=durable-harness-support, agent=2488
+- 2026-12-02T03:40:45+01:00 started task=durable-codemode-src, agent=2489
+- 2026-12-02T03:40:45+01:00 started task=audit:durable-harness-scheduler-2, agent=2490
