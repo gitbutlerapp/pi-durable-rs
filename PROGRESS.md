@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:39:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:42:52+01:00; do not edit.
 
 ## Status
 
@@ -113,16 +113,16 @@ Decided:
 
 ## Score
 
-After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
+After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
-- Differential tests: 201 of 201 passing.
+- Differential tests: 202 of 202 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 201 | 0 to 132 | 200 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 201 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -139,7 +139,7 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
-| pi_yaml | 0 | 0 | 0 | 0 | 0 | 5/5 |
+| pi_yaml | 0 | 0 | 0 | 0 | 0 | 6/6 |
 
 ## Tests per crate
 
@@ -148,7 +148,7 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 50 |
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 266 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
-| pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 117 |
+| pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
 | pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 535 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 35 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
@@ -525,7 +525,7 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
-| fix-durable-harness-tests-tools-1 | todo |  |  |
+| fix-durable-harness-tests-tools-1 | running |  |  |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
@@ -771,8 +771,6 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 
 ## Last events
 
-- 2026-12-02T16:16:49+01:00 finished task=audit:durable-harness-tests-tools, state=done, outcome=AUDITED
-- 2026-12-02T16:16:58+01:00 notes-added task=fix-durable-harness-tests-tools-1, text=decided: park identity via private id kept by Clone (or Arc::ptr_eq); audited
 - 2026-12-02T16:16:58+01:00 decision task=fix-durable-harness-tests-tools-1, text=ToolPark carries identity (private id or Arc) so a wrapper's equal copy is refused as upstream's Set<ToolPark> refuses it
 - 2026-12-02T16:18:33+01:00 fix-added task=fix-durable-harness-tests-telemetry-1, source=durable-harness-tests-telemetry, findings=2
 - 2026-12-02T16:18:33+01:00 audit-done task=durable-harness-tests-telemetry, findings=2, fix=fix-durable-harness-tests-telemetry-1
@@ -801,3 +799,5 @@ After fix-durable-harness-tests-tools-1 at 2026-12-02T16:39:07+01:00:
 - 2026-12-02T16:39:08+01:00 started task=fix-mcp-oauth-2-1, agent=2780
 - 2026-12-02T16:39:27+01:00 done task=fix-durable-harness-tests-tools-1, commit=3e1f28a3dfbb096f73c125f1172b4fe3abb990e7
 - 2026-12-02T16:39:27+01:00 finished task=fix-durable-harness-tests-tools-1, state=done, outcome=DONE
+- 2026-12-02T16:39:27+01:00 audit-claim task=fix-durable-harness-tests-tools-1, attempt=1
+- 2026-12-02T16:42:52+01:00 started task=audit:fix-durable-harness-tests-tools-1, agent=2785
