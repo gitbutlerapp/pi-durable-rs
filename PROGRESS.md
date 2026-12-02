@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:15:57+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:17:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 96 done, 0 failed, 0 deferred, 4 running, 54 todo, of 154.
+Tasks: 97 done, 0 failed, 0 deferred, 3 running, 54 todo, of 154.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
-- Phase 2: 25 of 30 done
+- Phase 2: 26 of 30 done
 - Phase 3: 20 of 30 done
 - Phase 4: 23 of 47 done
 - Phase 5: 5 of 14 done
@@ -17,7 +17,7 @@ Tasks: 96 done, 0 failed, 0 deferred, 4 running, 54 todo, of 154.
 ## Next
 
 Ready: durable-tool-search, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: ai-anthropic-src (agent 2498, slot 4), durable-images (agent 2503, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2), fix-scenarios-storage-1 (agent 2501, slot 3).
+Running: ai-anthropic-src (agent 2498, slot 4), durable-images (agent 2503, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2).
 
 ## For David
 
@@ -68,7 +68,7 @@ Found during the port:
 
 ## Score
 
-After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
+After fix-scenarios-storage-1 at 2026-12-02T04:17:12+01:00:
 
 - Upstream cases: 1012 of 3388 passing; 1058 ported, 17 skipped, 46 ignored.
 - Differential tests: 76 of 76 passing.
@@ -77,7 +77,7 @@ After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1012 | 0 to 76 | 0 to 40 | 80 |
+| 2026-12-02 | 178 to 1012 | 0 to 76 | 0 to 40 | 81 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -340,6 +340,7 @@ After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
 | fix-ai-responses-shared-1 | 2026-12-02T03:49 | 1 | a62d99221 |
 | fix-ca-config-auth-1 | 2026-12-02T04:00 | 1 | f01ff94bb |
 | fix-durable-harness-scheduler-2-1 | 2026-12-02T04:02 | 1 | 9a8d482f4 |
+| fix-scenarios-storage-1 | 2026-12-02T04:17 | 1 | b222da306 |
 
 ## Failed and deferred
 
@@ -348,8 +349,6 @@ After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
 
 ## Last events
 
-- 2026-12-02T04:05:40+01:00 for-david task=durable-codemode-src, item=Nested tool calls with arguments that are not an object (`tools.read("a.txt")`) get the Harness's validation message from codemode without creating a nested task. Rust nested calls take a `JsonMap`. Upstream creates a nested task that then fails validation. The task store differs, but the script gets the same message.
-- 2026-12-02T04:05:40+01:00 for-david task=durable-codemode-src, item=`declaredNamespaces` sorts with an approximation of `localeCompare` (ICU root order for ASCII: punctuation, then digits, then letters case-insensitively with lower case first, other characters by code point). icu_collator is not cached offline, so it was not added.
 - 2026-12-02T04:05:40+01:00 finished task=durable-codemode-src, state=done, outcome=DONE
 - 2026-12-02T04:05:41+01:00 claim task=ai-anthropic-src, slot=4, attempt=1
 - 2026-12-02T04:07:01+01:00 started task=ai-anthropic-src, agent=2498
@@ -378,3 +377,5 @@ After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
 - 2026-12-02T04:15:16+01:00 audit-claim task=durable-harness-tests-lifecycle, attempt=1
 - 2026-12-02T04:15:57+01:00 started task=durable-images, agent=2503
 - 2026-12-02T04:15:57+01:00 started task=audit:durable-harness-tests-lifecycle, agent=2504
+- 2026-12-02T04:17:22+01:00 done task=fix-scenarios-storage-1, commit=b222da30664c849e82f166e344cd4222de50ee5c
+- 2026-12-02T04:17:22+01:00 finished task=fix-scenarios-storage-1, state=done, outcome=DONE
