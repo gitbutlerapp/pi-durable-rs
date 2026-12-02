@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:05:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T10:13:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 175 done, 0 failed, 1 deferred, 4 running, 16 todo, of 196.
+Tasks: 176 done, 0 failed, 1 deferred, 3 running, 16 todo, of 196.
 - Phase 0: 5 of 6 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 43 of 59 done
+- Phase 4: 44 of 59 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-diff-harness-crash-1, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler.
-Running: durable-harness-tests-context (agent 2612, slot 4), durable-harness-tests-generation (agent 2619, slot 3), fix-setup-js-compat-3 (agent 2615, slot 1), fix-durable-harness-tests-compaction-1 (agent 2621, slot 2).
+Running: durable-harness-tests-context (agent 2612, slot 4), durable-harness-tests-generation (agent 2619, slot 3), fix-setup-js-compat-3 (agent 2615, slot 1).
 
 ## For David
 
@@ -106,7 +106,7 @@ Found during the port:
 
 ## Score
 
-After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
+After fix-durable-harness-tests-compaction-1 at 2026-12-02T10:13:39+01:00:
 
 - Upstream cases: 2237 of 3388 passing; 2321 ported, 57 skipped, 84 ignored.
 - Differential tests: 196 of 201 passing.
@@ -115,7 +115,7 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2237 | 0 to 196 | 0 to 131 | 159 |
+| 2026-12-02 | 178 to 2237 | 0 to 196 | 0 to 131 | 160 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -603,6 +603,7 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 | fix-ai-streaming-json-2 | 2026-12-02T09:06 | 1 | e1205bfca |
 | fix-durable-harness-scheduler-1-1 | 2026-12-02T09:06 | 1 | 8cd25ea9f |
 | fix-setup-js-compat-2 | 2026-12-02T09:33 | 1 | 9b1e31c2a |
+| fix-durable-harness-tests-compaction-1 | 2026-12-02T10:13 | 1 | 0cc0b6ea9 |
 
 ## Failed and deferred
 
@@ -612,8 +613,6 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 
 ## Last events
 
-- 2026-12-02T09:14:56+01:00 fix-added task=fix-diff-harness-crash-1, source=diff-harness-crash, findings=2
-- 2026-12-02T09:14:56+01:00 audit-done task=diff-harness-crash, findings=2, fix=fix-diff-harness-crash-1
 - 2026-12-02T09:14:56+01:00 finished task=audit:diff-harness-crash, state=done, outcome=AUDITED
 - 2026-12-02T09:15:03+01:00 notes-added task=fix-diff-harness-crash-1, text=waits for fix-durable-sqlite-storage-2; recheck the other both-fail points
 - 2026-12-02T09:33:07+01:00 done task=fix-setup-js-compat-2, commit=9b1e31c2a36b8a15de8f808060091c684d7dba84
@@ -642,3 +641,5 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 - 2026-12-02T10:01:41+01:00 started task=fix-durable-harness-tests-compaction-1, agent=2621
 - 2026-12-02T10:01:57+01:00 notes-added task=fix-diff-harness-crash-1, text=ordering decision: gate racing scenarios, order-insensitive check only where gating cannot; ORDERING emptied; no longer waits for fix-durable-sqlite-storage-2; audited
 - 2026-12-02T10:01:57+01:00 for-david task=fix-durable-sqlite-storage-2, item=Info only: the relative order of independent concurrent Harness tasks (parallel tools, a compaction racing a generation) differs from TypeScript, because upstream's order comes from microtask counts. Matching it would need a port of every upstream await and breaks on each upstream change, and the synchronous-SQLite attempt cost 7x per commit without fixing it. Decided: not matched; scenarios gate such races so both runtimes take the same order, and PORTING.md lists the deviation.
+- 2026-12-02T10:13:51+01:00 done task=fix-durable-harness-tests-compaction-1, commit=0cc0b6ea93de610ac118692a2b02cea4010142b8
+- 2026-12-02T10:13:51+01:00 finished task=fix-durable-harness-tests-compaction-1, state=done, outcome=DONE
