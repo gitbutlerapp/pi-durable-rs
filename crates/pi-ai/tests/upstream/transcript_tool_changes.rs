@@ -70,7 +70,9 @@ async fn capture_payload(model: &Value, context: &Context) -> Value {
 
 /// Upstream's `getModel(provider, id)` from the generated catalog.
 fn get_model(provider: &str, id: &str) -> Value {
-    panic!("getModel({provider:?}, {id:?}) needs the {provider} catalog, which is not ported yet")
+    let model = pi_ai::providers::all::get_builtin_model(provider, id)
+        .unwrap_or_else(|| panic!("getModel({provider:?}, {id:?}): no such model in the catalog"));
+    serde_json::to_value(model).expect("a model serializes")
 }
 
 fn model_base() -> Value {
