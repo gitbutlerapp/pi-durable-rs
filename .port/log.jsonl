@@ -832,3 +832,4 @@
 {"time": "2026-12-02T05:32:45+01:00", "event": "for-david", "task": "ai-anthropic-tests-1", "item": "anthropic-tool-name-normalization: all 4 cases run against the live API with an Anthropic OAuth token. They are ignored as \"credentials: ANTHROPIC_OAUTH_TOKEN\" and read that env var, not ~/.pi/agent/auth.json as upstream's resolveApiKey does."}
 {"time": "2026-12-02T05:32:45+01:00", "event": "finished", "task": "ai-anthropic-tests-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:32:45+01:00", "event": "claim", "task": "fix-chord-delta-core-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T05:32:46+01:00", "event": "started", "task": "fix-chord-delta-core-1", "agent": 2538}
