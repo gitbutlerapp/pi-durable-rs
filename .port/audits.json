@@ -182,10 +182,10 @@
   "result": "4 findings, fix task fix-durable-harness-tool-1"
  },
  "compat-fixture-dbs": {
-  "status": "running",
+  "status": "done",
   "commit": "c8e6608b2a2a9a55ab351c5d9ec02291bdc9b004",
-  "agent": 2479,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-compat-fixture-dbs-1"
  }
 }

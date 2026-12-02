@@ -6,17 +6,17 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 79 done, 0 failed, 0 deferred, 3 running, 65 todo, of 147.
+Tasks: 79 done, 0 failed, 0 deferred, 3 running, 66 todo, of 148.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
-- Phase 2: 21 of 28 done
+- Phase 2: 21 of 29 done
 - Phase 3: 18 of 29 done
 - Phase 4: 16 of 44 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: fix-durable-harness-tool-2, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider.
+Ready: fix-compat-fixture-dbs-1, fix-durable-harness-tool-2, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src.
 Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-session-tests-1-2 (agent 2478, slot 2).
 
 ## For David
@@ -204,7 +204,7 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
-| compat-fixture-dbs | running |  |  |
+| compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
@@ -320,9 +320,6 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 
 ## Last events
 
-- 2026-12-02T02:52:16+01:00 finished task=audit:durable-harness-tool, state=done, outcome=AUDITED
-- 2026-12-02T02:52:24+01:00 notes-added task=fix-durable-harness-tool-1, text=one WHATWG streaming UTF-8 decoder in pi-js
-- 2026-12-02T02:57:43+01:00 done task=ai-oauth-providers, commit=de821616a7441890999b7dfa1d32abb6ff62622a
 - 2026-12-02T02:57:43+01:00 for-david task=ai-oauth-providers, item=Real Anthropic and OpenAI Codex logins against the live servers. They need David's accounts. The tests use fetch stubs and local callback servers only.
 - 2026-12-02T02:57:43+01:00 finished task=ai-oauth-providers, state=done, outcome=DONE
 - 2026-12-02T02:57:43+01:00 claim task=fix-durable-harness-tool-1, slot=3, attempt=1
@@ -350,3 +347,6 @@ After fix-durable-harness-generation-2 at 2026-12-02T03:11:33+01:00:
 - 2026-12-02T03:11:39+01:00 fix-added task=fix-durable-harness-tool-2, source=durable-harness-tool, findings=1
 - 2026-12-02T03:11:50+01:00 done task=fix-durable-harness-generation-2, commit=713a87997f5f5d93fcf5f881eeef3fc561187efd
 - 2026-12-02T03:11:50+01:00 finished task=fix-durable-harness-generation-2, state=done, outcome=DONE
+- 2026-12-02T03:11:50+01:00 fix-added task=fix-compat-fixture-dbs-1, source=compat-fixture-dbs, findings=1
+- 2026-12-02T03:11:50+01:00 audit-done task=compat-fixture-dbs, findings=1, fix=fix-compat-fixture-dbs-1
+- 2026-12-02T03:11:50+01:00 finished task=audit:compat-fixture-dbs, state=done, outcome=AUDITED

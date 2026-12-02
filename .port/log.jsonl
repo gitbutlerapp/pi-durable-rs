@@ -537,3 +537,6 @@
 {"time": "2026-12-02T03:11:39+01:00", "event": "fix-added", "task": "fix-durable-harness-tool-2", "source": "durable-harness-tool", "findings": 1}
 {"time": "2026-12-02T03:11:50+01:00", "event": "done", "task": "fix-durable-harness-generation-2", "commit": "713a87997f5f5d93fcf5f881eeef3fc561187efd", "tests": ["(no upstream test file for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The check command `cargo test -p pi-durable --lib -- harness::generation::` passes 11 of 11 tests, 2 of them new.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential (workspace differential 7 of 7)"]}
 {"time": "2026-12-02T03:11:50+01:00", "event": "finished", "task": "fix-durable-harness-generation-2", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T03:11:50+01:00", "event": "fix-added", "task": "fix-compat-fixture-dbs-1", "source": "compat-fixture-dbs", "findings": 1}
+{"time": "2026-12-02T03:11:50+01:00", "event": "audit-done", "task": "compat-fixture-dbs", "findings": 1, "fix": "fix-compat-fixture-dbs-1"}
+{"time": "2026-12-02T03:11:50+01:00", "event": "finished", "task": "audit:compat-fixture-dbs", "state": "done", "outcome": "AUDITED"}
