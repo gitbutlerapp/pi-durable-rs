@@ -486,7 +486,7 @@ fn fetch_failure(error: Box<dyn Error + Send + Sync>) -> McpTransportError {
 
 /// `globalThis.fetch`: a shared reqwest client. Node's fetch ignores the proxy environment variables, so the
 /// client does too.
-fn default_fetch() -> McpFetch {
+pub fn default_fetch() -> McpFetch {
     static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
         reqwest::Client::builder()
             .no_proxy()
