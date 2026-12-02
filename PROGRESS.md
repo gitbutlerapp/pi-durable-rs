@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:47:18+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:47:27+01:00; do not edit.
 
 ## Status
 
@@ -244,7 +244,7 @@ After fix-ai-anthropic-tests-1-1 at 2026-12-02T05:46:47+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
-| fix-chord-delta-core-1 | running |  |  |
+| fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -393,8 +393,6 @@ After fix-ai-anthropic-tests-1-1 at 2026-12-02T05:46:47+01:00:
 
 ## Last events
 
-- 2026-12-02T05:36:24+01:00 done task=ai-codex-tests-1, commit=6b338d32ef92b030f0510c070089ff144a85354c
-- 2026-12-02T05:36:24+01:00 finished task=ai-codex-tests-1, state=done, outcome=DONE
 - 2026-12-02T05:36:24+01:00 claim task=fix-chord-delta-tracker-1, slot=2, attempt=1
 - 2026-12-02T05:36:25+01:00 started task=fix-chord-delta-tracker-1, agent=2539
 - 2026-12-02T05:36:33+01:00 notes-added task=fix-ai-anthropic-tests-1-1, text=restore listener-count assertions
@@ -423,3 +421,5 @@ After fix-ai-anthropic-tests-1-1 at 2026-12-02T05:46:47+01:00:
 - 2026-12-02T05:47:02+01:00 claim task=ca-model-runtime-tests-1, slot=2, attempt=1
 - 2026-12-02T05:47:03+01:00 started task=ca-model-runtime-tests-1, agent=2545
 - 2026-12-02T05:47:12+01:00 notes-added task=ai-provider-tests, text=hook error status retry; fallible produce
+- 2026-12-02T05:47:27+01:00 audit-done task=fix-chord-delta-core-1, findings=0, fix=
+- 2026-12-02T05:47:27+01:00 finished task=audit:fix-chord-delta-core-1, state=done, outcome=AUDITED

@@ -867,3 +867,5 @@
 {"time": "2026-12-02T05:47:02+01:00", "event": "claim", "task": "ca-model-runtime-tests-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T05:47:03+01:00", "event": "started", "task": "ca-model-runtime-tests-1", "agent": 2545}
 {"time": "2026-12-02T05:47:12+01:00", "event": "notes-added", "task": "ai-provider-tests", "text": "hook error status retry; fallible produce"}
+{"time": "2026-12-02T05:47:27+01:00", "event": "audit-done", "task": "fix-chord-delta-core-1", "findings": 0, "fix": ""}
+{"time": "2026-12-02T05:47:27+01:00", "event": "finished", "task": "audit:fix-chord-delta-core-1", "state": "done", "outcome": "AUDITED"}

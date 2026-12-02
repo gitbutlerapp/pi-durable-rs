@@ -294,10 +294,10 @@
   "result": "1 findings, fix task fix-chord-delta-tracker-1"
  },
  "fix-chord-delta-core-1": {
-  "status": "running",
+  "status": "done",
   "commit": "d7dade820604ab52b1cf9e517439ee6e33b1d88b",
-  "agent": 2544,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  }
 }
