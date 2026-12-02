@@ -6,12 +6,13 @@
 //! - Observer calls, task graphs and views are compared as their JSON; errors by message, as vitest's `toEqual`
 //!   compares them. `expect.objectContaining` is `assert_match_object`.
 //! - The garbage collection cases (`--expose-gc`, `WeakRef`) hold `Weak` references to the `Arc`s upstream holds
-//!   `WeakRef`s to: the observers, the task document watch, the Harness, and the document's first value (its `Json`
-//!   object). `collect()` yields to the runtime and sleeps briefly, so work of the Harness that holds them finishes.
-//!   A context has no `Weak` of its own: each attached context carries a marker `Arc` (a context value), and the case
-//!   holds a `Weak` to it, which lives as long as the context. The first values of a view and of the task graph are
-//!   plain Rust values (`ConversationView`, `TaskGraph`) handed to the caller by value, with no shared allocation
-//!   Durable could keep, so for them the case checks only their contexts.
+//!   `WeakRef`s to: the observers, the task document watch, the Harness, the document's first value (its `Json`
+//!   object) and the view's first value (its `entries`, the list revisions share). `collect()` yields to the runtime
+//!   and sleeps briefly, so work of the Harness that holds them finishes. A context has no `Weak` of its own: each
+//!   attached context carries a marker `Arc` (a context value), and the case holds a `Weak` to it, which lives as
+//!   long as the context. The task graph's first value is a plain Rust value (`TaskGraph`, nodes of IDs, strings and
+//!   copied JSON) handed to the caller by value, with no shared allocation Durable could keep, so for it the case
+//!   checks only its context.
 //! - `storage.scanEntries` replaced on the instance is [`ScanGate`], which wraps a `ControlledStorage` and delegates
 //!   every Storage method, holding `scanEntries` while armed.
 //! - The `(store)` variant of "is never made for an absent conversation" is not ported: store-storage is an excluded
@@ -771,13 +772,14 @@ mod observeconversation_and_observetaskgraph {
             .unwrap();
         }
         /// Attaches the three observers, each with a context of its own, keeping of each observation only its
-        /// `detach`, and weak references to its value (the document's) and its context.
+        /// `detach`, and weak references to its value (the view's entries and the document's) and its context.
         async fn attach(
             harness: &dyn Harness,
             root: ConversationId,
             notes: &AnyDocToken,
         ) -> (
             Vec<Detach>,
+            Weak<[Arc<EntryRecord>]>,
             Weak<chord::delta::JsonObject>,
             Vec<Weak<Marker>>,
         ) {
@@ -807,11 +809,13 @@ mod observeconversation_and_observetaskgraph {
             };
             (
                 vec![view.detach, graph.detach, doc.detach.clone()],
+                Arc::downgrade(&view.value.entries),
                 Arc::downgrade(first),
                 markers.iter().map(Arc::downgrade).collect(),
             )
         }
-        let (detach, first, contexts) = attach(harness.as_ref(), root.id(), &notes).await;
+        let (detach, first_view, first_doc, contexts) =
+            attach(harness.as_ref(), root.id(), &notes).await;
         // Scheduling is not resumed: the task only changes the graph.
         {
             let (notes, id) = (notes.clone(), root.id());
@@ -830,7 +834,13 @@ mod observeconversation_and_observetaskgraph {
             .unwrap();
         }
         collect().await;
-        assert!(first.upgrade().is_none());
+        assert_eq!(
+            [
+                first_view.upgrade().is_none(),
+                first_doc.upgrade().is_none()
+            ],
+            [true, true]
+        );
         assert_eq!(
             contexts
                 .iter()

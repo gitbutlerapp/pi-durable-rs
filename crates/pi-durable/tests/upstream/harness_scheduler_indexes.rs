@@ -116,11 +116,12 @@ pub(crate) fn name_of(input: &JsonValue) -> String {
     input["name"].as_str().expect("a task name").to_owned()
 }
 
-/// Whether `gate` opened before the runtime's signal aborted.
-pub(crate) async fn opened(gate: Deferred<()>, runtime: &JsonRuntime) -> bool {
+/// `Promise.race([gate.promise, aborted(runtime.signal)])`: waits until `gate` opens, and rejects with the signal's
+/// reason once the runtime's signal aborts first, so an abort ends the phase with that error.
+pub(crate) async fn opened(gate: Deferred<()>, runtime: &JsonRuntime) -> Result<(), AbortReason> {
     futures::select! {
-        opened = gate.promise.fuse() => opened.is_ok(),
-        _ = aborted::<()>(runtime.signal()).fuse() => false,
+        opened = gate.promise.fuse() => opened,
+        rejected = aborted::<()>(runtime.signal()).fuse() => rejected,
     }
 }
 
@@ -145,9 +146,7 @@ fn tasks() -> Tasks {
                 Arc::new(move |task, runtime, ctx| {
                     let gate = gates.gate(&name_of(&task.input));
                     async move {
-                        if !opened(gate, &runtime).await {
-                            return Ok(());
-                        }
+                        opened(gate, &runtime).await?;
                         complete(&runtime, &ctx).await
                     }
                     .boxed()
@@ -173,13 +172,13 @@ fn tasks() -> Tasks {
                     async move {
                         let name = name_of(&task.input);
                         gates.runtimes.lock().insert(name.clone(), runtime.clone());
-                        opened(gates.gate(&format!("look.{name}")), &runtime).await;
+                        opened(gates.gate(&format!("look.{name}")), &runtime).await?;
                         let owned = runtime.owned_tasks(&ctx).await?;
                         gates
                             .owned
                             .lock()
                             .insert(name.clone(), owned.iter().map(|record| record.id).collect());
-                        opened(gates.gate(&name), &runtime).await;
+                        opened(gates.gate(&name), &runtime).await?;
                         complete(&runtime, &ctx).await
                     }
                     .boxed()

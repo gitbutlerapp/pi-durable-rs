@@ -109,9 +109,7 @@ fn tasks() -> Tasks {
                     *gates.runs.lock().entry(name.clone()).or_default() += 1;
                     let gate = gates.gate(&name);
                     async move {
-                        if !opened(gate, &runtime).await {
-                            return Ok(());
-                        }
+                        opened(gate, &runtime).await?;
                         complete(&runtime, &ctx).await
                     }
                     .boxed()
@@ -138,9 +136,7 @@ fn tasks() -> Tasks {
                     let gate = gates.gate(&name);
                     let hold = hold.clone();
                     async move {
-                        if !opened(gate, &runtime).await {
-                            return Ok(());
-                        }
+                        opened(gate, &runtime).await?;
                         runtime
                             .commit(
                                 Box::new(move |tx, _current| {
@@ -184,9 +180,7 @@ fn tasks() -> Tasks {
                     let gate = gates.gate("rejected");
                     let (gates, hold) = (gates.clone(), hold.clone());
                     async move {
-                        if !opened(gate, &runtime).await {
-                            return Ok(());
-                        }
+                        opened(gate, &runtime).await?;
                         let committed = runtime
                             .commit(
                                 Box::new(move |tx, _current| {

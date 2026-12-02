@@ -1054,7 +1054,10 @@ mod group_commit_records_a_decision_copies {
                         let failing = gates.gate(&name).promise;
                         let signal = runtime.signal();
                         let fail = futures::select! {
-                            opened = failing.fuse() => opened.is_ok(),
+                            opened = failing.fuse() => {
+                                opened?;
+                                true
+                            }
                             _ = signal.wait().fuse() => false,
                         };
                         if !fail {
