@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 55 done, 0 failed, 0 deferred, 3 running, 77 todo, of 135.
+Tasks: 55 done, 0 failed, 0 deferred, 4 running, 76 todo, of 135.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
 - Phase 2: 14 of 24 done
@@ -16,8 +16,8 @@ Tasks: 55 done, 0 failed, 0 deferred, 3 running, 77 todo, of 135.
 
 ## Next
 
-Ready: durable-harness-context, durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config.
-Running: durable-sqlite-storage (agent 2440, slot 2), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-2 (agent 2447, slot 1).
+Ready: durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol.
+Running: durable-sqlite-storage (agent 2440, slot 2), durable-harness-context (agent 2448, slot 3), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-2 (agent 2447, slot 1).
 
 ## For David
 
@@ -269,8 +269,6 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 
 ## Last events
 
-- 2026-12-02T01:38:44+01:00 done task=codemode-execution, commit=bbee85b2d32839543340b2509b5a782a51373788
-- 2026-12-02T01:38:44+01:00 finished task=codemode-execution, state=done, outcome=DONE
 - 2026-12-02T01:38:44+01:00 claim task=durable-tools-2, slot=4, attempt=1
 - 2026-12-02T01:38:44+01:00 started task=durable-tools-2, agent=2443
 - 2026-12-02T01:38:54+01:00 fix-added task=fix-codemode-execution-1, source=codemode-execution, findings=1
@@ -299,3 +297,5 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 - 2026-12-02T01:55:05+01:00 notes-added task=ai-anthropic-src, text=un-ignore ai-api-shared tests waiting on this task
 - 2026-12-02T01:55:59+01:00 done task=fix-durable-session-core-1, commit=92c935226a1339f79588cf0cdff9bc78686c17dc
 - 2026-12-02T01:55:59+01:00 finished task=fix-durable-session-core-1, state=done, outcome=DONE
+- 2026-12-02T01:55:59+01:00 claim task=durable-harness-context, slot=3, attempt=1
+- 2026-12-02T01:55:59+01:00 started task=durable-harness-context, agent=2448
