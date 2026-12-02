@@ -1264,3 +1264,5 @@
 {"time": "2026-12-02T12:09:47+01:00", "event": "claim", "task": "fix-setup-js-compat-5", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T12:09:47+01:00", "event": "started", "task": "fix-durable-harness-tests-hooks-1", "agent": 2658}
 {"time": "2026-12-02T12:09:47+01:00", "event": "started", "task": "fix-setup-js-compat-5", "agent": 2659}
+{"time": "2026-12-02T12:09:59+01:00", "event": "requeue", "task": "fix-diff-harness-crash-1", "reason": "the main checkout was dirty when it tried to land", "text": "4: the crash lost the model request. Upstream retries it after a 2000 ms backoff, which is past `advance: 0`, so the signal step finds no tool task.\n- tool-signal 7: the `ask` tool is unsafe to replay, so upstream fails it as interrupted and no task is left to signal.\n\nThe disk was full, which broke one test run. Each slot's target directory holds about 120 GB. In my slot, target/debug/build and target/debug/incremental held 118 GB of old build outputs, and I deleted the ones older than an hour."}
+{"time": "2026-12-02T12:09:59+01:00", "event": "finished", "task": "fix-diff-harness-crash-1", "state": "done", "outcome": "REQUEUE"}
