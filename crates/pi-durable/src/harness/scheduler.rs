@@ -33,8 +33,7 @@
 //!   loop for why those `catch_unwind`s stay).
 //! - The host callbacks the scheduler guards return their throw as `Err`, which it handles as upstream's `catch` does:
 //!   `onWake`, a task's `migrate`, the registry's unsubscribe, the blocked listeners and the telemetry adapter's
-//!   `add` and `record`. The phase duration metric's throw is reported as a telemetry error, where upstream's
-//!   propagates out of the phase's span and fails the invocation.
+//!   `add`. The phase duration metric's `record` is not guarded upstream: its `Err` leaves the phase as a throw.
 //! - `closeSignals` and `providerSessionsByRuntime`, keyed by the runtime object upstream, are attached to the
 //!   runtime's signal (`AbortSignal::attach`): [`close_signal`] and [`provider_sessions`] take the signal.
 //! - `endedByCrashes(state, message)` marks the state object upstream; here it marks the runtime commit whose change
@@ -66,8 +65,8 @@ use parking_lot::Mutex;
 use pi_ai::models::Models;
 use pi_js::{AbortController, AbortReason, AbortSignal};
 use pi_telemetry::{
-    AttributeValue, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS, SpanAttributes, SpanError,
-    SpanLink, SpanStatus, TelemetryCarrier, TelemetryContext, TelemetryHistogram,
+    AsSpanError, AttributeValue, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS, SpanAttributes,
+    SpanError, SpanLink, SpanStatus, TelemetryCarrier, TelemetryContext, TelemetryHistogram,
     TelemetryUpDownCounter, create_typed_metrics, create_typed_span_starter,
 };
 use serde::{Deserialize, Serialize};
@@ -669,6 +668,19 @@ where
     F: for<'t> FnOnce(&'t Transaction) -> BoxFuture<'t, Result<T, AbortReason>> + Send + 'static,
 {
     Box::new(f)
+}
+
+/// A throw out of a phase's span callback as the span starter sees it: an error settles the span with its name and
+/// message (`error instanceof Error`), any other value without them.
+struct PhaseThrow(AbortReason);
+
+impl AsSpanError for PhaseThrow {
+    fn as_span_error(&self) -> Option<SpanError> {
+        self.0.as_error().map(|error| SpanError {
+            name: "Error".to_owned(),
+            message: error.to_string(),
+        })
+    }
 }
 
 /// A panic in a task invocation or its handler as the error it reports.
@@ -3743,7 +3755,7 @@ impl TaskScheduler {
                     )
                     .await
                 })
-                .await;
+                .await?;
         }
         // A gate's sleep committed under a snapshot the registry has since replaced: the phase could not take a fresh
         // one, so it is woken as a publication would have woken it.
@@ -3768,7 +3780,7 @@ impl TaskScheduler {
         invocation: &Arc<Invocation>,
         task: &Arc<AnyTaskRecord>,
         run: impl Future<Output = T> + Send,
-    ) -> T {
+    ) -> Result<T, AbortReason> {
         let parent: Arc<dyn TelemetryContext> = match &task.trace {
             Some(trace) => match self.telemetry.propagation() {
                 Some(propagation) => propagation.extract(Some(trace)),
@@ -3803,7 +3815,7 @@ impl TaskScheduler {
             attributes.insert("attempt".to_owned(), AttributeValue::Number(attempt));
         }
         let starter = create_typed_span_starter(parent, &[&DURABLE_TELEMETRY_SCHEMA]);
-        let result = starter
+        let result: Result<T, PhaseThrow> = starter
             .start_span("pi.durable.phase", attributes, |span, _child| async move {
                 if let Some(propagation) = span.propagation() {
                     let links = invocation.state.lock().links.clone();
@@ -3875,18 +3887,16 @@ impl TaskScheduler {
                     ("phase".to_owned(), AttributeValue::from(phase.as_str())),
                     ("outcome".to_owned(), AttributeValue::from(outcome.as_str())),
                 ]);
-                let metric = self.duration_metric.clone();
+                // The metric's throw leaves the `finally`: it replaces the phase's value, settles the span as an
+                // error unless a status was set, and fails the invocation.
                 let span_context: &dyn TelemetryContext = &*span;
-                if let Err(error) = metric.record(elapsed, Some(&attributes), Some(span_context)) {
-                    (self.report)(error, TELEMETRY, None);
-                }
-                Ok::<T, std::convert::Infallible>(value)
+                self.duration_metric
+                    .record(elapsed, Some(&attributes), Some(span_context))
+                    .map_err(PhaseThrow)?;
+                Ok(value)
             })
             .await;
-        match result {
-            Ok(value) => value,
-            Err(never) => match never {},
-        }
+        result.map_err(|PhaseThrow(error)| error)
     }
 
     /// Rule 5, progress: refresh the snapshot; hand over to a replacement definition that can take the task, writing
@@ -4005,8 +4015,7 @@ impl TaskScheduler {
             )
             .await;
         })
-        .await;
-        Ok(())
+        .await
     }
 
     /// One decision on the Session line, before a phase: a decision region (`region()`) that reads the task's record.
@@ -6946,5 +6955,227 @@ mod tests {
         record.abort_requested = true;
         assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
         scheduler.join().await.unwrap();
+    }
+
+    /// The run in TypeScript at the pin: `app.steps` as harness.rs's tests define it, under a telemetry context whose
+    /// phase duration histogram throws, once per input of `INPUTS`.
+    const THROWING_DURATION_SCRIPT: &str = r#"(async () => {
+        const { createModels } = await import("@earendil-works/pi-ai");
+        const { createRegistry, defineExtension, defineTask, Harness, MemoryStorage } = await import("@earendil-works/pi-durable");
+        const { InMemoryTelemetryContext } = await import("@earendil-works/pi-telemetry");
+        const { BACKGROUND_CONTEXT: context } = await import("@earendil-works/chord/context");
+        const Steps = defineTask({
+            name: "app.steps", version: 1, initial: (input) => ({ phase: input.phase ?? "start" }),
+            phases: {
+                start: async (task, runtime, ctx) => {
+                    const conversation = runtime.conversationId;
+                    await runtime.commit(async (tx) => {
+                        await tx.appendEntry(conversation, { kind: "app.step", data: "first" });
+                    }, ctx);
+                    await runtime.commit(async (tx) => {
+                        await tx.appendEntry(conversation, { kind: "app.step", data: "second" });
+                        return { status: "running", checkpoint: { phase: "next" } };
+                    }, ctx);
+                },
+                next: (task, runtime, ctx) =>
+                    runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: task.input } }), ctx),
+            },
+            abort: async (task, runtime, ctx) => {
+                await runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx);
+            },
+        });
+        const out = [];
+        for (const input of INPUTS) {
+            const telemetry = new InMemoryTelemetryContext();
+            const metrics = {
+                counter: (name, options) => telemetry.counter(name, options),
+                upDownCounter: (name, options) => telemetry.upDownCounter(name, options),
+                histogram: (name, options) => {
+                    const inner = telemetry.histogram(name, options);
+                    return {
+                        record(value, attributes, ctx) {
+                            if (name === "pi.durable.phase.duration") throw new Error("metrics down");
+                            inner.record(value, attributes, ctx);
+                        },
+                    };
+                },
+            };
+            const tracing = { ...telemetry, startSpan: telemetry.startSpan.bind(telemetry), metrics };
+            const registry = createRegistry();
+            registry.install(defineExtension({ name: "app", tasks: [Steps] }));
+            const reports = [];
+            const harness = await Harness.open(new MemoryStorage(), {
+                models: createModels(), registry, telemetry: tracing,
+                onReport: ({ error, ...info }) => reports.push({ ...info, error: error.message }),
+            }, context);
+            const root = await harness.root(context);
+            const id = await root.commit(
+                (tx) => tx.createTask(Steps, input, { ownership: { kind: "conversation" } }), context);
+            const settled = await harness.waitForTask(id, context);
+            await harness.waitForIdle(context);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            out.push({
+                state: settled.state,
+                reports,
+                spans: telemetry.getSpans().filter((span) => span.name === "pi.durable.phase").map((span) => ({
+                    settled: span.settled, status: span.status, attributes: span.attributes,
+                })),
+                durations: telemetry.getMetrics().filter((metric) => metric.name === "pi.durable.phase.duration").length,
+            });
+            await harness.close(context);
+        }
+        return JSON.parse(JSON.stringify(out));
+    })()"#;
+
+    /// The in-memory recorder with metrics whose phase duration histogram throws: upstream's
+    /// `{ ...telemetry, startSpan, metrics }`.
+    struct ThrowingDuration {
+        inner: Arc<pi_telemetry::InMemoryTelemetryContext>,
+    }
+
+    impl TelemetryContext for ThrowingDuration {
+        fn metrics(&self) -> Option<Arc<dyn pi_telemetry::metrics::TelemetryMetrics>> {
+            Some(Arc::new(ThrowingDurationMetrics {
+                inner: self.inner.clone(),
+            }))
+        }
+
+        fn propagation(&self) -> Option<Arc<dyn pi_telemetry::TelemetryPropagation>> {
+            self.inner.propagation()
+        }
+
+        fn start_span_dyn<'a>(
+            &'a self,
+            options: pi_telemetry::SpanOptions,
+            callback: pi_telemetry::SpanCallback<'a>,
+        ) -> BoxFuture<'a, ()> {
+            self.inner.start_span_dyn(options, callback)
+        }
+    }
+
+    struct ThrowingDurationMetrics {
+        inner: Arc<pi_telemetry::InMemoryTelemetryContext>,
+    }
+
+    impl pi_telemetry::metrics::TelemetryMetrics for ThrowingDurationMetrics {
+        fn counter(
+            &self,
+            name: &str,
+            options: Option<&pi_telemetry::InstrumentOptions>,
+        ) -> Arc<dyn pi_telemetry::TelemetryCounter> {
+            self.inner.counter(name, options)
+        }
+
+        fn up_down_counter(
+            &self,
+            name: &str,
+            options: Option<&pi_telemetry::InstrumentOptions>,
+        ) -> Arc<dyn TelemetryUpDownCounter> {
+            self.inner.up_down_counter(name, options)
+        }
+
+        fn histogram(
+            &self,
+            name: &str,
+            options: Option<&pi_telemetry::HistogramOptions>,
+        ) -> Arc<dyn TelemetryHistogram> {
+            Arc::new(ThrowingHistogram {
+                name: name.to_owned(),
+                inner: self.inner.histogram(name, options),
+            })
+        }
+    }
+
+    struct ThrowingHistogram {
+        name: String,
+        inner: Arc<dyn TelemetryHistogram>,
+    }
+
+    impl TelemetryHistogram for ThrowingHistogram {
+        fn record(
+            &self,
+            value: f64,
+            attributes: Option<&SpanAttributes>,
+            context: Option<&dyn TelemetryContext>,
+        ) -> Result<(), AbortReason> {
+            if self.name == "pi.durable.phase.duration" {
+                return Err(error("metrics down".to_owned()));
+            }
+            self.inner.record(value, attributes, context)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_throwing_phase_duration_metric_fails_the_invocation_as_upstream_s_does() {
+        use crate::harness::harness::tests::{Opened, create_steps, open_harness_traced};
+        use crate::storage::memory::MemoryStorage;
+        use chord::context::BACKGROUND_CONTEXT;
+
+        let inputs = json!([{ "phase": "next" }, { "n": 2 }]);
+        let script = THROWING_DURATION_SCRIPT.replace("INPUTS", &inputs.to_string());
+        let expected = pi_oracle::Oracle::shared()
+            .call("", "eval", &[JsonValue::String(script)])
+            .unwrap();
+        let mut actual = Vec::new();
+        for input in inputs.as_array().unwrap() {
+            let telemetry = pi_telemetry::InMemoryTelemetryContext::new();
+            let Opened {
+                harness, reports, ..
+            } = open_harness_traced(
+                Arc::new(MemoryStorage::new()),
+                Vec::new(),
+                None,
+                Some(Arc::new(ThrowingDuration {
+                    inner: telemetry.clone(),
+                })),
+            )
+            .await;
+            let root = harness.root(&BACKGROUND_CONTEXT, None).await.unwrap();
+            let id = create_steps(root.as_ref(), input.clone()).await;
+            let settled = harness
+                .wait_for_task(id, &BACKGROUND_CONTEXT)
+                .await
+                .unwrap();
+            harness.wait_for_idle(&BACKGROUND_CONTEXT).await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            let reports: Vec<JsonValue> = reports
+                .lock()
+                .iter()
+                .map(|report| {
+                    let mut value = serde_json::to_value(&report.info).unwrap();
+                    value["error"] = json!(error_message(&report.error));
+                    value
+                })
+                .collect();
+            let spans: Vec<JsonValue> = telemetry
+                .get_spans()
+                .iter()
+                .filter(|span| span.name == "pi.durable.phase")
+                .map(|span| {
+                    json!({
+                        "settled": span.settled,
+                        "status": span.status,
+                        "attributes": span.attributes,
+                    })
+                })
+                .collect();
+            let durations = telemetry
+                .get_metrics()
+                .iter()
+                .filter(|metric| metric.name == "pi.durable.phase.duration")
+                .count();
+            actual.push(json!({
+                "state": settled.state,
+                "reports": reports,
+                "spans": spans,
+                "durations": durations,
+            }));
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+        // Numbers as JavaScript writes them, so 7.0 and 7 compare equal.
+        let js = |value: &JsonValue| {
+            serde_json::from_str::<JsonValue>(&pi_js::stringify(value)).unwrap()
+        };
+        pretty_assertions::assert_eq!(js(&JsonValue::Array(actual)), js(&expected));
     }
 }

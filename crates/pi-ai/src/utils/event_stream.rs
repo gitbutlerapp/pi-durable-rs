@@ -18,6 +18,7 @@
 
 use std::collections::VecDeque;
 use std::error::Error;
+use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use futures::future::BoxFuture;
 use futures::stream::{BoxStream, Stream, StreamExt};
 use parking_lot::Mutex;
+use pi_js::AbortReason;
 use pi_js::abort::AbortSignal;
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
@@ -359,7 +361,7 @@ pub fn create_assistant_message_event_stream() -> AssistantMessageEventStream {
 
 fn create_setup_error_message(
     model: &Model,
-    error: &(dyn Error + Send + Sync),
+    error: &dyn fmt::Display,
     timestamp: f64,
     stop_reason: StopReason,
 ) -> AssistantMessage {
@@ -385,10 +387,16 @@ fn create_setup_error_message(
     }
 }
 
-/// Synchronous, read-only observation of the stream's existing forwarding path.
+/// Synchronous, read-only observation of the stream's existing forwarding path. An `Err` is the observer's throw:
+/// it leaves the forwarding as upstream's throw does, and the stream ends with an error event that carries its
+/// message, as a setup failure does.
 pub trait LazyStreamObserver: Send {
-    fn on_event(&mut self, _event: &AssistantMessageEvent) {}
-    fn on_result(&mut self, _result: Option<&AssistantMessage>) {}
+    fn on_event(&mut self, _event: &AssistantMessageEvent) -> Result<(), AbortReason> {
+        Ok(())
+    }
+    fn on_result(&mut self, _result: Option<&AssistantMessage>) -> Result<(), AbortReason> {
+        Ok(())
+    }
 }
 
 /// What a lazy stream's setup returns: upstream's `AsyncIterable<AssistantMessageEvent>`, with the source's
@@ -416,28 +424,31 @@ struct ResultObservation {
 }
 
 impl ResultObservation {
-    fn on_event(&mut self, event: &AssistantMessageEvent) {
-        if let Some(observer) = &mut self.observer {
-            observer.on_event(event);
+    fn on_event(&mut self, event: &AssistantMessageEvent) -> Result<(), AbortReason> {
+        match &mut self.observer {
+            Some(observer) => observer.on_event(event),
+            None => Ok(()),
         }
     }
 
-    fn observe_result(&mut self, result: Option<&AssistantMessage>) {
+    fn observe_result(&mut self, result: Option<&AssistantMessage>) -> Result<(), AbortReason> {
         if self.observed_result {
-            return;
+            return Ok(());
         }
         self.observed_result = true;
-        if let Some(observer) = &mut self.observer {
-            observer.on_result(result);
+        match &mut self.observer {
+            Some(observer) => observer.on_result(result),
+            None => Ok(()),
         }
     }
 }
 
+/// `Err` is the observer's throw, which ends the forwarding: the source's remaining events are dropped with it.
 async fn forward_stream(
     target: &AssistantMessageEventStream,
     source: LazySource,
     observation: &mut ResultObservation,
-) {
+) -> Result<(), AbortReason> {
     let LazySource {
         mut events,
         result: source_result,
@@ -447,7 +458,7 @@ async fn forward_stream(
         // Upstream's observer sees the message object that push() timed.
         target.time_event(&mut event);
         target.push(event.clone());
-        observation.on_event(&event);
+        observation.on_event(&event)?;
         match event {
             AssistantMessageEvent::Done { message, .. } => result = Some(message),
             AssistantMessageEvent::Error { error, .. } => result = Some(error),
@@ -458,7 +469,7 @@ async fn forward_stream(
         result = Some(source_result.await);
     }
     target.end(result.clone());
-    observation.observe_result(result.as_ref());
+    observation.observe_result(result.as_ref())
 }
 
 /// Returns a stream synchronously while running async setup (auth resolution, lazy module loading) behind it. Setup
@@ -482,26 +493,37 @@ where
     let target = outer.clone();
 
     tokio::spawn(async move {
-        match setup.await {
-            Ok(inner) => forward_stream(&target, inner, &mut observation).await,
-            Err(error) => {
-                let reason = if signal.as_ref().is_some_and(AbortSignal::aborted) {
-                    StopReason::Aborted
-                } else {
-                    StopReason::Error
-                };
-                let message =
-                    create_setup_error_message(&model, error.as_ref(), started_at, reason);
-                let event = AssistantMessageEvent::Error {
-                    reason,
-                    error: message.clone(),
-                };
-                target.push(event.clone());
-                observation.on_event(&event);
-                target.end(Some(message.clone()));
-                observation.observe_result(Some(&message));
-            }
+        // Upstream's `.catch` takes a setup failure and an observer's throw while forwarding alike.
+        let error: Box<dyn fmt::Display + Send> = match setup.await {
+            Ok(inner) => match forward_stream(&target, inner, &mut observation).await {
+                Ok(()) => return,
+                Err(thrown) => Box::new(thrown),
+            },
+            Err(error) => Box::new(error),
+        };
+        let reason = if signal.as_ref().is_some_and(AbortSignal::aborted) {
+            StopReason::Aborted
+        } else {
+            StopReason::Error
+        };
+        let message = create_setup_error_message(&model, &*error, started_at, reason);
+        let mut event = AssistantMessageEvent::Error {
+            reason,
+            error: message,
+        };
+        // Upstream's push() times the message object that the observer and end() then get.
+        target.time_event(&mut event);
+        target.push(event.clone());
+        // An observer's throw here leaves upstream's `.catch` handler, an unhandled rejection that skips `end()`
+        // and the result's observation; nothing takes it here either.
+        if observation.on_event(&event).is_err() {
+            return;
         }
+        let AssistantMessageEvent::Error { error: message, .. } = event else {
+            unreachable!("the event is the error event built above")
+        };
+        target.end(Some(message.clone()));
+        let _ = observation.observe_result(Some(&message));
     });
 
     outer

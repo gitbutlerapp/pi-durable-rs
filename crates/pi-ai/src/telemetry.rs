@@ -11,16 +11,16 @@
 //!   pi-telemetry, and then spawned on tokio until the request's result ends it. An adapter that has not started
 //!   the span by then records nothing of the request. Dropping the observer without a result also ends the span.
 //! - The monotonic clock is `tokio::time::Instant`, so tests with a paused clock control durations.
-//! - An adapter's throw is the `Err` of `add_event`, `record` and `add`. It ends the observer call there, as upstream's
-//!   throw does, but goes nowhere: `LazyStreamObserver` has no error path, where upstream's throw leaves the stream's
-//!   forwarding. `onResult` still ends the span.
+//! - An adapter's throw is the `Err` of `add_event`, `record` and `add`, which the observer returns as its own throw
+//!   (`LazyStreamObserver`, utils/event_stream.rs). A throw in `onResult` skips `finish()` as upstream's does, so the
+//!   span never ends: the observer drops the span's task, where upstream leaves the span's promise pending.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::task::Context;
 
-use futures::future::BoxFuture;
+use futures::future::{AbortHandle, BoxFuture};
 use parking_lot::Mutex;
 use pi_js::AbortReason;
 use pi_telemetry::metrics::TelemetryMetrics;
@@ -225,6 +225,8 @@ struct ModelRequestObserver {
     instruments: Arc<Instruments>,
     span: Arc<OnceLock<Arc<RequestSpan>>>,
     finish: Option<oneshot::Sender<()>>,
+    /// Drops the span's task, which leaves the span open.
+    span_task: AbortHandle,
     first: bool,
     tool_chars: HashMap<usize, usize>,
     poll: bool,
@@ -240,22 +242,7 @@ impl ModelRequestObserver {
 }
 
 impl LazyStreamObserver for ModelRequestObserver {
-    fn on_event(&mut self, event: &AssistantMessageEvent) {
-        // An adapter's throw ends the call here; see the module notes.
-        let _ = self.observe_event(event);
-    }
-
-    fn on_result(&mut self, message: Option<&AssistantMessage>) {
-        // An adapter's throw skips the rest of the telemetry; see the module notes.
-        let _ = self.observe_result(message);
-        if let Some(finish) = self.finish.take() {
-            let _ = finish.send(());
-        }
-    }
-}
-
-impl ModelRequestObserver {
-    fn observe_event(&mut self, event: &AssistantMessageEvent) -> Result<(), AbortReason> {
+    fn on_event(&mut self, event: &AssistantMessageEvent) -> Result<(), AbortReason> {
         let span = self.span();
         if self.first {
             self.first = false;
@@ -331,84 +318,100 @@ impl ModelRequestObserver {
         Ok(())
     }
 
-    fn observe_result(&mut self, message: Option<&AssistantMessage>) -> Result<(), AbortReason> {
-        if let Some(message) = message {
-            let span = self.span();
-            let stop = stop_reason_name(message.stop_reason);
-            let mut end_attributes = SpanAttributes::from([
-                ("stop".to_owned(), AttributeValue::from(stop)),
-                (
-                    "usage.input".to_owned(),
-                    AttributeValue::from(message.usage.input),
-                ),
-                (
-                    "usage.output".to_owned(),
-                    AttributeValue::from(message.usage.output),
-                ),
-                (
-                    "usage.cache_read".to_owned(),
-                    AttributeValue::from(message.usage.cache_read),
-                ),
-                (
-                    "usage.cache_write".to_owned(),
-                    AttributeValue::from(message.usage.cache_write),
-                ),
-                (
-                    "cost.total".to_owned(),
-                    AttributeValue::from(message.usage.cost.total),
-                ),
-            ]);
-            if let Some(response_id) = &message.response_id {
-                end_attributes.insert(
-                    "response.id".to_owned(),
-                    AttributeValue::from(response_id.as_str()),
-                );
-            }
-            span.set_attributes(&end_attributes);
-            if message.stop_reason == StopReason::Error {
-                span.set_status(&SpanStatus::Error {
-                    error: Some(SpanError {
-                        name: "provider_error".to_owned(),
-                        message: owned_slice(
-                            message.error_message.as_deref().unwrap_or(""),
-                            0,
-                            Some(500),
-                        ),
-                    }),
-                });
-            }
-            self.instruments.request_duration.record(
-                elapsed_ms(self.started),
-                Some(&with_attribute(&self.attributes, "stop", stop)),
-                Some(span.as_ref()),
+    fn on_result(&mut self, message: Option<&AssistantMessage>) -> Result<(), AbortReason> {
+        if let Some(message) = message
+            && let Err(thrown) = self.observe_message(message)
+        {
+            // Upstream's throw skips `finish()`, so its span never ends. Dropping the span's task leaves it open the
+            // same way: the adapter never sees the callback end.
+            self.span_task.abort();
+            return Err(thrown);
+        }
+        if let Some(finish) = self.finish.take() {
+            let _ = finish.send(());
+        }
+        Ok(())
+    }
+}
+
+impl ModelRequestObserver {
+    /// `onResult`'s telemetry of a message, up to the adapter's first throw.
+    fn observe_message(&mut self, message: &AssistantMessage) -> Result<(), AbortReason> {
+        let span = self.span();
+        let stop = stop_reason_name(message.stop_reason);
+        let mut end_attributes = SpanAttributes::from([
+            ("stop".to_owned(), AttributeValue::from(stop)),
+            (
+                "usage.input".to_owned(),
+                AttributeValue::from(message.usage.input),
+            ),
+            (
+                "usage.output".to_owned(),
+                AttributeValue::from(message.usage.output),
+            ),
+            (
+                "usage.cache_read".to_owned(),
+                AttributeValue::from(message.usage.cache_read),
+            ),
+            (
+                "usage.cache_write".to_owned(),
+                AttributeValue::from(message.usage.cache_write),
+            ),
+            (
+                "cost.total".to_owned(),
+                AttributeValue::from(message.usage.cost.total),
+            ),
+        ]);
+        if let Some(response_id) = &message.response_id {
+            end_attributes.insert(
+                "response.id".to_owned(),
+                AttributeValue::from(response_id.as_str()),
+            );
+        }
+        span.set_attributes(&end_attributes);
+        if message.stop_reason == StopReason::Error {
+            span.set_status(&SpanStatus::Error {
+                error: Some(SpanError {
+                    name: "provider_error".to_owned(),
+                    message: owned_slice(
+                        message.error_message.as_deref().unwrap_or(""),
+                        0,
+                        Some(500),
+                    ),
+                }),
+            });
+        }
+        self.instruments.request_duration.record(
+            elapsed_ms(self.started),
+            Some(&with_attribute(&self.attributes, "stop", stop)),
+            Some(span.as_ref()),
+        )?;
+        if !self.poll
+            || !matches!(
+                message.stop_reason,
+                StopReason::Pending | StopReason::Deferred
+            )
+        {
+            let tokens = &self.instruments.tokens;
+            tokens.add(
+                message.usage.input,
+                Some(&with_attribute(&self.attributes, "kind", "input")),
             )?;
-            if !self.poll
-                || !matches!(
-                    message.stop_reason,
-                    StopReason::Pending | StopReason::Deferred
-                )
-            {
-                let tokens = &self.instruments.tokens;
-                tokens.add(
-                    message.usage.input,
-                    Some(&with_attribute(&self.attributes, "kind", "input")),
-                )?;
-                tokens.add(
-                    message.usage.output,
-                    Some(&with_attribute(&self.attributes, "kind", "output")),
-                )?;
-                tokens.add(
-                    message.usage.cache_read,
-                    Some(&with_attribute(&self.attributes, "kind", "cache_read")),
-                )?;
-                tokens.add(
-                    message.usage.cache_write,
-                    Some(&with_attribute(&self.attributes, "kind", "cache_write")),
-                )?;
-                self.instruments
-                    .cost
-                    .add(message.usage.cost.total, Some(&self.attributes))?;
-            }
+            tokens.add(
+                message.usage.output,
+                Some(&with_attribute(&self.attributes, "kind", "output")),
+            )?;
+            tokens.add(
+                message.usage.cache_read,
+                Some(&with_attribute(&self.attributes, "kind", "cache_read")),
+            )?;
+            tokens.add(
+                message.usage.cache_write,
+                Some(&with_attribute(&self.attributes, "kind", "cache_write")),
+            )?;
+            self.instruments
+                .cost
+                .add(message.usage.cost.total, Some(&self.attributes))?;
         }
         Ok(())
     }
@@ -471,7 +474,7 @@ pub fn observe_model_request(
     let start = create_typed_span_starter(parent, &[&AI_TELEMETRY_SCHEMA]);
     let name = if poll { "pi.ai.poll" } else { "pi.ai.request" };
     let run_span = span.clone();
-    start_now(Box::pin(async move {
+    let (span_future, span_task) = futures::future::abortable(async move {
         let run = move |active_span: Arc<RequestSpan>, _child| async move {
             let _ = run_span.set(active_span);
             // The observer's result, or the observer going away, ends the span.
@@ -479,6 +482,9 @@ pub fn observe_model_request(
             Ok::<(), Infallible>(())
         };
         let _ = start.start_span(name, start_attributes, run).await;
+    });
+    start_now(Box::pin(async move {
+        let _ = span_future.await;
     }));
 
     Box::new(ModelRequestObserver {
@@ -487,6 +493,7 @@ pub fn observe_model_request(
         instruments,
         span,
         finish: Some(finish),
+        span_task,
         first: true,
         tool_chars: HashMap::new(),
         poll,

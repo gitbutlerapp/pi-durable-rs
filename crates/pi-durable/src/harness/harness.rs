@@ -1712,6 +1712,16 @@ pub(crate) mod tests {
         tools: Vec<ToolRegistration>,
         read_only: Option<bool>,
     ) -> Opened {
+        open_harness_traced(storage, tools, read_only, None).await
+    }
+
+    /// [`open_harness_on`] with `telemetry`.
+    pub(crate) async fn open_harness_traced(
+        storage: Arc<MemoryStorage>,
+        tools: Vec<ToolRegistration>,
+        read_only: Option<bool>,
+        telemetry: Option<Arc<dyn pi_telemetry::TelemetryContext>>,
+    ) -> Opened {
         let registry = create_registry::<ToolRegistration>();
         let mut extension = Extension::new("app");
         extension.tasks = Some(vec![AnyTask::new(STEPS.clone())]);
@@ -1727,7 +1737,7 @@ pub(crate) mod tests {
         let harness = <dyn Harness>::open(
             storage,
             HarnessOptions {
-                telemetry: None,
+                telemetry,
                 models: HarnessModels::Models(models),
                 identity: None,
                 registry: registry.clone(),
