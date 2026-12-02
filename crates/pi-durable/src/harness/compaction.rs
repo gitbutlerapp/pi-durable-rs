@@ -801,7 +801,7 @@ pub fn serialize_conversation(messages: &[Message]) -> String {
                                 .collect();
                             calls.push(format!("{}({})", call.name, arguments.join(", ")));
                         }
-                        AssistantContent::Thinking(_) => {}
+                        AssistantContent::Thinking(_) | AssistantContent::Unknown(_) => {}
                     }
                 }
                 if !text.is_empty() {
@@ -840,7 +840,7 @@ fn blocks_text(blocks: &[TextOrImageContent]) -> String {
         .iter()
         .filter_map(|block| match block {
             TextOrImageContent::Text(text) => Some(text.text.as_str()),
-            TextOrImageContent::Image(_) => None,
+            TextOrImageContent::Image(_) | TextOrImageContent::Unknown(_) => None,
         })
         .collect::<Vec<_>>()
         .join("\n")

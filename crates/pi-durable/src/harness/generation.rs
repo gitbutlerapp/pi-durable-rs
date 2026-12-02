@@ -3308,7 +3308,9 @@ mod tests {
 
     use super::*;
     use crate::harness::inbox::tests::{commit, queued, session_with_root};
+    use crate::harness::inbox::{INBOX_DOC, InboxItem};
     use crate::harness::live::settle_scheduler_outcome;
+    use crate::harness::types::QueueMode;
     use crate::harness::usage::USAGE_DOC;
     use crate::types::{
         ROOT_CONVERSATION_ID, SubmissionStatus, SubmissionType, TaskOutcomeError, TaskRecord,
@@ -3540,6 +3542,228 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    /// A `file` block as the agent app writes it for an attachment in a user message. Upstream pi-ai has no such type.
+    fn file_block() -> JsonValue {
+        json!({
+            "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
+            "number": 1,
+        })
+    }
+
+    /// A stored entry whose message holds a block of a type the port does not model reads and writes back byte for
+    /// byte, as TypeScript, whose types are erased, reads and writes it.
+    #[tokio::test]
+    async fn an_entry_with_a_file_block_reads_and_writes_back_unchanged() {
+        let stored = pi_js::stringify(&json!({
+            "model": [{
+                "role": "user",
+                "content": [{ "type": "text", "text": "see the file" }, file_block()],
+                "timestamp": 4,
+            }],
+            "kind": "pi.user", "id": 2, "conversationId": 1,
+        }));
+        let record: EntryRecord = serde_json::from_str(&stored).unwrap();
+        assert_eq!(pi_js::to_string(&record).unwrap(), stored);
+
+        let session = session_with_root().await;
+        let draft: EntryDraft = serde_json::from_value(json!({
+            "model": [{
+                "role": "user", "content": [file_block(), { "type": "text", "text": "and this" }], "timestamp": 4,
+            }],
+            "kind": "pi.user",
+        }))
+        .unwrap();
+        let id = commit(&session, move |tx| {
+            async move { Ok(tx.append_entry(ROOT_CONVERSATION_ID, draft).await?.id) }.boxed()
+        })
+        .await
+        .unwrap();
+        commit(&session, move |tx| {
+            async move {
+                let record = tx.entry(id).await?.unwrap();
+                assert_eq!(
+                    pi_js::to_string(&record).unwrap(),
+                    pi_js::stringify(&json!({
+                        "model": [{
+                            "role": "user",
+                            "content": [file_block(), { "type": "text", "text": "and this" }],
+                            "timestamp": 4,
+                        }],
+                        "kind": "pi.user", "id": id.0, "conversationId": 1,
+                    }))
+                );
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+    }
+
+    /// `convert_partial()`'s `copyJson(partial)` copies an assistant block of a type the port does not model as it is
+    /// stored.
+    #[tokio::test]
+    async fn convert_partial_copies_blocks_of_unknown_types_unchanged() {
+        let session = session_with_root().await;
+        let mut stored = partial();
+        stored["content"] = json!([
+            { "type": "serverToolUse", "id": "s1", "name": "web_search", "input": { "q": "visa" } },
+            { "type": "text", "text": "Hel" },
+            file_block(),
+        ]);
+        let written = stored.clone();
+        commit(&session, move |tx| {
+            async move {
+                let live = live_draft(tx).await?;
+                set(
+                    &live,
+                    "generation",
+                    json!({ "attempt": 1, "message": written }),
+                )?;
+                convert_partial(tx, &live, ROOT_CONVERSATION_ID).await?;
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        commit(&session, move |tx| {
+            async move {
+                let entry = tx.latest_entry_id(ROOT_CONVERSATION_ID).await?.unwrap();
+                let record = tx.entry(entry).await?.unwrap();
+                let mut message = stored;
+                message["stopReason"] = json!("aborted");
+                assert_eq!(
+                    pi_js::to_string(&record).unwrap(),
+                    pi_js::stringify(&json!({
+                        "model": [message], "kind": "pi.assistant", "id": entry.0, "conversationId": 1,
+                    }))
+                );
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+    }
+
+    /// A queued input whose content holds a `file` block crosses the inbox boundary into its `pi.user` entry
+    /// unchanged, as `applyBoundary()` copies the queued content.
+    #[tokio::test]
+    async fn the_inbox_boundary_places_a_file_block_unchanged() {
+        let session = session_with_root().await;
+        let content = json!([{ "text": "see", "type": "text" }, file_block()]);
+        let queued_content = content.clone();
+        commit(&session, move |tx| {
+            async move {
+                let id = queued(tx, SubmissionType::Input).await?;
+                let inbox = tx
+                    .doc(
+                        &INBOX_DOC.erased(),
+                        DocArgs::owned(ROOT_CONVERSATION_ID),
+                        None,
+                    )
+                    .await?;
+                let item = json!({ "id": id.0, "mode": "steer", "content": queued_content });
+                let typed: InboxItem = serde_json::from_value(item.clone()).unwrap();
+                assert_eq!(pi_js::to_string(&typed).unwrap(), pi_js::stringify(&item));
+                inbox
+                    .at("items")
+                    .map_err(AbortReason::error)?
+                    .push([Json::from(item)])
+                    .map_err(AbortReason::error)?;
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        let first = commit(&session, move |tx| {
+            async move {
+                let modes = QueueModes {
+                    steering_mode: QueueMode::All,
+                    follow_up_mode: QueueMode::All,
+                };
+                let mut boundary = prepare_boundary(tx, ROOT_CONVERSATION_ID, modes).await?;
+                let result = apply_boundary(tx, &mut boundary, BoundaryAt::Final, 9.0).await?;
+                Ok(result.first.unwrap())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        commit(&session, move |tx| {
+            async move {
+                let record = tx.entry(first).await?.unwrap();
+                assert_eq!(
+                    pi_js::to_string(&record).unwrap(),
+                    pi_js::stringify(&json!({
+                        "model": [{ "role": "user", "content": content, "timestamp": 9 }],
+                        "kind": "pi.user", "id": first.0, "conversationId": 1,
+                    }))
+                );
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+    }
+
+    /// A conversation holding `file` blocks gives the provider request its messages with the blocks unchanged, and
+    /// `estimateContext()` counts each as upstream does: as an image, 4800 characters.
+    #[tokio::test]
+    async fn a_conversation_with_file_blocks_requests_and_estimates_as_upstream() {
+        let session = session_with_root().await;
+        let messages = json!([
+            { "role": "user", "content": [{ "type": "text", "text": "see" }, file_block()], "timestamp": 1 },
+            { "role": "user", "content": [file_block(), file_block()], "timestamp": 2 },
+        ]);
+        let drafts: Vec<EntryDraft> = vec![
+            serde_json::from_value(json!({ "model": [messages[0]], "kind": "pi.user" })).unwrap(),
+            serde_json::from_value(json!({ "model": [messages[1]], "kind": "app.files" })).unwrap(),
+        ];
+        commit(&session, move |tx| {
+            async move {
+                for draft in drafts {
+                    tx.append_entry(ROOT_CONVERSATION_ID, draft).await?;
+                }
+                Ok(())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        let storage = session.storage();
+        let view = crate::harness::context::read_context(
+            &session,
+            &*storage,
+            ROOT_CONVERSATION_ID,
+            &chord::context::BACKGROUND_CONTEXT,
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            pi_js::to_string(&view.messages).unwrap(),
+            pi_js::stringify(&messages)
+        );
+        let wire = json!({
+            "entries": view.entries,
+            "contributions": view.contributions,
+            "messages": view.messages,
+        });
+        let expected = pi_oracle::Oracle::shared()
+            .call(
+                "packages/durable/dist/harness/compaction.js",
+                "estimateContext",
+                &[wire, json!([messages[0]])],
+            )
+            .unwrap();
+        let extra: Vec<Message> = vec![serde_json::from_value(messages[0].clone()).unwrap()];
+        assert_eq!(Some(estimate_context(&view, &extra)), expected.as_f64());
     }
 
     /// `startRun()` writes `{ taskId, inputs, turns, first? }` and creates a generation at `prepare`, attempt 1;

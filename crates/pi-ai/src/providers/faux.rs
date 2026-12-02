@@ -17,6 +17,12 @@
 //! - A chunk boundary that would split a surrogate pair moves past the pair's second half: a Rust string can't hold a
 //!   lone surrogate, and JavaScript rejoins the halves when it appends the next chunk.
 //! - `FauxProviderState` counts are `usize`.
+//! - A content block of a type pi-ai does not model (`TextOrImageContent::Unknown`, `AssistantContent::Unknown`) goes
+//!   down the branch upstream's `if`s give it: a user or tool result block renders as an image,
+//!   `[image:${block.mimeType}:${block.data.length}]`, and fails the response with JavaScript's TypeError message
+//!   when it has no `data` (such as the agent app's `file` blocks); an assistant block renders as a tool call. When
+//!   `streamWithDeltas` streams a response, such an assistant block goes into the partial as it is without events,
+//!   because the tool call events carry a `ToolCall`.
 //!
 //! Not ported:
 //! - `FauxProviderRegistration`: the return type of compat.ts `registerFauxProvider`, which sync/paths.toml leaves out
@@ -91,6 +97,10 @@ pub enum FauxError {
     UnknownDeferred(String),
     #[error("Faux deferred response was cancelled: {0}")]
     CancelledDeferred(String),
+    /// The TypeError JavaScript throws when the usage estimate reads a property of `undefined` or `null`, such as
+    /// `block.data.length` of a content block without `data`.
+    #[error("{0}")]
+    TypeError(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -408,17 +418,42 @@ fn random_id(prefix: &str) -> String {
     )
 }
 
-fn content_to_text(content: &[TextOrImageContent]) -> String {
-    content
+fn content_to_text(content: &[TextOrImageContent]) -> Result<String, FauxError> {
+    Ok(content
         .iter()
         .map(|block| match block {
-            TextOrImageContent::Text(block) => block.text.clone(),
-            TextOrImageContent::Image(block) => {
-                format!("[image:{}:{}]", block.mime_type, utf16_len(&block.data))
-            }
+            TextOrImageContent::Text(block) => Ok(block.text.clone()),
+            TextOrImageContent::Image(block) => Ok(format!(
+                "[image:{}:{}]",
+                block.mime_type,
+                utf16_len(&block.data)
+            )),
+            TextOrImageContent::Unknown(block) => Ok(format!(
+                "[image:{}:{}]",
+                pi_js::abort::property_string(block.get("mimeType")),
+                pi_js::abort::property_string(property_length(block.get("data"))?.as_ref())
+            )),
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect::<Result<Vec<_>, FauxError>>()?
+        .join("\n"))
+}
+
+/// `value.length` of a property of a block read from JSON: a string's UTF-16 length, an array's length, an object's
+/// `length` property, and `undefined` (`None`) for numbers and booleans. A missing or null value throws JavaScript's
+/// TypeError.
+fn property_length(value: Option<&Value>) -> Result<Option<Value>, FauxError> {
+    match value {
+        None => Err(FauxError::TypeError(
+            "Cannot read properties of undefined (reading 'length')".to_owned(),
+        )),
+        Some(Value::Null) => Err(FauxError::TypeError(
+            "Cannot read properties of null (reading 'length')".to_owned(),
+        )),
+        Some(Value::String(text)) => Ok(Some(Value::from(utf16_len(text)))),
+        Some(Value::Array(items)) => Ok(Some(Value::from(items.len()))),
+        Some(Value::Object(object)) => Ok(object.get("length").cloned()),
+        Some(Value::Bool(_) | Value::Number(_)) => Ok(None),
+    }
 }
 
 fn assistant_content_to_text(content: &[AssistantContent]) -> String {
@@ -432,25 +467,33 @@ fn assistant_content_to_text(content: &[AssistantContent]) -> String {
                 block.name,
                 pi_js::stringify(&Value::Object(block.arguments.clone()))
             ),
+            // `${block.name}:${JSON.stringify(block.arguments)}`: `JSON.stringify(undefined)` is `undefined`.
+            AssistantContent::Unknown(block) => format!(
+                "{}:{}",
+                pi_js::abort::property_string(block.get("name")),
+                block
+                    .get("arguments")
+                    .map_or_else(|| "undefined".to_owned(), pi_js::stringify)
+            ),
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-fn tool_result_to_text(message: &ToolResultMessage) -> String {
-    std::iter::once(message.tool_name.clone())
+fn tool_result_to_text(message: &ToolResultMessage) -> Result<String, FauxError> {
+    Ok(std::iter::once(Ok(message.tool_name.clone()))
         .chain(
             message
                 .content
                 .iter()
                 .map(|block| content_to_text(std::slice::from_ref(block))),
         )
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect::<Result<Vec<_>, FauxError>>()?
+        .join("\n"))
 }
 
-fn message_to_text(message: &Message) -> String {
-    match message {
+fn message_to_text(message: &Message) -> Result<String, FauxError> {
+    Ok(match message {
         Message::System(message) => {
             let mut parts = vec![get_system_message_text(message)];
             for tool in message.tools_removed.iter().flatten() {
@@ -467,11 +510,11 @@ fn message_to_text(message: &Message) -> String {
         }
         Message::User(message) => match &message.content {
             UserMessageContent::Text(text) => text.clone(),
-            UserMessageContent::Blocks(blocks) => content_to_text(blocks),
+            UserMessageContent::Blocks(blocks) => content_to_text(blocks)?,
         },
         Message::Assistant(message) => assistant_content_to_text(&message.content),
-        Message::ToolResult(message) => tool_result_to_text(message),
-    }
+        Message::ToolResult(message) => tool_result_to_text(message)?,
+    })
 }
 
 /// `JSON.stringify(value)` of a value that always serializes.
@@ -527,13 +570,19 @@ fn with_usage_estimate(
     context: &TranscriptContext,
     options: Option<&StreamOptions>,
     prompt_cache: &Mutex<HashMap<String, Vec<String>>>,
-) -> AssistantMessage {
+) -> Result<AssistantMessage, FauxError> {
     // One text per message; the whole prompt joins them with blank lines.
     let prompt: Vec<String> = context
         .messages
         .iter()
-        .map(|message| format!("{}:{}", role_of(message), message_to_text(message)))
-        .collect();
+        .map(|message| {
+            Ok(format!(
+                "{}:{}",
+                role_of(message),
+                message_to_text(message)?
+            ))
+        })
+        .collect::<Result<_, FauxError>>()?;
     let prompt_length = joined_length(&prompt, prompt.len());
     let prompt_tokens = (prompt_length as f64 / 4.0).ceil();
     let output_tokens = estimate_tokens(&assistant_content_to_text(&message.content));
@@ -558,7 +607,7 @@ fn with_usage_estimate(
         prompt_cache.insert(session_id.to_owned(), prompt);
     }
 
-    AssistantMessage {
+    Ok(AssistantMessage {
         usage: Usage {
             input,
             output: output_tokens,
@@ -576,7 +625,7 @@ fn with_usage_estimate(
             ..Usage::default()
         },
         ..message
-    }
+    })
 }
 
 fn is_high_surrogate(unit: u16) -> bool {
@@ -821,6 +870,8 @@ async fn stream_with_deltas(
                     partial: partial.clone(),
                 });
             }
+            // Upstream streams it as a tool call; the tool call events carry a `ToolCall` (crate docs).
+            AssistantContent::Unknown(_) => partial.content.push(block.clone()),
         }
     }
 
@@ -958,7 +1009,7 @@ impl FauxInner {
             context,
             stream_options.map(|options| &options.base),
             &self.prompt_cache,
-        ))
+        )?)
     }
 
     fn stream(
@@ -1027,7 +1078,7 @@ impl FauxInner {
                 context,
                 stream_options.as_ref().map(|options| &options.base),
                 &self.prompt_cache,
-            );
+            )?;
             outer.push(AssistantMessageEvent::Error {
                 reason: StopReason::Error,
                 error: message.clone(),
@@ -1422,6 +1473,8 @@ pub fn faux_provider(options: RegisterFauxProviderOptions) -> FauxProviderHandle
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
     use crate::types::Context;
     use crate::utils::transcript::normalize_context;
 
@@ -1496,5 +1549,88 @@ mod tests {
                 second_handle.id
             ))
         );
+    }
+
+    /// The faux usage estimate renders blocks of types pi-ai does not model as upstream's `if`s do: a user or tool
+    /// result block as an image, which throws a TypeError without `data` (the agent app's `file` blocks), and an
+    /// assistant block as a tool call. The final messages match upstream's, up to the timestamp and duration.
+    #[tokio::test]
+    async fn blocks_of_unknown_types_estimate_usage_as_upstream() {
+        let file = json!({
+            "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
+            "number": 1,
+        });
+        let usage = json!({
+            "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
+        });
+        let contexts = json!([
+            [{ "role": "user", "content": [{ "type": "text", "text": "see" }, file], "timestamp": 1 }],
+            [
+                {
+                    "role": "user",
+                    "content": [{ "type": "audio", "data": "abcd", "mimeType": "audio/wav" }],
+                    "timestamp": 1,
+                },
+                {
+                    "role": "assistant",
+                    "content": [{ "type": "serverToolUse", "name": "search", "arguments": { "q": 1 } }],
+                    "api": "faux", "provider": "faux", "model": "m", "usage": usage, "stopReason": "stop",
+                    "timestamp": 2,
+                },
+                {
+                    "role": "toolResult", "toolCallId": "c1", "toolName": "read",
+                    "content": [{ "type": "audio", "data": [1, 2], "mimeType": 5 }], "isError": false,
+                    "timestamp": 3,
+                },
+            ],
+        ]);
+        let script = format!(
+            r#"(async () => {{
+                const faux = await import("@earendil-works/pi-ai/providers/faux");
+                const {{ normalizeContext }} = await import("@earendil-works/pi-ai/utils/transcript");
+                const core = faux.createFauxCore({{ api: "faux", provider: "faux" }});
+                const model = core.getModel();
+                const results = [];
+                for (const messages of {contexts}) {{
+                    core.setResponses([faux.fauxAssistantMessage("ok")]);
+                    const message = await core.stream(model, normalizeContext({{ messages }})).result();
+                    results.push({{ ...message, timestamp: 0, durationMs: 0 }});
+                }}
+                return results;
+            }})()"#
+        );
+        let expected = pi_oracle::Oracle::shared()
+            .call("", "eval", &[Value::String(script)])
+            .unwrap();
+        let faux = create_faux_core(RegisterFauxProviderOptions {
+            api: Some("faux".to_owned()),
+            provider: Some("faux".to_owned()),
+            ..RegisterFauxProviderOptions::default()
+        });
+        let model = faux.get_model().clone();
+        for (messages, expected) in contexts
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(expected.as_array().unwrap())
+        {
+            faux.set_responses(vec![
+                faux_assistant_message("ok", FauxAssistantMessageOptions::default()).into(),
+            ]);
+            let context = normalize_context(&Context {
+                messages: serde_json::from_value(messages.clone()).unwrap(),
+                ..Context::default()
+            });
+            let message = AssistantMessage {
+                timestamp: 0.0,
+                duration_ms: Some(0.0),
+                ..(faux.stream)(&model, &context, None).result().await
+            };
+            assert_eq!(
+                pi_js::to_string(&message).unwrap(),
+                pi_js::stringify(expected)
+            );
+        }
     }
 }

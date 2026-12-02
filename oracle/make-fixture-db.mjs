@@ -6,7 +6,8 @@
 //
 // The run uses the faux provider and a small extension, so the database holds every built-in record kind the release
 // writes: conversations (root, fork, ownerless), entries (pi.user, pi.assistant, pi.tool-result, pi.compaction,
-// pi.reset and a host entry written by a write submission), tasks (pi.generation, pi.tool with nested calls,
+// pi.reset, a host entry written by a write submission, and one whose user message holds a "file" content block, as
+// the agent app writes for an attachment, which pi-ai has no type for), tasks (pi.generation, pi.tool with nested calls,
 // pi.compaction), submissions (with and without a requestId, a follow-up queued while busy), and the documents those
 // write (pi.agent, pi.live, pi.inbox, pi.provider, pi.usage, pi.tool.nested-call). From schema v2 on it also leaves a
 // tool task sleeping at the end; schema v1 has no sleeping status, so there the last task is left running instead.
@@ -244,6 +245,34 @@ async function main() {
 	tick();
 	const forked = await root.fork(at, { ownership: { kind: "ownerless" } }, context);
 	await submit(forked, { type: "input", content: "In the fork" });
+
+	// A user message with a content block of a type pi-ai does not model, as the agent app writes for attachments.
+	// Written just before the reset, so no faux request reads it: the faux usage estimate throws on a block without
+	// `data`.
+	tick();
+	await submit(root, {
+		type: "write",
+		entry: {
+			kind: "fixture.attachment",
+			model: [
+				{
+					role: "user",
+					content: [
+						{ type: "text", text: "An attachment" },
+						{
+							type: "file",
+							file: "594f5228.csv",
+							name: "Visa.csv",
+							mimeType: "text/csv",
+							size: 83080,
+							number: 1,
+						},
+					],
+					timestamp: now,
+				},
+			],
+		},
+	});
 
 	tick();
 	await root.reset("We talked about tools.", context);

@@ -1,7 +1,11 @@
 //! Port of packages/ai/src/api/transform-messages.ts at upstream 0b251093e.
 //!
-//! Deviations: upstream normalizes `null` or missing message content from untyped callers; deserializing a Rust
-//! message reads them as empty content already (types.rs).
+//! Deviations:
+//! - Upstream normalizes `null` or missing message content from untyped callers; deserializing a Rust message reads
+//!   them as empty content already (types.rs).
+//! - `replaceImagesWithPlaceholder` and `SplitErrorToolResult.content` are typed `TextContent[]`, but upstream pushes
+//!   every block that is not an image, so a block of a type pi-ai does not model passes through. Rust returns
+//!   `TextOrImageContent` blocks to keep such a block (`TextOrImageContent::Unknown`); the others are text.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -21,7 +25,7 @@ const ERROR_TOOL_IMAGE_PLACEHOLDER: &str = "(image attached after the tool resul
 #[derive(Clone, Debug, PartialEq)]
 pub struct SplitErrorToolResult {
     /// The result content with each run of images replaced by a note.
-    pub content: Vec<TextContent>,
+    pub content: Vec<TextOrImageContent>,
     /// Text naming the tool call, to send before `images`.
     pub caption: String,
     pub images: Vec<ImageContent>,
@@ -40,7 +44,7 @@ pub fn split_error_tool_result_images(msg: &ToolResultMessage) -> Option<SplitEr
         .iter()
         .filter_map(|block| match block {
             TextOrImageContent::Image(image) => Some(image.clone()),
-            TextOrImageContent::Text(_) => None,
+            TextOrImageContent::Text(_) | TextOrImageContent::Unknown(_) => None,
         })
         .collect();
     if images.is_empty() {
@@ -59,7 +63,7 @@ pub fn split_error_tool_result_images(msg: &ToolResultMessage) -> Option<SplitEr
 fn replace_images_with_placeholder(
     content: &[TextOrImageContent],
     placeholder: &str,
-) -> Vec<TextContent> {
+) -> Vec<TextOrImageContent> {
     let mut result = Vec::new();
     let mut previous_was_placeholder = false;
 
@@ -67,13 +71,20 @@ fn replace_images_with_placeholder(
         match block {
             TextOrImageContent::Image(_) => {
                 if !previous_was_placeholder {
-                    result.push(TextContent::new(placeholder));
+                    result.push(TextOrImageContent::Text(TextContent::new(placeholder)));
                 }
                 previous_was_placeholder = true;
             }
             TextOrImageContent::Text(text) => {
-                result.push(text.clone());
+                result.push(block.clone());
                 previous_was_placeholder = text.text == placeholder;
+            }
+            // `result.push(block)`: a block of another type passes through, and `block.text === placeholder` holds
+            // only for a string `text`.
+            TextOrImageContent::Unknown(unknown) => {
+                result.push(block.clone());
+                previous_was_placeholder =
+                    unknown.get("text").and_then(serde_json::Value::as_str) == Some(placeholder);
             }
         }
     }
@@ -86,24 +97,23 @@ fn downgrade_unsupported_images(messages: Vec<Message>, model: &Model) -> Vec<Me
         return messages;
     }
 
-    let to_blocks =
-        |content: Vec<TextContent>| content.into_iter().map(TextOrImageContent::Text).collect();
     messages
         .into_iter()
         .map(|msg| match msg {
             Message::User(mut msg) => {
                 if let UserMessageContent::Blocks(blocks) = &msg.content {
-                    msg.content = UserMessageContent::Blocks(to_blocks(
-                        replace_images_with_placeholder(blocks, NON_VISION_USER_IMAGE_PLACEHOLDER),
+                    msg.content = UserMessageContent::Blocks(replace_images_with_placeholder(
+                        blocks,
+                        NON_VISION_USER_IMAGE_PLACEHOLDER,
                     ));
                 }
                 Message::User(msg)
             }
             Message::ToolResult(mut msg) => {
-                msg.content = to_blocks(replace_images_with_placeholder(
+                msg.content = replace_images_with_placeholder(
                     &msg.content,
                     NON_VISION_TOOL_IMAGE_PLACEHOLDER,
-                ));
+                );
                 Message::ToolResult(msg)
             }
             msg => msg,
@@ -209,6 +219,7 @@ pub fn transform_messages(
 
                             Some(AssistantContent::ToolCall(normalized_tool_call))
                         }
+                        AssistantContent::Unknown(_) => Some(block.clone()),
                     })
                     .collect();
 
@@ -363,8 +374,8 @@ mod tests {
         assert_eq!(
             split.content,
             [
-                TextContent::new("failed"),
-                TextContent::new(ERROR_TOOL_IMAGE_PLACEHOLDER)
+                TextOrImageContent::Text(TextContent::new("failed")),
+                TextOrImageContent::Text(TextContent::new(ERROR_TOOL_IMAGE_PLACEHOLDER))
             ]
         );
         assert_eq!(
@@ -378,5 +389,86 @@ mod tests {
             ..result
         };
         assert_eq!(split_error_tool_result_images(&ok), None);
+    }
+
+    /// A block of a type pi-ai does not model, such as the agent app's `file` attachment, passes through
+    /// `transformMessages` as upstream passes it: kept in user and tool result content when images are downgraded,
+    /// and kept in assistant content from another model. The output is upstream's byte for byte, up to the
+    /// timestamps of synthetic tool results, which this case has none of.
+    #[test]
+    fn blocks_of_unknown_types_pass_through_as_upstream() {
+        let file = json!({
+            "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
+            "number": 1,
+        });
+        let usage = json!({
+            "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
+        });
+        let messages = json!([
+            {
+                "role": "user",
+                "content": [
+                    { "type": "text", "text": "see" },
+                    file,
+                    { "type": "image", "data": "AA", "mimeType": "image/png" },
+                    { "type": "image", "data": "BB", "mimeType": "image/png" },
+                ],
+                "timestamp": 1,
+            },
+            {
+                "role": "assistant",
+                "content": [
+                    { "type": "serverToolUse", "id": "s1", "input": {} },
+                    { "type": "toolCall", "id": "c1", "name": "read", "arguments": {} },
+                ],
+                "api": "other", "provider": "other", "model": "o", "usage": usage, "stopReason": "toolUse",
+                "timestamp": 2,
+            },
+            {
+                "role": "toolResult", "toolCallId": "c1", "toolName": "read",
+                "content": [{ "type": "image", "data": "AA", "mimeType": "image/png" }, file],
+                "isError": true, "timestamp": 3,
+            },
+        ]);
+        let oracle = pi_oracle::Oracle::shared();
+        for input in [json!(["text"]), json!(["text", "image"])] {
+            let model = json!({
+                "id": "m", "name": "M", "api": "faux", "provider": "faux", "baseUrl": "http://localhost",
+                "reasoning": false, "input": input,
+                "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+                "contextWindow": 1000, "maxTokens": 100,
+            });
+            let expected = oracle
+                .call(
+                    "packages/ai/dist/api/transform-messages.js",
+                    "transformMessages",
+                    &[messages.clone(), model.clone()],
+                )
+                .unwrap();
+            let typed: Vec<Message> = serde_json::from_value(messages.clone()).unwrap();
+            let model: Model = serde_json::from_value(model).unwrap();
+            assert_eq!(
+                pi_js::to_string(&transform_messages(&typed, &model, None)).unwrap(),
+                pi_js::stringify(&expected),
+                "{input}"
+            );
+        }
+        let typed: Message = serde_json::from_value(messages[2].clone()).unwrap();
+        let Message::ToolResult(result) = typed else {
+            unreachable!()
+        };
+        let expected = oracle
+            .call(
+                "packages/ai/dist/api/transform-messages.js",
+                "splitErrorToolResultImages",
+                &[messages[2].clone()],
+            )
+            .unwrap();
+        let split = split_error_tool_result_images(&result).unwrap();
+        assert_eq!(
+            pi_js::to_string(&split.content).unwrap(),
+            pi_js::stringify(&expected["content"])
+        );
     }
 }

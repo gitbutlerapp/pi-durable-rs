@@ -26,7 +26,7 @@ impl Content for TextOrImageContent {
     fn text_block(&self) -> Option<&str> {
         match self {
             Self::Text(block) => Some(&block.text),
-            Self::Image(_) => None,
+            Self::Image(_) | Self::Unknown(_) => None,
         }
     }
 }
@@ -35,7 +35,7 @@ impl Content for AssistantContent {
     fn text_block(&self) -> Option<&str> {
         match self {
             Self::Text(block) => Some(&block.text),
-            Self::Thinking(_) | Self::ToolCall(_) => None,
+            Self::Thinking(_) | Self::ToolCall(_) | Self::Unknown(_) => None,
         }
     }
 }

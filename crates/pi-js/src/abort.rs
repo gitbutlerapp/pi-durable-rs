@@ -161,8 +161,14 @@ fn value_string(value: &(dyn Any + Send + Sync)) -> String {
     "[object Object]".to_owned()
 }
 
+/// `${object.key}` of a property of an object read from JSON: [`json_string`] of its value, `undefined` when the
+/// object has no such key.
+pub fn property_string(value: Option<&serde_json::Value>) -> String {
+    value.map_or_else(|| "undefined".to_owned(), json_string)
+}
+
 /// JavaScript's `String(value)` of a JSON value: an array joins its items with `,`, `null` items as empty strings.
-fn json_string(value: &serde_json::Value) -> String {
+pub fn json_string(value: &serde_json::Value) -> String {
     use serde_json::Value;
     match value {
         Value::Null => "null".to_owned(),

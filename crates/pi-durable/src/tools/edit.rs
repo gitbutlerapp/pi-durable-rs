@@ -281,7 +281,7 @@ mod tests {
         };
         match &result.output.as_ref().unwrap()[0] {
             TextOrImageContent::Text(text) => text.text.clone(),
-            TextOrImageContent::Image(_) => panic!("image"),
+            other => panic!("not text: {other:?}"),
         }
     }
 

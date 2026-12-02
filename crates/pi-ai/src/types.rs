@@ -40,6 +40,11 @@
 //!   stored message written back, such as durable generation.ts `convertPartial`'s `{ ...copyJson(partial),
 //!   stopReason }`, a queued write's entry draft or an `onYield` task's `continue` content, keeps every object's
 //!   order and every field, as the copy does. Blocks from providers this port does not model keep their keys.
+//! - The content block unions (`TextOrImageContent`, `AssistantContent`) have an `Unknown` variant that holds a block
+//!   of any other `type`, or without one, as the JSON it was read from, and writes it back unchanged. TypeScript's
+//!   types are erased, so upstream reads, copies and writes such blocks as they are, such as the agent app's
+//!   `{ type: "file", ... }` attachments in user messages. Code that switches on a block's `type` treats an unknown
+//!   block as upstream's switch does with a type it has no case for.
 //!
 //! Not ported:
 //! - `ApiOptionsMap`, `ApiStreamOptions`: type-level mapping from an API name to its options type, which Rust can't
@@ -130,6 +135,27 @@ macro_rules! tagged_union {
                 match tag.as_str() {
                     $($value => serde_json::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
                     other => Err(D::Error::custom(format!(concat!("unknown ", $tag, " {:?}"), other))),
+                }
+            }
+        }
+    };
+    // A union that keeps a member of any other tag, or without one, as its JSON in the `Unknown` variant.
+    ($name:ident, $tag:literal, { $($value:literal => $variant:ident),+ $(,)? }, Unknown) => {
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                match self {
+                    $(Self::$variant(inner) => inner.serialize(serializer),)+
+                    Self::Unknown(value) => value.serialize(serializer),
+                }
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let value = Value::deserialize(deserializer)?;
+                match value.get($tag).and_then(Value::as_str) {
+                    $(Some($value) => serde_json::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
+                    _ => Ok(Self::Unknown(value)),
                 }
             }
         }
@@ -817,9 +843,12 @@ impl ToolCall {
 pub enum TextOrImageContent {
     Text(TextContent),
     Image(ImageContent),
+    /// A block of a type this union does not have, such as the agent app's `{ type: "file", ... }` attachments, as
+    /// the JSON it was read from (crate docs, deviations).
+    Unknown(JsonValue),
 }
 
-tagged_union!(TextOrImageContent, "type", { "text" => Text, "image" => Image });
+tagged_union!(TextOrImageContent, "type", { "text" => Text, "image" => Image }, Unknown);
 
 /// `TextContent | ThinkingContent | ToolCall`: assistant message content.
 #[derive(Clone, Debug, PartialEq)]
@@ -827,13 +856,15 @@ pub enum AssistantContent {
     Text(TextContent),
     Thinking(ThinkingContent),
     ToolCall(ToolCall),
+    /// A block of a type this union does not have, as the JSON it was read from (crate docs, deviations).
+    Unknown(JsonValue),
 }
 
 tagged_union!(AssistantContent, "type", {
     "text" => Text,
     "thinking" => Thinking,
     "toolCall" => ToolCall,
-});
+}, Unknown);
 
 /// Costs of a `Usage`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2159,6 +2190,51 @@ mod tests {
             pi_js::stringify(&serde_json::to_value(TextContent::new("a")).unwrap()),
             r#"{"type":"text","text":"a"}"#
         );
+    }
+
+    /// A block of a type the unions do not have, such as the agent app's `file` attachment, reads as `Unknown` and
+    /// writes back byte for byte, in user, tool result and assistant content, as TypeScript copies it.
+    #[test]
+    fn content_blocks_of_unknown_types_write_back_unchanged() {
+        let file = r#"{"type":"file","file":"594f5228.csv","name":"Visa.csv","mimeType":"text/csv","size":83080,"number":1}"#;
+        let user = format!(
+            r#"{{"role":"user","content":[{{"type":"text","text":"see"}},{file}],"timestamp":1}}"#
+        );
+        let message: Message = serde_json::from_str(&user).unwrap();
+        let Message::User(read) = &message else {
+            panic!("a user message")
+        };
+        let UserMessageContent::Blocks(blocks) = &read.content else {
+            panic!("blocks")
+        };
+        assert_eq!(
+            blocks[1],
+            TextOrImageContent::Unknown(serde_json::from_str(file).unwrap())
+        );
+        assert_eq!(pi_js::to_string(&message).unwrap(), user);
+
+        let result = format!(
+            r#"{{"role":"toolResult","toolCallId":"c1","toolName":"read","content":[{file},{{"kind":"no type"}}],"isError":false,"timestamp":2}}"#
+        );
+        let message: Message = serde_json::from_str(&result).unwrap();
+        assert_eq!(pi_js::to_string(&message).unwrap(), result);
+
+        let assistant = concat!(
+            r#"{"role":"assistant","content":[{"type":"serverToolUse","id":"s1","input":{"q":1}},"#,
+            r#"{"type":"text","text":"ok"}],"api":"faux","provider":"faux","model":"m","#,
+            r#""usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"#,
+            r#""cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"#,
+            r#""stopReason":"stop","timestamp":3}"#,
+        );
+        let message: Message = serde_json::from_str(assistant).unwrap();
+        let Message::Assistant(read) = &message else {
+            panic!("an assistant message")
+        };
+        assert!(matches!(read.content[0], AssistantContent::Unknown(_)));
+        assert_eq!(pi_js::to_string(&message).unwrap(), assistant);
+
+        // A block of a known type still has to be one.
+        assert!(serde_json::from_str::<TextOrImageContent>(r#"{"type":"text"}"#).is_err());
     }
 
     /// Every message role keeps the order and unmodeled keys of the JSON it was read from, through `Message`.

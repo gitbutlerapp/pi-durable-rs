@@ -2910,7 +2910,7 @@ fn texts_of(output: &[TextOrImageContent]) -> Vec<String> {
         .iter()
         .filter_map(|item| match item {
             TextOrImageContent::Text(text) => Some(text.text.clone()),
-            TextOrImageContent::Image(_) => None,
+            TextOrImageContent::Image(_) | TextOrImageContent::Unknown(_) => None,
         })
         .collect()
 }

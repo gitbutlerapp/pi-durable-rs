@@ -342,7 +342,7 @@ fn text_output(result: &ToolExecutionResult) -> String {
         .flatten()
         .filter_map(|part| match part {
             TextOrImageContent::Text(text) => Some(text.text.clone()),
-            TextOrImageContent::Image(_) => None,
+            _ => None,
         })
         .collect::<Vec<_>>()
         .join("\n")

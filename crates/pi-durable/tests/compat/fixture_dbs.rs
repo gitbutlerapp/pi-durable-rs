@@ -543,8 +543,9 @@ async fn v3_reads_every_record_as_typescript_does() {
     check_reads("v3", "3").await;
 }
 
-/// The fixtures hold what the test is for: every built-in record kind, and the escaped JSON literals of schema v1
-/// and v2 in the indexed columns that the v3 migration rewrites.
+/// The fixtures hold what the test is for: every built-in record kind, a content block of a type pi-ai does not model
+/// (the agent app's `file` attachment), and the escaped JSON literals of schema v1 and v2 in the indexed columns that
+/// the v3 migration rewrites.
 #[test]
 fn the_fixtures_cover_every_built_in_record_kind() {
     for (name, quoted) in [("v1", true), ("v2", true), ("v3", false)] {
@@ -610,5 +611,10 @@ fn the_fixtures_cover_every_built_in_record_kind() {
         );
         let revisions = sqlite3(&path, "SELECT count(*) FROM document_revisions");
         assert!(revisions.trim().parse::<u32>().unwrap() > 0);
+        let file_blocks = sqlite3(
+            &path,
+            r#"SELECT count(*) FROM entries WHERE record LIKE '%{"type":"file",%'"#,
+        );
+        assert_eq!(file_blocks.trim(), "1", "{name} has no file content block");
     }
 }

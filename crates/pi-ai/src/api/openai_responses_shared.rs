@@ -183,7 +183,7 @@ fn convert_tool_result_output(model: &Model, content: &[TextOrImageContent]) -> 
         .iter()
         .filter_map(|block| match block {
             TextOrImageContent::Text(text) => Some(text.text.as_str()),
-            TextOrImageContent::Image(_) => None,
+            TextOrImageContent::Image(_) | TextOrImageContent::Unknown(_) => None,
         })
         .collect::<Vec<_>>()
         .join("\n");
@@ -191,7 +191,7 @@ fn convert_tool_result_output(model: &Model, content: &[TextOrImageContent]) -> 
         .iter()
         .filter_map(|block| match block {
             TextOrImageContent::Image(image) => Some(image),
-            TextOrImageContent::Text(_) => None,
+            TextOrImageContent::Text(_) | TextOrImageContent::Unknown(_) => None,
         })
         .collect();
     let has_text = !pi_js::trim(&text_result).is_empty();
@@ -648,6 +648,17 @@ fn render_responses_transcript(
                                 "detail": "auto",
                                 "image_url": format!("data:{};base64,{}", image.mime_type, image.data),
                             }),
+                            // Upstream sends every block that is not text as an image, such as the agent app's
+                            // `file` blocks, which have no `data`: `data:text/csv;base64,undefined`.
+                            TextOrImageContent::Unknown(block) => json!({
+                                "type": "input_image",
+                                "detail": "auto",
+                                "image_url": format!(
+                                    "data:{};base64,{}",
+                                    pi_js::abort::property_string(block.get("mimeType")),
+                                    pi_js::abort::property_string(block.get("data")),
+                                ),
+                            }),
                         })
                         .collect();
                     if content.is_empty() {
@@ -791,6 +802,8 @@ fn render_responses_transcript(
                             }
                             output.push(Value::Object(replayed_call));
                         }
+                        // A block of another type matches none of upstream's `if`s and is not replayed.
+                        AssistantContent::Unknown(_) => {}
                     }
                 }
                 if output.is_empty() {
@@ -2123,5 +2136,71 @@ mod tests {
         assert_eq!(normalize_id_part("a\u{1F600}b"), "a__b");
         assert_eq!(normalize_id_part("call.1__"), "call_1");
         assert_eq!(normalize_id_part(&"x".repeat(70)), "x".repeat(64));
+    }
+
+    /// The request input for a transcript holding blocks of types pi-ai does not model is upstream's: a user block
+    /// that is not text goes as an image, such as the agent app's `file` attachment without `data`, a tool result
+    /// leaves it out of its text and images, and an assistant block of another type is not replayed.
+    #[test]
+    fn blocks_of_unknown_types_convert_as_upstream() {
+        let file = serde_json::json!({
+            "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
+            "number": 1,
+        });
+        let usage = serde_json::json!({
+            "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
+        });
+        let model = serde_json::json!({
+            "id": "gpt-test", "name": "GPT Test", "api": "openai-responses", "provider": "openai",
+            "baseUrl": "https://api.openai.com/v1", "reasoning": true, "input": ["text", "image"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }, "contextWindow": 128000,
+            "maxTokens": 4096,
+        });
+        let context = serde_json::json!({
+            "systemPrompt": "Be brief.",
+            "messages": [
+                { "role": "user", "content": [{ "type": "text", "text": "see" }, file], "timestamp": 1 },
+                {
+                    "role": "assistant", "api": "openai-responses", "provider": "openai", "model": "gpt-test",
+                    "content": [
+                        { "type": "serverToolUse", "id": "s1" },
+                        { "type": "toolCall", "id": "call_1|fc_1", "name": "read", "arguments": {} },
+                    ],
+                    "usage": usage, "stopReason": "toolUse", "timestamp": 2,
+                },
+                {
+                    "role": "toolResult", "toolCallId": "call_1|fc_1", "toolName": "read",
+                    "content": [{ "type": "text", "text": "read" }, file], "isError": false, "timestamp": 3,
+                },
+            ],
+        });
+        let oracle = pi_oracle::Oracle::shared();
+        let transcript = oracle
+            .call(
+                "packages/ai/dist/utils/transcript.js",
+                "normalizeContext",
+                std::slice::from_ref(&context),
+            )
+            .unwrap();
+        let expected = oracle
+            .call(
+                "packages/ai/dist/api/openai-responses-shared.js",
+                "convertResponsesMessages",
+                &[
+                    model.clone(),
+                    transcript,
+                    serde_json::json!({ "$oracle": "Set", "values": ["openai"] }),
+                ],
+            )
+            .unwrap();
+        let model: Model = serde_json::from_value(model).unwrap();
+        let context = normalize_context(&serde_json::from_value(context).unwrap());
+        let allowed = HashSet::from(["openai".to_owned()]);
+        let input = convert_responses_messages(&model, &context, &allowed, None).unwrap();
+        assert_eq!(
+            pi_js::to_string(&input).unwrap(),
+            pi_js::stringify(&expected)
+        );
     }
 }

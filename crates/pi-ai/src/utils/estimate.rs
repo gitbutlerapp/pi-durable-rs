@@ -69,7 +69,10 @@ impl TextAndImageContent for [TextOrImageContent] {
         for block in self {
             chars += match block {
                 TextOrImageContent::Text(block) => utf16_len(&block.text) as f64,
-                TextOrImageContent::Image(_) => ESTIMATED_IMAGE_CHARS,
+                // `block.type === "text" ? ... : ESTIMATED_IMAGE_CHARS`: a block of another type counts as an image.
+                TextOrImageContent::Image(_) | TextOrImageContent::Unknown(_) => {
+                    ESTIMATED_IMAGE_CHARS
+                }
             };
         }
         chars
@@ -128,9 +131,27 @@ pub fn estimate_message_tokens(message: &Message) -> f64 {
                     + utf16_len(&safe_json_stringify(&block.arguments)))
                     as f64;
             }
+            // The `else` branch: a block of another type counts as a tool call.
+            AssistantContent::Unknown(block) => chars += unknown_block_tool_call_chars(block),
         }
     }
     (chars / CHARS_PER_TOKEN).ceil()
+}
+
+/// `block.name.length + safeJsonStringify(block.arguments).length` for an assistant block of a type the port does not
+/// model. A missing `arguments` stringifies as `"undefined"`. A `name` without a length (a number, an object) makes
+/// the sum NaN, as in JavaScript; a missing or null `name`, where JavaScript throws a TypeError, gives NaN too.
+fn unknown_block_tool_call_chars(block: &serde_json::Value) -> f64 {
+    let name = match block.get("name") {
+        Some(serde_json::Value::String(name)) => utf16_len(name) as f64,
+        Some(serde_json::Value::Array(items)) => items.len() as f64,
+        _ => f64::NAN,
+    };
+    let arguments = match block.get("arguments") {
+        Some(arguments) => utf16_len(&safe_json_stringify(arguments)),
+        None => utf16_len("undefined"),
+    };
+    name + arguments as f64
 }
 
 fn get_last_assistant_usage_info(messages: &[Message]) -> Option<(&Usage, usize)> {
@@ -229,5 +250,89 @@ fn estimate_tools_tokens<T: Serialize>(tools: Option<&[T]>) -> f64 {
     match tools {
         Some(tools) if !tools.is_empty() => estimate_text_tokens(&safe_json_stringify(tools)),
         _ => 0.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    const MODULE: &str = "packages/ai/dist/utils/estimate.js";
+
+    fn usage(total_tokens: f64) -> Value {
+        json!({
+            "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": total_tokens,
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
+        })
+    }
+
+    /// Blocks of types pi-ai does not model, such as the agent app's `file` attachments, count as upstream's `if`s
+    /// count them: a user or tool result block as an image, an assistant block as a tool call.
+    #[test]
+    fn blocks_of_unknown_types_estimate_as_upstream() {
+        let file = json!({
+            "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
+            "number": 1,
+        });
+        let messages = json!([
+            { "role": "user", "content": [{ "type": "text", "text": "see the file" }, file], "timestamp": 1 },
+            {
+                "role": "assistant",
+                "content": [
+                    { "type": "serverToolUse", "name": "web_search", "arguments": { "q": "visa" } },
+                    { "type": "serverToolUse", "name": "web_search" },
+                    { "type": "text", "text": "done" },
+                ],
+                "api": "faux", "provider": "faux", "model": "m", "usage": usage(10.0), "stopReason": "stop",
+                "timestamp": 2,
+            },
+            {
+                "role": "toolResult", "toolCallId": "c1", "toolName": "read", "content": [file],
+                "isError": false, "timestamp": 3,
+            },
+            { "role": "user", "content": [file, file], "timestamp": 4 },
+        ]);
+        let oracle = pi_oracle::Oracle::shared();
+        let typed: Vec<Message> = serde_json::from_value(messages.clone()).unwrap();
+        for (message, value) in typed.iter().zip(messages.as_array().unwrap()) {
+            let expected = oracle
+                .call(MODULE, "estimateMessageTokens", std::slice::from_ref(value))
+                .unwrap();
+            assert_eq!(
+                Some(estimate_message_tokens(message)),
+                expected.as_f64(),
+                "{value}"
+            );
+        }
+        let expected = oracle
+            .call(MODULE, "estimateContextTokens", &[messages])
+            .unwrap();
+        assert_eq!(
+            pi_js::to_string(&estimate_context_tokens(&typed)).unwrap(),
+            pi_js::stringify(&expected)
+        );
+    }
+
+    /// An assistant block of an unknown type without a `name`: upstream's `block.name.length` throws a TypeError,
+    /// Rust counts NaN (estimate_message_tokens's docs).
+    #[test]
+    fn an_unknown_assistant_block_without_a_name_throws_upstream_and_is_nan_here() {
+        let message = json!({
+            "role": "assistant", "content": [{ "type": "redacted", "data": "x" }], "api": "faux",
+            "provider": "faux", "model": "m", "usage": usage(0.0), "stopReason": "stop", "timestamp": 1,
+        });
+        let oracle = pi_oracle::Oracle::shared();
+        let thrown = oracle
+            .call(
+                MODULE,
+                "estimateMessageTokens",
+                std::slice::from_ref(&message),
+            )
+            .unwrap_err();
+        assert!(thrown.to_string().contains("reading 'length'"), "{thrown}");
+        let typed: Message = serde_json::from_value(message).unwrap();
+        assert!(estimate_message_tokens(&typed).is_nan());
     }
 }
