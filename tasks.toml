@@ -7617,9 +7617,9 @@ skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- delta_diff::"
 done = "python3 scripts/check-task.py fix-chord-delta-diff-1"
 notes = "Fix the findings of the audit of chord-delta-diff (.port/manual/chord-delta-diff.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/chord/tests/upstream/delta_diff.rs (\"reads a shifted window's items about twice, not eight times\"): upstream counts item reads through a Proxy and bounds them; the Rust test only checks the two splices, so a diff that reads each item eight times (the cost upstream guards against) passes. Count item reads in Rust the way Chord's cost rules ask (AGENTS.md \"Chord v2 Code Style\": the function doing counted work counts it through its context; cost guards through the in-memory telemetry adapter), or, if diff.rs has no context to count through, read items through one accessor that a test can count. Assert upstream's bound exactly, and check the test fails when the shifted-window path reads every item eight times."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
