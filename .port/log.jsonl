@@ -466,3 +466,4 @@
 {"time": "2026-12-02T02:33:20+01:00", "event": "fix-added", "task": "fix-durable-harness-generation-1", "source": "durable-harness-generation", "findings": 1}
 {"time": "2026-12-02T02:33:20+01:00", "event": "audit-done", "task": "durable-harness-generation", "findings": 1, "fix": "fix-durable-harness-generation-1"}
 {"time": "2026-12-02T02:33:20+01:00", "event": "finished", "task": "audit:durable-harness-generation", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T02:33:27+01:00", "event": "notes-added", "task": "fix-durable-harness-generation-1", "text": "convert on JSON; find other struct round trips"}

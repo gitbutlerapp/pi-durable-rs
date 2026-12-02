@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:33:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:33:27+01:00; do not edit.
 
 ## Status
 
@@ -297,7 +297,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:26:07+01:00 claim task=durable-harness-tool, slot=1, attempt=1
 - 2026-12-02T02:26:07+01:00 started task=durable-harness-tool, agent=2462
 - 2026-12-02T02:26:12+01:00 notes-added task=ai-responses-shared, text=usage key order splits_before_total
 - 2026-12-02T02:26:12+01:00 notes-added task=ai-codex-src, text=usage key order splits_before_total
@@ -327,3 +326,4 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 - 2026-12-02T02:33:20+01:00 fix-added task=fix-durable-harness-generation-1, source=durable-harness-generation, findings=1
 - 2026-12-02T02:33:20+01:00 audit-done task=durable-harness-generation, findings=1, fix=fix-durable-harness-generation-1
 - 2026-12-02T02:33:20+01:00 finished task=audit:durable-harness-generation, state=done, outcome=AUDITED
+- 2026-12-02T02:33:27+01:00 notes-added task=fix-durable-harness-generation-1, text=convert on JSON; find other struct round trips
