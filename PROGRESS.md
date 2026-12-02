@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:22:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:41:57+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 227 done, 0 failed, 1 deferred, 2 running, 2 todo, of 232.
+Tasks: 228 done, 0 failed, 1 deferred, 1 running, 2 todo, of 232.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 80 of 84 done
+- Phase 4: 81 of 84 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
-Ready: none.
-Running: fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2), fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 (agent 2823, slot 1).
+Ready: fix-fix-durable-harness-tests-signals-1-1, fix-fix-durable-harness-tests-telemetry-1-1.
+Running: fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 (agent 2823, slot 1).
 
 ## For David
 
@@ -98,6 +98,7 @@ Found during the port:
 - 2026-12-02 durable-harness-tests-context: audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:989: upstream asserts expect(frames[2].value.entries[0]).toBe(frames[1].value.entries[3]), that a splice moves entries and never copies them; Rust compares the two entries by value, for the same type reason as line 459, so the same decision applies.
 - 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
+- 2026-12-02 fix-fix-durable-harness-tests-ownership-4-1: A caller on a single-threaded runtime still holds the core while its `block_on` has returned, until that runtime runs again or is dropped. It also waits forever if it blocks its thread (a `join`, a blocking receive) on another thread's call into the same core while it holds the core. This is documented in PORTING.md "Runtime" as a limit, not fixed.
 
 Decided:
 
@@ -115,7 +116,7 @@ Decided:
 
 ## Score
 
-After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00:
+After fix-fix-durable-harness-tests-ownership-4-1 at 2026-12-02T19:41:08+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -124,7 +125,7 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 211 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 212 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -637,6 +638,7 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 | fix-fix-ai-auth-1-1 | done | 0 findings | .port/audits/fix-fix-ai-auth-1-1.md |
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
+| fix-fix-durable-harness-tests-ownership-4-1 | todo |  |  |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -880,6 +882,7 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 | fix-fix-durable-harness-tests-tools-1-1 | 2026-12-02T18:06 | 1 | d56cc8bd0 |
 | fix-ai-auth-1 | 2026-12-02T17:00 | 1 | 19f555428 |
 | fix-fix-ai-auth-1-1 | 2026-12-02T17:20 | 1 | 06cfd2b83 |
+| fix-fix-durable-harness-tests-ownership-4-1 | 2026-12-02T19:41 | 1 | 8119d27a2 |
 | fix-fix-fix-durable-harness-tests-tools-1-1-1 | 2026-12-02T19:19 | 1 | 360029e04 |
 
 ## Failed and deferred
@@ -890,9 +893,6 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 
 ## Last events
 
-- 2026-12-02T18:08:49+01:00 finished task=audit:fix-durable-harness-tests-telemetry-1, state=done, outcome=AUDITED
-- 2026-12-02T18:09:02+01:00 notes-added task=fix-fix-durable-harness-tests-telemetry-1-1, text=after -ownership-4-1; async Observer<T> for doc/view/graph; no strong Session ref in observer work, with a GC test; audited
-- 2026-12-02T18:47:48+01:00 done task=fix-durable-harness-tests-signals-1, commit=2ae47d4483397ddc53603f9d6f5c91c23e4a3d9d
 - 2026-12-02T18:47:48+01:00 finished task=fix-durable-harness-tests-signals-1, state=done, outcome=DONE
 - 2026-12-02T18:47:48+01:00 claim task=fix-fix-fix-durable-harness-tests-tools-1-1-1, slot=4, attempt=1
 - 2026-12-02T18:47:48+01:00 audit-claim task=fix-durable-harness-tests-signals-1, attempt=1
@@ -920,3 +920,6 @@ After fix-fix-fix-durable-harness-tests-tools-1-1-1 at 2026-12-02T19:18:39+01:00
 - 2026-12-02T19:21:29+01:00 finished task=audit:fix-durable-harness-tests-ownership-3, state=done, outcome=AUDITED
 - 2026-12-02T19:21:55+01:00 audit-done task=fix-durable-harness-tests-scheduler-1, findings=0, fix=
 - 2026-12-02T19:21:55+01:00 finished task=audit:fix-durable-harness-tests-scheduler-1, state=done, outcome=AUDITED
+- 2026-12-02T19:41:57+01:00 done task=fix-fix-durable-harness-tests-ownership-4-1, commit=8119d27a2c5b823ba25c598d7520e0cbf1481171
+- 2026-12-02T19:41:57+01:00 for-david task=fix-fix-durable-harness-tests-ownership-4-1, item=A caller on a single-threaded runtime still holds the core while its `block_on` has returned, until that runtime runs again or is dropped. It also waits forever if it blocks its thread (a `join`, a blocking receive) on another thread's call into the same core while it holds the core. This is documented in PORTING.md "Runtime" as a limit, not fixed.
+- 2026-12-02T19:41:57+01:00 finished task=fix-fix-durable-harness-tests-ownership-4-1, state=done, outcome=DONE
