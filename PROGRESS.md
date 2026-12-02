@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 98 done, 0 failed, 0 deferred, 3 running, 53 todo, of 154.
+Tasks: 98 done, 0 failed, 0 deferred, 4 running, 52 todo, of 154.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 98 done, 0 failed, 0 deferred, 3 running, 53 todo, of 154.
 
 ## Next
 
-Ready: ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
-Running: ai-anthropic-src (agent 2498, slot 4), durable-images (agent 2503, slot 1), durable-tool-search (agent 2505, slot 3).
+Ready: scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, durable-codemode-tests.
+Running: ai-anthropic-src (agent 2498, slot 4), ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), durable-tool-search (agent 2505, slot 3).
 
 ## For David
 
@@ -350,8 +350,6 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 
 ## Last events
 
-- 2026-12-02T04:07:18+01:00 done task=scenarios-storage, commit=c504eb8e5b5fb60980166703004b2c3ed1f25c1d
-- 2026-12-02T04:07:18+01:00 finished task=scenarios-storage, state=done, outcome=DONE
 - 2026-12-02T04:07:18+01:00 claim task=fix-durable-codemode-src-1, slot=2, attempt=1
 - 2026-12-02T04:07:18+01:00 audit-claim task=scenarios-storage, attempt=1
 - 2026-12-02T04:07:18+01:00 started task=fix-durable-codemode-src-1, agent=2499
@@ -380,3 +378,5 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 - 2026-12-02T04:18:38+01:00 started task=durable-tool-search, agent=2505
 - 2026-12-02T04:18:50+01:00 done task=fix-durable-codemode-src-1, commit=59c02a1826b7752fdd34e94e09f06461378d8c7f
 - 2026-12-02T04:18:50+01:00 finished task=fix-durable-codemode-src-1, state=done, outcome=DONE
+- 2026-12-02T04:18:50+01:00 claim task=ai-codex-src, slot=2, attempt=1
+- 2026-12-02T04:18:50+01:00 started task=ai-codex-src, agent=2506
