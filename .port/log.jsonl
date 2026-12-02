@@ -1297,3 +1297,12 @@
 {"time": "2026-12-02T12:32:39+01:00", "event": "finished", "task": "audit:fix-setup-js-compat-4", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T12:32:40+01:00", "event": "audit-claim", "task": "durable-harness-tests-ownership", "attempt": 1}
 {"time": "2026-12-02T12:32:40+01:00", "event": "started", "task": "audit:durable-harness-tests-ownership", "agent": 2669}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "fix-setup-js-compat-1", "ref_time": "2026-12-01T23:22:49+01:00", "decision": "David: leave as is."}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "fix-ca-skills-1", "ref_time": "2026-12-02T07:04:46+01:00", "decision": "David: leave as is."}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "fix-fix-ca-skills-1-1", "ref_time": "2026-12-02T07:30:30+01:00", "decision": "David: leave as is."}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "durable-sqlite-storage", "ref_time": "2026-12-02T01:58:42+01:00", "decision": "David: leave as is."}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "chord-delta-core", "ref_time": "2026-12-01T23:56:30+01:00", "decision": "David: leave as is."}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "ai-models-src", "ref_time": "2026-12-02T00:42:40+01:00", "decision": "David: leave as is."}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "fix-ai-models-src-1", "ref_time": "2026-12-02T00:47:49+01:00", "decision": "David: leave as is."}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "ai-retry-http", "ref_time": "2026-12-02T00:49:48+01:00", "decision": "David: leave as is."}
+{"time": "2026-12-02T12:33:23+01:00", "event": "decided", "task": "fix-ai-retry-http-1", "ref_time": "2026-12-02T00:54:54+01:00", "decision": "David: leave as is."}

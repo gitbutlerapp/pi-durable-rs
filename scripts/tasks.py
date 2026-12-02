@@ -1077,10 +1077,16 @@ def report():
         out.append("All tasks of phases 0 to 5 are done or deferred: once `cargo test --workspace` and scripts/golden-read.sh pass on main, the daily upstream sync can start (RUNBOOK.md, 'After the port').")
     out += ["", "## For David", "", "Standing items (RUNBOOK.md, 'Nothing waits on David'):", ""]
     out += [f"- {s}" for s in STANDING]
-    found = [e for e in ev if e["event"] == "for-david"]
+    # A "decided" event names a for-david item by its time and task and moves it to the Decided list.
+    decided = {(e["ref_time"], e["task"]): e["decision"] for e in ev if e["event"] == "decided"}
+    found = [e for e in ev if e["event"] == "for-david" and (e["time"], e["task"]) not in decided]
     if found:
         out += ["", "Found during the port:", ""]
         out += [f"- {e['time'][:10]} {e['task']}: {e['item']}" for e in found]
+    closed = [e for e in ev if e["event"] == "for-david" and (e["time"], e["task"]) in decided]
+    if closed:
+        out += ["", "Decided:", ""]
+        out += [f"- {e['time'][:10]} {e['task']}: {e['item']} {decided[(e['time'], e['task'])]}" for e in closed]
     out += ["", "## Score", ""] + score_section(ev)
     out += ["", "## Tests per crate", "", test_table(data), "", "## Skips and ignores", ""]
     out += skips_table(data)
