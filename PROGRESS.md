@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:35:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:37:12+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 151 done, 0 failed, 0 deferred, 3 running, 28 todo, of 182.
+Tasks: 151 done, 0 failed, 0 deferred, 4 running, 27 todo, of 182.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
 - Phase 2: 30 of 32 done
@@ -16,8 +16,8 @@ Tasks: 151 done, 0 failed, 0 deferred, 3 running, 28 todo, of 182.
 
 ## Next
 
-Ready: ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests.
-Running: durable-session-tests-4 (agent 2578, slot 2), fix-diff-schema-1 (agent 2572, slot 4), fix-ai-types-3 (agent 2577, slot 3).
+Ready: ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction.
+Running: durable-session-tests-4 (agent 2578, slot 2), ai-anthropic-tests-2 (agent 2580, slot 1), fix-diff-schema-1 (agent 2572, slot 4), fix-ai-types-3 (agent 2577, slot 3).
 
 ## For David
 
@@ -94,16 +94,16 @@ Found during the port:
 
 ## Score
 
-After fix-durable-session-tests-2-1 at 2026-12-02T07:34:53+01:00:
+After fix-diff-schema-1 at 2026-12-02T07:37:07+01:00:
 
 - Upstream cases: 1863 of 3388 passing; 1914 ported, 56 skipped, 51 ignored.
-- Differential tests: 97 of 97 passing.
+- Differential tests: 99 of 99 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1863 | 0 to 97 | 0 to 123 | 135 |
+| 2026-12-02 | 178 to 1863 | 0 to 99 | 0 to 123 | 136 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -117,7 +117,7 @@ After fix-durable-session-tests-2-1 at 2026-12-02T07:34:53+01:00:
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 479 | 476 | 0 | 3 | 76/76 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
-| pi-schema | 329 | 288 | 286 | 41 | 2 | 5/5 |
+| pi-schema | 329 | 288 | 286 | 41 | 2 | 7/7 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
 | pi_yaml | 0 | 0 | 0 | 0 | 0 | 5/5 |
 
@@ -131,7 +131,7 @@ After fix-durable-session-tests-2-1 at 2026-12-02T07:34:53+01:00:
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
 | pi-durable | 1523 | 529 | 0 | 620 | 0 | 3 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
-| pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 77 |
+| pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 80 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
 
 ## Skips and ignores
@@ -487,8 +487,6 @@ After fix-durable-session-tests-2-1 at 2026-12-02T07:34:53+01:00:
 
 ## Last events
 
-- 2026-12-02T07:21:53+01:00 for-david task=durable-session-tests-2, item=audit finding [other] crates/pi-durable/src/session/transaction.rs:1615: upstream's `adopt`, `adoptHeld` and `CachedStorage.published` have no test hook; Rust adds thread-local spy hooks (`spy_adopt`, `spy_adopt_held`, `spy_published`, also `cached_storage.rs:132` and `transaction.rs:1733`) that are compiled into release builds and cost a thread-local lookup and a `RefCell` borrow on every call. David should decide whether to put them behind a test-only cargo feature or accept the cost.
-- 2026-12-02T07:21:53+01:00 fix-added task=fix-durable-session-tests-2-1, source=durable-session-tests-2, findings=2
 - 2026-12-02T07:21:53+01:00 audit-done task=durable-session-tests-2, findings=3, fix=fix-durable-session-tests-2-1
 - 2026-12-02T07:21:53+01:00 finished task=audit:durable-session-tests-2, state=done, outcome=AUDITED
 - 2026-12-02T07:22:06+01:00 notes-added task=fix-durable-session-tests-2-1, text=test-hooks cargo feature for spy hooks and chord item_reads
@@ -517,3 +515,5 @@ After fix-durable-session-tests-2-1 at 2026-12-02T07:34:53+01:00:
 - 2026-12-02T07:34:54+01:00 started task=audit:durable-session-tests-3, agent=2579
 - 2026-12-02T07:35:12+01:00 done task=fix-durable-session-tests-2-1, commit=e4740394d6cef8f9bc6b1cada789f6c7db3281cf
 - 2026-12-02T07:35:12+01:00 finished task=fix-durable-session-tests-2-1, state=done, outcome=DONE
+- 2026-12-02T07:35:12+01:00 claim task=ai-anthropic-tests-2, slot=1, attempt=1
+- 2026-12-02T07:37:12+01:00 started task=ai-anthropic-tests-2, agent=2580

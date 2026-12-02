@@ -2986,7 +2986,7 @@ done = "python3 scripts/check-task.py ai-anthropic-tests-2"
 notes = "Credential-gated cases get #[ignore = \"credentials: <VAR>\"]; cases for phase-7 providers in cache-retention.test.ts get #[ignore = \"phase 7: <provider>\"].\nFrom ai-models-schema (60c197e): the env-api-keys tests in pi_ai_upstream set real process environment variables under a lock local to that module. anthropic_auth_token reads the same variables, and modules of one test binary run in parallel: move that lock to one shared helper of the pi_ai_upstream target and use it in both modules.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2580
 slot = 1
 reason = ""
 

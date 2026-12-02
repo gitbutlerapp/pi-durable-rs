@@ -1039,3 +1039,4 @@
 {"time": "2026-12-02T07:35:12+01:00", "event": "done", "task": "fix-durable-session-tests-2-1", "commit": "e4740394d6cef8f9bc6b1cada789f6c7db3281cf", "tests": ["packages/durable/test/session-group-commit.test.ts: 34 of 34 cases ported, 34 passing, 0 skipped, 0 ignored", "packages/durable/test/session-deferred-commits.test.ts: 25 of 25 cases ported, 25 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_durable_compat: 76 of 76 differential (pi_durable_diff: 0 of 0)"]}
 {"time": "2026-12-02T07:35:12+01:00", "event": "finished", "task": "fix-durable-session-tests-2-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:35:12+01:00", "event": "claim", "task": "ai-anthropic-tests-2", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T07:37:12+01:00", "event": "started", "task": "ai-anthropic-tests-2", "agent": 2580}
