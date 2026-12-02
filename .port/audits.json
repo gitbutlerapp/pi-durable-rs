@@ -215,5 +215,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-scenarios-storage-1"
+ },
+ "compat-cross-writer": {
+  "status": "todo",
+  "commit": "c3fa338fb0e43507c4dd7483b68ba3f21b8b2745",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

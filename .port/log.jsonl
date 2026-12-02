@@ -641,3 +641,5 @@
 {"time": "2026-12-02T04:09:17+01:00", "event": "audit-done", "task": "scenarios-storage", "findings": 2, "fix": "fix-scenarios-storage-1"}
 {"time": "2026-12-02T04:09:17+01:00", "event": "finished", "task": "audit:scenarios-storage", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T04:09:25+01:00", "event": "notes-added", "task": "fix-scenarios-storage-1", "text": "canonical array index, shared"}
+{"time": "2026-12-02T04:10:56+01:00", "event": "done", "task": "compat-cross-writer", "commit": "c3fa338fb0e43507c4dd7483b68ba3f21b8b2745", "tests": ["(no upstream test file; tool task): 69 cross_writer tests, all 69 passing, 0 skipped, 0 ignored", "scenarios: 40/120 checks (main: 40/120); pi_durable_compat: 76 of 76 differential"]}
+{"time": "2026-12-02T04:10:56+01:00", "event": "finished", "task": "compat-cross-writer", "state": "done", "outcome": "DONE"}

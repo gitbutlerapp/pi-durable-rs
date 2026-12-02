@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:09:25+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:10:56+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 94 done, 0 failed, 0 deferred, 4 running, 56 todo, of 154.
+Tasks: 95 done, 0 failed, 0 deferred, 3 running, 56 todo, of 154.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
-- Phase 2: 24 of 30 done
+- Phase 2: 25 of 30 done
 - Phase 3: 20 of 30 done
 - Phase 4: 22 of 47 done
 - Phase 5: 5 of 14 done
@@ -17,7 +17,7 @@ Tasks: 94 done, 0 failed, 0 deferred, 4 running, 56 todo, of 154.
 ## Next
 
 Ready: fix-scenarios-storage-1, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: compat-cross-writer (agent 2496, slot 3), ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2).
+Running: ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2).
 
 ## For David
 
@@ -68,16 +68,16 @@ Found during the port:
 
 ## Score
 
-After scenarios-storage at 2026-12-02T04:06:58+01:00:
+After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 
 - Upstream cases: 959 of 3388 passing; 1004 ported, 17 skipped, 45 ignored.
-- Differential tests: 7 of 7 passing.
+- Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 40 of 120, provider 0/40, storage 40/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 959 | 0 to 7 | 0 to 40 | 78 |
+| 2026-12-02 | 178 to 959 | 0 to 76 | 0 to 40 | 79 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -89,7 +89,7 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 | pi-ai | 649 | 377 | 337 | 2 | 40 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 147 | 143 | 0 | 4 | 7/7 |
+| pi-durable | 1523 | 147 | 143 | 0 | 4 | 76/76 |
 | pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 99 | 99 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -102,7 +102,7 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 | pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 146 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 343 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 412 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -208,6 +208,7 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
+| compat-cross-writer | todo |  |  |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -271,6 +272,7 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 | durable-search | 2026-12-02T01:31 | 1 | 68c762069 |
 | durable-sqlite-storage | 2026-12-02T01:58 | 1 | c696c2644 |
 | compat-fixture-dbs | 2026-12-02T03:07 | 1 | c8e6608b2 |
+| compat-cross-writer | 2026-12-02T04:10 | 1 | c3fa338fb |
 | scenarios-storage | 2026-12-02T04:07 | 1 | c504eb8e5 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
@@ -343,8 +345,6 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 
 ## Last events
 
-- 2026-12-02T03:52:34+01:00 started task=audit:durable-harness-support, agent=2495
-- 2026-12-02T03:54:35+01:00 audit-done task=durable-harness-support, findings=0, fix=
 - 2026-12-02T03:54:35+01:00 finished task=audit:durable-harness-support, state=done, outcome=AUDITED
 - 2026-12-02T04:00:32+01:00 done task=fix-ca-config-auth-1, commit=f01ff94bb18e32ffe50681336026a06013819767
 - 2026-12-02T04:00:32+01:00 for-david task=fix-ca-config-auth-1, item=An auth.json entry of type `oauth` with a missing or mistyped field (for example no `expires`) is read, listed and modified unchanged, as upstream does. Callers that switch on `type` (pi-ai resolve and models) treat it as a credential of another type and resolve no auth. Upstream instead goes on with `undefined` fields: no refresh, and `toAuth` with `access`. Matching that needs `OAuthCredential` fields that can be absent across every OAuth flow. The same applies to an `api_key` entry whose `env` is malformed: its key resolves as upstream's does, but resolve passes it on as no stored credential.
@@ -373,3 +373,5 @@ After scenarios-storage at 2026-12-02T04:06:58+01:00:
 - 2026-12-02T04:09:17+01:00 audit-done task=scenarios-storage, findings=2, fix=fix-scenarios-storage-1
 - 2026-12-02T04:09:17+01:00 finished task=audit:scenarios-storage, state=done, outcome=AUDITED
 - 2026-12-02T04:09:25+01:00 notes-added task=fix-scenarios-storage-1, text=canonical array index, shared
+- 2026-12-02T04:10:56+01:00 done task=compat-cross-writer, commit=c3fa338fb0e43507c4dd7483b68ba3f21b8b2745
+- 2026-12-02T04:10:56+01:00 finished task=compat-cross-writer, state=done, outcome=DONE
