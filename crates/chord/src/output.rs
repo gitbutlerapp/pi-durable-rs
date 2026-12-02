@@ -1,16 +1,15 @@
-//! Port of packages/chord/src/output.ts at upstream 0b251093e. Task chord-output: replace this stub.
-
-// early: needed by durable-harness-tool
-//
-// Bounded output streams and adaptive progress commits: `OutputBuffer` keeps a head or tail window of a stream at a
-// cost proportional to each chunk, and `Progress` paces commits of a changing value by their size.
-//
-// Deviations from upstream:
-// - Rust strings hold no lone surrogates, so byte lengths are the strings' lengths and decoded slices are exact.
-// - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, a port of Node's UTF-8 decoder.
-// - The escape sequence and control character regular expressions of `sanitizeOutput` are hand-written scanners.
-// - `Progress` spawns its write on the current tokio runtime, as a promise's reaction runs on the event loop; its
-//   waiters are oneshot channels.
+//! Port of packages/chord/src/output.ts at upstream 0b251093e.
+//!
+//! Bounded output streams and adaptive progress commits: `OutputBuffer` keeps a head or tail window of a stream at a
+//! cost proportional to each chunk, and `Progress` paces commits of a changing value by their size.
+//!
+//! Deviations from upstream:
+//! - Rust strings hold no lone surrogates, so byte lengths are the strings' lengths and decoded slices are exact.
+//! - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, a port of Node's UTF-8 decoder.
+//! - The escape sequence and control character regular expressions of `sanitizeOutput` are hand-written scanners.
+//! - `Progress` spawns its write on the current tokio runtime, as a promise's reaction runs on the event loop; its
+//!   waiters are oneshot channels. `onError` returns a `Result`: its `Err` is upstream's throw, which rejects the
+//!   commit's promise and so the `stop()` that waits for it.
 
 use std::sync::Arc;
 
@@ -247,8 +246,6 @@ fn tail_range(bytes: &[u8], limits: &OutputLimits) -> (usize, usize) {
     }
     (start, bytes.len())
 }
-
-// early: needed by durable-tools-2
 
 /// The last character boundary at or before `index`.
 pub fn character_end(bytes: &[u8], index: usize) -> usize {
@@ -552,14 +549,10 @@ pub struct ProgressClock {
 }
 
 impl ProgressClock {
-    /// `Date.now` and `setTimeout` on the current tokio runtime.
+    /// `SYSTEM_CLOCK`: `Date.now` and `setTimeout` on the current tokio runtime.
     pub fn system() -> Self {
         Self {
-            now: Arc::new(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
-            }),
+            now: Arc::new(pi_js::globals::date_now),
             set_timer: Arc::new(|callback, delay_ms| {
                 let handle = tokio::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_secs_f64(
@@ -581,12 +574,19 @@ pub type ProgressWaiter = oneshot::Sender<Result<(), AbortReason>>;
 pub type ProgressWrite =
     Box<dyn Fn() -> BoxFuture<'static, Result<usize, AbortReason>> + Send + Sync>;
 
+/// What `Progress` reports a failed write to. An `Err` is upstream's throw from `onError`: it rejects the commit, so the
+/// `stop()` that waits for that commit fails with it.
+pub type ProgressOnError = Box<dyn Fn(AbortReason) -> Result<(), AbortReason> + Send + Sync>;
+
+/// The commit in flight: `Err` when `onError` threw.
+type InFlight = Shared<BoxFuture<'static, Result<(), AbortReason>>>;
+
 struct ProgressState {
     waiters: Vec<ProgressWaiter>,
     timer: Option<ArmedTimer>,
     /// The id of the last timer armed.
     timer_id: u64,
-    in_flight: Option<Shared<BoxFuture<'static, ()>>>,
+    in_flight: Option<InFlight>,
     next_at: f64,
     dirty: bool,
     stopped: bool,
@@ -603,7 +603,7 @@ struct ArmedTimer {
 /// made meanwhile coalesce into the next one. Paces on `clock`, by default `Date.now` and `setTimeout`.
 pub struct Progress {
     write: ProgressWrite,
-    on_error: Box<dyn Fn(AbortReason) + Send + Sync>,
+    on_error: ProgressOnError,
     min_interval_ms: f64,
     clock: ProgressClock,
     state: Mutex<ProgressState>,
@@ -612,7 +612,7 @@ pub struct Progress {
 impl Progress {
     pub fn new(
         write: ProgressWrite,
-        on_error: Box<dyn Fn(AbortReason) + Send + Sync>,
+        on_error: ProgressOnError,
         min_interval_ms: f64,
         clock: Option<ProgressClock>,
     ) -> Arc<Self> {
@@ -647,8 +647,12 @@ impl Progress {
         receiver.map(|settled| settled.unwrap_or(Ok(()))).boxed()
     }
 
-    /// Stop committing and wait for the commit in flight; returns the waiters the final commit must settle.
-    pub async fn stop(self: &Arc<Self>) -> Vec<ProgressWaiter> {
+    /// Stop committing and wait for the commit in flight; returns the waiters the final commit must settle. Fails
+    /// when the commit in flight failed and `onError` threw.
+    ///
+    /// Stopping and disarming the timer happen in the call, as the async function runs up to its first `await`; the
+    /// future waits for the commit.
+    pub fn stop(self: &Arc<Self>) -> BoxFuture<'static, Result<Vec<ProgressWaiter>, AbortReason>> {
         let (timer, in_flight) = {
             let mut state = self.state.lock();
             state.stopped = true;
@@ -657,10 +661,14 @@ impl Progress {
         if let Some(disarm) = timer.and_then(|timer| timer.disarm) {
             disarm();
         }
-        if let Some(in_flight) = in_flight {
-            in_flight.await;
+        let progress = self.clone();
+        async move {
+            if let Some(in_flight) = in_flight {
+                in_flight.await?;
+            }
+            Ok(std::mem::take(&mut progress.state.lock().waiters))
         }
-        std::mem::take(&mut self.state.lock().waiters)
+        .boxed()
     }
 
     // Upstream runs on one thread. Here a timer and the tool may mark at once, so the checks and the claim of the timer
@@ -716,15 +724,18 @@ impl Progress {
         }
         state.dirty = false;
         let waiters = std::mem::take(&mut state.waiters);
-        let (done, finished) = oneshot::channel::<()>();
-        let in_flight: Shared<BoxFuture<'static, ()>> = finished.map(|_| ()).boxed().shared();
+        let (done, finished) = oneshot::channel::<Result<(), AbortReason>>();
+        let in_flight: InFlight = finished
+            .map(|settled| settled.unwrap_or(Ok(())))
+            .boxed()
+            .shared();
         state.in_flight = Some(in_flight);
         drop(state);
         let started = (self.clock.now)();
         let write = (self.write)();
         let progress = self.clone();
         tokio::spawn(async move {
-            match write.await {
+            let settled = match write.await {
                 Ok(bytes) => {
                     let pause = progress
                         .min_interval_ms
@@ -733,21 +744,22 @@ impl Progress {
                     for waiter in waiters {
                         let _ = waiter.send(Ok(()));
                     }
+                    Ok(())
                 }
                 Err(error) => {
                     progress.state.lock().next_at = started + progress.min_interval_ms;
                     for waiter in waiters {
                         let _ = waiter.send(Err(error.clone()));
                     }
-                    (progress.on_error)(error);
+                    (progress.on_error)(error)
                 }
-            }
+            };
             let dirty = {
                 let mut state = progress.state.lock();
                 state.in_flight = None;
                 state.dirty
             };
-            let _ = done.send(());
+            let _ = done.send(settled);
             if dirty {
                 progress.schedule();
             }
@@ -828,7 +840,7 @@ mod tests {
                 .boxed()
             })
         };
-        let progress = Progress::new(write, Box::new(|_| {}), 0.0, None);
+        let progress = Progress::new(write, Box::new(|_| Ok(())), 0.0, None);
         let runtime = tokio::runtime::Handle::current();
         let markers: Vec<_> = (0..8)
             .map(|_| {
@@ -848,9 +860,32 @@ mod tests {
         }
         let waiter = progress.mark_and_wait();
         waiter.await.unwrap();
-        progress.stop().await;
+        progress.stop().await.unwrap();
         assert!(writes.load(Ordering::SeqCst) >= 1);
         assert_eq!(most.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn progress_stop_fails_when_on_error_throws() {
+        let thrown = AbortReason::value("report failed");
+        let progress = Progress::new(
+            Box::new(|| futures::future::ready(Err(AbortReason::value("commit failed"))).boxed()),
+            Box::new({
+                let thrown = thrown.clone();
+                move |_| Err(thrown.clone())
+            }),
+            100.0,
+            None,
+        );
+        let waiter = progress.mark_and_wait();
+        let stopped = progress.stop();
+        let error = stopped.await.unwrap_err();
+        assert!(error.ptr_eq(&thrown));
+        // The waiter was rejected with the commit's error, before `onError` threw.
+        assert_eq!(
+            waiter.await.unwrap_err().to_string(),
+            "commit failed".to_owned()
+        );
     }
 
     #[test]

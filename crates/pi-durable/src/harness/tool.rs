@@ -1179,7 +1179,7 @@ async fn run(
         Err(error) => {
             if runtime.signal().aborted() {
                 attempt.ended.store(true, Ordering::SeqCst);
-                for waiter in attempt.progress.stop().await {
+                for waiter in attempt.progress.stop().await? {
                     let _ = waiter.send(Err(error.clone()));
                 }
                 return Err(error);
@@ -1198,7 +1198,7 @@ async fn run(
         }
     };
     // Details still waiting for a progress commit settle with the next commit, the park's or the result's.
-    let pending = attempt.end().await;
+    let pending = attempt.end().await?;
     let settled: Result<bool, AbortReason> = async {
         if let ToolReturn::Park(park_value) = &returned {
             let invalid = park(
@@ -1330,7 +1330,8 @@ impl Api {
     }
 
     /// End the attempt: let admitted nested calls commit, end the output, and stop progress; returns its waiters.
-    async fn end(&self) -> Vec<ProgressWaiter> {
+    /// Fails when the last progress commit failed and reporting its error failed too.
+    async fn end(&self) -> Result<Vec<ProgressWaiter>, AbortReason> {
         self.ended.store(true, Ordering::SeqCst);
         // No admission starts after `ended`; let those underway commit, so settlement aborts and lists their calls.
         let admissions = std::mem::take(&mut *self.admissions.lock());
@@ -2035,7 +2036,7 @@ async fn cancel(
         }
         report_tool_error(runtime, tool, error, context).await?;
     }
-    for waiter in attempt.end().await {
+    for waiter in attempt.end().await? {
         let _ = waiter.send(Ok(()));
     }
     Ok(())
@@ -2197,10 +2198,10 @@ fn publish_progress(
         Box::new(move |error| {
             // Rejections after an abort mark or close are expected; the committed state stays consistent.
             if !report_runtime.signal().aborted() {
-                // Fails once the invocation ended. Upstream's throw here rejects the write's promise, which `stop()`
-                // awaits; chord's `Progress::stop` takes no error, so it is dropped.
-                let _ = report_runtime.report(error, None);
+                // Fails once the invocation ended; the error then fails the `stop()` that waits for this commit.
+                report_runtime.report(error, None)?;
             }
+            Ok(())
         }),
         runtime.settings().progress.output_interval_ms,
         Some(progress_clock(runtime)),
@@ -3605,6 +3606,10 @@ mod tests {
         memos: Mutex<HashMap<String, JsonValue>>,
         states: Arc<Mutex<Vec<Next>>>,
         reports: Mutex<Vec<String>>,
+        /// What every commit fails with, when set.
+        commit_error: Mutex<Option<AbortReason>>,
+        /// What `report` fails with, when set, as it does once the invocation ended.
+        report_error: Mutex<Option<AbortReason>>,
     }
 
     impl FakeRuntime {
@@ -3635,6 +3640,8 @@ mod tests {
                 memos: Mutex::new(HashMap::new()),
                 states: Arc::new(Mutex::new(Vec::new())),
                 reports: Mutex::new(Vec::new()),
+                commit_error: Mutex::new(None),
+                report_error: Mutex::new(None),
             })
         }
     }
@@ -3718,6 +3725,9 @@ mod tests {
             context: &Context,
             options: Option<CommitOptions>,
         ) -> BoxFuture<'static, Result<(), AbortReason>> {
+            if let Some(error) = self.commit_error.lock().clone() {
+                return futures::future::ready(Err(error)).boxed();
+            }
             let task = self.task.lock().clone();
             let states = self.states.clone();
             let scope = TransactionScope {
@@ -3854,6 +3864,9 @@ mod tests {
         }
 
         fn report(&self, error: AbortReason, _from: Option<ReportFrom>) -> Result<(), AbortReason> {
+            if let Some(failure) = self.report_error.lock().clone() {
+                return Err(failure);
+            }
             self.reports.lock().push(error_message(&error));
             Ok(())
         }
@@ -4130,7 +4143,7 @@ mod tests {
         assert_eq!(name(second.await.unwrap()), "second");
         assert_eq!(name(first.await.unwrap()), "first");
         assert_eq!(*order.lock(), vec!["first", "second"]);
-        api.end().await;
+        api.end().await.unwrap();
         assert!(api.assert_live().is_err());
     }
 
@@ -4188,9 +4201,41 @@ mod tests {
         );
         api.output(OutputChunk::Text("c\n"), None).unwrap();
         assert_eq!(api.retained_output().unwrap().text, "c\n");
-        api.end().await;
+        api.end().await.unwrap();
         let settled = api.output(OutputChunk::Text("d\n"), None).unwrap_err();
         assert_eq!(error_message(&settled), "Tool call call-1 has settled");
+    }
+
+    #[tokio::test]
+    async fn ending_fails_when_a_failed_progress_commit_cannot_be_reported() {
+        // Upstream's `onError` throws when `runtime.report` does, which rejects the commit `stop()` waits for, so
+        // `attempt.end()` and the run reject with that error.
+        let (session, task) = model_call(json!({ "path": "a.txt" })).await;
+        let tool = registration("read", echo());
+        let runtime = FakeRuntime::new(session, task.clone(), vec![tool.clone()], Vec::new());
+        let erased: Runtime = runtime.clone();
+        let call = read_call(&erased, &task.input, &BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+        let api = start_attempt(
+            &erased,
+            &task.input,
+            &call,
+            &tool,
+            Resumed::default(),
+            false,
+            &BACKGROUND_CONTEXT,
+        )
+        .await
+        .unwrap();
+        let ended = plain_error("Task invocation ended");
+        *runtime.commit_error.lock() = Some(plain_error("commit failed"));
+        *runtime.report_error.lock() = Some(ended.clone());
+        // The first change commits at once; ending waits for that commit.
+        api.output(OutputChunk::Text("a\n"), None).unwrap();
+        let error = api.end().await.unwrap_err();
+        assert!(error.ptr_eq(&ended));
+        assert!(runtime.reports.lock().is_empty());
     }
 
     /// Tool calls run by a Harness with the faux provider, its stored entries checked as JSON text.
