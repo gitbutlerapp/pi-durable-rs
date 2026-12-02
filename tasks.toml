@@ -7851,3 +7851,51 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-ca-skills-1"
+title = "Fix audit findings in ca-skills"
+phase = 5
+kind = "fix"
+crate = "pi-coding-agent"
+depends_on = []
+upstream_src = [
+  "packages/coding-agent/src/core/skills.ts",
+  "packages/coding-agent/src/utils/frontmatter.ts",
+  "packages/coding-agent/src/core/source-info.ts",
+  "packages/coding-agent/src/core/diagnostics.ts",
+]
+upstream_tests = [
+  "packages/coding-agent/test/skills.test.ts",
+  "packages/coding-agent/test/frontmatter.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-coding-agent/src/core/skills.rs",
+  "crates/pi-coding-agent/src/utils/frontmatter.rs",
+  "crates/pi-coding-agent/src/core/source_info.rs",
+  "crates/pi-coding-agent/src/core/diagnostics.rs",
+]
+rust_tests = [
+  "crates/pi-coding-agent/tests/upstream/skills.rs",
+  "crates/pi-coding-agent/tests/upstream/frontmatter.rs",
+]
+test_modules = [
+  "skills",
+  "frontmatter",
+]
+upstream_cases = 0
+src_lines = 643
+test_lines = 494
+priority = 72
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- skills:: frontmatter::"
+done = "python3 scripts/check-task.py fix-ca-skills-1"
+notes = "Fix the findings of the audit of ca-skills (.port/audits/ca-skills.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-coding-agent/src/utils/frontmatter.rs:259: upstream resolves a scalar by its explicit tag. `a: !!int \"3\"` gives 3, `a: !!bool \"true\"` gives true, `a: !!null \"\"` gives null. `a: !!float 3`, `a: !!int 1.5`, `a: !custom 3`, `a: ! 3` and `a: !<tag:yaml.org,2002:str> 3` all stay the strings \"3\" or \"1.5\". `!!timestamp`, `!!binary`, `!!set` and `!!omap` become a Date, Buffer, Set and Map. Rust ignores every tag except the `!!str` shorthand: quoted scalars are always strings and plain ones go through core resolution. So Rust gives \"3\", \"true\" and \"\" for the first three, and 3 and 1.5 for the second group, and treats the verbatim str tag as a plain scalar.\n- [format-differs] crates/pi-coding-agent/src/utils/frontmatter.rs:285: upstream turns `.inf` and `.nan` keys into \"Infinity\" and \"NaN\" (`.inf: a` gives `{\"Infinity\":\"a\"}`), and `.nan: a\\n.nan: b` gives `{\"NaN\":\"b\"}` because NaN !== NaN. `null: a\\n.inf: b` gives `{\"\":\"a\",\"Infinity\":\"b\"}`. Rust makes both values JSON null, so `.inf: a` gives `{\"\":\"a\"}`. The other two inputs fail with \"Map keys must be unique\" at line 203.\n- [bug] crates/pi-coding-agent/src/utils/frontmatter.rs:203: upstream only finds a repeated key when both keys are the same node or scalars with equal values, so `? [1,2]\\n: a\\n? [1,2]\\n: b` parses to `{\"[ 1, 2 ]\":\"b\"}`. Rust compares collection keys by value and throws \"Map keys must be unique\", at the position of the collection's end event.\n- [format-differs] crates/pi-coding-agent/src/utils/frontmatter.rs:344: upstream writes collection keys in flow style with quoting, so `? - x\\n  - \"a b\"\\n: v` and `? {a: \"x:y\"}\\n: v` give the keys `[ x, \"a b\" ]` and `{ a: \"x:y\" }`. Rust never quotes and gives `[ x, a b ]` and `{ a: x:y }`.\n- [format-differs] crates/pi-coding-agent/src/utils/frontmatter.rs:295: upstream reads `0x` and `0o` integers with `parseInt`, which rounds once. `a: 0x2308e724df1c616` gives 157782608543073820 and `a: 0o05012305540705412117352` gives 46303959740796410000. Rust's f64 multiply-and-add rounds at every digit and gives 157782608543073800 and 46303959740796400000. About 9% of random 14 to 23 digit hex values differ.\n- [missing-check] crates/pi-coding-agent/src/utils/frontmatter.rs:173: upstream throws \"Excessive alias count indicates a resource exhaustion attack\" once aliases expand past `maxAliasCount` 100. This already happens for `a: &a 1` followed by 150 lines `kN: *a`, and for a ten-level billion-laughs document. Rust has no limit and clones every alias, so a crafted SKILL.md exhausts memory instead of producing a diagnostic.\n- [error-text] crates/pi-coding-agent/src/utils/frontmatter.rs:176: upstream reports `a: *nope` as \"Unresolved alias (the anchor must be set before the alias): nope\", with no position. granit raises UnknownAnchor before this branch runs, so Rust gives \"While parsing node, found unknown anchor at line 1, column 4:\" plus an excerpt. The Rust \"Unresolved alias at line…\" text at this line does not match upstream's either.\n- [error-text] crates/pi-coding-agent/src/utils/frontmatter.rs:222: upstream reports an unclosed flow collection followed by a line at column 0 at the start of that line. `a: [x\\nb: 1` gives \"Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\\n\\na: [x\\nb: 1\\n^\\n\", and `a: {x: 1\\nb: 2` gives the \"Flow map…\" message at the same spot. Rust always uses the end of the input and gives \"line 2, column 5\" with the excerpt \"b: 1\\n    ^\".\n- [format-differs] crates/pi-coding-agent/src/utils/frontmatter.rs:429: upstream's pointer has one `^` per column of the error range. `a: 1\\n...\\nb: 2` gives \"Source contains multiple documents; please use YAML.parseAllDocuments() at line 3, column 1:\\n\\n...\\nb: 2\\n^^^^\\n\". Rust always writes a single `^`.\n- [error-text] crates/pi-coding-agent/src/utils/frontmatter.rs:240: every other syntax error keeps granit-parser's message and position. Skill diagnostics show these texts. Upstream's message for each kind:"
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

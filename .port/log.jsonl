@@ -894,3 +894,6 @@
 {"time": "2026-12-02T06:17:03+01:00", "event": "audit-claim", "task": "diff-harness-scenarios", "attempt": 1}
 {"time": "2026-12-02T06:17:03+01:00", "event": "started", "task": "chord-output", "agent": 2551}
 {"time": "2026-12-02T06:17:03+01:00", "event": "started", "task": "audit:diff-harness-scenarios", "agent": 2552}
+{"time": "2026-12-02T06:19:11+01:00", "event": "fix-added", "task": "fix-ca-skills-1", "source": "ca-skills", "findings": 10}
+{"time": "2026-12-02T06:19:11+01:00", "event": "audit-done", "task": "ca-skills", "findings": 10, "fix": "fix-ca-skills-1"}
+{"time": "2026-12-02T06:19:11+01:00", "event": "finished", "task": "audit:ca-skills", "state": "done", "outcome": "AUDITED"}
