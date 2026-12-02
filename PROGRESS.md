@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:35:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:38:41+01:00; do not edit.
 
 ## Status
 
@@ -109,16 +109,16 @@ Decided:
 
 ## Score
 
-After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
+After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 
 - Upstream cases: 2586 of 3388 passing; 2670 ported, 57 skipped, 84 ignored.
-- Differential tests: 196 of 201 passing.
-- Scenarios: 43 of 44 match TypeScript end to end; checks 131 of 132, provider 44/44, storage 44/44, harness 43/44.
+- Differential tests: 197 of 197 passing.
+- Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2586 | 0 to 196 | 0 to 131 | 170 |
+| 2026-12-02 | 178 to 2586 | 0 to 197 | 0 to 132 | 171 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -131,7 +131,7 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 1047 | 1042 | 1 | 5 | 117/122 |
+| pi-durable | 1523 | 1047 | 1042 | 1 | 5 | 118/118 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -145,7 +145,7 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 255 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 110 |
-| pi-durable | 1523 | 1122 | 1 | 1258 | 0 | 5 | 515 |
+| pi-durable | 1523 | 1122 | 1 | 1258 | 0 | 5 | 516 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 31 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -425,7 +425,7 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
-| fix-setup-js-compat-5 | todo |  |  |
+| fix-setup-js-compat-5 | running |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -634,8 +634,6 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 
 ## Last events
 
-- 2026-12-02T12:23:55+01:00 claim task=fix-setup-js-compat-6, slot=1, attempt=1
-- 2026-12-02T12:23:55+01:00 claim task=fix-diff-harness-crash-1, slot=3, attempt=1
 - 2026-12-02T12:23:55+01:00 claim task=durable-harness-tests-recovery, slot=4, attempt=1
 - 2026-12-02T12:23:55+01:00 audit-claim task=fix-setup-js-compat-4, attempt=1
 - 2026-12-02T12:29:01+01:00 started task=fix-setup-js-compat-6, agent=2664
@@ -664,3 +662,5 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 - 2026-12-02T12:35:47+01:00 fix-added task=fix-durable-harness-tests-ownership-2, source=durable-harness-tests-ownership, findings=2
 - 2026-12-02T12:35:47+01:00 audit-done task=durable-harness-tests-ownership, findings=2, fix=fix-durable-harness-tests-ownership-2
 - 2026-12-02T12:35:47+01:00 finished task=audit:durable-harness-tests-ownership, state=done, outcome=AUDITED
+- 2026-12-02T12:35:51+01:00 audit-claim task=fix-setup-js-compat-5, attempt=1
+- 2026-12-02T12:38:41+01:00 started task=audit:fix-setup-js-compat-5, agent=2670
