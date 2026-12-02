@@ -159,12 +159,12 @@ fn admit_in_commit(
     })
 }
 
-/// `pi.live`'s `run`, `None` when the conversation has none.
+/// `pi.live`'s `run`, `None` when the document has no `run` member. A stored `"run": null` is `Some(Null)`, so
+/// `assert_eq!(run_of(..), None)` fails on it as upstream's `toBeUndefined()` does.
 async fn run_of(harness: &dyn Harness, conversation: ConversationId) -> Option<JsonValue> {
     live(harness, conversation)
         .await
         .and_then(|live| live.get("run").cloned())
-        .filter(|run| !run.is_null())
 }
 
 #[track_caller]

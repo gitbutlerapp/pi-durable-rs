@@ -1340,7 +1340,10 @@ mod ownership {
         frees_an_owner_once_the_last_work_below_ended_tasks_ends(false).await;
     }
 
-    #[tokio::test(flavor = "multi_thread")]
+    // A current-thread runtime, as for every Harness (PORTING.md, "Runtime"): on a multi-thread one a job on another
+    // thread can read the scheduler between a commit's writer unregistering its keys and its publication, and finalize
+    // a sibling twice ("Task N is already terminal").
+    #[tokio::test]
     async fn finalizes_many_held_siblings_that_end_together_in_one_pass() {
         let t = tasks();
         let Opened { harness, root, .. } = open_memory(&t).await;
