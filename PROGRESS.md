@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:09:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:09:34+01:00; do not edit.
 
 ## Status
 
@@ -396,7 +396,7 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 | durable-harness-tests-context | running |  |  |
 | durable-harness-tests-generation | done | 0 findings | .port/audits/durable-harness-tests-generation.md |
 | durable-harness-tests-hooks | done | 1 findings, fix task fix-durable-harness-tests-hooks-1 | .port/audits/durable-harness-tests-hooks.md |
-| durable-harness-tests-inbox | todo |  |  |
+| durable-harness-tests-inbox | running |  |  |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
@@ -624,8 +624,6 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 
 ## Last events
 
-- 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-hooks, agent=2635
-- 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-inbox, agent=2636
 - 2026-12-02T10:35:01+01:00 started task=durable-harness-tests-nested, agent=2637
 - 2026-12-02T10:35:01+01:00 started task=audit:durable-harness-tests-generation, agent=2638
 - 2026-12-02T10:35:32+01:00 fix-added task=fix-setup-js-compat-4, source=setup-js-compat, findings=1
@@ -654,3 +652,5 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 - 2026-12-02T12:09:33+01:00 fix-added task=fix-durable-harness-tests-hooks-1, source=durable-harness-tests-hooks, findings=1
 - 2026-12-02T12:09:33+01:00 audit-done task=durable-harness-tests-hooks, findings=1, fix=fix-durable-harness-tests-hooks-1
 - 2026-12-02T12:09:33+01:00 finished task=audit:durable-harness-tests-hooks, state=done, outcome=AUDITED
+- 2026-12-02T12:09:34+01:00 audit-claim task=durable-harness-tests-inbox, attempt=1
+- 2026-12-02T12:09:34+01:00 started task=audit:durable-harness-tests-inbox, agent=2657
