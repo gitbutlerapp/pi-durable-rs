@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:25:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:26:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 64 done, 0 failed, 0 deferred, 4 running, 72 todo, of 140.
+Tasks: 65 done, 0 failed, 0 deferred, 3 running, 72 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 7 of 39 done
+- Phase 4: 8 of 39 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce.
-Running: durable-harness-generation (agent 2453, slot 4), durable-harness-tasks (agent 2455, slot 3), fix-durable-harness-context-1 (agent 2460, slot 2), fix-durable-harness-docs-1 (agent 2459, slot 1).
+Running: durable-harness-generation (agent 2453, slot 4), durable-harness-tasks (agent 2455, slot 3), fix-durable-harness-context-1 (agent 2460, slot 2).
 
 ## For David
 
@@ -280,6 +280,7 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 | fix-durable-session-core-3 | 2026-12-02T02:04 | 1 | 82c685447 |
 | fix-durable-sqlite-storage-1 | 2026-12-02T02:07 | 1 | f410839e7 |
 | fix-ai-types-2 | 2026-12-02T02:19 | 1 | b5e0d1590 |
+| fix-durable-harness-docs-1 | 2026-12-02T02:26 | 1 | 731f09ca4 |
 
 ## Failed and deferred
 
@@ -288,8 +289,6 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 
 ## Last events
 
-- 2026-12-02T02:14:46+01:00 audit-claim task=durable-harness-context, attempt=1
-- 2026-12-02T02:15:36+01:00 started task=durable-harness-tasks, agent=2455
 - 2026-12-02T02:15:36+01:00 started task=audit:durable-harness-context, agent=2456
 - 2026-12-02T02:15:44+01:00 fix-added task=fix-ai-types-2, source=ai-types, findings=1
 - 2026-12-02T02:15:45+01:00 notes-added task=durable-harness-scheduler-2, text=conversation_views lookup of the Harness
@@ -318,3 +317,5 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 - 2026-12-02T02:24:25+01:00 started task=fix-durable-harness-context-1, agent=2460
 - 2026-12-02T02:24:25+01:00 started task=audit:durable-harness-scheduler-1, agent=2461
 - 2026-12-02T02:24:31+01:00 notes-added task=durable-harness-scheduler-2, text=second-half stubs and scheduler tests
+- 2026-12-02T02:26:07+01:00 done task=fix-durable-harness-docs-1, commit=731f09ca4786964bb0b49c90d0c8788542a6fbe6
+- 2026-12-02T02:26:07+01:00 finished task=fix-durable-harness-docs-1, state=done, outcome=DONE

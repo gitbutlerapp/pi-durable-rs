@@ -434,3 +434,5 @@
 {"time": "2026-12-02T02:24:25+01:00", "event": "started", "task": "fix-durable-harness-context-1", "agent": 2460}
 {"time": "2026-12-02T02:24:25+01:00", "event": "started", "task": "audit:durable-harness-scheduler-1", "agent": 2461}
 {"time": "2026-12-02T02:24:31+01:00", "event": "notes-added", "task": "durable-harness-scheduler-2", "text": "second-half stubs and scheduler tests"}
+{"time": "2026-12-02T02:26:07+01:00", "event": "done", "task": "fix-durable-harness-docs-1", "commit": "731f09ca4786964bb0b49c90d0c8788542a6fbe6", "tests": ["(no upstream test files): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The check (`cargo test -p pi-durable --lib -- harness::...`) passes, and so do the new unit tests in harness/agent.rs, harness/inbox.rs, harness/usage.rs and pi-ai types.rs.", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential, pi_durable_compat: 0 of 0 differential"]}
+{"time": "2026-12-02T02:26:07+01:00", "event": "finished", "task": "fix-durable-harness-docs-1", "state": "done", "outcome": "DONE"}
