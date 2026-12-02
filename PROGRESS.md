@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:33:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:35:48+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 186 done, 0 failed, 1 deferred, 4 running, 10 todo, of 201.
+Tasks: 186 done, 0 failed, 1 deferred, 4 running, 11 todo, of 202.
 - Phase 0: 8 of 9 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 51 of 61 done
+- Phase 4: 51 of 62 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: fix-durable-harness-tests-ownership-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
+Ready: fix-durable-harness-tests-ownership-2, fix-durable-harness-tests-ownership-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools.
 Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-diff-harness-crash-1 (agent 2665, slot 3), fix-setup-js-compat-6 (agent 2664, slot 1).
 
 ## For David
@@ -402,7 +402,7 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 | durable-harness-tests-inbox | done | 0 findings | .port/audits/durable-harness-tests-inbox.md |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
-| durable-harness-tests-ownership | running |  |  |
+| durable-harness-tests-ownership | done | 2 findings, fix task fix-durable-harness-tests-ownership-2 | .port/audits/durable-harness-tests-ownership.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -634,9 +634,6 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 
 ## Last events
 
-- 2026-12-02T12:23:55+01:00 finished task=fix-setup-js-compat-5, state=done, outcome=DONE
-- 2026-12-02T12:23:55+01:00 done task=fix-durable-harness-tests-hooks-1, commit=46c68308142f58f98085ca5bdb08394e75323de5
-- 2026-12-02T12:23:55+01:00 finished task=fix-durable-harness-tests-hooks-1, state=done, outcome=DONE
 - 2026-12-02T12:23:55+01:00 claim task=fix-setup-js-compat-6, slot=1, attempt=1
 - 2026-12-02T12:23:55+01:00 claim task=fix-diff-harness-crash-1, slot=3, attempt=1
 - 2026-12-02T12:23:55+01:00 claim task=durable-harness-tests-recovery, slot=4, attempt=1
@@ -664,3 +661,6 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 - 2026-12-02T12:33:23+01:00 decided task=fix-ai-models-src-1, ref_time=2026-12-02T00:47:49+01:00, decision=David: leave as is., ref_item=crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detaile
 - 2026-12-02T12:33:23+01:00 decided task=ai-retry-http, ref_time=2026-12-02T00:49:48+01:00, decision=David: leave as is., ref_item=In validation_probes.rs, 4 cases assert what Rust does instead of upstream's res
 - 2026-12-02T12:33:23+01:00 decided task=fix-ai-retry-http-1, ref_time=2026-12-02T00:54:54+01:00, decision=David: leave as is., ref_item=none new. The bigint/undefined conversion question is already listed for David.
+- 2026-12-02T12:35:47+01:00 fix-added task=fix-durable-harness-tests-ownership-2, source=durable-harness-tests-ownership, findings=2
+- 2026-12-02T12:35:47+01:00 audit-done task=durable-harness-tests-ownership, findings=2, fix=fix-durable-harness-tests-ownership-2
+- 2026-12-02T12:35:47+01:00 finished task=audit:durable-harness-tests-ownership, state=done, outcome=AUDITED
