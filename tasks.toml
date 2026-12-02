@@ -1066,7 +1066,7 @@ audit = false
 skip_limit = 10
 check = "cargo test -p chord --test chord_upstream -- output:: output_skip::"
 done = "python3 scripts/check-task.py chord-output"
-notes = "Limits count UTF-16 code units, as upstream (`utf16_len`)."
+notes = "Limits count UTF-16 code units, as upstream (`utf16_len`).\nFrom durable-tools-2 (ffc9113): character_end is already in crates/chord/src/output.rs, marked early; keep it and its callers (pi-durable tools/read.rs).\n"
 status = "todo"
 attempts = 0
 agent = 0
@@ -3785,7 +3785,7 @@ audit = true
 skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- images_encode:: images_fit:: images_pi_images:: tools_images::"
 done = "python3 scripts/check-task.py durable-images"
-notes = "Add `pi-images = { git = \"https://github.com/earendil-works/pi-images\", tag = \"v0.1.1\" }` to [workspace.dependencies] (this task's one edit of the workspace Cargo.toml). pi-images/node.ts's worker thread becomes spawn_blocking. Output bytes must equal upstream's for the fixtures."
+notes = "Add `pi-images = { git = \"https://github.com/earendil-works/pi-images\", tag = \"v0.1.1\" }` to [workspace.dependencies] (this task's one edit of the workspace Cargo.toml). pi-images/node.ts's worker thread becomes spawn_blocking. Output bytes must equal upstream's for the fixtures.\nFrom durable-tools-2 (ffc9113): implement pi_durable::tools::image_processor::ImageProcessor (async prepare(bytes: Vec<u8>, mime_type, limits) -> Result<Option<PreparedImage>, AbortReason>, Err standing for upstream's rejected promise that images/fit.ts catches) for the Node image processor.\n"
 status = "todo"
 attempts = 0
 agent = 0
