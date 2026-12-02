@@ -619,7 +619,9 @@ def observe(state):
             calls.append(call(f"cancel:{key}", "cancel_agent", {"id": agent}))
             continue
         worked, _ = worked_minutes(info)
-        if worked > STUCK_MINUTES[kind]:
+        # A task may set `minutes`, its own time box; the loop cancels 30 minutes past it.
+        limit = tasks[key].get("minutes", 150) + 30 if kind == "port" else STUCK_MINUTES[kind]
+        if worked > limit:
             last = "; ".join(t[:200] for _, t in info["events"][-3:])
             write_cancel(key, f"RESULT: failed\nNOTES: cancelled after {worked} minutes of work without finishing.\nLAST EVENTS: {last}")
             calls.append(call(f"cancel:{key}", "cancel_agent", {"id": agent}))
@@ -949,10 +951,10 @@ that prints nothing for 5 minutes, and a pipe holds back the progress lines they
    restarts the task without counting this attempt); 6 or more: stop and report. Try at most 3 times.
 7. End with the summary below as your final message, nothing after it.
 
-Time box: 150 minutes of work. Run `date` when you start and now and then. A gap of more than 10 minutes between two
+Time box: {t.get('minutes', 150)} minutes of work. Run `date` when you start and now and then. A gap of more than 10 minutes between two
 of your own commands is time the app spent waiting for the model (a usage limit) and doesn't count. If the check still
-fails after 150 minutes of work, stop: commit your work as wip, do not land, and report RESULT: failed with exactly
-what is left. The supervisor cancels an agent past 180 minutes of work.
+fails after {t.get('minutes', 150)} minutes of work, stop: commit your work as wip, do not land, and report RESULT: failed with exactly
+what is left. The supervisor cancels an agent past {t.get('minutes', 150) + 30} minutes of work.
 
 ## Rules
 
