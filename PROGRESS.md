@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:10:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:16:23+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 160 done, 0 failed, 0 deferred, 4 running, 23 todo, of 187.
+Tasks: 161 done, 0 failed, 0 deferred, 3 running, 23 todo, of 187.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 37 done
 - Phase 2: 34 of 35 done
-- Phase 3: 33 of 37 done
+- Phase 3: 34 of 37 done
 - Phase 4: 37 of 56 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-ai-codex-tests-2-1, fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
-Running: ai-models-tests (agent 2588, slot 3), ai-provider-tests (agent 2590, slot 4), diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
+Running: ai-provider-tests (agent 2590, slot 4), diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
 
 ## For David
 
@@ -95,19 +95,21 @@ Found during the port:
 - 2026-12-02 durable-session-tests-4: none. The one ignored case, "publishes a JSONL commit once the storage reclaimed its sidecar and resolved", is `#[ignore = "phase 7: JSONL storage"]`. JSONL storage is a phase 7 item in sync/paths.toml, so it needs no decision from David.
 - 2026-12-02 fix-durable-session-tests-3-1: audit finding [other] crates/pi-durable/src/harness/scheduler.rs:3087: upstream's wake timer (`arm_timer`) and expiry timer (`schedule_expiry`, 1857) close over the scheduler, and through it the Harness, which is the Session. If every handle drops without `close()`, upstream still runs due tasks (sleep wake-ups, retry backoffs) and expires contexts. Rust's timers are weak, so a sleeping task's wake-up does not run until the database is opened again and the scheduler reconciles. No Rust caller drops a Harness without close: `Harness::open` is used only by tests and codemode/tool internals, and the agent app's server is TypeScript and keeps its Harness. So this is not observable today. Matching upstream would need the timers to hold the `HarnessImpl` (a strong timer → Harness reference released on disarm or fire, as the hold timer now does) instead of `Weak<TaskScheduler>`. That makes the agent, env and conversation callbacks hold the Harness while a timer is pending. David should decide this together with the next item.
 - 2026-12-02 fix-durable-session-tests-3-1: audit finding [other] crates/pi-durable/src/session/session.rs:1272: upstream's Session object is the Harness (a subclass), so whatever keeps the Session alive also keeps the Harness hooks: report to `onReport`, `conversationCreated`, `membershipKeys`, `beforeClose`. After this commit, a pending hold timer, a pending sweep, a commit observation, a document watch or a conversation-view watch keeps the `SessionImpl` alive. They do not keep the `HarnessImpl`, because `SessionImpl.hooks` is a `Weak<dyn SessionHooks>` (harness.rs:541). With the Harness dropped, a hold timer's failed store or a watch listener's error goes to `SessionImpl::report`, which does nothing without hooks, so the report is lost where upstream delivers it to `onReport`. Matching upstream needs a decision on whether a Session kept alive by these references should keep its Harness, for example by holding the hooks strongly and breaking the cycle at close.
+- 2026-12-02 ai-models-tests: model_cost_tiers.rs has a local port of `openRouterCost` (providers/openrouter-api.ts, phase 7), a cut-down `buildOpenRouterCatalog` (catalog/sources/openrouter.ts) and `getAiGatewayCost` (catalog/sources/vercel-ai-gateway.ts). The catalog generator is out of scope, so these live in the test file. They should be replaced by the real ports when those exist.
+- 2026-12-02 ai-models-tests: identity.rs: the 4 "client identity in requests" cases need api/openai-completions.ts and are `#[ignore = "phase 7: openai-completions"]`. Stub stream functions that panic stand in for the completions API.
 
 ## Score
 
-After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
+After ai-models-tests at 2026-12-02T08:16:00+01:00:
 
-- Upstream cases: 1996 of 3388 passing; 2063 ported, 56 skipped, 67 ignored.
+- Upstream cases: 2059 of 3388 passing; 2130 ported, 56 skipped, 71 ignored.
 - Differential tests: 100 of 100 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1996 | 0 to 100 | 0 to 123 | 144 |
+| 2026-12-02 | 178 to 2059 | 0 to 100 | 0 to 123 | 145 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -117,7 +119,7 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
-| pi-ai | 649 | 553 | 500 | 2 | 53 | 0/0 |
+| pi-ai | 649 | 620 | 563 | 2 | 57 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 534 | 530 | 0 | 4 | 76/76 |
@@ -131,7 +133,7 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 49 |
-| pi-ai | 649 | 671 | 2 | 883 | 0 | 65 | 184 |
+| pi-ai | 649 | 739 | 2 | 947 | 0 | 69 | 185 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
 | pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 457 |
@@ -267,6 +269,10 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 | ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_long_cache_retention_for_opencode_minimax_m2_7` | phase 7: openai-completions |
 | ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_strict_field_on_tools_for_cerebras_gpt_oss_120b` | phase 7: openai-completions |
 | ai-anthropic-tests-2 | crates/pi-ai/tests/upstream/cache_retention.rs | ignore `should_omit_strict_field_on_tools_for_cerebras_qwen_3_8_27b` | phase 7: openai-completions |
+| ai-models-tests | crates/pi-ai/tests/upstream/identity.rs | ignore `applies_the_identity_below_model_and_request_headers` | phase 7: openai-completions |
+| ai-models-tests | crates/pi-ai/tests/upstream/identity.rs | ignore `keeps_impersonating_model_headers_over_the_identity_user_agent` | phase 7: openai-completions |
+| ai-models-tests | crates/pi-ai/tests/upstream/identity.rs | ignore `merges_request_identity_over_the_models_and_wrapper_identities` | phase 7: openai-completions |
+| ai-models-tests | crates/pi-ai/tests/upstream/identity.rs | ignore `sends_the_opencode_session_header_to_custom_providers_pointing_at_opencode` | phase 7: openai-completions |
 | durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `projects_provider_owned_methods_names_and_status` | phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers |
@@ -426,6 +432,7 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 | ai-codex-tests-1 | 2026-12-02T05:36 | 1 | 6b338d32e |
 | ai-anthropic-tests-2 | 2026-12-02T07:50 | 1 | 5ba0c72c5 |
 | ai-codex-tests-2 | 2026-12-02T08:10 | 1 | 07e31c251 |
+| ai-models-tests | 2026-12-02T08:16 | 1 | 89126afee |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -529,10 +536,6 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 
 ## Last events
 
-- 2026-12-02T07:57:52+01:00 finished task=fix-durable-session-tests-3-1, state=done, outcome=DONE
-- 2026-12-02T07:57:53+01:00 claim task=fix-durable-session-tests-4-1, slot=3, attempt=1
-- 2026-12-02T07:57:53+01:00 started task=fix-durable-session-tests-4-1, agent=2586
-- 2026-12-02T07:57:59+01:00 audit-queued task=fix-durable-session-tests-3-1, text=supervisor: broad lifetime changes across session, harness and chord
 - 2026-12-02T07:58:02+01:00 audit-claim task=fix-durable-session-tests-3-1, attempt=1
 - 2026-12-02T07:58:02+01:00 started task=audit:fix-durable-session-tests-3-1, agent=2587
 - 2026-12-02T07:59:51+01:00 done task=fix-durable-session-tests-4-1, commit=726d9c9ee0a1224028a16393855001858daff1ad
@@ -559,3 +562,7 @@ After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 - 2026-12-02T08:10:05+01:00 started task=diff-ai-streams, agent=2591
 - 2026-12-02T08:10:16+01:00 fix-added task=fix-durable-harness-tool-3, source=durable-harness-tool, findings=1
 - 2026-12-02T08:10:44+01:00 fix-added task=fix-ai-codex-tests-2-1, source=ai-codex-tests-2, findings=1
+- 2026-12-02T08:16:23+01:00 done task=ai-models-tests, commit=89126afeee0c5c264250afe055e957e37feb1a27
+- 2026-12-02T08:16:23+01:00 for-david task=ai-models-tests, item=model_cost_tiers.rs has a local port of `openRouterCost` (providers/openrouter-api.ts, phase 7), a cut-down `buildOpenRouterCatalog` (catalog/sources/openrouter.ts) and `getAiGatewayCost` (catalog/sources/vercel-ai-gateway.ts). The catalog generator is out of scope, so these live in the test file. They should be replaced by the real ports when those exist.
+- 2026-12-02T08:16:23+01:00 for-david task=ai-models-tests, item=identity.rs: the 4 "client identity in requests" cases need api/openai-completions.ts and are `#[ignore = "phase 7: openai-completions"]`. Stub stream functions that panic stand in for the completions API.
+- 2026-12-02T08:16:23+01:00 finished task=ai-models-tests, state=done, outcome=DONE

@@ -3067,10 +3067,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- models_runtime:: models_entry:: model_types:: model_cost_tiers:: identity::"
 done = "python3 scripts/check-task.py ai-models-tests"
 notes = "Cases that need a phase-7 provider are #[ignore = \"phase 7: <provider>\"]."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2588
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
