@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:04:09+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:04:15+01:00; do not edit.
 
 ## Status
 
@@ -275,8 +275,6 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 
 ## Last events
 
-- 2026-12-02T01:54:55+01:00 done task=ai-api-shared, commit=e55a2b160cd08258ce52dad931606c0408ba8831
-- 2026-12-02T01:54:55+01:00 finished task=ai-api-shared, state=done, outcome=DONE
 - 2026-12-02T01:54:55+01:00 claim task=fix-durable-session-core-2, slot=1, attempt=1
 - 2026-12-02T01:54:55+01:00 started task=fix-durable-session-core-2, agent=2447
 - 2026-12-02T01:55:05+01:00 notes-added task=ai-responses-shared, text=un-ignore ai-api-shared tests waiting on this task
@@ -305,3 +303,5 @@ After fix-durable-session-core-3 at 2026-12-02T02:03:56+01:00:
 - 2026-12-02T02:04:09+01:00 finished task=fix-durable-session-core-3, state=done, outcome=DONE
 - 2026-12-02T02:04:09+01:00 claim task=fix-durable-sqlite-storage-1, slot=2, attempt=1
 - 2026-12-02T02:04:09+01:00 started task=fix-durable-sqlite-storage-1, agent=2452
+- 2026-12-02T02:04:15+01:00 notes-added task=durable-harness-scheduler-1, text=commit takes its line place at the call
+- 2026-12-02T02:04:15+01:00 notes-added task=durable-harness-tool, text=commit takes its line place at the call
