@@ -1,17 +1,17 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:48:08+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:57:54+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 224 done, 0 failed, 1 deferred, 4 running, 1 todo, of 230.
+Tasks: 224 done, 0 failed, 1 deferred, 4 running, 2 todo, of 231.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 77 of 82 done
+- Phase 4: 77 of 83 done
 - Phase 5: 21 of 21 done
 
 ## Next
@@ -151,7 +151,7 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 269 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
-| pi-durable | 1523 | 1613 | 2 | 1749 | 0 | 5 | 551 |
+| pi-durable | 1523 | 1613 | 2 | 1750 | 0 | 5 | 553 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -628,7 +628,7 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
 | fix-durable-harness-tests-ownership-4 | done | 11 findings, fix task fix-fix-durable-harness-tests-ownership-4-1 | .port/audits/fix-durable-harness-tests-ownership-4.md |
-| fix-durable-harness-tests-signals-1 | running |  |  |
+| fix-durable-harness-tests-signals-1 | done | 10 findings, fix task fix-fix-durable-harness-tests-signals-1-1 | .port/audits/fix-durable-harness-tests-signals-1.md |
 | fix-durable-harness-tests-telemetry-1 | done | 2 findings, fix task fix-fix-durable-harness-tests-telemetry-1-1 | .port/audits/fix-durable-harness-tests-telemetry-1.md |
 | fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
@@ -885,10 +885,6 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 
 ## Last events
 
-- 2026-12-02T17:37:17+01:00 notes-added task=fix-fix-durable-harness-tests-ownership-4-1, text=decided: full continuation guarantee for multi-threaded callers (David's rule) or proven impossible plus an on-core API; no stalls or blocked threads; all feasible guarantee tests; thread-leak test; audited
-- 2026-12-02T17:37:17+01:00 decision task=fix-fix-durable-harness-tests-ownership-4-1, text=Multi-threaded callers get upstream's full continuation order (a caller's synchronous stretch completes before the core's next step), or an on-core API where Rust cannot detect the stretch
-- 2026-12-02T17:37:29+01:00 decision task=fix-durable-harness-tests-ownership-4, text=For David note on multi-threaded callers withdrawn: the weaker guarantee is a bug under David's rule; fix-fix-durable-harness-tests-ownership-4-1 makes it full or adds an on-core API
-- 2026-12-02T17:37:39+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:32:23+01:00, ref_item=A caller on a multi-threaded tokio runtime runs in parallel with the Harness cor, decision=Supervisor, by David's rule (any order TypeScript can't produce is a bug): multi-threaded callers must get upstream's full continuation order, or an on-core API where Rust cannot detect the synchronous stretch; fix-fix-durable-harness-tests-ownership-4-1 does it.
 - 2026-12-02T17:37:39+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:37:05+01:00, ref_item=audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked , decision=Supervisor, by David's rule (any order TypeScript can't produce is a bug): multi-threaded callers must get upstream's full continuation order, or an on-core API where Rust cannot detect the synchronous stretch; fix-fix-durable-harness-tests-ownership-4-1 does it.
 - 2026-12-02T17:37:57+01:00 notes-added task=fix-fix-durable-harness-tests-ownership-4-1, text=David's steer: no stretch detection; run_on_core public API with full order, tested on 4 workers; remove the hold on multi-threaded callers; weaker promise for plain multi-threaded callers is a documented limit
 - 2026-12-02T17:37:57+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:32:23+01:00, ref_item=A caller on a multi-threaded tokio runtime runs in parallel with the Harness cor, decision=David, 2026-12-02: a plain multi-threaded caller gets the weaker promise (resumed before the core's next step) as a documented limit; code run through a new `run_on_core` API gets upstream's full order (fix-fix-durable-harness-tests-ownership-4-1).
@@ -915,3 +911,7 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 - 2026-12-02T18:47:48+01:00 audit-claim task=fix-durable-harness-tests-signals-1, attempt=1
 - 2026-12-02T18:47:48+01:00 started task=fix-fix-fix-durable-harness-tests-tools-1-1-1, agent=2810
 - 2026-12-02T18:47:48+01:00 started task=audit:fix-durable-harness-tests-signals-1, agent=2811
+- 2026-12-02T18:57:45+01:00 fix-added task=fix-fix-durable-harness-tests-signals-1-1, source=fix-durable-harness-tests-signals-1, findings=10
+- 2026-12-02T18:57:45+01:00 audit-done task=fix-durable-harness-tests-signals-1, findings=10, fix=fix-fix-durable-harness-tests-signals-1-1
+- 2026-12-02T18:57:45+01:00 finished task=audit:fix-durable-harness-tests-signals-1, state=done, outcome=AUDITED
+- 2026-12-02T18:57:54+01:00 notes-added task=fix-fix-durable-harness-tests-signals-1-1, text=after -ownership-4-1; sweep call-time starts that stop at the first Pending; exact clock reads; exact oracle assertions; audited

@@ -1628,3 +1628,7 @@
 {"time": "2026-12-02T18:47:48+01:00", "event": "audit-claim", "task": "fix-durable-harness-tests-signals-1", "attempt": 1}
 {"time": "2026-12-02T18:47:48+01:00", "event": "started", "task": "fix-fix-fix-durable-harness-tests-tools-1-1-1", "agent": 2810}
 {"time": "2026-12-02T18:47:48+01:00", "event": "started", "task": "audit:fix-durable-harness-tests-signals-1", "agent": 2811}
+{"time": "2026-12-02T18:57:45+01:00", "event": "fix-added", "task": "fix-fix-durable-harness-tests-signals-1-1", "source": "fix-durable-harness-tests-signals-1", "findings": 10}
+{"time": "2026-12-02T18:57:45+01:00", "event": "audit-done", "task": "fix-durable-harness-tests-signals-1", "findings": 10, "fix": "fix-fix-durable-harness-tests-signals-1-1"}
+{"time": "2026-12-02T18:57:45+01:00", "event": "finished", "task": "audit:fix-durable-harness-tests-signals-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T18:57:54+01:00", "event": "notes-added", "task": "fix-fix-durable-harness-tests-signals-1-1", "text": "after -ownership-4-1; sweep call-time starts that stop at the first Pending; exact clock reads; exact oracle assertions; audited"}
