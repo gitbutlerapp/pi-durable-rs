@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:07:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:09:27+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 77 done, 0 failed, 0 deferred, 3 running, 66 todo, of 146.
+Tasks: 77 done, 0 failed, 0 deferred, 4 running, 65 todo, of 146.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 21 of 28 done
@@ -16,8 +16,8 @@ Tasks: 77 done, 0 failed, 0 deferred, 3 running, 66 todo, of 146.
 
 ## Next
 
-Ready: fix-durable-session-tests-1-2, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src.
-Running: durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3), fix-durable-harness-generation-2 (agent 2477, slot 4).
+Ready: ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider.
+Running: durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3), fix-durable-harness-generation-2 (agent 2477, slot 4), fix-durable-session-tests-1-2 (agent 2478, slot 2).
 
 ## For David
 
@@ -63,7 +63,7 @@ Found during the port:
 
 ## Score
 
-After compat-fixture-dbs at 2026-12-02T03:07:32+01:00:
+After fix-durable-harness-tool-1 at 2026-12-02T03:09:27+01:00:
 
 - Upstream cases: 838 of 3388 passing; 890 ported, 13 skipped, 52 ignored.
 - Differential tests: 7 of 7 passing.
@@ -72,7 +72,7 @@ After compat-fixture-dbs at 2026-12-02T03:07:32+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 838 | 0 to 7 | 0 to 0 | 61 |
+| 2026-12-02 | 178 to 838 | 0 to 7 | 0 to 0 | 62 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -93,11 +93,11 @@ After compat-fixture-dbs at 2026-12-02T03:07:32+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 151 | 0 | 150 | 0 | 1 | 10 |
+| chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
 | pi-ai | 649 | 441 | 2 | 656 | 0 | 62 | 117 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 306 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 308 |
 | pi-mcp | 177 | 56 | 0 | 56 | 0 | 0 | 14 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -204,7 +204,7 @@ After compat-fixture-dbs at 2026-12-02T03:07:32+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
-| compat-fixture-dbs | todo |  |  |
+| compat-fixture-dbs | running |  |  |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
@@ -318,10 +318,6 @@ After compat-fixture-dbs at 2026-12-02T03:07:32+01:00:
 
 ## Last events
 
-- 2026-12-02T02:49:03+01:00 done task=mcp-protocol, commit=f30a65501381d8ab45c1991de2e8593c40084793
-- 2026-12-02T02:49:03+01:00 finished task=mcp-protocol, state=done, outcome=DONE
-- 2026-12-02T02:49:03+01:00 claim task=ai-oauth-providers, slot=3, attempt=1
-- 2026-12-02T02:49:03+01:00 started task=ai-oauth-providers, agent=2474
 - 2026-12-02T02:49:14+01:00 notes-added task=chord-output, text=check the early output items
 - 2026-12-02T02:49:37+01:00 notes-added task=mcp-client, text=discover result as lenient as upstream
 - 2026-12-02T02:51:19+01:00 fix-added task=fix-durable-session-tests-1-1, source=durable-session-tests-1, findings=3
@@ -348,3 +344,7 @@ After compat-fixture-dbs at 2026-12-02T03:07:32+01:00:
 - 2026-12-02T03:04:59+01:00 fix-added task=fix-durable-session-tests-1-2, source=durable-session-tests-1, findings=1
 - 2026-12-02T03:07:47+01:00 done task=compat-fixture-dbs, commit=c8e6608b2a2a9a55ab351c5d9ec02291bdc9b004
 - 2026-12-02T03:07:47+01:00 finished task=compat-fixture-dbs, state=done, outcome=DONE
+- 2026-12-02T03:07:47+01:00 claim task=fix-durable-session-tests-1-2, slot=2, attempt=1
+- 2026-12-02T03:07:47+01:00 audit-claim task=compat-fixture-dbs, attempt=1
+- 2026-12-02T03:09:27+01:00 started task=fix-durable-session-tests-1-2, agent=2478
+- 2026-12-02T03:09:27+01:00 started task=audit:compat-fixture-dbs, agent=2479
