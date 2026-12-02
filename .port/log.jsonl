@@ -647,3 +647,9 @@
 {"time": "2026-12-02T04:10:56+01:00", "event": "audit-claim", "task": "compat-cross-writer", "attempt": 1}
 {"time": "2026-12-02T04:10:56+01:00", "event": "started", "task": "fix-scenarios-storage-1", "agent": 2501}
 {"time": "2026-12-02T04:10:56+01:00", "event": "started", "task": "audit:compat-cross-writer", "agent": 2502}
+{"time": "2026-12-02T04:13:29+01:00", "event": "audit-done", "task": "compat-cross-writer", "findings": 0, "fix": ""}
+{"time": "2026-12-02T04:13:29+01:00", "event": "finished", "task": "audit:compat-cross-writer", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T04:15:16+01:00", "event": "done", "task": "durable-harness-tests-lifecycle", "commit": "0b65d64bda552dc65d2330daf37cb35dee28da7c", "tests": ["packages/durable/test/harness-lifecycle.test.ts: 17 of 17 cases ported, 17 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-conversations.test.ts: 12 of 12 cases ported, 12 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-registry.test.ts: 10 of 10 cases ported, 10 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-registry-reader.test.ts: 3 of 3 cases ported, 3 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-read-only.test.ts: 5 of 5 cases ported, 4 passing, 0 skipped, 1 ignored", "packages/durable/test/harness-inspect.test.ts: 2 of 2 cases ported, 2 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-callers.test.ts: 5 of 5 cases ported, 5 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 40/120); pi_durable_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T04:15:16+01:00", "event": "finished", "task": "durable-harness-tests-lifecycle", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T04:15:16+01:00", "event": "claim", "task": "durable-images", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T04:15:16+01:00", "event": "audit-claim", "task": "durable-harness-tests-lifecycle", "attempt": 1}

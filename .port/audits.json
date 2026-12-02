@@ -217,9 +217,16 @@
   "result": "2 findings, fix task fix-scenarios-storage-1"
  },
  "compat-cross-writer": {
-  "status": "running",
+  "status": "done",
   "commit": "c3fa338fb0e43507c4dd7483b68ba3f21b8b2745",
-  "agent": 2502,
+  "agent": 0,
+  "attempts": 1,
+  "result": "0 findings"
+ },
+ "durable-harness-tests-lifecycle": {
+  "status": "running",
+  "commit": "0b65d64bda552dc65d2330daf37cb35dee28da7c",
+  "agent": 0,
   "attempts": 1,
   "result": ""
  }

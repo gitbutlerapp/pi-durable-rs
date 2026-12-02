@@ -3626,10 +3626,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_lifecycle:: harness_conversations:: harness_registry:: harness_registry_reader:: harness_read_only:: harness_inspect:: harness_callers::"
 done = "python3 scripts/check-task.py durable-harness-tests-lifecycle"
 notes = "The first harness tests: expect to fix bugs in harness/ and session/ here. Other harness test tasks wait for this one."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2494
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -3788,10 +3788,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- images_encode:: images_fit:: images_pi_images:: tools_images::"
 done = "python3 scripts/check-task.py durable-images"
 notes = "Add `pi-images = { git = \"https://github.com/earendil-works/pi-images\", tag = \"v0.1.1\" }` to [workspace.dependencies] (this task's one edit of the workspace Cargo.toml). pi-images/node.ts's worker thread becomes spawn_blocking. Output bytes must equal upstream's for the fixtures.\nFrom durable-tools-2 (ffc9113): implement pi_durable::tools::image_processor::ImageProcessor (async prepare(bytes: Vec<u8>, mime_type, limits) -> Result<Option<PreparedImage>, AbortReason>, Err standing for upstream's rejected promise that images/fit.ts catches) for the Node image processor.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]

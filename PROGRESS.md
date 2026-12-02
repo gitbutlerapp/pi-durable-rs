@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:11:14+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:15:16+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 95 done, 0 failed, 0 deferred, 4 running, 55 todo, of 154.
+Tasks: 96 done, 0 failed, 0 deferred, 3 running, 55 todo, of 154.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 25 of 30 done
 - Phase 3: 20 of 30 done
-- Phase 4: 22 of 47 done
+- Phase 4: 23 of 47 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
-Running: ai-anthropic-src (agent 2498, slot 4), durable-harness-tests-lifecycle (agent 2494, slot 1), fix-durable-codemode-src-1 (agent 2499, slot 2), fix-scenarios-storage-1 (agent 2501, slot 3).
+Ready: durable-images, durable-tool-search, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
+Running: ai-anthropic-src (agent 2498, slot 4), fix-durable-codemode-src-1 (agent 2499, slot 2), fix-scenarios-storage-1 (agent 2501, slot 3).
 
 ## For David
 
@@ -68,16 +68,16 @@ Found during the port:
 
 ## Score
 
-After compat-cross-writer at 2026-12-02T04:10:41+01:00:
+After durable-harness-tests-lifecycle at 2026-12-02T04:14:50+01:00:
 
-- Upstream cases: 959 of 3388 passing; 1004 ported, 17 skipped, 45 ignored.
+- Upstream cases: 1012 of 3388 passing; 1058 ported, 17 skipped, 46 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 40 of 120, provider 0/40, storage 40/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 959 | 0 to 76 | 0 to 40 | 79 |
+| 2026-12-02 | 178 to 1012 | 0 to 76 | 0 to 40 | 80 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -89,7 +89,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 | pi-ai | 649 | 377 | 337 | 2 | 40 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
-| pi-durable | 1523 | 147 | 143 | 0 | 4 | 76/76 |
+| pi-durable | 1523 | 201 | 196 | 0 | 5 | 76/76 |
 | pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 99 | 99 | 8 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
@@ -102,7 +102,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 | pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 146 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 412 |
+| pi-durable | 1523 | 231 | 0 | 320 | 0 | 5 | 412 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -187,6 +187,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 | ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_1_terra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
 | ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_astra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
 | ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_2_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
+| durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 | fix-ai-types-1 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
@@ -208,7 +209,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
-| compat-cross-writer | running |  |  |
+| compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -219,6 +220,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-support | done | 0 findings | .port/audits/durable-harness-support.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
+| durable-harness-tests-lifecycle | todo |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
@@ -296,6 +298,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-harness-support | 2026-12-02T03:52 | 1 | 811bd0396 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
+| durable-harness-tests-lifecycle | 2026-12-02T04:15 | 1 | 0b65d64bd |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
 | durable-codemode-src | 2026-12-02T04:05 | 1 | 02677420e |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
@@ -345,10 +348,6 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 
 ## Last events
 
-- 2026-12-02T04:00:32+01:00 claim task=compat-cross-writer, slot=3, attempt=1
-- 2026-12-02T04:00:37+01:00 started task=compat-cross-writer, agent=2496
-- 2026-12-02T04:02:58+01:00 done task=fix-durable-harness-scheduler-2-1, commit=9a8d482f41457ef5ea66befe7fb4acb9886d2a7f
-- 2026-12-02T04:02:58+01:00 finished task=fix-durable-harness-scheduler-2-1, state=done, outcome=DONE
 - 2026-12-02T04:02:58+01:00 claim task=scenarios-storage, slot=2, attempt=1
 - 2026-12-02T04:02:58+01:00 started task=scenarios-storage, agent=2497
 - 2026-12-02T04:03:04+01:00 notes-added task=chord-output, text=Progress::stop returns the write error
@@ -375,3 +374,7 @@ After compat-cross-writer at 2026-12-02T04:10:41+01:00:
 - 2026-12-02T04:10:56+01:00 audit-claim task=compat-cross-writer, attempt=1
 - 2026-12-02T04:10:56+01:00 started task=fix-scenarios-storage-1, agent=2501
 - 2026-12-02T04:10:56+01:00 started task=audit:compat-cross-writer, agent=2502
+- 2026-12-02T04:13:29+01:00 audit-done task=compat-cross-writer, findings=0, fix=
+- 2026-12-02T04:13:29+01:00 finished task=audit:compat-cross-writer, state=done, outcome=AUDITED
+- 2026-12-02T04:15:16+01:00 done task=durable-harness-tests-lifecycle, commit=0b65d64bda552dc65d2330daf37cb35dee28da7c
+- 2026-12-02T04:15:16+01:00 finished task=durable-harness-tests-lifecycle, state=done, outcome=DONE
