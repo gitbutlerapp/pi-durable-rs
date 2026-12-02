@@ -887,3 +887,4 @@
 {"time": "2026-12-02T06:13:25+01:00", "event": "started", "task": "chord-delta-tracker-tests", "agent": 2549}
 {"time": "2026-12-02T06:13:29+01:00", "event": "audit-queued", "task": "ca-skills", "text": "supervisor: YAML parser replaced (granit-parser for the yaml package)"}
 {"time": "2026-12-02T06:13:32+01:00", "event": "audit-claim", "task": "ca-skills", "attempt": 1}
+{"time": "2026-12-02T06:13:33+01:00", "event": "started", "task": "audit:ca-skills", "agent": 2550}

@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:13:29+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:13:33+01:00; do not edit.
 
 ## Status
 
@@ -225,7 +225,7 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | ca-model-runtime-src | done | 6 findings, fix task fix-ca-model-runtime-src-1 | .port/audits/ca-model-runtime-src.md |
-| ca-skills | todo |  |  |
+| ca-skills | running |  |  |
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
@@ -407,8 +407,6 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 
 ## Last events
 
-- 2026-12-02T05:43:58+01:00 claim task=durable-codemode-tests, slot=4, attempt=1
-- 2026-12-02T05:43:58+01:00 started task=fix-durable-api-4, agent=2542
 - 2026-12-02T05:43:58+01:00 started task=durable-codemode-tests, agent=2543
 - 2026-12-02T05:44:22+01:00 audit-queued task=fix-chord-delta-core-1, text=supervisor: SharedText unsafe code reworked (mutex, tail sharing)
 - 2026-12-02T05:44:25+01:00 audit-claim task=fix-chord-delta-core-1, attempt=1
@@ -437,3 +435,5 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 - 2026-12-02T06:13:25+01:00 claim task=chord-delta-tracker-tests, slot=2, attempt=1
 - 2026-12-02T06:13:25+01:00 started task=chord-delta-tracker-tests, agent=2549
 - 2026-12-02T06:13:29+01:00 audit-queued task=ca-skills, text=supervisor: YAML parser replaced (granit-parser for the yaml package)
+- 2026-12-02T06:13:32+01:00 audit-claim task=ca-skills, attempt=1
+- 2026-12-02T06:13:33+01:00 started task=audit:ca-skills, agent=2550
