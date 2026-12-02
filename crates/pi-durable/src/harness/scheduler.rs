@@ -581,8 +581,9 @@ struct State {
     failed_migrations: IndexMap<TaskId, FailedMigration>,
     /// Owner task of each known conversation, `None` when ownerless.
     edges: HashMap<ConversationId, Option<TaskId>>,
-    /// Ownership fields of known terminal tasks.
-    settled: IndexMap<TaskId, TaskNode>,
+    /// Ownership fields of known terminal tasks. Never iterated, so a `HashMap`: an `IndexMap`'s order-keeping removal
+    /// is linear, which made forgetting a long chain quadratic.
+    settled: HashMap<TaskId, TaskNode>,
     /// Ended tasks and conversations found unneeded, dropped by `sweep()` at the end of the commit's publication
     /// unless needed again by then: a chain load installs nodes before the work below them is listed.
     drop_queue: IndexSet<Node>,
@@ -2516,7 +2517,7 @@ impl State {
                 }
                 Node::Task(id) => {
                     if !self.live.contains_key(&id) {
-                        self.settled.shift_remove(&id);
+                        self.settled.remove(&id);
                         self.unloaded.shift_remove(&id);
                     }
                 }
