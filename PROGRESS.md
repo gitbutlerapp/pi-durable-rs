@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:24:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:24:53+01:00; do not edit.
 
 ## Status
 
@@ -224,8 +224,6 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 
 ## Last events
 
-- 2026-12-02T01:14:53+01:00 notes-added task=durable-session-core, text=add the skeleton members left for the session
-- 2026-12-02T01:14:53+01:00 done task=durable-harness-skeleton, commit=09d9a4981238912dfe76295161cec272028cb6e4
 - 2026-12-02T01:14:53+01:00 for-david task=durable-harness-skeleton, item=Chord registries (packages/chord/src/registries/registry.ts) and native sources (packages/chord/src/state/native-source.ts) are not ported and no task owns them. registry_reader.rs declares the minimal RegistryValue, NativeObserver and NativeObservation it needs, with a comment naming the upstream source.
 - 2026-12-02T01:14:53+01:00 for-david task=durable-harness-skeleton, item=Skeleton members that need the Session core (SessionImpl, Transaction) are left out, with a comment naming durable-session-core. These are TaskSchedulerOptions.session, storage, writeAtClose, settleOutcome and withdrawInputs, plus TaskScheduler.membershipKeys, ConversationViews::new, TaskGraphView::new, Submissions::new, and context.rs captureContextBounds, readContextFrom and readContext.
 - 2026-12-02T01:14:53+01:00 finished task=durable-harness-skeleton, state=done, outcome=DONE
@@ -254,3 +252,5 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 - 2026-12-02T01:24:51+01:00 finished task=fix-durable-harness-skeleton-1, state=done, outcome=DONE
 - 2026-12-02T01:24:51+01:00 claim task=codemode-execution, slot=4, attempt=1
 - 2026-12-02T01:24:51+01:00 started task=codemode-execution, agent=2435
+- 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tasks, text=keep the skeleton fixes
+- 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tool, text=keep the skeleton fixes

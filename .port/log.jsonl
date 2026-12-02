@@ -306,3 +306,5 @@
 {"time": "2026-12-02T01:24:51+01:00", "event": "finished", "task": "fix-durable-harness-skeleton-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T01:24:51+01:00", "event": "claim", "task": "codemode-execution", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T01:24:51+01:00", "event": "started", "task": "codemode-execution", "agent": 2435}
+{"time": "2026-12-02T01:24:53+01:00", "event": "notes-added", "task": "durable-harness-tasks", "text": "keep the skeleton fixes"}
+{"time": "2026-12-02T01:24:53+01:00", "event": "notes-added", "task": "durable-harness-tool", "text": "keep the skeleton fixes"}
