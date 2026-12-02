@@ -1717,3 +1717,4 @@
 {"time": "2026-12-02T23:33:43+01:00", "event": "fix-added", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "source": "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "findings": 5}
 {"time": "2026-12-02T23:33:43+01:00", "event": "audit-done", "task": "fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "findings": 5, "fix": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1"}
 {"time": "2026-12-02T23:33:43+01:00", "event": "finished", "task": "audit:fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T23:33:43+01:00", "event": "claim", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "slot": 2, "attempt": 1}
