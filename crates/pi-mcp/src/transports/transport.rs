@@ -7,7 +7,8 @@
 //!   adds its own entry, where a JavaScript `Set` keeps a listener added twice once.
 //! - `McpTransportError` is the `Error` a transport reports or rejects with: the errors of `protocol/jsonrpc.rs`,
 //!   `JSON.parse`'s `SyntaxError`, Node's system errors (`McpSystemError`, with their `code`), `new Error(message)`,
-//!   and any other error. `toError` has no counterpart: every error is already one of these.
+//!   and any other error. `toError` has no counterpart: every error is already one of these. The Streamable HTTP
+//!   transport adds `McpHttpError` and fetch's `TypeError` (`McpFetchError`).
 //! - `set_timeout_duration` is the delay Node gives `setTimeout`, shared by the transports.
 
 use std::fmt;
@@ -22,6 +23,7 @@ use pi_js::AbortSignal;
 use crate::protocol::jsonrpc::{
     JsonRpcMessage, McpAbortError, McpConnectionClosedError, McpError, McpTimeoutError,
 };
+use crate::transports::streamable_http::{McpFetchError, McpHttpError};
 
 pub const DEFAULT_MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 
@@ -193,6 +195,12 @@ pub enum McpTransportError {
     /// A Node system error, such as `write EPIPE` or `spawn foo ENOENT`.
     #[error(transparent)]
     System(#[from] McpSystemError),
+    /// `McpHttpError` and its subclasses.
+    #[error(transparent)]
+    Http(#[from] McpHttpError),
+    /// The `TypeError` `fetch` fails with.
+    #[error(transparent)]
+    Fetch(#[from] McpFetchError),
     /// `new Error(message)`.
     #[error("{0}")]
     Message(String),
@@ -218,6 +226,8 @@ impl McpTransportError {
             McpTransportError::Timeout(error) => error.name(),
             McpTransportError::Abort(error) => error.name(),
             McpTransportError::Syntax(_) => "SyntaxError",
+            McpTransportError::Http(error) => error.name(),
+            McpTransportError::Fetch(error) => error.name(),
             McpTransportError::System(_)
             | McpTransportError::Message(_)
             | McpTransportError::Other(_) => "Error",
@@ -233,6 +243,8 @@ impl McpTransportError {
             | McpTransportError::Timeout(_)
             | McpTransportError::Abort(_)
             | McpTransportError::Syntax(_)
+            | McpTransportError::Http(_)
+            | McpTransportError::Fetch(_)
             | McpTransportError::Message(_)
             | McpTransportError::Other(_) => None,
         }
