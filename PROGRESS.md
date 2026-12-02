@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:15:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:16:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 115 done, 0 failed, 0 deferred, 4 running, 46 todo, of 165.
+Tasks: 116 done, 0 failed, 0 deferred, 3 running, 46 todo, of 165.
 - Phase 0: 4 of 4 done
-- Phase 1: 20 of 30 done
+- Phase 1: 21 of 30 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
 - Phase 4: 31 of 52 done
@@ -17,7 +17,7 @@ Tasks: 115 done, 0 failed, 0 deferred, 4 running, 46 todo, of 165.
 ## Next
 
 Ready: fix-chord-delta-diff-1, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client.
-Running: chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), fix-durable-api-1 (agent 2526, slot 1).
+Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
 
@@ -140,6 +140,7 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to a bigint like TypeBox's TryBigInt: js-only: no serde_json::Value is a bigint, so a bigint schema has no value to convert to |
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to undefined like TypeBox's TryUndefined: js-only: no serde_json::Value is undefined, so an undefined schema has no value to convert to |
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | stop at a schema that cycles through shared JS objects instead of $ref: js-only: a serde_json::Value schema cannot contain itself, so only a $ref can make it recursive (the next case covers that) |
+| chord-delta-pending | crates/chord/tests/upstream/delta_pending.rs | skip | computes one path key per leaf op once folding, none for one batch or structural ops: js-only: it counts JSON.stringify calls; Rust keys the leaf index by the path itself and computes no key text |
 | durable-session-tests-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision` | deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other |
 | durable-session-tests-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
 | durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
@@ -269,6 +270,7 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 | codemode-execution | 2026-12-02T01:38 | 1 | bbee85b2d |
 | schema-coerce | 2026-12-02T03:44 | 1 | f07d54b1a |
 | chord-delta-diff | 2026-12-02T05:14 | 1 | 3294ca88b |
+| chord-delta-pending | 2026-12-02T05:16 | 1 | 63fd0c205 |
 | durable-env-core | 2026-12-02T00:04 | 1 | 395f94a12 |
 | durable-types | 2026-12-02T00:34 | 1 | be8fdb19e |
 | durable-harness-skeleton | 2026-12-02T01:14 | 1 | 09d9a4981 |
@@ -374,8 +376,6 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 
 ## Last events
 
-- 2026-12-02T05:04:35+01:00 audit-queued task=ca-model-runtime-src, text=supervisor: reported divergences in model runtime
-- 2026-12-02T05:08:39+01:00 done task=fix-durable-images-1, commit=0a0d606e3a602d5dac3c0939971c9047680dc626
 - 2026-12-02T05:08:39+01:00 finished task=fix-durable-images-1, state=done, outcome=DONE
 - 2026-12-02T05:08:40+01:00 done task=fix-ai-oauth-providers-1, commit=43028f1ddb71f4f5b9cf003fa8972475e12ec1f4
 - 2026-12-02T05:08:40+01:00 finished task=fix-ai-oauth-providers-1, state=done, outcome=DONE
@@ -404,3 +404,5 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 - 2026-12-02T05:14:41+01:00 claim task=schema-conformance, slot=3, attempt=1
 - 2026-12-02T05:15:52+01:00 started task=schema-conformance, agent=2531
 - 2026-12-02T05:15:59+01:00 fix-added task=fix-chord-delta-diff-1, source=chord-delta-diff, findings=1
+- 2026-12-02T05:16:05+01:00 done task=chord-delta-pending, commit=63fd0c205e6c49a655fde02172d5b2043c7e6b80
+- 2026-12-02T05:16:05+01:00 finished task=chord-delta-pending, state=done, outcome=DONE

@@ -905,10 +905,10 @@ skip_limit = 50
 check = "cargo test -p chord --test chord_upstream -- delta_pending::"
 done = "python3 scripts/check-task.py chord-delta-pending"
 notes = "Cases that force V8 GC (setFlagsFromString, runInNewContext) test JS memory retention: port them as Arc strong-count checks where meaningful, otherwise skip with the reason."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2528
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
