@@ -9088,10 +9088,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-ownership-1"
 notes = "Fix the findings of the audit of durable-harness-tests-ownership (.port/manual/durable-harness-tests-ownership.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/harness (abort_task, close, the scheduler's reservation of an abort invocation) and crates/pi-durable/tests/upstream/harness_ownership.rs:849 (abort_then_close): upstream `await harness.abortTask(owner); await harness.close()` returns, because the abort invocation's reservation runs only after close() has sealed the Harness, so a slow abort handler that ignores its signal never starts. In Rust the Harness core starts that handler as soon as the run invocation ends, before close() seals, and close() then waits on it forever. The test helper hides this by calling close() before awaiting the abort, which is not what upstream's test does. An app that aborts a task and then closes would hang. Fix the source so the order of events matches upstream's: find which await or spawned step lets Rust reserve and start the abort invocation earlier than upstream (compare upstream's harness.ts abortTask/close and the scheduler's reserve/kick with Rust's turn by turn; this is the \"takes its place on the line at first poll\" class), make Rust reserve at the same point upstream does, then restore the helper to upstream's order (await the abort, then close) and show both ownership cases pass. Check close() against every other way a handler can be started late (signals, wake timers, deliveries) for the same race.\n- [other] crates/pi-durable/src/harness/scheduler.rs:3603 and harness.rs:660 (walked_entries, and the `walked` counter every walk increments): test-only code in the release build. Supervisor's rule: test-only code goes behind the crate's `test-hooks` feature so release builds pay nothing. Gate the counter, its increments and both accessors."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
 [[task]]
