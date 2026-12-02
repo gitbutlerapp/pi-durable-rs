@@ -438,3 +438,5 @@
 {"time": "2026-12-02T02:26:07+01:00", "event": "finished", "task": "fix-durable-harness-docs-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:26:07+01:00", "event": "claim", "task": "durable-harness-tool", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T02:26:07+01:00", "event": "started", "task": "durable-harness-tool", "agent": 2462}
+{"time": "2026-12-02T02:26:12+01:00", "event": "notes-added", "task": "ai-responses-shared", "text": "usage key order splits_before_total"}
+{"time": "2026-12-02T02:26:12+01:00", "event": "notes-added", "task": "ai-codex-src", "text": "usage key order splits_before_total"}

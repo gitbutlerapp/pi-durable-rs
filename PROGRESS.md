@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:26:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:26:12+01:00; do not edit.
 
 ## Status
 
@@ -289,8 +289,6 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 
 ## Last events
 
-- 2026-12-02T02:15:45+01:00 notes-added task=durable-harness-scheduler-2, text=conversation_views lookup of the Harness
-- 2026-12-02T02:15:53+01:00 done task=durable-harness-docs, commit=818d9245ace5c5e6fbcb69e212da685c09eabc83
 - 2026-12-02T02:15:53+01:00 finished task=durable-harness-docs, state=done, outcome=DONE
 - 2026-12-02T02:15:53+01:00 claim task=fix-ai-types-2, slot=1, attempt=1
 - 2026-12-02T02:15:53+01:00 audit-claim task=durable-harness-docs, attempt=1
@@ -319,3 +317,5 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 - 2026-12-02T02:26:07+01:00 finished task=fix-durable-harness-docs-1, state=done, outcome=DONE
 - 2026-12-02T02:26:07+01:00 claim task=durable-harness-tool, slot=1, attempt=1
 - 2026-12-02T02:26:07+01:00 started task=durable-harness-tool, agent=2462
+- 2026-12-02T02:26:12+01:00 notes-added task=ai-responses-shared, text=usage key order splits_before_total
+- 2026-12-02T02:26:12+01:00 notes-added task=ai-codex-src, text=usage key order splits_before_total
