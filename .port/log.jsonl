@@ -897,3 +897,4 @@
 {"time": "2026-12-02T06:19:11+01:00", "event": "fix-added", "task": "fix-ca-skills-1", "source": "ca-skills", "findings": 10}
 {"time": "2026-12-02T06:19:11+01:00", "event": "audit-done", "task": "ca-skills", "findings": 10, "fix": "fix-ca-skills-1"}
 {"time": "2026-12-02T06:19:11+01:00", "event": "finished", "task": "audit:ca-skills", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T06:19:37+01:00", "event": "notes-added", "task": "fix-ca-skills-1", "text": "port yaml 2.9.0 parse path as pi-yaml instead of patching granit"}

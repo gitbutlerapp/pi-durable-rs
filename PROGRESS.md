@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:19:11+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:19:37+01:00; do not edit.
 
 ## Status
 
@@ -409,7 +409,6 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 
 ## Last events
 
-- 2026-12-02T05:47:27+01:00 audit-done task=fix-chord-delta-core-1, findings=0, fix=
 - 2026-12-02T05:47:27+01:00 finished task=audit:fix-chord-delta-core-1, state=done, outcome=AUDITED
 - 2026-12-02T06:01:39+01:00 done task=durable-codemode-tests, commit=ff5064052a30a41ab4d7acd7fdfe9536ae4e03d4
 - 2026-12-02T06:01:39+01:00 finished task=durable-codemode-tests, state=done, outcome=DONE
@@ -439,3 +438,4 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 - 2026-12-02T06:19:11+01:00 fix-added task=fix-ca-skills-1, source=ca-skills, findings=10
 - 2026-12-02T06:19:11+01:00 audit-done task=ca-skills, findings=10, fix=fix-ca-skills-1
 - 2026-12-02T06:19:11+01:00 finished task=audit:ca-skills, state=done, outcome=AUDITED
+- 2026-12-02T06:19:37+01:00 notes-added task=fix-ca-skills-1, text=port yaml 2.9.0 parse path as pi-yaml instead of patching granit
