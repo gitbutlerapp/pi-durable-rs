@@ -3247,10 +3247,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::agent:: harness::live:: harness::inbox:: harness::provider:: harness::usage:: harness::telemetry::"
 done = "python3 scripts/check-task.py durable-harness-docs"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2451
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
