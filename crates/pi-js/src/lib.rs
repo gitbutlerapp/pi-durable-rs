@@ -19,7 +19,9 @@ mod string;
 mod text_decoder;
 mod utf16;
 
-pub use abort::{AbortController, AbortOnDrop, AbortReason, AbortSignal, DomException};
+pub use abort::{
+    AbortController, AbortOnDrop, AbortReason, AbortSignal, DomException, RemoveListenerOnDrop,
+};
 pub use depth::{DropDeep, MAX_DEPTH, StackOverflow, drop_deep, from_value};
 pub use json::{
     array_index, stringify, stringify_pretty, stringify_with_gap, to_string, to_string_pretty,

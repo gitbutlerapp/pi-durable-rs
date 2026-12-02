@@ -306,6 +306,18 @@ impl AbortSignal {
         None
     }
 
+    /// [`AbortSignal::add_abort_listener`] with a guard that removes the listener when dropped: upstream's
+    /// `addEventListener` paired with `finally { signal.removeEventListener(...) }`.
+    pub fn add_abort_listener_guard(
+        &self,
+        listener: impl FnOnce() + Send + 'static,
+    ) -> RemoveListenerOnDrop {
+        RemoveListenerOnDrop {
+            signal: self.clone(),
+            id: self.add_abort_listener(listener),
+        }
+    }
+
     /// `signal.removeEventListener("abort", listener)`.
     pub fn remove_abort_listener(&self, id: AbortListenerId) {
         self.inner
@@ -539,6 +551,36 @@ impl Drop for AbortOnDrop {
     }
 }
 
+/// An abort listener that is removed from its signal when dropped: upstream's
+/// `try { ... } finally { signal.removeEventListener("abort", listener) }`. Hold it in the future that does the
+/// work, so the listener is also removed when a caller drops that future before it completes, for example in a
+/// `select!` or after a timeout. Otherwise a long-lived signal keeps one listener and its closure per dropped
+/// future. Made by [`AbortSignal::add_abort_listener_guard`].
+#[derive(Debug)]
+pub struct RemoveListenerOnDrop {
+    signal: AbortSignal,
+    id: AbortListenerId,
+}
+
+impl RemoveListenerOnDrop {
+    /// The signal the listener was added to.
+    pub fn signal(&self) -> &AbortSignal {
+        &self.signal
+    }
+
+    /// The listener's id, to remove it before the guard drops. Removing it twice does nothing.
+    pub fn id(&self) -> AbortListenerId {
+        self.id
+    }
+}
+
+impl Drop for RemoveListenerOnDrop {
+    /// `signal.removeEventListener("abort", listener)`; does nothing when the listener ran or was removed already.
+    fn drop(&mut self) {
+        self.signal.remove_abort_listener(self.id);
+    }
+}
+
 /// The future of [`AbortSignal::wait`].
 pub struct WaitAborted {
     signal: AbortSignal,
@@ -627,6 +669,48 @@ mod tests {
             signal.reason().map(|reason| reason.to_string()).as_deref(),
             Some("first")
         );
+    }
+
+    #[test]
+    fn remove_listener_on_drop_removes_its_listener_when_dropped() {
+        let controller = AbortController::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        let guard = controller.signal().add_abort_listener_guard(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        assert_eq!(controller.signal().listener_count(), 1);
+        drop(guard);
+        assert_eq!(controller.signal().listener_count(), 0);
+        controller.abort(None);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn remove_listener_on_drop_removes_when_the_future_holding_it_is_dropped() {
+        let controller = AbortController::new();
+        let guard = controller.signal().add_abort_listener_guard(|| {});
+        let work = async move {
+            let _guard = guard;
+            std::future::pending::<()>().await;
+        };
+        let timed_out = tokio::time::timeout(std::time::Duration::from_millis(10), work).await;
+        assert!(timed_out.is_err());
+        assert_eq!(controller.signal().listener_count(), 0);
+    }
+
+    #[test]
+    fn remove_listener_on_drop_after_the_listener_ran_does_nothing() {
+        let controller = AbortController::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = calls.clone();
+        let guard = controller.signal().add_abort_listener_guard(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        controller.abort(None);
+        drop(guard);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(controller.signal().listener_count(), 0);
     }
 
     #[test]

@@ -213,7 +213,10 @@ pub async fn refresh_stored_oauth_credential(
     let lock_wait = AbortController::new();
     let cancel = lock_wait.clone();
     let reason_signal = signal.clone();
-    let cancel_lock_wait = signal.add_abort_listener(move || cancel.abort(reason_signal.reason()));
+    // Removed when this future ends or is dropped: upstream's `finally { signal.removeEventListener(...) }`.
+    let cancel_lock_wait_guard =
+        signal.add_abort_listener_guard(move || cancel.abort(reason_signal.reason()));
+    let cancel_lock_wait = cancel_lock_wait_guard.id();
     if signal.aborted() {
         lock_wait.abort(signal.reason());
     }
@@ -254,7 +257,7 @@ pub async fn refresh_stored_oauth_credential(
             },
         )
         .await;
-    signal.remove_abort_listener(cancel_lock_wait);
+    drop(cancel_lock_wait_guard);
     match result {
         Ok(Some(Credential::OAuth(post))) => Ok(Some(post)),
         Ok(_) => Ok(None),
@@ -472,6 +475,39 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(result.auth.api_key.as_deref(), Some("override"));
+    }
+
+    #[tokio::test]
+    async fn a_dropped_refresh_removes_its_abort_listener_from_the_callers_signal() {
+        let store = store_expired().await;
+        // Hold the provider's lock, so the refresh waits for it with its listener on the caller's signal.
+        let (release, held) = tokio::sync::oneshot::channel::<()>();
+        let holder = store.modify(
+            "p",
+            Box::new(|_| {
+                async move {
+                    let _ = held.await;
+                    Ok(None)
+                }
+                .boxed()
+            }),
+            AuthOperationOptions::default(),
+        );
+        let holder = tokio::spawn(holder);
+        let caller = AbortController::new();
+        let oauth = oauth(false);
+        let refresh = refresh_stored_oauth_credential(
+            &store,
+            "p",
+            &oauth,
+            Arc::new(|_| true),
+            caller.signal(),
+        );
+        let timed_out = tokio::time::timeout(Duration::from_millis(20), refresh).await;
+        assert!(timed_out.is_err());
+        assert_eq!(caller.signal().listener_count(), 0);
+        let _ = release.send(());
+        holder.await.unwrap().unwrap();
     }
 
     #[tokio::test]
