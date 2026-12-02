@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:45:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:45:56+01:00; do not edit.
 
 ## Status
 
@@ -856,7 +856,6 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 
 ## Last events
 
-- 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02T16:25:27+01:00 for-david task=ca-model-runtime-tests-2, item=ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 - 2026-12-02T16:25:27+01:00 finished task=ca-model-runtime-tests-2, state=done, outcome=DONE
 - 2026-12-02T16:25:27+01:00 claim task=fix-durable-harness-tests-tools-1, slot=4, attempt=1
@@ -886,3 +885,4 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 - 2026-12-02T16:45:37+01:00 finished task=audit:fix-durable-harness-tests-tools-1, state=done, outcome=AUDITED
 - 2026-12-02T16:45:37+01:00 claim task=fix-fix-durable-harness-tests-tools-1-1, slot=1, attempt=1
 - 2026-12-02T16:45:37+01:00 started task=fix-fix-durable-harness-tests-tools-1-1, agent=2787
+- 2026-12-02T16:45:56+01:00 notes-added task=fix-fix-durable-harness-tests-tools-1-1, text=after -ownership-4 (same tool.rs, mechanical edits across ~35 files would conflict); output identity via Arc newtype
