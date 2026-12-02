@@ -371,10 +371,10 @@
   "result": "2 findings, fix task fix-durable-session-tests-4-1"
  },
  "fix-durable-session-tests-3-1": {
-  "status": "running",
+  "status": "done",
   "commit": "d273e764ab19f5207cad6f73165ad7fd830fad0c",
-  "agent": 2587,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "4 findings, fix task fix-fix-durable-session-tests-3-1-1"
  }
 }

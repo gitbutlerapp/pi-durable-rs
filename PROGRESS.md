@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:59:58+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:02:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 157 done, 0 failed, 0 deferred, 4 running, 23 todo, of 184.
+Tasks: 157 done, 0 failed, 0 deferred, 4 running, 24 todo, of 185.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
-- Phase 2: 33 of 34 done
+- Phase 2: 33 of 35 done
 - Phase 3: 32 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
+Ready: fix-fix-durable-session-tests-3-1-1, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context.
 Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1).
 
 ## For David
@@ -93,6 +93,8 @@ Found during the port:
 - 2026-12-02 fix-fix-ca-skills-1-1: Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the supervisor decided. It is the same open question as the existing lone-surrogate item: matching it needs a string type that can hold lone surrogates. It is now a row in PORTING.md's deviation table.
 - 2026-12-02 ai-anthropic-tests-2: 3 cases are ignored with credentials: ANTHROPIC_API_KEY: anthropic_thinking_disable E2E and the two cache_retention cases that upstream skips without the key. They run once David provides the key.
 - 2026-12-02 durable-session-tests-4: none. The one ignored case, "publishes a JSONL commit once the storage reclaimed its sidecar and resolved", is `#[ignore = "phase 7: JSONL storage"]`. JSONL storage is a phase 7 item in sync/paths.toml, so it needs no decision from David.
+- 2026-12-02 fix-durable-session-tests-3-1: audit finding [other] crates/pi-durable/src/harness/scheduler.rs:3087: upstream's wake timer (`arm_timer`) and expiry timer (`schedule_expiry`, 1857) close over the scheduler, and through it the Harness, which is the Session. If every handle drops without `close()`, upstream still runs due tasks (sleep wake-ups, retry backoffs) and expires contexts. Rust's timers are weak, so a sleeping task's wake-up does not run until the database is opened again and the scheduler reconciles. No Rust caller drops a Harness without close: `Harness::open` is used only by tests and codemode/tool internals, and the agent app's server is TypeScript and keeps its Harness. So this is not observable today. Matching upstream would need the timers to hold the `HarnessImpl` (a strong timer → Harness reference released on disarm or fire, as the hold timer now does) instead of `Weak<TaskScheduler>`. That makes the agent, env and conversation callbacks hold the Harness while a timer is pending. David should decide this together with the next item.
+- 2026-12-02 fix-durable-session-tests-3-1: audit finding [other] crates/pi-durable/src/session/session.rs:1272: upstream's Session object is the Harness (a subclass), so whatever keeps the Session alive also keeps the Harness hooks: report to `onReport`, `conversationCreated`, `membershipKeys`, `beforeClose`. After this commit, a pending hold timer, a pending sweep, a commit observation, a document watch or a conversation-view watch keeps the `SessionImpl` alive. They do not keep the `HarnessImpl`, because `SessionImpl.hooks` is a `Weak<dyn SessionHooks>` (harness.rs:541). With the Harness dropped, a hold timer's failed store or a watch listener's error goes to `SessionImpl::report`, which does nothing without hooks, so the report is lost where upstream delivers it to `onReport`. Matching upstream needs a decision on whether a Session kept alive by these references should keep its Harness, for example by holding the hooks strongly and breaking the cycle at close.
 
 ## Score
 
@@ -341,7 +343,7 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
-| fix-durable-session-tests-3-1 | running |  |  |
+| fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
@@ -520,12 +522,6 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 
 ## Last events
 
-- 2026-12-02T07:39:57+01:00 done task=fix-ai-types-3, commit=d118f5a5018be4677a064bcc123ae1a00c436270
-- 2026-12-02T07:39:57+01:00 finished task=fix-ai-types-3, state=done, outcome=DONE
-- 2026-12-02T07:39:57+01:00 claim task=fix-durable-session-tests-3-1, slot=3, attempt=1
-- 2026-12-02T07:39:58+01:00 started task=fix-durable-session-tests-3-1, agent=2582
-- 2026-12-02T07:50:49+01:00 done task=ai-anthropic-tests-2, commit=5ba0c72c5f626450d12a02513bd491c398616b65
-- 2026-12-02T07:50:49+01:00 for-david task=ai-anthropic-tests-2, item=3 cases are ignored with credentials: ANTHROPIC_API_KEY: anthropic_thinking_disable E2E and the two cache_retention cases that upstream skips without the key. They run once David provides the key.
 - 2026-12-02T07:50:49+01:00 finished task=ai-anthropic-tests-2, state=done, outcome=DONE
 - 2026-12-02T07:50:50+01:00 claim task=fix-compat-golden-read-1, slot=1, attempt=1
 - 2026-12-02T07:53:15+01:00 started task=fix-compat-golden-read-1, agent=2583
@@ -550,3 +546,9 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 - 2026-12-02T07:59:51+01:00 finished task=fix-durable-session-tests-4-1, state=done, outcome=DONE
 - 2026-12-02T07:59:52+01:00 claim task=ai-models-tests, slot=3, attempt=1
 - 2026-12-02T07:59:52+01:00 started task=ai-models-tests, agent=2588
+- 2026-12-02T08:02:34+01:00 for-david task=fix-durable-session-tests-3-1, item=audit finding [other] crates/pi-durable/src/harness/scheduler.rs:3087: upstream's wake timer (`arm_timer`) and expiry timer (`schedule_expiry`, 1857) close over the scheduler, and through it the Harness, which is the Session. If every handle drops without `close()`, upstream still runs due tasks (sleep wake-ups, retry backoffs) and expires contexts. Rust's timers are weak, so a sleeping task's wake-up does not run until the database is opened again and the scheduler reconciles. No Rust caller drops a Harness without close: `Harness::open` is used only by tests and codemode/tool internals, and the agent app's server is TypeScript and keeps its Harness. So this is not observable today. Matching upstream would need the timers to hold the `HarnessImpl` (a strong timer → Harness reference released on disarm or fire, as the hold timer now does) instead of `Weak<TaskScheduler>`. That makes the agent, env and conversation callbacks hold the Harness while a timer is pending. David should decide this together with the next item.
+- 2026-12-02T08:02:34+01:00 for-david task=fix-durable-session-tests-3-1, item=audit finding [other] crates/pi-durable/src/session/session.rs:1272: upstream's Session object is the Harness (a subclass), so whatever keeps the Session alive also keeps the Harness hooks: report to `onReport`, `conversationCreated`, `membershipKeys`, `beforeClose`. After this commit, a pending hold timer, a pending sweep, a commit observation, a document watch or a conversation-view watch keeps the `SessionImpl` alive. They do not keep the `HarnessImpl`, because `SessionImpl.hooks` is a `Weak<dyn SessionHooks>` (harness.rs:541). With the Harness dropped, a hold timer's failed store or a watch listener's error goes to `SessionImpl::report`, which does nothing without hooks, so the report is lost where upstream delivers it to `onReport`. Matching upstream needs a decision on whether a Session kept alive by these references should keep its Harness, for example by holding the hooks strongly and breaking the cycle at close.
+- 2026-12-02T08:02:34+01:00 fix-added task=fix-fix-durable-session-tests-3-1-1, source=fix-durable-session-tests-3-1, findings=2
+- 2026-12-02T08:02:34+01:00 audit-done task=fix-durable-session-tests-3-1, findings=4, fix=fix-fix-durable-session-tests-3-1-1
+- 2026-12-02T08:02:34+01:00 finished task=audit:fix-durable-session-tests-3-1, state=done, outcome=AUDITED
+- 2026-12-02T08:02:44+01:00 notes-added task=fix-fix-durable-session-tests-3-1-1, text=pending refs keep the Harness alive (keep-alive handle); strong timers; disarm race
