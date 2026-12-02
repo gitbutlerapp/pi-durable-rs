@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:46:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:52:17+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 217 done, 0 failed, 1 deferred, 2 running, 5 todo, of 225.
+Tasks: 217 done, 0 failed, 1 deferred, 2 running, 6 todo, of 226.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
-- Phase 3: 39 of 39 done
+- Phase 3: 39 of 40 done
 - Phase 4: 73 of 79 done
 - Phase 5: 20 of 21 done
 
 ## Next
 
-Ready: none.
+Ready: fix-ai-auth-1.
 Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-mcp-oauth-2-1 (agent 2780, slot 2).
 
 ## For David
@@ -113,7 +113,7 @@ Decided:
 
 ## Score
 
-After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
+After fix-mcp-oauth-2-1 at 2026-12-02T16:51:48+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -122,7 +122,7 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 201 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 202 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -146,11 +146,11 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 50 |
-| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 266 |
+| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 267 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
 | pi-durable | 1523 | 1611 | 2 | 1747 | 0 | 5 | 535 |
-| pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 35 |
+| pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
 
@@ -856,7 +856,6 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 
 ## Last events
 
-- 2026-12-02T16:25:27+01:00 claim task=fix-durable-harness-tests-tools-1, slot=4, attempt=1
 - 2026-12-02T16:28:23+01:00 started task=fix-durable-harness-tests-tools-1, agent=2777
 - 2026-12-02T16:28:44+01:00 fix-added task=fix-ca-skills-context-1, source=ca-skills-context, findings=3
 - 2026-12-02T16:28:48+01:00 done task=ca-skills-context, commit=c9fed24c08b2b28a0b644c12d7b6965f40366e0e
@@ -886,3 +885,4 @@ After fix-ca-skills-context-1 at 2026-12-02T16:42:50+01:00:
 - 2026-12-02T16:45:56+01:00 notes-added task=fix-fix-durable-harness-tests-tools-1-1, text=after -ownership-4 (same tool.rs, mechanical edits across ~35 files would conflict); output identity via Arc newtype
 - 2026-12-02T16:46:02+01:00 requeue task=fix-fix-durable-harness-tests-tools-1-1, reason=cancelled outside the supervisor, text=LOST: cancelled outside the supervisor
 - 2026-12-02T16:46:02+01:00 finished task=fix-fix-durable-harness-tests-tools-1-1, state=cancelled, outcome=REQUEUE
+- 2026-12-02T16:52:17+01:00 fix-added task=fix-ai-auth-1, source=ai-auth, findings=1

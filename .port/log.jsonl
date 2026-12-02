@@ -1561,3 +1561,4 @@
 {"time": "2026-12-02T16:45:56+01:00", "event": "notes-added", "task": "fix-fix-durable-harness-tests-tools-1-1", "text": "after -ownership-4 (same tool.rs, mechanical edits across ~35 files would conflict); output identity via Arc newtype"}
 {"time": "2026-12-02T16:46:02+01:00", "event": "requeue", "task": "fix-fix-durable-harness-tests-tools-1-1", "reason": "cancelled outside the supervisor", "text": "LOST: cancelled outside the supervisor"}
 {"time": "2026-12-02T16:46:02+01:00", "event": "finished", "task": "fix-fix-durable-harness-tests-tools-1-1", "state": "cancelled", "outcome": "REQUEUE"}
+{"time": "2026-12-02T16:52:17+01:00", "event": "fix-added", "task": "fix-ai-auth-1", "source": "ai-auth", "findings": 1}
