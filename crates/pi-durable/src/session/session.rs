@@ -60,7 +60,7 @@ use crate::documents::{
 };
 use crate::errors::{ReadOnlySession, SessionFailed, StorageRequestError};
 use crate::ids::{Identity, identity_problem};
-use crate::session::core_thread::{Core, CoreHandle, detach_here};
+use crate::session::core_thread::{Core, CoreHandle, detach_here, spawn_on_core};
 use crate::timers::{Timers, host_timers};
 use crate::types::{
     CloseListener, CommitChange, CommitChangeFn, CommitObservation, CommitObserver, CommitOptions,
@@ -68,10 +68,10 @@ use crate::types::{
     ConversationRecord, Cursor, Detach, DocArgs, DocumentAddress, DocumentCommitChange,
     DocumentContent, DocumentId, DocumentObserver, DocumentPoint, DocumentQuery, DocumentReader,
     DocumentRecord, DocumentScope, DocumentWatch, EntryId, EntryQuery, EntryRecord, HeadMarker,
-    HostCallback, JsonObject, Observation, Observer, Page, ReportInfo, Seq, Session, SessionEnd,
-    SetTimer, Storage, StorageWrite, StoredDocument, StoredEntry, SubmissionId, SubmissionQuery,
-    SubmissionRecord, SubmissionStatus, TableCommitChange, TaskId, TaskQuery, TaskRecord,
-    TaskStatus, Tx,
+    HostCallback, JsonObject, Observation, Observer, ObserverAdvance, Page, ReportInfo, Seq,
+    Session, SessionEnd, SetTimer, Storage, StorageWrite, StoredDocument, StoredEntry,
+    SubmissionId, SubmissionQuery, SubmissionRecord, SubmissionStatus, TableCommitChange, TaskId,
+    TaskQuery, TaskRecord, TaskStatus, Tx,
 };
 
 use super::cached_storage::{CachedStorage, scope_of};
@@ -3366,8 +3366,9 @@ pub fn contained(
 }
 
 /// A synchronous observer as Durable attaches it: `Observer` (`advance` gets a `WatchCall`) or `CommitObserver`.
+/// `advance` may return work it goes on with, as upstream's may return a promise.
 pub trait SyncObserver<A>: Send + Sync {
-    fn advance(&self, call: &A, context: &Context) -> Result<(), AbortReason>;
+    fn advance(&self, call: &A, context: &Context) -> ObserverAdvance;
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
 }
 
@@ -3375,7 +3376,7 @@ pub trait SyncObserver<A>: Send + Sync {
 struct CommitObserverAdapter(Arc<dyn CommitObserver>);
 
 impl SyncObserver<CommitPublication> for CommitObserverAdapter {
-    fn advance(&self, call: &CommitPublication, context: &Context) -> Result<(), AbortReason> {
+    fn advance(&self, call: &CommitPublication, context: &Context) -> ObserverAdvance {
         self.0.advance(call, context)
     }
 
@@ -3388,8 +3389,8 @@ impl SyncObserver<CommitPublication> for CommitObserverAdapter {
 struct DocumentObserverAdapter(Arc<dyn Observer<JsonObject>>);
 
 impl SyncObserver<WatchCall<JsonObject>> for DocumentObserverAdapter {
-    fn advance(&self, call: &WatchCall<JsonObject>, context: &Context) -> Result<(), AbortReason> {
-        self.0.advance(call.clone(), context)
+    fn advance(&self, call: &WatchCall<JsonObject>, context: &Context) -> ObserverAdvance {
+        self.0.advance(call.clone(), context).map(|()| None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
@@ -3406,36 +3407,42 @@ struct Attached<A> {
     report: GuardReport,
 }
 
+/// What a guarded observer is attached with, until it detaches or ends; shared with the work its `advance` returned,
+/// whose failure detaches it after the fact.
+type AttachedSlot<A> = Arc<Mutex<Option<Attached<A>>>>;
+
 /// A guarded observer (`guard_observer()`) with its observation's detach.
 pub struct GuardedObserver<A> {
-    attached: Mutex<Option<Attached<A>>>,
+    attached: AttachedSlot<A>,
 }
 
-impl<A> GuardedObserver<A> {
-    /// Detach from the source once, and hand back what it was attached with.
-    fn release(&self) -> Option<(Arc<dyn SyncObserver<A>>, GuardReport)> {
-        let released = self.attached.lock().take()?;
-        (released.detach)();
-        Some((released.observer, released.report))
-    }
+/// Detach from the source once, and hand back what it was attached with.
+fn release<A>(
+    attached: &Mutex<Option<Attached<A>>>,
+) -> Option<(Arc<dyn SyncObserver<A>>, GuardReport)> {
+    let released = attached.lock().take()?;
+    (released.detach)();
+    Some((released.observer, released.report))
+}
 
-    /// Report a throw of `observer`'s `advance`, then detach and end it, unless that happened meanwhile.
-    fn fault(
-        &self,
-        observer: &Arc<dyn SyncObserver<A>>,
-        report: &GuardReport,
-        error: AbortReason,
-        context: &Context,
-    ) {
-        report(error.clone(), Some(context));
-        if self.release().is_some() {
-            let end = WatchEnd::ListenerError {
-                error: to_error(error),
-            };
-            contained(|| observer.end(end), |error| report(error, None));
-        }
+/// Report a throw of `observer`'s `advance`, then detach and end it, unless that happened meanwhile.
+fn fault<A>(
+    attached: &Mutex<Option<Attached<A>>>,
+    observer: &Arc<dyn SyncObserver<A>>,
+    report: &GuardReport,
+    error: AbortReason,
+    context: &Context,
+) {
+    report(error.clone(), Some(context));
+    if release(attached).is_some() {
+        let end = WatchEnd::ListenerError {
+            error: to_error(error),
+        };
+        contained(|| observer.end(end), |error| report(error, None));
     }
+}
 
+impl<A: 'static> GuardedObserver<A> {
     pub fn advance(&self, call: &A, context: &Context) {
         let current = {
             let attached = self.attached.lock();
@@ -3446,19 +3453,31 @@ impl<A> GuardedObserver<A> {
         let Some((observer, report)) = current else {
             return;
         };
-        if let Err(error) = observer.advance(call, context) {
-            self.fault(&observer, &report, error, context);
+        match observer.advance(call, context) {
+            Ok(None) => {}
+            // Work the observer goes on with, as upstream's returned promise: a failure is its throw, after the fact,
+            // reported with this call's context once it happens. Nothing waits for it.
+            Ok(Some(work)) => {
+                let attached = self.attached.clone();
+                let context = context.clone();
+                drop(spawn_on_core(async move {
+                    if let Err(error) = work.await {
+                        fault(&attached, &observer, &report, error, &context);
+                    }
+                }));
+            }
+            Err(error) => fault(&self.attached, &observer, &report, error, context),
         }
     }
 
     pub fn end(&self, end: WatchEnd) {
-        if let Some((observer, report)) = self.release() {
+        if let Some((observer, report)) = release(&self.attached) {
             contained(|| observer.end(end), |error| report(error, None));
         }
     }
 
     pub fn detach(&self) {
-        self.release();
+        release(&self.attached);
     }
 }
 
@@ -3472,11 +3491,11 @@ pub fn guard_observer<A>(
     report: GuardReport,
 ) -> GuardedObserver<A> {
     GuardedObserver {
-        attached: Mutex::new(Some(Attached {
+        attached: Arc::new(Mutex::new(Some(Attached {
             observer,
             detach,
             report,
-        })),
+        }))),
     }
 }
 
@@ -4207,12 +4226,12 @@ pub(crate) mod tests {
             &self,
             publication: &CommitPublication,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
+        ) -> crate::types::ObserverAdvance {
             if self.fail.load(Ordering::SeqCst) {
                 return Err(error("observer broke"));
             }
             self.seqs.lock().push(publication.seq);
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {
@@ -4409,6 +4428,99 @@ pub(crate) mod tests {
             hooks.reports.lock().clone(),
             vec![("observer broke".to_owned(), ReportInfo::ListenerError)]
         );
+    }
+
+    /// A commit observer whose `advance` returns work for its first publication, which fails once `fail` is sent.
+    struct Deferring {
+        seqs: Mutex<Vec<Seq>>,
+        ends: Mutex<Vec<WatchEnd>>,
+        contexts: Mutex<Vec<Context>>,
+        work: Mutex<Option<oneshot::Receiver<AbortReason>>>,
+    }
+
+    impl CommitObserver for Deferring {
+        fn advance(
+            &self,
+            publication: &CommitPublication,
+            context: &Context,
+        ) -> crate::types::ObserverAdvance {
+            self.seqs.lock().push(publication.seq);
+            self.contexts.lock().push(context.clone());
+            let Some(failed) = self.work.lock().take() else {
+                return Ok(None);
+            };
+            Ok(Some(
+                async move {
+                    match failed.await {
+                        Ok(error) => Err(error),
+                        Err(oneshot::Canceled) => Ok(()),
+                    }
+                }
+                .boxed(),
+            ))
+        }
+
+        fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {
+            self.ends.lock().push(end);
+            Ok(())
+        }
+    }
+
+    /// Records reports with their contexts.
+    #[derive(Default)]
+    struct ContextHooks {
+        reports: Mutex<Vec<(String, ReportInfo, Option<Context>)>>,
+    }
+
+    impl SessionHooks for ContextHooks {
+        fn report(&self, error: AbortReason, info: ReportInfo, context: Option<&Context>) {
+            self.reports
+                .lock()
+                .push((error_message(&error), info, context.cloned()));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_commit_observer_whose_work_fails_is_reported_then_and_gets_commits_until_then() {
+        let (_memory, session) = session_with_root().await;
+        let hooks = Arc::new(ContextHooks::default());
+        let dyn_hooks: Arc<dyn SessionHooks> = hooks.clone();
+        session.set_hooks(Arc::downgrade(&dyn_hooks));
+        let (fail, failed) = oneshot::channel();
+        let observer = Arc::new(Deferring {
+            seqs: Mutex::new(Vec::new()),
+            ends: Mutex::new(Vec::new()),
+            contexts: Mutex::new(Vec::new()),
+            work: Mutex::new(Some(failed)),
+        });
+        session.try_observe_commits(observer.clone()).unwrap();
+        append(&session, "a").await.unwrap();
+        settle().await;
+        append(&session, "b").await.unwrap();
+        settle().await;
+        // The work is pending: nothing is reported, and the observer stays attached and gets the next commit.
+        assert!(hooks.reports.lock().is_empty());
+        assert_eq!(observer.seqs.lock().len(), 2);
+        assert!(observer.ends.lock().is_empty());
+        fail.send(error("work broke")).unwrap();
+        settle().await;
+        append(&session, "c").await.unwrap();
+        settle().await;
+        assert_eq!(observer.seqs.lock().len(), 2);
+        let reports = hooks.reports.lock().clone();
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].0, "work broke");
+        assert_eq!(reports[0].1, ReportInfo::ListenerError);
+        // Reported with the context of the publication whose `advance` returned the work.
+        let first_context = observer.contexts.lock()[0].clone();
+        assert!(reports[0].2.as_ref().unwrap().ptr_eq(&first_context));
+        let ends = observer.ends.lock().clone();
+        assert_eq!(ends.len(), 1);
+        let WatchEnd::ListenerError { error } = &ends[0] else {
+            panic!("expected listener_error, got {ends:?}");
+        };
+        assert_eq!(error_message(error), "work broke");
+        assert!(session.state.lock().commit_listeners.is_empty());
     }
 
     #[tokio::test]
@@ -5245,12 +5357,12 @@ pub(crate) mod tests {
     }
 
     impl SyncObserver<u32> for Calls {
-        fn advance(&self, call: &u32, _context: &Context) -> Result<(), AbortReason> {
+        fn advance(&self, call: &u32, _context: &Context) -> ObserverAdvance {
             if self.fail {
                 return Err(AbortReason::value("not an error"));
             }
             self.calls.lock().push(format!("advance {call}"));
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, end: WatchEnd) -> Result<(), pi_js::AbortReason> {

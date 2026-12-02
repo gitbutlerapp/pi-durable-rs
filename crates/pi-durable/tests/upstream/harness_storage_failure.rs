@@ -582,8 +582,8 @@ where
         &self,
         _publication: &CommitPublication,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
-        (self.advance)()
+    ) -> pi_durable::types::ObserverAdvance {
+        (self.advance)().map(|()| None)
     }
 
     fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {

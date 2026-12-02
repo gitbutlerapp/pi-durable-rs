@@ -204,7 +204,7 @@ impl CommitObserver for Touches {
         &self,
         publication: &CommitPublication,
         _context: &chord::context::Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         let touched = publication.changes.iter().any(|change| match change {
             CommitChange::Table(TableCommitChange::Entry { value }) => {
                 value.conversation_id == self.id
@@ -224,7 +224,7 @@ impl CommitObserver for Touches {
         if touched {
             self.count.fetch_add(1, Ordering::SeqCst);
         }
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {

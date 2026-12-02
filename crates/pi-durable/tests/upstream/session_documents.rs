@@ -1509,9 +1509,9 @@ mod session_document_transactions {
             &self,
             _publication: &CommitPublication,
             delivered_context: &chord::context::Context,
-        ) -> Result<(), AbortReason> {
+        ) -> pi_durable::types::ObserverAdvance {
             *self.0.lock() = Some(delivered_context.clone());
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, _end: chord::watch::WatchEnd) -> Result<(), pi_js::AbortReason> {

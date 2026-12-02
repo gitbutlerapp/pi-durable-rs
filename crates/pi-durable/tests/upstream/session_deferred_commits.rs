@@ -193,9 +193,9 @@ impl CommitObserver for Stored {
         &self,
         publication: &CommitPublication,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         self.0.lock().push(publication.clone());
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: chord::watch::WatchEnd) -> Result<(), AbortReason> {

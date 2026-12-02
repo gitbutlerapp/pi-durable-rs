@@ -693,13 +693,13 @@ impl CommitObserver for HostObserver {
         &self,
         publication: &CommitPublication,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         if self.ended.lock().is_some() {
             self.after_end.fetch_add(1, Ordering::SeqCst);
         }
         (self.check)(publication);
         self.got.lock().push(publication.clone());
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {

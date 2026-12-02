@@ -32,7 +32,8 @@ use crate::session::session::{
 };
 use crate::types::{
     CommitChange, ConversationId, ConversationQuery, Detach, JoinPolicy, Observation, Observer,
-    ReportInfo, Storage, TableCommitChange, TaskId, TaskQuery, TaskRecord, TaskState, TaskStatus,
+    ObserverAdvance, ReportInfo, Storage, TableCommitChange, TaskId, TaskQuery, TaskRecord,
+    TaskState, TaskStatus,
 };
 
 /// One signal key a sleeping task waits on, as the graph shows it.
@@ -165,8 +166,8 @@ impl GraphObserver for GuardedObserver<WatchCall<TaskGraph>> {
 struct ObserverAdapter(Arc<dyn Observer<TaskGraph>>);
 
 impl SyncObserver<WatchCall<TaskGraph>> for ObserverAdapter {
-    fn advance(&self, call: &WatchCall<TaskGraph>, context: &Context) -> Result<(), AbortReason> {
-        self.0.advance(call.clone(), context)
+    fn advance(&self, call: &WatchCall<TaskGraph>, context: &Context) -> ObserverAdvance {
+        self.0.advance(call.clone(), context).map(|()| None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {

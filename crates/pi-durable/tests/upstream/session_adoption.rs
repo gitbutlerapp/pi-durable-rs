@@ -451,9 +451,9 @@ where
         &self,
         publication: &CommitPublication,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         (self.0)(publication);
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {

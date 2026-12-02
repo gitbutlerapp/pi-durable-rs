@@ -5,6 +5,10 @@
 //!   adapter's span and extracted-parent types; any recorder's contexts are found, as with the shared `WeakMap`.
 //! - `InMemoryTelemetryContext::new` returns an `Arc`, so the recorder can hand itself out as its own `metrics`,
 //!   `propagation` and root context.
+//! - A test replaces the recorder's methods with `vi.spyOn(telemetry.propagation, ...)`, which every span, extracted
+//!   parent and `extract(undefined)` root sees, since they all hand out the recorder as their `propagation`. Rust
+//!   methods cannot be replaced, so [`InMemoryTelemetryContext::set_propagation`] replaces the propagation the
+//!   recorder and everything it made hand out, for a wrapper that calls the recorder's own `inject` and `extract`.
 //! - `Date.now()` and `performance.now()` are `pi_js::globals`, which tests replace as upstream's tests spy on the
 //!   globals. `performance.timeOrigin` is `pi_js::globals::time_origin`, which reads the system clocks and not the
 //!   replaced globals, as vitest's spies leave `performance.timeOrigin` alone. `telemetry_now` reads both clocks
@@ -191,6 +195,9 @@ fn context_carrier(context: &dyn TelemetryContext) -> Option<&TelemetryCarrier> 
 struct InMemoryTelemetryState {
     /// The recorder, which is the `metrics` and `propagation` of every span it starts.
     recorder: Weak<InMemoryTelemetryContext>,
+    /// What replaces the recorder as the `propagation` of itself and of everything it made, for tests
+    /// ([`InMemoryTelemetryContext::set_propagation`]).
+    spied_propagation: Mutex<Option<Arc<dyn TelemetryPropagation>>>,
     scope: String,
     records: Mutex<InMemoryRecords>,
 }
@@ -215,6 +222,9 @@ impl InMemoryTelemetryState {
     }
 
     fn propagation(&self) -> Option<Arc<dyn TelemetryPropagation>> {
+        if let Some(spied) = &*self.spied_propagation.lock() {
+            return Some(spied.clone());
+        }
         self.recorder
             .upgrade()
             .map(|recorder| recorder as Arc<dyn TelemetryPropagation>)
@@ -603,6 +613,7 @@ impl InMemoryTelemetryContext {
         Arc::new_cyclic(|recorder| Self {
             state: Arc::new(InMemoryTelemetryState {
                 recorder: recorder.clone(),
+                spied_propagation: Mutex::new(None),
                 scope: random_uuid(),
                 records: Mutex::new(InMemoryRecords {
                     spans: Vec::new(),
@@ -612,6 +623,14 @@ impl InMemoryTelemetryContext {
                 }),
             }),
         })
+    }
+
+    /// Hand out `propagation` instead of this recorder as the `propagation` of the recorder, its spans, the parents it
+    /// extracts and the root `extract` falls back to; `None` hands out the recorder again. For tests, as upstream's
+    /// `vi.spyOn(telemetry.propagation, ...)` and `mockRestore()`: a spy wraps the recorder's own
+    /// [`TelemetryPropagation`] methods and sees every call made through any of them.
+    pub fn set_propagation(&self, propagation: Option<Arc<dyn TelemetryPropagation>>) {
+        *self.state.spied_propagation.lock() = propagation;
     }
 
     fn this(&self) -> Arc<Self> {
@@ -628,7 +647,7 @@ impl TelemetryContext for InMemoryTelemetryContext {
     }
 
     fn propagation(&self) -> Option<Arc<dyn TelemetryPropagation>> {
-        Some(self.this())
+        self.state.propagation()
     }
 
     fn start_span_dyn<'a>(
@@ -1188,5 +1207,50 @@ mod tests {
             results[4],
             json!({ "error": { "name": "SyntaxError", "message": "Unexpected end of JSON input" } })
         );
+    }
+
+    /// Wraps the recorder's own propagation, as a test's spy does.
+    struct Spy(Arc<InMemoryTelemetryContext>);
+
+    impl TelemetryPropagation for Spy {
+        fn inject(&self, context: &dyn TelemetryContext) -> Option<TelemetryCarrier> {
+            self.0.inject(context)
+        }
+
+        fn extract(&self, carrier: Option<&TelemetryCarrier>) -> Arc<dyn TelemetryContext> {
+            self.0.extract(carrier)
+        }
+    }
+
+    fn address<T: ?Sized>(value: &Arc<T>) -> *const () {
+        Arc::as_ptr(value) as *const ()
+    }
+
+    #[tokio::test]
+    async fn the_root_its_spans_and_its_extracted_contexts_hand_out_one_replaceable_propagation() {
+        let recorder = InMemoryTelemetryContext::new();
+        let spy: Arc<dyn TelemetryPropagation> = Arc::new(Spy(recorder.clone()));
+        recorder.set_propagation(Some(spy.clone()));
+        let handed_out = |context: &dyn TelemetryContext| address(&context.propagation().unwrap());
+        assert_eq!(handed_out(recorder.as_ref()), address(&spy));
+        let carrier = recorder
+            .start_span(SpanOptions::new("span"), |span| {
+                let spy = spy.clone();
+                async move {
+                    assert_eq!(handed_out(span.as_ref()), address(&spy));
+                    Ok::<_, Infallible>(spy.inject(span.as_ref()).unwrap())
+                }
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            handed_out(spy.extract(Some(&carrier)).as_ref()),
+            address(&spy)
+        );
+        let root = spy.extract(None);
+        assert_eq!(address(&root), address(&recorder));
+        assert_eq!(handed_out(root.as_ref()), address(&spy));
+        recorder.set_propagation(None);
+        assert_eq!(handed_out(recorder.as_ref()), address(&recorder));
     }
 }

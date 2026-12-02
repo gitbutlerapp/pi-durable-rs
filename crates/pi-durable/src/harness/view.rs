@@ -38,8 +38,8 @@ use crate::session::session::{
 };
 use crate::types::{
     CommitChange, ConversationId, ConversationRecord, Cursor, DocumentCommitChange, DocumentId,
-    EntryId, EntryQuery, EntryRecord, JsonObject, Observation, Observer, ReportInfo, ScanOrder,
-    Storage, TableCommitChange,
+    EntryId, EntryQuery, EntryRecord, JsonObject, Observation, Observer, ObserverAdvance,
+    ReportInfo, ScanOrder, Storage, TableCommitChange,
 };
 
 /// Structural view of one conversation: a window over its transcript and its built-in documents (spec §9.3).
@@ -124,12 +124,8 @@ impl ViewObserver for GuardedObserver<WatchCall<ConversationView>> {
 struct ObserverAdapter(Arc<dyn Observer<ConversationView>>);
 
 impl SyncObserver<WatchCall<ConversationView>> for ObserverAdapter {
-    fn advance(
-        &self,
-        call: &WatchCall<ConversationView>,
-        context: &Context,
-    ) -> Result<(), AbortReason> {
-        self.0.advance(call.clone(), context)
+    fn advance(&self, call: &WatchCall<ConversationView>, context: &Context) -> ObserverAdvance {
+        self.0.advance(call.clone(), context).map(|()| None)
     }
 
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {

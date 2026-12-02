@@ -789,9 +789,9 @@ mod observecommits {
             &self,
             publication: &CommitPublication,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
+        ) -> pi_durable::types::ObserverAdvance {
             self.0.lock().push(json!({ "seq": publication.seq }));
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {
@@ -815,8 +815,8 @@ mod observecommits {
             &self,
             _publication: &CommitPublication,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
-            (self.advance)()
+        ) -> pi_durable::types::ObserverAdvance {
+            (self.advance)().map(|()| None)
         }
 
         fn end(&self, end: WatchEnd) -> Result<(), AbortReason> {

@@ -4,20 +4,18 @@
 //! - Spans and metrics are compared as their JSON, with numbers written as JavaScript writes them ([`js_of`]), so
 //!   `toMatchObject` and `toContainEqual` compare JSON values.
 //! - `vi.spyOn(storage, "submission")` is `ControlledStorage::submission_read_count`. `vi.spyOn(telemetry.propagation,
-//!   ...)` is [`Spied`], a recorder that wraps the in-memory one and records the calls made through the Harness's own
-//!   telemetry context, the root that the check is about; spans the recorder starts hand out its own propagation.
+//!   ...)` is [`Spied`], which the recorder hands out as the propagation of itself, its spans, the parents it extracts
+//!   and the root `extract` falls back to (`InMemoryTelemetryContext::set_propagation`), so it sees every call.
 //! - `setup.now` throwing is [`Clock::fail`]: the Harness clock of [`open_tracked`] returns its error while it is set.
 //! - Rust errors have no `name`, so the faulted case throws a plain error whose message is the diagnostic, and the
 //!   check that the exception name stays out of the span looks for a text the error does not carry.
-//! - Commit listeners are synchronous in Rust and return their throw as an `Err` (harness-storage-failure.rs), so the
-//!   async listener case returns its error as an `Err` once the input's entry is published; its containment and count
-//!   are checked as upstream checks them.
+//! - A commit listener's throw is an `Err` from `advance`, and the promise it returns is the `ObserverWork` it returns.
 //! - `toBe` on an error is [`AbortReason::ptr_eq`].
 //! - Calls upstream starts without awaiting are spawned on the test's runtime, so they run on as a promise does.
 
 use std::convert::Infallible;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
 
 use chord::context::{Context, with_telemetry};
 use chord::json::JsonValue;
@@ -47,8 +45,8 @@ use pi_durable::storage::memory::MemoryStorage;
 use pi_durable::tasks::define_task;
 use pi_durable::types::{
     CommitChange, CommitObservation, CommitObserver, CommitPublication, ConversationOwnership,
-    EntryDraft, HostCallback, NextTaskState, PhaseHandler, ReportFrom, ReportInfo, Session,
-    SessionEnd, Storage, SubmissionCreate, SubmissionStatus, TableCommitChange, Task,
+    EntryDraft, HostCallback, NextTaskState, ObserverAdvance, PhaseHandler, ReportFrom, ReportInfo,
+    Session, SessionEnd, Storage, SubmissionCreate, SubmissionStatus, TableCommitChange, Task,
     TaskDefinition, TaskId, TaskOptions, TaskOwnership, TaskQuery, TaskRuntime, TaskTrace, Tx,
 };
 use pi_js::AbortReason;
@@ -479,14 +477,8 @@ fn link(context: &JsonValue) -> JsonValue {
 /// A host listener of `observeCommits()` from its `advance`.
 struct Advance<F>(F);
 
-impl<F: Fn(&CommitPublication) -> Result<(), AbortReason> + Send + Sync> CommitObserver
-    for Advance<F>
-{
-    fn advance(
-        &self,
-        publication: &CommitPublication,
-        _context: &Context,
-    ) -> Result<(), AbortReason> {
+impl<F: Fn(&CommitPublication) -> ObserverAdvance + Send + Sync> CommitObserver for Advance<F> {
+    fn advance(&self, publication: &CommitPublication, _context: &Context) -> ObserverAdvance {
         (self.0)(publication)
     }
 
@@ -497,7 +489,7 @@ impl<F: Fn(&CommitPublication) -> Result<(), AbortReason> + Send + Sync> CommitO
 
 fn observe(
     harness: &dyn Harness,
-    advance: impl Fn(&CommitPublication) -> Result<(), AbortReason> + Send + Sync + 'static,
+    advance: impl Fn(&CommitPublication) -> ObserverAdvance + Send + Sync + 'static,
 ) -> CommitObservation {
     harness.observe_commits(Arc::new(Advance(advance)))
 }
@@ -509,64 +501,48 @@ fn appends_user(publication: &CommitPublication) -> bool {
     })
 }
 
-/// The in-memory recorder with its propagation spied on: upstream's `vi.spyOn(telemetry.propagation, ...)`.
+/// The in-memory recorder's propagation spied on: upstream's `vi.spyOn(telemetry.propagation, ...)`. The recorder
+/// hands it out as the propagation of itself, its spans, the parents it extracts and the root `extract` falls back to,
+/// as upstream's recorder is the propagation of all of them, so it sees every call.
 struct Spied {
-    inner: Arc<InMemoryTelemetryContext>,
-    this: Weak<Spied>,
-    /// `inject` calls whose target was this root.
+    recorder: Arc<InMemoryTelemetryContext>,
+    /// `inject` calls whose target was the recorder.
     root_injects: AtomicUsize,
     /// `extract` calls without a carrier.
     empty_extracts: AtomicUsize,
 }
 
 impl Spied {
-    fn new(inner: Arc<InMemoryTelemetryContext>) -> Arc<Self> {
-        Arc::new_cyclic(|this| Self {
-            inner,
-            this: this.clone(),
+    fn install(recorder: &Arc<InMemoryTelemetryContext>) -> Arc<Self> {
+        let spied = Arc::new(Self {
+            recorder: recorder.clone(),
             root_injects: AtomicUsize::new(0),
             empty_extracts: AtomicUsize::new(0),
-        })
-    }
-}
-
-impl TelemetryContext for Spied {
-    fn metrics(&self) -> Option<Arc<dyn TelemetryMetrics>> {
-        self.inner.metrics()
+        });
+        recorder.set_propagation(Some(spied.clone()));
+        spied
     }
 
-    fn propagation(&self) -> Option<Arc<dyn TelemetryPropagation>> {
-        Some(
-            self.this
-                .upgrade()
-                .expect("a spied recorder lives in its Arc"),
-        )
-    }
-
-    fn start_span_dyn<'a>(
-        &'a self,
-        options: SpanOptions,
-        callback: SpanCallback<'a>,
-    ) -> BoxFuture<'a, ()> {
-        self.inner.start_span_dyn(options, callback)
+    /// `mockRestore()`.
+    fn restore(&self) {
+        self.recorder.set_propagation(None);
     }
 }
 
 impl TelemetryPropagation for Spied {
     fn inject(&self, target: &dyn TelemetryContext) -> Option<TelemetryCarrier> {
         let address = target as *const dyn TelemetryContext as *const ();
-        if std::ptr::eq(address, self as *const Self as *const ()) {
+        if std::ptr::eq(address, Arc::as_ptr(&self.recorder) as *const ()) {
             self.root_injects.fetch_add(1, Ordering::SeqCst);
-            return self.inner.inject(self.inner.as_ref());
         }
-        self.inner.inject(target)
+        TelemetryPropagation::inject(self.recorder.as_ref(), target)
     }
 
     fn extract(&self, carrier: Option<&TelemetryCarrier>) -> Arc<dyn TelemetryContext> {
         if carrier.is_none() {
             self.empty_extracts.fetch_add(1, Ordering::SeqCst);
         }
-        self.inner.extract(carrier)
+        TelemetryPropagation::extract(self.recorder.as_ref(), carrier)
     }
 }
 
@@ -857,8 +833,7 @@ mod durable_telemetry {
     #[tokio::test]
     async fn returns_admission_results_without_re_reading_records_or_probing_root_link_targets() {
         let setup = chat_setup(RegisterFauxProviderOptions::default());
-        let recorder = InMemoryTelemetryContext::new();
-        let telemetry = Spied::new(recorder.clone());
+        let telemetry = InMemoryTelemetryContext::new();
         let storage = Arc::new(ControlledStorage::new());
         let gate = deferred::<()>();
         let reached = deferred::<()>();
@@ -869,6 +844,7 @@ mod durable_telemetry {
         let Tracked { harness, root } =
             open_tracked(storage.clone(), &setup, telemetry.clone()).await;
         let reads = storage.submission_read_count.load(Ordering::SeqCst);
+        let spied = Spied::install(&telemetry);
         let ctx = context();
         let first = root.submit(input("first"), &ctx).await.unwrap();
         let _ = reached.promise.clone().await;
@@ -888,15 +864,16 @@ mod durable_telemetry {
             .unwrap();
         assert_eq!(duplicate.id(), second.id());
         assert_eq!(storage.submission_read_count.load(Ordering::SeqCst), reads);
-        assert_eq!(telemetry.root_injects.load(Ordering::SeqCst), 0);
-        assert_eq!(telemetry.empty_extracts.load(Ordering::SeqCst), 0);
+        assert_eq!(spied.root_injects.load(Ordering::SeqCst), 0);
+        assert_eq!(spied.empty_extracts.load(Ordering::SeqCst), 0);
         assert_eq!(
-            named(&spans(&recorder), "pi.durable.submit")
+            named(&spans(&telemetry), "pi.durable.submit")
                 .iter()
                 .map(|span| span["attributes"]["result"].clone())
                 .collect::<Vec<_>>(),
             [json!("placed"), json!("queued"), json!("queued")]
         );
+        spied.restore();
         gate.resolve(());
         first.wait(&context()).await.unwrap();
         second.wait(&context()).await.unwrap();
@@ -2098,7 +2075,7 @@ mod durable_telemetry {
                 if appends_user(publication) {
                     return Err(error.clone());
                 }
-                Ok(())
+                Ok(None)
             })
         };
         root.submit(input("input"), &context())
@@ -2131,14 +2108,14 @@ mod durable_telemetry {
         setup.faux.set_responses(vec![answer("answer")]);
         let Tracked { harness, root } =
             open_tracked(Arc::new(MemoryStorage::new()), &setup, telemetry.clone()).await;
-        let error = plain_error("private-async-listener-error");
+        let failed = deferred::<()>();
         let observation = {
-            let error = error.clone();
+            let failed = failed.clone();
             observe(harness.as_ref(), move |publication| {
                 if appends_user(publication) {
-                    return Err(error.clone());
+                    return Ok(Some(failed.promise.clone().boxed()));
                 }
-                Ok(())
+                Ok(None)
             })
         };
         root.submit(input("input"), &context())
@@ -2149,6 +2126,10 @@ mod durable_telemetry {
             .unwrap();
         harness.wait_for_idle(&context()).await.unwrap();
         wait_settled(&telemetry).await;
+        // Rust only: nothing is reported before the listener's work fails.
+        assert!(setup.reports.lock().is_empty());
+        let error = plain_error("private-async-listener-error");
+        failed.reject(error.clone());
         wait_for(
             || setup.reports.lock().len() == 1 && all_settled(&telemetry),
             None,
@@ -2164,6 +2145,16 @@ mod durable_telemetry {
             [json!({ "type": "listener_error" })]
         );
         assert!(!stringify(&spans(&telemetry)).contains("private-async-listener-error"));
+        // Rust only: the report goes to the publication's context, whose submit span had settled.
+        let span = named(&spans(&telemetry), "pi.durable.submit")[0].clone();
+        assert!(
+            !span["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|event| event["name"] == "pi.durable.report"),
+            "{span}"
+        );
         observation.detach();
         harness.close(&context()).await.unwrap();
     }
@@ -2314,7 +2305,7 @@ mod durable_telemetry {
             let hosts = hosts.clone();
             observe(harness.as_ref(), move |publication| {
                 hosts.lock().push(publication.seq);
-                Ok(())
+                Ok(None)
             });
         }
         let failing = with_telemetry(

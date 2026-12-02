@@ -1617,16 +1617,16 @@ impl CommitObserver for CommitRecorder {
         &self,
         publication: &CommitPublication,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         if self.own.dead.load(Ordering::SeqCst) {
-            return Ok(());
+            return Ok(None);
         }
         self.run.push(json!({
             "type": "commit",
             "seq": publication.seq.0,
             "changes": publication.changes.iter().map(commit_change).collect::<Vec<_>>(),
         }));
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: WatchEnd) -> Result<(), AbortReason> {

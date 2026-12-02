@@ -301,7 +301,7 @@ impl CommitObserver for Replica {
         &self,
         publication: &CommitPublication,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         for change in &publication.changes {
             if let CommitChange::Document(DocumentCommitChange::Change { record, ops, .. }) = change
                 && record.kind == LIVE_DOC.definition.kind
@@ -310,7 +310,7 @@ impl CommitObserver for Replica {
                 *replica = apply_immutable(&replica, ops).map_err(AbortReason::error)?;
             }
         }
-        Ok(())
+        Ok(None)
     }
 
     fn end(&self, _end: chord::watch::WatchEnd) -> Result<(), AbortReason> {

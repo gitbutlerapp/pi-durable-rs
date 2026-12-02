@@ -199,7 +199,7 @@ impl CommitObserver for Throwing {
         &self,
         _publication: &CommitPublication,
         _context: &Context,
-    ) -> Result<(), AbortReason> {
+    ) -> pi_durable::types::ObserverAdvance {
         Err(plain_error("listener"))
     }
 

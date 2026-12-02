@@ -283,7 +283,7 @@ mod structured_output {
             &self,
             publication: &CommitPublication,
             _context: &chord::context::Context,
-        ) -> Result<(), AbortReason> {
+        ) -> pi_durable::types::ObserverAdvance {
             for change in &publication.changes {
                 let CommitChange::Document(DocumentCommitChange::Change {
                     record, value, ops, ..
@@ -301,7 +301,7 @@ mod structured_output {
                     self.0.lock().push(js(result));
                 }
             }
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, _end: chord::watch::WatchEnd) -> Result<(), AbortReason> {

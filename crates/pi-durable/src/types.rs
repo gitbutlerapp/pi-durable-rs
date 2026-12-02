@@ -2241,14 +2241,20 @@ pub trait Observer<T>: Send + Sync {
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
 }
 
+/// Work an observer's `advance` goes on with after it returned: upstream's promise that `advance` returns. The Session
+/// runs it on its core and does not wait for it; an `Err` it resolves to is the observer's throw, after the fact.
+pub type ObserverWork = BoxFuture<'static, Result<(), AbortReason>>;
+
+/// What an observer's `advance` returns: `Ok(None)` when it is done (upstream's `void`), `Ok(Some(work))` for work it
+/// goes on with (a returned promise), `Err` for its throw.
+pub type ObserverAdvance = Result<Option<ObserverWork>, AbortReason>;
+
 /// A synchronous observer of stored commits (`Session.observeCommits()`): `advance` gets each `CommitPublication`,
-/// `end` the Session's close (`failed` with "session closed", or with the error that failed the Session).
+/// `end` the Session's close (`failed` with "session closed", or with the error that failed the Session). `advance` may
+/// return work it goes on with ([`ObserverWork`]); an `Err` that work resolves to is reported with the publication's
+/// context, detaches the observer and ends it `listener_error`, and until then it keeps getting commits.
 pub trait CommitObserver: Send + Sync {
-    fn advance(
-        &self,
-        publication: &CommitPublication,
-        context: &Context,
-    ) -> Result<(), AbortReason>;
+    fn advance(&self, publication: &CommitPublication, context: &Context) -> ObserverAdvance;
     /// `Err` is its throw, which is reported.
     fn end(&self, end: WatchEnd) -> Result<(), AbortReason>;
 }

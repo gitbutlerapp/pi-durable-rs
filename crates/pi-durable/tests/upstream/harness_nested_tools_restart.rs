@@ -860,7 +860,7 @@ mod nested_tool_calls_across_a_restart {
             &self,
             publication: &CommitPublication,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
+        ) -> pi_durable::types::ObserverAdvance {
             for change in &publication.changes {
                 let CommitChange::Table(TableCommitChange::Task { value }) = change else {
                     continue;
@@ -883,7 +883,7 @@ mod nested_tool_calls_across_a_restart {
                     .unwrap_or(0);
                 *self.0.lock() = Some(count);
             }
-            Ok(())
+            Ok(None)
         }
 
         fn end(&self, _end: chord::watch::WatchEnd) -> Result<(), AbortReason> {
