@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:30:04+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:32:19+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 67 done, 0 failed, 0 deferred, 4 running, 69 todo, of 140.
+Tasks: 68 done, 0 failed, 0 deferred, 3 running, 69 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 10 of 39 done
+- Phase 4: 11 of 39 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
-Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tasks (agent 2455, slot 3), durable-harness-tool (agent 2462, slot 1), ca-config (agent 2464, slot 4).
+Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), ca-config (agent 2464, slot 4).
 
 ## For David
 
@@ -54,10 +54,11 @@ Found during the port:
 - 2026-12-02 durable-harness-context: `SystemMessage` key order: pi-ai's struct writes `toolsAdded` before `toolsRemoved`, but upstream `planSystemEntries` writes `toolsRemoved` first. A stored `pi.system` entry that carries both keys therefore has a different key order from TypeScript's. The fix is a field reorder in pi-ai `types.rs`, which belongs to a pi-ai task, so I did not change it. It can be fixed without David if the owner agrees.
 - 2026-12-02 durable-harness-generation: The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations.
 - 2026-12-02 durable-harness-generation: The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through.
+- 2026-12-02 durable-harness-tasks: compaction.rs gives `ensure_provider_session_id` a scratch provider-session set, because a phase handler cannot reach the scheduler's `provider_session_ids`. As a result, the Harness close does not see a provider session that only a compaction used. Fix this once scheduler-1 exposes its set per task (for example `scheduler::provider_sessions(task_id)`). The deviation is recorded in the file header.
 
 ## Score
 
-After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
+After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -66,7 +67,7 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 51 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 52 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -91,7 +92,7 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 114 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 269 |
+| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 279 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -200,6 +201,7 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 | durable-harness-generation | running |  |  |
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
+| durable-harness-tasks | todo |  |  |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
@@ -260,6 +262,7 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
 | durable-harness-scheduler-1 | 2026-12-02T02:24 | 1 | 426c2d0b4 |
+| durable-harness-tasks | 2026-12-02T02:32 | 1 | 2b3a14ee8 |
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
@@ -294,9 +297,6 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 
 ## Last events
 
-- 2026-12-02T02:19:09+01:00 claim task=fix-durable-harness-docs-1, slot=1, attempt=1
-- 2026-12-02T02:19:09+01:00 started task=fix-durable-harness-docs-1, agent=2459
-- 2026-12-02T02:24:24+01:00 done task=durable-harness-scheduler-1, commit=426c2d0b4855231fd561af3dfff772ddd3ee1569
 - 2026-12-02T02:24:24+01:00 finished task=durable-harness-scheduler-1, state=done, outcome=DONE
 - 2026-12-02T02:24:25+01:00 claim task=fix-durable-harness-context-1, slot=2, attempt=1
 - 2026-12-02T02:24:25+01:00 audit-claim task=durable-harness-scheduler-1, attempt=1
@@ -324,3 +324,6 @@ After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 - 2026-12-02T02:29:17+01:00 started task=ca-config, agent=2464
 - 2026-12-02T02:29:17+01:00 started task=audit:durable-harness-generation, agent=2465
 - 2026-12-02T02:29:34+01:00 notes-added task=durable-harness-scheduler-2, text=provider sessions, ended_by_crashes, end-to-end generation
+- 2026-12-02T02:32:19+01:00 done task=durable-harness-tasks, commit=2b3a14ee89b4e952d30c2de38389abcdf99c588c
+- 2026-12-02T02:32:19+01:00 for-david task=durable-harness-tasks, item=compaction.rs gives `ensure_provider_session_id` a scratch provider-session set, because a phase handler cannot reach the scheduler's `provider_session_ids`. As a result, the Harness close does not see a provider session that only a compaction used. Fix this once scheduler-1 exposes its set per task (for example `scheduler::provider_sessions(task_id)`). The deviation is recorded in the file header.
+- 2026-12-02T02:32:19+01:00 finished task=durable-harness-tasks, state=done, outcome=DONE

@@ -159,5 +159,12 @@
   "agent": 2465,
   "attempts": 1,
   "result": ""
+ },
+ "durable-harness-tasks": {
+  "status": "todo",
+  "commit": "2b3a14ee89b4e952d30c2de38389abcdf99c588c",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
