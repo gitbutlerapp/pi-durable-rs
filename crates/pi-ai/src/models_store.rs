@@ -99,7 +99,7 @@ impl ModelsStoreEntry {
                 unmodeled.insert(key, value);
             }
         }
-        let fields: ReadFields = serde_json::from_value(Value::Object(modeled))?;
+        let fields: ReadFields = pi_js::from_value(Value::Object(modeled))?;
         let models: Vec<Value> = fields
             .models
             .into_iter()
@@ -108,7 +108,7 @@ impl ModelsStoreEntry {
         // Upstream casts stored models without a check, so a model `AnyModel` cannot hold stays in the JSON only.
         let parsed: Vec<AnyModel> = models
             .iter()
-            .filter_map(|model| serde_json::from_value(model.clone()).ok())
+            .filter_map(|model| pi_js::from_value(model.clone()).ok())
             .collect();
         Ok(Self {
             models: parsed.clone(),

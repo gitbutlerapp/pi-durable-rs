@@ -612,7 +612,7 @@ impl HarnessImpl {
         async move {
             value
                 .await?
-                .map(|value| serde_json::from_value(value.to_value()).map_err(AbortReason::error))
+                .map(|value| pi_js::from_value(value.to_value()).map_err(AbortReason::error))
                 .transpose()
         }
         .boxed()
@@ -1063,7 +1063,7 @@ impl Harness for HarnessImpl {
                 .await?;
                 if let Some(state) = state {
                     let state: UsageState =
-                        serde_json::from_value(state.to_value()).map_err(AbortReason::error)?;
+                        pi_js::from_value(state.to_value()).map_err(AbortReason::error)?;
                     add_usage_state(&mut total, &state);
                 }
             }
@@ -2369,7 +2369,7 @@ pub(crate) mod tests {
             ),
         ] {
             let mut entry = EntryDraft::new(kind);
-            entry.model = Some(vec![serde_json::from_value(message).unwrap()]);
+            entry.model = Some(vec![pi_js::from_value(message).unwrap()]);
             let submission = root
                 .submit(
                     SubmissionDraft {

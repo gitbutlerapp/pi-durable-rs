@@ -303,8 +303,7 @@ async fn run_command(
 }
 
 fn read_input(args: JsonValue) -> Result<BashToolInput, AbortReason> {
-    serde_json::from_value(args)
-        .map_err(|error| AbortReason::error(ToolError::new(error.to_string())))
+    pi_js::from_value(args).map_err(|error| AbortReason::error(ToolError::new(error.to_string())))
 }
 
 /// Runs a command through the environment's shell. Its output streams to `api.output()`, where the Harness keeps the

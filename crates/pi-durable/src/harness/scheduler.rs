@@ -5701,7 +5701,7 @@ impl<I, S, R, H> TypedRuntime<I, S, R, H> {
 
 /// A JSON value as the type a task definition reads.
 pub fn from_json<T: serde::de::DeserializeOwned>(value: JsonValue) -> Result<T, AbortReason> {
-    serde_json::from_value(value).map_err(AbortReason::error)
+    pi_js::from_value(value).map_err(AbortReason::error)
 }
 
 /// A typed value as JSON.
@@ -6518,7 +6518,7 @@ mod tests {
         if let Some(owner) = owner {
             value["owner"] = json!(owner);
         }
-        Arc::new(serde_json::from_value(value).unwrap())
+        Arc::new(pi_js::from_value(value).unwrap())
     }
 
     fn pending() -> JsonValue {
@@ -6851,7 +6851,7 @@ mod tests {
 
     #[test]
     fn an_abort_mark_puts_abort_reason_last_and_drops_restarts() {
-        let stored: AnyTaskRecord = serde_json::from_value(json!({
+        let stored: AnyTaskRecord = pi_js::from_value(json!({
             "id": 1, "conversationId": 1, "kind": "work", "version": 1, "input": null,
             "background": false, "abortRequested": true, "abortReason": "restart",
             "state": { "status": "pending", "checkpoint": {} }, "restarts": 2
@@ -6875,7 +6875,7 @@ mod tests {
 
     #[test]
     fn a_running_task_goes_back_to_pending_with_its_restart_count_last() {
-        let stored: AnyTaskRecord = serde_json::from_value(json!({
+        let stored: AnyTaskRecord = pi_js::from_value(json!({
             "id": 1, "conversationId": 1, "kind": "work", "version": 1, "input": null,
             "background": false, "abortRequested": false,
             "state": { "status": "running", "checkpoint": { "phase": "run" }, "wake": { "reason": "time" } },
@@ -7115,7 +7115,7 @@ mod tests {
             .unwrap();
         let mut record: TaskRecord = settled;
         assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
-        record.state = serde_json::from_value(pending()).unwrap();
+        record.state = pi_js::from_value(pending()).unwrap();
         assert_eq!(scheduler.blocked_reason(&blocked_subject(&record)), None);
         record.kind = "app.unknown".to_owned();
         let subject = blocked_subject(&record);

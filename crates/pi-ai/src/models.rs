@@ -223,7 +223,7 @@ pub fn known_models(models: Vec<Value>) -> Result<Vec<AnyModel>, serde_json::Err
     models
         .into_iter()
         .filter(has_known_model_type)
-        .map(serde_json::from_value)
+        .map(pi_js::from_value)
         .collect()
 }
 
@@ -3074,7 +3074,7 @@ mod tests {
             model["type"] = Value::from(r#type);
             model
         };
-        let stored: ModelsStoreEntry = serde_json::from_value(serde_json::json!({
+        let stored: ModelsStoreEntry = pi_js::from_value(serde_json::json!({
             "models": [
                 chat("stored-chat"),
                 image("stored-image"),

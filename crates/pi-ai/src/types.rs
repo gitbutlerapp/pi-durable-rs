@@ -147,7 +147,7 @@ macro_rules! tagged_union {
                     None => return Err(D::Error::custom(concat!("missing string field \"", $tag, "\""))),
                 };
                 match tag.as_str() {
-                    $($value => serde_json::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
+                    $($value => pi_js::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
                     other => Err(D::Error::custom(format!(concat!("unknown ", $tag, " {:?}"), other))),
                 }
             }
@@ -168,7 +168,7 @@ macro_rules! tagged_union {
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 let value = Value::deserialize(deserializer)?;
                 match value.get($tag).and_then(Value::as_str) {
-                    $(Some($value) => serde_json::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
+                    $(Some($value) => pi_js::from_value(value).map(Self::$variant).map_err(D::Error::custom),)+
                     _ => Ok(Self::Unknown(value)),
                 }
             }
@@ -419,9 +419,12 @@ pub type OnResponse<TModel> = Arc<
         + Send
         + Sync,
 >;
-/// `onProviderStreamEvent`. `Err` is upstream's throw, which ends the stream with an error result.
-pub type OnProviderStreamEvent =
-    Arc<dyn Fn(Value, &Model) -> BoxFuture<'static, Result<(), ProviderError>> + Send + Sync>;
+/// `onProviderStreamEvent`. `Err` is upstream's throw, which ends the stream with an error result. The event is a
+/// `DropDeep`: it nests as deep as `JSON.parse` reads, deeper than `Value`'s recursive drop fits on the stack, so a
+/// hook that lets it go drops it without recursion (`DropDeep::into_inner` takes the value out).
+pub type OnProviderStreamEvent = Arc<
+    dyn Fn(pi_js::DropDeep, &Model) -> BoxFuture<'static, Result<(), ProviderError>> + Send + Sync,
+>;
 
 /// Authentication, HTTP transport, and lifecycle callbacks shared by provider requests.
 pub struct ProviderRequestOptions<TModel = Model> {
@@ -1019,8 +1022,9 @@ impl From<JsonObject> for ToolCallArguments {
 }
 
 impl From<&JsonObject> for ToolCallArguments {
+    /// Copies the members with `pi_js::depth::clone_object`: they may nest as deep as `JSON.parse` reads.
     fn from(arguments: &JsonObject) -> Self {
-        Self::from(arguments.clone())
+        Self::from(pi_js::depth::clone_object(arguments))
     }
 }
 
@@ -1942,7 +1946,7 @@ impl<'de> Deserialize<'de> for ToolConstrainedSampling {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         match Value::deserialize(deserializer)? {
             Value::Bool(false) => Ok(Self::Disabled),
-            value => serde_json::from_value(value)
+            value => pi_js::from_value(value)
                 .map(Self::Config)
                 .map_err(D::Error::custom),
         }
@@ -2279,9 +2283,9 @@ impl<'de> Deserialize<'de> for AnyModel {
         let value = Value::deserialize(deserializer)?;
         // A model without `type` is a chat model.
         let result = match value.get("type").and_then(Value::as_str) {
-            None | Some("chat") => serde_json::from_value(value).map(Self::Chat),
-            Some("image") => serde_json::from_value(value).map(Self::Image),
-            Some("classifier") => serde_json::from_value(value).map(Self::Classifier),
+            None | Some("chat") => pi_js::from_value(value).map(Self::Chat),
+            Some("image") => pi_js::from_value(value).map(Self::Image),
+            Some("classifier") => pi_js::from_value(value).map(Self::Classifier),
             Some(other) => return Err(D::Error::custom(format!("unknown model type {other:?}"))),
         };
         result.map_err(D::Error::custom)
@@ -2356,7 +2360,7 @@ mod tests {
 
     #[test]
     fn shared_text_and_tool_call_arguments_write_the_same_json() {
-        let block: AssistantContent = serde_json::from_value(json!({
+        let block: AssistantContent = pi_js::from_value(json!({
             "type": "toolCall",
             "id": "call_1",
             "name": "write",
@@ -2465,7 +2469,7 @@ mod tests {
                 "timestamp"
             ]
         );
-        let read: AssistantMessage = serde_json::from_value(value).unwrap();
+        let read: AssistantMessage = pi_js::from_value(value).unwrap();
         assert_eq!(read, built);
     }
 

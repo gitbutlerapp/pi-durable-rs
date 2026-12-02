@@ -893,7 +893,7 @@ where
     }
 
     fn initial_json(&self, input: &JsonValue) -> Result<JsonValue, AbortReason> {
-        let input: I = serde_json::from_value(input.clone()).map_err(AbortReason::error)?;
+        let input: I = pi_js::from_value(input.clone()).map_err(AbortReason::error)?;
         let checkpoint = (self.definition.initial)(&input)?;
         serde_json::to_value(checkpoint).map_err(AbortReason::error)
     }
@@ -2583,7 +2583,7 @@ mod tests {
     /// Parses `sample`, writes the record as TypeScript's `JSON.stringify` would, and checks the text is the
     /// sample's, key order included.
     fn round_trip<T: Serialize + serde::de::DeserializeOwned>(sample: JsonValue) {
-        let record: T = serde_json::from_value(sample.clone()).expect("the sample parses");
+        let record: T = pi_js::from_value(sample.clone()).expect("the sample parses");
         assert_eq!(
             pi_js::to_string(&record).unwrap(),
             pi_js::stringify(&sample)
@@ -2634,7 +2634,7 @@ mod tests {
             ]
         }));
         let draft: EntryDraft =
-            serde_json::from_value(json!({ "kind": "pi.reset", "head": "self" })).unwrap();
+            pi_js::from_value(json!({ "kind": "pi.reset", "head": "self" })).unwrap();
         assert_eq!(draft.head, Some(DraftHead::SelfEntry));
         assert_eq!(
             serde_json::to_value(&draft).unwrap(),
@@ -2648,8 +2648,7 @@ mod tests {
     }
 
     fn user_message() -> Vec<Message> {
-        serde_json::from_value(json!([{ "role": "user", "content": "hi", "timestamp": 1 }]))
-            .unwrap()
+        pi_js::from_value(json!([{ "role": "user", "content": "hi", "timestamp": 1 }])).unwrap()
     }
 
     #[test]
@@ -2706,7 +2705,7 @@ mod tests {
             }))
         );
         // And the order of a draft read as JSON, such as `{ ...pickInputEntry(entry), model }` (inbox.ts).
-        let draft: EntryDraft = serde_json::from_value(json!({
+        let draft: EntryDraft = pi_js::from_value(json!({
             "kind": "app.input", "data": { "x": 1 }, "model": [{ "role": "user", "content": "hi", "timestamp": 1 }]
         }))
         .unwrap();
@@ -2723,10 +2722,10 @@ mod tests {
     #[test]
     fn key_order_is_not_part_of_equality() {
         let first: EntryRecord =
-            serde_json::from_value(json!({ "kind": "k", "data": 1, "id": 7, "conversationId": 1 }))
+            pi_js::from_value(json!({ "kind": "k", "data": 1, "id": 7, "conversationId": 1 }))
                 .unwrap();
         let second: EntryRecord =
-            serde_json::from_value(json!({ "id": 7, "conversationId": 1, "kind": "k", "data": 1 }))
+            pi_js::from_value(json!({ "id": 7, "conversationId": 1, "kind": "k", "data": 1 }))
                 .unwrap();
         assert_eq!(first, second);
         assert_ne!(
@@ -2782,7 +2781,7 @@ mod tests {
             )
         );
         // A record read from storage writes a field it did not have last.
-        let mut record: SubmissionRecord = serde_json::from_value(
+        let mut record: SubmissionRecord = pi_js::from_value(
             json!({ "conversationId": 1, "type": "input", "status": "placed", "id": 8, "entry": 7 }),
         )
         .unwrap();
@@ -2850,7 +2849,7 @@ mod tests {
             }))
         );
         // A record read from storage keeps its order and writes new fields last.
-        let mut record: TaskRecord = serde_json::from_value(json!({
+        let mut record: TaskRecord = pi_js::from_value(json!({
             "id": 12, "conversationId": 1, "kind": "pi.tool", "version": 4, "input": {}, "owner": 9,
             "background": false, "abortRequested": false,
             "state": { "status": "running", "checkpoint": { "phase": "parked" } },
@@ -2880,7 +2879,7 @@ mod tests {
             text(json!({ "version": 3, "kind": "base", "value": { "a": 1 } }))
         );
         let delta: DocumentContent =
-            serde_json::from_value(json!({ "kind": "delta", "version": 1, "ops": [["d", ["x"]]] }))
+            pi_js::from_value(json!({ "kind": "delta", "version": 1, "ops": [["d", ["x"]]] }))
                 .unwrap();
         assert_eq!(
             pi_js::to_string(&delta).unwrap(),

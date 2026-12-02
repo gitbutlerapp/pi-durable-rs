@@ -101,7 +101,7 @@ mod modelruntime_auth_options {
     }
 
     fn data(value: Value) -> Option<AuthStorageData> {
-        Some(value.as_object().unwrap().clone())
+        Some(value.as_object().unwrap().clone().into())
     }
 
     fn date_now() -> f64 {

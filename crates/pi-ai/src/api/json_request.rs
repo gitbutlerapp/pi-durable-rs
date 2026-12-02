@@ -360,7 +360,7 @@ mod tests {
     use crate::types::{FetchFunction, Model};
 
     fn model() -> Model {
-        serde_json::from_value(json!({
+        pi_js::from_value(json!({
             "id": "pi-test",
             "name": "Pi Test",
             "api": "pi-decision",

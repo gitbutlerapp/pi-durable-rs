@@ -513,7 +513,7 @@ mod tests {
     use super::*;
 
     fn grammar_tool(variants: Value, parameters: Value) -> Tool {
-        serde_json::from_value(json!({
+        pi_js::from_value(json!({
             "name": "sample_tool",
             "description": "Sample tool",
             "parameters": parameters,
@@ -598,7 +598,7 @@ mod tests {
             ),
         ];
         for (parameters, error) in cases {
-            let mut tool: Tool = serde_json::from_value(json!({
+            let mut tool: Tool = pi_js::from_value(json!({
                 "name": "sample_tool",
                 "description": "Sample tool",
                 "parameters": parameters,

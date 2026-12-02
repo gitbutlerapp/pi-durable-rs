@@ -335,8 +335,7 @@ fn check_classifier_context(context: Option<&Value>) -> Result<ClassifierContext
             }
         }
     }
-    serde_json::from_value(Value::Object(object.clone()))
-        .map_err(|failure| error(failure.to_string()))
+    pi_js::from_value(Value::Object(object.clone())).map_err(|failure| error(failure.to_string()))
 }
 
 /// Check a script's image context, so mistakes such as `{ prompt }` fail with the expected shape.
@@ -379,8 +378,7 @@ fn check_images_context(context: Option<&Value>) -> Result<ImagesContext, AbortR
             )));
         }
     }
-    serde_json::from_value(Value::Object(object.clone()))
-        .map_err(|failure| error(failure.to_string()))
+    pi_js::from_value(Value::Object(object.clone())).map_err(|failure| error(failure.to_string()))
 }
 
 fn model_type_name(r#type: ModelType) -> &'static str {

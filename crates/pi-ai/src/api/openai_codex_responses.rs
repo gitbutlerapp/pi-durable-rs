@@ -1380,8 +1380,11 @@ fn map_codex_events(
                 };
                 // An event nests as deep as `JSON.parse` reads; copied without overflowing the stack.
                 if let Some(on_provider_stream_event) = &on_provider_stream_event
-                    && let Err(error) =
-                        on_provider_stream_event(pi_js::depth::clone_value(&event), &model).await
+                    && let Err(error) = on_provider_stream_event(
+                        pi_js::DropDeep(pi_js::depth::clone_value(&event)),
+                        &model,
+                    )
+                    .await
                 {
                     return Some((Err(error), None));
                 }
@@ -3000,7 +3003,7 @@ mod tests {
         codex.temperature = options.get("temperature").and_then(Value::as_f64);
         codex.cache_retention = options
             .get("cacheRetention")
-            .map(|retention| serde_json::from_value(retention.clone()).unwrap());
+            .map(|retention| pi_js::from_value(retention.clone()).unwrap());
         codex
     }
 
@@ -3023,8 +3026,8 @@ mod tests {
     }
 
     async fn rust_result(case: &Value) -> Value {
-        let model: Model = serde_json::from_value(case_model(case)).unwrap();
-        let context = normalize_context(&serde_json::from_value(case_context(case)).unwrap());
+        let model: Model = pi_js::from_value(case_model(case)).unwrap();
+        let context = normalize_context(&pi_js::from_value(case_context(case)).unwrap());
         let controller = Arc::new(AbortController::new());
         let payload: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
         let headers: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
@@ -3044,8 +3047,6 @@ mod tests {
             if event.get("type").and_then(Value::as_str) == abort_type.as_deref() {
                 stop.abort(None);
             }
-            // Events may nest deeper than `Value`'s recursive drop fits on the stack.
-            pi_js::drop_deep(event);
             Box::pin(async { Ok(()) })
         }));
         options.fetch = Some(fake_fetch(
@@ -3110,8 +3111,21 @@ mod tests {
             );
             let mut malformed = lines.clone();
             malformed.insert(3, format!("data: [{deep}\n\n"));
+            // A deep member in every item and response of a tool call stream, which upstream reads past.
+            let nested: String = tool_events()
+                .into_iter()
+                .map(|mut event| {
+                    for key in ["item", "response"] {
+                        if let Some(object) = event.get_mut(key).and_then(Value::as_object_mut) {
+                            object.insert("deep".to_owned(), json!("__DEEP__"));
+                        }
+                    }
+                    format!("data: {}\n\n", pi_js::stringify(&event)).replace("\"__DEEP__\"", &deep)
+                })
+                .collect();
             let cases = [
                 ("deep", json!({ "body": lines.concat(), "options": {} })),
+                ("deep_items", json!({ "body": nested, "options": {} })),
                 (
                     "deep_malformed",
                     json!({ "body": malformed.concat(), "options": {} }),
@@ -3237,8 +3251,8 @@ mod tests {
     /// Partials share the text the Codex stream grows: every delta's partial shows a prefix of one buffer.
     #[tokio::test]
     async fn partials_share_the_text_they_stream() {
-        let model: Model = serde_json::from_value(model_json()).unwrap();
-        let context = normalize_context(&serde_json::from_value(context_json()).unwrap());
+        let model: Model = pi_js::from_value(model_json()).unwrap();
+        let context = normalize_context(&pi_js::from_value(context_json()).unwrap());
         let mut events = vec![
             json!({ "type": "response.output_item.added", "output_index": 0,
             "item": { "type": "message", "id": "msg_1", "role": "assistant", "content": [] } }),
@@ -3317,7 +3331,7 @@ mod tests {
     fn websocket_model(base_url: &str) -> Model {
         let mut model = model_json();
         model["baseUrl"] = json!(base_url);
-        serde_json::from_value(model).unwrap()
+        pi_js::from_value(model).unwrap()
     }
 
     /// A second request on the same session reuses the socket and sends only the new input after
@@ -3341,7 +3355,7 @@ mod tests {
         let session_id = "ws-session-continue";
         reset_open_ai_codex_web_socket_debug_stats(Some(session_id));
         let model = websocket_model(&base_url);
-        let mut context: Context = serde_json::from_value(context_json()).unwrap();
+        let mut context: Context = pi_js::from_value(context_json()).unwrap();
         let options = || {
             options_with(|options| {
                 options.api_key = Some(mock_token());
@@ -3367,7 +3381,7 @@ mod tests {
 
         context.messages.push(Message::Assistant(first));
         context.messages.push(
-            serde_json::from_value(json!({ "role": "user", "content": "Again", "timestamp": 2 }))
+            pi_js::from_value(json!({ "role": "user", "content": "Again", "timestamp": 2 }))
                 .unwrap(),
         );
         let second = stream_codex(&model, &normalize_context(&context), Some(options()))
@@ -3406,7 +3420,7 @@ mod tests {
         let session_id = "ws-session-limit";
         reset_open_ai_codex_web_socket_debug_stats(Some(session_id));
         let model = websocket_model(&base_url);
-        let context = normalize_context(&serde_json::from_value(context_json()).unwrap());
+        let context = normalize_context(&pi_js::from_value(context_json()).unwrap());
         let options = options_with(|options| {
             options.api_key = Some(mock_token());
             options.session_id = Some(session_id.to_owned());
@@ -3461,7 +3475,7 @@ mod tests {
         })
         .await;
         let model = websocket_model(&base_url);
-        let context = normalize_context(&serde_json::from_value(context_json()).unwrap());
+        let context = normalize_context(&pi_js::from_value(context_json()).unwrap());
         let options = options_with(|options| {
             options.api_key = Some(mock_token());
             options.transport = Some(Transport::Websocket);
@@ -3493,7 +3507,7 @@ mod tests {
         let session_id = "ws-session-empty-type";
         reset_open_ai_codex_web_socket_debug_stats(Some(session_id));
         let model = websocket_model(&base_url);
-        let context = normalize_context(&serde_json::from_value(context_json()).unwrap());
+        let context = normalize_context(&pi_js::from_value(context_json()).unwrap());
         let options = options_with(|options| {
             options.api_key = Some(mock_token());
             options.session_id = Some(session_id.to_owned());
@@ -3535,7 +3549,7 @@ mod tests {
 
     async fn sse_result_from(base_url: &str) -> AssistantMessage {
         let model = websocket_model(base_url);
-        let context = normalize_context(&serde_json::from_value(context_json()).unwrap());
+        let context = normalize_context(&pi_js::from_value(context_json()).unwrap());
         let options = options_with(|options| {
             options.api_key = Some(mock_token());
             options.transport = Some(Transport::Sse);
@@ -3682,8 +3696,8 @@ mod tests {
     /// Without an API key the stream ends with the error upstream throws.
     #[tokio::test]
     async fn stream_simple_requires_an_api_key() {
-        let model: Model = serde_json::from_value(model_json()).unwrap();
-        let context = normalize_context(&serde_json::from_value(context_json()).unwrap());
+        let model: Model = pi_js::from_value(model_json()).unwrap();
+        let context = normalize_context(&pi_js::from_value(context_json()).unwrap());
         let message = stream_simple(&model, &context, None).result().await;
         assert_eq!(message.stop_reason, StopReason::Error);
         assert_eq!(

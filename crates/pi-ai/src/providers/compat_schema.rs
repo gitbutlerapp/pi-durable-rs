@@ -1560,7 +1560,7 @@ mod tests {
                 _ => json!(true),
             };
             let object = json!({ name.clone(): sample });
-            let compat: ProviderCompat = serde_json::from_value(object.clone()).unwrap();
+            let compat: ProviderCompat = pi_js::from_value(object.clone()).unwrap();
             assert_eq!(serde_json::to_value(&compat).unwrap(), object, "{name}");
         }
     }

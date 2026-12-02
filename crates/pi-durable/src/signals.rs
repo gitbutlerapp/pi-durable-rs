@@ -499,7 +499,7 @@ pub fn read_signal<T: DeserializeOwned>(
 
 /// A stored JSON value as the token's `T`.
 fn typed<T: DeserializeOwned>(token: &SignalToken<T>, value: JsonValue) -> Result<T, AbortReason> {
-    serde_json::from_value(value).map_err(|error| {
+    pi_js::from_value(value).map_err(|error| {
         signal_error(format!(
             "Signal {} value does not match its type: {error}",
             token.name
@@ -671,7 +671,7 @@ mod tests {
     }
 
     fn sleeping_task(until: Option<f64>, memos: Option<Memos>) -> TaskRecord {
-        serde_json::from_value(json!({
+        pi_js::from_value(json!({
             "id": 12, "conversationId": 1, "kind": "pi.tool", "version": 4, "input": {},
             "background": false, "abortRequested": false,
             "state": { "status": "sleeping", "checkpoint": { "phase": "parked" },
@@ -933,13 +933,13 @@ mod tests {
     fn submission_settled_checks_settled_records() {
         let token = &*SUBMISSION_SETTLED;
         assert_eq!(token.name, "pi.submission-settled");
-        let task: TaskRecord = serde_json::from_value(json!({
+        let task: TaskRecord = pi_js::from_value(json!({
             "id": 3, "conversationId": 1, "kind": "k", "version": 1, "input": {},
             "background": false, "abortRequested": false,
             "state": { "status": "running", "checkpoint": {} }
         }))
         .unwrap();
-        let done: SubmissionRecord = serde_json::from_value(json!({
+        let done: SubmissionRecord = pi_js::from_value(json!({
             "conversationId": 1, "type": "input", "status": "done", "entry": 7, "id": 8, "answer": 20
         }))
         .unwrap();

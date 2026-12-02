@@ -187,7 +187,7 @@ mod tests {
         assert!(is_worker_to_host_message(&value));
         assert!(!is_host_to_worker_message(&value));
         assert_eq!(
-            serde_json::from_value::<WorkerToHostMessage>(value).unwrap(),
+            pi_js::from_value::<WorkerToHostMessage>(value).unwrap(),
             done
         );
 

@@ -463,7 +463,7 @@ pub fn parse_client_information(
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
     metadata.insert("redirect_uris".to_string(), Value::from(redirect_uris));
-    let metadata: OAuthClientMetadata = serde_json::from_value(Value::Object(metadata))
+    let metadata: OAuthClientMetadata = pi_js::from_value(Value::Object(metadata))
         .map_err(|_| McpOAuthError::message("Invalid OAuth client registration response"))?;
     let mut known = CLIENT_METADATA_KEYS.to_vec();
     known.extend([
@@ -512,12 +512,11 @@ mod tests {
             })
         );
         assert_eq!(
-            serde_json::from_value::<OAuthClientInformationMixed>(stored).unwrap(),
+            pi_js::from_value::<OAuthClientInformationMixed>(stored).unwrap(),
             mixed
         );
         let plain =
-            serde_json::from_value::<OAuthClientInformationMixed>(json!({ "client_id": "c" }))
-                .unwrap();
+            pi_js::from_value::<OAuthClientInformationMixed>(json!({ "client_id": "c" })).unwrap();
         assert_eq!(plain, OAuthClientInformation::new("c").into());
     }
 

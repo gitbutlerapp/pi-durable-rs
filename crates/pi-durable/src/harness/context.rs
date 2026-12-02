@@ -630,7 +630,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn message(value: serde_json::Value) -> Message {
-        serde_json::from_value(value).expect("a message")
+        pi_js::from_value(value).expect("a message")
     }
 
     pub(crate) fn user(text: &str) -> Message {

@@ -1125,7 +1125,7 @@ mod tests {
     use crate::harness::types::PartialCompactionPolicy;
 
     fn message(value: serde_json::Value) -> Message {
-        serde_json::from_value(value).unwrap()
+        pi_js::from_value(value).unwrap()
     }
 
     fn user(text: &str) -> Message {
@@ -1133,7 +1133,7 @@ mod tests {
     }
 
     fn assistant(content: serde_json::Value, stop_reason: &str) -> AssistantMessage {
-        serde_json::from_value(json!({
+        pi_js::from_value(json!({
             "role": "assistant",
             "content": content,
             "api": "faux",
@@ -1161,7 +1161,7 @@ mod tests {
     }
 
     fn entry(id: u64) -> EntryRecord {
-        serde_json::from_value(json!({ "id": id, "conversationId": 1, "kind": "pi.user" })).unwrap()
+        pi_js::from_value(json!({ "id": id, "conversationId": 1, "kind": "pi.user" })).unwrap()
     }
 
     /// A view without a head marker, one entry per contribution.

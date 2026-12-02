@@ -127,7 +127,7 @@ fn parse_catalog(provider_id: &str, value: Value) -> Result<Vec<Value>, Provider
 fn catalog_models(models: Vec<Value>) -> Vec<AnyModel> {
     models
         .into_iter()
-        .filter_map(|model| serde_json::from_value::<AnyModel>(model).ok())
+        .filter_map(|model| pi_js::from_value::<AnyModel>(model).ok())
         .collect()
 }
 
@@ -677,12 +677,12 @@ mod tests {
 
     #[test]
     fn merges_by_type_and_id_and_compares_dates() {
-        let a: AnyModel = serde_json::from_value(model("a", None)).unwrap();
+        let a: AnyModel = pi_js::from_value(model("a", None)).unwrap();
         let mut a2 = a.clone();
         if let AnyModel::Chat(model) = &mut a2 {
             model.name = "A2".into();
         }
-        let image: AnyModel = serde_json::from_value(model("a", Some("image"))).unwrap();
+        let image: AnyModel = pi_js::from_value(model("a", Some("image"))).unwrap();
         let merged = merge_models(vec![a.clone(), image.clone()], &[a2.clone()]);
         assert_eq!(merged, vec![a2, image]);
 
@@ -700,7 +700,7 @@ mod tests {
 
     #[test]
     fn migrates_old_openrouter_image_apis() {
-        let mut image: AnyModel = serde_json::from_value(model("i", Some("image"))).unwrap();
+        let mut image: AnyModel = pi_js::from_value(model("i", Some("image"))).unwrap();
         set_api(&mut image, "openrouter-images");
         let migrated = migrate_open_router_chat_image_api(vec![image.clone()]);
         assert_eq!(migrated[0].api(), "openrouter-chat-images");
@@ -754,7 +754,7 @@ mod tests {
         };
         let context = RefreshModelsContext {
             credential: None,
-            stored: stored.map(|stored| serde_json::from_value(stored).unwrap()),
+            stored: stored.map(|stored| pi_js::from_value(stored).unwrap()),
             publish,
             allow_network: true,
             force: Some(true),

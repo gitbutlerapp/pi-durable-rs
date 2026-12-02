@@ -295,8 +295,8 @@ pub static GENERATION_TASK: LazyLock<
         // are.
         migrate: Some(Arc::new(|input, checkpoint, _| {
             Ok(TaskMigration {
-                input: serde_json::from_value(input).map_err(AbortReason::error)?,
-                checkpoint: serde_json::from_value(checkpoint).map_err(AbortReason::error)?,
+                input: pi_js::from_value(input).map_err(AbortReason::error)?,
+                checkpoint: pi_js::from_value(checkpoint).map_err(AbortReason::error)?,
             })
         })),
         phases,
@@ -325,7 +325,7 @@ fn to_json<T: Serialize + ?Sized>(value: &T) -> Result<Json, AbortReason> {
 }
 
 fn from_json<T: DeserializeOwned>(value: JsonValue) -> Result<T, AbortReason> {
-    serde_json::from_value(value).map_err(AbortReason::error)
+    pi_js::from_value(value).map_err(AbortReason::error)
 }
 
 /// `draft[key]` as a plain JSON value, `None` when absent.
@@ -2361,13 +2361,13 @@ fn yield_continuation(outcome: &TaskOutcome) -> Option<UserInput> {
     // Task results are task code's: the trust boundary of the decision's shape.
     let input = result.as_object()?.get("continue")?;
     if input.is_string() {
-        return serde_json::from_value(input.clone()).ok();
+        return pi_js::from_value(input.clone()).ok();
     }
     let content = input
         .as_array()
         .is_some_and(|items| !items.is_empty() && items.iter().all(is_user_content));
     if content {
-        serde_json::from_value(input.clone()).ok()
+        pi_js::from_value(input.clone()).ok()
     } else {
         None
     }
@@ -2899,7 +2899,7 @@ async fn end_tool_round(
                 // Task results are task code's: a control of another shape asks for nothing.
                 result
                     .get("control")
-                    .and_then(|control| serde_json::from_value(control.clone()).ok())
+                    .and_then(|control| pi_js::from_value(control.clone()).ok())
             }
             _ => None,
         };
@@ -3281,7 +3281,7 @@ mod tests {
     }
 
     fn generation_record(id: u64) -> TaskRecord {
-        serde_json::from_value(json!({
+        pi_js::from_value(json!({
             "id": id,
             "conversationId": ROOT_CONVERSATION_ID.0,
             "kind": "pi.generation",
@@ -3503,7 +3503,7 @@ mod tests {
         assert_eq!(pi_js::to_string(&record).unwrap(), stored);
 
         let session = session_with_root().await;
-        let draft: EntryDraft = serde_json::from_value(json!({
+        let draft: EntryDraft = pi_js::from_value(json!({
             "model": [{
                 "role": "user", "content": [file_block(), { "type": "text", "text": "and this" }], "timestamp": 4,
             }],
@@ -3602,7 +3602,7 @@ mod tests {
                     )
                     .await?;
                 let item = json!({ "id": id.0, "mode": "steer", "content": queued_content });
-                let typed: InboxItem = serde_json::from_value(item.clone()).unwrap();
+                let typed: InboxItem = pi_js::from_value(item.clone()).unwrap();
                 assert_eq!(pi_js::to_string(&typed).unwrap(), pi_js::stringify(&item));
                 inbox
                     .at("items")
@@ -3657,8 +3657,8 @@ mod tests {
             { "role": "user", "content": [file_block(), file_block()], "timestamp": 2 },
         ]);
         let drafts: Vec<EntryDraft> = vec![
-            serde_json::from_value(json!({ "model": [messages[0]], "kind": "pi.user" })).unwrap(),
-            serde_json::from_value(json!({ "model": [messages[1]], "kind": "app.files" })).unwrap(),
+            pi_js::from_value(json!({ "model": [messages[0]], "kind": "pi.user" })).unwrap(),
+            pi_js::from_value(json!({ "model": [messages[1]], "kind": "app.files" })).unwrap(),
         ];
         commit(&session, move |tx| {
             async move {
@@ -3697,7 +3697,7 @@ mod tests {
                 &[wire, json!([messages[0]])],
             )
             .unwrap();
-        let extra: Vec<Message> = vec![serde_json::from_value(messages[0].clone()).unwrap()];
+        let extra: Vec<Message> = vec![pi_js::from_value(messages[0].clone()).unwrap()];
         assert_eq!(Some(estimate_context(&view, &extra)), expected.as_f64());
     }
 
@@ -3796,7 +3796,7 @@ mod tests {
         let back: GenerationCheckpoint =
             serde_json::from_str(&pi_js::to_string(&finish).unwrap()).unwrap();
         assert_eq!(back, finish);
-        let poll: GenerationCheckpoint = serde_json::from_value(json!({
+        let poll: GenerationCheckpoint = pi_js::from_value(json!({
             "phase": "poll", "attempt": 2, "compacted": 9,
             "model": { "provider": "faux", "modelId": "m1" }, "thinkingLevel": "high", "cutoff": 4,
             "handle": { "provider": "faux", "modelId": "m1", "api": "faux", "id": "job" }, "pollAt": 100,

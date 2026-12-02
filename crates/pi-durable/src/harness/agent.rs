@@ -188,7 +188,7 @@ async fn agent_doc(tx: &dyn Tx, conversation_id: ConversationId) -> Result<Draft
 /// The stored agent state of a draft of `pi.agent`.
 fn read_state(state: &Draft) -> Result<AgentState, AbortReason> {
     let value = state.value().map_err(AbortReason::error)?;
-    serde_json::from_value(value.to_value()).map_err(AbortReason::error)
+    pi_js::from_value(value.to_value()).map_err(AbortReason::error)
 }
 
 fn to_json(value: &impl Serialize) -> Json {

@@ -233,7 +233,7 @@ mod tests {
         for (key, value) in fields.as_object().unwrap() {
             model[key] = value.clone();
         }
-        serde_json::from_value(model).unwrap()
+        pi_js::from_value(model).unwrap()
     }
 
     fn sampling(

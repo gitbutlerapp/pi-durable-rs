@@ -413,7 +413,7 @@ fn to_json(value: &impl Serialize) -> Json {
 }
 
 fn from_json<T: serde::de::DeserializeOwned>(value: &Json) -> Result<T, AbortReason> {
-    serde_json::from_value(value.to_value()).map_err(AbortReason::error)
+    pi_js::from_value(value.to_value()).map_err(AbortReason::error)
 }
 
 /// Whether a JSON member holds task ID `task_id`.
@@ -787,7 +787,7 @@ mod tests {
     }
 
     fn record(kind: &str, id: u64) -> TaskRecord {
-        serde_json::from_value(json!({
+        pi_js::from_value(json!({
             "id": id,
             "conversationId": ROOT_CONVERSATION_ID.0,
             "kind": kind,
@@ -1166,7 +1166,7 @@ mod tests {
             "tools": [{ "callId": "a", "name": "t", "status": "sleeping", "details": null, "taskId": 7 }],
             "runFailure": { "taskId": 1, "inputs": [], "reason": "nothing_to_answer" },
         });
-        let state: LiveState = serde_json::from_value(stored.clone()).unwrap();
+        let state: LiveState = pi_js::from_value(stored.clone()).unwrap();
         assert_eq!(
             state.tools.as_ref().unwrap()[0].progress.details,
             Some(JsonValue::Null)

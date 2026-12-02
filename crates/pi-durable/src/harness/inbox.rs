@@ -142,7 +142,7 @@ pub enum BoundaryAt {
 
 /// A typed value of a draft's JSON.
 fn read_json<T: DeserializeOwned>(value: &Json) -> Result<T, AbortReason> {
-    serde_json::from_value(value.to_value()).map_err(AbortReason::error)
+    pi_js::from_value(value.to_value()).map_err(AbortReason::error)
 }
 
 /// The draft of `pi.inbox`'s `items` and the items it holds.
@@ -643,10 +643,9 @@ pub(crate) mod tests {
         let note = commit(&session, move |tx| {
             async move {
                 let note = queued(tx, SubmissionType::Write).await?;
-                let entry: EntryDraft = serde_json::from_value(
-                    serde_json::json!({ "kind": "app.note", "model": model }),
-                )
-                .unwrap();
+                let entry: EntryDraft =
+                    pi_js::from_value(serde_json::json!({ "kind": "app.note", "model": model }))
+                        .unwrap();
                 enqueue(tx, vec![write(note, entry)]).await?;
                 Ok(note)
             }
@@ -866,8 +865,7 @@ pub(crate) mod tests {
     async fn an_input_entry_keeps_null_data() {
         // `pickInputEntry` keeps `data: null`: only `undefined` drops it.
         let entry: InputEntry =
-            serde_json::from_value(serde_json::json!({ "kind": "app.message", "data": null }))
-                .unwrap();
+            pi_js::from_value(serde_json::json!({ "kind": "app.message", "data": null })).unwrap();
         assert_eq!(entry.data, Some(serde_json::Value::Null));
         let session = session_with_root().await;
         let record = commit(&session, move |tx| {
@@ -919,7 +917,7 @@ pub(crate) mod tests {
                 { "id": 4, "mode": "steer", "content": "c", "entry": { "kind": "app.y", "data": null } },
             ]
         });
-        let state: InboxState = serde_json::from_value(value.clone()).unwrap();
+        let state: InboxState = pi_js::from_value(value.clone()).unwrap();
         assert!(matches!(state.items[1], InboxItem::Write { .. }));
         assert_eq!(serde_json::to_value(&state).unwrap(), value);
     }

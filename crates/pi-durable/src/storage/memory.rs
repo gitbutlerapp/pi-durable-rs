@@ -1522,7 +1522,7 @@ mod tests {
     use serde_json::json;
 
     fn write(value: serde_json::Value) -> StorageWrite {
-        serde_json::from_value(value).expect("the write parses")
+        pi_js::from_value(value).expect("the write parses")
     }
 
     fn writes(values: &[serde_json::Value]) -> Vec<StorageWrite> {
@@ -1770,8 +1770,7 @@ mod tests {
         assert_eq!(seqs, expected);
         let page = storage
             .scan_entries(
-                &serde_json::from_value(json!({ "conversationId": 1, "order": "ascending" }))
-                    .unwrap(),
+                &pi_js::from_value(json!({ "conversationId": 1, "order": "ascending" })).unwrap(),
                 1000,
                 None,
                 &BACKGROUND_CONTEXT,

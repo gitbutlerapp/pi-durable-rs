@@ -102,7 +102,7 @@ fn store_error(error: AuthError) -> ModelsStoreError {
 fn read_entry(entry: Option<&Value>) -> Result<Option<ModelsStoreEntry>, ModelsStoreError> {
     match entry {
         None | Some(Value::Null | Value::Bool(false)) => Ok(None),
-        Some(entry) => serde_json::from_value(entry.clone())
+        Some(entry) => pi_js::from_value(entry.clone())
             .map(Some)
             .map_err(|error| ModelsStoreError::Store(Box::new(error))),
     }
@@ -410,7 +410,7 @@ mod tests {
     fn entry(etag: &str) -> ModelsStoreEntry {
         ModelsStoreEntry {
             models: vec![
-                serde_json::from_value::<AnyModel>(json!({
+                pi_js::from_value::<AnyModel>(json!({
                     "id": "m", "name": "M", "api": "openai-completions", "provider": "p",
                     "baseUrl": "https://example.com", "input": ["text"],
                     "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },

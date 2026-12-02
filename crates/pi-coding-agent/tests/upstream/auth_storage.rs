@@ -104,7 +104,7 @@ mod authstorage {
     }
 
     fn data(value: Value) -> Option<AuthStorageData> {
-        Some(value.as_object().unwrap().clone())
+        Some(value.as_object().unwrap().clone().into())
     }
 
     fn info(provider_id: &str, type_: AuthType) -> CredentialInfo {

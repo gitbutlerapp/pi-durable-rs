@@ -318,7 +318,7 @@ async fn rust(run: &Run) -> Value {
     let on_event: OnProviderStreamEvent = {
         let provider_events = provider_events.clone();
         Arc::new(move |event, _model| {
-            provider_events.lock().push(event);
+            provider_events.lock().push(event.into_inner());
             async { Ok(()) }.boxed()
         })
     };

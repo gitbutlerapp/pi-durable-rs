@@ -119,11 +119,18 @@ impl TransportEvents {
         self.add(listener, |state| &mut state.close_listeners)
     }
 
+    /// Every listener gets a copy of the message, the last one the message itself, which may nest too deep for
+    /// `Value`'s recursive drop (`JsonRpcMessage::drop_deep`).
     pub fn emit_message(&self, message: JsonRpcMessage) {
-        let listeners = snapshot(&self.inner.lock().message_listeners);
+        let mut listeners = snapshot(&self.inner.lock().message_listeners);
+        let Some(last) = listeners.pop() else {
+            message.drop_deep();
+            return;
+        };
         for listener in listeners {
             listener(message.clone());
         }
+        last(message);
     }
 
     pub fn emit_error(&self, error: McpTransportError) {

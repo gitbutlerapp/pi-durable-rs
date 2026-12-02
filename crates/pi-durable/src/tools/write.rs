@@ -53,7 +53,7 @@ async fn execute(
     api: Arc<dyn ToolExecutionApi>,
     context: Context,
 ) -> Result<ToolReturn, AbortReason> {
-    let WriteToolInput { path, content } = serde_json::from_value(args)
+    let WriteToolInput { path, content } = pi_js::from_value(args)
         .map_err(|error| AbortReason::error(ToolError::new(error.to_string())))?;
     let env = require_env(&*api)?;
     let absolute_path = resolve_tool_path(&*env, &path, &context).await?;

@@ -277,7 +277,7 @@ pub fn create_read_tool(options: ReadToolOptions) -> ToolRegistration {
         execute: Arc::new(move |args, api, context| {
             let options = options.clone();
             async move {
-                let input: ReadToolInput = serde_json::from_value(args)
+                let input: ReadToolInput = pi_js::from_value(args)
                     .map_err(|error| AbortReason::error(ToolError::new(error.to_string())))?;
                 execute_read(&options, input, api, context).await
             }

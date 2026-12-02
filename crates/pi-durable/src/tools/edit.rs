@@ -146,7 +146,7 @@ fn validate_edit_input(input: &EditToolInput) -> Result<(String, Vec<Edit>), Abo
     };
     let edits = edits
         .iter()
-        .map(|edit| serde_json::from_value::<Edit>(edit.clone()))
+        .map(|edit| pi_js::from_value::<Edit>(edit.clone()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| invalid())?;
     Ok((input.path.clone(), edits))
@@ -172,7 +172,7 @@ async fn execute(
     api: Arc<dyn ToolExecutionApi>,
     context: Context,
 ) -> Result<ToolReturn, AbortReason> {
-    let input: EditToolInput = serde_json::from_value(args)
+    let input: EditToolInput = pi_js::from_value(args)
         .map_err(|error| AbortReason::error(ToolError::new(error.to_string())))?;
     let (path, edits) = validate_edit_input(&input)?;
     let env = require_env(&*api)?;

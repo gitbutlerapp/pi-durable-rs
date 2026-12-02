@@ -388,7 +388,7 @@ mod tests {
     use super::*;
 
     fn partial(content: serde_json::Value) -> PartialMessage {
-        serde_json::from_value(json!({
+        pi_js::from_value(json!({
             "role": "assistant",
             "content": content,
             "api": "test",

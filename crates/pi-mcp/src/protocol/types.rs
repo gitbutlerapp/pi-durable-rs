@@ -25,10 +25,14 @@ pub struct InvalidObject(pub &'static str);
 
 /// Defines a type that keeps a wire object as it was sent: `$check` decides which objects are one, as
 /// upstream's checks before its casts do. Serializing writes the object back unchanged.
+///
+/// The object may nest as deep as `JSON.parse` reads, deeper than `Value`'s recursive clone and drop fit on the
+/// stack, so the type copies it with `pi_js::depth::clone_object` and drops it with `pi_js::drop_deep`, as does
+/// `try_from` an object that fails `$check`.
 macro_rules! json_object {
     ($(#[$attr:meta])* $name:ident, $check:expr) => {
         $(#[$attr])*
-        #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
         #[serde(
             try_from = "serde_json::Map<String, serde_json::Value>",
             into = "serde_json::Map<String, serde_json::Value>"
@@ -41,8 +45,20 @@ macro_rules! json_object {
                 &self.0
             }
 
-            pub fn into_json(self) -> serde_json::Map<String, serde_json::Value> {
-                self.0
+            pub fn into_json(mut self) -> serde_json::Map<String, serde_json::Value> {
+                std::mem::take(&mut self.0)
+            }
+        }
+
+        impl Clone for $name {
+            fn clone(&self) -> $name {
+                $name(pi_js::depth::clone_object(&self.0))
+            }
+        }
+
+        impl Drop for $name {
+            fn drop(&mut self) {
+                pi_js::drop_deep(serde_json::Value::Object(std::mem::take(&mut self.0)));
             }
         }
 
@@ -56,6 +72,7 @@ macro_rules! json_object {
                 if check(&mut object) {
                     Ok($name(object))
                 } else {
+                    pi_js::drop_deep(serde_json::Value::Object(object));
                     Err($crate::protocol::types::InvalidObject(stringify!($name)))
                 }
             }
@@ -69,20 +86,23 @@ macro_rules! json_object {
             ) -> Result<$name, $crate::protocol::types::InvalidObject> {
                 match value {
                     serde_json::Value::Object(object) => $name::try_from(object),
-                    _ => Err($crate::protocol::types::InvalidObject(stringify!($name))),
+                    other => {
+                        pi_js::drop_deep(other);
+                        Err($crate::protocol::types::InvalidObject(stringify!($name)))
+                    }
                 }
             }
         }
 
         impl From<$name> for serde_json::Map<String, serde_json::Value> {
             fn from(value: $name) -> serde_json::Map<String, serde_json::Value> {
-                value.0
+                value.into_json()
             }
         }
 
         impl From<$name> for serde_json::Value {
             fn from(value: $name) -> serde_json::Value {
-                serde_json::Value::Object(value.0)
+                serde_json::Value::Object(value.into_json())
             }
         }
     };
@@ -297,9 +317,9 @@ json_object!(
     |object| {
         str_member(object, "protocolVersion").is_some()
             && object_member(object, "capabilities").is_some()
-            && object
-                .get("serverInfo")
-                .is_some_and(|info| Implementation::try_from(info.clone()).is_ok())
+            && object.get("serverInfo").is_some_and(|info| {
+                Implementation::try_from(pi_js::depth::clone_value(info)).is_ok()
+            })
             && is_optional_string(object, "instructions")
     }
 );
@@ -332,7 +352,7 @@ impl InitializeResult {
     pub fn capabilities(&self) -> ServerCapabilities {
         ServerCapabilities(
             object_member(&self.0, "capabilities")
-                .cloned()
+                .map(pi_js::depth::clone_object)
                 .unwrap_or_default(),
         )
     }
@@ -340,7 +360,7 @@ impl InitializeResult {
     pub fn server_info(&self) -> Implementation {
         self.0
             .get("serverInfo")
-            .and_then(|info| Implementation::try_from(info.clone()).ok())
+            .and_then(|info| Implementation::try_from(pi_js::depth::clone_value(info)).ok())
             .unwrap_or_default()
     }
 
@@ -480,7 +500,7 @@ impl ToolExecution {
         ToolExecution {
             task_support: object
                 .get("taskSupport")
-                .and_then(|value| serde_json::from_value(value.clone()).ok()),
+                .and_then(|value| pi_js::from_value(pi_js::depth::clone_value(value)).ok()),
         }
     }
 }
@@ -705,14 +725,13 @@ mod tests {
     #[test]
     fn reads_tools_and_modes_from_wire_json() {
         let tool: Tool =
-            serde_json::from_value(json!({ "name": "t", "inputSchema": { "type": "object" } }))
-                .unwrap();
+            pi_js::from_value(json!({ "name": "t", "inputSchema": { "type": "object" } })).unwrap();
         assert_eq!(tool.name(), "t");
         assert_eq!(
             serde_json::to_value(&tool).unwrap(),
             json!({ "name": "t", "inputSchema": { "type": "object" } })
         );
-        let mode: McpProtocolMode = serde_json::from_value(json!("2026-07-28")).unwrap();
+        let mode: McpProtocolMode = pi_js::from_value(json!("2026-07-28")).unwrap();
         assert_eq!(mode, McpProtocolMode::Stateless);
     }
 }

@@ -82,6 +82,9 @@ pub enum OpenAIResponsesError {
     /// `throw new Error(message)`.
     #[error("{0}")]
     Error(String),
+    /// The `RangeError` `JSON.stringify` throws for a value nested deeper than the stack holds.
+    #[error(transparent)]
+    StackOverflow(#[from] pi_js::StackOverflow),
 }
 
 // =============================================================================
@@ -1223,7 +1226,10 @@ impl ResponsesStreamState<'_> {
             if truthy(stored_item.get("encrypted_content")) {
                 continue;
             }
-            let encrypted_content = item.get("encrypted_content").cloned().unwrap_or_default();
+            let encrypted_content = item
+                .get("encrypted_content")
+                .map(pi_js::depth::clone_value)
+                .unwrap_or_default();
             match &mut stored_item {
                 Value::Object(stored) => {
                     stored.insert("encrypted_content".to_owned(), encrypted_content);
@@ -1231,7 +1237,9 @@ impl ResponsesStreamState<'_> {
                 // `{ ...storedItem }` of a non-object keeps nothing of it.
                 other => *other = json!({ "encrypted_content": encrypted_content }),
             }
-            block.thinking_signature = Some(pi_js::stringify(&stored_item).into());
+            let signature = pi_js::try_stringify(&stored_item);
+            pi_js::drop_deep(stored_item);
+            block.thinking_signature = Some(signature?.into());
         }
         Ok(())
     }
@@ -1365,7 +1373,11 @@ impl ResponsesStreamState<'_> {
         if let Some(options) = self.options
             && let Some(on_provider_stream_event) = &options.on_provider_stream_event
         {
-            on_provider_stream_event(pi_js::depth::clone_value(&event), self.model).await?;
+            on_provider_stream_event(
+                pi_js::DropDeep(pi_js::depth::clone_value(&event)),
+                self.model,
+            )
+            .await?;
         }
         let output_index = output_index_key(&event);
         let delta = str_field(&event, "delta");
@@ -1536,7 +1548,7 @@ impl ResponsesStreamState<'_> {
             } else if !content_text.is_empty() {
                 block.thinking = content_text.into();
             }
-            block.thinking_signature = Some(pi_js::stringify(item).into());
+            block.thinking_signature = Some(pi_js::try_stringify(item)?.into());
             let thinking = block.thinking.to_string();
             self.reasoning_blocks_by_id.insert(
                 item.get("id").and_then(Value::as_str).map(str::to_owned),
@@ -1953,8 +1965,8 @@ mod tests {
     /// `convertResponsesMessages`.
     fn run_messages_case(name: &str) -> Value {
         let case = case("messages", name);
-        let model: Model = serde_json::from_value(case["model"].clone()).unwrap();
-        let context = normalize_context(&serde_json::from_value(case["context"].clone()).unwrap());
+        let model: Model = pi_js::from_value(case["model"].clone()).unwrap();
+        let context = normalize_context(&pi_js::from_value(case["context"].clone()).unwrap());
         let allowed: HashSet<String> = case["allowed"]
             .as_array()
             .unwrap()
@@ -1985,7 +1997,7 @@ mod tests {
 
     fn run_tools_case(name: &str) -> Value {
         let case = case("tools", name);
-        let tools: Vec<Tool> = serde_json::from_value(case["tools"].clone()).unwrap();
+        let tools: Vec<Tool> = pi_js::from_value(case["tools"].clone()).unwrap();
         convert_responses_tools(&tools, tools_options(&case["options"]).as_ref())
             .map(Value::Array)
             .unwrap_or_else(|error| json!({ "error": error.to_string() }))
@@ -1993,9 +2005,9 @@ mod tests {
 
     async fn run_stream_case(name: &str) -> Value {
         let case = case("streams", name);
-        let model: Model = serde_json::from_value(case["model"].clone()).unwrap();
-        let mut output: AssistantMessage = serde_json::from_value(case["output"].clone()).unwrap();
-        let events: Vec<Value> = serde_json::from_value(case["events"].clone()).unwrap();
+        let model: Model = pi_js::from_value(case["model"].clone()).unwrap();
+        let mut output: AssistantMessage = pi_js::from_value(case["output"].clone()).unwrap();
+        let events: Vec<Value> = pi_js::from_value(case["events"].clone()).unwrap();
         let stream = AssistantMessageEventStream::new();
         let result = process_responses_stream(
             futures::stream::iter(events.into_iter().map(Ok)),
@@ -2229,8 +2241,8 @@ mod tests {
                 ],
             )
             .unwrap();
-        let model: Model = serde_json::from_value(model).unwrap();
-        let context = normalize_context(&serde_json::from_value(context).unwrap());
+        let model: Model = pi_js::from_value(model).unwrap();
+        let context = normalize_context(&pi_js::from_value(context).unwrap());
         let allowed = HashSet::from(["openai".to_owned()]);
         let input = convert_responses_messages(&model, &context, &allowed, None).unwrap();
         assert_eq!(
@@ -2243,14 +2255,14 @@ mod tests {
     /// so streaming costs time and memory linear in the length (upstream's events share one message object).
     #[tokio::test]
     async fn partials_share_the_text_and_tool_input_they_stream() {
-        let model: Model = serde_json::from_value(json!({
+        let model: Model = pi_js::from_value(json!({
             "id": "gpt-test", "name": "GPT Test", "api": "openai-responses", "provider": "openai",
             "baseUrl": "https://api.openai.com/v1", "reasoning": false, "input": ["text"],
             "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
             "contextWindow": 128000, "maxTokens": 4096,
         }))
         .unwrap();
-        let mut output: AssistantMessage = serde_json::from_value(json!({
+        let mut output: AssistantMessage = pi_js::from_value(json!({
             "role": "assistant", "content": [], "api": "openai-responses", "provider": "openai", "model": "gpt-test",
             "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
                 "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 } },

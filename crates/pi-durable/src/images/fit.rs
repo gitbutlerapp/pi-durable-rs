@@ -187,7 +187,7 @@ async fn fit_result(
         .await?;
     let reference = match agent {
         Some(agent) => {
-            serde_json::from_value::<AgentState>(agent.to_value())
+            pi_js::from_value::<AgentState>(agent.to_value())
                 .map_err(AbortReason::error)?
                 .model
         }

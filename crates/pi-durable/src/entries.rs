@@ -93,10 +93,10 @@ mod tests {
     #[test]
     fn built_in_data_round_trips() {
         let data = serde_json::json!({ "diagnostics": [{ "severity": "error", "code": "aborted", "message": "m" }] });
-        let parsed: ToolResultData = serde_json::from_value(data.clone()).unwrap();
+        let parsed: ToolResultData = pi_js::from_value(data.clone()).unwrap();
         assert_eq!(pi_js::to_string(&parsed).unwrap(), pi_js::stringify(&data));
         let data = serde_json::json!({ "reason": "manual" });
-        let parsed: CompactionData = serde_json::from_value(data.clone()).unwrap();
+        let parsed: CompactionData = pi_js::from_value(data.clone()).unwrap();
         assert_eq!(pi_js::to_string(&parsed).unwrap(), pi_js::stringify(&data));
     }
 }

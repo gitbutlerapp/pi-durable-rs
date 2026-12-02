@@ -399,7 +399,7 @@ mod tests {
     }
 
     fn messages(value: serde_json::Value) -> Vec<Message> {
-        serde_json::from_value(value).expect("messages deserialize")
+        pi_js::from_value(value).expect("messages deserialize")
     }
 
     #[test]

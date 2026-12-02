@@ -1477,7 +1477,8 @@ async fn run_stream(
         if let Some(on_provider_stream_event) =
             options.and_then(|options| options.on_provider_stream_event.as_ref())
         {
-            on_provider_stream_event(pi_js::depth::clone_value(&event), model).await?;
+            on_provider_stream_event(pi_js::DropDeep(pi_js::depth::clone_value(&event)), model)
+                .await?;
         }
         match event["type"].as_str() {
             Some("message_start") => {
@@ -1503,7 +1504,7 @@ async fn run_stream(
                         })
                         .and_then(|fallback| fallback.get("cost"))
                         .filter(|cost| truthy(cost))
-                        .and_then(|cost| serde_json::from_value::<ModelCost>(cost.clone()).ok())
+                        .and_then(|cost| pi_js::from_value::<ModelCost>(cost.clone()).ok())
                 };
                 usage_model = match fallback_cost {
                     Some(cost) => Model {
@@ -3796,11 +3797,29 @@ mod tests {
         base.session_id = string_field(options, "sessionId");
         base.cache_retention = options
             .get("cacheRetention")
-            .map(|retention| serde_json::from_value(retention.clone()).unwrap());
+            .map(|retention| pi_js::from_value(retention.clone()).unwrap());
         base.max_tokens = options.get("maxTokens").and_then(Value::as_f64);
         base.temperature = options.get("temperature").and_then(Value::as_f64);
         base.metadata = options.get("metadata").and_then(Value::as_object).cloned();
         base
+    }
+
+    /// The event's `type`, read without serializing its partial message, which may nest too deep to write.
+    fn event_type(event: &AssistantMessageEvent) -> &'static str {
+        match event {
+            AssistantMessageEvent::Start { .. } => "start",
+            AssistantMessageEvent::TextStart { .. } => "text_start",
+            AssistantMessageEvent::TextDelta { .. } => "text_delta",
+            AssistantMessageEvent::TextEnd { .. } => "text_end",
+            AssistantMessageEvent::ThinkingStart { .. } => "thinking_start",
+            AssistantMessageEvent::ThinkingDelta { .. } => "thinking_delta",
+            AssistantMessageEvent::ThinkingEnd { .. } => "thinking_end",
+            AssistantMessageEvent::ToolcallStart { .. } => "toolcall_start",
+            AssistantMessageEvent::ToolcallDelta { .. } => "toolcall_delta",
+            AssistantMessageEvent::ToolcallEnd { .. } => "toolcall_end",
+            AssistantMessageEvent::Done { .. } => "done",
+            AssistantMessageEvent::Error { .. } => "error",
+        }
     }
 
     /// Runs the scenarios in order with this port, in the shape `run_upstream` returns.
@@ -3815,16 +3834,14 @@ mod tests {
             base.base.signal = Some(controller.signal().clone());
             let abort_after = scenario.abort_after_events;
             let abort = controller.clone();
-            base.on_provider_stream_event = Some(Arc::new(move |event, _model| {
-                // Events may nest deeper than `Value`'s recursive drop fits on the stack.
-                pi_js::drop_deep(event);
+            base.on_provider_stream_event = Some(Arc::new(move |_event, _model| {
                 if Some(seen.fetch_add(1, Ordering::SeqCst) + 1) == abort_after {
                     abort.abort(None);
                 }
                 Box::pin(async { Ok(()) })
             }));
-            let model: Model = serde_json::from_value(scenario.model.clone()).unwrap();
-            let context: Context = serde_json::from_value(scenario.context.clone()).unwrap();
+            let model: Model = pi_js::from_value(scenario.model.clone()).unwrap();
+            let context: Context = pi_js::from_value(scenario.context.clone()).unwrap();
             let context = normalize_context(&context);
             let result = if scenario.simple {
                 let options = SimpleStreamOptions {
@@ -3832,11 +3849,11 @@ mod tests {
                     reasoning: scenario
                         .options
                         .get("reasoning")
-                        .map(|level| serde_json::from_value(level.clone()).unwrap()),
+                        .map(|level| pi_js::from_value(level.clone()).unwrap()),
                     tool_choice: scenario
                         .options
                         .get("toolChoice")
-                        .map(|choice| serde_json::from_value(choice.clone()).unwrap()),
+                        .map(|choice| pi_js::from_value(choice.clone()).unwrap()),
                     ..SimpleStreamOptions::default()
                 };
                 stream_simple(&model, &context, Some(options))
@@ -3860,7 +3877,7 @@ mod tests {
             let mut events = Vec::new();
             let mut iter = result.iter();
             while let Some(event) = iter.next().await {
-                events.push(serde_json::to_value(&event).unwrap()["type"].clone());
+                events.push(json!(event_type(&event)));
             }
             let message = result.result().await;
             results.push(json!({
@@ -3940,6 +3957,55 @@ mod tests {
                 "{depth}"
             );
         }
+    }
+
+    /// A tool call whose `content_block_start` input nests 100,000 levels deep, which upstream keeps as the call's
+    /// arguments until the streamed arguments replace them, read on a thread with a 2 MiB stack by a hook that
+    /// keeps every event it sees and then lets them go.
+    #[test]
+    fn a_tool_call_started_with_input_nested_100_000_levels_deep_streams_as_upstream() {
+        let deep = format!("{}{}", "[".repeat(99_998), "]".repeat(99_998));
+        let mut chunks = sse(&[
+            message_start("msg_tool"),
+            json!({ "type": "content_block_start", "index": 0,
+                "content_block": { "type": "tool_use", "id": "toolu_1", "name": "get", "input": {} } }),
+            json!({ "type": "content_block_delta", "index": 0,
+                "delta": { "type": "input_json_delta", "partial_json": "{\"a\":1}" } }),
+            json!({ "type": "content_block_stop", "index": 0 }),
+            message_delta("tool_use"),
+            json!({ "type": "message_stop" }),
+        ]);
+        chunks[1] = format!(
+            "event: content_block_start\ndata: {{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"get\",\"input\":{{\"deep\":{deep}}}}}}}\n\n"
+        );
+        let scenarios = [scenario(
+            json!({ "apiKey": "sk-ant-api" }),
+            vec![CannedResponse {
+                status: 200,
+                chunks,
+            }],
+        )];
+        let expected = run_upstream(&scenarios);
+        let actual = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(run_rust(&scenarios))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(actual[0]["events"], expected[0]["events"]);
+        assert_eq!(actual[0]["message"], expected[0]["message"]);
+        assert!(
+            actual[0]["message"]
+                .as_str()
+                .unwrap()
+                .contains(r#""arguments":{"a":1}"#)
+        );
     }
 
     #[tokio::test]
@@ -4088,8 +4154,8 @@ mod tests {
     /// of the throw.
     #[tokio::test]
     async fn stream_simple_without_auth_ends_with_the_error() {
-        let model: Model = serde_json::from_value(model(json!({}))).unwrap();
-        let context = normalize_context(&serde_json::from_value(hi()).unwrap());
+        let model: Model = pi_js::from_value(model(json!({}))).unwrap();
+        let context = normalize_context(&pi_js::from_value(hi()).unwrap());
         let message = stream_simple(&model, &context, None).result().await;
         assert_eq!(message.stop_reason, StopReason::Error);
         assert_eq!(
@@ -4278,9 +4344,8 @@ mod tests {
 
     #[tokio::test]
     async fn invalid_base_url_fails_with_the_url_constructor_message() {
-        let model: Model =
-            serde_json::from_value(model(json!({ "baseUrl": "not a url" }))).unwrap();
-        let context = normalize_context(&serde_json::from_value(hi()).unwrap());
+        let model: Model = pi_js::from_value(model(json!({ "baseUrl": "not a url" }))).unwrap();
+        let context = normalize_context(&pi_js::from_value(hi()).unwrap());
         let mut base = StreamOptions::default();
         base.base.api_key = Some("sk-ant-api".to_owned());
         base.base.max_retries = Some(0.0);
@@ -4306,8 +4371,8 @@ mod tests {
             "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: 1000\r\n\r\n",
             "event: ping\ndata: {\"type\":\"ping\"}\n\n",
         ));
-        let model: Model = serde_json::from_value(model(json!({ "baseUrl": base_url }))).unwrap();
-        let context = normalize_context(&serde_json::from_value(hi()).unwrap());
+        let model: Model = pi_js::from_value(model(json!({ "baseUrl": base_url }))).unwrap();
+        let context = normalize_context(&pi_js::from_value(hi()).unwrap());
         let mut base = StreamOptions::default();
         base.base.api_key = Some("sk-ant-api".to_owned());
         base.base.max_retries = Some(0.0);
@@ -4333,11 +4398,11 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         drop(listener);
-        let model: Model = serde_json::from_value(model(
+        let model: Model = pi_js::from_value(model(
             json!({ "baseUrl": format!("http://127.0.0.1:{port}") }),
         ))
         .unwrap();
-        let context = normalize_context(&serde_json::from_value(hi()).unwrap());
+        let context = normalize_context(&pi_js::from_value(hi()).unwrap());
         let mut base = StreamOptions::default();
         base.base.api_key = Some("sk-ant-api".to_owned());
         base.base.max_retries = Some(0.0);
@@ -4383,8 +4448,8 @@ mod tests {
         let mut base = StreamOptions::default();
         base.base.api_key = Some("sk-ant-api".to_owned());
         base.base.fetch = Some(fake_fetch(ok(&events), requests));
-        let model: Model = serde_json::from_value(model(json!({}))).unwrap();
-        let context = normalize_context(&serde_json::from_value(hi()).unwrap());
+        let model: Model = pi_js::from_value(model(json!({}))).unwrap();
+        let context = normalize_context(&pi_js::from_value(hi()).unwrap());
         let result = stream_anthropic(
             &model,
             &context,

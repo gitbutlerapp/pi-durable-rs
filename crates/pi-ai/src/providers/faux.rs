@@ -975,7 +975,7 @@ impl FauxCore {
 fn extra_option<T: DeserializeOwned>(extra: &JsonObject, key: &str) -> Option<T> {
     extra
         .get(key)
-        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .and_then(|value| pi_js::from_value(value.clone()).ok())
 }
 
 /// The `SimpleStreamOptions` view of the options `stream` receives.
@@ -1632,7 +1632,7 @@ mod tests {
                 faux_assistant_message("ok", FauxAssistantMessageOptions::default()).into(),
             ]);
             let context = normalize_context(&Context {
-                messages: serde_json::from_value(messages.clone()).unwrap(),
+                messages: pi_js::from_value(messages.clone()).unwrap(),
                 ..Context::default()
             });
             let message = AssistantMessage {

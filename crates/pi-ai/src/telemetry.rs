@@ -139,8 +139,7 @@ fn schema_json() -> JsonValue {
 /// Pi-owned request metadata, bounded error status, events, and low-cardinality metrics.
 pub static AI_TELEMETRY_SCHEMA: LazyLock<TelemetrySchemaDefinition> = LazyLock::new(|| {
     define_telemetry_schema(
-        serde_json::from_value(schema_json())
-            .expect("the AI telemetry schema is a telemetry schema"),
+        pi_js::from_value(schema_json()).expect("the AI telemetry schema is a telemetry schema"),
     )
 });
 

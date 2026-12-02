@@ -295,7 +295,7 @@ mod tests {
             { "role": "user", "content": [file, file], "timestamp": 4 },
         ]);
         let oracle = pi_oracle::Oracle::shared();
-        let typed: Vec<Message> = serde_json::from_value(messages.clone()).unwrap();
+        let typed: Vec<Message> = pi_js::from_value(messages.clone()).unwrap();
         for (message, value) in typed.iter().zip(messages.as_array().unwrap()) {
             let expected = oracle
                 .call(MODULE, "estimateMessageTokens", std::slice::from_ref(value))
@@ -332,7 +332,7 @@ mod tests {
             )
             .unwrap_err();
         assert!(thrown.to_string().contains("reading 'length'"), "{thrown}");
-        let typed: Message = serde_json::from_value(message).unwrap();
+        let typed: Message = pi_js::from_value(message).unwrap();
         assert!(estimate_message_tokens(&typed).is_nan());
     }
 }

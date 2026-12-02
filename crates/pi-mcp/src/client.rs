@@ -39,7 +39,7 @@ use futures::task::noop_waker_ref;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_js::abort::{AbortListenerId, AbortReason, DomException};
-use pi_js::{AbortController, AbortSignal};
+use pi_js::{AbortController, AbortSignal, DropDeep};
 use serde_json::{Map, Value};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
@@ -387,7 +387,7 @@ impl From<McpError> for InitializeFailure {
 }
 
 fn validate_initialize_result(value: &Value) -> Result<InitializeResult, McpError> {
-    InitializeResult::try_from(value.clone()).map_err(|_| {
+    InitializeResult::try_from(pi_js::depth::clone_value(value)).map_err(|_| {
         McpError::new(
             JSON_RPC_ERROR_CODES.invalid_request,
             "Invalid MCP initialize result",
@@ -422,7 +422,7 @@ fn validate_list_page<T: TryFrom<Map<String, Value>, Error = InvalidObject>>(
     let mut checked = Vec::with_capacity(items.len());
     for item in items {
         let item = is_object(item)
-            .and_then(|item| T::try_from(item.clone()).ok())
+            .and_then(|item| T::try_from(pi_js::depth::clone_object(item)).ok())
             .ok_or_else(|| invalid(format!("Invalid entry in MCP {method} result")))?;
         checked.push(item);
     }
@@ -446,14 +446,14 @@ fn validate_read_resource_result(value: &Value) -> Result<ReadResourceResult, Mc
     {
         return Err(invalid("Invalid MCP resources/read result".to_string()));
     }
-    ReadResourceResult::try_from(value.clone())
+    ReadResourceResult::try_from(pi_js::depth::clone_value(value))
         .map_err(|_| invalid("Invalid contents in MCP resources/read result".to_string()))
 }
 
 /// `content` is required by the spec, but servers that only return `structuredContent` omit it (the SDK defaults it too).
 /// `structuredContent` may be any JSON value, as MCP 2026-07-28 allows.
 fn validate_call_tool_result(value: &Value) -> Result<CallToolResult, McpError> {
-    CallToolResult::try_from(value.clone()).map_err(|_| {
+    CallToolResult::try_from(pi_js::depth::clone_value(value)).map_err(|_| {
         McpError::new(
             JSON_RPC_ERROR_CODES.invalid_request,
             "Invalid MCP tools/call result",
@@ -925,7 +925,7 @@ impl McpClient {
         let mut params = Map::new();
         params.insert("uri".to_string(), Value::String(uri.to_string()));
         let request = self.request("resources/read", Some(params), options);
-        Box::pin(async move { Ok(validate_read_resource_result(&request.await?)?) })
+        Box::pin(async move { Ok(validate_read_resource_result(&DropDeep(request.await?))?) })
     }
 
     /// Call a tool. On the stateless revision, arguments the tool marks with `x-mcp-header` go into
@@ -1166,11 +1166,10 @@ impl ClientInner {
             timeout_ms: Some(self.connect_timeout_ms()),
             ..McpRequestOptions::default()
         };
-        let result = validate_initialize_result(
-            &self
-                .request_internal("initialize", Some(params), &options, true, None, None)
+        let result = validate_initialize_result(&DropDeep(
+            self.request_internal("initialize", Some(params), &options, true, None, None)
                 .await?,
-        )?;
+        ))?;
         if result.protocol_version() == STATELESS_PROTOCOL_VERSION {
             return Err(InitializeFailure::Stateless(McpTransportError::message(
                 "MCP server answered initialize with the stateless protocol revision",
@@ -1208,11 +1207,10 @@ impl ClientInner {
             timeout_ms: Some(timeout_ms),
             ..McpRequestOptions::default()
         };
-        let discovered = validate_discover_result(
-            &self
-                .request_internal("server/discover", None, &options, true, None, None)
+        let discovered = validate_discover_result(&DropDeep(
+            self.request_internal("server/discover", None, &options, true, None, None)
                 .await?,
-        )?;
+        ))?;
         let result = discovered.result;
         if !result
             .supported_versions
@@ -1296,7 +1294,13 @@ impl ClientInner {
         });
         let request = self.request_connected(method, params, options, None);
         let (method, key) = (method.to_string(), key.to_string());
-        Box::pin(async move { Ok(validate_list_page(&method, &key, &request.await?)?) })
+        Box::pin(async move {
+            Ok(validate_list_page(
+                &method,
+                &key,
+                &DropDeep(request.await?),
+            )?)
+        })
     }
 
     /// Every item of a paginated list method.
@@ -1344,7 +1348,7 @@ impl ClientInner {
         let bindings = self.fields.lock().tool_headers.get(name).cloned();
         let headers = bindings.map(|bindings| tool_param_headers(&bindings, args));
         let request = self.request_connected("tools/call", Some(params.clone()), options, headers);
-        Box::pin(async move { Ok(validate_call_tool_result(&request.await?)?) })
+        Box::pin(async move { Ok(validate_call_tool_result(&DropDeep(request.await?))?) })
     }
 
     /// A request on the connection. On the stateless revision, a result that asks for input is answered
@@ -1374,7 +1378,7 @@ impl ClientInner {
         let method = method.to_string();
         let options = options.clone();
         Box::pin(async move {
-            let mut response = first.await?;
+            let mut response = DropDeep(first.await?);
             let mut round = 0;
             loop {
                 let result = read_stateless_result(&method, &response)?;
@@ -1389,16 +1393,18 @@ impl ClientInner {
                 let input = inner.answer_result(&method, result, &options).await?;
                 let mut attempt = params.clone();
                 attempt.extend(input);
-                response = inner
-                    .request_internal(
-                        &method,
-                        Some(attempt),
-                        &options,
-                        false,
-                        headers.clone(),
-                        None,
-                    )
-                    .await?;
+                response = DropDeep(
+                    inner
+                        .request_internal(
+                            &method,
+                            Some(attempt),
+                            &options,
+                            false,
+                            headers.clone(),
+                            None,
+                        )
+                        .await?,
+                );
                 round += 1;
             }
         })
@@ -1706,10 +1712,15 @@ impl ClientInner {
             )));
             return;
         };
-        let _ = entry.resolve.send(outcome);
+        // A request that settled before its response leaves the result to drop, as deep as `JSON.parse` reads.
+        if let Err(Ok(result)) = entry.resolve.send(outcome) {
+            pi_js::drop_deep(result);
+        }
     }
 
-    async fn handle_request(&self, message: JsonRpcRequest) {
+    async fn handle_request(&self, mut message: JsonRpcRequest) {
+        // The params may nest as deep as `JSON.parse` reads; dropped without recursion on every path out.
+        let mut params = message.params.take().map(DropDeep);
         let handler = self
             .listeners
             .lock()
@@ -1750,7 +1761,7 @@ impl ClientInner {
         };
         let answered = async {
             let result = handler(
-                message.params.clone(),
+                params.as_mut().map(|params| std::mem::take(&mut **params)),
                 McpHandlerContext {
                     signal: controller.signal().clone(),
                 },
@@ -1826,7 +1837,10 @@ impl ClientInner {
             })
             .unwrap_or_default();
         for listener in listeners {
-            listener(params.clone());
+            listener(params.as_ref().map(pi_js::depth::clone_value));
+        }
+        if let Some(params) = params {
+            pi_js::drop_deep(params);
         }
     }
 
@@ -2175,5 +2189,162 @@ mod tests {
             serde_json::to_value(called).unwrap(),
             json!({ "isError": "true", "x-ext": 1, "content": [] })
         );
+    }
+
+    /// A program on a `PipeTransport` that answers each request with the JSON text `results` holds for its method,
+    /// and a JSON-RPC error for other methods, as `mcpClient` in oracle/adapters/json-depth.mjs does.
+    struct AnsweringPipe {
+        handlers: crate::transports::pipe::McpPipeHandlers,
+        results: Arc<std::collections::HashMap<String, String>>,
+        exited: tokio::sync::watch::Sender<bool>,
+    }
+
+    impl crate::transports::pipe::McpPipe for AnsweringPipe {
+        fn write(&self, data: &[u8]) {
+            let message = pi_js::json_parse(std::str::from_utf8(data).unwrap()).unwrap();
+            let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) else {
+                return;
+            };
+            let id = pi_js::stringify(id);
+            let line = match self.results.get(method) {
+                Some(result) => format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#),
+                None => format!(
+                    r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32601,"message":"Method not found"}}}}"#
+                ),
+            } + "\n";
+            let handlers = self.handlers.clone();
+            tokio::spawn(async move { handlers.on_stdout(line.as_bytes()) });
+        }
+
+        fn close_stdin(&self) {
+            self.exited.send_replace(true);
+        }
+
+        fn close(&self) {
+            self.exited.send_replace(true);
+        }
+
+        fn exited(
+            &self,
+        ) -> futures::future::BoxFuture<
+            'static,
+            Result<(), crate::transports::transport::McpTransportError>,
+        > {
+            let mut exited = self.exited.subscribe();
+            Box::pin(async move {
+                let _ = exited.wait_for(|exited| *exited).await;
+                Ok(())
+            })
+        }
+    }
+
+    /// What `mcpClient` in oracle/adapters/json-depth.mjs reports, from the Rust client.
+    async fn mcp_client_report(results: std::collections::HashMap<String, String>) -> Value {
+        let results = Arc::new(results);
+        let transport = crate::transports::pipe::PipeTransport::new(
+            crate::transports::pipe::PipeTransportOptions::new(Box::new(move |handlers| {
+                let results = results.clone();
+                Box::pin(async move {
+                    let pipe: Arc<dyn crate::transports::pipe::McpPipe> = Arc::new(AnsweringPipe {
+                        handlers,
+                        results,
+                        exited: tokio::sync::watch::Sender::new(false),
+                    });
+                    Ok(pipe)
+                })
+            })),
+        );
+        let client = McpClient::new(McpClientOptions::new("client", "1.0.0"));
+        let mut report = serde_json::Map::new();
+        let steps = async {
+            client.connect(Arc::new(transport)).await?;
+            let tools = client.list_tools(Default::default()).await?;
+            report.insert(
+                "tools".to_owned(),
+                tools
+                    .iter()
+                    .map(|tool| {
+                        let schema = Value::Object(pi_js::depth::clone_object(tool.input_schema()));
+                        let report = json!({ "name": tool.name(), "depth": pi_js::depth::depth_of(&schema) });
+                        pi_js::drop_deep(schema);
+                        report
+                    })
+                    .collect(),
+            );
+            let result = client
+                .call_tool(
+                    tools[0].name(),
+                    Some(serde_json::Map::new()),
+                    Default::default(),
+                )
+                .await?;
+            report.insert(
+                "call".to_owned(),
+                json!({
+                    "content": result.content().len(),
+                    "depth": result.structured_content().map_or(0, pi_js::depth::depth_of),
+                }),
+            );
+            Ok::<_, crate::transports::transport::McpTransportError>(())
+        };
+        if let Err(error) = steps.await {
+            report.insert(
+                "error".to_owned(),
+                json!({ "name": "Error", "message": error.to_string() }),
+            );
+        }
+        client.close().await;
+        Value::Object(report)
+    }
+
+    /// Tools whose input schema nests 1,000 and 100,000 levels deep and a call whose structured content does, read
+    /// by a client on a thread with a 2 MiB stack, as upstream's client reads them.
+    #[test]
+    fn results_nested_1_000_and_100_000_levels_deep_arrive_as_upstream_delivers_them() {
+        for depth in [1_000, 100_000] {
+            let deep = format!("{}{}", "[".repeat(depth - 1), "]".repeat(depth - 1));
+            let results: std::collections::HashMap<String, String> = [
+                (
+                    "initialize",
+                    r#"{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}"#.to_owned(),
+                ),
+                (
+                    "tools/list",
+                    format!(
+                        r#"{{"tools":[{{"name":"deep","inputSchema":{{"type":"object","x":{deep}}},"x":{deep}}},{{"name":"flat","inputSchema":{{}}}}],"x":{deep}}}"#
+                    ),
+                ),
+                (
+                    "tools/call",
+                    format!(
+                        r#"{{"content":[{{"type":"text","text":"ok","x":{deep}}}],"structuredContent":{deep},"x":{deep}}}"#
+                    ),
+                ),
+            ]
+            .into_iter()
+            .map(|(method, result)| (method.to_owned(), result))
+            .collect();
+            let expected = pi_oracle::Oracle::shared()
+                .call(
+                    "./adapters/json-depth.mjs",
+                    "mcpClient",
+                    &[serde_json::to_value(&results).unwrap()],
+                )
+                .unwrap();
+            let actual = std::thread::Builder::new()
+                .stack_size(2 * 1024 * 1024)
+                .spawn(move || {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .unwrap()
+                        .block_on(mcp_client_report(results))
+                })
+                .unwrap()
+                .join()
+                .unwrap();
+            assert_eq!(actual["call"]["depth"], json!(depth - 1), "{depth}");
+            assert_eq!(actual, expected, "{depth}");
+        }
     }
 }

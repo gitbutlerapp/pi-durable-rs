@@ -38,7 +38,7 @@ fn flatten_model_catalog<T: DeserializeOwned>(
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
-        catalog.insert(id, serde_json::from_value(model.clone())?);
+        catalog.insert(id, pi_js::from_value(model.clone())?);
     }
     Ok(catalog)
 }

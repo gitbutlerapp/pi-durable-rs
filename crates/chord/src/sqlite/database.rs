@@ -199,7 +199,7 @@ impl SqliteRow {
 
     /// Reads the row into `T` through its JSON object.
     pub fn deserialize<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
-        serde_json::from_value(self.to_json())
+        pi_js::from_value(self.to_json())
     }
 }
 

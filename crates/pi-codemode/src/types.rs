@@ -583,13 +583,10 @@ mod tests {
             value,
             json!({ "ok": true, "output": [{ "type": "text", "text": "hi", "console": true }], "calls": [], "storeWrites": { "set": {}, "delete": [] } })
         );
-        assert_eq!(
-            serde_json::from_value::<CodemodeResult>(value).unwrap(),
-            result
-        );
+        assert_eq!(pi_js::from_value::<CodemodeResult>(value).unwrap(), result);
 
-        let null = serde_json::from_value::<CodemodeOutcome>(json!({ "ok": true, "value": null }))
-            .unwrap();
+        let null =
+            pi_js::from_value::<CodemodeOutcome>(json!({ "ok": true, "value": null })).unwrap();
         assert_eq!(
             null,
             CodemodeOutcome::Ok {
@@ -598,8 +595,7 @@ mod tests {
             }
         );
         let error =
-            serde_json::from_value::<CodemodeOutcome>(json!({ "ok": false, "message": "no" }))
-                .unwrap();
+            pi_js::from_value::<CodemodeOutcome>(json!({ "ok": false, "message": "no" })).unwrap();
         assert_eq!(
             error,
             CodemodeOutcome::Err {

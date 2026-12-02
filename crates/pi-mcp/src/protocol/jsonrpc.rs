@@ -101,7 +101,7 @@ fn is_decimal_integer(text: &str) -> bool {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct JsonRpcRequest {
     pub jsonrpc: JsonRpcVersion,
     pub id: JsonRpcId,
@@ -110,7 +110,7 @@ pub struct JsonRpcRequest {
     pub params: Option<Value>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct JsonRpcNotification {
     pub jsonrpc: JsonRpcVersion,
     pub method: String,
@@ -126,7 +126,7 @@ pub enum JsonRpcVersion {
     V2,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct JsonRpcErrorObject {
     pub code: i64,
     pub message: String,
@@ -134,7 +134,7 @@ pub struct JsonRpcErrorObject {
     pub data: Option<Value>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct JsonRpcSuccessResponse {
     pub jsonrpc: JsonRpcVersion,
     pub id: JsonRpcId,
@@ -161,6 +161,66 @@ pub enum JsonRpcMessage {
     Request(JsonRpcRequest),
     Notification(JsonRpcNotification),
     Response(JsonRpcResponse),
+}
+
+// The members a message carries may nest as deep as `JSON.parse` reads, deeper than `Value`'s recursive clone fits
+// on the stack, so the messages copy them with `pi_js::depth::clone_value`.
+
+impl Clone for JsonRpcRequest {
+    fn clone(&self) -> JsonRpcRequest {
+        JsonRpcRequest {
+            jsonrpc: self.jsonrpc,
+            id: self.id.clone(),
+            method: self.method.clone(),
+            params: self.params.as_ref().map(pi_js::depth::clone_value),
+        }
+    }
+}
+
+impl Clone for JsonRpcNotification {
+    fn clone(&self) -> JsonRpcNotification {
+        JsonRpcNotification {
+            jsonrpc: self.jsonrpc,
+            method: self.method.clone(),
+            params: self.params.as_ref().map(pi_js::depth::clone_value),
+        }
+    }
+}
+
+impl Clone for JsonRpcSuccessResponse {
+    fn clone(&self) -> JsonRpcSuccessResponse {
+        JsonRpcSuccessResponse {
+            jsonrpc: self.jsonrpc,
+            id: self.id.clone(),
+            result: pi_js::depth::clone_value(&self.result),
+        }
+    }
+}
+
+impl Clone for JsonRpcErrorObject {
+    fn clone(&self) -> JsonRpcErrorObject {
+        JsonRpcErrorObject {
+            code: self.code,
+            message: self.message.clone(),
+            data: self.data.as_ref().map(pi_js::depth::clone_value),
+        }
+    }
+}
+
+impl JsonRpcMessage {
+    /// Drops the message with `pi_js::drop_deep`, where a member nested thousands of levels deep would overflow
+    /// the stack in `Value`'s own drop.
+    pub fn drop_deep(self) {
+        let value = match self {
+            JsonRpcMessage::Request(JsonRpcRequest { params, .. })
+            | JsonRpcMessage::Notification(JsonRpcNotification { params, .. }) => params,
+            JsonRpcMessage::Response(JsonRpcResponse::Success(response)) => Some(response.result),
+            JsonRpcMessage::Response(JsonRpcResponse::Error(response)) => response.error.data,
+        };
+        if let Some(value) = value {
+            pi_js::drop_deep(value);
+        }
+    }
 }
 
 /// `JSON_RPC_ERROR_CODES`.

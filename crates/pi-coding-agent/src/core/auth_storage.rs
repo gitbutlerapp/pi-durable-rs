@@ -66,7 +66,55 @@ use crate::utils::paths::{
 use crate::utils::text::strip_bom;
 
 /// `Record<string, Credential>` as auth.json stores it.
-pub type AuthStorageData = serde_json::Map<String, Value>;
+///
+/// An entry nests as deep as `JSON.parse` reads, deeper than `Value`'s recursive clone and drop fit on the stack, so
+/// the data copies itself with `pi_js::depth::clone_object` and drops itself with `pi_js::drop_deep`. Writing it
+/// refuses such an entry, as upstream's `JSON.stringify` throws on it (`stringify_storage_data`).
+#[derive(Debug, Default, PartialEq)]
+pub struct AuthStorageData(serde_json::Map<String, Value>);
+
+impl AuthStorageData {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The entries as a JSON object.
+    pub fn into_inner(mut self) -> serde_json::Map<String, Value> {
+        std::mem::take(&mut self.0)
+    }
+}
+
+impl From<serde_json::Map<String, Value>> for AuthStorageData {
+    fn from(entries: serde_json::Map<String, Value>) -> Self {
+        Self(entries)
+    }
+}
+
+impl Clone for AuthStorageData {
+    fn clone(&self) -> Self {
+        Self(pi_js::depth::clone_object(&self.0))
+    }
+}
+
+impl std::ops::Deref for AuthStorageData {
+    type Target = serde_json::Map<String, Value>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for AuthStorageData {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl Drop for AuthStorageData {
+    fn drop(&mut self) {
+        pi_js::drop_deep(Value::Object(std::mem::take(&mut self.0)));
+    }
+}
 
 // On Windows, a just-removed lock directory can stay "delete pending" while another process
 // (antivirus, indexer, another pi checking the lock) still has it open. mkdir then fails with
@@ -614,9 +662,14 @@ fn stored_credential(value: &Value) -> Option<Credential> {
 /// `{ ...credential, key: resolveConfigValue(credential.key, credential.env) }` for an entry of type `api_key` that
 /// is no valid `ApiKeyCredential`, which upstream's erased types resolve all the same. An entry without a `key` is
 /// returned as it is.
-fn resolve_unknown_api_key(mut object: serde_json::Map<String, Value>) -> Result<Value, AuthError> {
+fn resolve_unknown_api_key(object: serde_json::Map<String, Value>) -> Result<Value, AuthError> {
+    // The entry may nest as deep as `JSON.parse` reads; dropped without recursion when the key fails.
+    let mut object = pi_js::DropDeep(Value::Object(object));
+    let Value::Object(object) = &mut *object else {
+        unreachable!("an object")
+    };
     let key = match object.get("key") {
-        None => return Ok(Value::Object(object)),
+        None => return Ok(Value::Object(std::mem::take(object))),
         Some(Value::String(key)) => key.clone(),
         // `config.startsWith(...)` on a key that is no string.
         Some(Value::Null) => {
@@ -641,7 +694,7 @@ fn resolve_unknown_api_key(mut object: serde_json::Map<String, Value>) -> Result
         Some(resolved) => object.insert("key".into(), Value::String(resolved)),
         None => object.shift_remove("key"),
     };
-    Ok(Value::Object(object))
+    Ok(Value::Object(std::mem::take(object)))
 }
 
 /// `credential.type` of a stored entry, as `list` reports it.
@@ -650,7 +703,7 @@ fn stored_credential_type(credential: &Value) -> Result<CredentialType, AuthErro
         Value::Null => Err(auth_error(
             "Cannot read properties of null (reading 'type')",
         )),
-        credential => Ok(Credential::from_json(credential.clone()).type_()),
+        credential => Ok(Credential::from_json(pi_js::depth::clone_value(credential)).type_()),
     }
 }
 
@@ -696,10 +749,14 @@ impl ReadOnlyAuthStorage {
         let parsed =
             parsed.map_err(|message| auth_error(format!("Failed to read auth.json: {message}")))?;
 
-        let Value::Object(parsed) = parsed else {
-            return Err(auth_error("Invalid auth.json: expected an object"));
+        let parsed = match parsed {
+            Value::Object(parsed) => AuthStorageData::from(parsed),
+            other => {
+                pi_js::drop_deep(other);
+                return Err(auth_error("Invalid auth.json: expected an object"));
+            }
         };
-        for (provider_id, credential) in &parsed {
+        for (provider_id, credential) in parsed.iter() {
             let Value::Object(value) = credential else {
                 return Err(invalid_credential(provider_id));
             };
@@ -886,8 +943,11 @@ fn parse_storage_data(content: Option<&str>) -> Result<AuthStorageData, AuthErro
         return Ok(AuthStorageData::new());
     };
     match pi_js::json_parse(strip_bom(content)) {
-        Ok(Value::Object(data)) => Ok(data),
-        Ok(_) => Err(auth_error("Invalid auth.json: expected an object")),
+        Ok(Value::Object(data)) => Ok(data.into()),
+        Ok(other) => {
+            pi_js::drop_deep(other);
+            Err(auth_error("Invalid auth.json: expected an object"))
+        }
         Err(error) => Err(Box::new(error)),
     }
 }
@@ -902,9 +962,19 @@ fn update_read_state(
     read_state.revision = revision;
 }
 
-/// `JSON.stringify(data, null, 2)`.
-fn stringify_storage_data(data: &AuthStorageData) -> String {
-    pi_js::stringify_pretty(&Value::Object(data.clone()), 2)
+/// `JSON.stringify(data, null, 2)`, or the `RangeError` it throws for an entry nested deeper than the stack holds,
+/// which fails the write before anything is written.
+fn stringify_storage_data(data: &AuthStorageData) -> Result<String, AuthError> {
+    if data
+        .values()
+        .any(|entry| pi_js::depth::deeper_than(entry, pi_js::MAX_DEPTH - 1))
+    {
+        return Err(Box::new(pi_js::StackOverflow));
+    }
+    Ok(pi_js::stringify_pretty(
+        &Value::Object(pi_js::depth::clone_object(data)),
+        2,
+    ))
 }
 
 /// The `finally` of `readLatestData`: the reader leaves, and the last one aborts a reload nobody waits for.
@@ -991,7 +1061,7 @@ impl AuthStorage {
         let _ = storage.with_lock(|_| {
             Ok(LockResult {
                 result: (),
-                next: Some(stringify_storage_data(&data)),
+                next: Some(stringify_storage_data(&data)?),
             })
         });
         Self::from_storage(Arc::new(storage))
@@ -1140,10 +1210,15 @@ impl AuthStorage {
                     ..credential
                 }))),
             },
-            Some(Credential::Unknown(Value::Object(object)))
-                if object.get("type").and_then(Value::as_str) == Some("api_key") =>
+            Some(Credential::Unknown(value))
+                if value.get("type").and_then(Value::as_str) == Some("api_key") =>
             {
-                Ok(Some(Credential::Unknown(resolve_unknown_api_key(object)?)))
+                let Value::Object(object) = value.into_inner() else {
+                    unreachable!("an entry with a type is an object")
+                };
+                Ok(Some(Credential::Unknown(pi_js::DropDeep(
+                    resolve_unknown_api_key(object)?,
+                ))))
             }
             credential => Ok(credential),
         }
@@ -1182,8 +1257,11 @@ impl AuthStorage {
                     });
                 };
 
-                current_data.insert(provider, next.to_json());
-                let content = stringify_storage_data(&current_data);
+                // The entry it replaces may nest as deep as `JSON.parse` reads.
+                if let Some(replaced) = current_data.insert(provider, next.to_json()) {
+                    pi_js::drop_deep(replaced);
+                }
+                let content = stringify_storage_data(&current_data)?;
                 let mut outcome = locked_outcome.lock();
                 outcome.latest_data = Arc::new(current_data);
                 outcome.written = Some(next.clone());
@@ -1210,10 +1288,10 @@ impl AuthStorage {
             // again, so signing in to a secrets manager and saving the key again recovers from a failure.
             let written_key = match &written {
                 Some(Credential::ApiKey(credential)) => credential.key.as_deref(),
-                Some(Credential::Unknown(Value::Object(object)))
-                    if object.get("type").and_then(Value::as_str) == Some("api_key") =>
+                Some(Credential::Unknown(value))
+                    if value.get("type").and_then(Value::as_str) == Some("api_key") =>
                 {
-                    object.get("key").and_then(Value::as_str)
+                    value.get("key").and_then(Value::as_str)
                 }
                 _ => None,
             };
@@ -1236,8 +1314,10 @@ impl AuthStorage {
         let operation = self.storage.with_lock_async(
             move |content| async move {
                 let mut current_data = parse_storage_data(content.as_deref())?;
-                current_data.shift_remove(&provider);
-                let content = stringify_storage_data(&current_data);
+                if let Some(removed) = current_data.shift_remove(&provider) {
+                    pi_js::drop_deep(removed);
+                }
+                let content = stringify_storage_data(&current_data)?;
                 *locked_latest_data.lock() = Arc::new(current_data);
                 Ok(LockResult {
                     result: (),
@@ -1921,7 +2001,7 @@ mod tests {
     fn erased_storage() -> AuthStorage {
         // SAFETY: no other test reads or writes this variable.
         unsafe { std::env::set_var("PI_TEST_AUTH_STORAGE_ERASED_KEY", "env-key") };
-        AuthStorage::in_memory(Some(erased_entries().as_object().unwrap().clone()))
+        AuthStorage::in_memory(Some(erased_entries().as_object().unwrap().clone().into()))
     }
 
     #[tokio::test]
@@ -1992,7 +2072,8 @@ mod tests {
             json!({ "a": { "type": "api_key", "key": "k" }, "n": null })
                 .as_object()
                 .unwrap()
-                .clone(),
+                .clone()
+                .into(),
         ));
         assert_eq!(
             with_null.list(none()).await.unwrap_err().to_string(),
@@ -2172,11 +2253,11 @@ mod tests {
                             Credential::OAuth(_) => unreachable!("no valid OAuth entry here"),
                             Credential::Unknown(mut value) => {
                                 let type_ = value.get("type").cloned().unwrap_or(Value::Null);
-                                let deep = match &mut value {
+                                let deep = match &mut *value {
                                     Value::Object(object) => object.shift_remove("deep"),
                                     _ => None,
                                 };
-                                pi_js::drop_deep(value);
+                                drop(value);
                                 (type_, Value::Null, deep)
                             }
                         };
@@ -2195,6 +2276,187 @@ mod tests {
                     .unwrap();
                 assert_eq!(actual, expected, "{depth} {provider_id} {auth_path}");
             }
+        }
+    }
+
+    /// `credential.type` as JSON, `null` for `undefined`.
+    fn type_json(type_: CredentialType) -> Value {
+        match type_ {
+            CredentialType::ApiKey => json!("api_key"),
+            CredentialType::OAuth => json!("oauth"),
+            CredentialType::Other(value) => value.unwrap_or(Value::Null),
+        }
+    }
+
+    /// `credentialReport` of oracle/adapters/json-depth.mjs: `{type, key, depth of its deep member}`.
+    fn credential_report(credential: Option<Credential>) -> Value {
+        let Some(credential) = credential else {
+            return Value::Null;
+        };
+        let type_ = type_json(credential.type_());
+        let (key, depth) = match &credential {
+            Credential::ApiKey(credential) => (
+                json!(credential.key),
+                credential
+                    .extra
+                    .get("deep")
+                    .map_or(0, pi_js::depth::depth_of),
+            ),
+            Credential::OAuth(credential) => (
+                Value::Null,
+                credential
+                    .extra
+                    .get("deep")
+                    .map_or(0, pi_js::depth::depth_of),
+            ),
+            Credential::Unknown(value) => (
+                value
+                    .get("key")
+                    .map_or(Value::Null, pi_js::depth::clone_value),
+                value.get("deep").map_or(0, pi_js::depth::depth_of),
+            ),
+        };
+        json!({ "type": type_, "key": key, "depth": depth })
+    }
+
+    /// What `authStorage` of oracle/adapters/json-depth.mjs reports for `steps`, from the Rust `AuthStorage`.
+    async fn auth_storage_report(auth_path: &str, steps: &[Value]) -> Value {
+        let storage = AuthStorage::create(Some(auth_path)).unwrap();
+        let mut reports = Vec::new();
+        for step in steps {
+            let provider = step[1].as_str().unwrap_or_default();
+            let options = AuthOperationOptions::default;
+            let result: Result<Value, AuthError> = match step[0].as_str().unwrap() {
+                "read" => storage
+                    .read(provider, options())
+                    .await
+                    .map(credential_report),
+                "list" => storage.list(options()).await.map(|infos| {
+                    infos
+                        .into_iter()
+                        .map(|info| json!([info.provider_id, type_json(info.type_)]))
+                        .collect()
+                }),
+                "modify" => {
+                    let key = step[2].as_str().unwrap().to_owned();
+                    storage
+                        .modify(
+                            provider,
+                            Box::new(move |current| {
+                                Box::pin(async move {
+                                    Ok(Some(match current {
+                                        Some(Credential::ApiKey(credential)) => {
+                                            Credential::ApiKey(ApiKeyCredential {
+                                                key: Some(key),
+                                                ..credential
+                                            })
+                                        }
+                                        Some(_) => {
+                                            unreachable!("only api_key entries are modified")
+                                        }
+                                        None => Credential::ApiKey(ApiKeyCredential {
+                                            key: Some(key),
+                                            ..ApiKeyCredential::default()
+                                        }),
+                                    }))
+                                })
+                            }),
+                            options(),
+                        )
+                        .await
+                        .map(credential_report)
+                }
+                "delete" => storage
+                    .delete(provider, options())
+                    .await
+                    .map(|()| Value::Null),
+                "file" => Ok(json!(std::fs::read_to_string(auth_path).unwrap())),
+                other => unreachable!("{other}"),
+            };
+            reports.push(match result {
+                Ok(report) => json!({ "ok": report }),
+                Err(error) => {
+                    let name = if error.downcast_ref::<pi_js::StackOverflow>().is_some() {
+                        "RangeError"
+                    } else {
+                        "Error"
+                    };
+                    json!({ "error": { "name": name, "message": error.to_string() } })
+                }
+            });
+        }
+        Value::Array(reports)
+    }
+
+    /// `AuthStorage` reading and writing auth.json files whose entries nest 100,000 levels deep, on a thread with a
+    /// 2 MiB stack: reads and lists keep the entries as upstream does, and a write fails with the `RangeError`
+    /// upstream's `JSON.stringify` throws, leaving the file as it was, until the deep entry is deleted.
+    #[test]
+    fn reads_and_writes_auth_json_nested_100_000_levels_deep_as_upstream() {
+        let dir = tempfile::tempdir().unwrap();
+        let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+        let cases = [
+            (
+                format!(
+                    r#"{{"anthropic":{{"type":"api_key","key":"sk","deep":{deep}}},"openai":{{"type":"api_key","key":"o"}}}}"#
+                ),
+                json!([
+                    ["read", "anthropic"],
+                    ["list"],
+                    ["modify", "openai", "o2"],
+                    ["modify", "anthropic", "sk2"],
+                    ["modify", "new", "n"],
+                    ["read", "openai"],
+                    ["delete", "anthropic"],
+                    ["file"],
+                    ["read", "anthropic"],
+                    ["modify", "openai", "o3"],
+                    ["file"],
+                ]),
+            ),
+            (
+                format!(
+                    r#"{{"broken":{{"type":"oauth","deep":{deep}}},"other":{{"type":"x","deep":{deep}}}}}"#
+                ),
+                json!([
+                    ["read", "broken"],
+                    ["read", "other"],
+                    ["list"],
+                    ["delete", "broken"],
+                    ["file"]
+                ]),
+            ),
+        ];
+        for (index, (content, steps)) in cases.into_iter().enumerate() {
+            let steps = steps.as_array().unwrap().clone();
+            let rust_path = dir.path().join(format!("rust-{index}.json"));
+            let upstream_path = dir.path().join(format!("upstream-{index}.json"));
+            std::fs::write(&rust_path, &content).unwrap();
+            std::fs::write(&upstream_path, &content).unwrap();
+            let expected = pi_oracle::Oracle::shared()
+                .call(
+                    "./adapters/json-depth.mjs",
+                    "authStorage",
+                    &[
+                        json!(upstream_path.to_str().unwrap()),
+                        Value::Array(steps.clone()),
+                    ],
+                )
+                .unwrap();
+            let rust_path = rust_path.to_str().unwrap().to_owned();
+            let actual = std::thread::Builder::new()
+                .stack_size(2 * 1024 * 1024)
+                .spawn(move || {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .unwrap()
+                        .block_on(auth_storage_report(&rust_path, &steps))
+                })
+                .unwrap()
+                .join()
+                .unwrap();
+            assert_eq!(actual, expected, "case {index}");
         }
     }
 }

@@ -94,7 +94,7 @@ fn spread(base: &JsonValue, extra: JsonValue) -> JsonValue {
 
 /// A storage type read from its JSON, as upstream writes it as an object literal.
 fn de<T: DeserializeOwned>(value: JsonValue) -> T {
-    serde_json::from_value(value.clone())
+    pi_js::from_value(value.clone())
         .unwrap_or_else(|error| panic!("conformance value {value} does not parse: {error}"))
 }
 

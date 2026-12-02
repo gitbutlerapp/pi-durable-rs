@@ -490,7 +490,7 @@ mod tests {
                 };
                 async move {
                     if call == 1 {
-                        let mut message: AssistantMessage = serde_json::from_value(serde_json::json!({
+                        let mut message: AssistantMessage = pi_js::from_value(serde_json::json!({
                             "role": "assistant",
                             "content": [],
                             "api": "test-api",

@@ -583,7 +583,7 @@ fn inbox_items(inbox: &chord::delta::Draft) -> Result<Vec<InboxItem>, AbortReaso
         .at("items")
         .and_then(|items| items.value())
         .map_err(draft_error)?;
-    serde_json::from_value(items.to_value()).map_err(AbortReason::error)
+    pi_js::from_value(items.to_value()).map_err(AbortReason::error)
 }
 
 /// Admit a submission inside a commit (spec §6); both `Conversation.submit()` forms and conversation-owned

@@ -14,6 +14,7 @@
 
 use std::fmt;
 
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -33,33 +34,67 @@ impl std::error::Error for JsonSyntaxError {}
 
 /// `JSON.parse(text)`, at any nesting depth.
 pub fn json_parse(text: &str) -> Result<Value, JsonSyntaxError> {
-    match from_str::<ParsedValue>(text) {
-        Ok(ParsedValue(value)) => Ok(value),
-        Err(error) => Err(JsonSyntaxError {
-            message: v8_json_parse_error(text).unwrap_or_else(|| error.to_string()),
-        }),
-    }
+    let mut deserializer = serde_json::Deserializer::from_str(text);
+    deserializer.disable_recursion_limit();
+    let parsed = ParsedValue::deserialize(serde_stacker::Deserializer::new(&mut deserializer))
+        .and_then(|ParsedValue(value)| match deserializer.end() {
+            Ok(()) => Ok(value),
+            Err(error) => {
+                crate::drop_deep(value);
+                Err(error)
+            }
+        });
+    parsed.map_err(|error| JsonSyntaxError {
+        message: v8_json_parse_error(text).unwrap_or_else(|| error.to_string()),
+    })
 }
 
 /// `JSON.parse(text)` read as a `T`, where upstream casts what `JSON.parse` returns: `serde_json::from_str` without
-/// the recursion limit and on a growing stack (64 KiB red zone, 2 MiB segments), so it reads any depth
-/// [`json_parse`] reads. On a syntax error after a deeply nested member, `T`'s own visitor drops that member
-/// recursively; [`json_parse`] does not, so text that may be malformed and deep is parsed to a `Value` with it.
+/// the recursion limit, so it reads any depth [`json_parse`] reads. A text that nests deeper than a few levels is
+/// read on a stack sized for its depth (`depth::on_stack_for`): `T`'s visitors recurse once per level, and on a
+/// syntax or type error after a deeply nested member they drop that member recursively, so neither may overflow the
+/// thread's stack. A `T` that keeps such a member is the caller's to drop with [`crate::drop_deep`].
 pub fn from_str<T: DeserializeOwned>(text: &str) -> serde_json::Result<T> {
-    let mut deserializer = serde_json::Deserializer::from_str(text);
-    deserializer.disable_recursion_limit();
-    let value = T::deserialize(serde_stacker::Deserializer::new(&mut deserializer))?;
-    deserializer.end()?;
-    Ok(value)
+    from_slice(text.as_bytes())
 }
 
 /// [`from_str`] of UTF-8 bytes, as `JSON.parse` of a decoded response body.
 pub fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
-    let mut deserializer = serde_json::Deserializer::from_slice(bytes);
-    deserializer.disable_recursion_limit();
-    let value = T::deserialize(serde_stacker::Deserializer::new(&mut deserializer))?;
-    deserializer.end()?;
-    Ok(value)
+    crate::depth::on_stack_for(text_depth(bytes), || {
+        let mut deserializer = serde_json::Deserializer::from_slice(bytes);
+        deserializer.disable_recursion_limit();
+        let value = T::deserialize(&mut deserializer)?;
+        deserializer.end()?;
+        Ok(value)
+    })
+}
+
+/// How many arrays and objects a JSON text opens inside one another at most, found without parsing it: brackets
+/// inside strings do not count. For a malformed text it bounds what a parse of it reaches.
+fn text_depth(bytes: &[u8]) -> usize {
+    let (mut depth, mut deepest) = (0usize, 0usize);
+    let (mut in_string, mut escaped) = (false, false);
+    for &byte in bytes {
+        if in_string {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'[' | b'{' => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    deepest
 }
 
 /// A `Value` read as `Value`'s own `Deserialize` reads it, except that when the text turns out malformed the members
@@ -605,6 +640,120 @@ mod tests {
         let message: Message = from_slice(text.as_bytes()).unwrap();
         crate::drop_deep(message.payload);
         assert!(serde_json::from_str::<Message>(&text).is_err());
+    }
+
+    /// Runs `f` on a thread with a 2 MiB stack, the size Rust gives a spawned thread and a test.
+    fn on_2_mib_stack(f: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn from_str_errors_after_members_nested_100_000_levels_deep_fail_as_upstream_on_a_2_mib_stack()
+    {
+        #[derive(Debug, serde::Deserialize)]
+        #[allow(dead_code)]
+        struct Message {
+            kind: String,
+            payload: Value,
+        }
+        let deep = nested_arrays(100_000);
+        let texts = [
+            // A syntax error after a kept member, after an ignored one, and inside an array of deep members.
+            format!(r#"{{"payload":{deep},"kind":"deep"}} x"#),
+            format!(r#"{{"ignored":{deep},"kind":"deep","payload":1,"#),
+            format!(r#"{{"kind":"deep","payload":[{deep},{deep}"#),
+            // A type error after a kept member, where upstream's cast reads it as is.
+            format!(r#"{{"payload":{deep},"kind":5}}"#),
+        ];
+        let upstream: Vec<Value> = texts
+            .iter()
+            .map(|text| upstream_parse_report(text))
+            .collect();
+        on_2_mib_stack(move || {
+            for (index, text) in texts.iter().enumerate() {
+                let error = from_str::<Message>(text).unwrap_err();
+                if index < 3 {
+                    assert!(error.is_syntax() || error.is_eof(), "{index}: {error}");
+                    assert_eq!(parse_report(text), upstream[index], "{index}");
+                } else {
+                    assert!(error.is_data(), "{error}");
+                    assert_eq!(upstream[index]["depth"], json!(100_001));
+                }
+                assert!(from_slice::<Message>(text.as_bytes()).is_err());
+                match from_str::<Value>(text) {
+                    Ok(value) => {
+                        assert_eq!(index, 3);
+                        crate::drop_deep(value);
+                    }
+                    Err(error) => assert!(index < 3, "{error}"),
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn from_value_reads_values_nested_100_000_levels_deep_on_a_2_mib_stack() {
+        #[derive(Debug, serde::Deserialize)]
+        #[serde(tag = "type")]
+        enum Tagged {
+            #[serde(rename = "kept")]
+            Kept { payload: Value },
+            #[serde(rename = "ignored")]
+            Ignored { name: String },
+        }
+        /// An object of `members`, built without `json!`, whose `to_value` of each member recurses.
+        fn object(members: Vec<(&str, Value)>) -> Value {
+            Value::Object(
+                members
+                    .into_iter()
+                    .map(|(k, v)| (k.to_owned(), v))
+                    .collect(),
+            )
+        }
+        on_2_mib_stack(|| {
+            let deep = || crate::json_parse(&nested_arrays(100_000)).unwrap();
+            let ignored = object(vec![
+                ("type", json!("ignored")),
+                ("name", json!("n")),
+                ("extra", deep()),
+            ]);
+            let Tagged::Ignored { name } = crate::from_value(ignored).unwrap() else {
+                panic!("not ignored");
+            };
+            assert_eq!(name, "n");
+            let kept = object(vec![
+                ("type", json!("kept")),
+                ("payload", deep()),
+                ("extra", deep()),
+            ]);
+            let Tagged::Kept { payload } = crate::from_value(kept).unwrap() else {
+                panic!("not kept");
+            };
+            assert_eq!(depth_of(&payload), 100_000);
+            crate::drop_deep(payload);
+            let invalid = object(vec![
+                ("type", json!("ignored")),
+                ("extra", deep()),
+                ("name", json!(5)),
+            ]);
+            assert!(crate::from_value::<Tagged>(invalid).is_err());
+            let unknown = object(vec![("type", json!("other")), ("payload", deep())]);
+            assert!(crate::from_value::<Tagged>(unknown).is_err());
+            let untyped = object(vec![
+                ("payload", deep()),
+                ("type", json!("kept")),
+                ("name", json!(5)),
+            ]);
+            let Tagged::Kept { payload } = crate::from_value(untyped).unwrap() else {
+                panic!("not kept");
+            };
+            crate::drop_deep(payload);
+        });
     }
 
     #[test]

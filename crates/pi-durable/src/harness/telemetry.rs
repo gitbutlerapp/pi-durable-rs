@@ -147,7 +147,7 @@ fn schema_json() -> JsonValue {
 /// Durable's content-free span, event, and metric vocabulary. IDs address durable records, never content.
 pub static DURABLE_TELEMETRY_SCHEMA: LazyLock<TelemetrySchemaDefinition> = LazyLock::new(|| {
     define_telemetry_schema(
-        serde_json::from_value(schema_json())
+        pi_js::from_value(schema_json())
             .expect("the durable telemetry schema is a telemetry schema"),
     )
 });

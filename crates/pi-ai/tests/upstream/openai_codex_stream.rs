@@ -783,7 +783,7 @@ mod openai_codex_streaming {
             &context,
             Some(sse_options(&token, |options| {
                 options.on_provider_stream_event = Some(Arc::new(move |event, event_model| {
-                    events.lock().push(event);
+                    events.lock().push(event.into_inner());
                     models.lock().push(event_model.clone());
                     Box::pin(async { Ok(()) })
                 }));
@@ -1913,7 +1913,7 @@ mod openai_codex_streaming {
                 options.session_id = Some("session-auto".to_owned());
                 options.transport = Some(Transport::Auto);
                 options.on_provider_stream_event = Some(Arc::new(move |event, event_model| {
-                    events.lock().push(event);
+                    events.lock().push(event.into_inner());
                     models.lock().push(event_model.clone());
                     Box::pin(async { Ok(()) })
                 }));

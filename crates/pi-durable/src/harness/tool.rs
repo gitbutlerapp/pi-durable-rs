@@ -321,8 +321,8 @@ fn migrate(
         input
     };
     Ok(TaskMigration {
-        input: serde_json::from_value(input).map_err(AbortReason::error)?,
-        checkpoint: serde_json::from_value(checkpoint).map_err(AbortReason::error)?,
+        input: pi_js::from_value(input).map_err(AbortReason::error)?,
+        checkpoint: pi_js::from_value(checkpoint).map_err(AbortReason::error)?,
     })
 }
 
@@ -1501,7 +1501,7 @@ impl NestedToolCall for NestedCall {
                 &self.name,
                 settled.state.outcome(),
             )),
-            Some(stored) => serde_json::from_value(stored).map_err(AbortReason::error),
+            Some(stored) => pi_js::from_value(stored).map_err(AbortReason::error),
         }
     }
 }
@@ -1752,7 +1752,7 @@ impl ToolExecutionApi for Api {
                         // Opened, or created empty for a key not used yet.
                         let member = nested_call_doc(tx, task_id, &key).await?;
                         let state: NestedCallState =
-                            serde_json::from_value(member.value().map_err(draft_error)?.to_value())
+                            pi_js::from_value(member.value().map_err(draft_error)?.to_value())
                                 .map_err(AbortReason::error)?;
                         if let Some(existing_id) = state.task_id {
                             let existing = if state.kind == Some(NestedCallKind::Task) {
@@ -2725,7 +2725,7 @@ async fn start_nested_call(
                     async move {
                         // Opened, or created empty for a key not made yet.
                         let state_draft = nested_call_doc(tx, task_id, &key).await?;
-                        let state: NestedCallState = serde_json::from_value(
+                        let state: NestedCallState = pi_js::from_value(
                             state_draft.value().map_err(draft_error)?.to_value(),
                         )
                         .map_err(AbortReason::error)?;
@@ -2736,7 +2736,7 @@ async fn start_nested_call(
                                 tx.task(existing).await?.map(|task| task.input)
                             };
                             let same = input
-                                .and_then(|input| serde_json::from_value::<ToolTaskInput>(input).ok())
+                                .and_then(|input| pi_js::from_value::<ToolTaskInput>(input).ok())
                                 .is_some_and(|input| match input {
                                     ToolTaskInput::Nested { call: made, .. } => {
                                         made.name == name
@@ -3053,7 +3053,7 @@ pub async fn append_tool_result(
 fn typed_entry(record: EntryRecord) -> Result<TypedEntry<ToolResultData>, AbortReason> {
     let data = record
         .data
-        .map(serde_json::from_value)
+        .map(pi_js::from_value)
         .transpose()
         .map_err(AbortReason::error)?;
     Ok(TypedEntry {
@@ -3199,7 +3199,7 @@ fn snapshot_slot(live: &JsonObject, task_id: TaskId) -> Option<SlotProgress> {
             .as_array()?
             .iter()
             .find(|slot| slot.get("taskId").and_then(Json::as_f64) == Some(id))
-            .and_then(|slot| serde_json::from_value(slot.to_value()).ok())
+            .and_then(|slot| pi_js::from_value(slot.to_value()).ok())
     })
 }
 
@@ -3264,22 +3264,21 @@ mod tests {
     #[test]
     fn tool_task_results_read_a_version_1_result_as_a_model_issued_calls() {
         let v1: ToolTaskResult =
-            serde_json::from_value(json!({ "entryId": 4, "control": { "terminate": true } }))
-                .unwrap();
+            pi_js::from_value(json!({ "entryId": 4, "control": { "terminate": true } })).unwrap();
         assert_eq!(
             serde_json::to_value(&v1).unwrap(),
             json!({ "kind": "model", "entryId": 4, "control": { "terminate": true } })
         );
         let model: ToolTaskResult =
-            serde_json::from_value(json!({ "kind": "model", "entryId": 5 })).unwrap();
+            pi_js::from_value(json!({ "kind": "model", "entryId": 5 })).unwrap();
         assert_eq!(
             pi_js::stringify(&serde_json::to_value(&model).unwrap()),
             r#"{"kind":"model","entryId":5}"#
         );
-        let nested: ToolTaskResult = serde_json::from_value(json!({ "kind": "nested" })).unwrap();
+        let nested: ToolTaskResult = pi_js::from_value(json!({ "kind": "nested" })).unwrap();
         assert_eq!(nested, ToolTaskResult::Nested);
-        assert!(serde_json::from_value::<ToolTaskResult>(json!({ "kind": "other" })).is_err());
-        assert!(serde_json::from_value::<ToolTaskResult>(json!({})).is_err());
+        assert!(pi_js::from_value::<ToolTaskResult>(json!({ "kind": "other" })).is_err());
+        assert!(pi_js::from_value::<ToolTaskResult>(json!({})).is_err());
     }
 
     #[test]
@@ -3303,7 +3302,7 @@ mod tests {
             pi_js::stringify(&serde_json::to_value(&intent).unwrap()),
             r#"{"phase":"execute","arguments":{"path":"a.txt"},"replay":"unsafe"}"#
         );
-        let parked: ToolTaskCheckpoint = serde_json::from_value(
+        let parked: ToolTaskCheckpoint = pi_js::from_value(
             json!({ "phase": "parked", "arguments": {}, "replay": "safe", "checkpoint": null }),
         )
         .unwrap();
@@ -3434,7 +3433,7 @@ mod tests {
     }
 
     fn record(kind: &str, state: JsonValue) -> TaskRecord {
-        serde_json::from_value(json!({
+        pi_js::from_value(json!({
             "id": 12,
             "conversationId": 1,
             "kind": kind,
@@ -3932,7 +3931,7 @@ mod tests {
     /// A Session with an assistant entry calling `read`, and the running tool task for that call.
     async fn model_call(arguments: JsonValue) -> (Arc<SessionImpl>, Running) {
         let session = session_with_root().await;
-        let assistant: Message = serde_json::from_value(json!({
+        let assistant: Message = pi_js::from_value(json!({
             "role": "assistant",
             "content": [{ "type": "toolCall", "id": "call-1", "name": "read", "arguments": arguments }],
             "api": "openai-responses",
@@ -3962,7 +3961,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let task: Running = serde_json::from_value(json!({
+        let task: Running = pi_js::from_value(json!({
             "id": 12,
             "conversationId": 1,
             "kind": "pi.tool",

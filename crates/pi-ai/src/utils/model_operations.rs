@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn narrows_by_type_and_reports_the_model() {
-        let chat: AnyModel = serde_json::from_value(serde_json::json!({
+        let chat: AnyModel = pi_js::from_value(serde_json::json!({
             "id": "m", "name": "M", "api": "faux", "provider": "p", "baseUrl": "", "input": ["text"],
             "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
             "reasoning": false, "contextWindow": 1, "maxTokens": 1

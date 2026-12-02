@@ -840,7 +840,7 @@ mod tests {
     use super::*;
 
     fn record(value: serde_json::Value) -> TaskRecord {
-        serde_json::from_value(value).unwrap()
+        pi_js::from_value(value).unwrap()
     }
 
     fn task(id: u64, state: serde_json::Value) -> TaskRecord {

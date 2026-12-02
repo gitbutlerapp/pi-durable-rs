@@ -114,7 +114,7 @@ pub fn validate_mcp_server_config(
             return invalid(format!("server \"{name}\": {error}"));
         }
         // The fields were checked one by one, so the entry reads as the typed config.
-        return match serde_json::from_value(raw.clone()) {
+        return match pi_js::from_value(raw.clone()) {
             Ok(config) => McpServerConfigResult::Http { config },
             Err(error) => invalid(format!("server \"{name}\": {error}")),
         };
@@ -123,7 +123,7 @@ pub fn validate_mcp_server_config(
         if let Some(error) = validate_stdio_fields(entry) {
             return invalid(format!("server \"{name}\": {error}"));
         }
-        return match serde_json::from_value(raw.clone()) {
+        return match pi_js::from_value(raw.clone()) {
             Ok(config) => McpServerConfigResult::Stdio { config },
             Err(error) => invalid(format!("server \"{name}\": {error}")),
         };

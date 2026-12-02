@@ -337,9 +337,9 @@ impl<'de> Deserialize<'de> for ProviderModelConfig {
         use serde::de::Error as _;
         let value = Value::deserialize(deserializer)?;
         let result = match value.get("type").and_then(Value::as_str) {
-            None | Some("chat") => serde_json::from_value(value).map(Self::Chat),
-            Some("image") => serde_json::from_value(value).map(Self::Image),
-            Some("classifier") => serde_json::from_value(value).map(Self::Classifier),
+            None | Some("chat") => pi_js::from_value(value).map(Self::Chat),
+            Some("image") => pi_js::from_value(value).map(Self::Image),
+            Some("classifier") => pi_js::from_value(value).map(Self::Classifier),
             Some(other) => return Err(D::Error::custom(format!("unknown model type {other:?}"))),
         };
         result.map_err(D::Error::custom)
@@ -531,7 +531,7 @@ fn merge_input_limits(
             }
         },
     }
-    serde_json::from_value(Value::Object(merged)).ok()
+    pi_js::from_value(Value::Object(merged)).ok()
 }
 
 fn merge_sampling_params_by_thinking_level(
@@ -796,7 +796,7 @@ fn extension_model_from_definition(
     model.insert("provider".to_owned(), Value::String(provider_id.to_owned()));
     model.insert("baseUrl".to_owned(), Value::String(base_url.to_owned()));
     model.shift_remove("headers");
-    serde_json::from_value(Value::Object(model)).map_err(|error| {
+    pi_js::from_value(Value::Object(model)).map_err(|error| {
         compose_error(format!(
             "Provider {provider_id}, model {}: {error}",
             definition.id()
@@ -1936,7 +1936,7 @@ mod tests {
     }
 
     fn config(json: Value) -> ModelsJsonProvider {
-        serde_json::from_value(json).unwrap()
+        pi_js::from_value(json).unwrap()
     }
 
     /// Refreshes a provider whose extension refreshes to a model without an api, with a publish that runs updates
@@ -1949,7 +1949,7 @@ mod tests {
                     "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
                     "contextWindow": 1, "maxTokens": 1
                 });
-                async move { Ok(vec![serde_json::from_value(model).unwrap()]) }.boxed()
+                async move { Ok(vec![pi_js::from_value(model).unwrap()]) }.boxed()
             })),
             ..ProviderConfigInput::default()
         };
@@ -2092,12 +2092,12 @@ mod tests {
         let mut model = chat("a", "openai-completions");
         model.sampling_params = Some(json!({ "temperature": 1 }).as_object().unwrap().clone());
         model.input_limits = Some(
-            serde_json::from_value(
+            pi_js::from_value(
                 json!({ "images": { "maxPerMessage": 2, "resize": { "maxWidth": 10 } } }),
             )
             .unwrap(),
         );
-        let override_: ModelsJsonModelOverride = serde_json::from_value(json!({
+        let override_: ModelsJsonModelOverride = pi_js::from_value(json!({
             "name": "Renamed",
             "cost": { "input": 3 },
             "samplingParams": { "top_p": 0.5 },

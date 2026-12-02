@@ -123,10 +123,56 @@ pub struct ApiKeyCredential {
     pub env: Option<ProviderEnv>,
     /// Keys a stored api-key credential has besides these, which erased TypeScript types keep.
     #[serde(flatten)]
-    pub extra: IndexMap<String, Value>,
+    pub extra: CredentialExtra,
     /// The order of the stored object's keys (crate docs, deviations).
     #[serde(skip)]
     pub key_order: CredentialKeyOrder,
+}
+
+/// The keys a stored credential has besides the ones its type models. Their values nest as deep as `JSON.parse`
+/// reads, deeper than `Value`'s recursive clone and drop fit on the stack, so they are copied with
+/// `pi_js::depth::clone_value` and dropped with `pi_js::drop_deep`.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CredentialExtra(pub IndexMap<String, Value>);
+
+impl Clone for CredentialExtra {
+    fn clone(&self) -> CredentialExtra {
+        CredentialExtra(
+            self.0
+                .iter()
+                .map(|(key, value)| (key.clone(), pi_js::depth::clone_value(value)))
+                .collect(),
+        )
+    }
+}
+
+impl Drop for CredentialExtra {
+    fn drop(&mut self) {
+        for (_, value) in std::mem::take(&mut self.0) {
+            pi_js::drop_deep(value);
+        }
+    }
+}
+
+impl std::ops::Deref for CredentialExtra {
+    type Target = IndexMap<String, Value>;
+
+    fn deref(&self) -> &IndexMap<String, Value> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for CredentialExtra {
+    fn deref_mut(&mut self) -> &mut IndexMap<String, Value> {
+        &mut self.0
+    }
+}
+
+impl FromIterator<(String, Value)> for CredentialExtra {
+    fn from_iter<I: IntoIterator<Item = (String, Value)>>(entries: I) -> CredentialExtra {
+        CredentialExtra(entries.into_iter().collect())
+    }
 }
 
 /// OAuth token data returned by extension compatibility flows.
@@ -137,7 +183,7 @@ pub struct OAuthCredentials {
     pub expires: f64,
     /// `[key: string]: unknown`: provider-specific fields such as GitHub Copilot's `enterpriseUrl`.
     #[serde(flatten)]
-    pub extra: IndexMap<String, Value>,
+    pub extra: CredentialExtra,
     /// The order of the stored object's keys (crate docs, deviations).
     #[serde(skip)]
     pub key_order: CredentialKeyOrder,
@@ -191,8 +237,8 @@ pub enum Credential {
     /// model, or no object at all. TypeScript's erased types hand such an entry on unchanged. Code that switches on
     /// `type` sends it down the branch upstream gives a credential of another type, also when its `type` is
     /// `oauth` or `api_key`: upstream would go on with `undefined` or mistyped fields, which the typed credentials
-    /// cannot hold.
-    Unknown(Value),
+    /// cannot hold. The entry nests as deep as `JSON.parse` reads, so it is held in a `DropDeep`.
+    Unknown(pi_js::DropDeep),
 }
 
 impl Credential {
@@ -214,7 +260,7 @@ impl Credential {
     /// as deep as `JSON.parse` reads is neither copied nor dropped recursively here.
     pub fn from_json(value: Value) -> Credential {
         let Value::Object(object) = value else {
-            return Credential::Unknown(value);
+            return Credential::Unknown(pi_js::DropDeep(value));
         };
         let modelled = match object.get("type").and_then(Value::as_str) {
             Some("api_key") => {
@@ -233,7 +279,7 @@ impl Credential {
             _ => false,
         };
         if !modelled {
-            return Credential::Unknown(Value::Object(object));
+            return Credential::Unknown(pi_js::DropDeep(Value::Object(object)));
         }
         let key_order = CredentialKeyOrder::new(object.keys().map(String::as_str));
         let mut fields = object;
@@ -276,27 +322,45 @@ impl Credential {
     }
 
     /// The JSON object this credential stands for, in its key order.
+    ///
+    /// Built member by member, as serde's derive writes the fields, but with the members it does not model copied
+    /// by `pi_js::depth::clone_value`: an auth.json entry nests as deep as `JSON.parse` reads, deeper than
+    /// `serde_json::to_value`'s recursion fits on the stack.
     pub fn to_json(&self) -> Value {
-        let tagged = |type_: &str, fields: Value, key_order: &CredentialKeyOrder| {
+        let tagged = |type_: &str,
+                      fields: JsonObject,
+                      extra: &IndexMap<String, Value>,
+                      key_order: &CredentialKeyOrder| {
             let mut object = JsonObject::new();
             object.insert("type".into(), Value::String(type_.into()));
-            if let Value::Object(fields) = fields {
-                object.extend(fields);
+            object.extend(fields);
+            for (key, value) in extra {
+                object.insert(key.clone(), pi_js::depth::clone_value(value));
             }
             Value::Object(key_order.order(object))
         };
         match self {
-            Credential::ApiKey(credential) => tagged(
-                "api_key",
-                serde_json::to_value(credential).unwrap_or_default(),
-                &credential.key_order,
-            ),
-            Credential::OAuth(credential) => tagged(
-                "oauth",
-                serde_json::to_value(credential).unwrap_or_default(),
-                &credential.key_order,
-            ),
-            Credential::Unknown(value) => value.clone(),
+            Credential::ApiKey(credential) => {
+                let mut fields = JsonObject::new();
+                if let Some(key) = &credential.key {
+                    fields.insert("key".into(), Value::String(key.clone()));
+                }
+                if let Some(env) = &credential.env {
+                    fields.insert("env".into(), serde_json::to_value(env).unwrap_or_default());
+                }
+                tagged("api_key", fields, &credential.extra, &credential.key_order)
+            }
+            Credential::OAuth(credential) => {
+                let mut fields = JsonObject::new();
+                fields.insert("refresh".into(), Value::String(credential.refresh.clone()));
+                fields.insert("access".into(), Value::String(credential.access.clone()));
+                fields.insert(
+                    "expires".into(),
+                    serde_json::to_value(credential.expires).unwrap_or_default(),
+                );
+                tagged("oauth", fields, &credential.extra, &credential.key_order)
+            }
+            Credential::Unknown(value) => pi_js::depth::clone_value(value),
         }
     }
 }
@@ -790,7 +854,7 @@ mod tests {
             "expires": 1.5,
             "enterpriseUrl": "company.ghe.com"
         });
-        let credential: Credential = serde_json::from_value(json.clone()).unwrap();
+        let credential: Credential = pi_js::from_value(json.clone()).unwrap();
         let Credential::OAuth(oauth) = &credential else {
             panic!("expected an oauth credential")
         };

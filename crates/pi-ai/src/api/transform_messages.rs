@@ -353,7 +353,7 @@ mod tests {
 
     #[test]
     fn splits_images_out_of_error_tool_results() {
-        let result: ToolResultMessage = serde_json::from_value(json!({
+        let result: ToolResultMessage = pi_js::from_value(json!({
             "role": "toolResult",
             "toolCallId": "call_1",
             "toolName": "screenshot",
@@ -442,15 +442,15 @@ mod tests {
                     &[messages.clone(), model.clone()],
                 )
                 .unwrap();
-            let typed: Vec<Message> = serde_json::from_value(messages.clone()).unwrap();
-            let model: Model = serde_json::from_value(model).unwrap();
+            let typed: Vec<Message> = pi_js::from_value(messages.clone()).unwrap();
+            let model: Model = pi_js::from_value(model).unwrap();
             assert_eq!(
                 pi_js::to_string(&transform_messages(&typed, &model, None)).unwrap(),
                 pi_js::stringify(&expected),
                 "{input}"
             );
         }
-        let typed: Message = serde_json::from_value(messages[2].clone()).unwrap();
+        let typed: Message = pi_js::from_value(messages[2].clone()).unwrap();
         let Message::ToolResult(result) = typed else {
             unreachable!()
         };

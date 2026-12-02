@@ -637,7 +637,7 @@ fn result_json(result: &ToolExecutionResult) -> JsonValue {
 
 /// A stored result, read back.
 fn stored_result(value: JsonValue) -> Result<ToolExecutionResult, AbortReason> {
-    serde_json::from_value(value).map_err(json_error)
+    pi_js::from_value(value).map_err(json_error)
 }
 
 /// `tx.doc(token, owner)`.
@@ -946,9 +946,7 @@ impl CodemodeCall {
                     let existing = run.get("start").map_err(draft_error)?;
                     let rerun = existing.is_some();
                     let start = match existing {
-                        Some(start) => {
-                            serde_json::from_value(start.to_value()).map_err(json_error)?
-                        }
+                        Some(start) => pi_js::from_value(start.to_value()).map_err(json_error)?,
                         None => {
                             let store =
                                 doc(tx, &CODEMODE_STORE_DOC.erased(), conversation_id).await?;
@@ -978,7 +976,7 @@ impl CodemodeCall {
                     };
                     let journal = doc(tx, &CODEMODE_JOURNAL_DOC.erased(), task_id).await?;
                     let state: JournalState =
-                        serde_json::from_value(journal.value().map_err(draft_error)?.to_value())
+                        pi_js::from_value(journal.value().map_err(draft_error)?.to_value())
                             .map_err(json_error)?;
                     Ok(Found::Started {
                         start,
@@ -1635,7 +1633,7 @@ impl CodemodeCall {
                 ));
                 return;
             }
-            let outcome = serde_json::from_value(global.outcome).unwrap_or(CodemodeOutcome::Err {
+            let outcome = pi_js::from_value(global.outcome).unwrap_or(CodemodeOutcome::Err {
                 ok: False,
                 message: format!("Unknown global {}", global.name),
                 properties: None,
@@ -2414,7 +2412,7 @@ async fn earlier(
     let Some(member) = member else {
         return Ok(None);
     };
-    let state: NestedCallState = serde_json::from_value(member.to_value()).map_err(json_error)?;
+    let state: NestedCallState = pi_js::from_value(member.to_value()).map_err(json_error)?;
     let Some(task_id) = state.task_id else {
         return Ok(None);
     };
@@ -2422,7 +2420,7 @@ async fn earlier(
         return Ok(None);
     };
     let Ok(ToolTaskInput::Nested { call: made, .. }) =
-        serde_json::from_value::<ToolTaskInput>(task.input)
+        pi_js::from_value::<ToolTaskInput>(task.input)
     else {
         return Ok(None);
     };
@@ -2515,7 +2513,7 @@ mod tests {
         structured_output: Option<JsonValue>,
         diagnostics: Vec<ToolDiagnostic>,
     ) -> NestedToolExecutionResult {
-        let mut result: NestedToolExecutionResult = serde_json::from_value(json!({
+        let mut result: NestedToolExecutionResult = pi_js::from_value(json!({
             "taskId": 1,
             "isError": is_error,
             "diagnostics": diagnostics,

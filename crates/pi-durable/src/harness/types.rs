@@ -2267,12 +2267,8 @@ mod tests {
             value,
             json!({ "requestId": "r1", "type": "input", "content": "hi", "whenBusy": "followUp", "onAbort": "keep" })
         );
-        assert_eq!(
-            serde_json::from_value::<SubmissionDraft>(value).unwrap(),
-            draft
-        );
-        let resume: SubmissionDraft =
-            serde_json::from_value(json!({ "type": "continue" })).unwrap();
+        assert_eq!(pi_js::from_value::<SubmissionDraft>(value).unwrap(), draft);
+        let resume: SubmissionDraft = pi_js::from_value(json!({ "type": "continue" })).unwrap();
         assert_eq!(resume.draft, SubmissionDraftKind::Continue);
     }
 
@@ -2286,7 +2282,7 @@ mod tests {
             "maxTurns": 3,
             "compaction": { "enabled": false, "modelOverrides": { "faux/m": { "reserveTokens": 10 } } }
         });
-        let state: AgentState = serde_json::from_value(value.clone()).unwrap();
+        let state: AgentState = pi_js::from_value(value.clone()).unwrap();
         assert_eq!(
             state.extensions,
             Some(ExtensionSelection::Edit {

@@ -738,7 +738,7 @@ impl Execution {
         if !is_worker_to_host_message(&message) {
             return Err(BridgeError("unknown message from the worker".to_owned()).into());
         }
-        let message = serde_json::from_value::<WorkerToHostMessage>(message)
+        let message = pi_js::from_value::<WorkerToHostMessage>(message)
             .map_err(|error| ReceiveError::Host(error.to_string()))?;
         match message {
             WorkerToHostMessage::Output { item } => state.output.push(item),

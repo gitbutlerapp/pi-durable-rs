@@ -42,7 +42,7 @@ impl ContentAnnotations {
         ContentAnnotations {
             audience: object
                 .get("audience")
-                .and_then(|audience| serde_json::from_value(audience.clone()).ok()),
+                .and_then(|audience| pi_js::from_value(pi_js::depth::clone_value(audience)).ok()),
             priority: f64_member(object, "priority"),
             last_modified: str_member(object, "lastModified").map(str::to_string),
         }
@@ -135,7 +135,7 @@ impl ResourceContents {
     pub fn read(object: &Map<String, Value>) -> Option<ResourceContents> {
         let uri = str_member(object, "uri")?.to_string();
         let mime_type = str_member(object, "mimeType").map(str::to_string);
-        let meta = object_member(object, "_meta").cloned();
+        let meta = object_member(object, "_meta").map(pi_js::depth::clone_object);
         if let Some(text) = str_member(object, "text") {
             return Some(ResourceContents::Text(TextResourceContents {
                 uri,
@@ -221,8 +221,9 @@ impl CallToolResult {
                 blocks
                     .iter()
                     .map(|block| {
-                        serde_json::from_value(block.clone())
-                            .unwrap_or_else(|_| ContentBlock::Unsupported(block.clone()))
+                        pi_js::from_value(pi_js::depth::clone_value(block)).unwrap_or_else(|_| {
+                            ContentBlock::Unsupported(pi_js::depth::clone_value(block))
+                        })
                     })
                     .collect()
             })
@@ -336,7 +337,7 @@ mod tests {
 
     #[test]
     fn reads_unknown_blocks_as_unsupported() {
-        let result: CallToolResult = serde_json::from_value(json!({
+        let result: CallToolResult = pi_js::from_value(json!({
             "content": [{ "type": "video", "url": "x" }, { "type": "text", "text": "a" }],
             "structuredContent": null,
         }))

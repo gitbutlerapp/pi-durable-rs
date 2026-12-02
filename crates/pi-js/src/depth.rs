@@ -8,13 +8,16 @@
 //! - Where upstream throws, it refuses a value nested more than [`MAX_DEPTH`] levels deep with [`StackOverflow`],
 //!   found without recursion by [`deeper_than`] or [`check_depth`], before it copies or writes the value.
 //! - Every recursive walk adds stack as it nests ([`grow`]), and a value that may nest deeply is dropped with
-//!   [`drop_deep`], since `serde_json::Value`'s own drop recurses.
+//!   [`drop_deep`] or held in a [`DropDeep`], since `serde_json::Value`'s own drop recurses.
+//! - A value or text read into a typed `T` goes through [`from_value`] or [`crate::from_str`], which read a deep one
+//!   on a stack sized for its depth, so serde's recursion and the drops of members `T` ignores or abandons on an
+//!   error fit.
 //!
 //! Node 24 at the pin runs out of stack at 6,035 nested arrays in `JSON.stringify` and 3,192 in `structuredClone`
 //! (with an otherwise empty stack; less inside the Harness). pi-schema found its walks ran out at 1,171 levels, so the
-//! limit sits below every one of them: a value Rust refuses also fails upstream, at a depth that depends on the stack
-//! in use, and a value Rust accepts works upstream too, except between upstream's limit and this one, where upstream
-//! may fail where Rust does not.
+//! limit sits below every one of them: a value Rust accepts works upstream too. A value nested between this limit and
+//! upstream's, which depends on the stack in use, Rust refuses where upstream may not; one nested deeper than
+//! upstream's limit fails in both.
 
 use std::fmt;
 
@@ -55,6 +58,65 @@ impl std::error::Error for StackOverflow {}
 /// value bounds need no limit, only the stack.
 pub fn grow<R>(f: impl FnOnce() -> R) -> R {
     stacker::maybe_grow(RED_ZONE, STACK_SEGMENT, f)
+}
+
+/// The stack one level of serde's recursion over a value needs at most: a `T`'s visitors reading a `Value` member or
+/// text (1.4 KiB measured in a debug build for `serde_json::from_value`, under 0.5 KiB in a release build), with room
+/// for internally tagged enums, which buffer the value once more.
+const STACK_PER_LEVEL: usize = 4 * 1024;
+
+/// How deep a value may nest before [`from_value`] and [`crate::from_str`] read it on a stack of its own.
+const SHALLOW: usize = 64;
+
+/// Runs `f`, a walk that recurses once per level of a value or text nested `depth` levels deep, on a stack with room
+/// for all of them: the thread's own when it has that room, else a new one of that size. The new stack's pages are
+/// committed only as the walk touches them.
+pub(crate) fn on_stack_for<R>(depth: usize, f: impl FnOnce() -> R) -> R {
+    if depth <= SHALLOW {
+        return f();
+    }
+    let size = depth
+        .saturating_mul(STACK_PER_LEVEL)
+        .saturating_add(RED_ZONE);
+    stacker::maybe_grow(size, size, f)
+}
+
+/// How many arrays and objects `value` nests inside one another, found without recursion.
+pub fn depth_of(value: &Value) -> usize {
+    let Some(root) = children(value) else {
+        return 0;
+    };
+    let mut deepest = 1;
+    let mut stack = vec![root];
+    while let Some(top) = stack.last_mut() {
+        match top.next() {
+            Some(child) => {
+                if let Some(grandchildren) = children(child) {
+                    stack.push(grandchildren);
+                    deepest = deepest.max(stack.len());
+                }
+            }
+            None => {
+                stack.pop();
+            }
+        }
+    }
+    deepest
+}
+
+/// `serde_json::from_value` for a value from the wire, which may nest deeper than serde's recursion and `Value`'s
+/// own drop fit on the thread's stack. A deep value is read borrowed, so the members `T` ignores are not dropped
+/// recursively, on a stack sized for its depth ([`on_stack_for`]), and then dropped with [`drop_deep`]. A `T` that
+/// keeps a deep member is the caller's to drop with [`drop_deep`] or [`DropDeep`].
+pub fn from_value<T: serde::de::DeserializeOwned>(value: Value) -> serde_json::Result<T> {
+    if !deeper_than(&value, SHALLOW) {
+        return serde_json::from_value(value);
+    }
+    let result = on_stack_for(depth_of(&value), || {
+        <T as serde::Deserialize>::deserialize(&value)
+    });
+    drop_deep(value);
+    result
 }
 
 /// Whether `value` nests more than `limit` arrays and objects inside one another, found without recursion.
@@ -132,10 +194,32 @@ pub fn clone_value(value: &Value) -> Value {
     }
 }
 
+/// A copy of an object that adds stack as it nests, as [`clone_value`].
+pub fn clone_object(members: &serde_json::Map<String, Value>) -> serde_json::Map<String, Value> {
+    members
+        .iter()
+        .map(|(key, value)| (key.clone(), clone_value(value)))
+        .collect()
+}
+
 /// A value that is dropped with [`drop_deep`]: for a value from the wire, which may nest deeper than `Value`'s own
 /// drop fits on the stack, held in a scope that many paths leave.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct DropDeep(pub Value);
+
+impl Clone for DropDeep {
+    /// A copy made with [`clone_value`].
+    fn clone(&self) -> DropDeep {
+        DropDeep(clone_value(&self.0))
+    }
+}
+
+impl DropDeep {
+    /// The value, which the caller then drops with [`drop_deep`] if it may nest deeply.
+    pub fn into_inner(mut self) -> Value {
+        std::mem::take(&mut self.0)
+    }
+}
 
 impl std::ops::Deref for DropDeep {
     type Target = Value;

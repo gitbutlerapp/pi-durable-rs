@@ -460,7 +460,7 @@ impl ModelConfig {
         let mut providers = IndexMap::new();
         if let Some(Value::Object(entries)) = parsed.get("providers") {
             for (provider_id, provider) in entries {
-                match serde_json::from_value::<ModelsJsonProvider>(provider.clone()) {
+                match pi_js::from_value::<ModelsJsonProvider>(provider.clone()) {
                     Ok(provider) => {
                         providers.insert(provider_id.clone(), Arc::new(provider));
                     }

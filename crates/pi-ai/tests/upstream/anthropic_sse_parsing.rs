@@ -225,7 +225,7 @@ mod anthropic_raw_sse_parsing {
             let event_model = event_model.clone();
             async move {
                 tokio::task::yield_now().await;
-                events.lock().push(event);
+                events.lock().push(event.into_inner());
                 models.lock().push(event_model);
                 Ok(())
             }
