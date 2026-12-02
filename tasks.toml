@@ -6783,9 +6783,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::generation::"
 done = "python3 scripts/check-task.py fix-durable-harness-generation-2"
 notes = "Fix the findings of the audit of durable-harness-generation (.port/manual/durable-harness-generation.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-ai/src/types.rs (content blocks): messages now keep the key order and unmodeled keys of the JSON they were read from (MessageJson), but their content blocks (TextContent, ThinkingContent, ImageContent, ToolCall and the rest) do not. A stored message copied by the Harness (convertPartial, the inbox boundary, yield_continuation's continue content, and any other copy upstream makes with copyJson or a spread) loses unmodeled block keys and reorders block keys. Conversations in the app's database written by TypeScript can hold blocks from providers this port does not model (phase 7 providers). Give every content block type the same treatment as the message types (keep the read order and unmodeled keys; equality ignores order), and make yield_continuation's continue content keep its JSON the same way. Add a test that copies a stored assistant message whose blocks have keys in another order and an unmodeled key, and compares the JSON text byte for byte."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
