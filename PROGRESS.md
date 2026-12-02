@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:09:39+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:10:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 77 done, 0 failed, 0 deferred, 4 running, 65 todo, of 146.
+Tasks: 78 done, 0 failed, 0 deferred, 3 running, 65 todo, of 146.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 21 of 28 done
 - Phase 3: 18 of 29 done
-- Phase 4: 14 of 43 done
+- Phase 4: 15 of 43 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
 Ready: ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider.
-Running: durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3), fix-durable-harness-generation-2 (agent 2477, slot 4), fix-durable-session-tests-1-2 (agent 2478, slot 2).
+Running: durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-2 (agent 2477, slot 4), fix-durable-session-tests-1-2 (agent 2478, slot 2).
 
 ## For David
 
@@ -310,6 +310,7 @@ After fix-durable-harness-tool-1 at 2026-12-02T03:09:27+01:00:
 | fix-durable-harness-generation-1 | 2026-12-02T03:01 | 1 | 281b9ea6f |
 | fix-durable-harness-tasks-1 | 2026-12-02T02:43 | 1 | 745772859 |
 | fix-durable-session-tests-1-1 | 2026-12-02T03:04 | 1 | 296bd4e63 |
+| fix-durable-harness-tool-1 | 2026-12-02T03:10 | 1 | 9921d24da |
 
 ## Failed and deferred
 
@@ -318,8 +319,6 @@ After fix-durable-harness-tool-1 at 2026-12-02T03:09:27+01:00:
 
 ## Last events
 
-- 2026-12-02T02:49:14+01:00 notes-added task=chord-output, text=check the early output items
-- 2026-12-02T02:49:37+01:00 notes-added task=mcp-client, text=discover result as lenient as upstream
 - 2026-12-02T02:51:19+01:00 fix-added task=fix-durable-session-tests-1-1, source=durable-session-tests-1, findings=3
 - 2026-12-02T02:51:19+01:00 audit-done task=durable-session-tests-1, findings=3, fix=fix-durable-session-tests-1-1
 - 2026-12-02T02:51:19+01:00 finished task=audit:durable-session-tests-1, state=done, outcome=AUDITED
@@ -348,3 +347,5 @@ After fix-durable-harness-tool-1 at 2026-12-02T03:09:27+01:00:
 - 2026-12-02T03:07:47+01:00 audit-claim task=compat-fixture-dbs, attempt=1
 - 2026-12-02T03:09:27+01:00 started task=fix-durable-session-tests-1-2, agent=2478
 - 2026-12-02T03:09:27+01:00 started task=audit:compat-fixture-dbs, agent=2479
+- 2026-12-02T03:10:03+01:00 done task=fix-durable-harness-tool-1, commit=9921d24da999d822bd7ece3ade69f6e70c947c41
+- 2026-12-02T03:10:03+01:00 finished task=fix-durable-harness-tool-1, state=done, outcome=DONE
