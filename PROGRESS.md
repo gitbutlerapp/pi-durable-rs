@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 131 done, 0 failed, 0 deferred, 3 running, 36 todo, of 170.
+Tasks: 131 done, 0 failed, 0 deferred, 4 running, 35 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 131 done, 0 failed, 0 deferred, 3 running, 36 todo, of 170.
 
 ## Next
 
-Ready: chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2.
-Running: diff-harness-scenarios (agent 2541, slot 3), mcp-client (agent 2547, slot 4), mcp-oauth-1 (agent 2548, slot 1).
+Ready: chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
+Running: chord-delta-tracker-tests (agent 2549, slot 2), diff-harness-scenarios (agent 2541, slot 3), mcp-client (agent 2547, slot 4), mcp-oauth-1 (agent 2548, slot 1).
 
 ## For David
 
@@ -406,8 +406,6 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 
 ## Last events
 
-- 2026-12-02T05:43:58+01:00 done task=fix-chord-delta-core-1, commit=d7dade820604ab52b1cf9e517439ee6e33b1d88b
-- 2026-12-02T05:43:58+01:00 finished task=fix-chord-delta-core-1, state=done, outcome=DONE
 - 2026-12-02T05:43:58+01:00 claim task=fix-durable-api-4, slot=1, attempt=1
 - 2026-12-02T05:43:58+01:00 claim task=durable-codemode-tests, slot=4, attempt=1
 - 2026-12-02T05:43:58+01:00 started task=fix-durable-api-4, agent=2542
@@ -436,3 +434,5 @@ After ca-skills at 2026-12-02T06:13:10+01:00:
 - 2026-12-02T06:01:49+01:00 started task=mcp-oauth-1, agent=2548
 - 2026-12-02T06:13:25+01:00 done task=ca-skills, commit=e1c34a951b37751a8b0561426f656f6b6ccd19d4
 - 2026-12-02T06:13:25+01:00 finished task=ca-skills, state=done, outcome=DONE
+- 2026-12-02T06:13:25+01:00 claim task=chord-delta-tracker-tests, slot=2, attempt=1
+- 2026-12-02T06:13:25+01:00 started task=chord-delta-tracker-tests, agent=2549

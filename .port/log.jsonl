@@ -884,3 +884,4 @@
 {"time": "2026-12-02T06:13:25+01:00", "event": "done", "task": "ca-skills", "commit": "e1c34a951b37751a8b0561426f656f6b6ccd19d4", "tests": ["packages/coding-agent/test/skills.test.ts: 28 of 28 cases ported, 28 passing, 0 skipped, 0 ignored", "packages/coding-agent/test/frontmatter.test.ts: 8 of 8 cases ported, 8 passing, 0 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); pi-coding-agent: no differential tests (workspace differential 76 of 76)"]}
 {"time": "2026-12-02T06:13:25+01:00", "event": "finished", "task": "ca-skills", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:13:25+01:00", "event": "claim", "task": "chord-delta-tracker-tests", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T06:13:25+01:00", "event": "started", "task": "chord-delta-tracker-tests", "agent": 2549}

@@ -1026,7 +1026,7 @@ done = "python3 scripts/check-task.py chord-delta-tracker-tests"
 notes = "Proxy-specific cases (property enumeration traps, instanceof) have no Rust meaning: skip each with the reason. Keep every case about recorded ops and resulting values.\nIt waits for fix-chord-delta-core-1, which changes Chord's Json string representation for linear appendText.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2549
 slot = 2
 reason = ""
 
