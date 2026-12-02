@@ -324,3 +324,5 @@
 {"time": "2026-12-02T01:29:51+01:00", "event": "audit-claim", "task": "durable-session-transaction", "attempt": 1}
 {"time": "2026-12-02T01:29:51+01:00", "event": "started", "task": "durable-session-core", "agent": 2438}
 {"time": "2026-12-02T01:29:51+01:00", "event": "started", "task": "audit:durable-session-transaction", "agent": 2439}
+{"time": "2026-12-02T01:31:31+01:00", "event": "done", "task": "durable-search", "commit": "68c7620692dfc11acfe11c6a1a417d26f05ed709", "tests": ["packages/durable/test/search.test.ts: 13 of 13 cases ported, 13 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T01:31:31+01:00", "event": "finished", "task": "durable-search", "state": "done", "outcome": "DONE"}

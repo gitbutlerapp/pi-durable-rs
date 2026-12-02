@@ -110,5 +110,12 @@
   "agent": 2439,
   "attempts": 1,
   "result": ""
+ },
+ "durable-search": {
+  "status": "todo",
+  "commit": "68c7620692dfc11acfe11c6a1a417d26f05ed709",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
