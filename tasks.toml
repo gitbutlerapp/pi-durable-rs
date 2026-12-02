@@ -9369,3 +9369,44 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-tests-context-1"
+title = "Fix audit findings in durable-harness-tests-context"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-context.test.ts",
+  "packages/durable/test/harness-view.test.ts",
+  "packages/durable/test/harness-view-run.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_context.rs",
+  "crates/pi-durable/tests/upstream/harness_view.rs",
+  "crates/pi-durable/tests/upstream/harness_view_run.rs",
+]
+test_modules = [
+  "harness_context",
+  "harness_view",
+  "harness_view_run",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2202
+priority = 115
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_context:: harness_view:: harness_view_run::"
+done = "python3 scripts/check-task.py fix-durable-harness-tests-context-1"
+notes = "Fix the findings of the audit of durable-harness-tests-context (.port/audits/durable-harness-tests-context.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_view.rs:1254: upstream checks with a WeakRef and repeated gc() that nothing (old revisions, pending ops, the mount) still holds the first entry after it left the window, which is a leak check; Rust only asserts that watch.value() holds at most 10 entries and none with the first id. With a min 5 / max 10 window after 201 appends that is true whatever is retained, so a leak would still pass. A meaningful check could measure retained bytes with the counting allocator harness_view_run.rs uses, or track the entry through an Arc/Weak."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

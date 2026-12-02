@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:33:06+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:33:12+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 194 done, 0 failed, 1 deferred, 4 running, 9 todo, of 208.
+Tasks: 194 done, 0 failed, 1 deferred, 4 running, 10 todo, of 209.
 - Phase 0: 10 of 10 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 57 of 66 done
+- Phase 4: 57 of 67 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Ready: fix-durable-harness-tests-context-1, fix-codemode-vm-1, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context.
 Running: durable-harness-tests-scheduler (agent 2692, slot 2), durable-harness-tests-signals (agent 2695, slot 4), fix-durable-harness-tests-ownership-2 (agent 2694, slot 3), fix-durable-env-node-tests-1 (agent 2691, slot 1).
 
 ## For David
@@ -94,6 +94,8 @@ Found during the port:
 - 2026-12-02 fix-durable-harness-tool-3: `pi_js::json_parse` still uses `serde_json::from_str`, which stops at 128 levels where V8's `JSON.parse` reads any depth. I only fixed the SQLite storage reads (`rows::parse_json`). The other callers of `json_parse` need the same fix.
 - 2026-12-02 fix-durable-sqlite-storage-2: How to make the order of concurrent Harness tasks match TypeScript. Matching upstream's turns only in the SQLite storage does not do it, and it costs 7 times as much per commit. Three ways forward: (a) a single-thread executor with a cheap FIFO microtask queue, plus a port of every upstream await in Session and Harness, which is a large task of its own; (b) compare the scenario and crash events of independent concurrent tasks without their relative order; (c) keep the SQLite thread.
 - 2026-12-02 fix-durable-sqlite-storage-2: Info only: the relative order of independent concurrent Harness tasks (parallel tools, a compaction racing a generation) differs from TypeScript, because upstream's order comes from microtask counts. Matching it would need a port of every upstream await and breaks on each upstream change, and the synchronous-SQLite attempt cost 7x per commit without fixing it. Decided: not matched; scenarios gate such races so both runtimes take the same order, and PORTING.md lists the deviation.
+- 2026-12-02 durable-harness-tests-context: audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:459: upstream asserts expect(frames[0].value.entries).toBe(initial.entries), an identity check that revisions share the unchanged entries array; Rust compares by value, because ConversationView.entries is a Vec<EntryRecord> with no identity. PORTING.md says toBe should become Arc::ptr_eq. Doing that means changing ConversationView in view.rs, a public type outside this task, so it needs a decision.
+- 2026-12-02 durable-harness-tests-context: audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:989: upstream asserts expect(frames[2].value.entries[0]).toBe(frames[1].value.entries[3]), that a splice moves entries and never copies them; Rust compares the two entries by value, for the same type reason as line 459, so the same decision applies.
 
 Decided:
 
@@ -396,7 +398,7 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 | durable-harness-support | done | 0 findings | .port/audits/durable-harness-support.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tests-compaction | done | 2 findings, fix task fix-durable-harness-tests-compaction-1 | .port/audits/durable-harness-tests-compaction.md |
-| durable-harness-tests-context | running |  |  |
+| durable-harness-tests-context | done | 3 findings, fix task fix-durable-harness-tests-context-1 | .port/audits/durable-harness-tests-context.md |
 | durable-harness-tests-generation | done | 0 findings | .port/audits/durable-harness-tests-generation.md |
 | durable-harness-tests-hooks | done | 1 findings, fix task fix-durable-harness-tests-hooks-1 | .port/audits/durable-harness-tests-hooks.md |
 | durable-harness-tests-inbox | done | 0 findings | .port/audits/durable-harness-tests-inbox.md |
@@ -648,11 +650,6 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 
 ## Last events
 
-- 2026-12-02T13:09:03+01:00 finished task=fix-fix-setup-js-compat-5-1, state=done, outcome=DONE
-- 2026-12-02T13:09:03+01:00 claim task=fix-durable-harness-tests-recovery-1, slot=4, attempt=1
-- 2026-12-02T13:15:29+01:00 started task=fix-durable-harness-tests-recovery-1, agent=2678
-- 2026-12-02T13:15:34+01:00 audit-queued task=fix-fix-setup-js-compat-5-1, text=MCP content block reader rewritten by hand; check every block type and member against upstream blockToLlmContent and the MCP SDK's schema parse
-- 2026-12-02T13:24:43+01:00 done task=durable-harness-tests-runs, commit=58bce7f494ef035c6fe20c6780b62ad05d7d6d19
 - 2026-12-02T13:24:43+01:00 finished task=durable-harness-tests-runs, state=done, outcome=DONE
 - 2026-12-02T13:24:43+01:00 done task=fix-fix-diff-harness-crash-1-1, commit=31330ee609ebd033d6f809681d1607454cea2b86
 - 2026-12-02T13:24:43+01:00 finished task=fix-fix-diff-harness-crash-1-1, state=done, outcome=DONE
@@ -678,3 +675,8 @@ After fix-durable-harness-tests-recovery-1 at 2026-12-02T13:27:26+01:00:
 - 2026-12-02T13:30:05+01:00 finished task=audit:durable-harness-tests-runs, state=done, outcome=AUDITED
 - 2026-12-02T13:30:05+01:00 audit-claim task=fix-durable-harness-tests-ownership-1, attempt=1
 - 2026-12-02T13:33:06+01:00 started task=audit:fix-durable-harness-tests-ownership-1, agent=2701
+- 2026-12-02T13:33:12+01:00 for-david task=durable-harness-tests-context, item=audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:459: upstream asserts expect(frames[0].value.entries).toBe(initial.entries), an identity check that revisions share the unchanged entries array; Rust compares by value, because ConversationView.entries is a Vec<EntryRecord> with no identity. PORTING.md says toBe should become Arc::ptr_eq. Doing that means changing ConversationView in view.rs, a public type outside this task, so it needs a decision.
+- 2026-12-02T13:33:12+01:00 for-david task=durable-harness-tests-context, item=audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:989: upstream asserts expect(frames[2].value.entries[0]).toBe(frames[1].value.entries[3]), that a splice moves entries and never copies them; Rust compares the two entries by value, for the same type reason as line 459, so the same decision applies.
+- 2026-12-02T13:33:12+01:00 fix-added task=fix-durable-harness-tests-context-1, source=durable-harness-tests-context, findings=1
+- 2026-12-02T13:33:12+01:00 audit-done task=durable-harness-tests-context, findings=3, fix=fix-durable-harness-tests-context-1
+- 2026-12-02T13:33:12+01:00 finished task=audit:durable-harness-tests-context, state=done, outcome=AUDITED
