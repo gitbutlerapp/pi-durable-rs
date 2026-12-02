@@ -5185,10 +5185,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- skills:: frontmatter::"
 done = "python3 scripts/check-task.py ca-skills"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
@@ -5232,10 +5232,10 @@ skip_limit = 10
 check = "cargo test -p pi-mcp --test pi_mcp_upstream -- client::"
 done = "python3 scripts/check-task.py mcp-client"
 notes = "\nFrom mcp-protocol (f30a655): validate_discover_result reads DiscoverResult with serde, so it rejects a server whose capabilities have the wrong types, where upstream's cast accepts them and goes on. A real server with odd capabilities would then fail to connect in Rust only. Make it accept what upstream accepts (check exactly what upstream's validation checks and keep the rest as JSON), and add a test with mistyped capabilities that connects as upstream does.\n\nFrom mcp-transports (63616b0): the pipe and stdio tests (crates/pi-mcp/tests/upstream/pipe.rs, stdio.rs) connect through StandInClient in tests/upstream/helpers.rs because McpClient was not ported. Switch them to the real McpClient, delete StandInClient, and run `cargo test -p pi-mcp --test pi_mcp_upstream -- pipe:: stdio::` as well. Read the design points in that task's file headers (McpTransport, TransportEvents, McpTransportError::System for isConnectionLost).\n\nFrom mcp-streamable-http (bfa7d35): (1) crates/pi-mcp/tests/upstream/streamable_http.rs runs through a `stand_in` client module at its bottom; switch it to the real McpClient and delete `stand_in`, as for StandInClient in helpers.rs, and run `cargo test -p pi-mcp --test pi_mcp_upstream -- streamable_http::` too. (2) crates/pi-mcp/src/auth_provider.rs is an early port of auth-provider.ts made for that task; finish it in place. (3) Without options.fetch the transport uses its own reqwest client with proxies turned off, on the grounds that Node's fetch ignores proxy variables. Check at the pin whether anything in the app's process (pi-ai's proxy setup, setGlobalDispatcher, EnvHttpProxyAgent) changes the global fetch MCP uses; if so, use pi-ai's global fetch (crates/pi-ai global_fetch) so MCP requests take the same proxy path as upstream, and test it.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
