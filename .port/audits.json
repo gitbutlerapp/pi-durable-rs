@@ -474,5 +474,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "1 findings, fix task fix-durable-harness-tests-recovery-1"
+ },
+ "fix-fix-setup-js-compat-5-1": {
+  "status": "todo",
+  "commit": "9985dfe7cd170bb7bad72df8ba26fef45358a60e",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

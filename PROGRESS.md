@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:15:29+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T13:15:34+01:00; do not edit.
 
 ## Status
 
@@ -426,6 +426,7 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
+| fix-fix-setup-js-compat-5-1 | todo |  |  |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
@@ -640,7 +641,6 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 
 ## Last events
 
-- 2026-12-02T12:44:32+01:00 fix-added task=fix-fix-setup-js-compat-5-1, source=fix-setup-js-compat-5, findings=3
 - 2026-12-02T12:44:32+01:00 audit-done task=fix-setup-js-compat-5, findings=3, fix=fix-fix-setup-js-compat-5-1
 - 2026-12-02T12:44:32+01:00 finished task=audit:fix-setup-js-compat-5, state=done, outcome=AUDITED
 - 2026-12-02T12:44:32+01:00 audit-claim task=fix-diff-harness-crash-1, attempt=1
@@ -670,3 +670,4 @@ After durable-harness-tests-runs at 2026-12-02T13:15:27+01:00:
 - 2026-12-02T13:09:03+01:00 finished task=fix-fix-setup-js-compat-5-1, state=done, outcome=DONE
 - 2026-12-02T13:09:03+01:00 claim task=fix-durable-harness-tests-recovery-1, slot=4, attempt=1
 - 2026-12-02T13:15:29+01:00 started task=fix-durable-harness-tests-recovery-1, agent=2678
+- 2026-12-02T13:15:34+01:00 audit-queued task=fix-fix-setup-js-compat-5-1, text=MCP content block reader rewritten by hand; check every block type and member against upstream blockToLlmContent and the MCP SDK's schema parse
