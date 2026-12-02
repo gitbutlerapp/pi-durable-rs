@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:59:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:59:39+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 209 done, 0 failed, 1 deferred, 3 running, 7 todo, of 220.
+Tasks: 209 done, 0 failed, 1 deferred, 4 running, 6 todo, of 220.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 209 done, 0 failed, 1 deferred, 3 running, 7 todo, of 220.
 
 ## Next
 
-Ready: fix-durable-codemode-tests-1, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-codemode-tests-1 (agent 2753, slot 4).
 
 ## For David
 
@@ -674,8 +674,6 @@ After fix-durable-harness-tests-tasks-1 at 2026-12-02T15:59:20+01:00:
 
 ## Last events
 
-- 2026-12-02T15:43:53+01:00 audit-done task=durable-harness-tests-structured, findings=2, fix=fix-durable-harness-tests-structured-1
-- 2026-12-02T15:43:53+01:00 finished task=audit:durable-harness-tests-structured, state=done, outcome=AUDITED
 - 2026-12-02T15:43:53+01:00 claim task=fix-durable-harness-tests-structured-1, slot=4, attempt=1
 - 2026-12-02T15:46:59+01:00 started task=fix-durable-harness-tests-structured-1, agent=2742
 - 2026-12-02T15:47:09+01:00 done task=durable-harness-tests-tasks, commit=a58f0ba4d6180cb512fc9cf286e4a19e0817ddea
@@ -704,3 +702,5 @@ After fix-durable-harness-tests-tasks-1 at 2026-12-02T15:59:20+01:00:
 - 2026-12-02T15:53:32+01:00 started task=fix-durable-harness-tests-tasks-1, agent=2751
 - 2026-12-02T15:59:38+01:00 done task=fix-durable-harness-tests-tasks-1, commit=f14d6f3e3d9fe0e190c0f8d4ac3d41d1b0690475
 - 2026-12-02T15:59:38+01:00 finished task=fix-durable-harness-tests-tasks-1, state=done, outcome=DONE
+- 2026-12-02T15:59:38+01:00 claim task=fix-durable-codemode-tests-1, slot=4, attempt=1
+- 2026-12-02T15:59:39+01:00 started task=fix-durable-codemode-tests-1, agent=2753

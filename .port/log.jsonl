@@ -1500,3 +1500,4 @@
 {"time": "2026-12-02T15:59:38+01:00", "event": "done", "task": "fix-durable-harness-tests-tasks-1", "commit": "f14d6f3e3d9fe0e190c0f8d4ac3d41d1b0690475", "tests": ["packages/durable/test/harness-tasks.test.ts: 48 of 49 cases ported, 48 passing, 1 skipped, 0 ignored", "packages/durable/test/harness-task-graph.test.ts: 6 of 6 cases ported, 6 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential, pi_durable_compat: 76 of 76"]}
 {"time": "2026-12-02T15:59:38+01:00", "event": "finished", "task": "fix-durable-harness-tests-tasks-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T15:59:38+01:00", "event": "claim", "task": "fix-durable-codemode-tests-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T15:59:39+01:00", "event": "started", "task": "fix-durable-codemode-tests-1", "agent": 2753}
