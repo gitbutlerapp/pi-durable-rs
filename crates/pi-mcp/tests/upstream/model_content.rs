@@ -32,17 +32,11 @@ mod tomcpmodelcontent {
     }
 
     fn blocks(value: Value) -> CallToolResult {
-        CallToolResult {
-            content: serde_json::from_value(value).unwrap(),
-            ..CallToolResult::default()
-        }
+        CallToolResult::try_from(json!({ "content": value })).unwrap()
     }
 
     fn with_content(content: Vec<ContentBlock>) -> CallToolResult {
-        CallToolResult {
-            content,
-            ..CallToolResult::default()
-        }
+        CallToolResult::new(content)
     }
 
     #[tokio::test]

@@ -21,10 +21,7 @@ mod tollmcontent {
             { "type": "resource", "resource": { "uri": "file:///d.bin", "blob": "ZA==" } },
         ]))
         .unwrap();
-        let content = to_llm_content(&CallToolResult {
-            content: blocks,
-            ..CallToolResult::default()
-        });
+        let content = to_llm_content(&CallToolResult::new(blocks));
         assert_eq!(
             serde_json::to_value(&content).unwrap(),
             json!([

@@ -4,6 +4,9 @@
 //! - The modules are public, as the scaffold made them; the `pub use` lines re-export what index.ts exports.
 //!   Type-only exports of TypeScript types that have no Rust item of their own (`McpServerConfigResult` is one)
 //!   are the items of the same name.
+//! - index.ts exports `McpAuthRequiredError` and `McpSessionExpiredError`, two subclasses of `McpHttpError`. In
+//!   Rust they are kinds of `McpHttpError`: `McpHttpErrorKind::AuthRequired` and
+//!   `McpHttpErrorKind::SessionExpired`, re-exported next to it.
 
 pub mod auth_provider;
 pub mod client;
@@ -57,8 +60,11 @@ pub use crate::protocol::types::{
 pub use crate::result_schema::create_mcp_result_schema;
 pub use crate::transports::pipe::{McpPipe, McpPipeHandlers, PipeTransport, PipeTransportOptions};
 pub use crate::transports::stdio::{StdioTransport, StdioTransportOptions};
+/// `McpHttpError`, `McpAuthRequiredError` and `McpSessionExpiredError` are one `McpHttpError` type whose
+/// `McpHttpErrorKind` says which class it is (`AuthRequired` is `McpAuthRequiredError`, `SessionExpired`
+/// `McpSessionExpiredError`).
 pub use crate::transports::streamable_http::{
-    McpHttpError, StreamableHttpTransport, StreamableHttpTransportOptions,
+    McpHttpError, McpHttpErrorKind, StreamableHttpTransport, StreamableHttpTransportOptions,
 };
 pub use crate::transports::transport::{
     McpTransport, McpTransportCloseListener, McpTransportErrorListener,

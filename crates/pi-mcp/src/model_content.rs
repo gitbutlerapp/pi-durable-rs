@@ -32,12 +32,12 @@ pub async fn to_mcp_model_content(
     result: &CallToolResult,
     options: &McpModelContentOptions,
 ) -> Vec<LlmContent> {
-    if result.content.is_empty() {
+    let content = result.content();
+    if content.is_empty() {
         return to_llm_content(result);
     }
     join_all(
-        result
-            .content
+        content
             .iter()
             .map(|block| block_to_content(server, block, options)),
     )
@@ -48,10 +48,7 @@ pub async fn to_mcp_model_content(
 }
 
 fn single_block(block: &ContentBlock) -> Vec<LlmContent> {
-    to_llm_content(&CallToolResult {
-        content: Vec::from([block.clone()]),
-        ..CallToolResult::default()
-    })
+    to_llm_content(&CallToolResult::new(Vec::from([block.clone()])))
 }
 
 /// Model-facing content of one block of `server`'s result.

@@ -1,9 +1,9 @@
 //! Port of packages/mcp/test/client.test.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - Rust futures start when polled, so a request upstream starts and awaits later runs as a spawned task here,
-//!   and `settle()` lets the in-memory transports deliver what was sent, as `await new Promise(setTimeout 0)`
-//!   does upstream.
+//! - `settle()` lets the in-memory transports deliver what was sent, as `await new Promise(setTimeout 0)` does
+//!   upstream. The client's methods start their requests at the call, as upstream's do, so a request upstream
+//!   starts and awaits later is a future created at the same point.
 //! - The test server's handlers return `Result<Value, McpError>`; upstream's handlers throw `McpError`s only.
 //! - `vi.useFakeTimers()` is `#[tokio::test(start_paused = true)]`: tokio moves the paused clock to the next timer
 //!   when every task waits, as `advanceTimersByTimeAsync` does.
@@ -182,8 +182,8 @@ mod mcpclient {
     use pi_js::AbortController;
     use pi_js::abort::AbortReason;
     use pi_mcp::client::{ClientState, McpClient, McpClientOptions, McpRequestOptions};
-    use pi_mcp::protocol::jsonrpc::{JsonRpcId, McpError};
-    use pi_mcp::protocol::types::{LATEST_PROTOCOL_VERSION, ProgressNotification};
+    use pi_mcp::protocol::jsonrpc::McpError;
+    use pi_mcp::protocol::types::LATEST_PROTOCOL_VERSION;
     use pi_mcp::transports::transport::{McpTransport, McpTransportError};
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
@@ -431,7 +431,7 @@ mod mcpclient {
                 Ok(json!({ "content": [{ "type": "text", "text": "done" }] }))
             })
         });
-        let progress: Arc<Mutex<Vec<ProgressNotification>>> = Arc::default();
+        let progress: Arc<Mutex<Vec<Value>>> = Arc::default();
         let sink = progress.clone();
         let result = client
             .call_tool(
@@ -439,7 +439,7 @@ mod mcpclient {
                 Some(object(json!({}))),
                 McpRequestOptions {
                     timeout_ms: Some(50.0),
-                    on_progress: Some(Arc::new(move |progress| sink.lock().push(progress))),
+                    on_progress: Some(Arc::new(move |progress| sink.lock().push(progress.into()))),
                     ..McpRequestOptions::default()
                 },
             )
@@ -451,12 +451,7 @@ mod mcpclient {
         );
         assert_eq!(
             *progress.lock(),
-            vec![ProgressNotification {
-                progress_token: JsonRpcId::from(2),
-                progress: 1.0,
-                total: Some(2.0),
-                message: None,
-            }]
+            vec![json!({ "progressToken": 2, "progress": 1, "total": 2 })]
         );
         client.close().await;
     }
@@ -466,26 +461,16 @@ mod mcpclient {
         let (client, server) = connect().await;
         server.set_silent_handler("tools/call");
         let controller = AbortController::new();
-        let signal = controller.signal().clone();
-        let calling = client.clone();
-        let aborted = tokio::spawn(async move {
-            calling
-                .call_tool(
-                    "wait",
-                    Some(super::object(json!({}))),
-                    McpRequestOptions {
-                        signal: Some(signal),
-                        ..McpRequestOptions::default()
-                    },
-                )
-                .await
-        });
-        settle().await;
+        let aborted = client.call_tool(
+            "wait",
+            Some(super::object(json!({}))),
+            McpRequestOptions {
+                signal: Some(controller.signal().clone()),
+                ..McpRequestOptions::default()
+            },
+        );
         controller.abort(Some(AbortReason::value("stop")));
-        assert!(matches!(
-            aborted.await.unwrap(),
-            Err(McpTransportError::Abort(_))
-        ));
+        assert!(matches!(aborted.await, Err(McpTransportError::Abort(_))));
         settle().await;
         assert!(server.messages().contains(&json!({
             "jsonrpc": "2.0",
@@ -530,17 +515,12 @@ mod mcpclient {
                 Ok(json!({ "content": [] }))
             })
         });
-        let calling = client.clone();
-        let call = tokio::spawn(async move {
-            calling
-                .call_tool("wait", None, McpRequestOptions::default())
-                .await
-        });
+        let call = client.call_tool("wait", None, McpRequestOptions::default());
         settle().await;
         client_transport.emit_error(McpTransportError::message("stray log line"));
         let _ = respond.lock().take().unwrap().send(());
         assert_eq!(
-            serde_json::to_value(call.await.unwrap().unwrap()).unwrap(),
+            serde_json::to_value(call.await.unwrap()).unwrap(),
             json!({ "content": [] })
         );
         assert_eq!(*errors.lock(), vec!["stray log line".to_string()]);
@@ -663,18 +643,12 @@ mod mcpclient {
             counter.fetch_add(1, Ordering::SeqCst);
         }));
         server.set_silent_handler("tools/call");
-        let calling = client.clone();
-        let pending = tokio::spawn(async move {
-            calling
-                .call_tool("wait", None, McpRequestOptions::default())
-                .await
-        });
+        let pending = client.call_tool("wait", None, McpRequestOptions::default());
         settle().await;
         server.transport.close().await;
         assert!(
             pending
                 .await
-                .unwrap()
                 .unwrap_err()
                 .to_string()
                 .contains("MCP connection closed")
@@ -1131,7 +1105,7 @@ mod mcpclient_on_the_stateless_revision_2026_07_28 {
             .await
             .unwrap();
         assert_eq!(
-            serde_json::to_value(&result.content).unwrap(),
+            serde_json::to_value(result.content()).unwrap(),
             json!([{
                 "type": "text",
                 "text": pi_js::stringify(&json!({ "roots": { "roots": [{ "uri": "file:///workspace", "name": "workspace" }] } })),
@@ -1313,7 +1287,7 @@ mod mcpclient_on_the_stateless_revision_2026_07_28 {
             .await
             .unwrap();
         assert_eq!(
-            serde_json::to_value(&result.content).unwrap(),
+            serde_json::to_value(result.content()).unwrap(),
             json!([{ "type": "text", "text": "saved" }])
         );
         assert_eq!(*seen.lock(), vec![upload]);
@@ -1447,7 +1421,7 @@ mod mcpclient_on_the_stateless_revision_2026_07_28 {
             .await
             .unwrap()
             .into_iter()
-            .map(|tool| tool.name)
+            .map(|tool| tool.name().to_string())
             .collect();
         assert_eq!(names, ["deploy"]);
         assert_eq!(
@@ -1498,7 +1472,7 @@ mod mcpclient_on_the_stateless_revision_2026_07_28 {
             .await
             .unwrap()
             .into_iter()
-            .map(|listed| listed.name)
+            .map(|listed| listed.name().to_string())
             .collect();
         assert_eq!(names, ["broken"]);
         server.set_handler("tools/call", |_| Ok(json!({ "content": [] })));
@@ -1798,5 +1772,575 @@ mod mcpclient_subscriptions_2026_07_28 {
         );
         let _ = McpRequestOptions::default();
         client.close().await;
+    }
+}
+
+/// Not upstream: the results the client returns keep the server's object as sent, the methods start their
+/// work at the call as upstream's do, and requests racing a close on another thread settle.
+mod mcpclient_as_upstream_s_casts_and_synchronous_starts {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use async_trait::async_trait;
+    use parking_lot::Mutex;
+    use pi_js::AbortController;
+    use pi_js::abort::AbortReason;
+    use pi_mcp::client::{
+        ClientState, McpClient, McpClientOptions, McpHandlerContext, McpRequestOptions,
+    };
+    use pi_mcp::protocol::content::{ContentAnnotations, ResourceContents, Role};
+    use pi_mcp::protocol::jsonrpc::JsonRpcMessage;
+    use pi_mcp::protocol::types::{ToolAnnotations, ToolExecution};
+    use pi_mcp::testing::InMemoryTransport;
+    use pi_mcp::transports::transport::{
+        McpTransport, McpTransportCloseListener, McpTransportError, McpTransportErrorListener,
+        McpTransportMessageListener, McpTransportSendOptions, McpTransportUnsubscribe,
+    };
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
+
+    use super::{connect, create_server, message, object, send, settle};
+
+    /// Answers every request of `method` with `result`.
+    async fn connect_answering(method: &str, result: Value) -> (Arc<McpClient>, super::TestServer) {
+        let (client, server) = connect().await;
+        server.set_handler(method, move |_| Ok(result.clone()));
+        (client, server)
+    }
+
+    #[tokio::test]
+    async fn keeps_every_member_of_a_tool_result_and_reads_is_error_as_javascript_does() {
+        let sent = json!({
+            "content": [{ "type": "text", "text": "x" }],
+            "isError": "true",
+            "x-extension": { "a": 1 },
+            "_meta": "not an object",
+        });
+        let (client, server) = connect_answering("tools/call", sent.clone()).await;
+        let result = client
+            .call_tool("t", None, McpRequestOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(serde_json::to_value(&result).unwrap(), sent);
+        assert!(result.is_error());
+        assert_eq!(result.meta(), None);
+        for (is_error, failed) in [
+            (json!(1), true),
+            (json!(true), true),
+            (json!(0), false),
+            (json!(""), false),
+            (json!(null), false),
+        ] {
+            let answer = json!({ "content": [], "isError": is_error });
+            server.set_handler("tools/call", move |_| Ok(answer.clone()));
+            let result = client
+                .call_tool("t", None, McpRequestOptions::default())
+                .await
+                .unwrap();
+            assert_eq!(result.is_error(), failed, "isError {is_error}");
+        }
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn keeps_every_member_of_the_tools_it_lists() {
+        let tool = json!({
+            "name": "t",
+            "title": 5,
+            "description": null,
+            "inputSchema": { "type": "object" },
+            "outputSchema": "not an object",
+            "icons": [{ "src": "https://example.com/t.png" }],
+            "annotations": { "title": 5, "readOnlyHint": true },
+            "execution": { "taskSupport": "sometimes" },
+        });
+        let (client, _server) =
+            connect_answering("tools/list", json!({ "tools": [tool.clone()] })).await;
+        let tools = client
+            .list_tools(McpRequestOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(serde_json::to_value(&tools).unwrap(), json!([tool]));
+        let listed = &tools[0];
+        assert_eq!(listed.title(), None);
+        assert_eq!(listed.description(), None);
+        assert_eq!(listed.output_schema(), None);
+        assert_eq!(
+            listed.annotations(),
+            Some(ToolAnnotations {
+                read_only_hint: Some(true),
+                ..ToolAnnotations::default()
+            })
+        );
+        assert_eq!(listed.execution(), Some(ToolExecution::default()));
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn keeps_every_member_of_the_resources_and_templates_it_lists() {
+        let resource = json!({
+            "uri": "file:///a",
+            "size": "big",
+            "mimeType": 3,
+            "annotations": { "audience": ["user", "robot"], "priority": 1 },
+            "_meta": 5,
+            "x-extension": true,
+        });
+        let template = json!({
+            "uriTemplate": "repo://{name}",
+            "title": false,
+            "annotations": { "audience": ["assistant"], "lastModified": 7 },
+        });
+        let (client, server) =
+            connect_answering("resources/list", json!({ "resources": [resource.clone()] })).await;
+        server.set_handler("resources/templates/list", move |_| {
+            Ok(json!({ "resourceTemplates": [template.clone()] }))
+        });
+        let resources = client
+            .list_resources(McpRequestOptions::default())
+            .await
+            .unwrap();
+        let mut named = resource.clone();
+        named["name"] = json!("file:///a");
+        assert_eq!(serde_json::to_value(&resources).unwrap(), json!([named]));
+        assert_eq!(resources[0].size(), None);
+        assert_eq!(resources[0].mime_type(), None);
+        assert_eq!(resources[0].meta(), None);
+        assert_eq!(
+            resources[0].annotations(),
+            Some(ContentAnnotations {
+                priority: Some(1.0),
+                ..ContentAnnotations::default()
+            })
+        );
+        let templates = client
+            .list_resource_templates(McpRequestOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(&templates).unwrap(),
+            json!([{
+                "uriTemplate": "repo://{name}",
+                "title": false,
+                "annotations": { "audience": ["assistant"], "lastModified": 7 },
+                "name": "repo://{name}",
+            }])
+        );
+        assert_eq!(templates[0].title(), None);
+        assert_eq!(
+            templates[0].annotations(),
+            Some(ContentAnnotations {
+                audience: Some(vec![Role::Assistant]),
+                ..ContentAnnotations::default()
+            })
+        );
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn keeps_every_member_of_a_read_resource_result() {
+        let sent = json!({
+            "contents": [{ "uri": "file:///a", "text": "hello", "blob": "aGk=", "mimeType": 1, "x": 2 }],
+            "_meta": "not an object",
+            "x-extension": [1],
+        });
+        let (client, _server) = connect_answering("resources/read", sent.clone()).await;
+        let result = client
+            .read_resource("file:///a", McpRequestOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(serde_json::to_value(&result).unwrap(), sent);
+        assert_eq!(result.meta(), None);
+        assert!(matches!(
+            &result.contents()[..],
+            [ResourceContents::Text(text)] if text.text == "hello" && text.mime_type.is_none()
+        ));
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn keeps_every_member_of_the_initialize_result_and_the_server_info() {
+        let server_info = json!({
+            "name": "s",
+            "version": "1",
+            "title": 3,
+            "websiteUrl": "https://example.com",
+            "icons": [],
+        });
+        let sent = json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "serverInfo": server_info,
+            "_meta": { "trace": "t" },
+            "x-extension": 1,
+        });
+        let (transport, server) = create_server().await;
+        let answer = sent.clone();
+        server.set_handler("initialize", move |_| Ok(answer.clone()));
+        let client = McpClient::new(McpClientOptions::new("test-client", "1.0.0"));
+        let result = client.connect(transport).await.unwrap();
+        assert_eq!(serde_json::to_value(&result).unwrap(), sent);
+        assert_eq!(result.meta(), json!({ "trace": "t" }).as_object());
+        let info = client.server_info().unwrap();
+        assert_eq!(serde_json::to_value(&info).unwrap(), server_info);
+        assert_eq!(
+            (info.name(), info.version(), info.title()),
+            ("s", "1", None)
+        );
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn passes_on_progress_the_notification_params_as_sent() {
+        let (client, server) = connect().await;
+        let transport = server.transport.clone();
+        server.set_async_handler("tools/call", move |request| {
+            let token = request["params"]["_meta"]["progressToken"].clone();
+            let transport = transport.clone();
+            Box::pin(async move {
+                send(
+                    &transport,
+                    json!({
+                        "jsonrpc": "2.0",
+                        "method": "notifications/progress",
+                        "params": {
+                            "progressToken": token,
+                            "progress": 1,
+                            "total": "many",
+                            "message": 5,
+                            "_meta": { "step": "a" },
+                            "x-extension": true,
+                        },
+                    }),
+                )
+                .await;
+                Ok(json!({ "content": [] }))
+            })
+        });
+        let progress: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let sink = progress.clone();
+        client
+            .call_tool(
+                "slow",
+                None,
+                McpRequestOptions {
+                    on_progress: Some(Arc::new(move |progress| {
+                        assert_eq!(progress.total(), None);
+                        assert_eq!(progress.message(), None);
+                        sink.lock().push(progress.into());
+                    })),
+                    ..McpRequestOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            *progress.lock(),
+            vec![json!({
+                "progressToken": 2,
+                "progress": 1,
+                "total": "many",
+                "message": 5,
+                "_meta": { "step": "a" },
+                "x-extension": true,
+            })]
+        );
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn sends_the_request_and_its_cancellation_when_the_signal_aborts_before_the_first_poll() {
+        let (client, server) = connect().await;
+        server.set_silent_handler("tools/call");
+        let controller = AbortController::new();
+        let call = client.call_tool(
+            "wait",
+            None,
+            McpRequestOptions {
+                signal: Some(controller.signal().clone()),
+                ..McpRequestOptions::default()
+            },
+        );
+        controller.abort(Some(AbortReason::value("stop")));
+        settle().await;
+        let methods: Vec<Value> = server
+            .messages()
+            .into_iter()
+            .skip(2)
+            .map(|message| {
+                json!([
+                    message["method"],
+                    message.get("id"),
+                    message["params"]["requestId"]
+                ])
+            })
+            .collect();
+        assert_eq!(
+            methods,
+            vec![
+                json!(["tools/call", 2, null]),
+                json!(["notifications/cancelled", null, 2]),
+            ]
+        );
+        assert!(matches!(call.await, Err(McpTransportError::Abort(_))));
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn assigns_request_ids_in_the_order_of_the_calls() {
+        let (client, server) = connect().await;
+        server.set_handler("tools/call", |request| {
+            Ok(json!({ "content": [], "structuredContent": request["id"] }))
+        });
+        let first = client.call_tool("a", None, McpRequestOptions::default());
+        let second = client.call_tool("b", None, McpRequestOptions::default());
+        let second = second.await.unwrap();
+        let first = first.await.unwrap();
+        assert_eq!(first.structured_content(), Some(&json!(2)));
+        assert_eq!(second.structured_content(), Some(&json!(3)));
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn connects_and_closes_at_the_call() {
+        let (transport, _server) = create_server().await;
+        let client = McpClient::new(McpClientOptions::new("test-client", "1.0.0"));
+        let connecting = client.connect(transport);
+        assert_eq!(client.connection_state(), ClientState::Connecting);
+        connecting.await.unwrap();
+        let pending = client.request("wait", None, McpRequestOptions::default());
+        let closing = client.close();
+        assert_eq!(client.connection_state(), ClientState::Closed);
+        assert!(
+            pending
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("MCP connection closed")
+        );
+        closing.await;
+    }
+
+    /// Runs `left` and `right` on two threads that start them at the same moment, the one `delay` names after
+    /// its turns of a spin loop (`left` for a positive one, `right` for a negative one), so that a test that
+    /// sweeps `delay` meets the interleavings around a window.
+    fn race<L: Send + 'static, R: Send + 'static>(
+        delay: isize,
+        left: impl FnOnce() -> L + Send + 'static,
+        right: impl FnOnce() -> R + Send + 'static,
+    ) -> (L, R) {
+        let arrived = Arc::new(AtomicUsize::new(0));
+        let start = |arrived: &AtomicUsize, turns: isize| {
+            arrived.fetch_add(1, Ordering::SeqCst);
+            while arrived.load(Ordering::SeqCst) < 2 {
+                std::hint::spin_loop();
+            }
+            for _ in 0..turns.max(0) {
+                std::hint::spin_loop();
+            }
+        };
+        let other = arrived.clone();
+        let right = std::thread::spawn(move || {
+            start(&other, -delay);
+            right()
+        });
+        start(&arrived, delay);
+        let left = left();
+        (left, right.join().unwrap())
+    }
+
+    /// The delays the race tests sweep: 400 races, from `right` well after `left` to `left` well after `right`.
+    fn delays() -> impl Iterator<Item = isize> {
+        (-200..200).map(|delay| delay * 10)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_request_racing_close_on_another_thread_fails_or_is_rejected_by_the_close() {
+        for delay in delays() {
+            let (client, server) = connect().await;
+            server.set_silent_handler("wait");
+            let (requesting, closing) = (client.clone(), client.clone());
+            let (request, closed) = race(
+                delay,
+                move || {
+                    requesting.request(
+                        "wait",
+                        None,
+                        McpRequestOptions {
+                            timeout_ms: Some(f64::INFINITY),
+                            ..McpRequestOptions::default()
+                        },
+                    )
+                },
+                move || closing.close(),
+            );
+            let settled = tokio::time::timeout(Duration::from_secs(5), request).await;
+            assert!(matches!(
+                settled,
+                Ok(Err(McpTransportError::ConnectionClosed(_)))
+            ));
+            closed.await;
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_signal_aborting_on_another_thread_cancels_only_a_request_already_sent() {
+        for delay in delays() {
+            let (client, server) = connect().await;
+            server.set_silent_handler("wait");
+            let controller = AbortController::new();
+            let signal = controller.signal().clone();
+            let requesting = client.clone();
+            let (request, ()) = race(
+                delay,
+                move || {
+                    requesting.request(
+                        "wait",
+                        None,
+                        McpRequestOptions {
+                            signal: Some(signal),
+                            ..McpRequestOptions::default()
+                        },
+                    )
+                },
+                move || controller.abort(Some(AbortReason::value("stop"))),
+            );
+            assert!(matches!(request.await, Err(McpTransportError::Abort(_))));
+            // The server gets messages in the order they were sent, so the marker comes after what the race sent.
+            client.notify("marker", None).await.unwrap();
+            let delivered = async {
+                while !server
+                    .messages()
+                    .last()
+                    .is_some_and(|last| last["method"] == "marker")
+                {
+                    tokio::time::sleep(Duration::from_micros(100)).await;
+                }
+            };
+            tokio::time::timeout(Duration::from_secs(5), delivered)
+                .await
+                .unwrap();
+            let methods: Vec<Value> = server
+                .messages()
+                .into_iter()
+                .skip(2)
+                .map(|message| message["method"].clone())
+                .collect();
+            assert!(
+                methods == [json!("marker")]
+                    || methods
+                        == [
+                            json!("wait"),
+                            json!("notifications/cancelled"),
+                            json!("marker")
+                        ],
+                "{methods:?}"
+            );
+            client.close().await;
+        }
+    }
+
+    /// The in-memory transport, with the client's message listener at hand to deliver messages on any thread.
+    struct InjectingTransport {
+        inner: Arc<InMemoryTransport>,
+        listener: Mutex<Option<McpTransportMessageListener>>,
+    }
+
+    #[async_trait]
+    impl McpTransport for InjectingTransport {
+        async fn start(&self) -> Result<(), McpTransportError> {
+            self.inner.start().await
+        }
+
+        async fn send(
+            &self,
+            message: &JsonRpcMessage,
+            options: McpTransportSendOptions,
+        ) -> Result<(), McpTransportError> {
+            self.inner.send(message, options).await
+        }
+
+        async fn close(&self) {
+            self.inner.close().await;
+        }
+
+        fn on_message(&self, listener: McpTransportMessageListener) -> McpTransportUnsubscribe {
+            *self.listener.lock() = Some(listener.clone());
+            self.inner.on_message(listener)
+        }
+
+        fn on_error(&self, listener: McpTransportErrorListener) -> McpTransportUnsubscribe {
+            self.inner.on_error(listener)
+        }
+
+        fn on_close(&self, listener: McpTransportCloseListener) -> McpTransportUnsubscribe {
+            self.inner.on_close(listener)
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_server_request_racing_close_on_another_thread_sees_its_signal_abort() {
+        for delay in delays() {
+            let (client_transport, _server) = create_server().await;
+            let transport = Arc::new(InjectingTransport {
+                inner: client_transport,
+                listener: Mutex::new(None),
+            });
+            let client = Arc::new(McpClient::new(McpClientOptions::new(
+                "test-client",
+                "1.0.0",
+            )));
+            client.connect(transport.clone()).await.unwrap();
+            let called = Arc::new(AtomicBool::new(false));
+            let (report, reported) = tokio::sync::oneshot::channel::<bool>();
+            let report = Arc::new(Mutex::new(Some(report)));
+            let flag = called.clone();
+            let _ = client.set_request_handler(
+                "sample",
+                Arc::new(move |_, McpHandlerContext { signal }| {
+                    flag.store(true, Ordering::SeqCst);
+                    let report = report.lock().take();
+                    Box::pin(async move {
+                        let aborted = tokio::time::timeout(Duration::from_secs(5), signal.wait())
+                            .await
+                            .is_ok();
+                        if let Some(report) = report {
+                            let _ = report.send(aborted);
+                        }
+                        Ok(None)
+                    })
+                }),
+            );
+            let listener = transport.listener.lock().clone().unwrap();
+            let closing = client.clone();
+            let ((), closed) = race(
+                delay,
+                move || {
+                    listener(message(
+                        json!({ "jsonrpc": "2.0", "id": "s", "method": "sample" }),
+                    ))
+                },
+                move || closing.close(),
+            );
+            closed.await;
+            if called.load(Ordering::SeqCst) {
+                assert_eq!(reported.await, Ok(true));
+            }
+        }
+    }
+
+    #[test]
+    fn reads_wire_objects_only_when_they_pass_upstream_s_checks() {
+        use pi_mcp::protocol::content::CallToolResult;
+        use pi_mcp::protocol::types::{Resource, Tool};
+        assert!(Tool::try_from(object(json!({ "name": "t" }))).is_err());
+        assert!(Resource::try_from(object(json!({ "uri": "u", "name": 1 }))).is_err());
+        assert!(CallToolResult::try_from(json!({ "content": {} })).is_err());
+        assert_eq!(
+            serde_json::to_value(CallToolResult::try_from(json!({ "isError": 1 })).unwrap())
+                .unwrap(),
+            json!({ "isError": 1, "content": [] })
+        );
     }
 }

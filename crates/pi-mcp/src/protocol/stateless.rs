@@ -230,14 +230,13 @@ pub fn validate_discover_result(value: &Value) -> Result<ValidatedDiscoverResult
             server_info: None,
         });
     };
-    let server_info = Implementation {
-        name: name.clone(),
-        version: version.clone(),
-        title: info
-            .get("title")
+    let server_info = Implementation::new(
+        name.clone(),
+        version.clone(),
+        info.get("title")
             .and_then(Value::as_str)
             .map(str::to_string),
-    };
+    );
     Ok(ValidatedDiscoverResult {
         result,
         server_info: Some(server_info),
@@ -296,11 +295,7 @@ mod tests {
     fn adds_meta_and_reads_result_types() {
         let meta = StatelessRequestMeta {
             protocol_version: STATELESS_PROTOCOL_VERSION.to_string(),
-            client_info: Implementation {
-                name: "pi".to_string(),
-                version: "1".to_string(),
-                title: None,
-            },
+            client_info: Implementation::new("pi", "1", None),
             client_capabilities: ClientCapabilities::default(),
             log_level: None,
         };

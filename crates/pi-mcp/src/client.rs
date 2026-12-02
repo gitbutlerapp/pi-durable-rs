@@ -10,14 +10,18 @@
 //!   its variants. Handlers and listeners that upstream lets throw return `Result`s where upstream catches what
 //!   they throw (request handlers, `onExtensionResult`); notification, progress, error and close listeners are
 //!   plain functions, as a Rust closure has nothing to throw.
-//! - Results are typed values (`Tool`, `Resource`, `CallToolResult`, ...). Upstream checks a few members of each
-//!   and casts the rest; Rust reads the rest with serde and leaves out a member that does not have its declared
-//!   type (`read_lenient`), so it accepts every result upstream accepts. Members the types do not name are not
-//!   kept. `ServerCapabilities` keeps the JSON the server sent. `serverInfo` keeps `name`, `version`, and `title`
-//!   when it is a string.
+//! - Results (`Tool`, `Resource`, `CallToolResult`, `InitializeResult`, ...) keep the object the server sent,
+//!   every member in its order, as upstream's casts do. Reading one as its type checks what upstream checks
+//!   (`isTool`, `validateCallToolResult`, ...); their accessors read the other members leniently. The checks
+//!   of `isTool`, `isResource` and `isResourceTemplate`, and the `name` that `toResource` and
+//!   `toResourceTemplate` fill in, are in those types' constructors (protocol/types.rs).
+//! - The public methods upstream declares `async` are plain functions that return a future. What upstream
+//!   does before its first `await` (checking the state, assigning the request id, registering the request,
+//!   starting its send, `close`'s `markClosed`) happens at the call; the future does the rest.
 //! - `roots` is `McpRoots`: a list or a function. `setRequestHandler`, `onNotification`, `onError` and `onClose`
 //!   return a function that removes what they added.
 //! - `request<Result>` returns the result as JSON; callers read it with serde.
+//! - `onProgress` gets the notification's params as the server sent them (`ProgressNotification`).
 //! - `McpSubscription.closed` is a shared future that settles as upstream's promise does; it runs whether or not
 //!   anybody waits for it.
 
@@ -36,13 +40,12 @@ use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_js::abort::{AbortListenerId, AbortReason, DomException};
 use pi_js::{AbortController, AbortSignal};
-use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use crate::protocol::content::{CallToolResult, ResourceContents};
+use crate::protocol::content::CallToolResult;
 use crate::protocol::http_headers::{
     ToolHeaderBinding, ToolHeaderBindings, tool_header_bindings, tool_param_headers,
 };
@@ -58,11 +61,11 @@ use crate::protocol::stateless::{
     with_stateless_meta,
 };
 use crate::protocol::types::{
-    ClientCapabilities, Implementation, InitializeResult, InputRequest, LATEST_PROTOCOL_VERSION,
-    ListChangedCapability, ListResourceTemplatesResult, ListResourcesResult, LoggingLevel,
-    McpProtocolMode, ProgressNotification, ReadResourceResult, Resource, ResourceTemplate, Root,
-    STATELESS_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS, ServerCapabilities,
-    SubscriptionFilter, SupportedProtocolVersion, Tool,
+    ClientCapabilities, Implementation, InitializeResult, InputRequest, InvalidObject,
+    LATEST_PROTOCOL_VERSION, ListChangedCapability, ListResourceTemplatesResult,
+    ListResourcesResult, LoggingLevel, McpProtocolMode, ProgressNotification, ReadResourceResult,
+    Resource, ResourceTemplate, Root, STATELESS_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS,
+    ServerCapabilities, SubscriptionFilter, SupportedProtocolVersion, Tool,
 };
 use crate::transports::streamable_http::json_rpc_error_in;
 use crate::transports::transport::{
@@ -384,58 +387,12 @@ impl From<McpError> for InitializeFailure {
 }
 
 fn validate_initialize_result(value: &Value) -> Result<InitializeResult, McpError> {
-    let invalid_result = || {
+    InitializeResult::try_from(value.clone()).map_err(|_| {
         McpError::new(
             JSON_RPC_ERROR_CODES.invalid_request,
             "Invalid MCP initialize result",
             None,
         )
-    };
-    let object = is_object(value).ok_or_else(invalid_result)?;
-    let protocol_version = object.get("protocolVersion").and_then(Value::as_str);
-    let capabilities = object.get("capabilities").and_then(is_object);
-    let server_info = object.get("serverInfo").and_then(is_object);
-    let name = server_info
-        .and_then(|info| info.get("name"))
-        .and_then(Value::as_str);
-    let version = server_info
-        .and_then(|info| info.get("version"))
-        .and_then(Value::as_str);
-    let instructions = match object.get("instructions") {
-        None => Some(None),
-        Some(Value::String(instructions)) => Some(Some(instructions.clone())),
-        Some(_) => None,
-    };
-    let (
-        Some(protocol_version),
-        Some(capabilities),
-        Some(server_info),
-        Some(name),
-        Some(version),
-        Some(instructions),
-    ) = (
-        protocol_version,
-        capabilities,
-        server_info,
-        name,
-        version,
-        instructions,
-    )
-    else {
-        return Err(invalid_result());
-    };
-    Ok(InitializeResult {
-        protocol_version: protocol_version.to_string(),
-        capabilities: ServerCapabilities(capabilities.clone()),
-        server_info: Implementation {
-            name: name.to_string(),
-            version: version.to_string(),
-            title: server_info
-                .get("title")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-        },
-        instructions,
     })
 }
 
@@ -443,18 +400,18 @@ fn invalid(message: String) -> McpError {
     McpError::new(JSON_RPC_ERROR_CODES.invalid_request, message, None)
 }
 
-/// One page of a paginated list: the items under `key`, each checked by `is_item`.
-struct ListPage {
-    items: Vec<Map<String, Value>>,
+/// One page of a paginated list: the items under `key`, each read as `T`, which checks it as upstream's
+/// `isItem` does.
+struct ListPage<T> {
+    items: Vec<T>,
     next_cursor: Option<String>,
 }
 
-fn validate_list_page(
+fn validate_list_page<T: TryFrom<Map<String, Value>, Error = InvalidObject>>(
     method: &str,
     key: &str,
     value: &Value,
-    is_item: fn(&Map<String, Value>) -> bool,
-) -> Result<ListPage, McpError> {
+) -> Result<ListPage<T>, McpError> {
     let object = is_object(value);
     let items = object
         .and_then(|object| object.get(key))
@@ -464,12 +421,10 @@ fn validate_list_page(
     };
     let mut checked = Vec::with_capacity(items.len());
     for item in items {
-        match is_object(item) {
-            Some(item) if is_item(item) => checked.push(item.clone()),
-            Some(_) | None => {
-                return Err(invalid(format!("Invalid entry in MCP {method} result")));
-            }
-        }
+        let item = is_object(item)
+            .and_then(|item| T::try_from(item.clone()).ok())
+            .ok_or_else(|| invalid(format!("Invalid entry in MCP {method} result")))?;
+        checked.push(item);
     }
     // Some servers end pagination with `null` or `""` instead of omitting the cursor.
     let next_cursor = match object.get("nextCursor") {
@@ -484,134 +439,27 @@ fn validate_list_page(
     })
 }
 
-fn is_tool(tool: &Map<String, Value>) -> bool {
-    tool.get("name").is_some_and(Value::is_string)
-        && tool.get("inputSchema").is_some_and(Value::is_object)
-}
-
-// `name` is required by the spec, but some servers omit it; the URI stands in.
-fn is_resource(resource: &Map<String, Value>) -> bool {
-    resource.get("uri").is_some_and(Value::is_string)
-        && resource.get("name").is_none_or(Value::is_string)
-}
-
-fn is_resource_template(template: &Map<String, Value>) -> bool {
-    template.get("uriTemplate").is_some_and(Value::is_string)
-        && template.get("name").is_none_or(Value::is_string)
-}
-
-/// The typed value of a checked wire object. Upstream casts it; serde would reject a member upstream does not
-/// check that has another type than declared, so such members are left out. `checked` names the members the
-/// caller checked, which the type reads as they are.
-fn read_lenient<T: DeserializeOwned>(item: &Map<String, Value>, checked: &[&str]) -> Option<T> {
-    if let Ok(value) = serde_json::from_value(Value::Object(item.clone())) {
-        return Some(value);
-    }
-    let mut kept: Map<String, Value> = item
-        .iter()
-        .filter(|(key, _)| checked.contains(&key.as_str()))
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    for (key, value) in item {
-        if checked.contains(&key.as_str()) {
-            continue;
-        }
-        let mut trial = kept.clone();
-        trial.insert(key.clone(), value.clone());
-        if serde_json::from_value::<T>(Value::Object(trial)).is_ok() {
-            kept.insert(key.clone(), value.clone());
-        }
-    }
-    serde_json::from_value(Value::Object(kept)).ok()
-}
-
-fn read_item<T: DeserializeOwned>(
-    method: &str,
-    item: &Map<String, Value>,
-    checked: &[&str],
-) -> Result<T, McpError> {
-    read_lenient(item, checked)
-        .ok_or_else(|| invalid(format!("Invalid entry in MCP {method} result")))
-}
-
-fn to_tool(item: &Map<String, Value>) -> Result<Tool, McpError> {
-    read_item("tools/list", item, &["name", "inputSchema"])
-}
-
-fn to_resource(item: &Map<String, Value>) -> Result<Resource, McpError> {
-    let mut item = item.clone();
-    if !item.contains_key("name")
-        && let Some(uri) = item.get("uri").cloned()
-    {
-        item.insert("name".to_string(), uri);
-    }
-    read_item("resources/list", &item, &["uri", "name"])
-}
-
-fn to_resource_template(item: &Map<String, Value>) -> Result<ResourceTemplate, McpError> {
-    let mut item = item.clone();
-    if !item.contains_key("name")
-        && let Some(uri_template) = item.get("uriTemplate").cloned()
-    {
-        item.insert("name".to_string(), uri_template);
-    }
-    read_item("resources/templates/list", &item, &["uriTemplate", "name"])
-}
-
 fn validate_read_resource_result(value: &Value) -> Result<ReadResourceResult, McpError> {
-    let object = is_object(value);
-    let Some(contents) = object
+    if !is_object(value)
         .and_then(|object| object.get("contents"))
-        .and_then(Value::as_array)
-    else {
+        .is_some_and(Value::is_array)
+    {
         return Err(invalid("Invalid MCP resources/read result".to_string()));
-    };
-    let invalid_contents = || invalid("Invalid contents in MCP resources/read result".to_string());
-    let mut read = Vec::with_capacity(contents.len());
-    for contents in contents {
-        let contents = is_object(contents).ok_or_else(invalid_contents)?;
-        let uri = contents.get("uri").is_some_and(Value::is_string);
-        let text = contents.get("text").is_some_and(Value::is_string);
-        let blob = contents.get("blob").is_some_and(Value::is_string);
-        if !uri || (!text && !blob) {
-            return Err(invalid_contents());
-        }
-        let checked: &[&str] = if text {
-            &["uri", "text"]
-        } else {
-            &["uri", "blob"]
-        };
-        read.push(
-            read_lenient::<ResourceContents>(contents, checked).ok_or_else(invalid_contents)?,
-        );
     }
-    Ok(ReadResourceResult {
-        contents: read,
-        meta: object
-            .and_then(|object| object.get("_meta"))
-            .and_then(is_object)
-            .cloned(),
-    })
+    ReadResourceResult::try_from(value.clone())
+        .map_err(|_| invalid("Invalid contents in MCP resources/read result".to_string()))
 }
 
 /// `content` is required by the spec, but servers that only return `structuredContent` omit it (the SDK defaults it too).
 /// `structuredContent` may be any JSON value, as MCP 2026-07-28 allows.
 fn validate_call_tool_result(value: &Value) -> Result<CallToolResult, McpError> {
-    let invalid_result = || {
+    CallToolResult::try_from(value.clone()).map_err(|_| {
         McpError::new(
             JSON_RPC_ERROR_CODES.invalid_request,
             "Invalid MCP tools/call result",
             None,
         )
-    };
-    let object = is_object(value).ok_or_else(invalid_result)?;
-    if object
-        .get("content")
-        .is_some_and(|content| !content.is_array())
-    {
-        return Err(invalid_result());
-    }
-    read_lenient(object, &["content"]).ok_or_else(invalid_result)
+    })
 }
 
 /// What a failed `initialize` tells about the server. Servers that only speak the stateless revision
@@ -713,11 +561,11 @@ impl McpClient {
         }
         let meta = StatelessRequestMeta {
             protocol_version: STATELESS_PROTOCOL_VERSION.to_string(),
-            client_info: Implementation {
-                name: options.name.clone(),
-                version: options.version.clone(),
-                title: options.title.clone(),
-            },
+            client_info: Implementation::new(
+                options.name.clone(),
+                options.version.clone(),
+                options.title.clone(),
+            ),
             client_capabilities: capabilities,
             log_level: options.log_level,
         };
@@ -800,23 +648,26 @@ impl McpClient {
     }
 
     /// Connect over `transport`. Resolves to what the server reported about itself; for servers on the
-    /// stateless revision, a result in the shape of `initialize` built from `server/discover`.
-    pub async fn connect(
+    /// stateless revision, a result in the shape of `initialize` built from `server/discover`. Call it on a
+    /// tokio runtime: timers and the work transport events start run on it.
+    pub fn connect(
         &self,
         transport: Arc<dyn McpTransport>,
-    ) -> Result<InitializeResult, McpTransportError> {
-        let inner = &self.inner;
+    ) -> BoxFuture<'static, Result<InitializeResult, McpTransportError>> {
+        let inner = self.inner.clone();
+        let runtime = Handle::current();
         {
             let mut fields = inner.fields.lock();
             if fields.state != ClientState::Idle {
-                return Err(McpTransportError::message(format!(
+                let error = McpTransportError::message(format!(
                     "Cannot connect MCP client in {} state",
                     fields.state
-                )));
+                ));
+                return Box::pin(std::future::ready(Err(error)));
             }
             fields.state = ClientState::Connecting;
             fields.transport = Some(transport.clone());
-            fields.runtime = Some(Handle::current());
+            fields.runtime = Some(runtime.clone());
         }
         let on_message = {
             let this = inner.this.clone();
@@ -845,44 +696,46 @@ impl McpClient {
         };
         inner.fields.lock().disposers = vec![on_message, on_error, on_close];
 
-        let result = async {
-            transport.start().await?;
-            if inner.options.protocol == Some(McpProtocolMode::Stateless) {
-                inner.discover(&transport, inner.connect_timeout_ms()).await
-            } else {
-                inner.initialize_or_discover(&transport).await
+        // Runs at once up to its first wait, so `transport.start()` and the first request of the handshake
+        // start at the call, as upstream's do.
+        start_now(&runtime, async move {
+            let result = async {
+                transport.start().await?;
+                if inner.options.protocol == Some(McpProtocolMode::Stateless) {
+                    inner.discover(&transport, inner.connect_timeout_ms()).await
+                } else {
+                    inner.initialize_or_discover(&transport).await
+                }
             }
-        }
-        .await;
-        match result {
-            Ok(result) => {
-                inner.fields.lock().state = ClientState::Connected;
-                Ok(result)
+            .await;
+            match result {
+                Ok(result) => {
+                    inner.fields.lock().state = ClientState::Connected;
+                    Ok(result)
+                }
+                Err(error) => {
+                    inner.close().await;
+                    Err(error)
+                }
             }
-            Err(error) => {
-                self.close().await;
-                Err(error)
-            }
-        }
+        })
     }
 
-    pub async fn request(
+    pub fn request(
         &self,
         method: &str,
         params: Option<Map<String, Value>>,
         options: McpRequestOptions,
-    ) -> Result<Value, McpTransportError> {
-        self.inner
-            .request_connected(method, params, &options, None)
-            .await
+    ) -> BoxFuture<'static, Result<Value, McpTransportError>> {
+        self.inner.request_connected(method, params, &options, None)
     }
 
-    pub async fn notify(
+    pub fn notify(
         &self,
         method: &str,
         params: Option<Map<String, Value>>,
-    ) -> Result<(), McpTransportError> {
-        self.inner.notify_internal(method, params, false).await
+    ) -> BoxFuture<'static, Result<(), McpTransportError>> {
+        self.inner.notify_internal(method, params, false)
     }
 
     /// Answer requests of `method` from the server: requests a legacy server sends, and the input requests
@@ -984,176 +837,152 @@ impl McpClient {
     }
 
     /// Check that the server answers: `ping`, or `server/discover` on the stateless revision, which has no `ping`.
-    pub async fn ping(&self, options: McpRequestOptions) -> Result<(), McpTransportError> {
+    pub fn ping(
+        &self,
+        options: McpRequestOptions,
+    ) -> BoxFuture<'static, Result<(), McpTransportError>> {
         let method = if self.inner.fields.lock().stateless {
             "server/discover"
         } else {
             "ping"
         };
-        self.request(method, None, options).await.map(|_| ())
+        let request = self.request(method, None, options);
+        Box::pin(async move { request.await.map(|_| ()) })
     }
 
     /// Every tool, following `nextCursor` through all pages. On the stateless revision over HTTP, tools
     /// whose `x-mcp-header` annotations are invalid are left out and reported through `on_error`.
-    pub async fn list_tools(
+    pub fn list_tools(
         &self,
         options: McpRequestOptions,
-    ) -> Result<Vec<Tool>, McpTransportError> {
-        self.inner.list_tools(&options).await
+    ) -> BoxFuture<'static, Result<Vec<Tool>, McpTransportError>> {
+        self.inner.list_tools(&options)
     }
 
     /// Every resource, following `nextCursor` through all pages.
-    pub async fn list_resources(
+    pub fn list_resources(
         &self,
         options: McpRequestOptions,
-    ) -> Result<Vec<Resource>, McpTransportError> {
-        let items = self
-            .inner
-            .list_all("resources/list", "resources", is_resource, &options)
-            .await?;
-        Ok(items
-            .iter()
-            .map(to_resource)
-            .collect::<Result<Vec<_>, _>>()?)
+    ) -> BoxFuture<'static, Result<Vec<Resource>, McpTransportError>> {
+        self.inner.list_all("resources/list", "resources", &options)
     }
 
     /// One page of resources, starting at `cursor`.
-    pub async fn list_resources_page(
+    pub fn list_resources_page(
         &self,
         cursor: Option<&str>,
         options: McpRequestOptions,
-    ) -> Result<ListResourcesResult, McpTransportError> {
-        let page = self
-            .inner
-            .list_page("resources/list", "resources", is_resource, cursor, &options)
-            .await?;
-        Ok(ListResourcesResult {
-            resources: page
-                .items
-                .iter()
-                .map(to_resource)
-                .collect::<Result<Vec<_>, _>>()?,
-            next_cursor: page.next_cursor,
-            meta: None,
+    ) -> BoxFuture<'static, Result<ListResourcesResult, McpTransportError>> {
+        let page =
+            self.inner
+                .list_page::<Resource>("resources/list", "resources", cursor, &options);
+        Box::pin(async move {
+            let page = page.await?;
+            Ok(ListResourcesResult {
+                resources: page.items,
+                next_cursor: page.next_cursor,
+                meta: None,
+            })
         })
     }
 
     /// Every resource template, following `nextCursor` through all pages.
-    pub async fn list_resource_templates(
+    pub fn list_resource_templates(
         &self,
         options: McpRequestOptions,
-    ) -> Result<Vec<ResourceTemplate>, McpTransportError> {
-        let templates = self
-            .inner
-            .list_all(
-                "resources/templates/list",
-                "resourceTemplates",
-                is_resource_template,
-                &options,
-            )
-            .await?;
-        Ok(templates
-            .iter()
-            .map(to_resource_template)
-            .collect::<Result<Vec<_>, _>>()?)
+    ) -> BoxFuture<'static, Result<Vec<ResourceTemplate>, McpTransportError>> {
+        self.inner
+            .list_all("resources/templates/list", "resourceTemplates", &options)
     }
 
     /// One page of resource templates, starting at `cursor`.
-    pub async fn list_resource_templates_page(
+    pub fn list_resource_templates_page(
         &self,
         cursor: Option<&str>,
         options: McpRequestOptions,
-    ) -> Result<ListResourceTemplatesResult, McpTransportError> {
-        let page = self
-            .inner
-            .list_page(
-                "resources/templates/list",
-                "resourceTemplates",
-                is_resource_template,
-                cursor,
-                &options,
-            )
-            .await?;
-        Ok(ListResourceTemplatesResult {
-            resource_templates: page
-                .items
-                .iter()
-                .map(to_resource_template)
-                .collect::<Result<Vec<_>, _>>()?,
-            next_cursor: page.next_cursor,
-            meta: None,
+    ) -> BoxFuture<'static, Result<ListResourceTemplatesResult, McpTransportError>> {
+        let page = self.inner.list_page::<ResourceTemplate>(
+            "resources/templates/list",
+            "resourceTemplates",
+            cursor,
+            &options,
+        );
+        Box::pin(async move {
+            let page = page.await?;
+            Ok(ListResourceTemplatesResult {
+                resource_templates: page.items,
+                next_cursor: page.next_cursor,
+                meta: None,
+            })
         })
     }
 
-    pub async fn read_resource(
+    pub fn read_resource(
         &self,
         uri: &str,
         options: McpRequestOptions,
-    ) -> Result<ReadResourceResult, McpTransportError> {
+    ) -> BoxFuture<'static, Result<ReadResourceResult, McpTransportError>> {
         let mut params = Map::new();
         params.insert("uri".to_string(), Value::String(uri.to_string()));
-        let result = self
-            .request("resources/read", Some(params), options)
-            .await?;
-        Ok(validate_read_resource_result(&result)?)
+        let request = self.request("resources/read", Some(params), options);
+        Box::pin(async move { Ok(validate_read_resource_result(&request.await?)?) })
     }
 
     /// Call a tool. On the stateless revision, arguments the tool marks with `x-mcp-header` go into
     /// `Mcp-Param-*` headers too; when the server reports that they do not match, the tools are listed
     /// again for their current annotations and the call is sent once more.
-    pub async fn call_tool(
+    pub fn call_tool(
         &self,
         name: &str,
         args: Option<Map<String, Value>>,
         options: McpRequestOptions,
-    ) -> Result<CallToolResult, McpTransportError> {
+    ) -> BoxFuture<'static, Result<CallToolResult, McpTransportError>> {
         let mut params = Map::new();
         params.insert("name".to_string(), Value::String(name.to_string()));
         if let Some(args) = &args {
             params.insert("arguments".to_string(), Value::Object(args.clone()));
         }
-        let call = || async {
-            let bindings = self.inner.fields.lock().tool_headers.get(name).cloned();
-            let headers = bindings.map(|bindings| tool_param_headers(&bindings, args.as_ref()));
-            let result = self
-                .inner
-                .request_connected("tools/call", Some(params.clone()), &options, headers)
-                .await?;
-            Ok::<_, McpTransportError>(validate_call_tool_result(&result)?)
-        };
-        match call().await {
-            Ok(result) => Ok(result),
-            Err(error) => {
-                let stateless = self.inner.fields.lock().stateless;
-                let mismatch = matches!(&error, McpTransportError::Mcp(error) if error.code == HEADER_MISMATCH_ERROR_CODE);
-                if !(stateless && mismatch) {
-                    return Err(error);
+        let inner = self.inner.clone();
+        let name = name.to_string();
+        let first = inner.call_tool_once(&name, args.as_ref(), &params, &options);
+        Box::pin(async move {
+            match first.await {
+                Ok(result) => Ok(result),
+                Err(error) => {
+                    let stateless = inner.fields.lock().stateless;
+                    let mismatch = matches!(&error, McpTransportError::Mcp(error) if error.code == HEADER_MISMATCH_ERROR_CODE);
+                    if !(stateless && mismatch) {
+                        return Err(error);
+                    }
+                    inner
+                        .list_tools(&McpRequestOptions {
+                            signal: options.signal.clone(),
+                            ..McpRequestOptions::default()
+                        })
+                        .await?;
+                    inner
+                        .call_tool_once(&name, args.as_ref(), &params, &options)
+                        .await
                 }
-                self.inner
-                    .list_tools(&McpRequestOptions {
-                        signal: options.signal.clone(),
-                        ..McpRequestOptions::default()
-                    })
-                    .await?;
-                call().await
             }
-        }
+        })
     }
 
     /// Open a `subscriptions/listen` stream of a server on the stateless revision, which delivers the
     /// notifications `filter` names to `on_notification` listeners. Resolves once the server acknowledged
     /// it; servers of earlier revisions send their notifications without one.
-    pub async fn listen(
+    pub fn listen(
         &self,
         filter: SubscriptionFilter,
         options: McpListenOptions,
-    ) -> Result<McpSubscription, McpTransportError> {
+    ) -> BoxFuture<'static, Result<McpSubscription, McpTransportError>> {
         let runtime = {
             let fields = self.inner.fields.lock();
             if !fields.stateless {
-                return Err(McpTransportError::message(
+                let error = McpTransportError::message(
                     "subscriptions/listen needs a server on the stateless revision",
-                ));
+                );
+                return Box::pin(std::future::ready(Err(error)));
             }
             fields.runtime.clone().unwrap_or_else(Handle::current)
         };
@@ -1192,22 +1021,20 @@ impl McpClient {
                 }
             })
         };
+        let request = self.inner.request_internal(
+            "subscriptions/listen",
+            Some(params),
+            &request_options,
+            false,
+            None,
+            Some(on_id),
+        );
         // The server ends a subscription with a result or `notifications/cancelled`; the client by aborting it.
         let closed = {
             let inner = self.inner.clone();
             let signal = controller.signal().clone();
             start_now(&runtime, async move {
-                let result = inner
-                    .request_internal(
-                        "subscriptions/listen",
-                        Some(params),
-                        &request_options,
-                        false,
-                        None,
-                        Some(on_id),
-                    )
-                    .await;
-                let outcome = match result {
+                let outcome = match request.await {
                     Ok(_) => Ok(()),
                     Err(_) if ended_by_server.load(Ordering::SeqCst) || signal.aborted() => Ok(()),
                     Err(error) => Err(error),
@@ -1222,40 +1049,49 @@ impl McpClient {
             })
         }
         .shared();
-        let ended_early = closed.clone().map(|closed| match closed {
-            Ok(()) => McpTransportError::message(
-                "MCP subscription ended before the server acknowledged it",
-            ),
-            Err(error) => error,
-        });
-        let acknowledged = async {
-            match acknowledged.await {
-                Ok(notifications) => notifications,
-                // The entry went away unacknowledged, so the request has settled.
-                Err(_) => std::future::pending().await,
+        Box::pin(async move {
+            let ended_early = closed.clone().map(|closed| match closed {
+                Ok(()) => McpTransportError::message(
+                    "MCP subscription ended before the server acknowledged it",
+                ),
+                Err(error) => error,
+            });
+            let acknowledged = async {
+                match acknowledged.await {
+                    Ok(notifications) => notifications,
+                    // The entry went away unacknowledged, so the request has settled.
+                    Err(_) => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                biased;
+                notifications = acknowledged => Ok(McpSubscription { notifications, closed, controller }),
+                error = ended_early => Err(error),
             }
-        };
-        tokio::select! {
-            biased;
-            notifications = acknowledged => Ok(McpSubscription { notifications, closed, controller }),
-            error = ended_early => Err(error),
-        }
+        })
     }
 
-    pub async fn close(&self) {
-        let transport = self.inner.fields.lock().transport.take();
-        self.inner.dispose_transport_listeners();
-        self.inner
-            .mark_closed(McpConnectionClosedError::default().into());
-        if let Some(transport) = transport {
-            transport.close().await;
-        }
+    /// Closes the connection: what is pending fails and the close listeners run at the call; the future
+    /// waits for the transport to close.
+    pub fn close(&self) -> BoxFuture<'static, ()> {
+        self.inner.close()
     }
 }
 
 impl ClientInner {
     fn arc(&self) -> Option<Arc<ClientInner>> {
         self.this.upgrade()
+    }
+
+    fn close(&self) -> BoxFuture<'static, ()> {
+        let transport = self.fields.lock().transport.take();
+        self.dispose_transport_listeners();
+        self.mark_closed(McpConnectionClosedError::default().into());
+        Box::pin(async move {
+            if let Some(transport) = transport {
+                transport.close().await;
+            }
+        })
     }
 
     /// `initialize` first, so servers of every earlier revision see what they always saw. Only a server
@@ -1335,26 +1171,26 @@ impl ClientInner {
                 .request_internal("initialize", Some(params), &options, true, None, None)
                 .await?,
         )?;
-        if result.protocol_version == STATELESS_PROTOCOL_VERSION {
+        if result.protocol_version() == STATELESS_PROTOCOL_VERSION {
             return Err(InitializeFailure::Stateless(McpTransportError::message(
                 "MCP server answered initialize with the stateless protocol revision",
             )));
         }
-        if !SUPPORTED_PROTOCOL_VERSIONS.contains(&result.protocol_version.as_str()) {
+        if !SUPPORTED_PROTOCOL_VERSIONS.contains(&result.protocol_version()) {
             return Err(McpTransportError::message(format!(
                 "MCP server selected unsupported protocol version {}",
-                result.protocol_version
+                result.protocol_version()
             ))
             .into());
         }
         {
             let mut fields = self.fields.lock();
-            fields.protocol_version = Some(result.protocol_version.clone());
-            fields.server_info = Some(result.server_info.clone());
-            fields.server_capabilities = Some(result.capabilities.clone());
-            fields.instructions = result.instructions.clone();
+            fields.protocol_version = Some(result.protocol_version().to_string());
+            fields.server_info = Some(result.server_info());
+            fields.server_capabilities = Some(result.capabilities());
+            fields.instructions = result.instructions().map(str::to_string);
         }
-        transport.set_protocol_version(&result.protocol_version);
+        transport.set_protocol_version(result.protocol_version());
         self.notify_internal("notifications/initialized", None, true)
             .await?;
         Ok(result)
@@ -1395,147 +1231,177 @@ impl ClientInner {
             fields.server_capabilities = Some(result.capabilities.clone());
             fields.instructions = result.instructions.clone();
         }
-        Ok(InitializeResult {
-            protocol_version: STATELESS_PROTOCOL_VERSION.to_string(),
-            capabilities: result.capabilities,
-            server_info: discovered.server_info.unwrap_or_default(),
-            instructions: result.instructions,
+        Ok(InitializeResult::new(
+            STATELESS_PROTOCOL_VERSION,
+            result.capabilities,
+            discovered.server_info.unwrap_or_default(),
+            result.instructions,
+        ))
+    }
+
+    fn list_tools(
+        self: &Arc<Self>,
+        options: &McpRequestOptions,
+    ) -> BoxFuture<'static, Result<Vec<Tool>, McpTransportError>> {
+        let listed = self.list_all::<Tool>("tools/list", "tools", options);
+        let inner = self.clone();
+        Box::pin(async move {
+            let tools = listed.await?;
+            let (stateless, sends_headers) = {
+                let fields = inner.fields.lock();
+                let sends_headers = fields
+                    .transport
+                    .as_ref()
+                    .is_some_and(|transport| transport.sends_headers());
+                (fields.stateless, sends_headers)
+            };
+            if !stateless || !sends_headers {
+                return Ok(tools);
+            }
+            let mut kept = Vec::with_capacity(tools.len());
+            let mut headers = HashMap::new();
+            for tool in tools {
+                match tool_header_bindings(tool.input_schema()) {
+                    ToolHeaderBindings::Invalid { reason } => {
+                        inner.emit_error(McpTransportError::message(format!(
+                            "Excluded MCP tool \"{}\": {reason}",
+                            tool.name()
+                        )));
+                        continue;
+                    }
+                    ToolHeaderBindings::Valid { bindings } => {
+                        if !bindings.is_empty() {
+                            headers.insert(tool.name().to_string(), bindings);
+                        }
+                    }
+                }
+                kept.push(tool);
+            }
+            inner.fields.lock().tool_headers = headers;
+            Ok(kept)
         })
     }
 
-    async fn list_tools(
-        &self,
-        options: &McpRequestOptions,
-    ) -> Result<Vec<Tool>, McpTransportError> {
-        let tools = self
-            .list_all("tools/list", "tools", is_tool, options)
-            .await?
-            .iter()
-            .map(to_tool)
-            .collect::<Result<Vec<_>, _>>()?;
-        let (stateless, sends_headers) = {
-            let fields = self.fields.lock();
-            let sends_headers = fields
-                .transport
-                .as_ref()
-                .is_some_and(|transport| transport.sends_headers());
-            (fields.stateless, sends_headers)
-        };
-        if !stateless || !sends_headers {
-            return Ok(tools);
-        }
-        let mut kept = Vec::with_capacity(tools.len());
-        let mut headers = HashMap::new();
-        for tool in tools {
-            match tool_header_bindings(&tool.input_schema) {
-                ToolHeaderBindings::Invalid { reason } => {
-                    self.emit_error(McpTransportError::message(format!(
-                        "Excluded MCP tool \"{}\": {reason}",
-                        tool.name
-                    )));
-                    continue;
-                }
-                ToolHeaderBindings::Valid { bindings } => {
-                    if !bindings.is_empty() {
-                        headers.insert(tool.name.clone(), bindings);
-                    }
-                }
-            }
-            kept.push(tool);
-        }
-        self.fields.lock().tool_headers = headers;
-        Ok(kept)
-    }
-
-    async fn list_page(
-        &self,
+    fn list_page<T: TryFrom<Map<String, Value>, Error = InvalidObject> + Send + 'static>(
+        self: &Arc<Self>,
         method: &str,
         key: &str,
-        is_item: fn(&Map<String, Value>) -> bool,
         cursor: Option<&str>,
         options: &McpRequestOptions,
-    ) -> Result<ListPage, McpTransportError> {
+    ) -> BoxFuture<'static, Result<ListPage<T>, McpTransportError>> {
         let params = cursor.map(|cursor| {
             let mut params = Map::new();
             params.insert("cursor".to_string(), Value::String(cursor.to_string()));
             params
         });
-        let result = self
-            .request_connected(method, params, options, None)
-            .await?;
-        Ok(validate_list_page(method, key, &result, is_item)?)
+        let request = self.request_connected(method, params, options, None);
+        let (method, key) = (method.to_string(), key.to_string());
+        Box::pin(async move { Ok(validate_list_page(&method, &key, &request.await?)?) })
     }
 
     /// Every item of a paginated list method.
-    async fn list_all(
-        &self,
-        method: &str,
-        key: &str,
-        is_item: fn(&Map<String, Value>) -> bool,
+    fn list_all<T: TryFrom<Map<String, Value>, Error = InvalidObject> + Send + 'static>(
+        self: &Arc<Self>,
+        method: &'static str,
+        key: &'static str,
         options: &McpRequestOptions,
-    ) -> Result<Vec<Map<String, Value>>, McpTransportError> {
-        let mut items = Vec::new();
-        let mut cursors = std::collections::HashSet::new();
-        let mut cursor: Option<String> = None;
-        for _ in 0..MAX_LIST_PAGES {
-            let page = self
-                .list_page(method, key, is_item, cursor.as_deref(), options)
-                .await?;
-            items.extend(page.items);
-            let Some(next_cursor) = page.next_cursor else {
-                return Ok(items);
-            };
-            if cursors.contains(&next_cursor) {
-                return Err(McpTransportError::message(format!(
-                    "MCP {method} returned duplicate cursor: {next_cursor}"
-                )));
+    ) -> BoxFuture<'static, Result<Vec<T>, McpTransportError>> {
+        let first = self.list_page::<T>(method, key, None, options);
+        let inner = self.clone();
+        let options = options.clone();
+        Box::pin(async move {
+            let mut items = Vec::new();
+            let mut cursors = std::collections::HashSet::new();
+            let mut next = first;
+            for _ in 0..MAX_LIST_PAGES {
+                let page = next.await?;
+                items.extend(page.items);
+                let Some(next_cursor) = page.next_cursor else {
+                    return Ok(items);
+                };
+                if cursors.contains(&next_cursor) {
+                    return Err(McpTransportError::message(format!(
+                        "MCP {method} returned duplicate cursor: {next_cursor}"
+                    )));
+                }
+                cursors.insert(next_cursor.clone());
+                next = inner.list_page::<T>(method, key, Some(&next_cursor), &options);
             }
-            cursors.insert(next_cursor.clone());
-            cursor = Some(next_cursor);
-        }
-        Err(McpTransportError::message(format!(
-            "MCP {method} exceeded {MAX_LIST_PAGES} pages"
-        )))
+            Err(McpTransportError::message(format!(
+                "MCP {method} exceeded {MAX_LIST_PAGES} pages"
+            )))
+        })
+    }
+
+    /// One `tools/call` with the `Mcp-Param-*` headers of the tool's current bindings (`callTool`'s `call`).
+    fn call_tool_once(
+        self: &Arc<Self>,
+        name: &str,
+        args: Option<&Map<String, Value>>,
+        params: &Map<String, Value>,
+        options: &McpRequestOptions,
+    ) -> BoxFuture<'static, Result<CallToolResult, McpTransportError>> {
+        let bindings = self.fields.lock().tool_headers.get(name).cloned();
+        let headers = bindings.map(|bindings| tool_param_headers(&bindings, args));
+        let request = self.request_connected("tools/call", Some(params.clone()), options, headers);
+        Box::pin(async move { Ok(validate_call_tool_result(&request.await?)?) })
     }
 
     /// A request on the connection. On the stateless revision, a result that asks for input is answered
     /// with the handlers of the input requests' methods, and one of an extension result type with
     /// `on_extension_result`; the request is sent again with the answers until it completes. Every attempt
     /// is a new JSON-RPC request.
-    async fn request_connected(
-        &self,
+    fn request_connected(
+        self: &Arc<Self>,
         method: &str,
         params: Option<Map<String, Value>>,
         options: &McpRequestOptions,
         headers: Option<IndexMap<String, String>>,
-    ) -> Result<Value, McpTransportError> {
+    ) -> BoxFuture<'static, Result<Value, McpTransportError>> {
         if !self.fields.lock().stateless {
-            return self
-                .request_internal(method, params, options, false, headers, None)
-                .await;
+            return self.request_internal(method, params, options, false, headers, None);
         }
-        let mut input = Map::new();
-        let mut round = 0;
-        loop {
-            let mut attempt = params.clone().unwrap_or_default();
-            attempt.extend(input);
-            let result = read_stateless_result(
-                method,
-                &self
-                    .request_internal(method, Some(attempt), options, false, headers.clone(), None)
-                    .await?,
-            )?;
-            if let StatelessResult::Complete { result } = result {
-                return Ok(result);
+        let params = params.unwrap_or_default();
+        let first = self.request_internal(
+            method,
+            Some(params.clone()),
+            options,
+            false,
+            headers.clone(),
+            None,
+        );
+        let inner = self.clone();
+        let method = method.to_string();
+        let options = options.clone();
+        Box::pin(async move {
+            let mut response = first.await?;
+            let mut round = 0;
+            loop {
+                let result = read_stateless_result(&method, &response)?;
+                if let StatelessResult::Complete { result } = result {
+                    return Ok(result);
+                }
+                if round + 1 >= MAX_INPUT_ROUNDS {
+                    return Err(McpTransportError::message(format!(
+                        "MCP {method} still asks for input after {MAX_INPUT_ROUNDS} rounds"
+                    )));
+                }
+                let input = inner.answer_result(&method, result, &options).await?;
+                let mut attempt = params.clone();
+                attempt.extend(input);
+                response = inner
+                    .request_internal(
+                        &method,
+                        Some(attempt),
+                        &options,
+                        false,
+                        headers.clone(),
+                        None,
+                    )
+                    .await?;
+                round += 1;
             }
-            if round + 1 >= MAX_INPUT_ROUNDS {
-                return Err(McpTransportError::message(format!(
-                    "MCP {method} still asks for input after {MAX_INPUT_ROUNDS} rounds"
-                )));
-            }
-            input = self.answer_result(method, result, options).await?;
-            round += 1;
-        }
+        })
     }
 
     /// The params that answer a result asking for more, which the request is sent again with.
@@ -1630,7 +1496,7 @@ impl ClientInner {
             .unwrap_or_else(|| self.request_timeout_ms())
     }
 
-    async fn request_internal(
+    fn request_internal(
         &self,
         method: &str,
         params: Option<Map<String, Value>>,
@@ -1638,15 +1504,18 @@ impl ClientInner {
         allow_connecting: bool,
         headers: Option<IndexMap<String, String>>,
         on_id: Option<Box<dyn FnOnce(i64) + Send>>,
-    ) -> Result<Value, McpTransportError> {
-        let response =
-            self.start_request(method, params, options, allow_connecting, headers, on_id)?;
-        response
-            .await
-            .unwrap_or_else(|_| Err(McpConnectionClosedError::default().into()))
+    ) -> BoxFuture<'static, Result<Value, McpTransportError>> {
+        let started = self.start_request(method, params, options, allow_connecting, headers, on_id);
+        Box::pin(async move {
+            started?
+                .await
+                .unwrap_or_else(|_| Err(McpConnectionClosedError::default().into()))
+        })
     }
 
-    /// The part of `requestInternal` before it waits: registers the request and starts sending it.
+    /// The part of `requestInternal` before it waits: registers the request and starts sending it. The
+    /// state check and the registration share one hold of the lock `mark_closed` takes, so a request either
+    /// fails as closed or is rejected by the close.
     fn start_request(
         &self,
         method: &str,
@@ -1656,21 +1525,46 @@ impl ClientInner {
         headers: Option<IndexMap<String, String>>,
         on_id: Option<Box<dyn FnOnce(i64) + Send>>,
     ) -> Result<oneshot::Receiver<Result<Value, McpTransportError>>, McpTransportError> {
-        let transport = self.require_transport(allow_connecting)?;
-        if options.signal.as_ref().is_some_and(AbortSignal::aborted) {
-            return Err(McpAbortError::default().into());
-        }
-        let (id, stateless, runtime) = {
+        let progress_requested = options.on_progress.is_some();
+        let (resolve, response) = oneshot::channel();
+        let send_controller = AbortController::new();
+        let send_signal = send_controller.signal().clone();
+        // The spec forbids cancelling `initialize`.
+        let cancellable = method != "initialize";
+        let (transport, id, stateless, runtime) = {
             let mut fields = self.fields.lock();
+            let transport = Self::connected_transport(&fields, allow_connecting)?;
+            if options.signal.as_ref().is_some_and(AbortSignal::aborted) {
+                return Err(McpAbortError::default().into());
+            }
             let id = fields.next_request_id;
             fields.next_request_id += 1;
-            (id, fields.stateless, fields.runtime.clone())
+            let progress_token = progress_requested.then_some(id);
+            fields.pending.insert(
+                id,
+                PendingRequest {
+                    resolve,
+                    timeout_ms: options
+                        .timeout_ms
+                        .unwrap_or_else(|| self.request_timeout_ms()),
+                    timer: None,
+                    abort_listener: None,
+                    send_controller,
+                    cancellable,
+                    on_progress: options.on_progress.clone(),
+                    progress_token,
+                },
+            );
+            if let Some(progress_token) = progress_token {
+                fields.progress_requests.insert(progress_token, id);
+            }
+            (transport, id, fields.stateless, fields.runtime.clone())
         };
         let runtime = runtime.unwrap_or_else(Handle::current);
         if let Some(on_id) = on_id {
             on_id(id);
         }
-        let progress_token = options.on_progress.as_ref().map(|_| id);
+        let progress_token = progress_requested.then_some(id);
         let meta_params = if stateless {
             Some(with_stateless_meta(params.as_ref(), &self.meta))
         } else {
@@ -1696,32 +1590,21 @@ impl ClientInner {
             method: method.to_string(),
             params: request_params.map(Value::Object),
         });
-        let (resolve, response) = oneshot::channel();
-        let send_controller = AbortController::new();
-        let send_signal = send_controller.signal().clone();
-        // The spec forbids cancelling `initialize`.
-        let cancellable = method != "initialize";
-        {
-            let mut fields = self.fields.lock();
-            fields.pending.insert(
-                id,
-                PendingRequest {
-                    resolve,
-                    timeout_ms: options
-                        .timeout_ms
-                        .unwrap_or_else(|| self.request_timeout_ms()),
-                    timer: None,
-                    abort_listener: None,
-                    send_controller,
-                    cancellable,
-                    on_progress: options.on_progress.clone(),
-                    progress_token,
-                },
-            );
-            if let Some(progress_token) = progress_token {
-                fields.progress_requests.insert(progress_token, id);
+        self.arm_timeout(id);
+        let this = self.this.clone();
+        let _detached = start_now(&runtime, async move {
+            let options = McpTransportSendOptions {
+                signal: Some(send_signal),
+                headers,
+            };
+            if let Err(error) = transport.send(&message, options).await
+                && let Some(inner) = this.upgrade()
+            {
+                inner.cancel_pending(id, error, false, None);
             }
-        }
+        });
+        // After the send started: a signal that aborts from another thread from here on cancels a request
+        // that is already on its way, as an abort after upstream's synchronous start does.
         if let Some(signal) = &options.signal {
             let this = self.this.clone();
             let reason_signal = signal.downgrade();
@@ -1744,46 +1627,43 @@ impl ClientInner {
                 }
             }
         }
-        self.arm_timeout(id);
-        let this = self.this.clone();
-        let _detached = start_now(&runtime, async move {
-            let options = McpTransportSendOptions {
-                signal: Some(send_signal),
-                headers,
-            };
-            if let Err(error) = transport.send(&message, options).await
-                && let Some(inner) = this.upgrade()
-            {
-                inner.cancel_pending(id, error, false, None);
-            }
-        });
         Ok(response)
     }
 
-    async fn notify_internal(
+    fn notify_internal(
         &self,
         method: &str,
         params: Option<Map<String, Value>>,
         allow_connecting: bool,
-    ) -> Result<(), McpTransportError> {
-        let transport = self.require_transport(allow_connecting)?;
-        transport
-            .send(
-                &JsonRpcMessage::Notification(JsonRpcNotification {
-                    jsonrpc: JsonRpcVersion::V2,
-                    method: method.to_string(),
-                    params: params.map(Value::Object),
-                }),
-                McpTransportSendOptions::default(),
-            )
-            .await
+    ) -> BoxFuture<'static, Result<(), McpTransportError>> {
+        let (transport, runtime) = {
+            let fields = self.fields.lock();
+            match Self::connected_transport(&fields, allow_connecting) {
+                Ok(transport) => (transport, fields.runtime.clone()),
+                Err(error) => return Box::pin(std::future::ready(Err(error))),
+            }
+        };
+        let message = JsonRpcMessage::Notification(JsonRpcNotification {
+            jsonrpc: JsonRpcVersion::V2,
+            method: method.to_string(),
+            params: params.map(Value::Object),
+        });
+        let send = async move {
+            transport
+                .send(&message, McpTransportSendOptions::default())
+                .await
+        };
+        match runtime {
+            Some(runtime) => start_now(&runtime, send),
+            None => Box::pin(send),
+        }
     }
 
-    fn require_transport(
-        &self,
+    /// `requireTransport`, under the hold of the client's lock that the caller has.
+    fn connected_transport(
+        fields: &Fields,
         allow_connecting: bool,
     ) -> Result<Arc<dyn McpTransport>, McpTransportError> {
-        let fields = self.fields.lock();
         if let Some(transport) = &fields.transport
             && (fields.state == ClientState::Connected
                 || (allow_connecting && fields.state == ClientState::Connecting))
@@ -1830,15 +1710,27 @@ impl ClientInner {
     }
 
     async fn handle_request(&self, message: JsonRpcRequest) {
-        let Some(transport) = self.fields.lock().transport.clone() else {
-            return;
-        };
         let handler = self
             .listeners
             .lock()
             .request_handlers
             .get(&message.method)
             .map(|(_, handler)| handler.clone());
+        let controller = AbortController::new();
+        // The transport check and the controller's registration share one hold of the lock `mark_closed`
+        // takes, so a close either comes first (no transport) or aborts the controller.
+        let transport = {
+            let mut fields = self.fields.lock();
+            let Some(transport) = fields.transport.clone() else {
+                return;
+            };
+            if handler.is_some() {
+                fields
+                    .incoming
+                    .push((message.id.clone(), controller.clone()));
+            }
+            transport
+        };
         let Some(handler) = handler else {
             let response = error_response(
                 message.id.clone(),
@@ -1856,11 +1748,6 @@ impl ClientInner {
             }
             return;
         };
-        let controller = AbortController::new();
-        self.fields
-            .lock()
-            .incoming
-            .push((message.id.clone(), controller.clone()));
         let answered = async {
             let result = handler(
                 message.params.clone(),
@@ -1971,8 +1858,7 @@ impl ClientInner {
         };
         self.arm_timeout(request_id);
         if let Some(on_progress) = on_progress
-            && let Some(progress) =
-                read_lenient::<ProgressNotification>(params, &["progressToken", "progress"])
+            && let Ok(progress) = ProgressNotification::try_from(params.clone())
         {
             on_progress(progress);
         }
@@ -2197,11 +2083,10 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        McpClient, McpClientOptions, read_lenient, validate_call_tool_result,
-        validate_initialize_result,
+        McpClient, McpClientOptions, validate_call_tool_result, validate_initialize_result,
     };
     use crate::protocol::jsonrpc::{JsonRpcMessage, parse_json_rpc_message};
-    use crate::protocol::types::{McpProtocolMode, Tool};
+    use crate::protocol::types::McpProtocolMode;
     use crate::testing::create_in_memory_transport_pair;
     use crate::transports::transport::{McpTransport, McpTransportSendOptions};
 
@@ -2268,21 +2153,27 @@ mod tests {
     }
 
     #[test]
-    fn reads_results_upstream_casts_without_failing_on_mistyped_members() {
-        let tool = json!({ "name": "t", "inputSchema": {}, "description": null, "annotations": { "readOnlyHint": "yes" } });
-        let tool: Tool = read_lenient(tool.as_object().unwrap(), &["name", "inputSchema"]).unwrap();
-        assert_eq!(
-            serde_json::to_value(tool).unwrap(),
-            json!({ "name": "t", "inputSchema": {} })
-        );
+    fn reads_results_upstream_casts_keeping_every_member() {
         let result = validate_initialize_result(&json!({
             "protocolVersion": "2025-06-18",
             "capabilities": { "tools": true, "logging": [] },
-            "serverInfo": { "name": "s", "version": "1", "title": 3 },
+            "serverInfo": { "name": "s", "version": "1", "title": 3, "websiteUrl": "https://s" },
+            "_meta": { "x": 1 },
         }))
         .unwrap();
-        assert_eq!(result.capabilities.tools(), Some(&json!(true)));
-        assert_eq!(result.server_info.title, None);
+        assert_eq!(result.capabilities().tools(), Some(&json!(true)));
+        assert_eq!(result.server_info().title(), None);
+        assert_eq!(
+            serde_json::to_value(result.server_info()).unwrap(),
+            json!({ "name": "s", "version": "1", "title": 3, "websiteUrl": "https://s" })
+        );
+        assert_eq!(result.meta(), json!({ "x": 1 }).as_object());
         assert!(validate_call_tool_result(&json!({ "content": "x" })).is_err());
+        let called = validate_call_tool_result(&json!({ "isError": "true", "x-ext": 1 })).unwrap();
+        assert!(called.is_error());
+        assert_eq!(
+            serde_json::to_value(called).unwrap(),
+            json!({ "isError": "true", "x-ext": 1, "content": [] })
+        );
     }
 }

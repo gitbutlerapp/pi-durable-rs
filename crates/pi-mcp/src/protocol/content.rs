@@ -8,11 +8,14 @@
 //!   as upstream's `"text" in resource` decides.
 //! - `structuredContent?: unknown` is `Option<Value>`: `None` is a missing field, `Some(Value::Null)` is `null`.
 //! - `toLlmContent` takes the whole `CallToolResult` (upstream's `Pick` of `content` and `structuredContent`).
+//! - `CallToolResult` keeps the server's object as sent (`json_object!` in types.rs); its accessors read
+//!   `content`, `structuredContent`, `isError` and `_meta`.
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::protocol::jsonrpc::js_string;
+use crate::protocol::types::{f64_member, js_truthy, json_object, object_member, str_member};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -30,6 +33,20 @@ pub struct ContentAnnotations {
     pub priority: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_modified: Option<String>,
+}
+
+impl ContentAnnotations {
+    /// Each member that has its declared type; the others are `None`. `audience` is `None` unless every
+    /// entry is a role.
+    pub fn read(object: &Map<String, Value>) -> ContentAnnotations {
+        ContentAnnotations {
+            audience: object
+                .get("audience")
+                .and_then(|audience| serde_json::from_value(audience.clone()).ok()),
+            priority: f64_member(object, "priority"),
+            last_modified: str_member(object, "lastModified").map(str::to_string),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -112,6 +129,30 @@ pub enum ResourceContents {
     Blob(BlobResourceContents),
 }
 
+impl ResourceContents {
+    /// A wire entry with a string `uri` and a string `text` (a text resource) or `blob`; the other members
+    /// are `None` when they do not have their declared type. The entry itself keeps them all.
+    pub fn read(object: &Map<String, Value>) -> Option<ResourceContents> {
+        let uri = str_member(object, "uri")?.to_string();
+        let mime_type = str_member(object, "mimeType").map(str::to_string);
+        let meta = object_member(object, "_meta").cloned();
+        if let Some(text) = str_member(object, "text") {
+            return Some(ResourceContents::Text(TextResourceContents {
+                uri,
+                mime_type,
+                text: text.to_string(),
+                meta,
+            }));
+        }
+        Some(ResourceContents::Blob(BlobResourceContents {
+            uri,
+            mime_type,
+            blob: str_member(object, "blob")?.to_string(),
+            meta,
+        }))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EmbeddedResourceContent {
     pub resource: ResourceContents,
@@ -139,27 +180,76 @@ pub enum ContentBlock {
     Unsupported(Value),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CallToolResult {
-    #[serde(default)]
-    pub content: Vec<ContentBlock>,
+json_object!(
+    /// A `tools/call` result as the server sent it. `content` is required by the spec, but servers that only
+    /// return `structuredContent` omit it, so a missing `content` becomes `[]` (`validateCallToolResult`).
+    CallToolResult,
+    |object| match object.get("content") {
+        None => {
+            object.insert("content".to_string(), Value::Array(Vec::new()));
+            true
+        }
+        Some(content) => content.is_array(),
+    }
+);
+
+impl CallToolResult {
+    /// `{ content }`.
+    pub fn new(content: Vec<ContentBlock>) -> CallToolResult {
+        let mut object = Map::new();
+        object.insert(
+            "content".to_string(),
+            serde_json::to_value(content).unwrap_or_else(|_| Value::Array(Vec::new())),
+        );
+        CallToolResult(object)
+    }
+
+    /// The result with `structuredContent` set.
+    pub fn with_structured_content(mut self, structured_content: Value) -> CallToolResult {
+        self.0
+            .insert("structuredContent".to_string(), structured_content);
+        self
+    }
+
+    /// The content blocks; a block of another type, or one whose fields do not match its type, is
+    /// `ContentBlock::Unsupported`.
+    pub fn content(&self) -> Vec<ContentBlock> {
+        self.0
+            .get("content")
+            .and_then(Value::as_array)
+            .map(|blocks| {
+                blocks
+                    .iter()
+                    .map(|block| {
+                        serde_json::from_value(block.clone())
+                            .unwrap_or_else(|_| ContentBlock::Unsupported(block.clone()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Any JSON value, including arrays and `null` (MCP 2026-07-28; earlier revisions allowed only objects).
-    #[serde(
-        default,
-        deserialize_with = "deserialize_some",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub structured_content: Option<Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub is_error: Option<bool>,
-    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<Map<String, Value>>,
+    /// `None` when the member is missing.
+    pub fn structured_content(&self) -> Option<&Value> {
+        self.0.get("structuredContent")
+    }
+
+    /// Whether the tool failed: `isError` as a JavaScript condition reads it, so `"true"` and `1` count.
+    pub fn is_error(&self) -> bool {
+        self.0.get("isError").is_some_and(js_truthy)
+    }
+
+    pub fn meta(&self) -> Option<&Map<String, Value>> {
+        object_member(&self.0, "_meta")
+    }
 }
 
-/// For `field?: unknown`: a present `null` is `Some(Value::Null)`, a missing field `None`.
-fn deserialize_some<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
-    Value::deserialize(deserializer).map(Some)
+/// `{ content: [] }`.
+impl Default for CallToolResult {
+    fn default() -> CallToolResult {
+        CallToolResult::new(Vec::new())
+    }
 }
 
 /// Tool result content in the shape LLM APIs accept: text and base64 images. Matches the
@@ -226,9 +316,9 @@ fn block_to_llm_content(block: &ContentBlock) -> LlmContent {
 /// content blocks but with `structuredContent` becomes its JSON, since servers should, but do not
 /// always, mirror structured results as text.
 pub fn to_llm_content(result: &CallToolResult) -> Vec<LlmContent> {
-    let mut content: Vec<LlmContent> = result.content.iter().map(block_to_llm_content).collect();
+    let mut content: Vec<LlmContent> = result.content().iter().map(block_to_llm_content).collect();
     if content.is_empty()
-        && let Some(structured_content) = &result.structured_content
+        && let Some(structured_content) = result.structured_content()
     {
         content.push(LlmContent::text(pi_js::stringify_pretty(
             structured_content,
@@ -251,8 +341,8 @@ mod tests {
             "structuredContent": null,
         }))
         .unwrap();
-        assert!(matches!(result.content[0], ContentBlock::Unsupported(_)));
-        assert_eq!(result.structured_content, Some(serde_json::Value::Null));
+        assert!(matches!(result.content()[0], ContentBlock::Unsupported(_)));
+        assert_eq!(result.structured_content(), Some(&serde_json::Value::Null));
         assert_eq!(
             to_llm_content(&result),
             Vec::from([

@@ -682,12 +682,7 @@ mod streamablehttptransport {
         let _ = client.on_error(Arc::new(move |error| recorded.lock().push(error)));
         client.connect(transport(no_get(&url))).await.unwrap();
 
-        let slow_client = client.clone();
-        let slow = tokio::spawn(async move {
-            slow_client
-                .call_tool("slow", None, McpRequestOptions::default())
-                .await
-        });
+        let slow = client.call_tool("slow", None, McpRequestOptions::default());
         let error = client
             .call_tool("broken", None, McpRequestOptions::default())
             .await
@@ -697,7 +692,7 @@ mod streamablehttptransport {
             "{error}"
         );
         slow_gate.notify_one();
-        assert_eq!(slow.await.unwrap().unwrap(), hello());
+        assert_eq!(slow.await.unwrap(), hello());
         assert_eq!(errors.lock().len(), 1);
         client.close().await;
         close_servers().await;
@@ -1773,22 +1768,14 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
         client.connect(transport(options(&url))).await.unwrap();
 
         let controller = AbortController::new();
-        let waiting = {
-            let client = client.clone();
-            let signal = controller.signal().clone();
-            tokio::spawn(async move {
-                client
-                    .call_tool(
-                        "wait",
-                        json!({}).as_object().cloned(),
-                        McpRequestOptions {
-                            signal: Some(signal),
-                            ..McpRequestOptions::default()
-                        },
-                    )
-                    .await
-            })
-        };
+        let waiting = client.call_tool(
+            "wait",
+            json!({}).as_object().cloned(),
+            McpRequestOptions {
+                signal: Some(controller.signal().clone()),
+                ..McpRequestOptions::default()
+            },
+        );
         wait_for(|| {
             requests
                 .lock()
@@ -1797,7 +1784,7 @@ mod streamablehttptransport_on_the_stateless_revision_2026_07_28 {
         })
         .await;
         controller.abort(Some(AbortReason::value("stop".to_string())));
-        let error = waiting.await.unwrap().unwrap_err();
+        let error = waiting.await.unwrap_err();
         assert!(error.to_string().contains("MCP request aborted"), "{error}");
         wait_for(|| *closed.lock() == vec!["wait".to_string()]).await;
 

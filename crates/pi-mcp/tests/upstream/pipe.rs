@@ -601,7 +601,7 @@ mod pipetransport_with_a_real_program {
         let client = McpClient::new(McpClientOptions::new("pipe-test", "1.0.0"));
         let result = client.connect(transport.clone()).await.unwrap();
         assert_eq!(
-            serde_json::to_value(result.server_info).unwrap(),
+            serde_json::to_value(result.server_info()).unwrap(),
             json!({ "name": "stdio-fixture", "version": "1.0.0" })
         );
         assert_eq!(
