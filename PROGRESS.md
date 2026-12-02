@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:29:01+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:29:10+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 185 done, 0 failed, 1 deferred, 4 running, 10 todo, of 200.
+Tasks: 186 done, 0 failed, 1 deferred, 3 running, 10 todo, of 200.
 - Phase 0: 8 of 9 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 50 of 60 done
+- Phase 4: 51 of 60 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
-Running: durable-harness-tests-ownership (agent 2653, slot 2), durable-harness-tests-recovery (agent 2666, slot 4), fix-diff-harness-crash-1 (agent 2665, slot 3), fix-setup-js-compat-6 (agent 2664, slot 1).
+Running: durable-harness-tests-recovery (agent 2666, slot 4), fix-diff-harness-crash-1 (agent 2665, slot 3), fix-setup-js-compat-6 (agent 2664, slot 1).
 
 ## For David
 
@@ -399,6 +399,7 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 | durable-harness-tests-inbox | done | 0 findings | .port/audits/durable-harness-tests-inbox.md |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
+| durable-harness-tests-ownership | todo |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -530,6 +531,7 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 | durable-harness-tests-hooks | 2026-12-02T11:29 | 1 | 4f60ef355 |
 | durable-harness-tests-inbox | 2026-12-02T11:25 | 1 | 3bd2a45ac |
 | durable-harness-tests-nested | 2026-12-02T11:17 | 1 | 25be26903 |
+| durable-harness-tests-ownership | 2026-12-02T12:29 | 1 | 2c747faa1 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -629,14 +631,6 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 
 ## Last events
 
-- 2026-12-02T12:09:47+01:00 finished task=fix-setup-js-compat-4, state=done, outcome=REQUEUE
-- 2026-12-02T12:09:47+01:00 requeue task=fix-setup-js-compat-5, reason=the main checkout was dirty when it tried to land, text=json, models.json, models-store.json and Credential::Unknown.
-
-Remaining caveats:
-- `post_json_request` returns its parsed body as a plain Value. It has no callers outside json_request.rs.
-- pi-telemetry TraceCursor parses a caller-given cursor and was left as is.
-- The edit repair and the reasoning-signature check refuse with RangeError, where upstream reports a validation failure or throws later in JSON.stringify.
-- chord copy_json reports the overflow as a TypeError with RangeError's message.
 - 2026-12-02T12:09:47+01:00 finished task=fix-setup-js-compat-5, state=done, outcome=REQUEUE
 - 2026-12-02T12:09:47+01:00 claim task=fix-durable-harness-tests-hooks-1, slot=3, attempt=1
 - 2026-12-02T12:09:47+01:00 claim task=fix-setup-js-compat-5, slot=4, attempt=1
@@ -668,3 +662,5 @@ The disk was full, which broke one test run. Each slot's target directory holds 
 - 2026-12-02T12:29:01+01:00 started task=fix-diff-harness-crash-1, agent=2665
 - 2026-12-02T12:29:01+01:00 started task=durable-harness-tests-recovery, agent=2666
 - 2026-12-02T12:29:01+01:00 started task=audit:fix-setup-js-compat-4, agent=2667
+- 2026-12-02T12:29:10+01:00 done task=durable-harness-tests-ownership, commit=2c747faa17c3d72e14348b9de8bc2d9044f3973a
+- 2026-12-02T12:29:10+01:00 finished task=durable-harness-tests-ownership, state=done, outcome=DONE
