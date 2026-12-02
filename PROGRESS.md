@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:04:35+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:08:39+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 110 done, 0 failed, 0 deferred, 4 running, 49 todo, of 163.
+Tasks: 111 done, 0 failed, 0 deferred, 3 running, 49 todo, of 163.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 26 of 34 done
-- Phase 4: 29 of 52 done
+- Phase 4: 30 of 52 done
 - Phase 5: 6 of 14 done
 
 ## Next
 
 Ready: fix-durable-api-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios.
-Running: mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3), fix-ai-oauth-providers-1 (agent 2523, slot 1), fix-durable-api-2 (agent 2525, slot 4).
+Running: mcp-streamable-http (agent 2522, slot 2), fix-ai-oauth-providers-1 (agent 2523, slot 1), fix-durable-api-2 (agent 2525, slot 4).
 
 ## For David
 
@@ -80,7 +80,7 @@ Found during the port:
 
 ## Score
 
-After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
+After fix-durable-api-2 at 2026-12-02T05:08:32+01:00:
 
 - Upstream cases: 1135 of 3388 passing; 1174 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
@@ -89,7 +89,7 @@ After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1135 | 0 to 76 | 0 to 82 | 95 |
+| 2026-12-02 | 178 to 1135 | 0 to 76 | 0 to 82 | 97 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -114,7 +114,7 @@ After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 | pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 180 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
-| pi-durable | 1523 | 361 | 0 | 450 | 0 | 5 | 447 |
+| pi-durable | 1523 | 361 | 0 | 450 | 0 | 5 | 450 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -357,6 +357,7 @@ After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 | fix-scenarios-storage-1 | 2026-12-02T04:17 | 1 | b222da306 |
 | fix-durable-harness-tests-lifecycle-1 | 2026-12-02T04:46 | 1 | c962e9552 |
 | fix-ai-anthropic-src-1 | 2026-12-02T04:43 | 1 | a14fbcd00 |
+| fix-durable-images-1 | 2026-12-02T05:08 | 1 | 0a0d606e3 |
 | fix-scenarios-provider-1 | 2026-12-02T04:48 | 1 | bead1c563 |
 | fix-ai-codex-src-1 | 2026-12-02T04:58 | 1 | b4b578ca8 |
 | fix-durable-images-2 | 2026-12-02T04:50 | 1 | 1492530cb |
@@ -368,8 +369,6 @@ After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 
 ## Last events
 
-- 2026-12-02T04:50:14+01:00 notes-added task=durable-harness-tests-runs, text=missing call-time tests
-- 2026-12-02T04:50:45+01:00 done task=fix-durable-images-2, commit=1492530cba561764d7ba89367ae6c4c36f294ff3
 - 2026-12-02T04:50:45+01:00 finished task=fix-durable-images-2, state=done, outcome=DONE
 - 2026-12-02T04:50:45+01:00 claim task=fix-durable-images-1, slot=3, attempt=1
 - 2026-12-02T04:50:46+01:00 started task=fix-durable-images-1, agent=2521
@@ -398,3 +397,5 @@ After fix-ai-oauth-providers-1 at 2026-12-02T05:04:29+01:00:
 - 2026-12-02T05:03:56+01:00 claim task=fix-durable-api-2, slot=4, attempt=1
 - 2026-12-02T05:04:31+01:00 started task=fix-durable-api-2, agent=2525
 - 2026-12-02T05:04:35+01:00 audit-queued task=ca-model-runtime-src, text=supervisor: reported divergences in model runtime
+- 2026-12-02T05:08:39+01:00 done task=fix-durable-images-1, commit=0a0d606e3a602d5dac3c0939971c9047680dc626
+- 2026-12-02T05:08:39+01:00 finished task=fix-durable-images-1, state=done, outcome=DONE
