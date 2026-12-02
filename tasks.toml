@@ -3571,7 +3571,7 @@ done = "python3 scripts/check-task.py durable-tools-1"
 notes = "edit-diff uses the `similar` crate where upstream uses `diff`; the resulting diff text must equal upstream's for the cases in tools.test.ts."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2432
 slot = 2
 reason = ""
 
