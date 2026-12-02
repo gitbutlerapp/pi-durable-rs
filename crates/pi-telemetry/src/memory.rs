@@ -1,21 +1,26 @@
 //! Port of packages/telemetry/src/memory.ts at upstream 0b251093e.
 //!
-//! early: needed by telemetry-core. Task telemetry-core ported the recorder (spans, propagation, measurements and
-//! their snapshots); task telemetry-memory adds the `TelemetryStore` part (`carrierId`, `storedSpans`, `getTrace`,
-//! `findTraces`, `findMetrics`).
-//!
-//! Deviations from upstream: the module's `WeakMap` from contexts to carriers is [`context_carrier`], which downcasts
-//! a context to this adapter's span and extracted-parent types; any recorder's contexts are found, as with the shared
-//! `WeakMap`. `InMemoryTelemetryContext::new` returns an `Arc`, so the recorder can hand itself out as its own
-//! `metrics`, `propagation` and root context.
+//! Deviations from upstream:
+//! - The module's `WeakMap` from contexts to carriers is [`context_carrier`], which downcasts a context to this
+//!   adapter's span and extracted-parent types; any recorder's contexts are found, as with the shared `WeakMap`.
+//! - `InMemoryTelemetryContext::new` returns an `Arc`, so the recorder can hand itself out as its own `metrics`,
+//!   `propagation` and root context.
+//! - `Date.now()` and `performance.now()` are `pi_js::globals`, which tests replace as upstream's tests spy on the
+//!   globals. `performance.timeOrigin` is the wall clock less `performance.now()` at the first read. `telemetry_now`
+//!   reads both clocks while it holds the anchor's lock, so concurrent callers do not anchor on stale readings.
+//! - `findTraces` with a cursor that is not the JSON this store wrote reads it as no cursor; upstream's `JSON.parse`
+//!   throws, and [`TelemetryStore::find_traces`] has no error. With `limit: 0` and matches upstream throws reading the
+//!   last trace of an empty page; Rust returns the empty page without a cursor.
 
 use std::any::Any;
+use std::cmp::Ordering;
 use std::sync::{Arc, LazyLock, Weak};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use futures::future::BoxFuture;
+use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_js::AbortReason;
+use pi_js::globals::{date_now, performance_now};
 use serde::{Deserialize, Serialize};
 
 use crate::metrics::{
@@ -24,8 +29,10 @@ use crate::metrics::{
 };
 use crate::noop::NOOP_TELEMETRY_CONTEXT;
 use crate::{
-    SpanAttributes, SpanCallback, SpanLink, SpanOptions, SpanStatus, TelemetryCarrier,
-    TelemetryContext, TelemetryPropagation, TelemetrySpan,
+    AttributeValue, FoundTraces, MetricQuery, SpanAttributes, SpanCallback, SpanLink, SpanOptions,
+    SpanStatus, StoredMetric, StoredSpan, StoredSpanEvent, StoredSpanLink, StoredTrace,
+    TelemetryCarrier, TelemetryContext, TelemetryPropagation, TelemetrySpan, TelemetryStore,
+    TraceQuery,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -75,8 +82,6 @@ pub struct RecordedTelemetryMeasurement {
 
 #[derive(Debug, Clone)]
 struct MutableRecordedTelemetryEvent {
-    // Read by the store part (task telemetry-memory).
-    #[allow(dead_code)]
     time_ms: f64,
     name: String,
     attributes: SpanAttributes,
@@ -113,6 +118,22 @@ const SCOPE_KEY: &str = "pi-memory-scope";
 const SPAN_KEY: &str = "pi-memory-span";
 const TRACE_KEY: &str = "pi-memory-trace";
 
+/// A carrier's field as a template literal reads it: `undefined` for a missing one.
+fn carrier_field(carrier: &TelemetryCarrier, key: &str) -> String {
+    carrier
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| "undefined".to_owned())
+}
+
+fn carrier_id(carrier: &TelemetryCarrier) -> String {
+    format!(
+        "{}:{}",
+        carrier_field(carrier, SCOPE_KEY),
+        carrier_field(carrier, SPAN_KEY)
+    )
+}
+
 // The clock of span times: wall-clock milliseconds at microsecond resolution, from the monotonic high-resolution
 // clock anchored to the wall clock (`telemetryNow`, also Chord's SQLite store's).
 
@@ -121,33 +142,18 @@ const TRACE_KEY: &str = "pi-memory-trace";
 /// clock did not count).
 const TOLERANCE_MS: f64 = 10.0;
 
-/// `performance.now()`'s zero and `performance.timeOrigin`, taken together the first time the clock is read.
-static TIME_ORIGIN: LazyLock<(Instant, f64)> = LazyLock::new(|| (Instant::now(), date_now()));
-
-/// The wall-clock time of `performance_now()`'s zero; the time origin until the first step is followed.
-static ANCHOR: LazyLock<Mutex<f64>> = LazyLock::new(|| Mutex::new(TIME_ORIGIN.1));
-
-/// `Date.now()`: whole milliseconds since the epoch.
-fn date_now() -> f64 {
-    let since = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    since.as_millis() as f64
-}
-
-/// `performance.now()`: monotonic milliseconds since the time origin.
-fn performance_now() -> f64 {
-    TIME_ORIGIN.0.elapsed().as_secs_f64() * 1000.0
-}
+/// The wall-clock time of `performance.now()`'s zero; `performance.timeOrigin` until the first step is followed.
+static ANCHOR: LazyLock<Mutex<f64>> = LazyLock::new(|| Mutex::new(date_now() - performance_now()));
 
 /// Now as milliseconds since the epoch, rounded to the microsecond: `performance.now()` (monotonic, sub-millisecond)
 /// plus an anchor to the wall clock. While the two agree within 10 ms, times in one process keep their order and
 /// spacing to the microsecond; past that the clock follows `Date.now()` again, at whole milliseconds. Every adapter
 /// of this package and Chord's SQLite store stamp span starts with it, so their times agree.
 pub fn telemetry_now() -> f64 {
+    // Read the clocks under the lock, so threads that read them at once anchor in the order they read.
+    let mut anchor = ANCHOR.lock();
     let clock = performance_now();
     let wall = date_now();
-    let mut anchor = ANCHOR.lock();
     if (*anchor + clock - wall).abs() > TOLERANCE_MS {
         *anchor = wall - clock;
     }
@@ -194,8 +200,6 @@ struct InMemoryRecords {
 }
 
 struct InMemoryMeasurement {
-    // Read by the store part (task telemetry-memory).
-    #[allow(dead_code)]
     interval_ms: f64,
     measurement: RecordedTelemetryMeasurement,
 }
@@ -613,45 +617,6 @@ impl InMemoryTelemetryContext {
             .upgrade()
             .expect("an in-memory recorder lives in its Arc")
     }
-
-    /// Returns detached measurements in recording order, without aggregation.
-    pub fn get_metrics(&self) -> Vec<RecordedTelemetryMeasurement> {
-        let records = self.state.records.lock();
-        records
-            .measurements
-            .iter()
-            .map(|measurement| measurement.measurement.clone())
-            .collect()
-    }
-
-    /// Returns detached snapshots in span-start order.
-    pub fn get_spans(&self) -> Vec<RecordedTelemetrySpan> {
-        let records = self.state.records.lock();
-        records
-            .spans
-            .iter()
-            .map(|span| RecordedTelemetrySpan {
-                id: span.id,
-                parent_id: span.parent_id,
-                context: span.context.clone(),
-                parent_context: span.parent_context.clone(),
-                links: span.links.clone(),
-                name: span.name.clone(),
-                attributes: span.attributes.clone(),
-                events: span
-                    .events
-                    .iter()
-                    .map(|event| RecordedTelemetryEvent {
-                        name: event.name.clone(),
-                        attributes: event.attributes.clone(),
-                    })
-                    .collect(),
-                status: copy_status(&span.status),
-                settled: span.settled,
-                end_sequence: span.end_sequence,
-            })
-            .collect()
-    }
 }
 
 impl TelemetryContext for InMemoryTelemetryContext {
@@ -739,5 +704,239 @@ impl TelemetryMetrics for InMemoryTelemetryContext {
         options: Option<&HistogramOptions>,
     ) -> Arc<dyn TelemetryHistogram> {
         create_measurement_recorder(self.state.clone(), MetricKind::Histogram, name, options)
+    }
+}
+
+impl InMemoryTelemetryContext {
+    fn stored_spans(&self) -> Vec<StoredSpan> {
+        let records = self.state.records.lock();
+        let mut spans: Vec<StoredSpan> = records
+            .spans
+            .iter()
+            .filter(|span| span.settled)
+            .map(|span| StoredSpan {
+                id: carrier_id(&span.context),
+                trace_id: carrier_field(&span.context, TRACE_KEY),
+                parent_id: span.parent_context.as_ref().map(carrier_id),
+                name: span.name.clone(),
+                started_ms: span.started_ms,
+                ended_ms: span.ended_ms.unwrap_or(f64::NAN),
+                attributes: copy_attributes(Some(&span.attributes)),
+                events: span
+                    .events
+                    .iter()
+                    .map(|event| StoredSpanEvent {
+                        name: event.name.clone(),
+                        time_ms: event.time_ms,
+                        attributes: copy_attributes(Some(&event.attributes)),
+                    })
+                    .collect(),
+                links: span
+                    .links
+                    .iter()
+                    .map(|link| StoredSpanLink {
+                        trace_id: carrier_field(&link.context, TRACE_KEY),
+                        span_id: carrier_id(&link.context),
+                        attributes: Some(copy_attributes(Some(&link.attributes))),
+                    })
+                    .collect(),
+                status: copy_status(&span.status),
+            })
+            .collect();
+        spans.sort_by(|a, b| {
+            a.started_ms
+                .partial_cmp(&b.started_ms)
+                .unwrap_or(Ordering::Equal)
+                .then_with(|| compare_strings(&a.id, &b.id))
+        });
+        spans
+    }
+}
+
+/// JavaScript's `<` and `>` on strings: UTF-16 code unit order.
+fn compare_strings(a: &str, b: &str) -> Ordering {
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+
+/// JavaScript's `===` between a stored attribute value and a query value: arrays are never equal to another array.
+fn strictly_equal(stored: Option<&AttributeValue>, value: &AttributeValue) -> bool {
+    match (stored, value) {
+        (Some(AttributeValue::String(a)), AttributeValue::String(b)) => a == b,
+        (Some(AttributeValue::Number(a)), AttributeValue::Number(b)) => a == b,
+        (Some(AttributeValue::Boolean(a)), AttributeValue::Boolean(b)) => a == b,
+        _ => false,
+    }
+}
+
+fn matches_attributes(
+    attributes: &SpanAttributes,
+    query: Option<&IndexMap<String, AttributeValue>>,
+) -> bool {
+    query.is_none_or(|query| {
+        query
+            .iter()
+            .all(|(key, value)| strictly_equal(attributes.get(key), value))
+    })
+}
+
+impl TelemetryStore for InMemoryTelemetryContext {
+    fn get_trace<'a>(&'a self, trace_id: &'a str) -> BoxFuture<'a, Option<StoredTrace>> {
+        Box::pin(async move {
+            let spans: Vec<StoredSpan> = self
+                .stored_spans()
+                .into_iter()
+                .filter(|span| span.trace_id == trace_id)
+                .collect();
+            (!spans.is_empty()).then(|| StoredTrace {
+                trace_id: trace_id.to_owned(),
+                spans,
+            })
+        })
+    }
+
+    fn find_traces<'a>(&'a self, query: &'a TraceQuery) -> BoxFuture<'a, FoundTraces> {
+        Box::pin(async move {
+            let limit = query.limit.unwrap_or(20);
+            let after = query
+                .cursor
+                .as_ref()
+                .and_then(|cursor| serde_json::from_str::<(f64, String)>(cursor).ok());
+            let mut grouped: IndexMap<String, StoredTrace> = IndexMap::new();
+            for span in self.stored_spans() {
+                grouped
+                    .entry(span.trace_id.clone())
+                    .or_insert_with(|| StoredTrace {
+                        trace_id: span.trace_id.clone(),
+                        spans: Vec::new(),
+                    })
+                    .spans
+                    .push(span);
+            }
+            let mut matches: Vec<StoredTrace> = grouped
+                .into_values()
+                .filter(|trace| {
+                    let first = &trace.spans[0];
+                    query.name.as_ref().is_none_or(|name| &first.name == name)
+                        && query.start_min.is_none_or(|min| first.started_ms >= min)
+                        && query.start_max.is_none_or(|max| first.started_ms <= max)
+                        && after.as_ref().is_none_or(|(started_ms, trace_id)| {
+                            first.started_ms < *started_ms
+                                || (first.started_ms == *started_ms
+                                    && compare_strings(&trace.trace_id, trace_id)
+                                        == Ordering::Greater)
+                        })
+                        && (!query.errors
+                            || trace
+                                .spans
+                                .iter()
+                                .any(|span| matches!(span.status, SpanStatus::Error { .. })))
+                        && (query.attributes.is_none()
+                            || trace.spans.iter().any(|span| {
+                                matches_attributes(&span.attributes, query.attributes.as_ref())
+                            }))
+                })
+                .collect();
+            matches.sort_by(|a, b| {
+                b.spans[0]
+                    .started_ms
+                    .partial_cmp(&a.spans[0].started_ms)
+                    .unwrap_or(Ordering::Equal)
+                    .then_with(|| compare_strings(&a.trace_id, &b.trace_id))
+            });
+            let more = matches.len() > limit;
+            matches.truncate(limit);
+            let cursor = match matches.last() {
+                Some(last) if more => {
+                    pi_js::to_string(&(last.spans[0].started_ms, &last.trace_id)).ok()
+                }
+                _ => None,
+            };
+            FoundTraces {
+                traces: matches,
+                cursor,
+            }
+        })
+    }
+
+    /// Read raw measurements as count-one rows, without changing getMetrics() snapshots.
+    fn find_metrics<'a>(&'a self, query: &'a MetricQuery) -> BoxFuture<'a, Vec<StoredMetric>> {
+        Box::pin(async move {
+            let records = self.state.records.lock();
+            records
+                .measurements
+                .iter()
+                .filter(
+                    |InMemoryMeasurement {
+                         interval_ms,
+                         measurement,
+                     }| {
+                        measurement.name == query.name
+                            && query.start_min.is_none_or(|min| *interval_ms >= min)
+                            && query.start_max.is_none_or(|max| *interval_ms <= max)
+                            && matches_attributes(
+                                &measurement.attributes,
+                                query.attributes.as_ref(),
+                            )
+                    },
+                )
+                .map(
+                    |InMemoryMeasurement {
+                         interval_ms,
+                         measurement,
+                     }| StoredMetric {
+                        interval_ms: *interval_ms,
+                        name: measurement.name.clone(),
+                        kind: measurement.kind,
+                        unit: measurement.unit.clone(),
+                        attributes: copy_attributes(Some(&measurement.attributes)),
+                        count: 1.0,
+                        sum: measurement.value,
+                        min: measurement.value,
+                        max: measurement.value,
+                    },
+                )
+                .collect()
+        })
+    }
+}
+
+impl InMemoryTelemetryContext {
+    /// Returns detached measurements in recording order, without aggregation.
+    pub fn get_metrics(&self) -> Vec<RecordedTelemetryMeasurement> {
+        let records = self.state.records.lock();
+        records
+            .measurements
+            .iter()
+            .map(|measurement| measurement.measurement.clone())
+            .collect()
+    }
+
+    /// Returns detached snapshots in span-start order.
+    pub fn get_spans(&self) -> Vec<RecordedTelemetrySpan> {
+        let records = self.state.records.lock();
+        records
+            .spans
+            .iter()
+            .map(|span| RecordedTelemetrySpan {
+                id: span.id,
+                parent_id: span.parent_id,
+                context: span.context.clone(),
+                parent_context: span.parent_context.clone(),
+                links: span.links.clone(),
+                name: span.name.clone(),
+                attributes: span.attributes.clone(),
+                events: span
+                    .events
+                    .iter()
+                    .map(|event| RecordedTelemetryEvent {
+                        name: event.name.clone(),
+                        attributes: event.attributes.clone(),
+                    })
+                    .collect(),
+                status: copy_status(&span.status),
+                settled: span.settled,
+                end_sequence: span.end_sequence,
+            })
+            .collect()
     }
 }
