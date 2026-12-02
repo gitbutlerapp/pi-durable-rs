@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:47:35+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:48:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 71 done, 0 failed, 0 deferred, 4 running, 67 todo, of 142.
+Tasks: 72 done, 0 failed, 0 deferred, 3 running, 67 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 12 of 41 done
+- Phase 4: 13 of 41 done
 - Phase 5: 1 of 13 done
 
 ## Next
 
-Ready: ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending.
-Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
+Ready: durable-harness-scheduler-2, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
+Running: compat-fixture-dbs (agent 2470, slot 2), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
 
@@ -57,19 +57,21 @@ Found during the port:
 - 2026-12-02 durable-harness-tasks: compaction.rs gives `ensure_provider_session_id` a scratch provider-session set, because a phase handler cannot reach the scheduler's `provider_session_ids`. As a result, the Harness close does not see a provider session that only a compaction used. Fix this once scheduler-1 exposes its set per task (for example `scheduler::provider_sessions(task_id)`). The deviation is recorded in the file header.
 - 2026-12-02 durable-session-tests-1: session_documents::adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision: the early tracker in crates/chord/src/delta/tracker.rs stores the op ["s",["other","label"],"y"] where upstream stores ["s",["other"],{"label":"y"}]. Remove the ignore when chord-delta-tracker lands.
 - 2026-12-02 durable-session-tests-1: session_documents::writes_and_publishes_replayable_nonempty_structural_no_ops: in the early tracker, shift then unshift is a no-op and writes no commit, where upstream writes a nonempty delta. Remove the ignore when chord-delta-tracker lands.
+- 2026-12-02 durable-harness-tool: The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!("durable-harness-scheduler-2"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands.
+- 2026-12-02 durable-harness-tool: There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists.
 
 ## Score
 
-After durable-harness-tool at 2026-12-02T02:47:24+01:00:
+After mcp-protocol at 2026-12-02T02:48:43+01:00:
 
-- Upstream cases: 785 of 3388 passing; 837 ported, 13 skipped, 52 ignored.
+- Upstream cases: 821 of 3388 passing; 873 ported, 13 skipped, 52 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 785 | 0 to 0 | 0 to 0 | 56 |
+| 2026-12-02 | 178 to 821 | 0 to 0 | 0 to 0 | 57 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -82,7 +84,7 @@ After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 147 | 143 | 0 | 4 | 0/0 |
-| pi-mcp | 177 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-mcp | 177 | 36 | 36 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
 | pi-telemetry | 33 | 25 | 25 | 0 | 0 | 0/0 |
 
@@ -95,7 +97,7 @@ After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
 | pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 297 |
-| pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-mcp | 177 | 56 | 0 | 56 | 0 | 0 | 14 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
@@ -206,6 +208,7 @@ After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
+| durable-harness-tool | todo |  |  |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
@@ -269,6 +272,7 @@ After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
 | durable-harness-scheduler-1 | 2026-12-02T02:24 | 1 | 426c2d0b4 |
 | durable-harness-tasks | 2026-12-02T02:32 | 1 | 2b3a14ee8 |
+| durable-harness-tool | 2026-12-02T02:48 | 1 | c6209df7c |
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
@@ -305,10 +309,6 @@ After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 
 ## Last events
 
-- 2026-12-02T02:32:19+01:00 claim task=mcp-protocol, slot=3, attempt=1
-- 2026-12-02T02:32:19+01:00 audit-claim task=durable-harness-tasks, attempt=1
-- 2026-12-02T02:32:19+01:00 started task=mcp-protocol, agent=2466
-- 2026-12-02T02:32:19+01:00 started task=audit:durable-harness-tasks, agent=2467
 - 2026-12-02T02:32:26+01:00 notes-added task=durable-harness-scheduler-2, text=compaction provider sessions, one RuntimeHookApi
 - 2026-12-02T02:33:20+01:00 fix-added task=fix-durable-harness-generation-1, source=durable-harness-generation, findings=1
 - 2026-12-02T02:33:20+01:00 audit-done task=durable-harness-generation, findings=1, fix=fix-durable-harness-generation-1
@@ -335,3 +335,7 @@ After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 - 2026-12-02T02:47:28+01:00 started task=compat-fixture-dbs, agent=2470
 - 2026-12-02T02:47:28+01:00 started task=audit:durable-session-tests-1, agent=2471
 - 2026-12-02T02:47:35+01:00 notes-added task=chord-delta-tracker, text=un-ignore two session_documents tests
+- 2026-12-02T02:48:53+01:00 done task=durable-harness-tool, commit=c6209df7c2ca8fba4147d969f82594a097642c06
+- 2026-12-02T02:48:53+01:00 for-david task=durable-harness-tool, item=The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!("durable-harness-scheduler-2"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands.
+- 2026-12-02T02:48:53+01:00 for-david task=durable-harness-tool, item=There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists.
+- 2026-12-02T02:48:53+01:00 finished task=durable-harness-tool, state=done, outcome=DONE

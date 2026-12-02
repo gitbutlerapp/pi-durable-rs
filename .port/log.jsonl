@@ -488,3 +488,7 @@
 {"time": "2026-12-02T02:47:28+01:00", "event": "started", "task": "compat-fixture-dbs", "agent": 2470}
 {"time": "2026-12-02T02:47:28+01:00", "event": "started", "task": "audit:durable-session-tests-1", "agent": 2471}
 {"time": "2026-12-02T02:47:35+01:00", "event": "notes-added", "task": "chord-delta-tracker", "text": "un-ignore two session_documents tests"}
+{"time": "2026-12-02T02:48:53+01:00", "event": "done", "task": "durable-harness-tool", "commit": "c6209df7c2ca8fba4147d969f82594a097642c06", "tests": ["none (source-only task, no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; 18 unit tests in harness::tool::tests pass", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T02:48:53+01:00", "event": "for-david", "task": "durable-harness-tool", "item": "The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!(\"durable-harness-scheduler-2\"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands."}
+{"time": "2026-12-02T02:48:53+01:00", "event": "for-david", "task": "durable-harness-tool", "item": "There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists."}
+{"time": "2026-12-02T02:48:53+01:00", "event": "finished", "task": "durable-harness-tool", "state": "done", "outcome": "DONE"}
