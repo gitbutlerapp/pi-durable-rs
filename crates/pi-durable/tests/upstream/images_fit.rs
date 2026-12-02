@@ -220,7 +220,7 @@ mod with_the_pi_images_processor {
                 .collect();
             assert_eq!(types, ["text", "image", "text"]);
             assert_eq!(content[0], before);
-            let decoded = decoded_image(&image_of(&content[1]).data);
+            let decoded = decoded_image(image_of(&content[1]).data.as_deref().unwrap());
             assert_eq!((decoded.width, decoded.height), (200, 50));
             assert_eq!(
                 notes,
@@ -239,7 +239,7 @@ mod with_the_pi_images_processor {
             };
             let (fitted, notes) =
                 fit_one(image(&noisy_png(64, 64), "image/png"), limits, &*images).await;
-            assert!(fitted.unwrap().data.len() as f64 <= limits.max_bytes);
+            assert!(fitted.unwrap().data.as_deref().unwrap().len() as f64 <= limits.max_bytes);
             assert!(!notes.is_empty());
         }
 
@@ -252,7 +252,7 @@ mod with_the_pi_images_processor {
                 &*images,
             )
             .await;
-            let decoded = decoded_image(&fitted.unwrap().data);
+            let decoded = decoded_image(fitted.unwrap().data.as_deref().unwrap());
             assert_eq!((decoded.width, decoded.height), (30, 40));
         }
 
@@ -445,7 +445,7 @@ mod with_the_pi_images_processor {
             };
             let wide = get("wide");
             assert_eq!(wide[0], text("here"));
-            let decoded = decoded_image(&image_of(&wide[1]).data);
+            let decoded = decoded_image(image_of(&wide[1]).data.as_deref().unwrap());
             assert_eq!((decoded.width, decoded.height), (100, 25));
             assert_eq!(
                 wide[2],

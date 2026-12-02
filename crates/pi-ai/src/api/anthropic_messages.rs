@@ -284,7 +284,8 @@ fn image_block(media_type: Option<Value>, data: Option<Value>) -> ContentBlockPa
 fn convert_image_block(image: &ImageContent) -> ContentBlockParam {
     image_block(
         Some(Value::String(image.mime_type.clone())),
-        Some(Value::String(image.data.clone())),
+        // `data: block.data`: an image read without `data` sends a source without it.
+        image.data.clone().map(Value::String),
     )
 }
 
@@ -4139,9 +4140,11 @@ mod tests {
     #[tokio::test]
     async fn unknown_content_blocks_are_sent_as_upstream_sends_them() {
         let file = json!({ "type": "file", "file": "x.csv", "name": "x.csv", "mimeType": "text/csv", "size": 1, "number": 1 });
+        // The agent app's stored image: an image block without `data`.
+        let stored_image = json!({ "type": "image", "file": "a.png", "mimeType": "image/png", "width": 1, "height": 1 });
         let results = assert_matches_upstream(&[Scenario {
             context: json!({ "messages": [
-                { "role": "user", "content": [{ "type": "text", "text": "see file" }, file], "timestamp": 1 },
+                { "role": "user", "content": [{ "type": "text", "text": "see file" }, file, stored_image], "timestamp": 1 },
                 { "role": "assistant", "content": [{ "type": "text", "text": "ok" }, { "type": "mystery", "text": "x" }],
                     "api": "anthropic-messages", "provider": "anthropic", "model": "claude-x",
                     "usage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
@@ -4156,6 +4159,10 @@ mod tests {
         assert_eq!(
             body["messages"][0]["content"][1],
             json!({ "type": "image", "source": { "type": "base64", "media_type": "text/csv" } })
+        );
+        assert_eq!(
+            body["messages"][0]["content"][2],
+            json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png" } })
         );
     }
 

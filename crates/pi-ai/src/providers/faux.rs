@@ -413,10 +413,15 @@ fn content_to_text(content: &[TextOrImageContent]) -> Result<String, FauxError> 
         .iter()
         .map(|block| match block {
             TextOrImageContent::Text(block) => Ok(block.text.to_string()),
+            // `block.data.length` throws on an image read without `data`.
             TextOrImageContent::Image(block) => Ok(format!(
                 "[image:{}:{}]",
                 block.mime_type,
-                utf16_len(&block.data)
+                utf16_len(block.data.as_deref().ok_or_else(|| {
+                    FauxError::TypeError(
+                        "Cannot read properties of undefined (reading 'length')".to_owned(),
+                    )
+                })?)
             )),
             TextOrImageContent::Unknown(block) => Ok(format!(
                 "[image:{}:{}]",
@@ -1543,7 +1548,8 @@ mod tests {
 
     /// The faux usage estimate renders blocks of types pi-ai does not model as upstream's `if`s do: a user or tool
     /// result block as an image, which throws a TypeError without `data` (the agent app's `file` blocks), and an
-    /// assistant block as a tool call. The final messages match upstream's, up to the timestamp and duration.
+    /// assistant block as a tool call. An image block without `data` (the agent app's stored images) throws the same.
+    /// The final messages match upstream's, up to the timestamp and duration.
     #[tokio::test]
     async fn blocks_of_unknown_types_estimate_usage_as_upstream() {
         let file = json!({
@@ -1554,8 +1560,12 @@ mod tests {
             "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
             "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 },
         });
+        let stored_image = json!({
+            "type": "image", "file": "6120a32e.png", "mimeType": "image/png", "width": 1200, "height": 830,
+        });
         let contexts = json!([
             [{ "role": "user", "content": [{ "type": "text", "text": "see" }, file], "timestamp": 1 }],
+            [{ "role": "user", "content": [{ "type": "text", "text": "see" }, stored_image], "timestamp": 1 }],
             [
                 {
                     "role": "user",

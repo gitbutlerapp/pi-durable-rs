@@ -51,9 +51,10 @@
 //!   types are erased, so upstream reads, copies and writes such blocks as they are, such as the agent app's
 //!   `{ type: "file", ... }` attachments in user messages. Code that switches on a block's `type` treats an unknown
 //!   block as upstream's switch does with a type it has no case for.
-//! - An `ImageContent` read without `data`, as the agent app stores an image it keeps in a file (`{ type: "image",
-//!   file, mimeType, width, height }`), reads `data` as empty and writes it back without it, while it stays empty.
-//!   Upstream reads such a block as an image whose `data` is `undefined`.
+//! - `ImageContent.data` is an `Option`: `None` for a block read without it, as the agent app stores an image it keeps
+//!   in a file (`{ type: "image", file, mimeType, width, height }`), and upstream reads such a block with `data`
+//!   `undefined`. `None` writes no `data` key; `Some("")` writes `"data": ""`. The block's other keys (`file`,
+//!   `width`, ...) stay in its [`MessageJson`], so it writes back as it was read.
 //!
 //! Not ported:
 //! - `ApiOptionsMap`, `ApiStreamOptions`: type-level mapping from an API name to its options type, which Rust can't
@@ -798,10 +799,10 @@ impl ThinkingContent {
 #[serde(rename_all = "camelCase", remote = "Self")]
 pub struct ImageContent {
     pub r#type: ImageType,
-    /// base64 encoded image data. A block read without it, such as the agent app's image blocks that name a stored
-    /// `file` instead, reads it as empty and writes it back without it (crate docs, deviations).
-    #[serde(default)]
-    pub data: String,
+    /// base64 encoded image data. `None` for a block read without it, such as the agent app's image blocks that name
+    /// a stored `file` instead, as upstream reads such a block with `data` undefined (crate docs, deviations).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
     /// e.g., "image/jpeg", "image/png"
     pub mime_type: String,
     /// The order of the keys of the JSON this block was read from, and the keys it held that this struct does not
@@ -814,7 +815,7 @@ impl ImageContent {
     pub fn new(data: impl Into<String>, mime_type: impl Into<String>) -> Self {
         Self {
             r#type: ImageType::Image,
-            data: data.into(),
+            data: Some(data.into()),
             mime_type: mime_type.into(),
             json: MessageJson::default(),
         }
@@ -1375,13 +1376,6 @@ impl MessageJson {
         self.0.is_none()
     }
 
-    /// Whether the JSON this was read from, or the keys set since, had `key`.
-    fn had_key(&self, key: &str) -> bool {
-        self.0
-            .as_deref()
-            .is_some_and(|read| read.keys.iter().any(|existing| existing == key))
-    }
-
     /// The record of an object built in Rust as an object literal with `keys`, in their order. Code that builds
     /// a message whose keys upstream sets one by one starts from it and reports each later key with
     /// [`MessageJson::set_key`].
@@ -1459,31 +1453,18 @@ impl PartialEq for MessageJson {
 
 /// Serde for a message or content block type that keeps a [`MessageJson`] in its `json` field; `$keys` lists the keys
 /// it models.
-///
-/// `$absent` lists string fields that read as empty when the JSON lacks them: such a field stays out of what the
-/// message writes while it is empty and its JSON did not have it, as an `undefined` property stays out of JSON.
 macro_rules! keeps_message_json {
     ($name:ident, $keys:expr) => {
-        keeps_message_json!($name, $keys, absent: []);
-    };
-    ($name:ident, $keys:expr, absent: [$($absent:ident),*]) => {
         impl Serialize for $name {
             fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 if self.json.is_empty() {
                     return $name::serialize(self, serializer);
                 }
-                #[allow(unused_mut)]
-                let mut fields = match $name::serialize(self, serde_json::value::Serializer) {
+                let fields = match $name::serialize(self, serde_json::value::Serializer) {
                     Ok(Value::Object(fields)) => fields,
                     Ok(_) => unreachable!("a struct serializes as an object"),
                     Err(error) => return Err(serde::ser::Error::custom(error)),
                 };
-                $(
-                    let key = stringify!($absent);
-                    if self.$absent.is_empty() && !self.json.had_key(key) {
-                        fields.shift_remove(key);
-                    }
-                )*
                 self.json.serialize(fields, serializer)
             }
         }
@@ -1535,7 +1516,7 @@ keeps_message_json!(
     ThinkingContent,
     ["type", "thinking", "thinkingSignature", "redacted"]
 );
-keeps_message_json!(ImageContent, ["type", "data", "mimeType"], absent: [data]);
+keeps_message_json!(ImageContent, ["type", "data", "mimeType"]);
 keeps_message_json!(
     ToolCall,
     [
@@ -2448,13 +2429,43 @@ mod tests {
         assert_eq!(pi_js::to_string(&message).unwrap(), result);
 
         let mut block: ImageContent = serde_json::from_str(image).unwrap();
-        assert_eq!(block.data, "");
+        assert_eq!(block.data, None);
         assert_eq!(block.mime_type, "image/png");
-        block.data = "AA".to_owned();
+        block.data = Some("AA".to_owned());
         assert_eq!(
             pi_js::to_string(&block).unwrap(),
             r#"{"type":"image","file":"6120a32e.png","mimeType":"image/png","width":1200,"height":830,"data":"AA"}"#
         );
+    }
+
+    /// An image block stored with empty `data` keeps it: `""` is not an absent `data`.
+    #[test]
+    fn image_blocks_with_empty_data_write_back_unchanged() {
+        let image = r#"{"type":"image","data":"","mimeType":"image/png"}"#;
+        let block: ImageContent = serde_json::from_str(image).unwrap();
+        assert_eq!(block.data.as_deref(), Some(""));
+        assert_eq!(pi_js::to_string(&block).unwrap(), image);
+        let user = format!(r#"{{"role":"user","content":[{image}],"timestamp":1}}"#);
+        let message: Message = serde_json::from_str(&user).unwrap();
+        assert_eq!(pi_js::to_string(&message).unwrap(), user);
+    }
+
+    /// An image block with keys `ImageContent` does not model, before and after its own, writes them back in their
+    /// order, with or without `data`.
+    #[test]
+    fn image_blocks_with_extra_members_write_back_unchanged() {
+        for image in [
+            r#"{"file":"a.png","type":"image","width":3,"data":"AA","note":{"b":1,"a":[2]},"mimeType":"image/png","height":4}"#,
+            r#"{"id":"x","type":"image","mimeType":"image/jpeg","file":"b.jpg","width":1,"height":2,"alt":null}"#,
+        ] {
+            let block: ImageContent = serde_json::from_str(image).unwrap();
+            assert_eq!(pi_js::to_string(&block).unwrap(), image);
+            let result = format!(
+                r#"{{"role":"toolResult","toolCallId":"c1","toolName":"read","content":[{image}],"isError":false,"timestamp":2}}"#
+            );
+            let message: Message = serde_json::from_str(&result).unwrap();
+            assert_eq!(pi_js::to_string(&message).unwrap(), result);
+        }
     }
 
     /// Every message role keeps the order and unmodeled keys of the JSON it was read from, through `Message`.

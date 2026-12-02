@@ -42,10 +42,10 @@ use crate::api::transform_messages::transform_messages;
 use crate::models::calculate_cost;
 use crate::types::{
     AssistantContent, AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream,
-    JsonObject, Message, Model, ModelInputModality, OnProviderStreamEvent, ProviderError,
-    SharedText, StopReason, SystemMessage, TextContent, TextOrImageContent, ThinkingContent, Tool,
-    ToolCall, ToolCallArguments, TranscriptContext, Usage, UsageCost, UsageKeyOrder,
-    UserMessageContent,
+    ImageContent, JsonObject, Message, Model, ModelInputModality, OnProviderStreamEvent,
+    ProviderError, SharedText, StopReason, SystemMessage, TextContent, TextOrImageContent,
+    ThinkingContent, Tool, ToolCall, ToolCallArguments, TranscriptContext, Usage, UsageCost,
+    UsageKeyOrder, UserMessageContent,
 };
 use crate::utils::diagnostics::{AssistantMessageDiagnostic, append_assistant_message_diagnostic};
 use crate::utils::hash::short_hash;
@@ -221,10 +221,15 @@ fn convert_tool_result_output(model: &Model, content: &[TextOrImageContent]) -> 
         output.push(json!({
             "type": "input_image",
             "detail": "auto",
-            "image_url": format!("data:{};base64,{}", image.mime_type, image.data),
+            "image_url": format!("data:{};base64,{}", image.mime_type, image_data(image)),
         }));
     }
     Value::Array(output)
+}
+
+/// `${image.data}` in a template literal: an image read without `data` interpolates `undefined`.
+fn image_data(image: &ImageContent) -> &str {
+    image.data.as_deref().unwrap_or("undefined")
 }
 
 /// `resolveServiceTier(responseServiceTier, requestServiceTier)`.
@@ -659,7 +664,7 @@ fn render_responses_transcript(
                             TextOrImageContent::Image(image) => json!({
                                 "type": "input_image",
                                 "detail": "auto",
-                                "image_url": format!("data:{};base64,{}", image.mime_type, image.data),
+                                "image_url": format!("data:{};base64,{}", image.mime_type, image_data(image)),
                             }),
                             // Upstream sends every block that is not text as an image, such as the agent app's
                             // `file` blocks, which have no `data`: `data:text/csv;base64,undefined`.
@@ -2167,12 +2172,16 @@ mod tests {
 
     /// The request input for a transcript holding blocks of types pi-ai does not model is upstream's: a user block
     /// that is not text goes as an image, such as the agent app's `file` attachment without `data`, a tool result
-    /// leaves it out of its text and images, and an assistant block of another type is not replayed.
+    /// leaves it out of its text and images, and an assistant block of another type is not replayed. An image block
+    /// without `data`, as the agent app stores an image it keeps in a file, sends `base64,undefined`.
     #[test]
     fn blocks_of_unknown_types_convert_as_upstream() {
         let file = serde_json::json!({
             "type": "file", "file": "594f5228.csv", "name": "Visa.csv", "mimeType": "text/csv", "size": 83080,
             "number": 1,
+        });
+        let stored_image = serde_json::json!({
+            "type": "image", "file": "6120a32e.png", "mimeType": "image/png", "width": 1200, "height": 830,
         });
         let usage = serde_json::json!({
             "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0,
@@ -2187,7 +2196,7 @@ mod tests {
         let context = serde_json::json!({
             "systemPrompt": "Be brief.",
             "messages": [
-                { "role": "user", "content": [{ "type": "text", "text": "see" }, file], "timestamp": 1 },
+                { "role": "user", "content": [{ "type": "text", "text": "see" }, file, stored_image], "timestamp": 1 },
                 {
                     "role": "assistant", "api": "openai-responses", "provider": "openai", "model": "gpt-test",
                     "content": [
@@ -2198,7 +2207,8 @@ mod tests {
                 },
                 {
                     "role": "toolResult", "toolCallId": "call_1|fc_1", "toolName": "read",
-                    "content": [{ "type": "text", "text": "read" }, file], "isError": false, "timestamp": 3,
+                    "content": [{ "type": "text", "text": "read" }, file, stored_image], "isError": false,
+                    "timestamp": 3,
                 },
             ],
         });

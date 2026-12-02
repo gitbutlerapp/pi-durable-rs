@@ -262,7 +262,8 @@ async fn truncate(
 
 /// Save each image to a file and put a text item with its path before it; an image shown twice is saved once.
 async fn save_images(items: Vec<Item>, write: &OutputFile) -> Result<Vec<Item>, AbortReason> {
-    let mut labels: IndexMap<String, String> = IndexMap::new();
+    // Keyed by `data`, which is `undefined` (`None`) for an image read without it.
+    let mut labels: IndexMap<Option<String>, String> = IndexMap::new();
     let mut result = Vec::new();
     for item in items {
         let TextOrImageContent::Image(image) = &item else {
@@ -273,7 +274,9 @@ async fn save_images(items: Vec<Item>, write: &OutputFile) -> Result<Vec<Item>, 
             Some(label) => label.clone(),
             None => {
                 let index = labels.len() + 1;
-                let bytes = from_base64(&image.data).map_err(AbortReason::error)?;
+                // `atob(undefined)` decodes the string "undefined", which is not base64, and throws.
+                let bytes = from_base64(image.data.as_deref().unwrap_or("undefined"))
+                    .map_err(AbortReason::error)?;
                 let kind = format!("{}, {} bytes", image.mime_type, bytes.len());
                 // A failed write must not discard the result of a script whose calls already ran: it becomes part
                 // of the label.

@@ -136,7 +136,8 @@ async fn fit_base64(
     limits: ImageLimits,
     processor: &dyn ImageProcessor,
 ) -> FittedImage {
-    let bytes = match from_base64(&image.data) {
+    // `atob(undefined)` decodes the string "undefined", which is not base64, and throws.
+    let bytes = match from_base64(image.data.as_deref().unwrap_or("undefined")) {
         Ok(bytes) => bytes,
         // Wire input: a tool's base64 may be malformed.
         Err(error) => return omitted(&image.mime_type, &format!(": {error}")),

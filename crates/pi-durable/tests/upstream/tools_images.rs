@@ -229,7 +229,7 @@ fn only_image(result: &ToolExecutionResult) -> (String, String) {
     let output = result.output.as_ref().expect("output");
     assert_eq!(output.len(), 1);
     match &output[0] {
-        TextOrImageContent::Image(image) => (image.data.clone(), image.mime_type.clone()),
+        TextOrImageContent::Image(image) => (image.data.clone().unwrap(), image.mime_type.clone()),
         other => panic!("not an image: {other:?}"),
     }
 }
