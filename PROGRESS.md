@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:54:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T09:54:20+01:00; do not edit.
 
 ## Status
 
@@ -609,7 +609,6 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 
 ## Last events
 
-- 2026-12-02T09:12:48+01:00 done task=diff-harness-crash, commit=c7c284997e1daa320e9c6d0958ee338c596d8cc8
 - 2026-12-02T09:12:48+01:00 finished task=diff-harness-crash, state=done, outcome=DONE
 - 2026-12-02T09:12:48+01:00 claim task=durable-env-node-tests, slot=1, attempt=1
 - 2026-12-02T09:12:48+01:00 claim task=durable-harness-tests-compaction, slot=3, attempt=1
@@ -639,3 +638,4 @@ After durable-harness-tests-compaction at 2026-12-02T09:49:08+01:00:
 - 2026-12-02T09:54:07+01:00 fix-added task=fix-durable-harness-tests-compaction-1, source=durable-harness-tests-compaction, findings=2
 - 2026-12-02T09:54:07+01:00 audit-done task=durable-harness-tests-compaction, findings=2, fix=fix-durable-harness-tests-compaction-1
 - 2026-12-02T09:54:07+01:00 finished task=audit:durable-harness-tests-compaction, state=done, outcome=AUDITED
+- 2026-12-02T09:54:20+01:00 notes-added task=fix-durable-harness-tests-compaction-1, text=reason: None for the abort; check other files

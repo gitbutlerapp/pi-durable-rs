@@ -1197,3 +1197,4 @@
 {"time": "2026-12-02T09:54:07+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-compaction-1", "source": "durable-harness-tests-compaction", "findings": 2}
 {"time": "2026-12-02T09:54:07+01:00", "event": "audit-done", "task": "durable-harness-tests-compaction", "findings": 2, "fix": "fix-durable-harness-tests-compaction-1"}
 {"time": "2026-12-02T09:54:07+01:00", "event": "finished", "task": "audit:durable-harness-tests-compaction", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T09:54:20+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-compaction-1", "text": "reason: None for the abort; check other files"}
