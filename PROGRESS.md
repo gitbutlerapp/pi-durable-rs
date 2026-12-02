@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:33:30+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:37:12+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 215 done, 0 failed, 1 deferred, 3 running, 4 todo, of 223.
+Tasks: 215 done, 0 failed, 1 deferred, 3 running, 5 todo, of 224.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
 - Phase 4: 72 of 78 done
-- Phase 5: 19 of 20 done
+- Phase 5: 19 of 21 done
 
 ## Next
 
-Ready: none.
+Ready: fix-mcp-oauth-2-1.
 Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4), fix-ca-skills-context-1 (agent 2778, slot 1).
 
 ## For David
@@ -532,7 +532,7 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
-| mcp-oauth-2 | running |  |  |
+| mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
@@ -769,9 +769,6 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 
 ## Last events
 
-- 2026-12-02T16:14:37+01:00 finished task=durable-harness-tests-telemetry, state=done, outcome=DONE
-- 2026-12-02T16:14:37+01:00 claim task=mcp-oauth-2, slot=2, attempt=1
-- 2026-12-02T16:14:38+01:00 audit-claim task=durable-harness-tests-telemetry, attempt=1
 - 2026-12-02T16:14:38+01:00 started task=mcp-oauth-2, agent=2761
 - 2026-12-02T16:14:38+01:00 started task=audit:durable-harness-tests-telemetry, agent=2762
 - 2026-12-02T16:16:49+01:00 fix-added task=fix-durable-harness-tests-tools-1, source=durable-harness-tests-tools, findings=2
@@ -799,3 +796,6 @@ After mcp-oauth-2 at 2026-12-02T16:32:55+01:00:
 - 2026-12-02T16:33:21+01:00 finished task=mcp-oauth-2, state=done, outcome=DONE
 - 2026-12-02T16:33:22+01:00 audit-claim task=mcp-oauth-2, attempt=1
 - 2026-12-02T16:33:22+01:00 started task=audit:mcp-oauth-2, agent=2779
+- 2026-12-02T16:37:12+01:00 fix-added task=fix-mcp-oauth-2-1, source=mcp-oauth-2, findings=3
+- 2026-12-02T16:37:12+01:00 audit-done task=mcp-oauth-2, findings=3, fix=fix-mcp-oauth-2-1
+- 2026-12-02T16:37:12+01:00 finished task=audit:mcp-oauth-2, state=done, outcome=AUDITED
