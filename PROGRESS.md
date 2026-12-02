@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:32:14+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:32:15+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 84 done, 0 failed, 0 deferred, 3 running, 63 todo, of 150.
+Tasks: 84 done, 0 failed, 0 deferred, 4 running, 62 todo, of 150.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 84 done, 0 failed, 0 deferred, 3 running, 63 todo, of 150.
 
 ## Next
 
-Ready: fix-ai-responses-shared-1, schema-coerce, compat-cross-writer, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), mcp-transports (agent 2485, slot 3).
+Ready: schema-coerce, compat-cross-writer, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending, chord-delta-tracker, ca-skills.
+Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), mcp-transports (agent 2485, slot 3), fix-ai-responses-shared-1 (agent 2486, slot 2).
 
 ## For David
 
@@ -322,8 +322,6 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 
 ## Last events
 
-- 2026-12-02T03:11:50+01:00 fix-added task=fix-compat-fixture-dbs-1, source=compat-fixture-dbs, findings=1
-- 2026-12-02T03:11:50+01:00 audit-done task=compat-fixture-dbs, findings=1, fix=fix-compat-fixture-dbs-1
 - 2026-12-02T03:11:50+01:00 finished task=audit:compat-fixture-dbs, state=done, outcome=AUDITED
 - 2026-12-02T03:11:50+01:00 claim task=fix-compat-fixture-dbs-1, slot=4, attempt=1
 - 2026-12-02T03:11:50+01:00 started task=fix-compat-fixture-dbs-1, agent=2481
@@ -352,3 +350,5 @@ After fix-durable-harness-generation-3 at 2026-12-02T03:31:53+01:00:
 - 2026-12-02T03:25:20+01:00 notes-added task=ai-anthropic-src, text=built message key order; waits for fix-ai-responses-shared-1
 - 2026-12-02T03:32:14+01:00 done task=fix-durable-harness-generation-3, commit=13272f0f464ea5c475b2624dbdf714caed8d1d73
 - 2026-12-02T03:32:14+01:00 finished task=fix-durable-harness-generation-3, state=done, outcome=DONE
+- 2026-12-02T03:32:14+01:00 claim task=fix-ai-responses-shared-1, slot=2, attempt=1
+- 2026-12-02T03:32:15+01:00 started task=fix-ai-responses-shared-1, agent=2486

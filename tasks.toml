@@ -6963,7 +6963,7 @@ done = "python3 scripts/check-task.py fix-ai-responses-shared-1"
 notes = "Fix the findings of the audit of ai-responses-shared (.port/manual/ai-responses-shared.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai/src/types.rs and crates/pi-ai/src/utils/event_stream.rs: every AssistantMessageEvent carries a full copy of the message as `partial`, so streaming a tool call's input costs time and memory quadratic in its length (constrained_sampling streams_custom_tool_input_in_time_and_memory_linear_in_its_length measures a ratio of 30 to 46 against upstream's bound of 25, and is ignored). Upstream passes the same message object in every event, so its cost is linear. Real tool calls stream large inputs (write and edit calls with whole files), so this is a real cost for the app. Supervisor's decision: make streaming linear in time and memory for every provider while keeping events as values the receiver can hold. Pick the design (for example content blocks and argument and text strings behind Arc with copy-on-write, so a partial shares everything it does not change, or an Arc<AssistantMessage> partial made with Arc::make_mut), apply it in types.rs, event_stream.rs and every provider and helper already ported (faux, api shared code, openai_responses_shared), keep the serialized JSON and key order unchanged, remove the ignore and make that test pass within upstream's bound. Record the design in PORTING.md so ai-codex-src and ai-anthropic-src follow it."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2486
 slot = 2
 reason = ""
 
