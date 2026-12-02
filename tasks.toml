@@ -6352,3 +6352,36 @@ agent = 2447
 slot = 1
 reason = ""
 
+[[task]]
+id = "fix-durable-session-core-3"
+title = "Fix audit findings in durable-session-core"
+phase = 2
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/session/session.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/session/session.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 2130
+test_lines = 0
+priority = 37
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --lib -- session::session::"
+done = "python3 scripts/check-task.py fix-durable-session-core-3"
+notes = "Fix the findings of the audit of durable-session-core (.port/manual/durable-session-core-b.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/types.rs and session/session.rs: the Session trait reads `snapshot`, `watch_doc` and `observe_doc` are still async_trait methods, so they take their place on the mutation line at first poll, where upstream takes it at the call. A read started before a commit but polled after it then sees the commit's state, unlike upstream. Make them plain fns that return BoxFuture<'static, ...> and take the line place at the call, the way fix-durable-session-core-1 changed `Session::commit` and `close`, and add a test that a read started before a commit and polled after it sees the state before the commit.\n- [format-differs] crates/pi-durable/src/harness/types.rs: the Conversation trait's `commit` is still an `async fn`. Give it the same shape as the new `Session::commit` (plain fn, CommitChangeFn<'static, T>, BoxFuture<'static, ...>, line place at the call), so the Harness tasks implement it that way."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

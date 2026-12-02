@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:55:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:56:13+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 55 done, 0 failed, 0 deferred, 4 running, 76 todo, of 135.
+Tasks: 55 done, 0 failed, 0 deferred, 4 running, 77 todo, of 136.
 - Phase 0: 4 of 4 done
 - Phase 1: 17 of 29 done
-- Phase 2: 14 of 24 done
+- Phase 2: 14 of 25 done
 - Phase 3: 16 of 28 done
 - Phase 4: 4 of 37 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol.
+Ready: fix-durable-session-core-3, durable-harness-docs, durable-harness-generation, durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config.
 Running: durable-sqlite-storage (agent 2440, slot 2), durable-harness-context (agent 2448, slot 3), fix-codemode-execution-1 (agent 2446, slot 4), fix-durable-session-core-2 (agent 2447, slot 1).
 
 ## For David
@@ -269,7 +269,6 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 
 ## Last events
 
-- 2026-12-02T01:38:44+01:00 claim task=durable-tools-2, slot=4, attempt=1
 - 2026-12-02T01:38:44+01:00 started task=durable-tools-2, agent=2443
 - 2026-12-02T01:38:54+01:00 fix-added task=fix-codemode-execution-1, source=codemode-execution, findings=1
 - 2026-12-02T01:50:02+01:00 fix-added task=fix-durable-session-core-1, source=durable-session-core, findings=2
@@ -299,3 +298,4 @@ After fix-durable-session-core-1 at 2026-12-02T01:55:48+01:00:
 - 2026-12-02T01:55:59+01:00 finished task=fix-durable-session-core-1, state=done, outcome=DONE
 - 2026-12-02T01:55:59+01:00 claim task=durable-harness-context, slot=3, attempt=1
 - 2026-12-02T01:55:59+01:00 started task=durable-harness-context, agent=2448
+- 2026-12-02T01:56:13+01:00 fix-added task=fix-durable-session-core-3, source=durable-session-core, findings=2
