@@ -8504,3 +8504,36 @@ agent = 2589
 slot = 1
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-tool-3"
+title = "Fix audit findings in durable-harness-tool"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/harness/tool.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/harness/tool.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 1502
+test_lines = 0
+priority = 87
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --lib -- harness::tool::"
+done = "python3 scripts/check-task.py fix-durable-harness-tool-3"
+notes = "Fix the findings of the audit of durable-harness-tool (.port/manual/durable-harness-tool.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src (harness/tool.rs call_arguments, harness/json.rs, codemode/codemode.rs call_arguments, and every other recursive clone, compare, drop, walk or serialization of a JSON value that can come from a model, a tool or the wire): a value nested deep enough (tool arguments parsed by pi-ai's streaming JSON parser, which accepts 100,000 levels; a tool result; a document value) overflows the native stack and aborts the process. Upstream's JSON.stringify and its recursive copies throw RangeError \"Maximum call stack size exceeded\", which the Harness catches and records as that tool call's or task's failure. pi-schema now handles this (fix-schema-compiler-2, ff1f817: stacker growth, MAX_DEPTH 1000, StackOverflow error) and pi-ai drops deep values without recursion (streaming_json::drop_deep). Supervisor's decision: in pi-durable (and pi-js's stringify and the serde_json conversions it uses, and chord's Json conversions if they recurse), grow the stack with stacker in every recursive walk over such values and drop deep values without recursion, so no input aborts the process; where upstream throws RangeError at that depth (JSON.stringify, copyJson, structuredClone), fail the same call with \"Maximum call stack size exceeded\" as an AbortReason/Result, at the same point upstream's throw lands (tool call error, task failure, rejected commit). Use one shared depth limit and helper in pi-js (move pi-schema's if that fits) rather than a copy per crate. Tests: a tool call whose arguments nest 100,000 levels through the Harness with the faux provider ends as upstream ends it (check the outcome and stored entries through the oracle at a depth upstream also throws at), and the same for a tool result and a codemode host call; a 100,000-level value stored, read and dropped without a crash."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
