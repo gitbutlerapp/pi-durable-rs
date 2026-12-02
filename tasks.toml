@@ -4989,7 +4989,7 @@ done = "python3 scripts/check-task.py mcp-transports"
 notes = "test/fixtures/ holds small MCP servers in JS used over stdio; keep them as fixtures run with node (dev-only Node is allowed), copied with git archive."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2485
 slot = 3
 reason = ""
 

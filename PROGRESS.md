@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:25:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:25:08+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 83 done, 0 failed, 0 deferred, 3 running, 63 todo, of 149.
+Tasks: 83 done, 0 failed, 0 deferred, 4 running, 62 todo, of 149.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 83 done, 0 failed, 0 deferred, 3 running, 63 todo, of 149.
 
 ## Next
 
-Ready: mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, chord-delta-diff.
-Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), fix-durable-harness-generation-3 (agent 2482, slot 2).
+Ready: schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), mcp-transports (agent 2485, slot 3), fix-durable-harness-generation-3 (agent 2482, slot 2).
 
 ## For David
 
@@ -321,8 +321,6 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 
 ## Last events
 
-- 2026-12-02T03:10:03+01:00 done task=fix-durable-harness-tool-1, commit=9921d24da999d822bd7ece3ade69f6e70c947c41
-- 2026-12-02T03:10:03+01:00 finished task=fix-durable-harness-tool-1, state=done, outcome=DONE
 - 2026-12-02T03:10:03+01:00 claim task=ai-responses-shared, slot=3, attempt=1
 - 2026-12-02T03:11:34+01:00 started task=ai-responses-shared, agent=2480
 - 2026-12-02T03:11:39+01:00 fix-added task=fix-durable-harness-tool-2, source=durable-harness-tool, findings=1
@@ -351,3 +349,5 @@ After ai-responses-shared at 2026-12-02T03:24:47+01:00:
 - 2026-12-02T03:25:07+01:00 done task=ai-responses-shared, commit=ea8703d4fd485eabe6c6aaffa686c4a61c74674e
 - 2026-12-02T03:25:07+01:00 for-david task=ai-responses-shared, item=constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length is ignored as deferred. Every AssistantMessageEvent carries a copy of the message as `partial` (event_stream.rs, "events are values"), so each toolcall_delta copies the input streamed so far. The cost is quadratic: measured ratio 30 to 46 against the bound of 25. Making it linear needs partials that share content, for example Arc-backed message content or argument strings. That is a types.rs and event_stream.rs design decision for David, and it affects every provider.
 - 2026-12-02T03:25:07+01:00 finished task=ai-responses-shared, state=done, outcome=DONE
+- 2026-12-02T03:25:07+01:00 claim task=mcp-transports, slot=3, attempt=1
+- 2026-12-02T03:25:08+01:00 started task=mcp-transports, agent=2485
