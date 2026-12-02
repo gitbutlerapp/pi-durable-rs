@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:48:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:49:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 72 done, 0 failed, 0 deferred, 4 running, 66 todo, of 142.
+Tasks: 73 done, 0 failed, 0 deferred, 3 running, 66 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 26 done
 - Phase 3: 17 of 29 done
 - Phase 4: 13 of 41 done
-- Phase 5: 1 of 13 done
+- Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending.
-Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
+Ready: ai-oauth-providers, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
+Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
 
@@ -277,6 +277,7 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
+| mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -309,8 +310,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 
 ## Last events
 
-- 2026-12-02T02:33:27+01:00 notes-added task=fix-durable-harness-generation-1, text=convert on JSON; find other struct round trips
-- 2026-12-02T02:35:42+01:00 fix-added task=fix-durable-harness-tasks-1, source=durable-harness-tasks, findings=2
 - 2026-12-02T02:35:42+01:00 audit-done task=durable-harness-tasks, findings=2, fix=fix-durable-harness-tasks-1
 - 2026-12-02T02:35:42+01:00 finished task=audit:durable-harness-tasks, state=done, outcome=AUDITED
 - 2026-12-02T02:35:48+01:00 notes-added task=fix-durable-harness-tasks-1, text=check every guard report's context
@@ -339,3 +338,5 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 - 2026-12-02T02:48:53+01:00 audit-claim task=durable-harness-tool, attempt=1
 - 2026-12-02T02:48:53+01:00 started task=durable-harness-scheduler-2, agent=2472
 - 2026-12-02T02:48:53+01:00 started task=audit:durable-harness-tool, agent=2473
+- 2026-12-02T02:49:03+01:00 done task=mcp-protocol, commit=f30a65501381d8ab45c1991de2e8593c40084793
+- 2026-12-02T02:49:03+01:00 finished task=mcp-protocol, state=done, outcome=DONE

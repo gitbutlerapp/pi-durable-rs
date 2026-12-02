@@ -4874,10 +4874,10 @@ skip_limit = 10
 check = "cargo test -p pi-mcp --test pi_mcp_upstream -- content:: http_headers:: naming:: input_schema:: result_schema:: model_content:: output_limit:: config_schema:: config::"
 done = "python3 scripts/check-task.py mcp-protocol"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2466
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
