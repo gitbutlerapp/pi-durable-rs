@@ -5043,10 +5043,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --lib -- core::model_runtime:: core::provider_composer:: core::model_config:: core::models_store:: core::remote_catalog_provider:: core::virtual_models:: core::pi_ai_schemas:: utils::management_http:: utils::abort::"
 done = "python3 scripts/check-task.py ca-model-runtime-src"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2511
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -7484,5 +7484,50 @@ status = "todo"
 attempts = 0
 agent = 0
 slot = 0
+reason = ""
+
+[[task]]
+id = "fix-durable-api-2"
+title = "Fix audit findings in durable-api"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/index.ts",
+]
+upstream_tests = [
+  "packages/durable/test/spec-usage.test.ts",
+  "packages/durable/test/conversation-transcript.test.ts",
+  "packages/durable/test/session-document-retention.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/lib.rs",
+]
+rust_tests = [
+  "crates/pi-durable/tests/upstream/spec_usage.rs",
+  "crates/pi-durable/tests/upstream/conversation_transcript.rs",
+  "crates/pi-durable/tests/upstream/session_document_retention.rs",
+]
+test_modules = [
+  "spec_usage",
+  "conversation_transcript",
+  "session_document_retention",
+]
+upstream_cases = 0
+src_lines = 251
+test_lines = 1621
+priority = 64
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- spec_usage:: conversation_transcript:: session_document_retention::"
+done = "python3 scripts/check-task.py fix-durable-api-2"
+notes = "Fix the findings of the audit of durable-api (.port/audits/durable-api.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-durable/tests/upstream/session_document_retention.rs:861: upstream \"follows a Harness settings change at the next use\" writes TestDoc with `root.commit(...)`, so the commit goes through the Conversation handle; Rust takes the Harness's `SessionImpl` from `harness_impl(...).session()` and calls `session.commit` directly. The test never commits through the Conversation, although `Conversation::commit` exists and the transcript walkthrough uses it."
+status = "running"
+attempts = 1
+agent = 0
+slot = 4
 reason = ""
 

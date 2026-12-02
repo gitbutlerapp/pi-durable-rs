@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:01:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:03:56+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 109 done, 0 failed, 0 deferred, 4 running, 49 todo, of 162.
+Tasks: 110 done, 0 failed, 0 deferred, 3 running, 50 todo, of 163.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 26 of 34 done
-- Phase 4: 29 of 51 done
-- Phase 5: 5 of 14 done
+- Phase 4: 29 of 52 done
+- Phase 5: 6 of 14 done
 
 ## Next
 
-Ready: chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests.
-Running: ca-model-runtime-src (agent 2511, slot 4), mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3), fix-ai-oauth-providers-1 (agent 2523, slot 1).
+Ready: fix-durable-api-2, fix-durable-api-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
+Running: mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3), fix-ai-oauth-providers-1 (agent 2523, slot 1).
 
 ## For David
 
@@ -73,10 +73,14 @@ Found during the port:
 - 2026-12-02 durable-images: A panic inside the pi-images library aborts the process, because its exports are extern "C". Upstream's wasm instance would trap and only that instance would be lost.
 - 2026-12-02 durable-images: Photon's processor is not ported. The "same sizes as Photon's processor" tests compare against the shared policy's fitted_size and the format Photon returned, not against Photon's own output.
 - 2026-12-02 fix-ai-anthropic-src-1: none. The supervisor decided the federation finding for David: the gap stays, and PORTING.md now has a row for it.
+- 2026-12-02 ca-model-runtime-src: radiusProvider (providers/radius.ts) and personalizeOpenRouterCatalog (providers/openrouter.ts) are not ported. configure_radius_providers only resets the builtins, and every builtin gets with_remote_catalog. Revisit when phase 7 ports them.
+- 2026-12-02 ca-model-runtime-src: compat getApiProvider is a local registry in provider_composer.rs (register_api_provider, get_api_provider). The extension OAuth types from compat/extension-oauth-types.ts are also defined there.
+- 2026-12-02 ca-model-runtime-src: utils/json.ts stripJsonComments is a local copy in model_config.rs. utils/pi-user-agent.ts getPiUserAgent is a local copy in remote_catalog_provider.rs.
+- 2026-12-02 ca-model-runtime-src: session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
 
 ## Score
 
-After durable-api at 2026-12-02T05:00:45+01:00:
+After ca-model-runtime-src at 2026-12-02T05:03:31+01:00:
 
 - Upstream cases: 1135 of 3388 passing; 1174 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
@@ -85,7 +89,7 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1135 | 0 to 76 | 0 to 82 | 93 |
+| 2026-12-02 | 178 to 1135 | 0 to 76 | 0 to 82 | 94 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -109,7 +113,7 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
 | pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 179 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
+| pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
 | pi-durable | 1523 | 361 | 0 | 450 | 0 | 5 | 447 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 100 | 8 | 100 | 0 | 0 | 66 |
@@ -207,7 +211,7 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
-| durable-api | running |  |  |
+| durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
@@ -312,6 +316,7 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
 | mcp-transports | 2026-12-02T03:37 | 1 | 63616b014 |
+| ca-model-runtime-src | 2026-12-02T05:03 | 1 | 9c689af0b |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -362,15 +367,6 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 
 ## Last events
 
-- 2026-12-02T04:46:06+01:00 claim task=fix-durable-images-2, slot=3, attempt=1
-- 2026-12-02T04:46:06+01:00 started task=fix-durable-images-2, agent=2518
-- 2026-12-02T04:46:16+01:00 notes-added task=fix-durable-images-1, text=waits for fix-durable-images-2
-- 2026-12-02T04:46:40+01:00 audit-queued task=fix-durable-harness-tests-lifecycle-1, text=supervisor: ~50 harness methods reshaped to act at the call
-- 2026-12-02T04:46:48+01:00 audit-claim task=fix-durable-harness-tests-lifecycle-1, attempt=1
-- 2026-12-02T04:46:48+01:00 started task=audit:fix-durable-harness-tests-lifecycle-1, agent=2519
-- 2026-12-02T04:48:51+01:00 done task=fix-scenarios-provider-1, commit=bead1c563fb26034f30140b3b71358470461ad4f
-- 2026-12-02T04:48:51+01:00 finished task=fix-scenarios-provider-1, state=done, outcome=DONE
-- 2026-12-02T04:48:51+01:00 claim task=fix-ai-codex-src-1, slot=2, attempt=1
 - 2026-12-02T04:48:51+01:00 started task=fix-ai-codex-src-1, agent=2520
 - 2026-12-02T04:50:09+01:00 audit-done task=fix-durable-harness-tests-lifecycle-1, findings=0, fix=
 - 2026-12-02T04:50:09+01:00 finished task=audit:fix-durable-harness-tests-lifecycle-1, state=done, outcome=AUDITED
@@ -392,3 +388,12 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 - 2026-12-02T05:01:17+01:00 audit-claim task=durable-api, attempt=1
 - 2026-12-02T05:01:17+01:00 started task=fix-ai-oauth-providers-1, agent=2523
 - 2026-12-02T05:01:17+01:00 started task=audit:durable-api, agent=2524
+- 2026-12-02T05:03:20+01:00 fix-added task=fix-durable-api-2, source=durable-api, findings=1
+- 2026-12-02T05:03:20+01:00 audit-done task=durable-api, findings=1, fix=fix-durable-api-2
+- 2026-12-02T05:03:20+01:00 finished task=audit:durable-api, state=done, outcome=AUDITED
+- 2026-12-02T05:03:56+01:00 done task=ca-model-runtime-src, commit=9c689af0b4e7143232490fdce9d53fd782b7f805
+- 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=radiusProvider (providers/radius.ts) and personalizeOpenRouterCatalog (providers/openrouter.ts) are not ported. configure_radius_providers only resets the builtins, and every builtin gets with_remote_catalog. Revisit when phase 7 ports them.
+- 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=compat getApiProvider is a local registry in provider_composer.rs (register_api_provider, get_api_provider). The extension OAuth types from compat/extension-oauth-types.ts are also defined there.
+- 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=utils/json.ts stripJsonComments is a local copy in model_config.rs. utils/pi-user-agent.ts getPiUserAgent is a local copy in remote_catalog_provider.rs.
+- 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
+- 2026-12-02T05:03:56+01:00 finished task=ca-model-runtime-src, state=done, outcome=DONE
