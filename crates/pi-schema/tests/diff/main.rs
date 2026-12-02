@@ -14,6 +14,9 @@
 //! results go through `pi_js::stringify`. Values cross to TypeScript as `pi_js::stringify` text, so it reads the
 //! numbers JavaScript would (`1.0` is `1`).
 //!
+//! `keyed_objects_match_typescript` and `index_keys_walk_first_as_in_typescript` give objects whose keywords and values
+//! hold array-index keys after other keys, which JavaScript enumerates first.
+//!
 //! `typebox_errors_match_typebox` compares `pi_schema::typebox_errors` with TypeBox 1.3.27's `Compile(schema).Check`
 //! and `.Errors`, as upstream's model-config.ts calls them, on generated schemas with only the keywords that file
 //! ports.
@@ -264,6 +267,11 @@ fn rust_typebox(schema: &JsonSchema, values: &[Value]) -> Value {
     json!({ "compiled": true, "results": results })
 }
 
+/// `value` as the adapter reads it from `pi_js::stringify` text: `-0` becomes `0`.
+fn as_javascript_reads(value: &Value) -> Value {
+    pi_js::json_parse(&pi_js::stringify(value)).expect("stringify writes JSON")
+}
+
 /// The adapter's `typebox` on TypeBox 1.3.27, as upstream installs it at the pin.
 fn upstream_typebox(schema: &JsonSchema, values: &[Value]) -> Value {
     let request = json!({ "schema": schema, "values": values });
@@ -336,6 +344,84 @@ fn suite_values_match_typescript() {
 #[test]
 fn suite_values_coerced_match_typescript() {
     suite_values(true, true);
+}
+
+/// Schemas and values whose objects hold an array-index key after another key. JavaScript enumerates the index key
+/// first wherever upstream walks an object with `Object.keys`, `Object.entries` or for...in; `json!` keeps the
+/// written order, so each case differs if Rust walks the map in insertion order.
+#[test]
+fn index_keys_walk_first_as_in_typescript() {
+    let cases = [
+        // Coercion converts a key by every matching pattern, in pattern order.
+        (
+            json!({ "patternProperties": { "x": { "type": "array" }, "1": { "type": "string" } } }),
+            vec![json!({ "x1": 5 }), json!({ "x1": "5" })],
+        ),
+        // The first pattern that fails to compile gives the compile error.
+        (
+            json!({ "patternProperties": { "(": {}, "0": { "type": "strin" } } }),
+            vec![json!({})],
+        ),
+        // Errors come in property order, and coercion follows it.
+        (
+            json!({
+                "type": "object",
+                "properties": { "b": { "type": "integer" }, "0": { "type": "string" } },
+                "additionalProperties": { "type": "boolean" },
+            }),
+            vec![json!({ "b": "x", "0": 1, "c": 1, "2": 2 })],
+        ),
+        (
+            json!({
+                "dependentSchemas": { "b": { "required": ["x"] }, "1": { "required": ["y"] } },
+                "dependentRequired": { "c": ["z"], "2": ["w"] },
+            }),
+            vec![json!({ "b": 1, "1": 2, "c": 3, "2": 4 })],
+        ),
+        // Two definitions with one `$id`: the one indexed last names it.
+        (
+            json!({
+                "$defs": {
+                    "a": { "$id": "http://example.com/s", "type": "string" },
+                    "0": { "$id": "http://example.com/s", "type": "number" },
+                },
+                "$ref": "http://example.com/s",
+            }),
+            vec![json!("x"), json!(1), json!("1")],
+        ),
+        // Unevaluated properties and pattern errors in key order.
+        (
+            json!({
+                "patternProperties": { "^b": { "type": "string" }, "1": { "type": "number" } },
+                "unevaluatedProperties": { "type": "null" },
+            }),
+            vec![json!({ "b1": true, "c": 1, "1": "x", "3": 1 })],
+        ),
+    ];
+    let mut differences = Vec::new();
+    for (schema, values) in &cases {
+        for options in [
+            Options {
+                draft: Draft::Draft2020_12,
+                formats: false,
+                schemas: false,
+                coerce: true,
+                reject: false,
+            },
+            Options {
+                draft: Draft::Draft7,
+                formats: false,
+                schemas: false,
+                coerce: true,
+                reject: true,
+            },
+        ] {
+            if let Some(report) = difference(schema, values, options) {
+                differences.push(report);
+            }
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
 }
 
 // Values.
@@ -635,8 +721,19 @@ const TYPES: &[&str] = &[
     "string", "number", "integer", "boolean", "null", "array", "object",
 ];
 
-/// Patterns that compile in both engines, and one that compiles in neither.
-const PATTERNS: &[&str] = &["^a", "^[0-9]+$", "b$", "^\\p{L}+$", "\\d", "^.{2}$", "("];
+/// Patterns that compile in both engines, and one that compiles in neither. "0" and "1" are array-index keys,
+/// which JavaScript enumerates before the others in `patternProperties`.
+const PATTERNS: &[&str] = &[
+    "^a",
+    "^[0-9]+$",
+    "b$",
+    "^\\p{L}+$",
+    "\\d",
+    "^.{2}$",
+    "(",
+    "0",
+    "1",
+];
 
 const FORMATS_NAMES: &[&str] = &[
     "date",
@@ -804,30 +901,47 @@ fn tagged_union(inner: BoxedStrategy<Value>) -> impl Strategy<Value = Value> {
         })
 }
 
+/// A map of up to three generated members, in generated order: an index-like key (`KEYS`, `PATTERNS`) among them
+/// shows whether a walk over the map enumerates it first, as JavaScript does.
+fn members(
+    names: impl Strategy<Value = String>,
+    member: impl Strategy<Value = Value>,
+) -> impl Strategy<Value = Value> {
+    prop::collection::vec((names, member), 1..4)
+        .prop_map(|members| Value::Object(members.into_iter().collect()))
+}
+
 /// Object keywords besides `properties`: patterns, names, dependencies, counts and unevaluated members.
 fn object_extras(inner: BoxedStrategy<Value>) -> impl Strategy<Value = Value> {
+    let required = prop::collection::vec(key(), 0..3).prop_map(|keys| json!(keys));
     (
-        prop::option::weighted(0.4, (prop::sample::select(PATTERNS), inner.clone())),
+        prop::option::weighted(
+            0.4,
+            members(
+                prop::sample::select(PATTERNS).prop_map(str::to_owned),
+                inner.clone(),
+            ),
+        ),
         prop::option::weighted(0.3, inner.clone()),
-        prop::option::weighted(0.3, (key(), prop::collection::vec(key(), 0..3))),
-        prop::option::weighted(0.2, (key(), inner.clone())),
+        prop::option::weighted(0.3, members(key(), required)),
+        prop::option::weighted(0.2, members(key(), inner.clone())),
         prop::option::weighted(0.2, 0u32..3),
         prop::option::weighted(0.3, prop_oneof![any::<bool>().prop_map(Value::Bool), inner]),
     )
-        .prop_map(|(pattern, names, required, dependent, max, unevaluated)| {
+        .prop_map(|(patterns, names, required, dependent, max, unevaluated)| {
             let mut schema = Map::new();
-            if let Some((pattern, schema_of)) = pattern {
-                schema.insert("patternProperties".into(), json!({ pattern: schema_of }));
+            if let Some(patterns) = patterns {
+                schema.insert("patternProperties".into(), patterns);
             }
             if let Some(names) = names {
                 schema.insert("propertyNames".into(), names);
             }
-            if let Some((key, keys)) = required {
-                schema.insert("dependentRequired".into(), json!({ key.clone(): keys }));
-                schema.insert("dependencies".into(), json!({ key: keys }));
+            if let Some(required) = required {
+                schema.insert("dependentRequired".into(), required.clone());
+                schema.insert("dependencies".into(), required);
             }
-            if let Some((key, dependent)) = dependent {
-                schema.insert("dependentSchemas".into(), json!({ key: dependent }));
+            if let Some(dependent) = dependent {
+                schema.insert("dependentSchemas".into(), dependent);
             }
             if let Some(max) = max {
                 schema.insert("maxProperties".into(), json!(max));
@@ -1010,7 +1124,7 @@ fn schema_tree(odd: bool) -> impl Strategy<Value = Value> {
             3 => object_schema(inner.clone()),
             2 => array_schema(inner.clone()),
             2 => tagged_union(inner.clone()),
-            1 => (object_schema(inner.clone()), object_extras(inner.clone())).prop_map(|(mut schema, extras)| {
+            2 => (object_schema(inner.clone()), object_extras(inner.clone())).prop_map(|(mut schema, extras)| {
                 if let (Some(schema), Value::Object(extras)) = (schema.as_object_mut(), extras) {
                     schema.extend(extras);
                 }
@@ -1028,7 +1142,15 @@ fn schema_tree(odd: bool) -> impl Strategy<Value = Value> {
             2 => inner.clone().prop_map(|schema| json!({ "anyOf": [schema, { "type": "null" }] })),
             1 => (inner.clone(), inner.clone(), inner.clone())
                 .prop_map(|(i, t, e)| json!({ "if": i, "then": t, "else": e })),
-            1 => inner.prop_map(|def| json!({ "$defs": { "d": def }, "$ref": "#/$defs/d" })),
+            // A second definition under an index key, which JavaScript indexes first.
+            1 => (inner.clone(), prop::option::of(inner)).prop_map(|(def, other)| {
+                let mut defs = Map::new();
+                defs.insert("d".into(), def);
+                if let Some(other) = other {
+                    defs.insert("0".into(), other);
+                }
+                json!({ "$defs": defs, "$ref": "#/$defs/d" })
+            }),
         ]
     })
 }
@@ -1146,9 +1268,34 @@ fn example(root: &Value, schema: &Value, depth: u32) -> BoxedStrategy<Value> {
                             .boxed()
                     })
                     .collect();
-                (members, prop::option::weighted(0.2, (key(), value())))
-                    .prop_map(|(members, extra)| {
-                        Value::Object(members.into_iter().flatten().chain(extra).collect())
+                // The keys the dependency keywords name, so that several of them apply at once and their order
+                // shows.
+                let dependents: Vec<BoxedStrategy<Option<(String, Value)>>> =
+                    ["dependentSchemas", "dependentRequired", "dependencies"]
+                        .into_iter()
+                        .filter_map(|keyword| node.get(keyword).and_then(Value::as_object))
+                        .flat_map(|named| named.keys().cloned())
+                        .map(|key| {
+                            prop::option::weighted(0.5, value())
+                                .prop_map(move |value| value.map(|value| (key.clone(), value)))
+                                .boxed()
+                        })
+                        .collect();
+                // Other members, often index-like keys (`KEYS`) that patterns match.
+                let extra = prop_oneof![
+                    3 => Just(Vec::new()),
+                    2 => prop::collection::vec((key(), value()), 1..4),
+                ];
+                (members, dependents, extra)
+                    .prop_map(|(members, dependents, extra)| {
+                        Value::Object(
+                            members
+                                .into_iter()
+                                .chain(dependents)
+                                .flatten()
+                                .chain(extra)
+                                .collect(),
+                        )
                     })
                     .boxed()
             }
@@ -1160,6 +1307,75 @@ fn example(root: &Value, schema: &Value, depth: u32) -> BoxedStrategy<Value> {
     } else {
         prop::strategy::Union::new(types.iter().map(|t| one(t))).boxed()
     }
+}
+
+/// Keys of `keyed_object`: array-index keys and others that the patterns of `KEYED_PATTERNS` match together.
+const KEYED_KEYS: &[&str] = &["a", "b", "x1", "b0", "0", "1", "10", "01"];
+
+const KEYED_PATTERNS: &[&str] = &["0", "1", "\\d", "^[0-9]+$", "^b", "x", "("];
+
+fn keyed_key() -> impl Strategy<Value = String> {
+    prop::sample::select(KEYED_KEYS).prop_map(str::to_owned)
+}
+
+/// An object schema whose keywords name members by key, from a few keys that often coincide, so that a value has
+/// members several of them apply to. JavaScript walks each of these maps, and the value, with array-index keys
+/// first; generated maps hold them anywhere.
+fn keyed_object() -> impl Strategy<Value = Value> {
+    let inner = || leaf_schema(true).boxed();
+    let required = || prop::collection::vec(keyed_key(), 0..3).prop_map(|keys| json!(keys));
+    (
+        prop::option::weighted(0.6, members(keyed_key(), inner())),
+        prop::option::weighted(
+            0.8,
+            members(
+                prop::sample::select(KEYED_PATTERNS).prop_map(str::to_owned),
+                inner(),
+            ),
+        ),
+        prop::option::weighted(0.3, inner()),
+        prop::option::weighted(0.4, members(keyed_key(), required())),
+        prop::option::weighted(
+            0.4,
+            members(
+                keyed_key(),
+                prop_oneof![
+                    required().prop_map(|keys| json!({ "required": keys })),
+                    inner()
+                ],
+            ),
+        ),
+        prop::option::weighted(0.3, inner()),
+        any::<bool>(),
+    )
+        .prop_map(
+            |(properties, patterns, additional, required, dependent, unevaluated, typed)| {
+                let mut schema = Map::new();
+                if typed {
+                    schema.insert("type".into(), json!("object"));
+                }
+                for (keyword, value) in [
+                    ("properties", properties),
+                    ("patternProperties", patterns),
+                    ("additionalProperties", additional),
+                    ("dependentRequired", required.clone()),
+                    ("dependencies", required),
+                    ("dependentSchemas", dependent),
+                    ("unevaluatedProperties", unevaluated),
+                ] {
+                    if let Some(value) = value {
+                        schema.insert(keyword.into(), value);
+                    }
+                }
+                Value::Object(schema)
+            },
+        )
+}
+
+/// Objects with members from `KEYED_KEYS`, in any order.
+fn keyed_value() -> impl Strategy<Value = Value> {
+    prop::collection::vec((keyed_key(), leaf()), 0..6)
+        .prop_map(|members| Value::Object(members.into_iter().collect()))
 }
 
 /// A generated schema with values: most made by `example`, some at random, all mutated.
@@ -1254,7 +1470,18 @@ proptest! {
     }
 
     #[test]
+    fn keyed_objects_match_typescript(
+        schema in keyed_object(),
+        values in prop::collection::vec(keyed_value(), 1..6),
+        options in options(),
+    ) {
+        check(&schema, &values, options)?;
+    }
+
+    #[test]
     fn typebox_errors_match_typebox((schema, values) in typebox_schema().prop_flat_map(with_values)) {
+        // TypeScript reads `-0` as `0` from the request's text, and TypeBox's hash tells the two apart.
+        let values: Vec<Value> = values.iter().map(as_javascript_reads).collect();
         let rust = rust_typebox(&schema, &values);
         let upstream = upstream_typebox(&schema, &values);
         if let Some(report) = report(&schema, &values, &rust, &upstream) {

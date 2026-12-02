@@ -25,6 +25,8 @@ use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::shared::js_order;
+
 /// A JSON Schema object whose valid values have type `T` (a type-level brand; nothing extra exists at run time).
 pub struct Schema<T = Value> {
     value: Value,
@@ -380,8 +382,13 @@ pub type Properties = Vec<(String, Property)>;
 pub fn obj<K: Into<String>>(properties: impl IntoIterator<Item = (K, Property)>) -> Schema {
     let mut props = Map::new();
     let mut required: Vec<Value> = Vec::new();
+    // `Object.entries` order: an object literal holds its index keys first.
+    let mut properties: Vec<(String, Property)> = properties
+        .into_iter()
+        .map(|(name, property)| (name.into(), property))
+        .collect();
+    js_order(&mut properties);
     for (name, property) in properties {
-        let name = name.into();
         match property {
             Property::Optional(schema) => {
                 props.insert(name, schema);
@@ -424,6 +431,21 @@ mod tests {
         assert_eq!(
             pi_js::stringify(&schema),
             r#"{"type":"string","description":"d","minLength":1}"#
+        );
+    }
+
+    #[test]
+    fn obj_lists_index_keys_first_as_an_object_literal_does() {
+        let schema = obj([
+            ("b", str().into()),
+            ("1", num().into()),
+            ("0", bool().into()),
+        ]);
+        assert_eq!(
+            schema.get("required"),
+            Some(&json!(["0", "1", "b"])),
+            "{}",
+            pi_js::stringify(&schema)
         );
     }
 }

@@ -10,9 +10,10 @@
 //! regress's reason to the text V8 gives for the same pattern, for the errors both engines report; a reason with no
 //! V8 counterpart (regress's own nesting and size limits) keeps regress's text.
 //!
-//! Rust-only: `js_keys` and `js_entries` enumerate a JSON object in JavaScript's own-key order, for the code that walks
-//! an object where upstream calls `Object.keys` or `Object.entries` and the order shows (the order of errors, the first
-//! discriminating key of a union).
+//! Rust-only: `js_keys` and `js_entries` enumerate a JSON object in JavaScript's own-key order. Every walk over a schema
+//! or value object where upstream calls `Object.keys`, `Object.entries` or for...in uses them, since the order shows:
+//! in the order of errors, the first discriminating key of a union, the order coercion applies patterns in, the first
+//! compile error, and which of two subschemas with one `$id` the resolver keeps.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
@@ -22,16 +23,39 @@ use serde_json::{Map, Value};
 
 /// The members of `map` in JavaScript's own-key order (`OrdinaryOwnPropertyKeys`): array-index keys first, ascending,
 /// then the other keys in insertion order. A `serde_json` map keeps the order its keys were inserted or parsed in,
-/// where `JSON.parse` and object literals in JavaScript put index keys first.
-pub fn js_entries(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
-    let mut entries: Vec<(&String, &Value)> = map.iter().collect();
-    js_order(&mut entries);
-    entries
+/// where `JSON.parse` and object literals in JavaScript put index keys first. It copies nothing for a map without an
+/// index key, as the checks walk every object they validate.
+pub fn js_entries(map: &Map<String, Value>) -> JsEntries<'_> {
+    if map.keys().any(|key| array_index(key).is_some()) {
+        let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+        js_order(&mut entries);
+        JsEntries::Sorted(entries.into_iter())
+    } else {
+        JsEntries::Insertion(map.iter())
+    }
 }
 
 /// The keys of `map` in JavaScript's own-key order, as `js_entries` gives them.
-pub fn js_keys(map: &Map<String, Value>) -> Vec<&String> {
-    js_entries(map).into_iter().map(|(key, _)| key).collect()
+pub fn js_keys(map: &Map<String, Value>) -> impl Iterator<Item = &String> {
+    js_entries(map).map(|(key, _)| key)
+}
+
+/// The iterator `js_entries` returns.
+pub enum JsEntries<'a> {
+    /// No key is an array index, so insertion order is JavaScript's order.
+    Insertion(serde_json::map::Iter<'a>),
+    Sorted(std::vec::IntoIter<(&'a String, &'a Value)>),
+}
+
+impl<'a> Iterator for JsEntries<'a> {
+    type Item = (&'a String, &'a Value);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            JsEntries::Insertion(entries) => entries.next(),
+            JsEntries::Sorted(entries) => entries.next(),
+        }
+    }
 }
 
 /// Sorts `entries` into JavaScript's own-key order, keeping the order of keys that are no array index.

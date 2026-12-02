@@ -15,6 +15,7 @@ use std::sync::{LazyLock, Mutex};
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use crate::shared::{js_entries, js_order};
 use crate::types::{CompileError, CompileOptions, Draft, JsonSchema, UnresolvedRefs};
 
 /// A schema and the base URI its references resolve against.
@@ -108,6 +109,9 @@ impl<'a> Resolver<'a> {
         }
         self.indexed = true;
         if let Some(schemas) = &self.options.schemas {
+            // `Object.entries` order: two URIs can name one document, and the later one wins.
+            let mut schemas: Vec<(&String, &JsonSchema)> = schemas.iter().collect();
+            js_order(&mut schemas);
             for (uri, schema) in schemas {
                 self.registry.insert(
                     document_of(&resolve_uri(uri, DEFAULT_BASE)).to_string(),
@@ -228,7 +232,7 @@ impl<'a> Resolver<'a> {
         }
         for key in MAP_KEYWORDS {
             if let Some(Value::Object(map)) = o.get(key) {
-                for child in map.values() {
+                for (_, child) in js_entries(map) {
                     self.index(child, &b);
                 }
             }

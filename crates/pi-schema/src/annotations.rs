@@ -15,7 +15,7 @@ use std::sync::{Arc, LazyLock, OnceLock, Weak};
 
 use serde_json::Value;
 
-use crate::shared::SharedRegex;
+use crate::shared::{SharedRegex, js_entries};
 use crate::types::Check;
 
 /// What a schema evaluated: property names (or all of them), the evaluated item prefix, items matched by `contains`.
@@ -210,7 +210,7 @@ pub fn annotate_object(
             }
             seen.push(k);
         }
-        for (k, x) in o {
+        for (k, x) in js_entries(o) {
             let mut matched = declared.contains(k);
             for (re, check) in &patterns {
                 if re.test(k) {
@@ -324,7 +324,7 @@ pub fn unevaluated_properties(check: Check) -> AnnotatingCheck {
         if a.all_props {
             return true;
         }
-        for (k, x) in o {
+        for (k, x) in js_entries(o) {
             if !a.props.as_ref().is_some_and(|p| p.contains(k)) && !check(x) {
                 return false;
             }

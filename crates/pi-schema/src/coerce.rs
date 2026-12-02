@@ -41,7 +41,7 @@ use serde_json::{Map, Value};
 use crate::checks::{catch_empty_slots, deep_equal, strict_equal};
 use crate::compiler::Compiler;
 use crate::resolver::{is_schema_object, node_key};
-use crate::shared::{SharedRegex, shared_regex};
+use crate::shared::{SharedRegex, js_entries, js_keys, shared_regex};
 use crate::types::{CompileError, SchemaObject};
 
 static EMPTY: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
@@ -176,7 +176,7 @@ impl<'a> Coercer<'a> {
             _ => Vec::new(),
         };
         let mut out: Option<Map<String, Value>> = None;
-        for (key, property) in properties {
+        for (key, property) in js_entries(properties) {
             let Some(current) = object.get(key) else {
                 continue;
             };
@@ -195,7 +195,7 @@ impl<'a> Coercer<'a> {
         // Values of pattern and additional properties are walked for their own optional nulls; the keys themselves
         // are not optional properties, so they stay.
         if !patterns.is_empty() || additional.is_some() {
-            for key in object.keys() {
+            for key in js_keys(object) {
                 let mut matched = properties.contains_key(key);
                 for (pattern, item) in &patterns {
                     if !pattern.test(key) {
@@ -394,7 +394,7 @@ impl<'a> Coercer<'a> {
             .get("additionalProperties")
             .filter(|a| is_schema_object(a));
         let mut out: Option<Map<String, Value>> = None;
-        for (key, current) in object {
+        for (key, current) in js_entries(object) {
             let mut next = current.clone();
             let mut matched = false;
             if let Some(property) = properties.get(key) {
@@ -492,13 +492,13 @@ impl<'a> Coercer<'a> {
             .get("additionalProperties")
             .filter(|a| is_schema_object(a));
         let mut out: Option<Map<String, Value>> = None;
-        for (key, property) in properties {
+        for (key, property) in js_entries(properties) {
             if let Some(current) = value.get(key) {
                 let next = self.coerce_types(current, property, base);
                 set(&mut out, value, key, next);
             }
         }
-        for key in value.keys() {
+        for key in js_keys(value) {
             let mut matched = properties.contains_key(key);
             for (pattern, item) in &patterns {
                 if !pattern.test(key) {
@@ -556,8 +556,7 @@ fn schema_object(value: Option<&Value>) -> &Map<String, Value> {
 }
 
 fn patterns_of(value: Option<&Value>) -> Vec<(Arc<SharedRegex>, &Value)> {
-    schema_object(value)
-        .iter()
+    js_entries(schema_object(value))
         .filter_map(|(pattern, schema)| shared_regex(pattern).ok().map(|regex| (regex, schema)))
         .collect()
 }

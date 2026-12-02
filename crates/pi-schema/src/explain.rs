@@ -425,7 +425,7 @@ impl<'a> Explainer<'a> {
             }
         }
         let patterns: Vec<(&'a String, &'a Value)> = match node.get("patternProperties") {
-            Some(Value::Object(patterns)) => js_entries(patterns),
+            Some(Value::Object(patterns)) => js_entries(patterns).collect(),
             _ => Vec::new(),
         };
         for (k, x) in js_entries(v) {

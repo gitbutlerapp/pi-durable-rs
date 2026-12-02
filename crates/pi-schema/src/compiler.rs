@@ -693,7 +693,7 @@ impl<'a> Compiler<'a> {
             .unwrap_or_default();
         let patterns = node.object("patternProperties").unwrap_or(empty);
         let additional = node.get("additionalProperties");
-        let keys: Vec<&'a String> = properties.keys().collect();
+        let keys: Vec<&'a String> = js_keys(properties).collect();
         if keys.len() + required.len() + patterns.len() == 0
             && matches!(additional, None | Some(Value::Bool(true)))
         {
@@ -714,7 +714,7 @@ impl<'a> Compiler<'a> {
             .map(|k| k.to_string())
             .collect();
         let mut pats = Vec::new();
-        for (p, s) in patterns {
+        for (p, s) in js_entries(patterns) {
             pats.push((shared_regex(p)?, self.check(s, base)?));
         }
         let extra = match additional {

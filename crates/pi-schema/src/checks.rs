@@ -22,7 +22,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::annotations::DynamicScope;
-use crate::shared::SharedRegex;
+use crate::shared::{SharedRegex, js_entries, js_keys};
 use crate::types::{Check, FormatCheck};
 
 pub static ALWAYS: LazyLock<Check> = LazyLock::new(|| Arc::new(|_| true));
@@ -371,7 +371,7 @@ pub fn declared_object(
         };
         let mut required = 0;
         let mut next = 0;
-        for (k, x) in o {
+        for (k, x) in js_entries(o) {
             // Keys usually come in the declared order: try the entry after the last match before searching.
             let mut i = next;
             if i >= n || entries[i].key != *k {
@@ -431,7 +431,7 @@ pub fn open_object(
             }
         }
         let Some(known) = &known else { return true };
-        for (k, x) in o {
+        for (k, x) in js_entries(o) {
             let mut matched = known.contains(k);
             for (re, check) in &patterns {
                 if re.test(k) {
@@ -455,7 +455,7 @@ pub fn open_object(
 /// Every property name passes `check` (`v` is an object).
 pub fn property_names_check(check: Check) -> Check {
     Arc::new(move |v| match v {
-        Value::Object(o) => o.keys().all(|k| check(&Value::String(k.clone()))),
+        Value::Object(o) => js_keys(o).all(|k| check(&Value::String(k.clone()))),
         _ => true,
     })
 }

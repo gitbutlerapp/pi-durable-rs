@@ -19,11 +19,10 @@
 //! TypeBox's format registry), `unevaluatedItems` and `unevaluatedProperties` (they need the evaluated keys the
 //! check context collects) and `~refine`. These keywords pass here. No caller's schema uses them yet.
 
-use pi_js::array_index;
 use serde_json::{Map, Value, json};
 
 use crate::checks::deep_equal;
-use crate::shared::shared_regex;
+use crate::shared::{js_entries, shared_regex};
 
 /// `Settings.Get().maxErrors`, TypeBox's default.
 pub const MAX_ERRORS: usize = 8;
@@ -247,11 +246,7 @@ fn is_object_not_array(value: &Value) -> bool {
 
 /// `G.Keys(value)` / `G.Entries(value)`: the own keys in `OrdinaryOwnPropertyKeys` order.
 fn entries(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
-    let mut entries: Vec<(&String, &Value)> = map.iter().collect();
-    if entries.iter().any(|(key, _)| array_index(key).is_some()) {
-        entries.sort_by_key(|(key, _)| array_index(key).map_or(u64::MAX, u64::from));
-    }
-    entries
+    js_entries(map).collect()
 }
 
 fn has_property_key(value: &Map<String, Value>, key: &str) -> bool {
