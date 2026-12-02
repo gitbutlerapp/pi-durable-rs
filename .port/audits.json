@@ -259,10 +259,10 @@
   "result": "6 findings, fix task fix-ai-codex-src-1"
  },
  "durable-images": {
-  "status": "running",
+  "status": "done",
   "commit": "c534763f6c553d0ed06174b5b78e6dd88da2254c",
-  "agent": 2516,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "2 findings, fix task fix-durable-images-2"
  }
 }

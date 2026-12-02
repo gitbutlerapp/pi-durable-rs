@@ -7331,3 +7331,65 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-images-2"
+title = "Fix audit findings in durable-images"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/images/encode.ts",
+  "packages/durable/src/images/exif.ts",
+  "packages/durable/src/images/fit.ts",
+  "packages/durable/src/images/pi-images/processor.ts",
+  "packages/durable/src/images/pi-images/index.ts",
+  "packages/durable/src/images/pi-images/node.ts",
+]
+upstream_tests = [
+  "packages/durable/test/images-encode.test.ts",
+  "packages/durable/test/images-fit.test.ts",
+  "packages/durable/test/images-pi-images.test.ts",
+  "packages/durable/test/tools-images.test.ts",
+  "packages/durable/test/image-fixtures.ts",
+  "packages/durable/test/image-processors.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/images/encode.rs",
+  "crates/pi-durable/src/images/exif.rs",
+  "crates/pi-durable/src/images/fit.rs",
+  "crates/pi-durable/src/images/pi_images/processor.rs",
+  "crates/pi-durable/src/images/pi_images/mod.rs",
+  "crates/pi-durable/src/images/pi_images/node.rs",
+]
+rust_tests = [
+  "crates/pi-durable/tests/upstream/images_encode.rs",
+  "crates/pi-durable/tests/upstream/images_fit.rs",
+  "crates/pi-durable/tests/upstream/images_pi_images.rs",
+  "crates/pi-durable/tests/upstream/tools_images.rs",
+  "crates/pi-durable/tests/upstream/image_fixtures.rs",
+  "crates/pi-durable/tests/upstream/image_processors.rs",
+]
+test_modules = [
+  "images_encode",
+  "images_fit",
+  "images_pi_images",
+  "tools_images",
+]
+upstream_cases = 0
+src_lines = 526
+test_lines = 1482
+priority = 61
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- images_encode:: images_fit:: images_pi_images:: tools_images::"
+done = "python3 scripts/check-task.py fix-durable-images-2"
+notes = "Fix the findings of the audit of durable-images (.port/audits/durable-images.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/images/pi_images/processor.rs:288: In upstream's single-threaded JavaScript, `clearTimeout` either stops the drop timer before it runs or has no effect once it has started, so a dropped instance always gets its `job.close()` and `onDropped()`. In Rust, `prepare` (line 321) calls `state.drop.take()` and then `abort()` on the timer task. On a multi-thread runtime that task can already be past its sleep and waiting on the state lock. It then sets `state.job = None`, reaches `dropped.lock().await` while the new image holds job 1's lock, and is cancelled at that await. Job 1 is then freed without `close()` and without `on_dropped`. The fix is to make the timer's steps after its sleep immune to `abort()`, for example by re-checking `state.drop` under the lock before it clears `job`, or by not aborting a timer whose sleep has finished.\n- [weakened-assertion] crates/pi-durable/tests/upstream/images_pi_images.rs:255 (also 492): Upstream checks the Node entry's calling-thread processor by counting instances. It asserts `made.length` is 1 after two prepares (one shared instance), 2 after the idle time, and that `made[0].deref()` is undefined once the `onDropped` collection has run. Rust counts only `on_dropped` calls (0, 1, 2, and 1 at line 502). That would not catch a processor that opened a new job for every image, and it never checks that the dropped job is freed. `create_node_pi_images(CallingThread)` is just `PiImages::new(NativeImageModule, Idle, Calling, on_dropped)`, so the test can build that same processor with the `Counting` module and assert `made()` and `!alive(0)` as upstream does."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
