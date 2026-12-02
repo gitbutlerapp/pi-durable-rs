@@ -900,3 +900,4 @@
 {"time": "2026-12-02T06:19:37+01:00", "event": "notes-added", "task": "fix-ca-skills-1", "text": "port yaml 2.9.0 parse path as pi-yaml instead of patching granit"}
 {"time": "2026-12-02T06:21:59+01:00", "event": "done", "task": "mcp-oauth-1", "commit": "ad858b59d6aeef081c468231c84d363317348110", "tests": ["packages/mcp/test/auth-provider.test.ts: 8 of 8 cases ported, 8 passing, 0 skipped, 0 ignored", "packages/mcp/test/oauth.test.ts: 14 of 14 cases ported, 14 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi-mcp: 0 of 0 differential (this task has no differential tests)"]}
 {"time": "2026-12-02T06:21:59+01:00", "event": "finished", "task": "mcp-oauth-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T06:21:59+01:00", "event": "claim", "task": "fix-ca-skills-1", "slot": 1, "attempt": 1}
