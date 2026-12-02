@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 128 done, 0 failed, 0 deferred, 3 running, 39 todo, of 170.
+Tasks: 129 done, 0 failed, 0 deferred, 2 running, 39 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 34 of 54 done
-- Phase 5: 8 of 15 done
+- Phase 5: 9 of 15 done
 
 ## Next
 
 Ready: ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox.
-Running: diff-harness-scenarios (agent 2541, slot 3), ca-model-runtime-tests-1 (agent 2545, slot 2), fix-durable-api-4 (agent 2542, slot 1).
+Running: diff-harness-scenarios (agent 2541, slot 3), fix-durable-api-4 (agent 2542, slot 1).
 
 ## For David
 
@@ -191,6 +191,15 @@ After fix-durable-api-4 at 2026-12-02T06:01:32+01:00:
 | ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_custom_tools_that_don_t_match_any_cc_tool_names` | credentials: ANTHROPIC_OAUTH_TOKEN |
 | durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `projects_provider_owned_methods_names_and_status` | phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `distinguishes_subscription_oauth_from_generic_oauth_sign_in` | phase 7: openrouter and radius providers |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs | ignore `lists_jev_separately_and_classifies_with_runtime_resolved_auth` | phase 7: typesafe provider |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs | ignore `keeps_openrouter_s_image_form_when_models_json_routes_openrouter_through_a_proxy` | phase 7: openrouter provider |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs | ignore `applies_provider_compat_from_models_json_to_classifier_models` | phase 7: typesafe provider |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | skip | rejects image models at every chat entry point before provider dispatch: js-only: the chat entry points take a `Model`, whose `type` can only be "chat", so an image model cannot reach them; upstream casts one with `as unknown as Model<Api>` |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `lists_built_in_openrouter_image_models_separately_from_chat_models` | phase 7: openrouter provider |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `keeps_image_generation_on_a_built_in_provider_composed_with_models_json_overrides` | phase 7: openrouter provider |
+| ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `does_not_add_image_generation_or_classification_to_composed_chat_only_providers` | phase 7: openrouter and typesafe providers |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 | fix-ai-types-1 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
@@ -334,6 +343,7 @@ After fix-durable-api-4 at 2026-12-02T06:01:32+01:00:
 | mcp-transports | 2026-12-02T03:37 | 1 | 63616b014 |
 | ca-model-runtime-src | 2026-12-02T05:03 | 1 | 9c689af0b |
 | mcp-streamable-http | 2026-12-02T05:12 | 1 | bfa7d35c3 |
+| ca-model-runtime-tests-1 | 2026-12-02T06:01 | 1 | 7d66f42a1 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -394,8 +404,6 @@ After fix-durable-api-4 at 2026-12-02T06:01:32+01:00:
 
 ## Last events
 
-- 2026-12-02T05:36:33+01:00 notes-added task=fix-ai-anthropic-tests-1-1, text=restore listener-count assertions
-- 2026-12-02T05:38:11+01:00 done task=fix-chord-delta-tracker-1, commit=d6bf72938abbb4ff95dcdbcbc7aaed4ba1a8c2bc
 - 2026-12-02T05:38:11+01:00 finished task=fix-chord-delta-tracker-1, state=done, outcome=DONE
 - 2026-12-02T05:38:11+01:00 claim task=fix-ai-anthropic-tests-1-1, slot=2, attempt=1
 - 2026-12-02T05:38:11+01:00 started task=fix-ai-anthropic-tests-1-1, agent=2540
@@ -424,3 +432,5 @@ After fix-durable-api-4 at 2026-12-02T06:01:32+01:00:
 - 2026-12-02T05:47:27+01:00 finished task=audit:fix-chord-delta-core-1, state=done, outcome=AUDITED
 - 2026-12-02T06:01:39+01:00 done task=durable-codemode-tests, commit=ff5064052a30a41ab4d7acd7fdfe9536ae4e03d4
 - 2026-12-02T06:01:39+01:00 finished task=durable-codemode-tests, state=done, outcome=DONE
+- 2026-12-02T06:01:39+01:00 done task=ca-model-runtime-tests-1, commit=7d66f42a18e3f5e8d6841c43fdda5835f66faedd
+- 2026-12-02T06:01:39+01:00 finished task=ca-model-runtime-tests-1, state=done, outcome=DONE
