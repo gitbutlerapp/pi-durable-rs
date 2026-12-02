@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:46:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:47:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 205 done, 0 failed, 1 deferred, 4 running, 8 todo, of 218.
+Tasks: 206 done, 0 failed, 1 deferred, 3 running, 8 todo, of 218.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 66 of 74 done
+- Phase 4: 67 of 74 done
 - Phase 5: 15 of 19 done
 
 ## Next
 
 Ready: durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-ca-skills-1-2 (agent 2740, slot 1), fix-durable-harness-tests-structured-1 (agent 2742, slot 4).
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-ca-skills-1-2 (agent 2740, slot 1), fix-durable-harness-tests-structured-1 (agent 2742, slot 4).
 
 ## For David
 
@@ -312,6 +312,7 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 | durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | durable-env-node-tests | crates/pi-durable/tests/upstream/env_truncate.rs | skip | counts UTF-8 bytes and truncates correctly in a runtime without Buffer: js-only: it runs Node with the global Buffer deleted (fixtures/delete-buffer.ts, utf8-byte-length-without-buffer.ts); Rust has no Buffer global |
+| durable-harness-tests-tasks | crates/pi-durable/tests/upstream/harness_tasks.rs | skip | observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a property getter that throws; Rust settings are a value or a closure returning one, so resolving them cannot fail |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `projects_provider_owned_methods_names_and_status` | phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `distinguishes_subscription_oauth_from_generic_oauth_sign_in` | phase 7: openrouter and radius providers |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs | ignore `lists_jev_separately_and_classifies_with_runtime_resolved_auth` | phase 7: typesafe provider |
@@ -411,6 +412,7 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 | durable-harness-tests-scheduler | done | 2 findings, fix task fix-durable-harness-tests-scheduler-2 | .port/audits/durable-harness-tests-scheduler.md |
 | durable-harness-tests-signals | done | 0 findings | .port/audits/durable-harness-tests-signals.md |
 | durable-harness-tests-structured | done | 2 findings, fix task fix-durable-harness-tests-structured-1 | .port/audits/durable-harness-tests-structured.md |
+| durable-harness-tests-tasks | todo |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -553,6 +555,7 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 | durable-harness-tests-scheduler | 2026-12-02T14:29 | 1 | b372a5214 |
 | durable-harness-tests-signals | 2026-12-02T13:58 | 1 | ff0ea24d6 |
 | durable-harness-tests-structured | 2026-12-02T14:57 | 1 | e4a1cf165 |
+| durable-harness-tests-tasks | 2026-12-02T15:47 | 1 | a58f0ba4d |
 | ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | mcp-protocol | 2026-12-02T02:49 | 1 | f30a65501 |
 | ca-config-auth | 2026-12-02T03:40 | 1 | ebb2ffbe1 |
@@ -666,8 +669,6 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 
 ## Last events
 
-- 2026-12-02T14:32:59+01:00 finished task=fix-codemode-vm-1, state=done, outcome=DONE
-- 2026-12-02T14:33:00+01:00 fix-added task=fix-fix-durable-harness-tests-context-1-1, source=fix-durable-harness-tests-context-1, findings=1
 - 2026-12-02T14:33:00+01:00 audit-done task=fix-durable-harness-tests-context-1, findings=1, fix=fix-fix-durable-harness-tests-context-1-1
 - 2026-12-02T14:33:00+01:00 finished task=audit:fix-durable-harness-tests-context-1, state=done, outcome=AUDITED
 - 2026-12-02T14:33:00+01:00 claim task=fix-fix-durable-harness-tests-context-1-1, slot=4, attempt=1
@@ -696,3 +697,5 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 - 2026-12-02T15:43:53+01:00 finished task=audit:durable-harness-tests-structured, state=done, outcome=AUDITED
 - 2026-12-02T15:43:53+01:00 claim task=fix-durable-harness-tests-structured-1, slot=4, attempt=1
 - 2026-12-02T15:46:59+01:00 started task=fix-durable-harness-tests-structured-1, agent=2742
+- 2026-12-02T15:47:09+01:00 done task=durable-harness-tests-tasks, commit=a58f0ba4d6180cb512fc9cf286e4a19e0817ddea
+- 2026-12-02T15:47:09+01:00 finished task=durable-harness-tests-tasks, state=done, outcome=DONE

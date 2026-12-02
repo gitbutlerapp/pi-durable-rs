@@ -530,5 +530,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-durable-harness-tests-structured-1"
+ },
+ "durable-harness-tests-tasks": {
+  "status": "todo",
+  "commit": "a58f0ba4d6180cb512fc9cf286e4a19e0817ddea",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
