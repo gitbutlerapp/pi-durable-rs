@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:05:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:05:59+01:00; do not edit.
 
 ## Status
 
@@ -51,16 +51,16 @@ Found during the port:
 
 ## Score
 
-After codemode-declarations at 2026-12-02T01:05:16+01:00:
+After ai-faux at 2026-12-02T01:05:51+01:00:
 
-- Upstream cases: 500 of 3388 passing; 530 ported, 13 skipped, 30 ignored.
+- Upstream cases: 524 of 3388 passing; 554 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 500 | 0 to 0 | 0 to 0 | 24 |
+| 2026-12-02 | 178 to 524 | 0 to 0 | 0 to 0 | 25 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -68,7 +68,7 @@ After codemode-declarations at 2026-12-02T01:05:16+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 267 | 238 | 2 | 29 | 0/0 |
+| pi-ai | 649 | 291 | 262 | 2 | 29 | 0/0 |
 | pi-codemode | 109 | 24 | 24 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 11 | 11 | 0 | 0 | 0/0 |
@@ -81,7 +81,7 @@ After codemode-declarations at 2026-12-02T01:05:16+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
-| pi-ai | 649 | 287 | 2 | 533 | 0 | 31 | 98 |
+| pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 24 | 7 | 24 | 0 | 0 | 28 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-durable | 1523 | 13 | 0 | 44 | 0 | 0 | 88 |
