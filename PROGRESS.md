@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T23:54:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T00:07:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 234 done, 0 failed, 1 deferred, 1 running, 1 todo, of 237.
+Tasks: 235 done, 0 failed, 1 deferred, 0 running, 1 todo, of 237.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 87 of 89 done
+- Phase 4: 88 of 89 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
-Ready: none.
-Running: fix-fix-fix-durable-harness-tests-signals-1-1-1 (agent 2879, slot 1).
+Ready: fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1.
 
 ## For David
 
@@ -119,7 +118,7 @@ Decided:
 
 ## Score
 
-After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:27:40+01:00:
+After fix-fix-fix-durable-harness-tests-signals-1-1-1 at 2026-12-03T00:06:42+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -129,6 +128,7 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
+| 2026-12-03 | 3162 to 3162 | 202 to 202 | 132 to 132 | 1 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -155,7 +155,7 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 269 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
-| pi-durable | 1523 | 1645 | 2 | 1781 | 0 | 5 | 561 |
+| pi-durable | 1523 | 1645 | 2 | 1781 | 0 | 5 | 562 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -645,6 +645,7 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 | fix-fix-durable-harness-tests-signals-1-1 | done | 6 findings, fix task fix-fix-fix-durable-harness-tests-signals-1-1-1 | .port/audits/fix-fix-durable-harness-tests-signals-1-1.md |
 | fix-fix-durable-harness-tests-telemetry-1-1 | done | 0 findings | .port/audits/fix-fix-durable-harness-tests-telemetry-1-1.md |
 | fix-fix-fix-durable-harness-tests-ownership-4-1-1 | done | 5 findings, fix task fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | .port/audits/fix-fix-fix-durable-harness-tests-ownership-4-1-1.md |
+| fix-fix-fix-durable-harness-tests-signals-1-1-1 | todo |  |  |
 | fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | done | 5 findings, fix task fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | .port/audits/fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
@@ -896,6 +897,7 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 | fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 | 2026-12-02T19:47 | 1 | dda5af88d |
 | fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1 | 2026-12-02T20:12 | 1 | b059011c7 |
 | fix-fix-fix-durable-harness-tests-ownership-4-1-1 | 2026-12-02T21:49 | 1 | 3d3a62956 |
+| fix-fix-fix-durable-harness-tests-signals-1-1-1 | 2026-12-03T00:07 | 2 | 973096017 |
 | fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 | 2026-12-02T23:28 | 1 | f7b72a49a |
 
 ## Failed and deferred
@@ -906,8 +908,6 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 
 ## Last events
 
-- 2026-12-02T21:53:49+01:00 audit-done task=fix-fix-fix-durable-harness-tests-ownership-4-1-1, findings=5, fix=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1
-- 2026-12-02T21:53:49+01:00 finished task=audit:fix-fix-fix-durable-harness-tests-ownership-4-1-1, state=done, outcome=AUDITED
 - 2026-12-02T21:53:51+01:00 claim task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, slot=2, attempt=1
 - 2026-12-02T21:53:52+01:00 started task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, agent=2862
 - 2026-12-02T21:54:16+01:00 notes-added task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, text=no work on the opener's runtime; lazy settings; run_on_core sweep; deterministic codemode test; audited
@@ -936,3 +936,5 @@ After fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1 at 2026-12-02T23:2
 - 2026-12-02T23:34:04+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, state=cancelled, outcome=REQUEUE
 - 2026-12-02T23:54:37+01:00 notes-added task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, text=David's rule: microtask counts only where a test observes them; unobservable offsets to PORTING.md
 - 2026-12-02T23:54:37+01:00 decision task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, text=David, 2026-12-02: copy upstream's microtask counts only where an upstream test, a guarantee test or a differential scenario observes them, naming that test; unobservable microtask offsets go into PORTING.md as known differences, not fixed and with no oracle test.
+- 2026-12-03T00:07:02+01:00 done task=fix-fix-fix-durable-harness-tests-signals-1-1-1, commit=973096017d85bc2074da297b6447dfd1533b2a66
+- 2026-12-03T00:07:02+01:00 finished task=fix-fix-fix-durable-harness-tests-signals-1-1-1, state=done, outcome=DONE
