@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:44:42+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:47:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 187 done, 0 failed, 1 deferred, 4 running, 12 todo, of 204.
+Tasks: 187 done, 0 failed, 1 deferred, 4 running, 13 todo, of 205.
 - Phase 0: 8 of 10 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 52 of 63 done
+- Phase 4: 52 of 64 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: fix-fix-setup-js-compat-5-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
+Ready: fix-fix-diff-harness-crash-1-1, fix-fix-setup-js-compat-5-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools.
 Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-setup-js-compat-6 (agent 2664, slot 1), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3).
 
 ## For David
@@ -422,7 +422,7 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
-| fix-diff-harness-crash-1 | running |  |  |
+| fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
@@ -636,10 +636,6 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 
 ## Last events
 
-- 2026-12-02T12:32:39+01:00 audit-done task=fix-setup-js-compat-4, findings=0, fix=
-- 2026-12-02T12:32:39+01:00 finished task=audit:fix-setup-js-compat-4, state=done, outcome=AUDITED
-- 2026-12-02T12:32:40+01:00 audit-claim task=durable-harness-tests-ownership, attempt=1
-- 2026-12-02T12:32:40+01:00 started task=audit:durable-harness-tests-ownership, agent=2669
 - 2026-12-02T12:33:23+01:00 decided task=fix-setup-js-compat-1, ref_time=2026-12-01T23:22:49+01:00, decision=David: leave as is., ref_item=When a cut splits a surrogate pair, the JSON differs from TypeScript's. JSON.str
 - 2026-12-02T12:33:23+01:00 decided task=fix-ca-skills-1, ref_time=2026-12-02T07:04:46+01:00, decision=David: leave as is., ref_item=audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut a
 - 2026-12-02T12:33:23+01:00 decided task=fix-fix-ca-skills-1-1, ref_time=2026-12-02T07:30:30+01:00, decision=David: leave as is., ref_item=Lone surrogates in yaml error excerpts (errors.rs:170): kept as U+FFFD, as the s
@@ -666,3 +662,7 @@ After fix-diff-harness-crash-1 at 2026-12-02T12:38:36+01:00:
 - 2026-12-02T12:44:32+01:00 finished task=audit:fix-setup-js-compat-5, state=done, outcome=AUDITED
 - 2026-12-02T12:44:32+01:00 audit-claim task=fix-diff-harness-crash-1, attempt=1
 - 2026-12-02T12:44:32+01:00 started task=audit:fix-diff-harness-crash-1, agent=2672
+- 2026-12-02T12:47:47+01:00 fix-added task=fix-fix-diff-harness-crash-1-1, source=fix-diff-harness-crash-1, findings=2
+- 2026-12-02T12:47:47+01:00 audit-done task=fix-diff-harness-crash-1, findings=2, fix=fix-fix-diff-harness-crash-1-1
+- 2026-12-02T12:47:47+01:00 finished task=audit:fix-diff-harness-crash-1, state=done, outcome=AUDITED
+- 2026-12-02T12:47:53+01:00 notes-added task=fix-fix-diff-harness-crash-1-1, text=audited; signal step waits like release

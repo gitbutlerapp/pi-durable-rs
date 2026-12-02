@@ -9203,3 +9203,32 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-fix-diff-harness-crash-1-1"
+title = "Fix audit findings in fix-diff-harness-crash-1"
+phase = 4
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 111
+audit = true
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
+done = "python3 scripts/check-task.py fix-fix-diff-harness-crash-1-1"
+notes = "Fix the findings of the audit of fix-diff-harness-crash-1 (.port/audits/fix-diff-harness-crash-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/diff/crash.rs:211: In upstream a compaction's summary request uses up a queued faux response, just as a turn does. compaction-then-turn's recorded run serves \"Paris.\", then the summary, then \"Rome.\". `stored_answers` counts only stored assistant messages, and `resume_spec` (line 259) drops that many responses from the front of the queue. At compaction-then-turn crash points 9 to 12 the pi.compaction entry is stored but \"Rome.\" is not, so the resume queue becomes [\"Summary: the user asked for the capital of France.\", \"Rome.\"]. The resumed \"And Italy?\" turn then answers with the summary text, on both sides, and the point passes while comparing a resume the uninterrupted run would never produce. A count from the front cannot fix this. In compaction-threshold the compaction ends (commit 11) before \"Second answer.\" is stored, so the used responses are not a prefix of the queue. The resume has to remove exactly the responses that stored outputs used up: assistant messages, compaction summaries, and the result of a compaction task that has finished.\n- [bug] crates/pi-durable/tests/diff/crash.rs:36: Upstream can resume tool-signal at crash point 4. The new process retries the lost model request after its 2000 ms backoff, and the `ask` tool then starts and parks waiting for the signal. The resume steps the test builds (`resume`, `advance: 0`, `signal`) send the signal before that backoff ends. So TypeScript's `findToolTask` throws \"no live tool task for call call-1\", Rust fails the same way, and the point compares only error text. The module doc counts this as a failure upstream shares, but it comes from how the test built the resume. The task asked to fix the test in that case. One fix is to let the resumed `signal` step wait, firing timers, until the tool task is live, as `release` already does for recovered work. Another is to have the resume wait for the recovered tool to park first.\nSupervisor: for the second finding prefer letting the resumed `signal` step fire timers until the tool task is live (as `release` does), in both runners, so the resume does what a host would do. After both fixes, list the crash points whose result changed and confirm no point passes by comparing a resume the uninterrupted run would not produce.\n"
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
