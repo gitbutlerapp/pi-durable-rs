@@ -2916,10 +2916,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- openai_codex_stream::"
 done = "python3 scripts/check-task.py ai-codex-tests-1"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
