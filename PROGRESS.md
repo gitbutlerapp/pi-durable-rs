@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:29:18+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:29:46+01:00; do not edit.
 
 ## Status
 
@@ -53,7 +53,7 @@ Found during the port:
 
 ## Score
 
-After durable-env-node at 2026-12-02T01:28:44+01:00:
+After durable-session-transaction at 2026-12-02T01:29:36+01:00:
 
 - Upstream cases: 546 of 3388 passing; 576 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -62,7 +62,7 @@ After durable-env-node at 2026-12-02T01:28:44+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 546 | 0 to 0 | 0 to 0 | 31 |
+| 2026-12-02 | 178 to 546 | 0 to 0 | 0 to 0 | 32 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,7 +86,7 @@ After durable-env-node at 2026-12-02T01:28:44+01:00:
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 40 | 7 | 40 | 0 | 0 | 36 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 19 | 0 | 50 | 0 | 0 | 155 |
+| pi-durable | 1523 | 19 | 0 | 50 | 0 | 0 | 165 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
