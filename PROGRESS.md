@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:07:56+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:09:56+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 159 done, 0 failed, 0 deferred, 3 running, 23 todo, of 185.
+Tasks: 159 done, 0 failed, 0 deferred, 4 running, 22 todo, of 185.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 37 done
 - Phase 2: 34 of 35 done
@@ -16,8 +16,8 @@ Tasks: 159 done, 0 failed, 0 deferred, 3 running, 23 todo, of 185.
 
 ## Next
 
-Ready: ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
-Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
+Ready: diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
+Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), ai-provider-tests (agent 2590, slot 4), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1).
 
 ## For David
 
@@ -98,16 +98,16 @@ Found during the port:
 
 ## Score
 
-After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
+After ai-codex-tests-2 at 2026-12-02T08:09:52+01:00:
 
-- Upstream cases: 1984 of 3388 passing; 2051 ported, 56 skipped, 67 ignored.
+- Upstream cases: 1996 of 3388 passing; 2063 ported, 56 skipped, 67 ignored.
 - Differential tests: 100 of 100 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1984 | 0 to 100 | 0 to 123 | 143 |
+| 2026-12-02 | 178 to 1996 | 0 to 100 | 0 to 123 | 144 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -117,7 +117,7 @@ After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
-| pi-ai | 649 | 541 | 488 | 2 | 53 | 0/0 |
+| pi-ai | 649 | 553 | 500 | 2 | 53 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
 | pi-durable | 1523 | 534 | 530 | 0 | 4 | 76/76 |
@@ -131,7 +131,7 @@ After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 49 |
-| pi-ai | 649 | 649 | 2 | 861 | 0 | 65 | 184 |
+| pi-ai | 649 | 671 | 2 | 883 | 0 | 65 | 184 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
 | pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 457 |
@@ -528,8 +528,6 @@ After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
 
 ## Last events
 
-- 2026-12-02T07:53:35+01:00 claim task=ai-codex-tests-2, slot=2, attempt=1
-- 2026-12-02T07:53:35+01:00 audit-claim task=durable-session-tests-4, attempt=1
 - 2026-12-02T07:53:36+01:00 started task=ai-codex-tests-2, agent=2584
 - 2026-12-02T07:53:36+01:00 started task=audit:durable-session-tests-4, agent=2585
 - 2026-12-02T07:57:03+01:00 fix-added task=fix-durable-session-tests-4-1, source=durable-session-tests-4, findings=2
@@ -558,3 +556,5 @@ After fix-schema-compiler-2 at 2026-12-02T08:07:38+01:00:
 - 2026-12-02T08:07:40+01:00 started task=fix-fix-durable-session-tests-3-1-1, agent=2589
 - 2026-12-02T08:07:56+01:00 done task=fix-schema-compiler-2, commit=ff1f81765e3cd0ac3f86c3b2c81d1e295eb0d073
 - 2026-12-02T08:07:56+01:00 finished task=fix-schema-compiler-2, state=done, outcome=DONE
+- 2026-12-02T08:07:56+01:00 claim task=ai-provider-tests, slot=4, attempt=1
+- 2026-12-02T08:09:56+01:00 started task=ai-provider-tests, agent=2590

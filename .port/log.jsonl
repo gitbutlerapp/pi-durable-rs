@@ -1091,3 +1091,4 @@
 {"time": "2026-12-02T08:07:56+01:00", "event": "done", "task": "fix-schema-compiler-2", "commit": "ff1f81765e3cd0ac3f86c3b2c81d1e295eb0d073", "tests": ["packages/schema/test/validator.test.ts: 37 of 40 cases ported, 37 passing, 3 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_schema_diff: 8 of 8 differential"]}
 {"time": "2026-12-02T08:07:56+01:00", "event": "finished", "task": "fix-schema-compiler-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T08:07:56+01:00", "event": "claim", "task": "ai-provider-tests", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T08:09:56+01:00", "event": "started", "task": "ai-provider-tests", "agent": 2590}

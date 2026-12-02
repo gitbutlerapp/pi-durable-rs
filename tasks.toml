@@ -3126,7 +3126,7 @@ done = "python3 scripts/check-task.py ai-provider-tests"
 notes = "fetch-option.test.ts injects fetch into the SDK; in Rust the injection point is the HTTP client trait. Cases for phase-7 providers: #[ignore = \"phase 7: <provider>\"].\nFrom fix-ai-anthropic-tests-1-1 (b4b926b): provider hooks (onPayload, onResponse, onProviderStreamEvent, the retry callbacks) now return Result. Two gaps remain; close them in this task: (1) a hook's Err (JsonRequestError::Hook) carries no HTTP status, so retryProviderRequest never retries it, while upstream retries a thrown error whose status is retryable (for example an SDK APIError with status 429 thrown from onResponse); carry the thrown error's status and retry it as upstream does, with a test. (2) retry_assistant_call's produce closure returns AssistantMessage, but upstream's produce may reject; make it return a Result and handle Err as upstream does, with a test.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2590
 slot = 4
 reason = ""
 
