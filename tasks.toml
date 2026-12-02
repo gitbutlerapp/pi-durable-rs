@@ -5396,7 +5396,7 @@ done = "python3 scripts/check-task.py ca-skills-context"
 notes = "For partly ported test files, the Rust file header lists the upstream cases left out as out of scope; check-task counts only ported cases there."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2759
 slot = 1
 reason = ""
 
