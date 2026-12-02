@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 89 done, 0 failed, 0 deferred, 3 running, 60 todo, of 152.
+Tasks: 89 done, 0 failed, 0 deferred, 4 running, 59 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 89 done, 0 failed, 0 deferred, 3 running, 60 todo, of 152.
 
 ## Next
 
-Ready: fix-durable-harness-scheduler-2-1, compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http.
-Running: durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ca-config-auth-1 (agent 2491, slot 3).
+Ready: compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff.
+Running: durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ca-config-auth-1 (agent 2491, slot 3), fix-durable-harness-scheduler-2-1 (agent 2492, slot 2).
 
 ## For David
 
@@ -332,8 +332,6 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 
 ## Last events
 
-- 2026-12-02T03:32:21+01:00 notes-added task=ai-codex-src, text=Unknown content blocks as upstream
-- 2026-12-02T03:32:21+01:00 notes-added task=ai-anthropic-src, text=Unknown content blocks as upstream
 - 2026-12-02T03:37:36+01:00 done task=mcp-transports, commit=63616b0145ba3fa0d8a5af322cb021fc9d693d7b
 - 2026-12-02T03:37:36+01:00 finished task=mcp-transports, state=done, outcome=DONE
 - 2026-12-02T03:37:37+01:00 claim task=schema-coerce, slot=3, attempt=1
@@ -362,3 +360,5 @@ After fix-ai-responses-shared-1 at 2026-12-02T03:49:09+01:00:
 - 2026-12-02T03:49:06+01:00 notes-added task=durable-harness-support, text=check runs the upstream test binary, not --no-run
 - 2026-12-02T03:49:34+01:00 done task=fix-ai-responses-shared-1, commit=a62d992216f160542fd49bb64945a668e7806988
 - 2026-12-02T03:49:34+01:00 finished task=fix-ai-responses-shared-1, state=done, outcome=DONE
+- 2026-12-02T03:49:34+01:00 claim task=fix-durable-harness-scheduler-2-1, slot=2, attempt=1
+- 2026-12-02T03:49:34+01:00 started task=fix-durable-harness-scheduler-2-1, agent=2492
