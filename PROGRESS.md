@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:31:35+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:31:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 164 done, 0 failed, 0 deferred, 4 running, 21 todo, of 189.
+Tasks: 164 done, 0 failed, 0 deferred, 4 running, 22 todo, of 190.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 38 done
 - Phase 2: 34 of 35 done
-- Phase 3: 37 of 38 done
+- Phase 3: 37 of 39 done
 - Phase 4: 37 of 56 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox.
+Ready: fix-ai-streaming-json-2, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
 Running: fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-telemetry-memory-2 (agent 2593, slot 4), fix-ai-provider-tests-1 (agent 2594, slot 3).
 
 ## For David
@@ -567,7 +567,6 @@ After fix-ai-provider-tests-1 at 2026-12-02T08:31:33+01:00:
 
 ## Last events
 
-- 2026-12-02T08:10:05+01:00 done task=ai-codex-tests-2, commit=07e31c25132eb12bb3bd4c9daff19879380f2f10
 - 2026-12-02T08:10:05+01:00 finished task=ai-codex-tests-2, state=done, outcome=DONE
 - 2026-12-02T08:10:05+01:00 claim task=diff-ai-streams, slot=2, attempt=1
 - 2026-12-02T08:10:05+01:00 started task=diff-ai-streams, agent=2591
@@ -597,3 +596,4 @@ After fix-ai-provider-tests-1 at 2026-12-02T08:31:33+01:00:
 - 2026-12-02T08:30:20+01:00 audit-claim task=diff-ai-streams, attempt=1
 - 2026-12-02T08:31:35+01:00 started task=fix-durable-harness-tool-3, agent=2595
 - 2026-12-02T08:31:35+01:00 started task=audit:diff-ai-streams, agent=2596
+- 2026-12-02T08:31:47+01:00 fix-added task=fix-ai-streaming-json-2, source=ai-streaming-json, findings=1
