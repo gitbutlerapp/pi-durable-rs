@@ -784,3 +784,7 @@
 {"time": "2026-12-02T05:08:40+01:00", "event": "claim", "task": "chord-delta-diff", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T05:08:40+01:00", "event": "claim", "task": "chord-delta-pending", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T05:08:40+01:00", "event": "audit-claim", "task": "ca-model-runtime-src", "attempt": 1}
+{"time": "2026-12-02T05:08:40+01:00", "event": "started", "task": "fix-durable-api-1", "agent": 2526}
+{"time": "2026-12-02T05:08:40+01:00", "event": "started", "task": "chord-delta-diff", "agent": 2527}
+{"time": "2026-12-02T05:08:40+01:00", "event": "started", "task": "chord-delta-pending", "agent": 2528}
+{"time": "2026-12-02T05:08:40+01:00", "event": "started", "task": "audit:ca-model-runtime-src", "agent": 2529}
