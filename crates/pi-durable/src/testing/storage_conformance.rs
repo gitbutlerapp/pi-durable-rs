@@ -10,7 +10,9 @@
 //! - `checkReceipts` wraps the storage in [`ReceiptCheck`] instead of a Proxy. Rust's borrow of `receive` ends when
 //!   `commit()` returns, so a receipt after the call settled cannot happen and is not checked at run time.
 //! - A read a `receive` callback starts (`read = storage.entry(...)`) is polled once at once by [`start`], since Rust
-//!   futures do nothing until polled, and awaited later, as upstream awaits the promise it started.
+//!   futures do nothing until polled, then runs as a task of its own, as upstream's promise runs on its own, and is
+//!   awaited later. A storage that closes after its commit (sqlite-storage.test.ts's `ReopeningStorage`) waits for
+//!   that read to finish.
 //! - `String(refused.refused)` is `Error: ` and the refusal's message: Rust errors have no `name`, and every refusal
 //!   upstream checks is a plain `Error`.
 //! - The JavaScript-only parts of two cases are left out, as comments where they were: the prototype checks of
@@ -168,19 +170,20 @@ fn round_trip(cursor: &Option<Cursor>) -> Option<Cursor> {
     })
 }
 
-/// A read started inside a `receive` callback: polled once when started, then awaited.
+/// A read started inside a `receive` callback: polled once when started, then run as a task until awaited.
 pub enum Started<T> {
     Ready(T),
-    Pending(BoxFuture<'static, T>),
+    Pending(tokio::task::JoinHandle<T>),
 }
 
-/// Starts `future` now, as calling an async JavaScript function runs it up to its first `await`.
-pub fn start<T>(mut future: BoxFuture<'static, T>) -> Started<T> {
+/// Starts `future` now, as calling an async JavaScript function runs it up to its first `await`, and lets it go on
+/// as a task, as a JavaScript promise goes on whether or not anything awaits it yet.
+pub fn start<T: Send + 'static>(mut future: BoxFuture<'static, T>) -> Started<T> {
     let waker = futures::task::noop_waker();
     let mut task_context = TaskContext::from_waker(&waker);
     match Pin::new(&mut future).poll(&mut task_context) {
         Poll::Ready(value) => Started::Ready(value),
-        Poll::Pending => Started::Pending(future),
+        Poll::Pending => Started::Pending(tokio::spawn(future)),
     }
 }
 
@@ -188,7 +191,10 @@ impl<T> Started<T> {
     pub async fn finish(self) -> T {
         match self {
             Self::Ready(value) => value,
-            Self::Pending(future) => future.await,
+            Self::Pending(task) => match task.await {
+                Ok(value) => value,
+                Err(error) => std::panic::resume_unwind(error.into_panic()),
+            },
         }
     }
 }

@@ -1,8 +1,5 @@
 //! Port of packages/durable/src/storage/sqlite/storage.ts at upstream 0b251093e.
 //!
-//! early: needed by durable-sqlite-schema (sqlite-migrations.test.ts opens `SqliteStorage`, commits, scans tasks, and
-//! finds submissions and documents through it). Task durable-sqlite-storage owns this file and ports its tests.
-//!
 //! Deviations from upstream:
 //! - The database is a boxed [`SqliteDatabase`]; rows are [`SqliteRow`]s read by column.
 //! - `nextId` sits behind a mutex and `closed` is an atomic, so `SqliteStorage` is `Sync`. `close()` keeps its result
@@ -1317,42 +1314,5 @@ impl Storage for SqliteStorage {
         let result = self.close_database().await;
         *closing = Some(result.clone());
         result
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use crate::storage::sqlite::node::open_node_sqlite_storage;
-    use crate::testing::runner::{CollectingRunner, register_storage_conformance};
-    use crate::types::Storage;
-
-    /// The storage conformance suite on SQLite storage, as sqlite-storage.test.ts runs it; that file's own cases are
-    /// task durable-sqlite-storage's.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn passes_the_storage_conformance_suite() {
-        let runner = CollectingRunner::new();
-        register_storage_conformance(
-            &runner,
-            "SqliteStorage",
-            Arc::new(|use_storage| {
-                Box::pin(async move {
-                    let directory = tempfile::tempdir().expect("a temporary directory");
-                    let storage: Arc<dyn Storage> = Arc::new(
-                        open_node_sqlite_storage(
-                            directory.path().join("storage.sqlite"),
-                            Default::default(),
-                        )
-                        .await?,
-                    );
-                    let result = use_storage(storage.clone()).await;
-                    drop(storage.close(&chord::context::BACKGROUND_CONTEXT).await);
-                    result
-                })
-            }),
-        );
-        assert!(runner.cases().len() >= 32, "{} cases", runner.cases().len());
-        runner.run_all().await;
     }
 }

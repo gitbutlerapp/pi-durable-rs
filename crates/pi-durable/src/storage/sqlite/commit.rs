@@ -1,8 +1,5 @@
 //! Port of packages/durable/src/storage/sqlite/commit.ts at upstream 0b251093e.
 //!
-//! early: needed by durable-sqlite-schema (sqlite-migrations.test.ts opens `SqliteStorage` and commits through it).
-//! Task durable-sqlite-storage owns this file and ports its tests.
-//!
 //! One `SqliteStorage.commit()` call in a few statements whatever its number of batches: the check state of all its
 //! batches read up front (`CommitState`), each batch checked in memory against what the batches before it left, and the
 //! accepted batches written per table (`PendingWrites`, through `statements.ts`). Over a remote SQLite every statement
