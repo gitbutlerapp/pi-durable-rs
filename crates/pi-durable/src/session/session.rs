@@ -881,7 +881,9 @@ impl SessionImpl {
     /// comes after theirs.
     pub fn read_on_line<T: Send + 'static>(
         &self,
-        job: impl FnOnce(Arc<dyn Storage>) -> BoxFuture<'static, Result<T, AbortReason>> + Send + 'static,
+        job: impl FnOnce(Arc<dyn Storage>) -> BoxFuture<'static, Result<T, AbortReason>>
+        + Send
+        + 'static,
     ) -> BoxFuture<'static, Result<T, AbortReason>> {
         if let Err(error) = self.assert_usable() {
             return futures::future::ready(Err(error)).boxed();
@@ -927,95 +929,116 @@ impl SessionImpl {
         }))
     }
 
-    async fn snapshot_impl(
+    /// `Session.snapshot()`: a cached document is read at the call; otherwise the load takes its place on the line
+    /// at the call. Either way the read sees the state as of the call, whenever the future is polled.
+    fn snapshot_impl(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         context: &Context,
-    ) -> Result<Option<JsonObject>, AbortReason> {
-        self.assert_usable()?;
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        /// The document `loaded` and its value as read; the tracker goes on to later commits.
+        type Read = Option<(Arc<LoadedDocument>, JsonObject)>;
+        fn read(loaded: Option<Arc<LoadedDocument>>) -> Read {
+            loaded.map(|loaded| {
+                let value = loaded.tracker.value();
+                (loaded, value)
+            })
+        }
+        fn value_of(
+            definition: &AnyDocDefinition,
+            read: Read,
+        ) -> Result<Option<JsonObject>, AbortReason> {
+            let Some((loaded, value)) = read else {
+                return Ok(None);
+            };
+            check_record_scope(definition, &loaded.record).map_err(AbortReason::error)?;
+            check_record_version(definition, &loaded.record, loaded.stored_version())
+                .map_err(document_error)?;
+            Ok(Some(value))
+        }
+        if let Err(error) = self.assert_usable() {
+            return futures::future::ready(Err(error)).boxed();
+        }
         let definition = token.definition.clone();
-        let resolved = resolve_address(&definition, &args).map_err(AbortReason::error)?;
+        let resolved = match resolve_address(&definition, &args).map_err(AbortReason::error) {
+            Ok(resolved) => resolved,
+            Err(error) => return futures::future::ready(Err(error)).boxed(),
+        };
         let cached = self.state.lock().documents.get(&resolved.id).cloned();
-        let cached = cached.filter(|cached| cached.value_version == definition.version);
-        let loaded = match cached {
-            Some(cached) => {
-                self.touch_document(&resolved.id);
-                Some(cached)
-            }
-            None => {
-                let session = self.arc();
-                let definition = definition.clone();
-                let context = context.clone();
-                self.enqueue(
-                    move |_| {
-                        async move {
-                            session.assert_healthy()?;
-                            let loaded = session
-                                .load_document(
-                                    &definition,
-                                    &resolved.id,
-                                    &resolved.address,
-                                    &context,
-                                )
-                                .await?;
-                            Ok(Ran::value(loaded))
-                        }
-                        .boxed()
-                    },
-                    false,
-                )
-                .await?
-            }
-        };
-        let Some(loaded) = loaded else {
-            return Ok(None);
-        };
-        check_record_scope(&definition, &loaded.record).map_err(AbortReason::error)?;
-        check_record_version(&definition, &loaded.record, loaded.stored_version())
-            .map_err(document_error)?;
-        Ok(Some(loaded.tracker.value()))
+        if let Some(cached) = cached.filter(|cached| cached.value_version == definition.version) {
+            self.touch_document(&resolved.id);
+            return futures::future::ready(value_of(&definition, read(Some(cached)))).boxed();
+        }
+        let session = self.arc();
+        let job_definition = definition.clone();
+        let context = context.clone();
+        let loading = self.enqueue(
+            move |_| {
+                async move {
+                    session.assert_healthy()?;
+                    let loaded = session
+                        .load_document(&job_definition, &resolved.id, &resolved.address, &context)
+                        .await?;
+                    // Read on the line: a later commit changes the tracker before this future may be polled.
+                    Ok(Ran::value(read(loaded)))
+                }
+                .boxed()
+            },
+            false,
+        );
+        async move { value_of(&definition, loading.await?) }.boxed()
     }
 
-    async fn watch_doc_impl(
+    /// `Session.watchDoc()`: the attachment takes its place on the line at the call.
+    fn watch_doc_impl(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         context: &Context,
-    ) -> Result<Option<DocumentWatch>, AbortReason> {
-        self.assert_usable()?;
+    ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
+        if let Err(error) = self.assert_usable() {
+            return futures::future::ready(Err(error)).boxed();
+        }
         let definition = token.definition.clone();
-        let resolved = resolve_address(&definition, &args).map_err(AbortReason::error)?;
+        let resolved = match resolve_address(&definition, &args).map_err(AbortReason::error) {
+            Ok(resolved) => resolved,
+            Err(error) => return futures::future::ready(Err(error)).boxed(),
+        };
         let signal = context.abort_signal().cloned();
-        let attached = self
-            .attach_document(
-                definition.clone(),
-                resolved,
-                context,
-                move |session, loaded| {
-                    let watch =
-                        session.observe_document(&definition, &loaded, create_watch, end_watch)?;
-                    if let Some(signal) = &signal {
-                        let _ = watch.observe_abort(signal);
-                    }
-                    Ok(watch)
-                },
-                |watch: &Arc<Watch<JsonObject>>| abort_watch(watch),
-            )
-            .await?;
-        Ok(attached.map(|watch| watch as DocumentWatch))
+        let attached = self.attach_document(
+            definition.clone(),
+            resolved,
+            context,
+            move |session, loaded| {
+                let watch =
+                    session.observe_document(&definition, &loaded, create_watch, end_watch)?;
+                if let Some(signal) = &signal {
+                    let _ = watch.observe_abort(signal);
+                }
+                Ok(watch)
+            },
+            |watch: &Arc<Watch<JsonObject>>| abort_watch(watch),
+        );
+        async move { Ok(attached.await?.map(|watch| watch as DocumentWatch)) }.boxed()
     }
 
-    async fn observe_doc_impl(
+    /// `Session.observeDoc()`: the attachment takes its place on the line at the call.
+    fn observe_doc_impl(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         observer: Arc<dyn Observer<JsonObject>>,
         context: &Context,
-    ) -> Result<Option<Observation<JsonObject>>, AbortReason> {
-        self.assert_usable()?;
+    ) -> BoxFuture<'static, Result<Option<Observation<JsonObject>>, AbortReason>> {
+        if let Err(error) = self.assert_usable() {
+            return futures::future::ready(Err(error)).boxed();
+        }
         let definition = token.definition.clone();
-        let resolved = resolve_address(&definition, &args).map_err(AbortReason::error)?;
+        let resolved = match resolve_address(&definition, &args).map_err(AbortReason::error) {
+            Ok(resolved) => resolved,
+            Err(error) => return futures::future::ready(Err(error)).boxed(),
+        };
         self.attach_document(
             definition.clone(),
             resolved,
@@ -1039,27 +1062,34 @@ impl SessionImpl {
             },
             detach_observation,
         )
-        .await
     }
 
-    async fn snapshot_as_of_impl(
+    /// `Session.snapshotAsOf()`: the read takes its place on the line at the call.
+    fn snapshot_as_of_impl(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         at: EntryId,
         context: &Context,
-    ) -> Result<Option<JsonObject>, AbortReason> {
-        self.assert_usable()?;
-        let definition = token.definition.clone();
-        let resolved = resolve_address(&definition, &args).map_err(AbortReason::error)?;
-        let DocumentScope::Conversation { conversation_id } = resolved.address.scope else {
-            return Err(type_error(
-                "Session.snapshotAsOf() requires a conversation document",
-            ));
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        let checked = (|| {
+            self.assert_usable()?;
+            let resolved = resolve_address(&token.definition, &args).map_err(AbortReason::error)?;
+            let DocumentScope::Conversation { conversation_id } = resolved.address.scope else {
+                return Err(type_error(
+                    "Session.snapshotAsOf() requires a conversation document",
+                ));
+            };
+            if at.0 > MAX_SAFE_INTEGER {
+                return Err(type_error("Session.snapshotAsOf() requires an entry ID"));
+            }
+            Ok((resolved, conversation_id))
+        })();
+        let (resolved, conversation_id) = match checked {
+            Ok(checked) => checked,
+            Err(error) => return futures::future::ready(Err(error)).boxed(),
         };
-        if at.0 > MAX_SAFE_INTEGER {
-            return Err(type_error("Session.snapshotAsOf() requires an entry ID"));
-        }
+        let definition = token.definition.clone();
         let session = self.arc();
         let context = context.clone();
         self.enqueue(
@@ -1104,7 +1134,6 @@ impl SessionImpl {
             },
             false,
         )
-        .await
     }
 
     /// Seal admission, then stop observers; admitted work settles before Storage closes. The close itself, which
@@ -2235,7 +2264,7 @@ impl SessionImpl {
     /// On the line, as one job: load the document at `resolved` and `attach` to it, so the attachment sees every
     /// commit after the value it starts from; `None` when absent. Cancelling `context` meanwhile fails, after `cancel`
     /// undid an attachment made.
-    async fn attach_document<A: Send + 'static>(
+    fn attach_document<A: Send + 'static>(
         &self,
         definition: Arc<AnyDocDefinition>,
         resolved: ResolvedAddress,
@@ -2243,8 +2272,8 @@ impl SessionImpl {
         attach: impl FnOnce(&Arc<SessionImpl>, Arc<LoadedDocument>) -> Result<A, AbortReason>
         + Send
         + 'static,
-        cancel: impl FnOnce(&A) + Send,
-    ) -> Result<Option<A>, AbortReason> {
+        cancel: impl FnOnce(&A) + Send + 'static,
+    ) -> BoxFuture<'static, Result<Option<A>, AbortReason>> {
         let signal = context.abort_signal().cloned();
         let cancelled = Arc::new(AtomicBool::new(
             signal.as_ref().is_some_and(AbortSignal::aborted),
@@ -2257,52 +2286,49 @@ impl SessionImpl {
         let job_signal = signal.clone();
         let job_cancelled = cancelled.clone();
         let job_context = context.clone();
-        let attached = self
-            .enqueue(
-                move |_| {
-                    async move {
-                        session.assert_healthy()?;
-                        let check = || {
-                            if job_cancelled.load(Ordering::SeqCst) {
-                                return Err(cancellation_error(
-                                    job_signal.as_ref().expect("cancelled with a signal"),
-                                ));
-                            }
-                            Ok(())
-                        };
-                        check()?;
-                        let loaded = session
-                            .load_document(
-                                &definition,
-                                &resolved.id,
-                                &resolved.address,
-                                &job_context,
-                            )
-                            .await?;
-                        check()?;
-                        Ok(Ran::value(match loaded {
-                            None => None,
-                            Some(loaded) => Some(attach(&session, loaded)?),
-                        }))
-                    }
-                    .boxed()
-                },
-                false,
-            )
-            .await;
-        if let (Some(signal), Some(listener)) = (&signal, listener) {
-            signal.remove_abort_listener(listener);
-        }
-        let Some(attached) = attached? else {
-            return Ok(None);
-        };
-        if cancelled.load(Ordering::SeqCst) {
-            cancel(&attached);
-            return Err(cancellation_error(
-                signal.as_ref().expect("cancelled with a signal"),
-            ));
-        }
-        Ok(Some(attached))
+        let attached = self.enqueue(
+            move |_| {
+                async move {
+                    session.assert_healthy()?;
+                    let check = || {
+                        if job_cancelled.load(Ordering::SeqCst) {
+                            return Err(cancellation_error(
+                                job_signal.as_ref().expect("cancelled with a signal"),
+                            ));
+                        }
+                        Ok(())
+                    };
+                    check()?;
+                    let loaded = session
+                        .load_document(&definition, &resolved.id, &resolved.address, &job_context)
+                        .await?;
+                    check()?;
+                    Ok(Ran::value(match loaded {
+                        None => None,
+                        Some(loaded) => Some(attach(&session, loaded)?),
+                    }))
+                }
+                .boxed()
+            },
+            false,
+        );
+        // The rest of upstream's async frame, its `finally` included, runs whether or not anyone polls the result.
+        spawn_job(async move {
+            let attached = attached.await;
+            if let (Some(signal), Some(listener)) = (&signal, listener) {
+                signal.remove_abort_listener(listener);
+            }
+            let Some(attached) = attached? else {
+                return Ok(None);
+            };
+            if cancelled.load(Ordering::SeqCst) {
+                cancel(&attached);
+                return Err(cancellation_error(
+                    signal.as_ref().expect("cancelled with a signal"),
+                ));
+            }
+            Ok(Some(attached))
+        })
     }
 
     /// Follow the address of the incarnation `loaded`, after checking the definition, with the observer `create`
@@ -3042,41 +3068,38 @@ impl WriterHost for SessionWriterHost {
     }
 }
 
-#[async_trait]
 impl DocumentReader for SessionImpl {
-    async fn snapshot(
+    fn snapshot(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         context: &Context,
-    ) -> Result<Option<JsonObject>, AbortReason> {
-        self.snapshot_impl(token, args, context).await
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        self.snapshot_impl(token, args, context)
     }
 
-    async fn snapshot_as_of(
+    fn snapshot_as_of(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         at: EntryId,
         context: &Context,
-    ) -> Result<Option<JsonObject>, AbortReason> {
-        self.snapshot_as_of_impl(token, args, at, context).await
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+        self.snapshot_as_of_impl(token, args, at, context)
     }
 }
 
-#[async_trait]
 impl DocumentObserver for SessionImpl {
-    async fn watch_doc(
+    fn watch_doc(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         context: &Context,
-    ) -> Result<Option<DocumentWatch>, AbortReason> {
-        self.watch_doc_impl(token, args, context).await
+    ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
+        self.watch_doc_impl(token, args, context)
     }
 }
 
-#[async_trait]
 impl Session for SessionImpl {
     fn commit<T: Send + 'static>(
         &self,
@@ -3098,14 +3121,14 @@ impl Session for SessionImpl {
         self.closed_future()
     }
 
-    async fn observe_doc(
+    fn observe_doc(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         observer: Arc<dyn Observer<JsonObject>>,
         context: &Context,
-    ) -> Result<Option<Observation<JsonObject>>, AbortReason> {
-        self.observe_doc_impl(token, args, observer, context).await
+    ) -> BoxFuture<'static, Result<Option<Observation<JsonObject>>, AbortReason>> {
+        self.observe_doc_impl(token, args, observer, context)
     }
 
     fn observe_commits(&self, observer: Arc<dyn CommitObserver>) -> CommitObservation {
@@ -4056,10 +4079,7 @@ mod tests {
             .await
             .expect("the later commit resolves")
             .unwrap();
-        assert_eq!(
-            root_entry_kinds(&memory).await,
-            vec!["dropped", "awaited"]
-        );
+        assert_eq!(root_entry_kinds(&memory).await, vec!["dropped", "awaited"]);
         settle().await;
         assert_eq!(session.document_cache_sizes().cached, 0);
         assert_eq!(
@@ -4254,6 +4274,54 @@ mod tests {
         );
         session.close(&context()).await.unwrap();
         assert_eq!(watch.closed().await, WatchEnd::Ended);
+    }
+
+    /// A document observer that records the value of every call and the end.
+    struct RecordingObserver(Arc<Mutex<Vec<Json>>>);
+
+    impl Observer<JsonObject> for RecordingObserver {
+        fn advance(
+            &self,
+            call: WatchCall<JsonObject>,
+            _context: &Context,
+        ) -> Result<(), AbortReason> {
+            if let WatchCall::Value { value, .. } = call {
+                self.0.lock().push(value);
+            }
+            Ok(())
+        }
+
+        fn end(&self, _end: WatchEnd) {}
+    }
+
+    #[tokio::test]
+    async fn reads_started_before_a_commit_and_polled_after_it_see_the_state_before_it() {
+        let (_memory, session) = session_with_root().await;
+        // Not cached: the load takes its place on the line at the call.
+        session.unload_documents().await.unwrap();
+        assert_eq!(session.document_cache_sizes().cached, 0);
+        let uncached = session.snapshot(&notes(), root_args(), &context());
+        let watch = session.watch_doc(&notes(), root_args(), &context());
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let observed = Session::observe_doc(
+            &*session,
+            &notes(),
+            root_args(),
+            Arc::new(RecordingObserver(calls.clone())),
+            &context(),
+        );
+        push_note(&session, "a", None).await.unwrap();
+        // Cached now: read at the call.
+        let cached = session.snapshot(&notes(), root_args(), &context());
+        push_note(&session, "b", None).await.unwrap();
+        assert_eq!(uncached.await.unwrap(), Some(items(&[])));
+        assert_eq!(cached.await.unwrap(), Some(items(&["a"])));
+        let watch = watch.await.unwrap().unwrap();
+        assert_eq!(watch.value(), items(&[]));
+        let observation = observed.await.unwrap().unwrap();
+        assert_eq!(observation.value, items(&[]));
+        // The observer attached before both commits, so it got both.
+        assert_eq!(*calls.lock(), vec![items(&["a"]), items(&["a", "b"])]);
     }
 
     #[tokio::test]

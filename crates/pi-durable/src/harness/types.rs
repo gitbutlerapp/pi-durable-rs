@@ -1623,13 +1623,15 @@ pub trait Conversation: Send + Sync {
         context: &Context,
     ) -> Result<TaskId, AbortReason>;
 
-    /// Session commit whose `tx.createTask()` defaults to this conversation; `options` as for `Session.commit()`.
-    async fn commit(
+    /// Session commit whose `tx.createTask()` defaults to this conversation; `options` as for `Session.commit()`. As
+    /// there, the commit takes its place on the line at the call, not at the first poll, and runs whether or not the
+    /// returned future is polled; dropping it does not withdraw the commit.
+    fn commit(
         &self,
-        change: CommitChangeFn<'_, CommitValue>,
+        change: CommitChangeFn<'static, CommitValue>,
         context: &Context,
         options: Option<CommitOptions>,
-    ) -> Result<CommitValue, AbortReason>;
+    ) -> BoxFuture<'static, Result<CommitValue, AbortReason>>;
     /// Committed raw active transcript and model context. With `at`, the context as of that visible entry: the same
     /// view `fork(at)` would start with, without creating a conversation.
     async fn context(

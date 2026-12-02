@@ -2272,34 +2272,35 @@ impl<T> Observation<T> {
     }
 }
 
-/// Committed document reads: `Session.snapshot` and `Session.snapshotAsOf`.
-#[async_trait]
+/// Committed document reads: `Session.snapshot` and `Session.snapshotAsOf`. A read takes its place on the Session
+/// line at the call, not at the first poll, as upstream's promise does: a read called before a commit sees the state
+/// before it, whenever its future is polled.
 pub trait DocumentReader: Send + Sync {
-    async fn snapshot(
+    fn snapshot(
         &self,
         token: &crate::documents::AnyDocToken,
         args: DocArgs,
         context: &Context,
-    ) -> Result<Option<JsonObject>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>>;
     /// A rewindable conversation document as of the visible entry `at`.
-    async fn snapshot_as_of(
+    fn snapshot_as_of(
         &self,
         token: &crate::documents::AnyDocToken,
         args: DocArgs,
         at: EntryId,
         context: &Context,
-    ) -> Result<Option<JsonObject>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>>;
 }
 
-/// Non-creating document watch acquisition shared by Session and later invocation APIs.
-#[async_trait]
+/// Non-creating document watch acquisition shared by Session and later invocation APIs. The watch takes its place on
+/// the Session line at the call, not at the first poll.
 pub trait DocumentObserver: Send + Sync {
-    async fn watch_doc(
+    fn watch_doc(
         &self,
         token: &crate::documents::AnyDocToken,
         args: DocArgs,
         context: &Context,
-    ) -> Result<Option<DocumentWatch>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>>;
 }
 
 /// Why a Session ended, by `kind`: `close()`, or a failed Storage call, whose error it carries.
@@ -2334,7 +2335,6 @@ pub type CommitChangeFn<'a, T> =
     Box<dyn for<'t> FnOnce(&'t dyn Tx) -> BoxFuture<'t, Result<T, AbortReason>> + Send + 'a>;
 
 /// Owner of one mutation line, its records, and its tracked documents.
-#[async_trait]
 pub trait Session: DocumentObserver + DocumentReader + Send + Sync {
     /// Run one atomic transaction on the Session mutation line. Inside the callback read only through `tx`:
     /// `snapshot()`, `watchDoc()`, `getTask()`, and the other Session and runtime reads may queue on the line the
@@ -2362,14 +2362,15 @@ pub trait Session: DocumentObserver + DocumentReader + Send + Sync {
     /// Attach a synchronous `Observer` to one document address, atomically on the Session line, as `watchDoc()`
     /// acquires a watch: the observation's value includes every commit before it, and `advance` gets every later one,
     /// retirements and later incarnations included. `None` when the address is absent. `context` governs only the
-    /// attachment: cancelled while attaching, the future fails and nothing stays attached.
-    async fn observe_doc(
+    /// attachment: cancelled while attaching, the future fails and nothing stays attached. The attachment takes its
+    /// place on the line at the call, not at the first poll.
+    fn observe_doc(
         &self,
         token: &crate::documents::AnyDocToken,
         args: DocArgs,
         observer: Arc<dyn Observer<JsonObject>>,
         context: &Context,
-    ) -> Result<Option<Observation<JsonObject>>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<Observation<JsonObject>>, AbortReason>>;
     /// Observe stored commits, each with exactly what it stored, except that a document the commit retires is
     /// published as its retirement only; a commit held in memory is published when it is stored (`CommitPublication`).
     /// Commits are published in line order once Storage stored them. `advance` runs synchronously and must not block

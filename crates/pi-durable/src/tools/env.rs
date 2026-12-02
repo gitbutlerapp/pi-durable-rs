@@ -65,6 +65,7 @@ pub(crate) mod testing {
     use async_trait::async_trait;
     use chord::context::Context;
     use chord::json::JsonValue;
+    use futures::future::BoxFuture;
     use parking_lot::Mutex;
     use pi_ai::models::Models;
     use pi_js::AbortReason;
@@ -421,35 +422,33 @@ pub(crate) mod testing {
         }
     }
 
-    #[async_trait]
     impl DocumentReader for RecordingApi {
-        async fn snapshot(
+        fn snapshot(
             &self,
             _token: &AnyDocToken,
             _args: DocArgs,
             _context: &Context,
-        ) -> Result<Option<JsonObject>, AbortReason> {
+        ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
             unreachable!("the tools never call it")
         }
-        async fn snapshot_as_of(
+        fn snapshot_as_of(
             &self,
             _token: &AnyDocToken,
             _args: DocArgs,
             _at: EntryId,
             _context: &Context,
-        ) -> Result<Option<JsonObject>, AbortReason> {
+        ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
             unreachable!("the tools never call it")
         }
     }
 
-    #[async_trait]
     impl DocumentObserver for RecordingApi {
-        async fn watch_doc(
+        fn watch_doc(
             &self,
             _token: &AnyDocToken,
             _args: DocArgs,
             _context: &Context,
-        ) -> Result<Option<DocumentWatch>, AbortReason> {
+        ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
             unreachable!("the tools never call it")
         }
     }

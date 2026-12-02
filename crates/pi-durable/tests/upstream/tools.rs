@@ -13,6 +13,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chord::context::{BACKGROUND_CONTEXT, Context, with_abort_signal};
 use chord::json::JsonValue;
+use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_ai::models::Models;
@@ -98,35 +99,33 @@ impl FakeApi {
     }
 }
 
-#[async_trait]
 impl DocumentReader for FakeApi {
-    async fn snapshot(
+    fn snapshot(
         &self,
         _token: &AnyDocToken,
         _args: DocArgs,
         _context: &Context,
-    ) -> Result<Option<JsonObject>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
         unreachable!("the tools never call it")
     }
-    async fn snapshot_as_of(
+    fn snapshot_as_of(
         &self,
         _token: &AnyDocToken,
         _args: DocArgs,
         _at: EntryId,
         _context: &Context,
-    ) -> Result<Option<JsonObject>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
         unreachable!("the tools never call it")
     }
 }
 
-#[async_trait]
 impl DocumentObserver for FakeApi {
-    async fn watch_doc(
+    fn watch_doc(
         &self,
         _token: &AnyDocToken,
         _args: DocArgs,
         _context: &Context,
-    ) -> Result<Option<DocumentWatch>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<DocumentWatch>, AbortReason>> {
         unreachable!("the tools never call it")
     }
 }
