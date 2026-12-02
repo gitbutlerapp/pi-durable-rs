@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:14:46+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:15:36+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 61 done, 0 failed, 0 deferred, 3 running, 73 todo, of 137.
+Tasks: 61 done, 0 failed, 0 deferred, 4 running, 72 todo, of 137.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
@@ -16,8 +16,8 @@ Tasks: 61 done, 0 failed, 0 deferred, 3 running, 73 todo, of 137.
 
 ## Next
 
-Ready: durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared.
-Running: durable-harness-docs (agent 2451, slot 1), durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2).
+Ready: durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce.
+Running: durable-harness-docs (agent 2451, slot 1), durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3).
 
 ## For David
 
@@ -55,7 +55,7 @@ Found during the port:
 
 ## Score
 
-After durable-harness-context at 2026-12-02T02:14:20+01:00:
+After durable-harness-docs at 2026-12-02T02:15:36+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -64,7 +64,7 @@ After durable-harness-context at 2026-12-02T02:14:20+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 45 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 46 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -89,7 +89,7 @@ After durable-harness-context at 2026-12-02T02:14:20+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 110 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 218 |
+| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 244 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -192,7 +192,7 @@ After durable-harness-context at 2026-12-02T02:14:20+01:00:
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
-| durable-harness-context | todo |  |  |
+| durable-harness-context | running |  |  |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
@@ -282,10 +282,6 @@ After durable-harness-context at 2026-12-02T02:14:20+01:00:
 
 ## Last events
 
-- 2026-12-02T01:58:42+01:00 finished task=durable-sqlite-storage, state=done, outcome=DONE
-- 2026-12-02T01:58:43+01:00 claim task=fix-durable-session-core-3, slot=2, attempt=1
-- 2026-12-02T01:58:43+01:00 audit-claim task=durable-sqlite-storage, attempt=1
-- 2026-12-02T01:58:43+01:00 started task=fix-durable-session-core-3, agent=2449
 - 2026-12-02T01:58:43+01:00 started task=audit:durable-sqlite-storage, agent=2450
 - 2026-12-02T02:00:15+01:00 done task=fix-durable-session-core-2, commit=794022bee46716de3d554f0e6353e08a603425d4
 - 2026-12-02T02:00:15+01:00 finished task=fix-durable-session-core-2, state=done, outcome=DONE
@@ -312,3 +308,7 @@ After durable-harness-context at 2026-12-02T02:14:20+01:00:
 - 2026-12-02T02:14:46+01:00 done task=durable-harness-context, commit=1156670339ccf861b143667d4e72772f4c65f871
 - 2026-12-02T02:14:46+01:00 for-david task=durable-harness-context, item=`SystemMessage` key order: pi-ai's struct writes `toolsAdded` before `toolsRemoved`, but upstream `planSystemEntries` writes `toolsRemoved` first. A stored `pi.system` entry that carries both keys therefore has a different key order from TypeScript's. The fix is a field reorder in pi-ai `types.rs`, which belongs to a pi-ai task, so I did not change it. It can be fixed without David if the owner agrees.
 - 2026-12-02T02:14:46+01:00 finished task=durable-harness-context, state=done, outcome=DONE
+- 2026-12-02T02:14:46+01:00 claim task=durable-harness-tasks, slot=3, attempt=1
+- 2026-12-02T02:14:46+01:00 audit-claim task=durable-harness-context, attempt=1
+- 2026-12-02T02:15:36+01:00 started task=durable-harness-tasks, agent=2455
+- 2026-12-02T02:15:36+01:00 started task=audit:durable-harness-context, agent=2456

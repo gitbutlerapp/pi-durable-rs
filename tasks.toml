@@ -3365,7 +3365,7 @@ done = "python3 scripts/check-task.py durable-harness-tasks"
 notes = "\nFrom fix-durable-types-1 (9bf24ab): stored JSON must have upstream's key order byte for byte. EntryRecord, EntryDraft, SubmissionRecord and TaskRecord carry a key_order (types.rs, KeyOrder); build records only with the helpers that set upstream's order: EntryDraft::into_record for #appendEntry, TypedEntryDraft::with_kind for { ...draft, kind }, SubmissionCreate::with_id for { ...create, id }. Where upstream deletes a key and adds it again (progressed, withAbortMark on restarts), JavaScript moves the key to the end; do the same through key_order. Check what you write against the recorded commits in fixtures/scenarios/expected/*/commits.jsonl as JSON text, not as parsed values.\n\nFrom fix-durable-harness-skeleton-1 (01e9649): harness/compaction.rs already has a #[cfg(test)] module and CompactionCheckpoint::Retry with until after the flattened request (upstream's key order). Keep both when you port the file.\n"
 status = "running"
 attempts = 1
-agent = 0
+agent = 2455
 slot = 3
 reason = ""
 
