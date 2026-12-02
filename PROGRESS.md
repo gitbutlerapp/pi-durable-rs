@@ -16,7 +16,7 @@ Tasks: 108 done, 0 failed, 0 deferred, 4 running, 50 todo, of 162.
 
 ## Next
 
-Ready: fix-durable-api-1, fix-ai-oauth-providers-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1.
+Ready: fix-ai-oauth-providers-1, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, durable-codemode-tests.
 Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), mcp-streamable-http (agent 2522, slot 2), fix-durable-images-1 (agent 2521, slot 3).
 
 ## For David
@@ -207,6 +207,7 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
+| durable-api | todo |  |  |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
@@ -360,7 +361,6 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 
 ## Last events
 
-- 2026-12-02T04:45:45+01:00 finished task=audit:ai-codex-src, state=done, outcome=AUDITED
 - 2026-12-02T04:45:55+01:00 notes-added task=fix-ai-codex-src-1, text=check-then-act across pi-ai; shared terminated error
 - 2026-12-02T04:46:06+01:00 done task=fix-durable-harness-tests-lifecycle-1, commit=c962e95520006199b604bfdbe5158c3c2d994085
 - 2026-12-02T04:46:06+01:00 finished task=fix-durable-harness-tests-lifecycle-1, state=done, outcome=DONE
@@ -390,3 +390,4 @@ After durable-api at 2026-12-02T05:00:45+01:00:
 - 2026-12-02T04:58:16+01:00 started task=mcp-streamable-http, agent=2522
 - 2026-12-02T04:58:22+01:00 fix-added task=fix-ai-oauth-providers-1, source=ai-oauth-providers, findings=1
 - 2026-12-02T05:01:14+01:00 fix-added task=fix-durable-api-1, source=durable-api, findings=1
+- 2026-12-02T05:01:14+01:00 audit-queued task=durable-api, text=supervisor: the public API the app will use

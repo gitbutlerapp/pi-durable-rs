@@ -755,3 +755,4 @@
 {"time": "2026-12-02T04:58:16+01:00", "event": "started", "task": "mcp-streamable-http", "agent": 2522}
 {"time": "2026-12-02T04:58:22+01:00", "event": "fix-added", "task": "fix-ai-oauth-providers-1", "source": "ai-oauth-providers", "findings": 1}
 {"time": "2026-12-02T05:01:14+01:00", "event": "fix-added", "task": "fix-durable-api-1", "source": "durable-api", "findings": 1}
+{"time": "2026-12-02T05:01:14+01:00", "event": "audit-queued", "task": "durable-api", "text": "supervisor: the public API the app will use"}
