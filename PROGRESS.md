@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:28:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:30:08+01:00; do not edit.
 
 ## Status
 
@@ -93,7 +93,7 @@ Found during the port:
 
 ## Score
 
-After compat-golden-read at 2026-12-02T07:26:30+01:00:
+After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 
 - Upstream cases: 1821 of 3388 passing; 1872 ported, 56 skipped, 51 ignored.
 - Differential tests: 97 of 97 passing.
@@ -102,7 +102,7 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1821 | 0 to 97 | 0 to 123 | 132 |
+| 2026-12-02 | 178 to 1821 | 0 to 97 | 0 to 123 | 133 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -127,7 +127,7 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 46 |
 | pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 180 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 105 |
+| pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
 | pi-durable | 1523 | 487 | 0 | 578 | 0 | 3 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 77 |
