@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:12:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:13:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 114 done, 0 failed, 0 deferred, 4 running, 45 todo, of 163.
+Tasks: 114 done, 0 failed, 0 deferred, 4 running, 46 todo, of 164.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
 - Phase 4: 31 of 52 done
-- Phase 5: 7 of 14 done
+- Phase 5: 7 of 15 done
 
 ## Next
 
-Ready: schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client.
+Ready: fix-ca-model-runtime-src-1, schema-conformance, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills.
 Running: chord-delta-diff (agent 2527, slot 3), chord-delta-pending (agent 2528, slot 4), chord-delta-tracker (agent 2530, slot 2), fix-durable-api-1 (agent 2526, slot 1).
 
 ## For David
@@ -77,6 +77,7 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-src: compat getApiProvider is a local registry in provider_composer.rs (register_api_provider, get_api_provider). The extension OAuth types from compat/extension-oauth-types.ts are also defined there.
 - 2026-12-02 ca-model-runtime-src: utils/json.ts stripJsonComments is a local copy in model_config.rs. utils/pi-user-agent.ts getPiUserAgent is a local copy in remote_catalog_provider.rs.
 - 2026-12-02 ca-model-runtime-src: session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
+- 2026-12-02 ca-model-runtime-src: audit finding [other] crates/pi-coding-agent/src/core/provider_composer.rs:1670: upstream's composed `getModels`/`getAllModels` throw when a later base catalog makes composition fail. pi-ai's `Models.getModels` catches that, but `getAvailable` and `getAllAvailable` call `provider.getModels()` without a catch, so they reject. Rust's `unwrap_or_default()` returns no models, so `getAvailable` resolves with an empty list. Matching upstream needs a fallible `Provider::get_models` in pi-ai, so David has to decide.
 
 ## Score
 
@@ -209,7 +210,7 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 | ai-events-validation | done | 6 findings, fix task fix-ai-events-validation-1 | .port/audits/ai-events-validation.md |
 | ai-models-schema | done | 1 findings, fix task fix-ai-models-schema-1 | .port/audits/ai-models-schema.md |
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
-| ca-model-runtime-src | running |  |  |
+| ca-model-runtime-src | done | 6 findings, fix task fix-ca-model-runtime-src-1 | .port/audits/ca-model-runtime-src.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
@@ -372,10 +373,6 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 
 ## Last events
 
-- 2026-12-02T05:03:20+01:00 audit-done task=durable-api, findings=1, fix=fix-durable-api-2
-- 2026-12-02T05:03:20+01:00 finished task=audit:durable-api, state=done, outcome=AUDITED
-- 2026-12-02T05:03:56+01:00 done task=ca-model-runtime-src, commit=9c689af0b4e7143232490fdce9d53fd782b7f805
-- 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=radiusProvider (providers/radius.ts) and personalizeOpenRouterCatalog (providers/openrouter.ts) are not ported. configure_radius_providers only resets the builtins, and every builtin gets with_remote_catalog. Revisit when phase 7 ports them.
 - 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=compat getApiProvider is a local registry in provider_composer.rs (register_api_provider, get_api_provider). The extension OAuth types from compat/extension-oauth-types.ts are also defined there.
 - 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=utils/json.ts stripJsonComments is a local copy in model_config.rs. utils/pi-user-agent.ts getPiUserAgent is a local copy in remote_catalog_provider.rs.
 - 2026-12-02T05:03:56+01:00 for-david task=ca-model-runtime-src, item=session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
@@ -402,3 +399,7 @@ After mcp-streamable-http at 2026-12-02T05:11:46+01:00:
 - 2026-12-02T05:12:06+01:00 finished task=mcp-streamable-http, state=done, outcome=DONE
 - 2026-12-02T05:12:06+01:00 claim task=chord-delta-tracker, slot=2, attempt=1
 - 2026-12-02T05:12:06+01:00 started task=chord-delta-tracker, agent=2530
+- 2026-12-02T05:13:07+01:00 for-david task=ca-model-runtime-src, item=audit finding [other] crates/pi-coding-agent/src/core/provider_composer.rs:1670: upstream's composed `getModels`/`getAllModels` throw when a later base catalog makes composition fail. pi-ai's `Models.getModels` catches that, but `getAvailable` and `getAllAvailable` call `provider.getModels()` without a catch, so they reject. Rust's `unwrap_or_default()` returns no models, so `getAvailable` resolves with an empty list. Matching upstream needs a fallible `Provider::get_models` in pi-ai, so David has to decide.
+- 2026-12-02T05:13:07+01:00 fix-added task=fix-ca-model-runtime-src-1, source=ca-model-runtime-src, findings=5
+- 2026-12-02T05:13:07+01:00 audit-done task=ca-model-runtime-src, findings=6, fix=fix-ca-model-runtime-src-1
+- 2026-12-02T05:13:07+01:00 finished task=audit:ca-model-runtime-src, state=done, outcome=AUDITED

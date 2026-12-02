@@ -7531,3 +7531,54 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-ca-model-runtime-src-1"
+title = "Fix audit findings in ca-model-runtime-src"
+phase = 5
+kind = "fix"
+crate = "pi-coding-agent"
+depends_on = []
+upstream_src = [
+  "packages/coding-agent/src/core/model-runtime.ts",
+  "packages/coding-agent/src/core/provider-composer.ts",
+  "packages/coding-agent/src/core/model-config.ts",
+  "packages/coding-agent/src/core/models-store.ts",
+  "packages/coding-agent/src/core/remote-catalog-provider.ts",
+  "packages/coding-agent/src/core/virtual-models.ts",
+  "packages/coding-agent/src/core/pi-ai-schemas.ts",
+  "packages/coding-agent/src/utils/management-http.ts",
+  "packages/coding-agent/src/utils/abort.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = [
+  "packages/coding-agent/src/core/virtual-models.ts: imports only the SessionEntry type from session-manager.ts: define the fields it reads locally",
+]
+rust_src = [
+  "crates/pi-coding-agent/src/core/model_runtime.rs",
+  "crates/pi-coding-agent/src/core/provider_composer.rs",
+  "crates/pi-coding-agent/src/core/model_config.rs",
+  "crates/pi-coding-agent/src/core/models_store.rs",
+  "crates/pi-coding-agent/src/core/remote_catalog_provider.rs",
+  "crates/pi-coding-agent/src/core/virtual_models.rs",
+  "crates/pi-coding-agent/src/core/pi_ai_schemas.rs",
+  "crates/pi-coding-agent/src/utils/management_http.rs",
+  "crates/pi-coding-agent/src/utils/abort.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 2876
+test_lines = 0
+priority = 65
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-coding-agent --lib -- core::model_runtime:: core::provider_composer:: core::model_config:: core::models_store:: core::remote_catalog_provider:: core::virtual_models:: core::pi_ai_schemas:: utils::management_http:: utils::abort::"
+done = "python3 scripts/check-task.py fix-ca-model-runtime-src-1"
+notes = "Fix the findings of the audit of ca-model-runtime-src (.port/audits/ca-model-runtime-src.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [error-text] crates/pi-coding-agent/src/core/model_config.rs:420: upstream builds each line of \"Invalid models.json schema:\" from TypeBox's en_US messages, such as \"must have required properties id\", \"must be > 0\", \"must be string\", \"must not have fewer than 1 characters\", \"must be equal to constant\" and \"must be equal to one of the allowed values\". TypeBox also gives one `required` line per object that lists every missing property. Rust prints pi-schema's messages: \"missing\", \"expected > 0\", \"expected string, got number\", \"expected at least 1 characters\", \"expected \\\"radius\\\"\" and \"expected one of ...\". It also prints one \"missing\" line per absent property. pi-schema has no TypeBox-style message form, so the text users see differs.\n- [error-text] crates/pi-coding-agent/src/core/model_config.rs:394: when models.json is a directory, Node's readFile fails at read with \"EISDIR: illegal operation on a directory, read\" (no path), so upstream shows \"Failed to load models.json: EISDIR: illegal operation on a directory, read\". Rust always formats the syscall as open with the path: \"EISDIR: illegal operation on a directory, open '<path>'\".\n- [format-differs] crates/pi-coding-agent/src/core/remote_catalog_provider.rs:415: upstream writes models-store.json entries as `{...catalog, checkedAt}`, so the key order is models, lastModified, etag, checkedAt. The 404/501 path writes `{...stored, checkedAt, lastModified: 0}`, which gives models, checkedAt, lastModified when nothing is stored, and keeps the stored order otherwise. Rust serializes pi-ai's `ModelsStoreEntry` struct, which always writes models, lastModified, checkedAt, etag.\n- [format-differs] crates/pi-coding-agent/src/core/remote_catalog_provider.rs:117: upstream saves each pi.dev catalog entry unchanged as `{...model, provider}`, with all its fields and in its own key order. Rust turns each entry into an `AnyModel` and writes that struct back, which drops fields the struct lacks and reorders the keys. Entries that don't fit the struct are left out entirely.\n- [bug] crates/pi-coding-agent/src/core/provider_composer.rs:1646: upstream validates refreshed extension models inside `publish`'s `update`. That update only runs when the refresh generation is still current and the signal has not aborted, so a superseded or aborted refresh with an invalid list ends quietly. Rust validates before `publish` and rejects in those cases too. A fix that keeps upstream's outcome: on a failed validation, call `context.publish` with a no-op update first, then reject only if it returns true."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

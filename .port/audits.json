@@ -280,10 +280,10 @@
   "result": "1 findings, fix task fix-durable-api-2"
  },
  "ca-model-runtime-src": {
-  "status": "running",
+  "status": "done",
   "commit": "9c689af0b4e7143232490fdce9d53fd782b7f805",
-  "agent": 2529,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "6 findings, fix task fix-ca-model-runtime-src-1"
  }
 }

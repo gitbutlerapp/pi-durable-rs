@@ -793,3 +793,7 @@
 {"time": "2026-12-02T05:12:06+01:00", "event": "finished", "task": "mcp-streamable-http", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:12:06+01:00", "event": "claim", "task": "chord-delta-tracker", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T05:12:06+01:00", "event": "started", "task": "chord-delta-tracker", "agent": 2530}
+{"time": "2026-12-02T05:13:07+01:00", "event": "for-david", "task": "ca-model-runtime-src", "item": "audit finding [other] crates/pi-coding-agent/src/core/provider_composer.rs:1670: upstream's composed `getModels`/`getAllModels` throw when a later base catalog makes composition fail. pi-ai's `Models.getModels` catches that, but `getAvailable` and `getAllAvailable` call `provider.getModels()` without a catch, so they reject. Rust's `unwrap_or_default()` returns no models, so `getAvailable` resolves with an empty list. Matching upstream needs a fallible `Provider::get_models` in pi-ai, so David has to decide."}
+{"time": "2026-12-02T05:13:07+01:00", "event": "fix-added", "task": "fix-ca-model-runtime-src-1", "source": "ca-model-runtime-src", "findings": 5}
+{"time": "2026-12-02T05:13:07+01:00", "event": "audit-done", "task": "ca-model-runtime-src", "findings": 6, "fix": "fix-ca-model-runtime-src-1"}
+{"time": "2026-12-02T05:13:07+01:00", "event": "finished", "task": "audit:ca-model-runtime-src", "state": "done", "outcome": "AUDITED"}
