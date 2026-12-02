@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:02:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:06:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 157 done, 0 failed, 0 deferred, 4 running, 24 todo, of 185.
+Tasks: 158 done, 0 failed, 0 deferred, 3 running, 24 todo, of 185.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
-- Phase 2: 33 of 35 done
+- Phase 2: 34 of 35 done
 - Phase 3: 32 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 15 of 18 done
@@ -17,7 +17,7 @@ Tasks: 157 done, 0 failed, 0 deferred, 4 running, 24 todo, of 185.
 ## Next
 
 Ready: fix-fix-durable-session-tests-3-1-1, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context.
-Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1).
+Running: ai-codex-tests-2 (agent 2584, slot 2), ai-models-tests (agent 2588, slot 3), fix-schema-compiler-2 (agent 2581, slot 4).
 
 ## For David
 
@@ -98,20 +98,21 @@ Found during the port:
 
 ## Score
 
-After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
+After fix-compat-golden-read-1 at 2026-12-02T08:05:54+01:00:
 
 - Upstream cases: 1984 of 3388 passing; 2051 ported, 56 skipped, 67 ignored.
-- Differential tests: 99 of 99 passing.
+- Differential tests: 98 of 98 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1984 | 0 to 99 | 0 to 123 | 141 |
+| 2026-12-02 | 178 to 1984 | 0 to 98 | 0 to 123 | 142 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
+- The score dropped at the landing of: fix-compat-golden-read-1 (a test deleted or newly ignored).
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -123,7 +124,7 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 7/7 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
-| pi_yaml | 0 | 0 | 0 | 0 | 0 | 5/5 |
+| pi_yaml | 0 | 0 | 0 | 0 | 0 | 4/4 |
 
 ## Tests per crate
 
@@ -512,6 +513,7 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 | fix-diff-schema-1 | 2026-12-02T07:37 | 1 | e9e92caec |
 | fix-durable-session-tests-2-1 | 2026-12-02T07:35 | 1 | e4740394d |
 | fix-ai-types-3 | 2026-12-02T07:39 | 1 | d118f5a50 |
+| fix-compat-golden-read-1 | 2026-12-02T08:06 | 1 | b7cbad457 |
 | fix-durable-session-tests-3-1 | 2026-12-02T07:57 | 1 | d273e764a |
 | fix-durable-session-tests-4-1 | 2026-12-02T07:59 | 1 | 726d9c9ee |
 
@@ -522,8 +524,6 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 
 ## Last events
 
-- 2026-12-02T07:50:49+01:00 finished task=ai-anthropic-tests-2, state=done, outcome=DONE
-- 2026-12-02T07:50:50+01:00 claim task=fix-compat-golden-read-1, slot=1, attempt=1
 - 2026-12-02T07:53:15+01:00 started task=fix-compat-golden-read-1, agent=2583
 - 2026-12-02T07:53:35+01:00 done task=durable-session-tests-4, commit=9996ca506a8250e50e1f7b358e36692995d274ef
 - 2026-12-02T07:53:35+01:00 for-david task=durable-session-tests-4, item=none. The one ignored case, "publishes a JSONL commit once the storage reclaimed its sidecar and resolved", is `#[ignore = "phase 7: JSONL storage"]`. JSONL storage is a phase 7 item in sync/paths.toml, so it needs no decision from David.
@@ -552,3 +552,5 @@ After fix-durable-session-tests-4-1 at 2026-12-02T07:59:44+01:00:
 - 2026-12-02T08:02:34+01:00 audit-done task=fix-durable-session-tests-3-1, findings=4, fix=fix-fix-durable-session-tests-3-1-1
 - 2026-12-02T08:02:34+01:00 finished task=audit:fix-durable-session-tests-3-1, state=done, outcome=AUDITED
 - 2026-12-02T08:02:44+01:00 notes-added task=fix-fix-durable-session-tests-3-1-1, text=pending refs keep the Harness alive (keep-alive handle); strong timers; disarm race
+- 2026-12-02T08:06:05+01:00 done task=fix-compat-golden-read-1, commit=b7cbad4570119e898825178be87b0987d6d68940
+- 2026-12-02T08:06:05+01:00 finished task=fix-compat-golden-read-1, state=done, outcome=DONE
