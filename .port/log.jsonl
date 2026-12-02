@@ -411,3 +411,5 @@
 {"time": "2026-12-02T02:15:45+01:00", "event": "notes-added", "task": "durable-harness-scheduler-2", "text": "conversation_views lookup of the Harness"}
 {"time": "2026-12-02T02:15:53+01:00", "event": "done", "task": "durable-harness-docs", "commit": "818d9245ace5c5e6fbcb69e212da685c09eabc83", "tests": ["(no upstream test files; source-only task): 33 unit tests across agent, live, inbox, provider, usage and telemetry, all passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi-durable: 0 of 0 differential (pi_durable_diff and pi_durable_compat both 0 of 0)"]}
 {"time": "2026-12-02T02:15:53+01:00", "event": "finished", "task": "durable-harness-docs", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T02:15:53+01:00", "event": "claim", "task": "fix-ai-types-2", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T02:15:53+01:00", "event": "audit-claim", "task": "durable-harness-docs", "attempt": 1}

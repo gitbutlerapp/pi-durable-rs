@@ -140,10 +140,10 @@
   "result": ""
  },
  "durable-harness-docs": {
-  "status": "todo",
+  "status": "running",
   "commit": "818d9245ace5c5e6fbcb69e212da685c09eabc83",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
