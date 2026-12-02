@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 72 done, 0 failed, 0 deferred, 3 running, 67 todo, of 142.
+Tasks: 72 done, 0 failed, 0 deferred, 4 running, 66 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 26 done
@@ -16,8 +16,8 @@ Tasks: 72 done, 0 failed, 0 deferred, 3 running, 67 todo, of 142.
 
 ## Next
 
-Ready: durable-harness-scheduler-2, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
-Running: compat-fixture-dbs (agent 2470, slot 2), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
+Ready: ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
 
@@ -208,7 +208,7 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
-| durable-harness-tool | todo |  |  |
+| durable-harness-tool | running |  |  |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
@@ -309,10 +309,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 
 ## Last events
 
-- 2026-12-02T02:32:26+01:00 notes-added task=durable-harness-scheduler-2, text=compaction provider sessions, one RuntimeHookApi
-- 2026-12-02T02:33:20+01:00 fix-added task=fix-durable-harness-generation-1, source=durable-harness-generation, findings=1
-- 2026-12-02T02:33:20+01:00 audit-done task=durable-harness-generation, findings=1, fix=fix-durable-harness-generation-1
-- 2026-12-02T02:33:20+01:00 finished task=audit:durable-harness-generation, state=done, outcome=AUDITED
 - 2026-12-02T02:33:27+01:00 notes-added task=fix-durable-harness-generation-1, text=convert on JSON; find other struct round trips
 - 2026-12-02T02:35:42+01:00 fix-added task=fix-durable-harness-tasks-1, source=durable-harness-tasks, findings=2
 - 2026-12-02T02:35:42+01:00 audit-done task=durable-harness-tasks, findings=2, fix=fix-durable-harness-tasks-1
@@ -339,3 +335,7 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 - 2026-12-02T02:48:53+01:00 for-david task=durable-harness-tool, item=The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!("durable-harness-scheduler-2"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands.
 - 2026-12-02T02:48:53+01:00 for-david task=durable-harness-tool, item=There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists.
 - 2026-12-02T02:48:53+01:00 finished task=durable-harness-tool, state=done, outcome=DONE
+- 2026-12-02T02:48:53+01:00 claim task=durable-harness-scheduler-2, slot=1, attempt=1
+- 2026-12-02T02:48:53+01:00 audit-claim task=durable-harness-tool, attempt=1
+- 2026-12-02T02:48:53+01:00 started task=durable-harness-scheduler-2, agent=2472
+- 2026-12-02T02:48:53+01:00 started task=audit:durable-harness-tool, agent=2473
