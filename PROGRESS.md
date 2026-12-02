@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 41 done, 0 failed, 0 deferred, 3 running, 86 todo, of 130.
+Tasks: 41 done, 0 failed, 0 deferred, 4 running, 85 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 15 of 28 done
 - Phase 2: 7 of 21 done
@@ -16,8 +16,8 @@ Tasks: 41 done, 0 failed, 0 deferred, 3 running, 86 todo, of 130.
 
 ## Next
 
-Ready: durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
-Running: codemode-vm (agent 2428, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-sqlite-schema (agent 2426, slot 2).
+Ready: durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff.
+Running: codemode-vm (agent 2428, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-sqlite-schema (agent 2426, slot 2), durable-env-node (agent 2429, slot 1).
 
 ## For David
 
@@ -216,8 +216,6 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 
 ## Last events
 
-- 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-generation, text=build records with the key-order helpers
-- 2026-12-02T00:54:54+01:00 done task=fix-ai-retry-http-1, commit=c28ec3c7a2b464d3085b916efdba02126695eb70
 - 2026-12-02T00:54:54+01:00 for-david task=fix-ai-retry-http-1, item=none new. The bigint/undefined conversion question is already listed for David.
 - 2026-12-02T00:54:54+01:00 finished task=fix-ai-retry-http-1, state=done, outcome=DONE
 - 2026-12-02T00:54:54+01:00 claim task=codemode-declarations, slot=4, attempt=1
@@ -246,3 +244,5 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 - 2026-12-02T01:05:37+01:00 notes-added task=ai-api-shared, text=move V8 JSON.parse messages to pi-js for codemode
 - 2026-12-02T01:06:04+01:00 done task=ai-faux, commit=23177919cf281b50134ddf6b5b3844be794dbdc0
 - 2026-12-02T01:06:04+01:00 finished task=ai-faux, state=done, outcome=DONE
+- 2026-12-02T01:06:04+01:00 claim task=durable-env-node, slot=1, attempt=1
+- 2026-12-02T01:06:04+01:00 started task=durable-env-node, agent=2429

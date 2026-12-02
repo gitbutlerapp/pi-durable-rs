@@ -3480,7 +3480,7 @@ done = "python3 scripts/check-task.py durable-env-node"
 notes = "Processes in their own process group (killpg on abort), file watching with notify (workspace dependency), spill to temp files as upstream."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2429
 slot = 1
 reason = ""
 
