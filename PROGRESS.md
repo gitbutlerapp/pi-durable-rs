@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:00:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:04:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 143 done, 0 failed, 0 deferred, 4 running, 28 todo, of 175.
+Tasks: 143 done, 0 failed, 0 deferred, 4 running, 29 todo, of 176.
 - Phase 0: 4 of 4 done
 - Phase 1: 32 of 34 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
-- Phase 5: 14 of 17 done
+- Phase 5: 14 of 18 done
 
 ## Next
 
-Ready: durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
+Ready: fix-fix-ca-skills-1-1, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
 Running: diff-schema (agent 2560, slot 2), telemetry-memory (agent 2565, slot 3), compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4).
 
 ## For David
@@ -85,6 +85,8 @@ Found during the port:
 - 2026-12-02 diff-chord-delta: audit finding [other] crates/chord/src/delta/mod.rs:23: upstream's `assertSafePath`, `okRef` and the `#` check take any non-negative integer. A segment like `1e21` on an object writes the key `"1e+21"`, and a path id of `1e21` defines and resolves. Rust stores segments and ids as `usize` (`non_negative_integer`, line 476). It refuses them with `UnsafePathError`, `bad path id` (line 1165) or `# shape` (line 1265). The file header records this, but the PORTING.md "Deviations from upstream" table does not list it. The tests avoid it (tests/diff/main.rs:868, 917).
 - 2026-12-02 diff-chord-delta: audit finding [other] crates/chord/src/delta/mod.rs:489: upstream keeps a splice index, remove count or trim count of 2^64 or more as the number it was given, so a decoded op's JSON text says `1e+21`. Rust's `non_negative_count` saturates it to `usize::MAX`, and `Op::to_json` and `WireOp::to_json` then write `18446744073709552000`. The header mentions only the saturation, not that the op text changes. The test hides it with `below_2_64` (tests/diff/main.rs:917-933). Keeping the original number would need a different count type in `Op`.
 - 2026-12-02 schema-coerce-typebox: Raise skip_limit for schema-coerce-typebox in tasks.toml from 10 to 15. 15% of 221 cases allows exactly 33 skips, 16 leaves some margin. With that change check-task passes and the branch can land unchanged. The 33 js-only skips are every case whose value or schema is a bigint or undefined. There are 25 bigint cases: Type.Literal(Nn) twice 7, BigInt(...) values under Boolean, Null, Number and String, and Type.Array(Type.BigInt()). There are 8 undefined cases: Any 2, Unknown 2, Array 9, Boolean 23 (second), Null 17, Number 19, String 14, and Object 7 with { x: undefined }. pi-schema's Rust coercer takes serde_json::Value, which has no bigint or undefined (coerce.rs, "Deviations"), so none of these can run. The two Symbol cases are upstream's own it.skip and are ported as upstream-skips ignores, which don't count against the limit.
+- 2026-12-02 fix-ca-skills-1: audit finding [other] crates/pi-yaml/src/lib.rs:45: upstream on Node 24.22.3 with the default stack parses nesting up to about 1,680 levels for block maps, 1,780 for flow maps and 1,890 for flow and block sequences, then reports "Maximum call stack size exceeded" where the stack ran out (for example line 1, column 1813 for a 1,900-deep flow sequence). Rust fails at depth 1,001, so depths from 1,001 up to those limits parse upstream and fail in Rust, and past both limits the error position differs. Node's limit also depends on how deep the caller already is, so matching it exactly needs a decision.
+- 2026-12-02 fix-ca-skills-1: audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision.
 
 ## Score
 
@@ -302,7 +304,7 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
-| fix-ca-skills-1 | running |  |  |
+| fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
@@ -469,11 +471,6 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 
 ## Last events
 
-- 2026-12-02T06:49:21+01:00 for-david task=diff-chord-delta, item=audit finding [other] crates/chord/src/delta/mod.rs:489: upstream keeps a splice index, remove count or trim count of 2^64 or more as the number it was given, so a decoded op's JSON text says `1e+21`. Rust's `non_negative_count` saturates it to `usize::MAX`, and `Op::to_json` and `WireOp::to_json` then write `18446744073709552000`. The header mentions only the saturation, not that the op text changes. The test hides it with `below_2_64` (tests/diff/main.rs:917-933). Keeping the original number would need a different count type in `Op`.
-- 2026-12-02T06:49:21+01:00 fix-added task=fix-diff-chord-delta-1, source=diff-chord-delta, findings=1
-- 2026-12-02T06:49:21+01:00 audit-done task=diff-chord-delta, findings=3, fix=fix-diff-chord-delta-1
-- 2026-12-02T06:49:21+01:00 finished task=audit:diff-chord-delta, state=done, outcome=AUDITED
-- 2026-12-02T06:49:27+01:00 notes-added task=fix-diff-chord-delta-1, text=keep refusal for >=2^64, record in PORTING.md; cover integer segments on objects
 - 2026-12-02T06:52:43+01:00 deferred task=schema-coerce-typebox, reason=All work is committed on task/schema-coerce-typebox in slot-4, 3 wip commits on main 91268e5. Every non-skipped case passes. clippy is clean on pi-schema, and the whole pi-schema test suite passes. The only check-task failure is the skip limit: 33 js-only skips against 22 allowed at 10%. I didn't run land.sh, because it runs check-task and would fail. Once the limit is raised, a retry only needs to run `scripts/land.sh schema-coerce-typebox` from the slot. The `Type` helper in the test file returns the JSON that TypeBox 1.3.27 at the pin gives. I got it by running JSON.stringify on each builder with node against .cache/upstream/<pin>/node_modules/typebox, read only. Tuples have draft-7 `items` arrays, records use patternProperties, and optional properties are left out of `required`. The 3.14 literals needed `#![allow(clippy::approx_constant)]` at the top of the test file. The -0 change is visible to other crates that use pi-schema coercion, such as pi-ai tool arguments, but only for th
 - 2026-12-02T06:52:43+01:00 for-david task=schema-coerce-typebox, item=Raise skip_limit for schema-coerce-typebox in tasks.toml from 10 to 15. 15% of 221 cases allows exactly 33 skips, 16 leaves some margin. With that change check-task passes and the branch can land unchanged. The 33 js-only skips are every case whose value or schema is a bigint or undefined. There are 25 bigint cases: Type.Literal(Nn) twice 7, BigInt(...) values under Boolean, Null, Number and String, and Type.Array(Type.BigInt()). There are 8 undefined cases: Any 2, Unknown 2, Array 9, Boolean 23 (second), Null 17, Number 19, String 14, and Object 7 with { x: undefined }. pi-schema's Rust coercer takes serde_json::Value, which has no bigint or undefined (coerce.rs, "Deviations"), so none of these can run. The two Symbol cases are upstream's own it.skip and are ported as upstream-skips ignores, which don't count against the limit.
 - 2026-12-02T06:52:43+01:00 finished task=schema-coerce-typebox, state=done, outcome=DEFERRED
@@ -499,3 +496,8 @@ After fix-diff-chord-delta-1 at 2026-12-02T06:59:34+01:00:
 - 2026-12-02T06:59:44+01:00 audit-claim task=fix-ca-skills-1, attempt=1
 - 2026-12-02T06:59:44+01:00 started task=durable-session-tests-2, agent=2567
 - 2026-12-02T06:59:44+01:00 started task=audit:fix-ca-skills-1, agent=2568
+- 2026-12-02T07:04:46+01:00 for-david task=fix-ca-skills-1, item=audit finding [other] crates/pi-yaml/src/lib.rs:45: upstream on Node 24.22.3 with the default stack parses nesting up to about 1,680 levels for block maps, 1,780 for flow maps and 1,890 for flow and block sequences, then reports "Maximum call stack size exceeded" where the stack ran out (for example line 1, column 1813 for a 1,900-deep flow sequence). Rust fails at depth 1,001, so depths from 1,001 up to those limits parse upstream and fail in Rust, and past both limits the error position differs. Node's limit also depends on how deep the caller already is, so matching it exactly needs a decision.
+- 2026-12-02T07:04:46+01:00 for-david task=fix-ca-skills-1, item=audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision.
+- 2026-12-02T07:04:47+01:00 fix-added task=fix-fix-ca-skills-1-1, source=fix-ca-skills-1, findings=4
+- 2026-12-02T07:04:47+01:00 audit-done task=fix-ca-skills-1, findings=6, fix=fix-fix-ca-skills-1-1
+- 2026-12-02T07:04:47+01:00 finished task=audit:fix-ca-skills-1, state=done, outcome=AUDITED
