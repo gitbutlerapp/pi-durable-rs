@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:21:15+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:21:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 117 done, 0 failed, 0 deferred, 4 running, 44 todo, of 165.
+Tasks: 118 done, 0 failed, 0 deferred, 3 running, 44 todo, of 165.
 - Phase 0: 4 of 4 done
 - Phase 1: 22 of 30 done
 - Phase 2: 26 of 30 done
 - Phase 3: 27 of 34 done
-- Phase 4: 31 of 52 done
+- Phase 4: 32 of 52 done
 - Phase 5: 7 of 15 done
 
 ## Next
 
-Ready: ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
-Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), ai-anthropic-tests-1 (agent 2533, slot 4), fix-durable-api-1 (agent 2526, slot 1).
+Ready: fix-ca-model-runtime-src-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
+Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), ai-anthropic-tests-1 (agent 2533, slot 4).
 
 ## For David
 
@@ -367,6 +367,7 @@ After fix-durable-api-1 at 2026-12-02T05:21:11+01:00:
 | fix-ai-codex-src-1 | 2026-12-02T04:58 | 1 | b4b578ca8 |
 | fix-durable-images-2 | 2026-12-02T04:50 | 1 | 1492530cb |
 | fix-ai-oauth-providers-1 | 2026-12-02T05:08 | 1 | 43028f1dd |
+| fix-durable-api-1 | 2026-12-02T05:21 | 1 | 6a2458c35 |
 | fix-durable-api-2 | 2026-12-02T05:08 | 1 | 676793fe1 |
 | fix-chord-delta-diff-1 | 2026-12-02T05:19 | 1 | 43da06a7b |
 
@@ -377,8 +378,6 @@ After fix-durable-api-1 at 2026-12-02T05:21:11+01:00:
 
 ## Last events
 
-- 2026-12-02T05:08:40+01:00 claim task=chord-delta-diff, slot=3, attempt=1
-- 2026-12-02T05:08:40+01:00 claim task=chord-delta-pending, slot=4, attempt=1
 - 2026-12-02T05:08:40+01:00 audit-claim task=ca-model-runtime-src, attempt=1
 - 2026-12-02T05:08:40+01:00 started task=fix-durable-api-1, agent=2526
 - 2026-12-02T05:08:40+01:00 started task=chord-delta-diff, agent=2527
@@ -407,3 +406,5 @@ After fix-durable-api-1 at 2026-12-02T05:21:11+01:00:
 - 2026-12-02T05:19:50+01:00 finished task=fix-chord-delta-diff-1, state=done, outcome=DONE
 - 2026-12-02T05:19:50+01:00 claim task=ai-anthropic-tests-1, slot=4, attempt=1
 - 2026-12-02T05:21:15+01:00 started task=ai-anthropic-tests-1, agent=2533
+- 2026-12-02T05:21:34+01:00 done task=fix-durable-api-1, commit=6a2458c35079bda6359e6e35d9dbdc0f10d7bbf2
+- 2026-12-02T05:21:34+01:00 finished task=fix-durable-api-1, state=done, outcome=DONE
