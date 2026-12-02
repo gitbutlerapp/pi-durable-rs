@@ -409,11 +409,11 @@ pub trait ConversationHandle: Send + Sync {
         submission: SubmissionDraft,
         context: &Context,
     ) -> BoxFuture<'static, Result<Arc<dyn Submission>, AbortReason>>;
-    async fn admit(
-        &self,
-        tx: &dyn Tx,
+    fn admit<'a>(
+        &'a self,
+        tx: &'a dyn Tx,
         submission: SubmissionDraft,
-    ) -> Result<SubmissionId, AbortReason>;
+    ) -> BoxFuture<'a, Result<SubmissionId, AbortReason>>;
     /// `Conversation.abort()`: withdraw queued inputs, abort the ordinary ownership scope, and wait until it is idle.
     fn abort(
         &self,
@@ -639,7 +639,6 @@ pub struct ExecuteToolOptions {
 
 /// Operations available to one tool invocation. A wrapper can wrap it in its own implementation. Every operation
 /// rejects after the invocation ends.
-#[async_trait]
 pub trait ToolExecutionApi:
     DocumentObserver + DocumentReader + crate::harness::parks::ParkCarrier + Send + Sync
 {
@@ -653,7 +652,7 @@ pub trait ToolExecutionApi:
     /// The tool task's phase snapshot.
     fn registry(&self) -> Arc<dyn RegistrySnapshot>;
     /// The calling conversation's agent, as the tool task's phase resolved it.
-    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason>;
+    fn agent<'a>(&'a self, context: &'a Context) -> BoxFuture<'a, Result<Agent, AbortReason>>;
     /// The current `HarnessOptions.models`, read at each access: the catalog, credentials, and request transforms.
     fn models(&self) -> Arc<dyn Models>;
     /// Built by `HarnessOptions.env` for this call; `None` without an environment.
@@ -679,7 +678,11 @@ pub trait ToolExecutionApi:
     /// Record a model-visible remark about this call. Fails after the run ended.
     fn diagnostic(&self, diagnostic: ToolDiagnostic) -> Result<(), AbortReason>;
     /// Replace running details; the last value becomes the result details when the result omits `details`.
-    async fn details(&self, value: JsonValue, context: &Context) -> Result<(), AbortReason>;
+    fn details<'a>(
+        &'a self,
+        value: JsonValue,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<(), AbortReason>>;
     /// A commit of this call's task; `options` may defer storing it (`CommitPersistence`). The commit takes its place
     /// on the line at the call, not at the first poll, as `TaskRuntime::commit` does.
     fn commit(
@@ -688,48 +691,52 @@ pub trait ToolExecutionApi:
         context: &Context,
         options: Option<CommitOptions>,
     ) -> BoxFuture<'static, Result<CommitValue, AbortReason>>;
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason>;
-    async fn memo_or(
-        &self,
-        name: &str,
+    fn memo<'a>(
+        &'a self,
+        name: &'a str,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<JsonValue>, AbortReason>>;
+    fn memo_or<'a>(
+        &'a self,
+        name: &'a str,
         candidate: JsonValue,
-        context: &Context,
-    ) -> Result<JsonValue, AbortReason>;
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<JsonValue, AbortReason>>;
     /// A signal key's committed state in this call's task, as `TaskRuntime.readSignal()`.
-    async fn read_signal(
-        &self,
-        token: &SignalToken,
-        key: &str,
-        context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason>;
+    fn read_signal<'a>(
+        &'a self,
+        token: &'a SignalToken,
+        key: &'a str,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<SignalState>, AbortReason>>;
     /// Create a task in one commit. A child task of a tool that is not replay-safe defaults to `abandonOnRestart`: the
     /// tool never resumes after a restart, so nothing awaits the child then. With a `key`, validated like a nested
     /// call's, the task is recorded under it in the same commit, and a later call with the key, in this run, a rerun,
     /// or a run after a wake, returns that task; another task kind, other input, or a key a nested call uses throws.
     /// After a wake (`wake` set) a key is required.
-    async fn create_task(
-        &self,
-        task: &dyn CreatableTask,
+    fn create_task<'a>(
+        &'a self,
+        task: &'a dyn CreatableTask,
         input: JsonValue,
         options: ToolTaskOptions,
-        context: &Context,
-    ) -> Result<TaskId, AbortReason>;
-    async fn get_task(
-        &self,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<TaskId, AbortReason>>;
+    fn get_task<'a>(
+        &'a self,
         id: TaskId,
-        context: &Context,
-    ) -> Result<Option<TaskRecord>, AbortReason>;
-    async fn wait_for_task(
-        &self,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<TaskRecord>, AbortReason>>;
+    fn wait_for_task<'a>(
+        &'a self,
         id: TaskId,
-        context: &Context,
-    ) -> Result<SettledTask, AbortReason>;
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<SettledTask, AbortReason>>;
     /// Invocation-bound handle of an existing conversation, such as one this tool created in `commit()`.
-    async fn conversation(
-        &self,
+    fn conversation<'a>(
+        &'a self,
         id: ConversationId,
-        context: &Context,
-    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason>;
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<Arc<dyn ConversationHandle>>, AbortReason>>;
     /// Run tool `name` as a nested call of this one and wait for its result. The nested call is its own `pi.tool`
     /// task, owned by this call: it resolves the tool among the conversation's tools, validates, runs the `ToolTask`
     /// hooks (which see `call.parent`), applies output limits and the tool's replay policy, and reports progress in
@@ -760,31 +767,33 @@ pub trait ToolExecutionApi:
     /// Awaiting a nested call holds this call's invocation for as long as it takes, also while it is parked; a tool
     /// that starts calls with `execute_tool_started` and parks on their tasks (`ToolPark::Wait`) lets the Session go
     /// idle instead.
-    async fn execute_tool(
-        &self,
-        name: &str,
+    fn execute_tool<'a>(
+        &'a self,
+        name: &'a str,
         args: JsonValue,
-        context: &Context,
+        context: &'a Context,
         options: Option<ExecuteToolOptions>,
-    ) -> Result<NestedToolExecutionResult, AbortReason>;
+    ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>>;
     /// As `execute_tool` (`wait: false`), but returns once the nested call is started or found, with a handle to its
     /// result.
-    async fn execute_tool_started(
-        &self,
-        name: &str,
+    fn execute_tool_started<'a>(
+        &'a self,
+        name: &'a str,
         args: JsonValue,
-        context: &Context,
+        context: &'a Context,
         options: Option<ExecuteToolOptions>,
-    ) -> Result<Arc<dyn NestedToolCall>, AbortReason>;
+    ) -> BoxFuture<'a, Result<Arc<dyn NestedToolCall>, AbortReason>>;
 }
 
 /// A nested call started without waiting for it (`executeTool()` with `wait: false`).
-#[async_trait]
 pub trait NestedToolCall: Send + Sync {
     /// The nested call's tool task, for a park's `wait.on`.
     fn task_id(&self) -> TaskId;
     /// The stored result once the nested call is terminal; otherwise waits for it.
-    async fn result(&self, context: &Context) -> Result<NestedToolExecutionResult, AbortReason>;
+    fn result<'a>(
+        &'a self,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>>;
 }
 
 /// `ToolRegistration.replay`.
@@ -1763,11 +1772,11 @@ pub trait Conversation: Send + Sync {
     /// `Submission` or other Harness reads inside the callback: they wait for the commit holding the line. Its
     /// `pi.durable.submit` span covers the admission only, so its `result` is provisional. Throws for a transaction of
     /// another Session.
-    async fn admit(
-        &self,
-        tx: &dyn Tx,
+    fn admit<'a>(
+        &'a self,
+        tx: &'a dyn Tx,
         submission: SubmissionDraft,
-    ) -> Result<SubmissionId, AbortReason>;
+    ) -> BoxFuture<'a, Result<SubmissionId, AbortReason>>;
     /// Admit a write of a `pi.reset` entry that starts a new context, carrying `handoff` as a user message when given.
     /// Resolves after admission; while busy, it is placed at the next boundary.
     fn reset(
@@ -1972,43 +1981,46 @@ pub trait Harness: Session + Any {
 
 /// What a hook may use: committed reads and the asking task's memos, which hooks and the task share. Hooks run off the
 /// Session line, so reads see what is committed when they run; a hook rerun after a crash may see more.
-#[async_trait]
 pub trait HookApi: DocumentReader + Send + Sync {
     fn task_id(&self) -> TaskId;
     fn conversation_id(&self) -> ConversationId;
     /// The current `HarnessOptions.models`, read at each access.
     fn models(&self) -> Arc<dyn Models>;
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason>;
-    async fn memo_or(
+    fn memo(
+        &self,
+        name: &str,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonValue>, AbortReason>>;
+    fn memo_or(
         &self,
         name: &str,
         candidate: JsonValue,
         context: &Context,
-    ) -> Result<JsonValue, AbortReason>;
+    ) -> BoxFuture<'static, Result<JsonValue, AbortReason>>;
     /// A signal key's committed state in the asking task, as `TaskRuntime.readSignal()`.
-    async fn read_signal(
+    fn read_signal(
         &self,
         token: &SignalToken,
         key: &str,
         context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<SignalState>, AbortReason>>;
     /// The Harness clock. Fails once the invocation ended.
     fn now(&self) -> Result<f64, AbortReason>;
     /// Committed entry visible from the task's conversation, as `TaskRuntime.entry()`.
-    async fn entry(
+    fn entry(
         &self,
         id: EntryId,
         context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>>;
     /// Committed raw history of the task's conversation, as `TaskRuntime.entries()`. `query.conversation_id` is
     /// ignored.
-    async fn entries(
+    fn entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
         context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>>;
 }
 
 /// What a hook returns: `T`, or `None` for no decision, sync or async.

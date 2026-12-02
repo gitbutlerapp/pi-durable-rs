@@ -523,7 +523,6 @@ impl DocumentReader for EmptyHookApi {
     }
 }
 
-#[async_trait]
 impl HookApi for EmptyHookApi {
     fn task_id(&self) -> TaskId {
         unreachable!("the hook API is empty")
@@ -534,46 +533,46 @@ impl HookApi for EmptyHookApi {
     fn models(&self) -> Arc<dyn Models> {
         unreachable!("the hook API is empty")
     }
-    async fn memo(
+    fn memo(
         &self,
         _name: &str,
         _context: &Context,
-    ) -> Result<Option<JsonValue>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> {
         unreachable!("the hook API is empty")
     }
-    async fn memo_or(
+    fn memo_or(
         &self,
         _name: &str,
         _candidate: JsonValue,
         _context: &Context,
-    ) -> Result<JsonValue, AbortReason> {
+    ) -> BoxFuture<'static, Result<JsonValue, AbortReason>> {
         unreachable!("the hook API is empty")
     }
-    async fn read_signal(
+    fn read_signal(
         &self,
         _token: &SignalToken,
         _key: &str,
         _context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<SignalState>, AbortReason>> {
         unreachable!("the hook API is empty")
     }
     fn now(&self) -> Result<f64, AbortReason> {
         unreachable!("the hook API is empty")
     }
-    async fn entry(
+    fn entry(
         &self,
         _id: EntryId,
         _context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
         unreachable!("the hook API is empty")
     }
-    async fn entries(
+    fn entries(
         &self,
         _query: EntryQuery,
         _limit: usize,
         _cursor: Option<Cursor>,
         _context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
         unreachable!("the hook API is empty")
     }
 }

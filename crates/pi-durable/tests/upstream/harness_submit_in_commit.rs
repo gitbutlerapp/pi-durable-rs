@@ -23,7 +23,6 @@
 use std::convert::Infallible;
 use std::sync::{Arc, LazyLock};
 
-use async_trait::async_trait;
 use chord::context::{Context, with_telemetry};
 use chord::delta::{Draft, Json};
 use futures::FutureExt;
@@ -397,136 +396,161 @@ impl Wrapped<'_> {
     }
 }
 
-#[async_trait]
 impl Tx for Wrapped<'_> {
-    async fn conversation(
+    fn conversation(
         &self,
         id: ConversationId,
-    ) -> Result<Option<ConversationRecord>, AbortReason> {
-        self.method("conversation")?.conversation(id).await
+    ) -> BoxFuture<'static, Result<Option<ConversationRecord>, AbortReason>> {
+        match self.method("conversation") {
+            Ok(tx) => tx.conversation(id),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn entry(&self, id: EntryId) -> Result<Option<EntryRecord>, AbortReason> {
-        self.method("entry")?.entry(id).await
+    fn entry(&self, id: EntryId) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+        match self.method("entry") {
+            Ok(tx) => tx.entry(id),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn task(&self, id: TaskId) -> Result<Option<TaskRecord>, AbortReason> {
-        self.method("task")?.task(id).await
+    fn task(&self, id: TaskId) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>> {
+        match self.method("task") {
+            Ok(tx) => tx.task(id),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn scan_conversations(
+    fn scan_conversations(
         &self,
         query: ConversationQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<ConversationRecord, Cursor>, AbortReason> {
-        self.method("scanConversations")?
-            .scan_conversations(query, limit, cursor)
-            .await
+    ) -> BoxFuture<'static, Result<Page<ConversationRecord, Cursor>, AbortReason>> {
+        match self.method("scanConversations") {
+            Ok(tx) => tx.scan_conversations(query, limit, cursor),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn scan_entries(
+    fn scan_entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
-        self.method("scanEntries")?
-            .scan_entries(query, limit, cursor)
-            .await
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
+        match self.method("scanEntries") {
+            Ok(tx) => tx.scan_entries(query, limit, cursor),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn latest_head_marker(
+    fn latest_head_marker(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<Option<HeadMarker>, AbortReason> {
-        self.method("latestHeadMarker")?
-            .latest_head_marker(conversation_id)
-            .await
+    ) -> BoxFuture<'static, Result<Option<HeadMarker>, AbortReason>> {
+        match self.method("latestHeadMarker") {
+            Ok(tx) => tx.latest_head_marker(conversation_id),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn latest_entry_id(
+    fn latest_entry_id(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<Option<EntryId>, AbortReason> {
-        self.method("latestEntryId")?
-            .latest_entry_id(conversation_id)
-            .await
+    ) -> BoxFuture<'static, Result<Option<EntryId>, AbortReason>> {
+        match self.method("latestEntryId") {
+            Ok(tx) => tx.latest_entry_id(conversation_id),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn scan_tasks(
+    fn scan_tasks(
         &self,
         query: TaskQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<TaskRecord, Cursor>, AbortReason> {
-        self.method("scanTasks")?
-            .scan_tasks(query, limit, cursor)
-            .await
+    ) -> BoxFuture<'static, Result<Page<TaskRecord, Cursor>, AbortReason>> {
+        match self.method("scanTasks") {
+            Ok(tx) => tx.scan_tasks(query, limit, cursor),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn submission(&self, id: SubmissionId) -> Result<Option<SubmissionRecord>, AbortReason> {
-        self.method("submission")?.submission(id).await
+    fn submission(
+        &self,
+        id: SubmissionId,
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>> {
+        match self.method("submission") {
+            Ok(tx) => tx.submission(id),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn submission_by_request(
+    fn submission_by_request(
         &self,
         conversation_id: ConversationId,
         request_id: &str,
-    ) -> Result<Option<SubmissionRecord>, AbortReason> {
-        self.method("submissionByRequest")?
-            .submission_by_request(conversation_id, request_id)
-            .await
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>> {
+        match self.method("submissionByRequest") {
+            Ok(tx) => tx.submission_by_request(conversation_id, request_id),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn create_conversation(
+    fn create_conversation(
         &self,
         ownership: ConversationOwnership,
-    ) -> Result<ConversationRecord, AbortReason> {
-        self.method("createConversation")?
-            .create_conversation(ownership)
-            .await
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>> {
+        match self.method("createConversation") {
+            Ok(tx) => tx.create_conversation(ownership),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn fork_conversation(
+    fn fork_conversation(
         &self,
         parent_conversation_id: ConversationId,
         at: EntryId,
         ownership: ConversationOwnership,
-    ) -> Result<ConversationRecord, AbortReason> {
-        self.method("forkConversation")?
-            .fork_conversation(parent_conversation_id, at, ownership)
-            .await
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>> {
+        match self.method("forkConversation") {
+            Ok(tx) => tx.fork_conversation(parent_conversation_id, at, ownership),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn append_entry(
+    fn append_entry(
         &self,
         conversation_id: ConversationId,
         value: EntryDraft,
-    ) -> Result<EntryRecord, AbortReason> {
-        self.method("appendEntry")?
-            .append_entry(conversation_id, value)
-            .await
+    ) -> BoxFuture<'static, Result<EntryRecord, AbortReason>> {
+        match self.method("appendEntry") {
+            Ok(tx) => tx.append_entry(conversation_id, value),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn create_task(
+    fn create_task(
         &self,
         task: &dyn CreatableTask,
         input: JsonValue,
         options: TaskOptions,
-    ) -> Result<TaskId, AbortReason> {
-        self.method("createTask")?
-            .create_task(task, input, options)
-            .await
+    ) -> BoxFuture<'static, Result<TaskId, AbortReason>> {
+        match self.method("createTask") {
+            Ok(tx) => tx.create_task(task, input, options),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
-    async fn create_submission(
+    fn create_submission(
         &self,
         create: SubmissionCreate,
-    ) -> Result<SubmissionRecord, AbortReason> {
-        self.method("createSubmission")?
-            .create_submission(create)
-            .await
+    ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>> {
+        match self.method("createSubmission") {
+            Ok(tx) => tx.create_submission(create),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
     fn settle_submission(&self, id: SubmissionId, settlement: SubmissionSettlement) {
@@ -550,17 +574,24 @@ impl Tx for Wrapped<'_> {
         }
     }
 
-    async fn doc(
+    fn doc(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         seed: Option<JsonValue>,
-    ) -> Result<Draft, AbortReason> {
-        self.tx.doc(token, args, seed).await
+    ) -> BoxFuture<'static, Result<Draft, AbortReason>> {
+        self.tx.doc(token, args, seed)
     }
 
-    async fn retire_doc(&self, token: &AnyDocToken, args: DocArgs) -> Result<(), AbortReason> {
-        self.method("retireDoc")?.retire_doc(token, args).await
+    fn retire_doc(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        match self.method("retireDoc") {
+            Ok(tx) => tx.retire_doc(token, args),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

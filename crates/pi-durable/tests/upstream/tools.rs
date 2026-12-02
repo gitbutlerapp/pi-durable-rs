@@ -135,7 +135,6 @@ impl DocumentObserver for FakeApi {
 
 impl pi_durable::harness::parks::ParkCarrier for FakeApi {}
 
-#[async_trait]
 impl ToolExecutionApi for FakeApi {
     fn task_id(&self) -> TaskId {
         TaskId(1)
@@ -156,19 +155,21 @@ impl ToolExecutionApi for FakeApi {
         unreachable!("the tools never call it")
     }
     /// Without a model, `read` treats it as one that sees images.
-    async fn agent(&self, _context: &Context) -> Result<Agent, AbortReason> {
-        Ok(Agent {
-            model: self.model.as_ref().map(|(model, _)| model.clone()),
-            thinking_level: ModelThinkingLevel::Off,
-            extensions: Vec::new(),
-            tools: Vec::new(),
-            callable: Vec::new(),
-            deferred: Vec::new(),
-            sections: Vec::new(),
-            instructions: None,
-            cwd: None,
-            max_turns: None,
-            compaction: None,
+    fn agent<'a>(&'a self, _context: &'a Context) -> BoxFuture<'a, Result<Agent, AbortReason>> {
+        Box::pin(async move {
+            Ok(Agent {
+                model: self.model.as_ref().map(|(model, _)| model.clone()),
+                thinking_level: ModelThinkingLevel::Off,
+                extensions: Vec::new(),
+                tools: Vec::new(),
+                callable: Vec::new(),
+                deferred: Vec::new(),
+                sections: Vec::new(),
+                instructions: None,
+                cwd: None,
+                max_turns: None,
+                compaction: None,
+            })
         })
     }
     fn models(&self) -> Arc<dyn Models> {
@@ -209,8 +210,12 @@ impl ToolExecutionApi for FakeApi {
         self.diagnostics.lock().push(diagnostic);
         Ok(())
     }
-    async fn details(&self, _value: JsonValue, _context: &Context) -> Result<(), AbortReason> {
-        Ok(())
+    fn details<'a>(
+        &'a self,
+        _value: JsonValue,
+        _context: &'a Context,
+    ) -> BoxFuture<'a, Result<(), AbortReason>> {
+        Box::pin(async move { Ok(()) })
     }
     fn commit(
         &self,
@@ -220,76 +225,76 @@ impl ToolExecutionApi for FakeApi {
     ) -> BoxFuture<'static, Result<CommitValue, AbortReason>> {
         unreachable!("the tools never call it")
     }
-    async fn memo(
-        &self,
-        _name: &str,
-        _context: &Context,
-    ) -> Result<Option<JsonValue>, AbortReason> {
-        unreachable!("the tools never call it")
+    fn memo<'a>(
+        &'a self,
+        _name: &'a str,
+        _context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<JsonValue>, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
-    async fn memo_or(
-        &self,
-        _name: &str,
+    fn memo_or<'a>(
+        &'a self,
+        _name: &'a str,
         _candidate: JsonValue,
-        _context: &Context,
-    ) -> Result<JsonValue, AbortReason> {
-        unreachable!("the tools never call it")
+        _context: &'a Context,
+    ) -> BoxFuture<'a, Result<JsonValue, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
-    async fn read_signal(
-        &self,
-        _token: &SignalToken,
-        _key: &str,
-        _context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
-        unreachable!("the tools never call it")
+    fn read_signal<'a>(
+        &'a self,
+        _token: &'a SignalToken,
+        _key: &'a str,
+        _context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<SignalState>, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
-    async fn create_task(
-        &self,
-        _task: &dyn CreatableTask,
+    fn create_task<'a>(
+        &'a self,
+        _task: &'a dyn CreatableTask,
         _input: JsonValue,
         _options: ToolTaskOptions,
-        _context: &Context,
-    ) -> Result<TaskId, AbortReason> {
-        unreachable!("the tools never call it")
+        _context: &'a Context,
+    ) -> BoxFuture<'a, Result<TaskId, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
-    async fn get_task(
-        &self,
+    fn get_task<'a>(
+        &'a self,
         _id: TaskId,
-        _context: &Context,
-    ) -> Result<Option<TaskRecord>, AbortReason> {
-        unreachable!("the tools never call it")
+        _context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<TaskRecord>, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
-    async fn wait_for_task(
-        &self,
+    fn wait_for_task<'a>(
+        &'a self,
         _id: TaskId,
-        _context: &Context,
-    ) -> Result<SettledTask, AbortReason> {
-        unreachable!("the tools never call it")
+        _context: &'a Context,
+    ) -> BoxFuture<'a, Result<SettledTask, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
-    async fn conversation(
-        &self,
+    fn conversation<'a>(
+        &'a self,
         _id: ConversationId,
-        _context: &Context,
-    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason> {
-        unreachable!("the tools never call it")
+        _context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<Arc<dyn ConversationHandle>>, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
-    async fn execute_tool(
-        &self,
-        _name: &str,
+    fn execute_tool<'a>(
+        &'a self,
+        _name: &'a str,
         _args: JsonValue,
-        _context: &Context,
+        _context: &'a Context,
         _options: Option<ExecuteToolOptions>,
-    ) -> Result<NestedToolExecutionResult, AbortReason> {
-        unreachable!("the tools never call it")
+    ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
-    async fn execute_tool_started(
-        &self,
-        _name: &str,
+    fn execute_tool_started<'a>(
+        &'a self,
+        _name: &'a str,
         _args: JsonValue,
-        _context: &Context,
+        _context: &'a Context,
         _options: Option<ExecuteToolOptions>,
-    ) -> Result<Arc<dyn NestedToolCall>, AbortReason> {
-        unreachable!("the tools never call it")
+    ) -> BoxFuture<'a, Result<Arc<dyn NestedToolCall>, AbortReason>> {
+        Box::pin(async move { unreachable!("the tools never call it") })
     }
 }
 

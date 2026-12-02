@@ -157,12 +157,12 @@ impl Conversation for ConversationImpl {
         self.host.submissions.submit(self.id, submission, context)
     }
 
-    async fn admit(
-        &self,
-        tx: &dyn Tx,
+    fn admit<'a>(
+        &'a self,
+        tx: &'a dyn Tx,
         submission: SubmissionDraft,
-    ) -> Result<SubmissionId, AbortReason> {
-        self.host.submissions.admit(tx, self.id, submission).await
+    ) -> BoxFuture<'a, Result<SubmissionId, AbortReason>> {
+        self.host.submissions.admit(tx, self.id, submission)
     }
 
     fn reset(
@@ -1327,15 +1327,19 @@ impl ConversationHandle for BoundConversation {
         .boxed()
     }
 
-    async fn admit(
-        &self,
-        tx: &dyn Tx,
+    fn admit<'a>(
+        &'a self,
+        tx: &'a dyn Tx,
         submission: SubmissionDraft,
-    ) -> Result<SubmissionId, AbortReason> {
-        self.binding.check()?;
-        // The caller's commit carries its own context, so the invocation's abort is checked here.
-        self.binding.signal().throw_if_aborted()?;
-        self.submissions.admit(tx, self.id, submission).await
+    ) -> BoxFuture<'a, Result<SubmissionId, AbortReason>> {
+        let checked = self.binding.check().and_then(|()| {
+            // The caller's commit carries its own context, so the invocation's abort is checked here.
+            self.binding.signal().throw_if_aborted()
+        });
+        match checked {
+            Ok(()) => self.submissions.admit(tx, self.id, submission),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 
     fn abort(
@@ -2790,6 +2794,43 @@ pub(crate) mod tests {
             fn end(&self, _end: WatchEnd) -> Result<(), pi_js::AbortReason> {
                 Ok(())
             }
+        }
+
+        /// A table write takes effect at its call, and `admit()` checks for one at its call: an admission after an
+        /// append the callback has not awaited yet fails with `ReadAfterWrite`, as upstream's does.
+        #[tokio::test]
+        async fn conversation_admit_checks_for_a_table_write_at_the_call() {
+            let (harness, root) = opened().await;
+            let id = root.id();
+            let failure = commit_on(harness.as_ref(), move |tx| {
+                let root = root.clone();
+                async move {
+                    let appended = tx.append_entry(id, EntryDraft::new("note"));
+                    let admitted = root.admit(
+                        tx,
+                        SubmissionDraft {
+                            request_id: None,
+                            notify: None,
+                            draft: SubmissionDraftKind::Write {
+                                entry: EntryDraft::new("other"),
+                            },
+                        },
+                    );
+                    let failure = admitted.await.unwrap_err();
+                    appended.await?;
+                    Ok(failure)
+                }
+                .boxed()
+            })
+            .await
+            .unwrap();
+            assert!(
+                failure
+                    .downcast_ref::<crate::errors::ReadAfterWrite>()
+                    .is_some(),
+                "{failure:?}"
+            );
+            harness.close(&BACKGROUND_CONTEXT).await.unwrap();
         }
 
         #[tokio::test]

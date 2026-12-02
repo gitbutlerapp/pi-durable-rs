@@ -661,12 +661,15 @@ pub type HookInvoke<'a, H> =
     Box<dyn FnMut(&H) -> BoxFuture<'static, Result<(), AbortReason>> + Send + 'a>;
 
 /// Dispatches one hook of a task to every matching registered handler, in registry order of the phase snapshot.
-#[async_trait]
 pub trait HookRunner<H>: Send + Sync {
     /// Call `invoke` with each handler set that has a handler named `name`. An ordinary error from `invoke` is
     /// reported and the next handler runs; once the invocation is signalled, the error propagates. Composition happens
     /// inside `invoke`.
-    async fn each(&self, name: &str, invoke: HookInvoke<'_, H>) -> Result<(), AbortReason>;
+    fn each<'a>(
+        &'a self,
+        name: &'a str,
+        invoke: HookInvoke<'a, H>,
+    ) -> BoxFuture<'a, Result<(), AbortReason>>;
 }
 
 /// The change callback of `TaskRuntime::commit`: what the task commits with the transaction, and its next state.
@@ -681,7 +684,6 @@ pub type TaskCommitChange<'a, I, S, R> = Box<
 
 /// Operations of one task invocation. Every operation rejects after the invocation ends; watches acquired through it
 /// stop at invocation end.
-#[async_trait]
 pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sync {
     fn task_id(&self) -> TaskId;
     fn conversation_id(&self) -> ConversationId;
@@ -691,13 +693,16 @@ pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sy
     /// Registry snapshot of the current phase; refreshed at every phase boundary.
     fn registry(&self) -> Arc<dyn RegistrySnapshot>;
     /// The task's conversation's agent, resolved at most once per phase, at first use, and fixed for the phase.
-    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason>;
+    fn agent(&self, context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>>;
     /// `HarnessOptions.settings`, resolved at each access.
     fn settings(&self) -> Settings;
     /// `HarnessOptions.models`, resolved at each access.
     fn models(&self) -> Arc<dyn Models>;
     /// Calls `HarnessOptions.env` for the task's conversation; rejects with its error.
-    async fn env(&self, context: &Context) -> Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>;
+    fn env(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>>;
     /// Handlers of this task's name from the extensions its conversation selects, in extension order.
     fn hooks(&self) -> Arc<dyn HookRunner<H>>;
 
@@ -716,76 +721,87 @@ pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sy
         options: Option<CommitOptions>,
     ) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Read a durable memo of this task.
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason>;
+    fn memo(
+        &self,
+        name: &str,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonValue>, AbortReason>>;
     /// Store `candidate` unless a memo already exists; return the durable winner.
-    async fn memo_or(
+    fn memo_or(
         &self,
         name: &str,
         candidate: JsonValue,
         context: &Context,
-    ) -> Result<JsonValue, AbortReason>;
+    ) -> BoxFuture<'static, Result<JsonValue, AbortReason>>;
     /// A signal key's committed state, the value migrated to the token's version; `None` while nothing came. Fails
     /// when the stored value cannot be migrated or the migrated value does not match the schema.
-    async fn read_signal(
+    fn read_signal(
         &self,
         token: &SignalToken,
         key: &str,
         context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<SignalState>, AbortReason>>;
     /// Committed task record.
-    async fn get_task(
+    fn get_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<Option<TaskRecord>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>>;
     /// Resolve with the task's terminal receipt; rejects when the invocation ends.
-    async fn wait_for_task(
+    fn wait_for_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<SettledTask, AbortReason>;
+    ) -> BoxFuture<'static, Result<SettledTask, AbortReason>>;
     /// Abort a task this task owns, as `Harness.abortTask()` does, and resolve once it is terminal. Rejects for a task
     /// another owns; resolves at once for a terminal one.
-    async fn abort_owned(&self, id: TaskId, context: &Context) -> Result<(), AbortReason>;
+    fn abort_owned(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
     /// Live tasks this task owns directly, in ID order: also those an earlier invocation created, before a restart.
     /// Tasks in conversations it owns are not included. Copies of the committed records.
-    async fn owned_tasks(&self, context: &Context) -> Result<Vec<TaskRecord>, AbortReason>;
+    fn owned_tasks(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Vec<TaskRecord>, AbortReason>>;
     /// Outcomes of terminal tasks, in order; rejects when one is missing or not terminal. Used after a wait.
-    async fn outcomes(
+    fn outcomes(
         &self,
         ids: &[TaskId],
         context: &Context,
-    ) -> Result<Vec<TaskOutcome>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Vec<TaskOutcome>, AbortReason>>;
     /// Invocation-bound handle of an existing conversation, for example one this task owns; `None` when absent. Its
     /// operations and the submissions it returns reject after the invocation ends; admitted work stays durable.
-    async fn conversation(
+    fn conversation(
         &self,
         id: ConversationId,
         context: &Context,
-    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn ConversationHandle>>, AbortReason>>;
     /// Committed entry visible from the task's conversation.
-    async fn entry(
+    fn entry(
         &self,
         id: EntryId,
         context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>>;
     /// Committed raw history of the task's conversation, fork-aware, as `Conversation.entries()`: every entry, also
     /// those a compaction summary or reset left behind. Entries never change, so a range bounded by entry IDs reads the
     /// same before and after a compaction, and in a rerun after a crash. `query.conversation_id` is ignored.
-    async fn entries(
+    fn entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
         context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>>;
     /// Committed raw active transcript and model context, optionally cut off at the visible entry `at`.
-    async fn context(
+    fn context(
         &self,
         conversation_id: ConversationId,
         context: &Context,
         at: Option<EntryId>,
-    ) -> Result<ContextView, AbortReason>;
+    ) -> BoxFuture<'static, Result<ContextView, AbortReason>>;
     /// The Harness clock. Fails once the invocation ended.
     fn now(&self) -> Result<f64, AbortReason>;
     /// Call `callback` once after about `delay_ms` on the Harness's timer (`HarnessOptions.setTimer`), for pacing
@@ -801,12 +817,12 @@ pub trait TaskRuntime<I, S, R, H>: DocumentObserver + DocumentReader + Send + Sy
     /// `checkpoint`. Resolves once the sleep is stored, not when the time comes; the phase returns right after.
     /// Returning `Sleeping { until, checkpoint }` from `commit()` is the same sleep, for one that must commit together
     /// with other writes.
-    async fn sleep_until(
+    fn sleep_until(
         &self,
         until: f64,
         checkpoint: S,
         context: &Context,
-    ) -> Result<(), AbortReason>;
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
 }
 
 /// `initial(input)` of a task definition.
@@ -2101,82 +2117,87 @@ pub type HeadMarker = EntryRecord;
 /// Transaction surface of one Session commit callback.
 /// Table reads and creation results are trusted immutable values and may be shared with internal commit state; the
 /// Session may freeze them (its caches and context ranges keep them).
-#[async_trait]
+/// Every method does its checks and takes its place in the transaction at the call, as upstream's does before its
+/// first `await`, and returns a future that borrows nothing: calls started together, as in `Promise.all()`, see the
+/// transaction as it was at each call. A failed check is the future's error, as upstream's rejected promise.
 pub trait Tx: Send + Sync {
-    async fn conversation(
+    fn conversation(
         &self,
         id: ConversationId,
-    ) -> Result<Option<ConversationRecord>, AbortReason>;
-    async fn entry(&self, id: EntryId) -> Result<Option<EntryRecord>, AbortReason>;
-    async fn task(&self, id: TaskId) -> Result<Option<TaskRecord>, AbortReason>;
-    async fn scan_conversations(
+    ) -> BoxFuture<'static, Result<Option<ConversationRecord>, AbortReason>>;
+    fn entry(&self, id: EntryId) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>>;
+    fn task(&self, id: TaskId) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>>;
+    fn scan_conversations(
         &self,
         query: ConversationQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<ConversationRecord, Cursor>, AbortReason>;
-    async fn scan_entries(
+    ) -> BoxFuture<'static, Result<Page<ConversationRecord, Cursor>, AbortReason>>;
+    fn scan_entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>>;
     /// Newest visible entry of the conversation that carries a `head`.
-    async fn latest_head_marker(
+    fn latest_head_marker(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<Option<HeadMarker>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<HeadMarker>, AbortReason>>;
     /// ID of the newest entry visible from the conversation; `None` when it has none.
-    async fn latest_entry_id(
+    fn latest_entry_id(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<Option<EntryId>, AbortReason>;
-    async fn scan_tasks(
+    ) -> BoxFuture<'static, Result<Option<EntryId>, AbortReason>>;
+    fn scan_tasks(
         &self,
         query: TaskQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<TaskRecord, Cursor>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Page<TaskRecord, Cursor>, AbortReason>>;
     /// Committed submission record, such as one of `pi.live.run.inputs`; a placed input's `entry` is its transcript
     /// entry.
-    async fn submission(&self, id: SubmissionId) -> Result<Option<SubmissionRecord>, AbortReason>;
+    fn submission(
+        &self,
+        id: SubmissionId,
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>>;
     /// Committed submission with a conversation-scoped request ID.
-    async fn submission_by_request(
+    fn submission_by_request(
         &self,
         conversation_id: ConversationId,
         request_id: &str,
-    ) -> Result<Option<SubmissionRecord>, AbortReason>;
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>>;
 
     /// Create a conversation with explicitly selected ownership.
-    async fn create_conversation(
+    fn create_conversation(
         &self,
         ownership: ConversationOwnership,
-    ) -> Result<ConversationRecord, AbortReason>;
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>>;
     /// Create a history fork at one concrete visible entry with explicitly selected ownership.
-    async fn fork_conversation(
+    fn fork_conversation(
         &self,
         parent_conversation_id: ConversationId,
         at: EntryId,
         ownership: ConversationOwnership,
-    ) -> Result<ConversationRecord, AbortReason>;
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>>;
     /// Returned records are Session-owned immutable values and may be shared with commit listeners.
-    async fn append_entry(
+    fn append_entry(
         &self,
         conversation_id: ConversationId,
         value: EntryDraft,
-    ) -> Result<EntryRecord, AbortReason>;
-    async fn create_task(
+    ) -> BoxFuture<'static, Result<EntryRecord, AbortReason>>;
+    fn create_task(
         &self,
         task: &dyn CreatableTask,
         input: JsonValue,
         options: TaskOptions,
-    ) -> Result<TaskId, AbortReason>;
+    ) -> BoxFuture<'static, Result<TaskId, AbortReason>>;
     /// Create a raw submission record with a fresh ID. No admission rules apply: no busy check, no inbox queueing, no
     /// placement. Use `Conversation.submit()` or a conversation handle unless the caller implements admission itself.
-    async fn create_submission(
+    fn create_submission(
         &self,
         create: SubmissionCreate,
-    ) -> Result<SubmissionRecord, AbortReason>;
+    ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>>;
     /// Settle a queued or placed submission; only a placed input or continue can be answered, and a settled
     /// submission stays unchanged. Resolved against this transaction's latest record of the submission, so it works
     /// after table writes. Run tasks settle the inputs they answer.
@@ -2187,8 +2208,8 @@ pub trait Tx: Send + Sync {
     /// Deliver `value` to task `task_id` under `key`: stored in the task until a sleep on the key wakes on it, also
     /// when the task does not sleep on it yet. Reads the task, so it fails with `ReadAfterWrite` after the commit's
     /// first table write; the result is provisional until the commit is stored. Checks nothing about the caller.
-    /// The check runs at the call, as upstream's before its first `await`: deliveries started together, as in
-    /// `Promise.all()`, are all reads, each deciding against the keys the others staged.
+    /// Deliveries started together, as in `Promise.all()`, are all reads, each deciding against the keys the others
+    /// staged.
     fn signal(
         &self,
         task_id: TaskId,
@@ -2198,17 +2219,17 @@ pub trait Tx: Send + Sync {
     ) -> BoxFuture<'static, Result<SignalResult, AbortReason>>;
 
     /// The document at the token's address, created from `seed` (families) or `initial()` when absent.
-    async fn doc(
+    fn doc(
         &self,
         token: &crate::documents::AnyDocToken,
         args: DocArgs,
         seed: Option<JsonValue>,
-    ) -> Result<Draft, AbortReason>;
-    async fn retire_doc(
+    ) -> BoxFuture<'static, Result<Draft, AbortReason>>;
+    fn retire_doc(
         &self,
         token: &crate::documents::AnyDocToken,
         args: DocArgs,
-    ) -> Result<(), AbortReason>;
+    ) -> BoxFuture<'static, Result<(), AbortReason>>;
 
     /// The transaction as `Any`, so the Session can tell its own (`SessionImpl::owns_transaction`).
     fn as_any(&self) -> &dyn std::any::Any;

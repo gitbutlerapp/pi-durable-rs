@@ -189,30 +189,44 @@ impl Submissions {
 
     /// Admit a submission inside the caller's commit `tx`, with the rules of `submit()`. The admission is stored or
     /// lost with that commit. It must come before the commit's first table write, another admission's included.
-    pub async fn admit(
+    /// The ownership and write checks run, the span opens and the admission runs up to its first wait, at the call, as
+    /// upstream's before its first `await`.
+    pub fn admit<'a>(
         &self,
-        tx: &dyn Tx,
+        tx: &'a dyn Tx,
         conversation_id: ConversationId,
         draft: SubmissionDraft,
-    ) -> Result<SubmissionId, AbortReason> {
+    ) -> BoxFuture<'a, Result<SubmissionId, AbortReason>> {
         let Some(transaction) = self.session.owns_transaction(tx) else {
-            return Err(plain_error("The transaction belongs to another Session"));
+            return futures::future::ready(Err(plain_error(
+                "The transaction belongs to another Session",
+            )))
+            .boxed();
         };
         // Enforced on every path: admission reads tables only on some (request IDs, an idle boundary, a steer's
         // trace).
         if transaction.has_table_write() {
-            return Err(AbortReason::error(ReadAfterWrite::new("submit(tx, draft)")));
+            return futures::future::ready(Err(AbortReason::error(ReadAfterWrite::new(
+                "submit(tx, draft)",
+            ))))
+            .boxed();
         }
         let context = transaction.context();
         let now = (self.now)();
         let queue_modes = (self.queue_modes)();
-        let draft = &draft;
-        let admission = self
-            .traced(conversation_id, draft, &context, |span| async move {
-                admit_submission(tx, conversation_id, draft, now, queue_modes, Some(&*span)).await
-            })
-            .await?;
-        Ok(admission.id)
+        let admitted = draft.clone();
+        let admission = self.traced(conversation_id, &draft, &context, move |span| async move {
+            admit_submission(
+                tx,
+                conversation_id,
+                &admitted,
+                now,
+                queue_modes,
+                Some(&*span),
+            )
+            .await
+        });
+        async move { Ok(admission.await?.id) }.boxed()
     }
 
     /// Run one admission in its `pi.durable.submit` span, asking for progress first, as the run it starts needs it.

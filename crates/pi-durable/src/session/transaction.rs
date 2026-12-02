@@ -44,7 +44,7 @@ use chord::delta::{
 use chord::json::{CopyJsonError, CopyJsonOptions, JsonValue, TypeError, copy_json};
 use chord::watch::PlainError;
 use futures::FutureExt;
-use futures::future::{BoxFuture, Shared};
+use futures::future::{self, BoxFuture, Shared};
 use indexmap::{IndexMap, IndexSet};
 use parking_lot::Mutex;
 use pi_js::AbortReason;
@@ -351,6 +351,27 @@ pub trait TransactionHost: Send + Sync {
 /// A memoized or tracked operation: polled by its callers and, at settlement, by the transaction.
 type Tracked<T> = Shared<BoxFuture<'static, Result<T, AbortReason>>>;
 
+/// Run a tracked operation up to its first pending `await`, as calling an async function does in JavaScript: what
+/// upstream does before its first `await` (minting IDs, starting Storage reads, staging) happens at the call, not
+/// when the caller first polls. Called without the state lock, which the operation may take.
+fn start<T: Clone + Send + Sync + 'static>(tracked: &Tracked<T>) {
+    let _ = tracked.clone().now_or_never();
+}
+
+/// Pending once, then ready: JavaScript's `await` of a settled promise, which still lets the calls made before it run
+/// their synchronous parts.
+fn yield_once() -> impl std::future::Future<Output = ()> {
+    let mut yielded = false;
+    future::poll_fn(move |context| {
+        if yielded {
+            return std::task::Poll::Ready(());
+        }
+        yielded = true;
+        context.waker().wake_by_ref();
+        std::task::Poll::Pending
+    })
+}
+
 /// Whether a task write creates the task or replaces it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TaskWriteKind {
@@ -622,34 +643,36 @@ impl Transaction {
 
     // ─── Table reads ────────────────────────────────────────────────────────
 
-    pub async fn conversation(
+    pub fn conversation(
         &self,
         id: ConversationId,
-    ) -> Result<Option<ConversationRecord>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<ConversationRecord>, AbortReason>> {
         self.read("conversation", |tx| {
             async move { tx.storage().conversation(id, &tx.context()).await }.boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn entry(&self, id: EntryId) -> Result<Option<EntryRecord>, AbortReason> {
-        self.read_entry(None, id).await
+    pub fn entry(
+        &self,
+        id: EntryId,
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+        self.read_entry(None, id)
     }
 
     /// `entry(token, id)`: the entry when it is of the token's kind.
-    pub async fn entry_of<D>(
+    pub fn entry_of<D>(
         &self,
         token: &Entry<D>,
         id: EntryId,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
-        self.read_entry(Some(token.kind.clone()), id).await
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+        self.read_entry(Some(token.kind.clone()), id)
     }
 
-    async fn read_entry(
+    fn read_entry(
         &self,
         kind: Option<String>,
         id: EntryId,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
         self.read("entry", |tx| {
             async move {
                 let entry = tx
@@ -663,23 +686,24 @@ impl Transaction {
                 })
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn task(&self, id: TaskId) -> Result<Option<AnyTaskRecord>, AbortReason> {
+    pub fn task(
+        &self,
+        id: TaskId,
+    ) -> BoxFuture<'static, Result<Option<AnyTaskRecord>, AbortReason>> {
         self.read("task", |tx| {
             async move { tx.committed_task(id).await }.boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn scan_conversations(
+    pub fn scan_conversations(
         &self,
         query: ConversationQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<ConversationRecord, Cursor>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Page<ConversationRecord, Cursor>, AbortReason>> {
         self.read("scanConversations", |tx| {
             async move {
                 tx.storage()
@@ -687,16 +711,15 @@ impl Transaction {
                     .await
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn scan_entries(
+    pub fn scan_entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
         self.read("scanEntries", |tx| {
             async move {
                 tx.storage()
@@ -704,14 +727,13 @@ impl Transaction {
                     .await
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn latest_head_marker(
+    pub fn latest_head_marker(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<Option<HeadMarker>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<HeadMarker>, AbortReason>> {
         self.read("latestHeadMarker", |tx| {
             async move {
                 tx.host()
@@ -719,14 +741,13 @@ impl Transaction {
                     .await
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn latest_entry_id(
+    pub fn latest_entry_id(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<Option<EntryId>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<EntryId>, AbortReason>> {
         self.read("latestEntryId", |tx| {
             async move {
                 tx.host()
@@ -734,16 +755,15 @@ impl Transaction {
                     .await
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn scan_tasks(
+    pub fn scan_tasks(
         &self,
         query: TaskQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<AnyTaskRecord, Cursor>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Page<AnyTaskRecord, Cursor>, AbortReason>> {
         self.read("scanTasks", |tx| {
             async move {
                 tx.storage()
@@ -751,27 +771,25 @@ impl Transaction {
                     .await
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
     /// Committed submission record.
-    pub async fn submission(
+    pub fn submission(
         &self,
         id: SubmissionId,
-    ) -> Result<Option<SubmissionRecord>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>> {
         self.read("submission", |tx| {
             async move { tx.storage().submission(id, &tx.context()).await }.boxed()
-        })?
-        .await
+        })
     }
 
     /// Committed submission with a conversation-scoped request ID.
-    pub async fn submission_by_request(
+    pub fn submission_by_request(
         &self,
         conversation_id: ConversationId,
         request_id: &str,
-    ) -> Result<Option<SubmissionRecord>, AbortReason> {
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>> {
         let request_id = request_id.to_owned();
         self.read("submissionByRequest", |tx| {
             async move {
@@ -780,22 +798,22 @@ impl Transaction {
                     .await
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
     // ─── Table writes ───────────────────────────────────────────────────────
 
-    pub async fn create_conversation(
+    pub fn create_conversation(
         &self,
         ownership: ConversationOwnership,
-    ) -> Result<ConversationRecord, AbortReason> {
-        self.write(|tx| tx.stage_conversation(None, ownership, None).boxed())?
-            .await
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>> {
+        self.write(|tx| tx.stage_conversation(None, ownership, None).boxed())
     }
 
     /// Internal final-form bootstrap path for the reserved root identity.
-    pub async fn create_root_conversation(&self) -> Result<ConversationRecord, AbortReason> {
+    pub fn create_root_conversation(
+        &self,
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>> {
         self.write(|tx| {
             tx.stage_conversation(
                 None,
@@ -803,22 +821,20 @@ impl Transaction {
                 Some(ROOT_CONVERSATION_ID),
             )
             .boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn fork_conversation(
+    pub fn fork_conversation(
         &self,
         parent_conversation_id: ConversationId,
         at: EntryId,
         ownership: ConversationOwnership,
-    ) -> Result<ConversationRecord, AbortReason> {
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>> {
         let parent = ConversationParent {
             conversation_id: parent_conversation_id,
             at,
         };
-        self.write(|tx| tx.stage_conversation(Some(parent), ownership, None).boxed())?
-            .await
+        self.write(|tx| tx.stage_conversation(Some(parent), ownership, None).boxed())
     }
 
     async fn stage_conversation(
@@ -904,32 +920,32 @@ impl Transaction {
         Ok(record)
     }
 
-    pub async fn append_entry(
+    pub fn append_entry(
         &self,
         conversation_id: ConversationId,
         value: EntryDraft,
-    ) -> Result<EntryRecord, AbortReason> {
-        self.append_entry_draft(conversation_id, value).await
+    ) -> BoxFuture<'static, Result<EntryRecord, AbortReason>> {
+        self.append_entry_draft(conversation_id, value)
     }
 
     /// `appendEntry(token, conversationId, value)`: the draft `{ ...value, kind: token.kind }`.
-    pub async fn append_typed_entry<D: Serialize>(
+    pub fn append_typed_entry<D: Serialize>(
         &self,
         token: &Entry<D>,
         conversation_id: ConversationId,
         value: TypedEntryDraft<D>,
-    ) -> Result<EntryRecord, AbortReason> {
-        let draft = value
-            .with_kind(&token.kind)
-            .map_err(|failure| type_error(failure.to_string()))?;
-        self.append_entry_draft(conversation_id, draft).await
+    ) -> BoxFuture<'static, Result<EntryRecord, AbortReason>> {
+        match value.with_kind(&token.kind) {
+            Ok(draft) => self.append_entry_draft(conversation_id, draft),
+            Err(failure) => future::ready(Err(type_error(failure.to_string()))).boxed(),
+        }
     }
 
-    async fn append_entry_draft(
+    fn append_entry_draft(
         &self,
         conversation_id: ConversationId,
         value: EntryDraft,
-    ) -> Result<EntryRecord, AbortReason> {
+    ) -> BoxFuture<'static, Result<EntryRecord, AbortReason>> {
         self.write(|tx| {
             async move {
                 tx.require_conversation(conversation_id).await?;
@@ -967,16 +983,15 @@ impl Transaction {
                 Ok(record)
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
-    pub async fn create_task(
+    pub fn create_task(
         &self,
         task: &dyn CreatableTask,
         input: JsonValue,
         options: TaskCreationOptions,
-    ) -> Result<TaskId, AbortReason> {
+    ) -> BoxFuture<'static, Result<TaskId, AbortReason>> {
         let kind = task.name().to_owned();
         let version = task.version();
         // Run before the first await, as the task is borrowed; its error is reported where upstream calls it.
@@ -1092,15 +1107,14 @@ impl Transaction {
                 Ok(id)
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
     /// Create a raw submission record with a fresh ID; no admission rules apply.
-    pub async fn create_submission(
+    pub fn create_submission(
         &self,
         create: SubmissionCreate,
-    ) -> Result<SubmissionRecord, AbortReason> {
+    ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>> {
         self.write(|tx| {
             async move {
                 if let Some(request_id) = &create.request_id {
@@ -1115,8 +1129,7 @@ impl Transaction {
                 Ok(record)
             }
             .boxed()
-        })?
-        .await
+        })
     }
 
     /// Settle a submission. Resolved during assembly against the transaction's latest candidate record, falling back
@@ -1158,9 +1171,13 @@ impl Transaction {
     ) -> BoxFuture<'static, Result<SignalResult, AbortReason>> {
         let token = token.clone();
         let key = key.to_owned();
-        let tracked = self.read("signal", |tx| {
+        self.read("signal", |tx| {
             async move {
-                let committed = tx.committed_task(task_id).await?;
+                let committed = tx.committed_task(task_id);
+                // Upstream's `await` yields even when the read has settled: deliveries started together all pass the
+                // read check before the first one stages its write.
+                yield_once().await;
+                let committed = committed.await?;
                 // Read after the await: a delivery started alongside, in `join!`, may have staged the key since.
                 let record = tx.inner.state.lock().candidate(task_id).or(committed);
                 let delivered =
@@ -1171,11 +1188,7 @@ impl Transaction {
                 Ok(delivered.result)
             }
             .boxed()
-        });
-        match tracked {
-            Ok(tracked) => tracked.boxed(),
-            Err(error) => futures::future::ready(Err(error)).boxed(),
-        }
+        })
     }
 
     /// Internal: replace one task record. Tasks change their own state through their runtime. A live replacement keeps
@@ -1280,13 +1293,21 @@ impl Transaction {
     // ─── Documents ──────────────────────────────────────────────────────────
 
     /// The draft of the document at the token's address, created from `seed` (families) or `initial()` when absent.
-    pub async fn doc(
+    /// The address is resolved, checked and staged, and the acquisition started, at the call, as upstream's does
+    /// before its first `await`: two calls for one address share one acquisition however their futures are polled.
+    pub fn doc(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         seed: Option<JsonValue>,
-    ) -> Result<Draft, AbortReason> {
-        self.begin_doc(token, &args, seed)?.await
+    ) -> BoxFuture<'static, Result<Draft, AbortReason>> {
+        match self.begin_doc(token, &args, seed) {
+            Ok(draft) => {
+                start(&draft);
+                draft.boxed()
+            }
+            Err(error) => future::ready(Err(error)).boxed(),
+        }
     }
 
     fn begin_doc(
@@ -1340,36 +1361,53 @@ impl Transaction {
         Ok(draft)
     }
 
-    pub async fn retire_doc(&self, token: &AnyDocToken, args: DocArgs) -> Result<(), AbortReason> {
-        let retirement = {
-            let mut state = self.inner.state.lock();
-            state.assert_open()?;
-            let definition = token.definition.clone();
-            let resolved = resolve_address(&definition, &args).map_err(AbortReason::error)?;
-            let latest = state.latest_document_by_address.get(&resolved.id).copied();
-            if let Some(latest) = latest {
-                let entry = &mut state.documents[latest];
-                if entry.retire_on_commit {
-                    return Ok(());
-                }
-                if let Some(DocumentTarget::ForkCopy { record, .. }) = &entry.target {
-                    check_record_scope(&definition, record).map_err(AbortReason::error)?;
-                    entry.retire_on_commit = true;
-                    return Ok(());
-                }
-                if let Some(draft) = entry.draft_promise.clone() {
-                    // Retirement of an acquired draft persists its final content before retirement.
-                    entry.retire_on_commit = true;
-                    let operation = async move { draft.await.map(|_| ()) }.boxed();
-                    self.track(&mut state, operation)
-                } else {
-                    self.begin_retirement(&mut state, definition, resolved)
-                }
-            } else {
-                self.begin_retirement(&mut state, definition, resolved)
+    /// The retirement is staged, and its lookup started, at the call, as upstream's before its first `await`.
+    pub fn retire_doc(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        match self.begin_retire_doc(token, &args) {
+            Ok(Some(retirement)) => {
+                start(&retirement);
+                retirement.boxed()
             }
-        };
-        retirement.await
+            Ok(None) => future::ready(Ok(())).boxed(),
+            Err(error) => future::ready(Err(error)).boxed(),
+        }
+    }
+
+    /// The synchronous part of `retire_doc()`: `None` when nothing is left to wait for.
+    fn begin_retire_doc(
+        &self,
+        token: &AnyDocToken,
+        args: &DocArgs,
+    ) -> Result<Option<Tracked<()>>, AbortReason> {
+        let mut state = self.inner.state.lock();
+        state.assert_open()?;
+        let definition = token.definition.clone();
+        let resolved = resolve_address(&definition, args).map_err(AbortReason::error)?;
+        let latest = state.latest_document_by_address.get(&resolved.id).copied();
+        if let Some(latest) = latest {
+            let entry = &mut state.documents[latest];
+            if entry.retire_on_commit {
+                return Ok(None);
+            }
+            if let Some(DocumentTarget::ForkCopy { record, .. }) = &entry.target {
+                check_record_scope(&definition, record).map_err(AbortReason::error)?;
+                entry.retire_on_commit = true;
+                return Ok(None);
+            }
+            if let Some(draft) = entry.draft_promise.clone() {
+                // Retirement of an acquired draft persists its final content before retirement.
+                entry.retire_on_commit = true;
+                let operation = async move { draft.await.map(|_| ()) }.boxed();
+                return Ok(Some(self.track(&mut state, operation)));
+            }
+        }
+        Ok(Some(
+            self.begin_retirement(&mut state, definition, resolved),
+        ))
     }
 
     fn begin_retirement(
@@ -2264,31 +2302,49 @@ impl Transaction {
         tracked
     }
 
+    /// A table read: the checks, the read's place in the transaction and the read's start happen at the call, as
+    /// upstream's `#read()` does before its first `await`; a failed check is the returned future's error, as
+    /// upstream's rejected promise.
     fn read<T: Clone + Send + Sync + 'static>(
         &self,
         method: &str,
         read: impl FnOnce(Self) -> BoxFuture<'static, Result<T, AbortReason>>,
-    ) -> Result<Tracked<T>, AbortReason> {
-        let mut state = self.inner.state.lock();
-        state.assert_open()?;
-        if state.has_table_write {
-            return Err(AbortReason::error(ReadAfterWrite::new(format!(
-                "Tx.{method}()"
-            ))));
-        }
-        let operation = read(self.clone());
-        Ok(self.track(&mut state, operation))
+    ) -> BoxFuture<'static, Result<T, AbortReason>> {
+        let tracked = {
+            let mut state = self.inner.state.lock();
+            if let Err(error) = state.assert_open() {
+                return future::ready(Err(error)).boxed();
+            }
+            if state.has_table_write {
+                return future::ready(Err(AbortReason::error(ReadAfterWrite::new(format!(
+                    "Tx.{method}()"
+                )))))
+                .boxed();
+            }
+            let operation = read(self.clone());
+            self.track(&mut state, operation)
+        };
+        start(&tracked);
+        tracked.boxed()
     }
 
+    /// A table write: marks the transaction written and starts the write at the call, as upstream's `#write()` does
+    /// before its first `await`.
     fn write<T: Clone + Send + Sync + 'static>(
         &self,
         write: impl FnOnce(Self) -> BoxFuture<'static, Result<T, AbortReason>>,
-    ) -> Result<Tracked<T>, AbortReason> {
-        let mut state = self.inner.state.lock();
-        state.assert_open()?;
-        state.has_table_write = true;
-        let operation = write(self.clone());
-        Ok(self.track(&mut state, operation))
+    ) -> BoxFuture<'static, Result<T, AbortReason>> {
+        let tracked = {
+            let mut state = self.inner.state.lock();
+            if let Err(error) = state.assert_open() {
+                return future::ready(Err(error)).boxed();
+            }
+            state.has_table_write = true;
+            let operation = write(self.clone());
+            self.track(&mut state, operation)
+        };
+        start(&tracked);
+        tracked.boxed()
     }
 
     async fn require_conversation(&self, id: ConversationId) -> Result<(), AbortReason> {
@@ -2378,114 +2434,116 @@ impl Transaction {
     }
 }
 
-#[async_trait]
 impl Tx for Transaction {
-    async fn conversation(
+    fn conversation(
         &self,
         id: ConversationId,
-    ) -> Result<Option<ConversationRecord>, AbortReason> {
-        Transaction::conversation(self, id).await
+    ) -> BoxFuture<'static, Result<Option<ConversationRecord>, AbortReason>> {
+        Transaction::conversation(self, id)
     }
 
-    async fn entry(&self, id: EntryId) -> Result<Option<EntryRecord>, AbortReason> {
-        Transaction::entry(self, id).await
+    fn entry(&self, id: EntryId) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+        Transaction::entry(self, id)
     }
 
-    async fn task(&self, id: TaskId) -> Result<Option<TaskRecord>, AbortReason> {
-        Transaction::task(self, id).await
+    fn task(&self, id: TaskId) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>> {
+        Transaction::task(self, id)
     }
 
-    async fn scan_conversations(
+    fn scan_conversations(
         &self,
         query: ConversationQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<ConversationRecord, Cursor>, AbortReason> {
-        Transaction::scan_conversations(self, query, limit, cursor).await
+    ) -> BoxFuture<'static, Result<Page<ConversationRecord, Cursor>, AbortReason>> {
+        Transaction::scan_conversations(self, query, limit, cursor)
     }
 
-    async fn scan_entries(
+    fn scan_entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
-        Transaction::scan_entries(self, query, limit, cursor).await
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
+        Transaction::scan_entries(self, query, limit, cursor)
     }
 
-    async fn latest_head_marker(
+    fn latest_head_marker(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<Option<HeadMarker>, AbortReason> {
-        Transaction::latest_head_marker(self, conversation_id).await
+    ) -> BoxFuture<'static, Result<Option<HeadMarker>, AbortReason>> {
+        Transaction::latest_head_marker(self, conversation_id)
     }
 
-    async fn latest_entry_id(
+    fn latest_entry_id(
         &self,
         conversation_id: ConversationId,
-    ) -> Result<Option<EntryId>, AbortReason> {
-        Transaction::latest_entry_id(self, conversation_id).await
+    ) -> BoxFuture<'static, Result<Option<EntryId>, AbortReason>> {
+        Transaction::latest_entry_id(self, conversation_id)
     }
 
-    async fn scan_tasks(
+    fn scan_tasks(
         &self,
         query: TaskQuery,
         limit: usize,
         cursor: Option<Cursor>,
-    ) -> Result<Page<TaskRecord, Cursor>, AbortReason> {
-        Transaction::scan_tasks(self, query, limit, cursor).await
+    ) -> BoxFuture<'static, Result<Page<TaskRecord, Cursor>, AbortReason>> {
+        Transaction::scan_tasks(self, query, limit, cursor)
     }
 
-    async fn submission(&self, id: SubmissionId) -> Result<Option<SubmissionRecord>, AbortReason> {
-        Transaction::submission(self, id).await
+    fn submission(
+        &self,
+        id: SubmissionId,
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>> {
+        Transaction::submission(self, id)
     }
 
-    async fn submission_by_request(
+    fn submission_by_request(
         &self,
         conversation_id: ConversationId,
         request_id: &str,
-    ) -> Result<Option<SubmissionRecord>, AbortReason> {
-        Transaction::submission_by_request(self, conversation_id, request_id).await
+    ) -> BoxFuture<'static, Result<Option<SubmissionRecord>, AbortReason>> {
+        Transaction::submission_by_request(self, conversation_id, request_id)
     }
 
-    async fn create_conversation(
+    fn create_conversation(
         &self,
         ownership: ConversationOwnership,
-    ) -> Result<ConversationRecord, AbortReason> {
-        Transaction::create_conversation(self, ownership).await
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>> {
+        Transaction::create_conversation(self, ownership)
     }
 
-    async fn fork_conversation(
+    fn fork_conversation(
         &self,
         parent_conversation_id: ConversationId,
         at: EntryId,
         ownership: ConversationOwnership,
-    ) -> Result<ConversationRecord, AbortReason> {
-        Transaction::fork_conversation(self, parent_conversation_id, at, ownership).await
+    ) -> BoxFuture<'static, Result<ConversationRecord, AbortReason>> {
+        Transaction::fork_conversation(self, parent_conversation_id, at, ownership)
     }
 
-    async fn append_entry(
+    fn append_entry(
         &self,
         conversation_id: ConversationId,
         value: EntryDraft,
-    ) -> Result<EntryRecord, AbortReason> {
-        Transaction::append_entry(self, conversation_id, value).await
+    ) -> BoxFuture<'static, Result<EntryRecord, AbortReason>> {
+        Transaction::append_entry(self, conversation_id, value)
     }
 
-    async fn create_task(
+    fn create_task(
         &self,
         task: &dyn CreatableTask,
         input: JsonValue,
         options: TaskOptions,
-    ) -> Result<TaskId, AbortReason> {
-        Transaction::create_task(self, task, input, options.into()).await
+    ) -> BoxFuture<'static, Result<TaskId, AbortReason>> {
+        Transaction::create_task(self, task, input, options.into())
     }
 
-    async fn create_submission(
+    fn create_submission(
         &self,
         create: SubmissionCreate,
-    ) -> Result<SubmissionRecord, AbortReason> {
-        Transaction::create_submission(self, create).await
+    ) -> BoxFuture<'static, Result<SubmissionRecord, AbortReason>> {
+        Transaction::create_submission(self, create)
     }
 
     /// Panics on a settled transaction, where upstream throws: a callback's `&dyn Tx` cannot outlive its callback.
@@ -2508,17 +2566,21 @@ impl Tx for Transaction {
         Transaction::signal(self, task_id, token, key, value)
     }
 
-    async fn doc(
+    fn doc(
         &self,
         token: &AnyDocToken,
         args: DocArgs,
         seed: Option<JsonValue>,
-    ) -> Result<Draft, AbortReason> {
-        Transaction::doc(self, token, args, seed).await
+    ) -> BoxFuture<'static, Result<Draft, AbortReason>> {
+        Transaction::doc(self, token, args, seed)
     }
 
-    async fn retire_doc(&self, token: &AnyDocToken, args: DocArgs) -> Result<(), AbortReason> {
-        Transaction::retire_doc(self, token, args).await
+    fn retire_doc(
+        &self,
+        token: &AnyDocToken,
+        args: DocArgs,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        Transaction::retire_doc(self, token, args)
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -3522,5 +3584,290 @@ mod tests {
         let stored = store_held(&hold, &empty_operations(), value.clone(), 2);
         assert_eq!(stored.content, DocumentContent::Base { version: 2, value });
         assert!(stored.ops.is_empty());
+    }
+
+    /// Every `Tx` method does what upstream's does before its first `await` at the call: the open and read-after-write
+    /// checks, its place in the transaction, and a write's table-write mark and id. These tests make a call, do
+    /// something else, and only then await it, or start calls together.
+    mod call_time {
+        use futures::join;
+        use pi_schema::builders::obj;
+        use pretty_assertions::assert_eq;
+
+        use super::*;
+        use crate::signals::{SignalDefinition, define_signal};
+        use crate::types::{ConversationOwnership, TaskOptions, TaskOwnership};
+
+        /// Starts one write in `tx`.
+        type StartWrite = fn(&dyn Tx, TaskId) -> BoxFuture<'static, Result<(), AbortReason>>;
+
+        fn read_after_write(reason: &AbortReason) -> bool {
+            reason.downcast_ref::<ReadAfterWrite>().is_some()
+        }
+
+        fn queued(conversation_id: ConversationId) -> SubmissionCreate {
+            SubmissionCreate {
+                trace: None,
+                conversation_id,
+                request_id: Some("r1".to_owned()),
+                notify: None,
+                type_: SubmissionType::Input,
+                status: SubmissionStatus::Queued,
+                entry: None,
+                answer: None,
+                reason: None,
+                detail: None,
+            }
+        }
+
+        fn root_task() -> TaskOptions {
+            let mut options = TaskOptions::new(TaskOwnership::Conversation);
+            options.conversation_id = Some(ROOT_CONVERSATION_ID);
+            options
+        }
+
+        /// A committed task of the root conversation, for signals.
+        async fn committed_task(host: &Arc<Host>) -> TaskId {
+            let tx = transaction(host);
+            let id = Tx::create_task(&tx, &Counter, serde_json::json!(0), root_task())
+                .await
+                .unwrap();
+            store(host, &tx).await;
+            id
+        }
+
+        #[tokio::test]
+        async fn reads_made_before_a_write_pass_the_check_when_awaited_after_it() {
+            let host = Host::new();
+            root(&host).await;
+            let transaction = transaction(&host);
+            let tx: &dyn Tx = &transaction;
+            let conversation = tx.conversation(ROOT_CONVERSATION_ID);
+            let entry = tx.entry(EntryId(1));
+            let task = tx.task(TaskId(1));
+            let conversations = tx.scan_conversations(ConversationQuery::default(), 10, None);
+            let entries = tx.scan_entries(EntryQuery::new(ROOT_CONVERSATION_ID), 10, None);
+            let head = tx.latest_head_marker(ROOT_CONVERSATION_ID);
+            let latest = tx.latest_entry_id(ROOT_CONVERSATION_ID);
+            let tasks = tx.scan_tasks(TaskQuery::default(), 10, None);
+            let submission = tx.submission(SubmissionId(1));
+            let by_request = tx.submission_by_request(ROOT_CONVERSATION_ID, "r1");
+            tx.append_entry(ROOT_CONVERSATION_ID, EntryDraft::new("note"))
+                .await
+                .unwrap();
+            assert!(conversation.await.unwrap().is_some());
+            assert_eq!(entry.await.unwrap(), None);
+            assert_eq!(task.await.unwrap(), None);
+            assert_eq!(conversations.await.unwrap().items.len(), 1);
+            assert!(entries.await.unwrap().items.is_empty());
+            assert_eq!(head.await.unwrap(), None);
+            assert_eq!(latest.await.unwrap(), None);
+            assert!(tasks.await.unwrap().items.is_empty());
+            assert_eq!(submission.await.unwrap(), None);
+            assert_eq!(by_request.await.unwrap(), None);
+            // A read made after the write fails at once.
+            assert!(read_after_write(&tx.task(TaskId(1)).await.unwrap_err()));
+        }
+
+        #[tokio::test]
+        async fn a_write_marks_the_transaction_at_the_call() {
+            let host = Host::new();
+            root(&host).await;
+            let id = committed_task(&host).await;
+            let writes: Vec<(&str, StartWrite)> = vec![
+                ("create_conversation", |tx, _| {
+                    tx.create_conversation(ConversationOwnership::Ownerless)
+                        .map(|result| result.map(drop))
+                        .boxed()
+                }),
+                ("append_entry", |tx, _| {
+                    tx.append_entry(ROOT_CONVERSATION_ID, EntryDraft::new("note"))
+                        .map(|result| result.map(drop))
+                        .boxed()
+                }),
+                ("create_task", |tx, _| {
+                    tx.create_task(&Counter, serde_json::json!(1), root_task())
+                        .map(|result| result.map(drop))
+                        .boxed()
+                }),
+                ("create_submission", |tx, _| {
+                    tx.create_submission(queued(ROOT_CONVERSATION_ID))
+                        .map(|result| result.map(drop))
+                        .boxed()
+                }),
+                ("fork_conversation", |tx, _| {
+                    tx.fork_conversation(
+                        ROOT_CONVERSATION_ID,
+                        EntryId(1),
+                        ConversationOwnership::Ownerless,
+                    )
+                    .map(|result| result.map(drop))
+                    .boxed()
+                }),
+            ];
+            for (name, write) in writes {
+                let transaction = transaction(&host);
+                let tx: &dyn Tx = &transaction;
+                let started = write(tx, id);
+                let failure = tx.task(id).await.unwrap_err();
+                assert!(read_after_write(&failure), "{name}: {}", message(&failure));
+                // The write itself may fail (the fork names no entry); only its mark matters here.
+                let _ = started.await;
+                transaction.settle_failure().await;
+            }
+        }
+
+        #[tokio::test]
+        async fn writes_mint_their_ids_in_call_order() {
+            let host = Host::new();
+            root(&host).await;
+            let transaction = transaction(&host);
+            let tx: &dyn Tx = &transaction;
+
+            let first = tx.create_conversation(ConversationOwnership::Ownerless);
+            let second = tx
+                .create_conversation(ConversationOwnership::Ownerless)
+                .await
+                .unwrap();
+            let first = first.await.unwrap();
+            assert!(first.id < second.id, "{} then {}", first.id, second.id);
+
+            let first = tx.create_task(&Counter, serde_json::json!(1), root_task());
+            let second = tx
+                .create_task(&Counter, serde_json::json!(2), root_task())
+                .await
+                .unwrap();
+            let first = first.await.unwrap();
+            assert!(first < second, "{first} then {second}");
+
+            let first = tx.create_submission(queued(ROOT_CONVERSATION_ID));
+            let mut other = queued(ROOT_CONVERSATION_ID);
+            other.request_id = Some("r2".to_owned());
+            let second = tx.create_submission(other).await.unwrap();
+            let first = first.await.unwrap();
+            assert!(first.id < second.id, "{} then {}", first.id, second.id);
+
+            let first = tx.append_entry(ROOT_CONVERSATION_ID, EntryDraft::new("first"));
+            let second = tx
+                .append_entry(ROOT_CONVERSATION_ID, EntryDraft::new("second"))
+                .await
+                .unwrap();
+            let first = first.await.unwrap();
+            assert!(first.id < second.id, "{} then {}", first.id, second.id);
+            let (writes, ..) = store(&host, &transaction).await;
+            let kinds: Vec<&str> = writes
+                .iter()
+                .filter_map(|write| match write {
+                    StorageWrite::Entry { value } => Some(value.kind.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(kinds, vec!["first", "second"]);
+        }
+
+        #[tokio::test]
+        async fn a_retirement_after_an_acquisition_retires_the_acquired_document() {
+            let host = Host::new();
+            root(&host).await;
+            let token = notes();
+            let args = DocArgs::owned(ROOT_CONVERSATION_ID);
+            let tx = transaction(&host);
+            tx.doc(&token, args.clone(), None).await.unwrap();
+            let (writes, ..) = store(&host, &tx).await;
+            let [StorageWrite::DocumentCreate { record, .. }] = &writes[..] else {
+                panic!("expected a document creation, got {writes:?}");
+            };
+            let stored = record.id;
+
+            // Upstream's `doc()` places its acquisition at the call, so the `retireDoc()` after it retires that
+            // document, even when the retirement is awaited first.
+            let transaction = transaction(&host);
+            let tx: &dyn Tx = &transaction;
+            let draft = tx.doc(&token, args.clone(), None);
+            let retired = tx.retire_doc(&token, args);
+            retired.await.unwrap();
+            draft.await.unwrap();
+            let (writes, ..) = store(&host, &transaction).await;
+            assert!(
+                writes.contains(&StorageWrite::DocumentRetire { id: stored }),
+                "{writes:?}"
+            );
+            assert!(
+                !writes
+                    .iter()
+                    .any(|write| matches!(write, StorageWrite::DocumentCreate { .. })),
+                "{writes:?}"
+            );
+        }
+
+        fn approval() -> SignalToken {
+            define_signal(SignalDefinition {
+                name: "test.call-time".to_owned(),
+                version: 1,
+                schema: obj([("approved", pi_schema::builders::bool().into())]).typed(),
+                migrate: None,
+            })
+            .unwrap()
+        }
+
+        #[tokio::test]
+        async fn signals_started_together_deliver_a_key_once() {
+            let host = Host::new();
+            root(&host).await;
+            let id = committed_task(&host).await;
+            let token = approval();
+            let transaction = transaction(&host);
+            let tx: &dyn Tx = &transaction;
+            let results = join!(
+                tx.signal(id, &token, "k", serde_json::json!({ "approved": true })),
+                tx.signal(id, &token, "k", serde_json::json!({ "approved": false })),
+            );
+            assert_eq!(
+                (results.0.unwrap(), results.1.unwrap()),
+                (SignalResult::Delivered, SignalResult::Duplicate)
+            );
+        }
+
+        #[tokio::test]
+        async fn signals_started_together_all_deliver_their_keys() {
+            let host = Host::new();
+            root(&host).await;
+            let id = committed_task(&host).await;
+            let token = approval();
+            let transaction = transaction(&host);
+            let tx: &dyn Tx = &transaction;
+            let value = || serde_json::json!({ "approved": true });
+            let results = join!(
+                tx.signal(id, &token, "a", value()),
+                tx.signal(id, &token, "b", value()),
+                tx.signal(id, &token, "c", value()),
+            );
+            assert_eq!(
+                [results.0.unwrap(), results.1.unwrap(), results.2.unwrap()],
+                [SignalResult::Delivered; 3]
+            );
+            let (writes, ..) = store(&host, &transaction).await;
+            let [StorageWrite::Task { value }] = &writes[..] else {
+                panic!("expected one task write, got {writes:?}");
+            };
+            assert_eq!(value.memos.as_ref().map(|memos| memos.len()), Some(3));
+        }
+
+        #[tokio::test]
+        async fn a_signal_made_before_a_write_passes_the_check_when_awaited_after_it() {
+            let host = Host::new();
+            root(&host).await;
+            let id = committed_task(&host).await;
+            let token = approval();
+            let transaction = transaction(&host);
+            let tx: &dyn Tx = &transaction;
+            let delivered = tx.signal(id, &token, "k", serde_json::json!({ "approved": true }));
+            tx.append_entry(ROOT_CONVERSATION_ID, EntryDraft::new("note"))
+                .await
+                .unwrap();
+            assert_eq!(delivered.await.unwrap(), SignalResult::Delivered);
+            let late = tx.signal(id, &token, "j", serde_json::json!({ "approved": true }));
+            assert!(read_after_write(&late.await.unwrap_err()));
+        }
     }
 }

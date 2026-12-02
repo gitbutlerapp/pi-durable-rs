@@ -62,7 +62,6 @@ use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
-use async_trait::async_trait;
 use chord::context::{
     Context, await_with_context, with_abort_signal, with_telemetry, without_abort_signal,
 };
@@ -97,7 +96,7 @@ use crate::harness::types::{
     TaskInspectionState, Unsubscribe, Wake,
 };
 use crate::harness::util::{Waiters, closed_error, conversation_entries, scan_all};
-use crate::session::core_thread::{listener_on_core, spawn_on_core};
+use crate::session::core_thread::{listener_on_core, spawn_on_core, start_now};
 use crate::session::keys::{
     ALL_KEYS, INTENT_KEY, ROOTS_KEY, conversation_key, owned_key, task_key,
 };
@@ -4957,6 +4956,7 @@ impl State {
 
 /// The erased runtime of one invocation (upstream's `ErasedRuntime`, built by `#runtime()`): every operation over
 /// JSON records. [`TypedRuntime`] gives a phase handler its typed `TaskRuntime` over it.
+#[derive(Clone)]
 pub struct InvocationRuntime {
     scheduler: Arc<TaskScheduler>,
     invocation: Arc<Invocation>,
@@ -5030,10 +5030,21 @@ impl InvocationRuntime {
         self.shared_agent().await
     }
 
-    pub async fn agent(&self, context: &Context) -> Result<Agent, AbortReason> {
-        self.ended()?;
-        let agent = await_with_context(self.shared_agent(), context).await?;
-        Ok((*agent).clone())
+    /// The ended check and the phase's shared resolution happen at the call, as upstream's `agent()` does them before
+    /// it returns. The resolution is first polled by the caller, with the caller's waker: polled once at the call with
+    /// [`start_now`]'s waker, the session read under it would lose its microtask yield, and the core would run
+    /// the rest of the resolution before the tasks queued ahead of it.
+    pub fn agent(&self, context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>> {
+        if let Err(error) = self.ended() {
+            return futures::future::ready(Err(error)).boxed();
+        }
+        let shared = self.shared_agent();
+        let context = context.clone();
+        async move {
+            let agent = await_with_context(shared, &context).await?;
+            Ok((*agent).clone())
+        }
+        .boxed()
     }
 
     pub fn settings(&self) -> Settings {
@@ -5044,12 +5055,17 @@ impl InvocationRuntime {
         (self.scheduler.models)()
     }
 
-    pub async fn env(
+    pub fn env(
         &self,
         context: &Context,
-    ) -> Result<Option<Arc<dyn ExecutionEnv>>, AbortReason> {
-        self.ended()?;
-        (self.scheduler.env)(self.invocation.conversation_id, context.clone()).await
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>> {
+        let this = self.clone();
+        let context = context.clone();
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            (this.scheduler.env)(this.invocation.conversation_id, context.clone()).await
+        })
     }
 
     /// Run hook `invoke` on every handler set of the phase's task in the agent's selected extensions, in order. An
@@ -5171,16 +5187,18 @@ impl InvocationRuntime {
         .boxed()
     }
 
-    pub async fn memo(
+    /// Read at the call, as upstream's `#read()` runs its read before the first `await`.
+    pub fn memo(
         &self,
         name: &str,
         _context: &Context,
-    ) -> Result<Option<JsonValue>, AbortReason> {
-        self.ended()?;
-        let id = self.invocation.task_id;
-        Ok(self
-            .scheduler
-            .with_state(|state| memo_of(state.live.get(&id).map(|record| &**record), name)))
+    ) -> BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> {
+        let read = self.ended().map(|()| {
+            let id = self.invocation.task_id;
+            self.scheduler
+                .with_state(|state| memo_of(state.live.get(&id).map(|record| &**record), name))
+        });
+        futures::future::ready(read).boxed()
     }
 
     pub fn memo_or(
@@ -5220,18 +5238,21 @@ impl InvocationRuntime {
         )
     }
 
-    pub async fn read_signal(
+    /// Read at the call, as upstream's `#read()` runs its read before the first `await`.
+    pub fn read_signal(
         &self,
         token: &SignalToken,
         key: &str,
         _context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
-        self.ended()?;
-        let id = self.invocation.task_id;
-        let memos = self
-            .scheduler
-            .with_state(|state| state.live.get(&id).and_then(|record| record.memos.clone()));
-        read_signal(memos.as_ref(), token, key)
+    ) -> BoxFuture<'static, Result<Option<SignalState>, AbortReason>> {
+        let read = self.ended().and_then(|()| {
+            let id = self.invocation.task_id;
+            let memos = self
+                .scheduler
+                .with_state(|state| state.live.get(&id).and_then(|record| record.memos.clone()));
+            read_signal(memos.as_ref(), token, key)
+        });
+        futures::future::ready(read).boxed()
     }
 
     pub fn sleep_until(
@@ -5329,275 +5350,333 @@ impl InvocationRuntime {
         DocumentReader::snapshot_as_of(&*self.scheduler.session, token, args, at, context)
     }
 
-    pub async fn get_task(
+    pub fn get_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<Option<TaskRecord>, AbortReason> {
-        self.ended()?;
+    ) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>> {
+        let this = self.clone();
         let context = context.clone();
-        self.scheduler
-            .session
-            .read_on_line(move |storage| async move { storage.task(id, &context).await }.boxed())
-            .await
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            let context = context.clone();
+            this.scheduler
+                .session
+                .read_on_line(move |storage| {
+                    async move { storage.task(id, &context).await }.boxed()
+                })
+                .await
+        })
     }
 
-    pub async fn wait_for_task(
+    pub fn wait_for_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<SettledTask, AbortReason> {
-        self.ended()?;
-        self.scheduler
-            .wait_for_task(
-                id,
-                &with_abort_signal(self.invocation.controller.signal(), context),
-            )
-            .await
+    ) -> BoxFuture<'static, Result<SettledTask, AbortReason>> {
+        let this = self.clone();
+        let context = context.clone();
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            this.scheduler
+                .wait_for_task(
+                    id,
+                    &with_abort_signal(this.invocation.controller.signal(), context),
+                )
+                .await
+        })
     }
 
-    pub async fn owned_tasks(&self, context: &Context) -> Result<Vec<TaskRecord>, AbortReason> {
-        self.ended()?;
-        let scheduler = self.scheduler.clone();
-        let invocation = self.invocation.clone();
+    pub fn owned_tasks(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Vec<TaskRecord>, AbortReason>> {
+        let this = self.clone();
         let context = context.clone();
-        self.scheduler
-            .session
-            .read_on_line(move |_storage| {
-                async move {
-                    // The step that ends the invocation may have run on the line before this.
-                    if invocation.ended() {
-                        return Err(ended_error(&invocation));
-                    }
-                    if let Some(signal) = context.abort_signal() {
-                        signal.throw_if_aborted()?;
-                    }
-                    let id = invocation.task_id;
-                    // Every live task is listed under its parent node, its owner task when it has one.
-                    let mut owned = scheduler
-                        .region(
-                            |state| {
-                                state.record(&owned_key(Node::Task(id)));
-                                let mut records = Vec::new();
-                                for node in state.below.get(&Node::Task(id)).into_iter().flatten() {
-                                    let Node::Task(child) = node else { continue };
-                                    if let Some(record) = state.live_record(*child)
-                                        && record.owner == Some(id)
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            let scheduler = this.scheduler.clone();
+            let invocation = this.invocation.clone();
+            let context = context.clone();
+            this.scheduler
+                .session
+                .read_on_line(move |_storage| {
+                    async move {
+                        // The step that ends the invocation may have run on the line before this.
+                        if invocation.ended() {
+                            return Err(ended_error(&invocation));
+                        }
+                        if let Some(signal) = context.abort_signal() {
+                            signal.throw_if_aborted()?;
+                        }
+                        let id = invocation.task_id;
+                        // Every live task is listed under its parent node, its owner task when it has one.
+                        let mut owned = scheduler
+                            .region(
+                                |state| {
+                                    state.record(&owned_key(Node::Task(id)));
+                                    let mut records = Vec::new();
+                                    for node in
+                                        state.below.get(&Node::Task(id)).into_iter().flatten()
                                     {
-                                        records.push(record);
+                                        let Node::Task(child) = node else { continue };
+                                        if let Some(record) = state.live_record(*child)
+                                            && record.owner == Some(id)
+                                        {
+                                            records.push(record);
+                                        }
                                     }
-                                }
-                                records
-                            },
-                            false,
-                        )
-                        .await?;
-                    owned.sort_by_key(|record| record.id);
-                    // Copies, as from storage: the scheduler reads its own.
-                    Ok(owned.into_iter().map(|record| (*record).clone()).collect())
-                }
-                .boxed()
-            })
-            .await
+                                    records
+                                },
+                                false,
+                            )
+                            .await?;
+                        owned.sort_by_key(|record| record.id);
+                        // Copies, as from storage: the scheduler reads its own.
+                        Ok(owned.into_iter().map(|record| (*record).clone()).collect())
+                    }
+                    .boxed()
+                })
+                .await
+        })
     }
 
-    pub async fn abort_owned(&self, id: TaskId, context: &Context) -> Result<(), AbortReason> {
-        self.ended()?;
-        let bound = with_abort_signal(self.invocation.controller.signal(), context);
-        let read = bound.clone();
-        let record = self
-            .scheduler
-            .session
-            .read_on_line(move |storage| async move { storage.task(id, &read).await }.boxed())
-            .await?;
-        if record.as_ref().and_then(|record| record.owner) != Some(self.invocation.task_id) {
-            return Err(error(format!(
-                "Task {id} is not owned by task {}",
-                self.invocation.task_id
-            )));
-        }
-        if record.is_some_and(|record| matches!(record.state, TaskState::Terminal { .. })) {
-            return Ok(());
-        }
-        self.scheduler.abort(id, &bound, true).await?;
-        self.scheduler.wait_for_task(id, &bound).await?;
-        Ok(())
+    pub fn abort_owned(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        let this = self.clone();
+        let context = context.clone();
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            let bound = with_abort_signal(this.invocation.controller.signal(), context);
+            let read = bound.clone();
+            let record = this
+                .scheduler
+                .session
+                .read_on_line(move |storage| async move { storage.task(id, &read).await }.boxed())
+                .await?;
+            if record.as_ref().and_then(|record| record.owner) != Some(this.invocation.task_id) {
+                return Err(error(format!(
+                    "Task {id} is not owned by task {}",
+                    this.invocation.task_id
+                )));
+            }
+            if record.is_some_and(|record| matches!(record.state, TaskState::Terminal { .. })) {
+                return Ok(());
+            }
+            this.scheduler.abort(id, &bound, true).await?;
+            this.scheduler.wait_for_task(id, &bound).await?;
+            Ok(())
+        })
     }
 
-    pub async fn outcomes(
+    pub fn outcomes(
         &self,
         ids: &[TaskId],
         context: &Context,
-    ) -> Result<Vec<TaskOutcome>, AbortReason> {
-        self.ended()?;
+    ) -> BoxFuture<'static, Result<Vec<TaskOutcome>, AbortReason>> {
+        let this = self.clone();
         let ids = ids.to_vec();
         let context = context.clone();
-        self.scheduler
-            .session
-            .read_on_line(move |storage| {
-                async move {
-                    let mut outcomes = Vec::new();
-                    for id in ids {
-                        match storage.task(id, &context).await?.map(|record| record.state) {
-                            Some(TaskState::Terminal { outcome }) => outcomes.push(outcome),
-                            _ => return Err(error(format!("Task {id} is not terminal"))),
+        start_now(async move {
+            let ids = &ids[..];
+            let context = &context;
+            this.ended()?;
+            let ids = ids.to_vec();
+            let context = context.clone();
+            this.scheduler
+                .session
+                .read_on_line(move |storage| {
+                    async move {
+                        let mut outcomes = Vec::new();
+                        for id in ids {
+                            match storage.task(id, &context).await?.map(|record| record.state) {
+                                Some(TaskState::Terminal { outcome }) => outcomes.push(outcome),
+                                _ => return Err(error(format!("Task {id} is not terminal"))),
+                            }
                         }
+                        Ok(outcomes)
                     }
-                    Ok(outcomes)
-                }
-                .boxed()
-            })
-            .await
+                    .boxed()
+                })
+                .await
+        })
     }
 
-    pub async fn conversation(
+    pub fn conversation(
         &self,
         id: ConversationId,
         context: &Context,
-    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason> {
-        self.ended()?;
-        let binding: Arc<dyn InvocationBinding> = Arc::new(Binding(self.invocation.clone()));
-        (self.scheduler.conversation)(id, binding, context.clone()).await
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn ConversationHandle>>, AbortReason>> {
+        let this = self.clone();
+        let context = context.clone();
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            let binding: Arc<dyn InvocationBinding> = Arc::new(Binding(this.invocation.clone()));
+            (this.scheduler.conversation)(id, binding, context.clone()).await
+        })
     }
 
-    pub async fn entry(
+    pub fn entry(
         &self,
         id: EntryId,
         context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
-        self.ended()?;
-        let conversation_id = self.invocation.conversation_id;
-        // An entry of the conversation's kept context range is committed and visible: no Storage read.
-        let kept = self.scheduler.with_state(|state| {
-            state
-                .contexts
-                .get(&conversation_id)
-                .and_then(|kept| range_entry(&kept.range, id).cloned())
-        });
-        if let Some(entry) = kept {
-            return Ok(Some(entry));
-        }
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+        let this = self.clone();
         let context = context.clone();
-        let stored = self
-            .scheduler
-            .session
-            .read_on_line(move |storage| {
-                async move { storage.entry_in(conversation_id, id, &context).await }.boxed()
-            })
-            .await?;
-        Ok(stored.map(|stored| stored.entry))
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            let conversation_id = this.invocation.conversation_id;
+            // An entry of the conversation's kept context range is committed and visible: no Storage read.
+            let kept = this.scheduler.with_state(|state| {
+                state
+                    .contexts
+                    .get(&conversation_id)
+                    .and_then(|kept| range_entry(&kept.range, id).cloned())
+            });
+            if let Some(entry) = kept {
+                return Ok(Some(entry));
+            }
+            let context = context.clone();
+            let stored = this
+                .scheduler
+                .session
+                .read_on_line(move |storage| {
+                    async move { storage.entry_in(conversation_id, id, &context).await }.boxed()
+                })
+                .await?;
+            Ok(stored.map(|stored| stored.entry))
+        })
     }
 
-    pub async fn entries(
+    pub fn entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
         context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
-        self.ended()?;
-        let scan = conversation_entries(self.invocation.conversation_id, &query);
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
+        let this = self.clone();
         let context = context.clone();
-        self.scheduler
-            .session
-            .read_on_line(move |storage| {
-                async move {
-                    storage
-                        .scan_entries(&scan, limit, cursor.as_ref(), &context)
-                        .await
-                }
-                .boxed()
-            })
-            .await
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            let scan = conversation_entries(this.invocation.conversation_id, &query);
+            let context = context.clone();
+            this.scheduler
+                .session
+                .read_on_line(move |storage| {
+                    async move {
+                        storage
+                            .scan_entries(&scan, limit, cursor.as_ref(), &context)
+                            .await
+                    }
+                    .boxed()
+                })
+                .await
+        })
     }
 
-    pub async fn context(
+    pub fn context(
         &self,
         conversation_id: ConversationId,
         context: &Context,
         at: Option<EntryId>,
-    ) -> Result<ContextView, AbortReason> {
-        self.ended()?;
-        let scheduler = &self.scheduler;
-        let previous = scheduler.with_state(|state| {
-            state
-                .contexts
-                .get(&conversation_id)
-                .map(|kept| kept.range.clone())
-        });
-        let (view, range) = read_context_from(
-            &scheduler.session,
-            scheduler.storage.as_ref(),
-            conversation_id,
-            context,
-            at,
-            previous.as_ref(),
-        )
-        .await?;
-        // Checked again here, synchronously up to the install below: a commit published since the read returned was
-        // not seen by `advance_contexts`, so a range that missed it must not be advanced.
-        let range = range.map(|mut range| {
-            if range.current
-                && scheduler.session.known_latest_entry_id(conversation_id)
-                    != Some(Some(range.bounds.tail))
-            {
-                range.current = false;
-            }
-            range
-        });
-        let retention = scheduler.context_retention_ms();
-        let now = (scheduler.now)();
-        let ended = self.invocation.ended();
-        let expiry = scheduler.with_state(|state| {
-            // Keep it unless the invocation ended or a concurrent read already kept a newer range.
-            let Some(range) = range else { return false };
-            let kept = state.contexts.get(&conversation_id);
-            if state.closing
-                || ended
-                || kept.is_some_and(|kept| kept.range.bounds.tail > range.bounds.tail)
-            {
-                return false;
-            }
-            // A read of another, idle conversation starts or continues its retention period.
-            if !state.inactive(conversation_id) {
+    ) -> BoxFuture<'static, Result<ContextView, AbortReason>> {
+        let this = self.clone();
+        let context = context.clone();
+        start_now(async move {
+            let context = &context;
+            this.ended()?;
+            let scheduler = &this.scheduler;
+            let previous = scheduler.with_state(|state| {
+                state
+                    .contexts
+                    .get(&conversation_id)
+                    .map(|kept| kept.range.clone())
+            });
+            let (view, range) = read_context_from(
+                &scheduler.session,
+                scheduler.storage.as_ref(),
+                conversation_id,
+                context,
+                at,
+                previous.as_ref(),
+            )
+            .await?;
+            // Checked again here, synchronously up to the install below: a commit published since the read returned was
+            // not seen by `advance_contexts`, so a range that missed it must not be advanced.
+            let range = range.map(|mut range| {
+                if range.current
+                    && scheduler.session.known_latest_entry_id(conversation_id)
+                        != Some(Some(range.bounds.tail))
+                {
+                    range.current = false;
+                }
+                range
+            });
+            let retention = scheduler.context_retention_ms();
+            let now = (scheduler.now)();
+            let ended = this.invocation.ended();
+            let expiry = scheduler.with_state(|state| {
+                // Keep it unless the invocation ended or a concurrent read already kept a newer range.
+                let Some(range) = range else { return false };
+                let kept = state.contexts.get(&conversation_id);
+                if state.closing
+                    || ended
+                    || kept.is_some_and(|kept| kept.range.bounds.tail > range.bounds.tail)
+                {
+                    return false;
+                }
+                // A read of another, idle conversation starts or continues its retention period.
+                if !state.inactive(conversation_id) {
+                    state.contexts.insert(
+                        conversation_id,
+                        KeptContext {
+                            range,
+                            idle_since: None,
+                            expires_at: None,
+                        },
+                    );
+                    state.idle_order.shift_remove(&conversation_id);
+                    return false;
+                }
+                if retention <= 0.0 {
+                    return false;
+                }
+                // An idle period that already started keeps its expiry and its place; a new one starts now.
+                let kept_since = kept.and_then(|kept| kept.idle_since);
+                let idle_since = kept_since.unwrap_or(now);
+                let expires_at = match (kept_since, kept.and_then(|kept| kept.expires_at)) {
+                    (Some(_), Some(expires_at)) => expires_at,
+                    _ => idle_since + retention,
+                };
                 state.contexts.insert(
                     conversation_id,
                     KeptContext {
                         range,
-                        idle_since: None,
-                        expires_at: None,
+                        idle_since: Some(idle_since),
+                        expires_at: Some(expires_at),
                     },
                 );
-                state.idle_order.shift_remove(&conversation_id);
-                return false;
+                if kept_since.is_none() {
+                    state.mark_idle(conversation_id, idle_since);
+                }
+                true
+            });
+            if expiry {
+                scheduler.schedule_expiry();
             }
-            if retention <= 0.0 {
-                return false;
-            }
-            // An idle period that already started keeps its expiry and its place; a new one starts now.
-            let kept_since = kept.and_then(|kept| kept.idle_since);
-            let idle_since = kept_since.unwrap_or(now);
-            let expires_at = match (kept_since, kept.and_then(|kept| kept.expires_at)) {
-                (Some(_), Some(expires_at)) => expires_at,
-                _ => idle_since + retention,
-            };
-            state.contexts.insert(
-                conversation_id,
-                KeptContext {
-                    range,
-                    idle_since: Some(idle_since),
-                    expires_at: Some(expires_at),
-                },
-            );
-            if kept_since.is_none() {
-                state.mark_idle(conversation_id, idle_since);
-            }
-            true
-        });
-        if expiry {
-            scheduler.schedule_expiry();
-        }
-        Ok(view)
+            Ok(view)
+        })
     }
 
     pub fn now(&self) -> Result<f64, AbortReason> {
@@ -5799,17 +5878,21 @@ struct TypedHooks<H> {
     _types: PhantomData<fn() -> H>,
 }
 
-#[async_trait]
 impl<H: Send + Sync + 'static> HookRunner<H> for TypedHooks<H> {
-    async fn each(&self, _name: &str, mut invoke: HookInvoke<'_, H>) -> Result<(), AbortReason> {
-        // A handler set of another type has no handler of this task's hooks; `invoke` skips a set without `name`.
-        self.erased
-            .each_hook(|handlers| handlers.downcast_ref::<H>().map(&mut invoke))
-            .await
+    fn each<'a>(
+        &'a self,
+        _name: &'a str,
+        mut invoke: HookInvoke<'a, H>,
+    ) -> BoxFuture<'a, Result<(), AbortReason>> {
+        start_now(async move {
+            // A handler set of another type has no handler of this task's hooks; `invoke` skips a set without `name`.
+            self.erased
+                .each_hook(|handlers| handlers.downcast_ref::<H>().map(&mut invoke))
+                .await
+        })
     }
 }
 
-#[async_trait]
 impl<I, S, R, H> TaskRuntime<I, S, R, H> for TypedRuntime<I, S, R, H>
 where
     I: serde::de::DeserializeOwned + Send + 'static,
@@ -5833,8 +5916,8 @@ where
         self.erased.registry()
     }
 
-    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason> {
-        self.erased.agent(context).await
+    fn agent(&self, context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>> {
+        self.erased.agent(context)
     }
 
     fn settings(&self) -> Settings {
@@ -5845,8 +5928,11 @@ where
         self.erased.models()
     }
 
-    async fn env(&self, context: &Context) -> Result<Option<Arc<dyn ExecutionEnv>>, AbortReason> {
-        self.erased.env(context).await
+    fn env(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>> {
+        self.erased.env(context)
     }
 
     fn hooks(&self) -> Arc<dyn HookRunner<H>> {
@@ -5876,93 +5962,104 @@ where
         )
     }
 
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason> {
-        self.erased.memo(name, context).await
+    fn memo(
+        &self,
+        name: &str,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> {
+        self.erased.memo(name, context)
     }
 
-    async fn memo_or(
+    fn memo_or(
         &self,
         name: &str,
         candidate: JsonValue,
         context: &Context,
-    ) -> Result<JsonValue, AbortReason> {
-        self.erased.memo_or(name, candidate, context).await
+    ) -> BoxFuture<'static, Result<JsonValue, AbortReason>> {
+        self.erased.memo_or(name, candidate, context)
     }
 
-    async fn read_signal(
+    fn read_signal(
         &self,
         token: &SignalToken,
         key: &str,
         context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
-        self.erased.read_signal(token, key, context).await
+    ) -> BoxFuture<'static, Result<Option<SignalState>, AbortReason>> {
+        self.erased.read_signal(token, key, context)
     }
 
-    async fn get_task(
+    fn get_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<Option<TaskRecord>, AbortReason> {
-        self.erased.get_task(id, context).await
+    ) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>> {
+        self.erased.get_task(id, context)
     }
 
-    async fn wait_for_task(
+    fn wait_for_task(
         &self,
         id: TaskId,
         context: &Context,
-    ) -> Result<SettledTask, AbortReason> {
-        self.erased.wait_for_task(id, context).await
+    ) -> BoxFuture<'static, Result<SettledTask, AbortReason>> {
+        self.erased.wait_for_task(id, context)
     }
 
-    async fn abort_owned(&self, id: TaskId, context: &Context) -> Result<(), AbortReason> {
-        self.erased.abort_owned(id, context).await
+    fn abort_owned(
+        &self,
+        id: TaskId,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        self.erased.abort_owned(id, context)
     }
 
-    async fn owned_tasks(&self, context: &Context) -> Result<Vec<TaskRecord>, AbortReason> {
-        self.erased.owned_tasks(context).await
+    fn owned_tasks(
+        &self,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Vec<TaskRecord>, AbortReason>> {
+        self.erased.owned_tasks(context)
     }
 
-    async fn outcomes(
+    fn outcomes(
         &self,
         ids: &[TaskId],
         context: &Context,
-    ) -> Result<Vec<TaskOutcome>, AbortReason> {
-        self.erased.outcomes(ids, context).await
+    ) -> BoxFuture<'static, Result<Vec<TaskOutcome>, AbortReason>> {
+        self.erased.outcomes(ids, context)
     }
 
-    async fn conversation(
+    fn conversation(
         &self,
         id: ConversationId,
         context: &Context,
-    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason> {
-        self.erased.conversation(id, context).await
+    ) -> BoxFuture<'static, Result<Option<Arc<dyn ConversationHandle>>, AbortReason>> {
+        self.erased.conversation(id, context)
     }
 
-    async fn entry(
+    fn entry(
         &self,
         id: EntryId,
         context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
-        self.erased.entry(id, context).await
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+        self.erased.entry(id, context)
     }
 
-    async fn entries(
+    fn entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
         context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
-        self.erased.entries(query, limit, cursor, context).await
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
+        self.erased.entries(query, limit, cursor, context)
     }
 
-    async fn context(
+    fn context(
         &self,
         conversation_id: ConversationId,
         context: &Context,
         at: Option<EntryId>,
-    ) -> Result<ContextView, AbortReason> {
-        self.erased.context(conversation_id, context, at).await
+    ) -> BoxFuture<'static, Result<ContextView, AbortReason>> {
+        self.erased.context(conversation_id, context, at)
     }
 
     fn now(&self) -> Result<f64, AbortReason> {
@@ -5977,14 +6074,16 @@ where
         self.erased.report(error, from)
     }
 
-    async fn sleep_until(
+    fn sleep_until(
         &self,
         until: f64,
         checkpoint: S,
         context: &Context,
-    ) -> Result<(), AbortReason> {
-        let checkpoint = to_json(&checkpoint)?;
-        self.erased.sleep_until(until, checkpoint, context).await
+    ) -> BoxFuture<'static, Result<(), AbortReason>> {
+        match to_json(&checkpoint) {
+            Ok(checkpoint) => self.erased.sleep_until(until, checkpoint, context),
+            Err(error) => futures::future::ready(Err(error)).boxed(),
+        }
     }
 }
 
@@ -6026,7 +6125,6 @@ impl<I, S, R, H> DocumentReader for RuntimeHookApi<I, S, R, H> {
     }
 }
 
-#[async_trait]
 impl<I, S, R, H> HookApi for RuntimeHookApi<I, S, R, H> {
     fn task_id(&self) -> TaskId {
         self.0.task_id()
@@ -6040,48 +6138,52 @@ impl<I, S, R, H> HookApi for RuntimeHookApi<I, S, R, H> {
         self.0.models()
     }
 
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason> {
-        self.0.memo(name, context).await
+    fn memo(
+        &self,
+        name: &str,
+        context: &Context,
+    ) -> BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> {
+        self.0.memo(name, context)
     }
 
-    async fn memo_or(
+    fn memo_or(
         &self,
         name: &str,
         candidate: JsonValue,
         context: &Context,
-    ) -> Result<JsonValue, AbortReason> {
-        self.0.memo_or(name, candidate, context).await
+    ) -> BoxFuture<'static, Result<JsonValue, AbortReason>> {
+        self.0.memo_or(name, candidate, context)
     }
 
-    async fn read_signal(
+    fn read_signal(
         &self,
         token: &SignalToken,
         key: &str,
         context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
-        self.0.read_signal(token, key, context).await
+    ) -> BoxFuture<'static, Result<Option<SignalState>, AbortReason>> {
+        self.0.read_signal(token, key, context)
     }
 
     fn now(&self) -> Result<f64, AbortReason> {
         self.0.now()
     }
 
-    async fn entry(
+    fn entry(
         &self,
         id: EntryId,
         context: &Context,
-    ) -> Result<Option<EntryRecord>, AbortReason> {
-        self.0.entry(id, context).await
+    ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+        self.0.entry(id, context)
     }
 
-    async fn entries(
+    fn entries(
         &self,
         query: EntryQuery,
         limit: usize,
         cursor: Option<Cursor>,
         context: &Context,
-    ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
-        self.0.entries(query, limit, cursor, context).await
+    ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
+        self.0.entries(query, limit, cursor, context)
     }
 }
 

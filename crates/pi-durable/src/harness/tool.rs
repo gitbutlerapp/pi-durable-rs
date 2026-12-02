@@ -27,7 +27,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 
-use async_trait::async_trait;
 use chord::context::{Context, await_with_context, with_abort_signal, without_abort_signal};
 use chord::delta::{Draft, Json, TypeError, overlap, owned_slice};
 use chord::json::JsonValue;
@@ -75,7 +74,7 @@ use crate::harness::types::{
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
-use crate::session::core_thread::spawn_on_core;
+use crate::session::core_thread::{spawn_on_core, start_now};
 use crate::signals::{SignalState, SignalToken};
 use crate::tasks::define_task;
 use crate::truncate::{DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES};
@@ -1501,35 +1500,39 @@ struct NestedCall {
     key: String,
 }
 
-#[async_trait]
 impl NestedToolCall for NestedCall {
     fn task_id(&self) -> TaskId {
         self.task_id
     }
 
-    async fn result(&self, context: &Context) -> Result<NestedToolExecutionResult, AbortReason> {
-        let settled = self.runtime.wait_for_task(self.task_id, context).await?;
-        let stored = self
-            .runtime
-            .snapshot(
-                &NESTED_CALL_DOC.erased(),
-                DocArgs {
-                    owner: Some(crate::types::Id::get(self.runtime.task_id())),
-                    key: Some(self.key.clone()),
-                },
-                context,
-            )
-            .await?
-            .and_then(|state| state.get("result").map(Json::to_value));
-        // A copy the tool may change; a nested call the scheduler faulted or orphaned stored none.
-        match stored {
-            None => Ok(fallback_result(
-                self.task_id,
-                &self.name,
-                settled.state.outcome(),
-            )),
-            Some(stored) => pi_js::from_value(stored).map_err(AbortReason::error),
-        }
+    fn result<'a>(
+        &'a self,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>> {
+        start_now(async move {
+            let settled = self.runtime.wait_for_task(self.task_id, context).await?;
+            let stored = self
+                .runtime
+                .snapshot(
+                    &NESTED_CALL_DOC.erased(),
+                    DocArgs {
+                        owner: Some(crate::types::Id::get(self.runtime.task_id())),
+                        key: Some(self.key.clone()),
+                    },
+                    context,
+                )
+                .await?
+                .and_then(|state| state.get("result").map(Json::to_value));
+            // A copy the tool may change; a nested call the scheduler faulted or orphaned stored none.
+            match stored {
+                None => Ok(fallback_result(
+                    self.task_id,
+                    &self.name,
+                    settled.state.outcome(),
+                )),
+                Some(stored) => pi_js::from_value(stored).map_err(AbortReason::error),
+            }
+        })
     }
 }
 
@@ -1571,7 +1574,6 @@ impl ParkCarrier for Api {
     }
 }
 
-#[async_trait]
 impl ToolExecutionApi for Api {
     fn task_id(&self) -> TaskId {
         self.runtime.task_id()
@@ -1597,8 +1599,8 @@ impl ToolExecutionApi for Api {
         self.runtime.registry()
     }
 
-    async fn agent(&self, context: &Context) -> Result<Agent, AbortReason> {
-        self.runtime.agent(context).await
+    fn agent<'a>(&'a self, context: &'a Context) -> BoxFuture<'a, Result<Agent, AbortReason>> {
+        self.runtime.agent(context)
     }
 
     fn models(&self) -> Arc<dyn Models> {
@@ -1665,24 +1667,30 @@ impl ToolExecutionApi for Api {
         Ok(())
     }
 
-    async fn details(&self, value: JsonValue, context: &Context) -> Result<(), AbortReason> {
-        self.assert_live()?;
-        if let Some(signal) = context.abort_signal() {
-            signal.throw_if_aborted()?;
-        }
-        // `copyJson(value)` throws for a value nested deeper than the stack holds.
-        if let Err(overflow) = pi_js::depth::check_depth(&value) {
-            pi_js::drop_deep(value);
-            return Err(AbortReason::error(overflow));
-        }
-        {
-            let mut reported = self.reported.lock();
-            reported.details = Some(value);
-            reported.details_version += 1;
-        }
-        // Cancelling the wait leaves the update in place; the commit's own outcome stays observed.
-        let committed = self.progress.mark_and_wait();
-        await_with_context(committed, context).await
+    fn details<'a>(
+        &'a self,
+        value: JsonValue,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<(), AbortReason>> {
+        start_now(async move {
+            self.assert_live()?;
+            if let Some(signal) = context.abort_signal() {
+                signal.throw_if_aborted()?;
+            }
+            // `copyJson(value)` throws for a value nested deeper than the stack holds.
+            if let Err(overflow) = pi_js::depth::check_depth(&value) {
+                pi_js::drop_deep(value);
+                return Err(AbortReason::error(overflow));
+            }
+            {
+                let mut reported = self.reported.lock();
+                reported.details = Some(value);
+                reported.details_version += 1;
+            }
+            // Cancelling the wait leaves the update in place; the commit's own outcome stays observed.
+            let committed = self.progress.mark_and_wait();
+            await_with_context(committed, context).await
+        })
     }
 
     fn commit(
@@ -1713,157 +1721,167 @@ impl ToolExecutionApi for Api {
         .boxed()
     }
 
-    async fn memo(&self, name: &str, context: &Context) -> Result<Option<JsonValue>, AbortReason> {
-        self.runtime.memo(name, context).await
+    fn memo<'a>(
+        &'a self,
+        name: &'a str,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<JsonValue>, AbortReason>> {
+        self.runtime.memo(name, context)
     }
 
-    async fn memo_or(
-        &self,
-        name: &str,
+    fn memo_or<'a>(
+        &'a self,
+        name: &'a str,
         candidate: JsonValue,
-        context: &Context,
-    ) -> Result<JsonValue, AbortReason> {
-        self.runtime.memo_or(name, candidate, context).await
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<JsonValue, AbortReason>> {
+        self.runtime.memo_or(name, candidate, context)
     }
 
-    async fn read_signal(
-        &self,
-        token: &SignalToken,
-        key: &str,
-        context: &Context,
-    ) -> Result<Option<SignalState>, AbortReason> {
-        self.runtime.read_signal(token, key, context).await
+    fn read_signal<'a>(
+        &'a self,
+        token: &'a SignalToken,
+        key: &'a str,
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<SignalState>, AbortReason>> {
+        self.runtime.read_signal(token, key, context)
     }
 
-    async fn create_task(
-        &self,
-        task: &dyn CreatableTask,
+    fn create_task<'a>(
+        &'a self,
+        task: &'a dyn CreatableTask,
         input: JsonValue,
         options: ToolTaskOptions,
-        context: &Context,
-    ) -> Result<TaskId, AbortReason> {
-        self.refuse_in_cancel()?;
-        let ToolTaskOptions { key, task: options } = options;
-        if let Some(key) = &key {
-            check_key(key)?;
-        } else if self.resumed.wake.is_some() {
-            return Err(self.after_wake_error());
-        }
-        let mut child = TaskOptions {
-            conversation_id: None,
-            ..options
-        };
-        if matches!(child.ownership, TaskOwnership::Task { .. })
-            && !self.resumes
-            && child.abandon_on_restart.is_none()
-        {
-            child.abandon_on_restart = Some(true);
-        }
-        let prepared = PreparedTask {
-            name: task.name().to_owned(),
-            version: task.version(),
-            checkpoint: task.initial_json(&input),
-        };
-        let task_id = self.runtime.task_id();
-        let call_id = self.call.call.id.clone();
-        let id: Arc<Mutex<Option<TaskId>>> = Arc::new(Mutex::new(None));
-        let found = id.clone();
-        self.runtime
-            .commit(
-                Box::new(move |tx, _| {
-                    async move {
-                        let Some(key) = key else {
-                            *found.lock() = Some(tx.create_task(&prepared, input, child).await?);
-                            return Ok(None);
-                        };
-                        // Opened, or created empty for a key not used yet.
-                        let member = nested_call_doc(tx, task_id, &key).await?;
-                        let state: NestedCallState =
-                            pi_js::from_value(member.value().map_err(draft_error)?.to_value())
-                                .map_err(AbortReason::error)?;
-                        if let Some(existing_id) = state.task_id {
-                            let existing = if state.kind == Some(NestedCallKind::Task) {
-                                tx.task(existing_id).await?
-                            } else {
-                                None
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<TaskId, AbortReason>> {
+        start_now(async move {
+            self.refuse_in_cancel()?;
+            let ToolTaskOptions { key, task: options } = options;
+            if let Some(key) = &key {
+                check_key(key)?;
+            } else if self.resumed.wake.is_some() {
+                return Err(self.after_wake_error());
+            }
+            let mut child = TaskOptions {
+                conversation_id: None,
+                ..options
+            };
+            if matches!(child.ownership, TaskOwnership::Task { .. })
+                && !self.resumes
+                && child.abandon_on_restart.is_none()
+            {
+                child.abandon_on_restart = Some(true);
+            }
+            let prepared = PreparedTask {
+                name: task.name().to_owned(),
+                version: task.version(),
+                checkpoint: task.initial_json(&input),
+            };
+            let task_id = self.runtime.task_id();
+            let call_id = self.call.call.id.clone();
+            let id: Arc<Mutex<Option<TaskId>>> = Arc::new(Mutex::new(None));
+            let found = id.clone();
+            self.runtime
+                .commit(
+                    Box::new(move |tx, _| {
+                        async move {
+                            let Some(key) = key else {
+                                *found.lock() = Some(tx.create_task(&prepared, input, child).await?);
+                                return Ok(None);
                             };
-                            let same = existing.is_some_and(|existing| {
-                                existing.kind == prepared.name && json_equal(&existing.input, &input)
-                            });
-                            if !same {
-                                return Err(plain_error(format!(
-                                    "Key {key} of tool call {call_id} was already used for another call or task"
-                                )));
+                            // Opened, or created empty for a key not used yet.
+                            let member = nested_call_doc(tx, task_id, &key).await?;
+                            let state: NestedCallState =
+                                pi_js::from_value(member.value().map_err(draft_error)?.to_value())
+                                    .map_err(AbortReason::error)?;
+                            if let Some(existing_id) = state.task_id {
+                                let existing = if state.kind == Some(NestedCallKind::Task) {
+                                    tx.task(existing_id).await?
+                                } else {
+                                    None
+                                };
+                                let same = existing.is_some_and(|existing| {
+                                    existing.kind == prepared.name && json_equal(&existing.input, &input)
+                                });
+                                if !same {
+                                    return Err(plain_error(format!(
+                                        "Key {key} of tool call {call_id} was already used for another call or task"
+                                    )));
+                                }
+                                *found.lock() = Some(existing_id);
+                                return Ok(None);
                             }
-                            *found.lock() = Some(existing_id);
-                            return Ok(None);
+                            let created = tx.create_task(&prepared, input, child).await?;
+                            member.set("kind", Json::from("task")).map_err(draft_error)?;
+                            member
+                                .set("taskId", Json::from(crate::types::Id::get(created) as f64))
+                                .map_err(draft_error)?;
+                            *found.lock() = Some(created);
+                            Ok(None)
                         }
-                        let created = tx.create_task(&prepared, input, child).await?;
-                        member.set("kind", Json::from("task")).map_err(draft_error)?;
-                        member
-                            .set("taskId", Json::from(crate::types::Id::get(created) as f64))
-                            .map_err(draft_error)?;
-                        *found.lock() = Some(created);
-                        Ok(None)
-                    }
-                    .boxed()
-                }),
-                context,
-                None,
-            )
-            .await?;
-        let id = *id.lock();
-        id.ok_or_else(|| plain_error("The task was not created"))
+                        .boxed()
+                    }),
+                    context,
+                    None,
+                )
+                .await?;
+            let id = *id.lock();
+            id.ok_or_else(|| plain_error("The task was not created"))
+        })
     }
 
-    async fn get_task(
-        &self,
+    fn get_task<'a>(
+        &'a self,
         id: TaskId,
-        context: &Context,
-    ) -> Result<Option<TaskRecord>, AbortReason> {
-        self.runtime.get_task(id, context).await
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<TaskRecord>, AbortReason>> {
+        self.runtime.get_task(id, context)
     }
 
-    async fn wait_for_task(
-        &self,
+    fn wait_for_task<'a>(
+        &'a self,
         id: TaskId,
-        context: &Context,
-    ) -> Result<SettledTask, AbortReason> {
-        self.runtime.wait_for_task(id, context).await
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<SettledTask, AbortReason>> {
+        self.runtime.wait_for_task(id, context)
     }
 
-    async fn conversation(
-        &self,
+    fn conversation<'a>(
+        &'a self,
         id: ConversationId,
-        context: &Context,
-    ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason> {
-        self.runtime.conversation(id, context).await
+        context: &'a Context,
+    ) -> BoxFuture<'a, Result<Option<Arc<dyn ConversationHandle>>, AbortReason>> {
+        self.runtime.conversation(id, context)
     }
 
-    async fn execute_tool(
-        &self,
-        name: &str,
+    fn execute_tool<'a>(
+        &'a self,
+        name: &'a str,
         args: JsonValue,
-        context: &Context,
+        context: &'a Context,
         options: Option<ExecuteToolOptions>,
-    ) -> Result<NestedToolExecutionResult, AbortReason> {
-        let nested = self
-            .start_nested(name, args, context, options.unwrap_or_default())
-            .await?;
-        nested.result(context).await
+    ) -> BoxFuture<'a, Result<NestedToolExecutionResult, AbortReason>> {
+        start_now(async move {
+            let nested = self
+                .start_nested(name, args, context, options.unwrap_or_default())
+                .await?;
+            nested.result(context).await
+        })
     }
 
-    async fn execute_tool_started(
-        &self,
-        name: &str,
+    fn execute_tool_started<'a>(
+        &'a self,
+        name: &'a str,
         args: JsonValue,
-        context: &Context,
+        context: &'a Context,
         options: Option<ExecuteToolOptions>,
-    ) -> Result<Arc<dyn NestedToolCall>, AbortReason> {
-        let nested = self
-            .start_nested(name, args, context, options.unwrap_or_default())
-            .await?;
-        Ok(nested)
+    ) -> BoxFuture<'a, Result<Arc<dyn NestedToolCall>, AbortReason>> {
+        start_now(async move {
+            let nested = self
+                .start_nested(name, args, context, options.unwrap_or_default())
+                .await?;
+            Ok(nested as Arc<dyn NestedToolCall>)
+        })
     }
 }
 
@@ -3712,24 +3730,25 @@ mod tests {
     /// Hook sets the fake runtime dispatches to, in order.
     struct Hooks(Vec<ToolHooks>);
 
-    #[async_trait]
     impl HookRunner<ToolHooks> for Hooks {
-        async fn each(
-            &self,
-            name: &str,
-            mut invoke: HookInvoke<'_, ToolHooks>,
-        ) -> Result<(), AbortReason> {
-            for hooks in &self.0 {
-                let has = match name {
-                    "beforeTool" => hooks.before_tool.is_some(),
-                    "afterTool" => hooks.after_tool.is_some(),
-                    _ => false,
-                };
-                if has {
-                    invoke(hooks).await?;
+        fn each<'a>(
+            &'a self,
+            name: &'a str,
+            mut invoke: HookInvoke<'a, ToolHooks>,
+        ) -> BoxFuture<'a, Result<(), AbortReason>> {
+            Box::pin(async move {
+                for hooks in &self.0 {
+                    let has = match name {
+                        "beforeTool" => hooks.before_tool.is_some(),
+                        "afterTool" => hooks.after_tool.is_some(),
+                        _ => false,
+                    };
+                    if has {
+                        invoke(hooks).await?;
+                    }
                 }
-            }
-            Ok(())
+                Ok(())
+            })
         }
     }
 
@@ -3815,7 +3834,6 @@ mod tests {
         }
     }
 
-    #[async_trait]
     impl TaskRuntime<ToolTaskInput, ToolTaskCheckpoint, ToolTaskResult, ToolHooks> for FakeRuntime {
         fn task_id(&self) -> TaskId {
             self.task.lock().id
@@ -3833,8 +3851,8 @@ mod tests {
             unreachable!("not used by these tests")
         }
 
-        async fn agent(&self, _context: &Context) -> Result<Agent, AbortReason> {
-            Ok(self.agent.clone())
+        fn agent(&self, _context: &Context) -> BoxFuture<'static, Result<Agent, AbortReason>> {
+            futures::future::ready(Ok(self.agent.clone())).boxed()
         }
 
         fn settings(&self) -> Settings {
@@ -3845,11 +3863,11 @@ mod tests {
             unreachable!("not used by these tests")
         }
 
-        async fn env(
+        fn env(
             &self,
             _context: &Context,
-        ) -> Result<Option<Arc<dyn ExecutionEnv>>, AbortReason> {
-            Ok(None)
+        ) -> BoxFuture<'static, Result<Option<Arc<dyn ExecutionEnv>>, AbortReason>> {
+            futures::future::ready(Ok(None)).boxed()
         }
 
         fn hooks(&self) -> Arc<dyn HookRunner<ToolHooks>> {
@@ -3887,108 +3905,114 @@ mod tests {
             )
         }
 
-        async fn memo(
+        fn memo(
             &self,
             name: &str,
             _context: &Context,
-        ) -> Result<Option<JsonValue>, AbortReason> {
-            Ok(self.memos.lock().get(name).cloned())
+        ) -> BoxFuture<'static, Result<Option<JsonValue>, AbortReason>> {
+            futures::future::ready(Ok(self.memos.lock().get(name).cloned())).boxed()
         }
 
-        async fn memo_or(
+        fn memo_or(
             &self,
             name: &str,
             candidate: JsonValue,
             _context: &Context,
-        ) -> Result<JsonValue, AbortReason> {
-            Ok(self
+        ) -> BoxFuture<'static, Result<JsonValue, AbortReason>> {
+            futures::future::ready(Ok(self
                 .memos
                 .lock()
                 .entry(name.to_owned())
                 .or_insert(candidate)
-                .clone())
+                .clone()))
+            .boxed()
         }
 
-        async fn read_signal(
+        fn read_signal(
             &self,
             _token: &SignalToken,
             _key: &str,
             _context: &Context,
-        ) -> Result<Option<SignalState>, AbortReason> {
+        ) -> BoxFuture<'static, Result<Option<SignalState>, AbortReason>> {
             unreachable!("not used by these tests")
         }
 
-        async fn get_task(
+        fn get_task(
             &self,
             _id: TaskId,
             _context: &Context,
-        ) -> Result<Option<TaskRecord>, AbortReason> {
-            Ok(None)
+        ) -> BoxFuture<'static, Result<Option<TaskRecord>, AbortReason>> {
+            futures::future::ready(Ok(None)).boxed()
         }
 
-        async fn wait_for_task(
+        fn wait_for_task(
             &self,
             _id: TaskId,
             _context: &Context,
-        ) -> Result<Settled, AbortReason> {
+        ) -> BoxFuture<'static, Result<Settled, AbortReason>> {
             unreachable!("not used by these tests")
         }
 
-        async fn abort_owned(&self, _id: TaskId, _context: &Context) -> Result<(), AbortReason> {
-            Ok(())
+        fn abort_owned(
+            &self,
+            _id: TaskId,
+            _context: &Context,
+        ) -> BoxFuture<'static, Result<(), AbortReason>> {
+            futures::future::ready(Ok(())).boxed()
         }
 
-        async fn owned_tasks(&self, _context: &Context) -> Result<Vec<TaskRecord>, AbortReason> {
-            Ok(Vec::new())
+        fn owned_tasks(
+            &self,
+            _context: &Context,
+        ) -> BoxFuture<'static, Result<Vec<TaskRecord>, AbortReason>> {
+            futures::future::ready(Ok(Vec::new())).boxed()
         }
 
-        async fn outcomes(
+        fn outcomes(
             &self,
             _ids: &[TaskId],
             _context: &Context,
-        ) -> Result<Vec<TaskOutcome>, AbortReason> {
+        ) -> BoxFuture<'static, Result<Vec<TaskOutcome>, AbortReason>> {
             unreachable!("not used by these tests")
         }
 
-        async fn conversation(
+        fn conversation(
             &self,
             _id: ConversationId,
             _context: &Context,
-        ) -> Result<Option<Arc<dyn ConversationHandle>>, AbortReason> {
+        ) -> BoxFuture<'static, Result<Option<Arc<dyn ConversationHandle>>, AbortReason>> {
             unreachable!("not used by these tests")
         }
 
-        async fn entry(
+        fn entry(
             &self,
             id: EntryId,
             context: &Context,
-        ) -> Result<Option<EntryRecord>, AbortReason> {
-            self.session
-                .commit_with(
-                    Box::new(move |tx: &Transaction| async move { tx.entry(id).await }.boxed()),
-                    context,
-                    None,
-                    None,
-                )
-                .await
+        ) -> BoxFuture<'static, Result<Option<EntryRecord>, AbortReason>> {
+            self.session.commit_with(
+                Box::new(move |tx: &Transaction| async move { tx.entry(id).await }.boxed()),
+                context,
+                None,
+                None,
+            )
         }
 
-        async fn entries(
+        fn entries(
             &self,
             _query: EntryQuery,
             _limit: usize,
             _cursor: Option<Cursor>,
             _context: &Context,
-        ) -> Result<Page<EntryRecord, Cursor>, AbortReason> {
+        ) -> BoxFuture<'static, Result<Page<EntryRecord, Cursor>, AbortReason>> {
             unreachable!("not used by these tests")
         }
 
-        async fn context(
+        fn context(
             &self,
             _conversation_id: ConversationId,
             _context: &Context,
             _at: Option<EntryId>,
-        ) -> Result<ContextView, AbortReason> {
+        ) -> BoxFuture<'static, Result<ContextView, AbortReason>> {
             unreachable!("not used by these tests")
         }
 
@@ -4008,12 +4032,12 @@ mod tests {
             Ok(())
         }
 
-        async fn sleep_until(
+        fn sleep_until(
             &self,
             _until: f64,
             _checkpoint: ToolTaskCheckpoint,
             _context: &Context,
-        ) -> Result<(), AbortReason> {
+        ) -> BoxFuture<'static, Result<(), AbortReason>> {
             unreachable!("not used by these tests")
         }
     }
@@ -4753,6 +4777,43 @@ mod tests {
             );
             assert!(opened.reports.lock().is_empty());
             opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        /// Upstream's `details()` sets the details before its first `await`, so a call the tool never awaits still
+        /// sets them; `memo()` and `readSignal()` read at the call too.
+        #[tokio::test]
+        async fn tool_api_calls_do_their_work_at_the_call() {
+            let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+            let record = seen.clone();
+            let detailer = tool(
+                "detailer",
+                std::sync::Arc::new(move |_args, api, context| {
+                    let record = record.clone();
+                    async move {
+                        let memo = api.memo("absent", &context);
+                        drop(api.details(json!({ "step": 1 }), &context));
+                        let memo = memo.await?;
+                        record.lock().push(json!(memo));
+                        Ok(result("done"))
+                    }
+                    .boxed()
+                }),
+            );
+            let (_opened, root) = run(
+                vec![detailer],
+                vec![
+                    call("detailer", "call-1"),
+                    answer("finished", StopReason::Stop),
+                ],
+            )
+            .await;
+            assert_eq!(*seen.lock(), vec![JsonValue::Null]);
+            let stored = stored(root.as_ref()).await;
+            let result = stored
+                .iter()
+                .find(|entry| entry.contains(r#""kind":"pi.tool-result""#))
+                .unwrap();
+            assert!(result.contains(r#""details":{"step":1}"#), "{result}");
         }
 
         /// The checkpoints `cancel` saw, by tool name.
