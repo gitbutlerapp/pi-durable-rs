@@ -86,10 +86,10 @@ fn is_safe_integer(value: &Value) -> Option<u64> {
 
 /// `Object.keys(object)`: keys that are array indices first in ascending order, then the others in insertion order.
 fn object_keys(object: &Map<String, Value>) -> Vec<&str> {
-    let mut indices: Vec<(u64, &str)> = Vec::new();
+    let mut indices: Vec<(u32, &str)> = Vec::new();
     let mut others = Vec::new();
     for key in object.keys() {
-        match array_index(key) {
+        match pi_js::array_index(key) {
             Some(index) => indices.push((index, key)),
             None => others.push(key.as_str()),
         }
@@ -100,19 +100,6 @@ fn object_keys(object: &Map<String, Value>) -> Vec<&str> {
         .map(|(_, key)| key)
         .chain(others)
         .collect()
-}
-
-/// The array index a key names: canonical decimal below 2^32 - 1.
-fn array_index(key: &str) -> Option<u64> {
-    if key.is_empty()
-        || !key.bytes().all(|byte| byte.is_ascii_digit())
-        || (key.len() > 1 && key.starts_with('0'))
-    {
-        return None;
-    }
-    key.parse::<u64>()
-        .ok()
-        .filter(|index| *index < u64::from(u32::MAX))
 }
 
 fn parse_options(directive: &str) -> Result<CodemodeSourceOptions, CodemodeSourceError> {

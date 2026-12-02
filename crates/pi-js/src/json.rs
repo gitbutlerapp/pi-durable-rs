@@ -150,13 +150,16 @@ fn own_keys(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
     let mut entries: Vec<(&String, &Value)> = map.iter().collect();
     if entries.iter().any(|(key, _)| array_index(key).is_some()) {
         // A stable sort keeps the other keys in insertion order behind the indices.
-        entries.sort_by_key(|(key, _)| array_index(key).unwrap_or(u64::MAX));
+        entries.sort_by_key(|(key, _)| array_index(key).map_or(u64::MAX, u64::from));
     }
     entries
 }
 
-/// The index a key names if it is an array index: a canonical decimal integer from 0 to 2^32 - 2.
-fn array_index(key: &str) -> Option<u64> {
+/// The index a property key names if it is an array index (ECMAScript's `CanonicalNumericIndexString`): the key is
+/// `String(ToUint32(key))` and below 2^32 - 1. So `"0"` and `"4294967294"` are indices, and `"+1"`, `"01"`, `"-0"`,
+/// `" 1"` and `"4294967295"` are not. JavaScript enumerates these keys first, ascending, then the others in insertion
+/// order (`OrdinaryOwnPropertyKeys`), and `JSON.parse` and `JSON.stringify` follow that order.
+pub fn array_index(key: &str) -> Option<u32> {
     let bytes = key.as_bytes();
     if bytes.is_empty() || bytes.len() > 10 || !bytes.iter().all(u8::is_ascii_digit) {
         return None;
@@ -165,7 +168,7 @@ fn array_index(key: &str) -> Option<u64> {
         return None;
     }
     let index: u64 = key.parse().ok()?;
-    (index < u64::from(u32::MAX)).then_some(index)
+    u32::try_from(index).ok().filter(|index| *index != u32::MAX)
 }
 
 /// `QuoteJSONString`: the string in double quotes with JSON escapes.
@@ -261,6 +264,18 @@ mod tests {
             stringify(&value),
             r#"{"1":4,"2":2,"4294967294":6,"b":1,"a":3,"01":5,"4294967295":7,"-1":8}"#
         );
+    }
+
+    #[test]
+    fn array_index_takes_only_canonical_decimal_keys_below_two_to_the_32_minus_one() {
+        // Object.keys({"b":0,"+1":0,"01":0,"-0":0," 1":0,"4294967295":0,"4294967294":0,"0":0,"1":0})
+        // is ["0","1","4294967294","b","+1","01","-0"," 1","4294967295"].
+        for (key, index) in [("0", Some(0)), ("1", Some(1)), ("4294967294", Some(4_294_967_294))] {
+            assert_eq!(array_index(key), index, "{key}");
+        }
+        for key in ["", "+1", "01", "007", "-0", "-1", " 1", "1 ", "1.0", "1e3", "4294967295", "99999999999"] {
+            assert_eq!(array_index(key), None, "{key}");
+        }
     }
 
     #[test]

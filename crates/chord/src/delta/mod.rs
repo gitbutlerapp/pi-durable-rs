@@ -312,16 +312,7 @@ fn js_string(value: &Json) -> String {
 
 /// The index an array property name spells (`"0"`, `"12"`), as JavaScript's canonical array index.
 fn array_index(key: &str) -> Option<usize> {
-    if key.is_empty()
-        || (key.len() > 1 && key.starts_with('0'))
-        || !key.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return None;
-    }
-    key.parse::<u32>()
-        .ok()
-        .filter(|index| *index != u32::MAX)
-        .map(|index| index as usize)
+    pi_js::array_index(key).and_then(|index| usize::try_from(index).ok())
 }
 
 /// A JSON number that is a non-negative integer (`Number.isInteger(n) && n >= 0`).

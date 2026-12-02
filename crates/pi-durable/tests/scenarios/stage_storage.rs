@@ -4,7 +4,8 @@
 //!
 //! A scenario with `crash.afterCommit` closes the storage once that many batches are stored and opens a new one on the
 //! same file for the rest, as the recorded run reopened the Harness. The dump is made as `dumpDatabase` in
-//! oracle/run-scenario.mjs makes it, and compared as `JSON.stringify` text, so the key order of stored JSON counts.
+//! oracle/run-scenario.mjs makes it, and compared as `JSON.stringify` text. Each JSON column's text must also be the
+//! `JSON.stringify` text of its value, as TypeScript writes it.
 
 use std::path::Path;
 
@@ -210,9 +211,7 @@ fn dump_database(path: &Path) -> Result<Value, String> {
                     ValueRef::Text(text) => {
                         let text = String::from_utf8_lossy(text).into_owned();
                         if json_columns.contains(&column.as_str()) {
-                            let parsed: Value = serde_json::from_str(&text)
-                                .map_err(|error| format!("{name}.{column}: {error}"))?;
-                            json!({ "$json": js_key_order(parsed) })
+                            json!({ "$json": json_column(&name, column, &text)? })
                         } else {
                             Value::String(text)
                         }
@@ -235,47 +234,28 @@ fn dump_database(path: &Path) -> Result<Value, String> {
     ))
 }
 
+/// The value a JSON column's text holds. TypeScript writes every JSON column with `JSON.stringify`, and the dump keeps
+/// only the parsed value, so the text itself must also be the `JSON.stringify` form of that value: `1.0` for `1`,
+/// `\u00e9` for `é`, whitespace or keys out of JavaScript's order would pass the value comparison and still be other
+/// bytes than TypeScript stores.
+fn json_column(table: &str, column: &str, text: &str) -> Result<Value, String> {
+    let parsed: Value =
+        serde_json::from_str(text).map_err(|error| format!("{table}.{column}: {error}"))?;
+    let stringified = pi_js::stringify(&parsed);
+    if stringified != text {
+        return Err(format!(
+            "{table}.{column} holds {text}, not the JSON.stringify text {stringified}"
+        ));
+    }
+    Ok(parsed)
+}
+
 /// A REAL column's value as a JavaScript number reads in JSON: an integral value has no fraction.
 fn js_number(value: f64) -> Value {
     if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
         json!(value as i64)
     } else {
         json!(value)
-    }
-}
-
-/// The key order `JSON.parse` gives an object: keys that are array indices first, ascending, then the others in
-/// their order in the text.
-fn js_key_order(value: Value) -> Value {
-    fn index(key: &str) -> Option<u32> {
-        if key == "0" || (!key.starts_with('0') && !key.is_empty()) {
-            key.parse::<u32>().ok().filter(|index| *index != u32::MAX)
-        } else {
-            None
-        }
-    }
-    match value {
-        Value::Array(items) => Value::Array(items.into_iter().map(js_key_order).collect()),
-        Value::Object(object) => {
-            let mut indices: Vec<(u32, String, Value)> = Vec::new();
-            let mut others = Map::new();
-            for (key, value) in object {
-                match index(&key) {
-                    Some(number) => indices.push((number, key, js_key_order(value))),
-                    None => {
-                        others.insert(key, js_key_order(value));
-                    }
-                }
-            }
-            indices.sort_by_key(|(number, _, _)| *number);
-            let mut out = Map::new();
-            for (_, key, value) in indices {
-                out.insert(key, value);
-            }
-            out.extend(others);
-            Value::Object(out)
-        }
-        other => other,
     }
 }
 

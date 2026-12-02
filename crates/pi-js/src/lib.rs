@@ -15,7 +15,7 @@ mod text_decoder;
 mod utf16;
 
 pub use abort::{AbortController, AbortReason, AbortSignal, DomException};
-pub use json::{stringify, stringify_pretty, stringify_with_gap, to_string, to_string_pretty};
+pub use json::{array_index, stringify, stringify_pretty, stringify_with_gap, to_string, to_string_pretty};
 pub use json_parse::{JsonSyntaxError, json_parse};
 pub use number::{number_to_fixed, number_to_string, string_to_number};
 pub use string::{is_js_whitespace, trim};
