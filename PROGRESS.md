@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:24:25+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:24:31+01:00; do not edit.
 
 ## Status
 
@@ -288,7 +288,6 @@ After durable-harness-scheduler-1 at 2026-12-02T02:24:09+01:00:
 
 ## Last events
 
-- 2026-12-02T02:14:46+01:00 claim task=durable-harness-tasks, slot=3, attempt=1
 - 2026-12-02T02:14:46+01:00 audit-claim task=durable-harness-context, attempt=1
 - 2026-12-02T02:15:36+01:00 started task=durable-harness-tasks, agent=2455
 - 2026-12-02T02:15:36+01:00 started task=audit:durable-harness-context, agent=2456
@@ -318,3 +317,4 @@ After durable-harness-scheduler-1 at 2026-12-02T02:24:09+01:00:
 - 2026-12-02T02:24:25+01:00 audit-claim task=durable-harness-scheduler-1, attempt=1
 - 2026-12-02T02:24:25+01:00 started task=fix-durable-harness-context-1, agent=2460
 - 2026-12-02T02:24:25+01:00 started task=audit:durable-harness-scheduler-1, agent=2461
+- 2026-12-02T02:24:31+01:00 notes-added task=durable-harness-scheduler-2, text=second-half stubs and scheduler tests

@@ -433,3 +433,4 @@
 {"time": "2026-12-02T02:24:25+01:00", "event": "audit-claim", "task": "durable-harness-scheduler-1", "attempt": 1}
 {"time": "2026-12-02T02:24:25+01:00", "event": "started", "task": "fix-durable-harness-context-1", "agent": 2460}
 {"time": "2026-12-02T02:24:25+01:00", "event": "started", "task": "audit:durable-harness-scheduler-1", "agent": 2461}
+{"time": "2026-12-02T02:24:31+01:00", "event": "notes-added", "task": "durable-harness-scheduler-2", "text": "second-half stubs and scheduler tests"}
