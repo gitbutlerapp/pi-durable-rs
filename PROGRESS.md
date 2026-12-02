@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:01:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:01:29+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 75 done, 0 failed, 0 deferred, 4 running, 65 todo, of 144.
+Tasks: 75 done, 0 failed, 0 deferred, 4 running, 66 todo, of 145.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 27 done
 - Phase 3: 18 of 29 done
-- Phase 4: 14 of 42 done
+- Phase 4: 14 of 43 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider, chord-delta-diff.
+Ready: fix-durable-harness-generation-2, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider.
 Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-session-tests-1-1 (agent 2476, slot 4), fix-durable-harness-tool-1 (agent 2475, slot 3).
 
 ## For David
@@ -313,7 +313,6 @@ After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:48:53+01:00 done task=durable-harness-tool, commit=c6209df7c2ca8fba4147d969f82594a097642c06
 - 2026-12-02T02:48:53+01:00 for-david task=durable-harness-tool, item=The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!("durable-harness-scheduler-2"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands.
 - 2026-12-02T02:48:53+01:00 for-david task=durable-harness-tool, item=There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists.
 - 2026-12-02T02:48:53+01:00 finished task=durable-harness-tool, state=done, outcome=DONE
@@ -343,3 +342,4 @@ After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
 - 2026-12-02T03:01:23+01:00 finished task=fix-durable-harness-generation-1, state=done, outcome=DONE
 - 2026-12-02T03:01:23+01:00 claim task=fix-durable-session-tests-1-1, slot=4, attempt=1
 - 2026-12-02T03:01:24+01:00 started task=fix-durable-session-tests-1-1, agent=2476
+- 2026-12-02T03:01:29+01:00 fix-added task=fix-durable-harness-generation-2, source=durable-harness-generation, findings=1
