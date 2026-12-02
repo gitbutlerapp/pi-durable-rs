@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:47:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:48:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 207 done, 0 failed, 1 deferred, 4 running, 6 todo, of 218.
+Tasks: 207 done, 0 failed, 1 deferred, 4 running, 7 todo, of 219.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 67 of 74 done
+- Phase 4: 67 of 75 done
 - Phase 5: 16 of 19 done
 
 ## Next
 
-Ready: ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Ready: fix-durable-codemode-tests-1, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
 Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-structured-1 (agent 2742, slot 4).
 
 ## For David
@@ -670,7 +670,6 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 
 ## Last events
 
-- 2026-12-02T14:42:40+01:00 done task=fix-fix-durable-harness-tests-context-1-1, commit=e995e8174d9e68c3459fe873da38d1f98563b3e0
 - 2026-12-02T14:42:40+01:00 finished task=fix-fix-durable-harness-tests-context-1-1, state=done, outcome=DONE
 - 2026-12-02T14:42:40+01:00 claim task=fix-durable-harness-tests-scheduler-2, slot=4, attempt=1
 - 2026-12-02T14:42:40+01:00 started task=fix-durable-harness-tests-scheduler-2, agent=2733
@@ -700,3 +699,4 @@ After fix-fix-ca-skills-1-2 at 2026-12-02T15:46:55+01:00:
 - 2026-12-02T15:47:23+01:00 finished task=fix-fix-ca-skills-1-2, state=done, outcome=DONE
 - 2026-12-02T15:47:23+01:00 claim task=durable-harness-tests-tools, slot=1, attempt=1
 - 2026-12-02T15:47:23+01:00 started task=durable-harness-tests-tools, agent=2745
+- 2026-12-02T15:48:01+01:00 fix-added task=fix-durable-codemode-tests-1, source=durable-codemode-tests, findings=1

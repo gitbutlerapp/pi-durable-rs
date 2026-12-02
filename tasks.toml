@@ -9770,3 +9770,47 @@ agent = 2742
 slot = 4
 reason = ""
 
+[[task]]
+id = "fix-durable-codemode-tests-1"
+title = "Fix audit findings in durable-codemode-tests"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/codemode.test.ts",
+  "packages/durable/test/codemode-checkpoints.test.ts",
+  "packages/durable/test/codemode-describe.test.ts",
+  "packages/durable/test/codemode-models.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/codemode.rs",
+  "crates/pi-durable/tests/upstream/codemode_checkpoints.rs",
+  "crates/pi-durable/tests/upstream/codemode_describe.rs",
+  "crates/pi-durable/tests/upstream/codemode_models.rs",
+]
+test_modules = [
+  "codemode",
+  "codemode_checkpoints",
+  "codemode_describe",
+  "codemode_models",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 1677
+priority = 194
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- codemode:: codemode_checkpoints:: codemode_describe:: codemode_models::"
+done = "python3 scripts/check-task.py fix-durable-codemode-tests-1"
+notes = "Fix the findings of the audit of durable-codemode-tests (.port/manual/codemode-after-write.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/codemode.rs:668 (`AfterWrite`, `HookedEnv.after_write`; used by `CrashAfterWrite` in codemode_models.rs): in \"writes the result's files to the same paths when it reruns after a crash\", the after-write hook swallows the abort, while upstream's `writeFile` override throws it (the abort error ends the write, and the run sees it). `AfterWrite` returns `BoxFuture<'static, ()>`, so the hook cannot fail. Make it return the env's write error type (`Result<(), FileError>` or what `Env::write_file` returns), pass the abort error on as upstream's throw does, and check the case still asserts upstream's outcome. Sweep the other HookedEnv hooks and env wrappers in crates/pi-durable/tests for hooks typed to return `()` where upstream's override can throw. Found by fix-durable-harness-tests-scheduler-2's sweep (2062322)."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
