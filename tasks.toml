@@ -4266,10 +4266,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tool_hooks:: harness_tools_recovery:: harness_hook_reads:: harness_hook_tasks:: harness_host_inputs:: harness_turn_limit::"
 done = "python3 scripts/check-task.py durable-harness-tests-hooks"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
-status = "running"
-attempts = 1
+status = "todo"
+attempts = 0
 agent = 0
-slot = 4
+slot = 0
 reason = ""
 
 [[task]]
@@ -8849,10 +8849,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
 done = "python3 scripts/check-task.py fix-diff-harness-crash-1"
 notes = "Fix the findings of the audit of diff-harness-crash (.port/audits/diff-harness-crash.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/diff/crash.rs:200: When the faux queue is empty, a request fails and stores an assistant message with stopReason \"error\" and errorMessage \"No more faux responses queued\", without using up a response. respond-after-empty's recorded run has 4 assistant messages from 3 queued responses. `stored_answers` counts every stored assistant message, and `resume_spec` (line 239) drops that many responses from the resume's queue, so \"Hi there.\" is dropped although it was never served. As a result, at crash points 4, 8 and 12 TypeScript's resume and Rust's both fail on an empty queue, and those points only compare error text. The module doc (lines 29 to 31) counts these as expected resume failures, but they come from the wrong count. The fix is to count only assistant messages that a queued response produced, for example by leaving out stopReason \"error\" messages whose errorMessage is \"No more faux responses queued\".\n- [bug] crates/pi-durable/tests/diff/crash.rs:248: oracle/run-scenario.mjs resolves a relative `database` against the scenario file's directory (`resolve(dirname(scenarioArg), scenario.database)`). `resume_spec` writes `database` exactly as `at(n, ...)` builds it, and with a relative `PI_CRASH_OUT` (line 335) that path is relative. TypeScript then looks for `<out>/<label>/<n>/<out>/<label>/<n>/ts-writer/durable.sqlite`, which does not exist. Both TypeScript resumes fail, while Rust's resume opens the copy the test made itself, so every point reports a difference. The fix is to write `database` as an absolute path, for example by canonicalizing `dir`.\nIt waits for fix-durable-sqlite-storage-2, which edits crash.rs's ORDERING list and ignores. After both findings are fixed, also check the other 6 resume points that failed on both sides the same way (fork 2 to 4, tool-signal 2 to 4): confirm from the recorded runs that upstream itself cannot resume there, not that the test built the resume wrong, and fix the test if it did.\n\nSupervisor's decision on the concurrent-task ordering (fix-durable-sqlite-storage-2 was deferred, see its report in .port/log.jsonl and branch task/fix-durable-sqlite-storage-2 at d385aef, which must not be merged): the relative order of two independent concurrent Harness tasks (parallel tool calls, nested calls, a compaction racing a generation, a fork) is set in upstream by microtask counts that any upstream refactor changes. It is not part of the contract and the port will not reproduce it. Keep the SQLite thread as it is. So this task also does the following, and the dependency on fix-durable-sqlite-storage-2 is dropped:\n1. For each scenario where such a race decides the order (nested-tools-park, parallel-tools, fork, compaction-then-turn, compaction-threshold, and any other the ORDERING list or the 131/132 harness check names), make the order deterministic by construction in the scenario, so both runners take the same path for a reason both share: gate the faux responses or tool executions with explicit scenario steps (add a gate/release step kind to oracle/run-scenario.mjs and the Rust runner, documented in fixtures/scenarios/README.md) so only one of the racing tasks can progress between steps. Re-record those scenarios with the oracle, keeping each scenario's purpose (the race still happens in the sense that both tasks are in flight at once). Keep the old ungated recordings as new scenarios only if (2) can check them.\n2. Only where gating cannot remove the race (name each case and say why), compare with an order-insensitive check that is still strict: each task's own requests, commits and events in the same order; the same multiset of commits; and the same final dump once ids are mapped one-to-one by first appearance. Implement it once in stage_harness and use it from crash.rs.\n3. Empty crash.rs's ORDERING list and remove the \"waits for fix-durable-sqlite-storage-2\" ignores; the harness check must be 132/132 (or the new total) and every crash point must pass or fail the same way on both sides for a reason upstream shares.\n4. Add a PORTING.md deviation row: the relative order of independent concurrent tasks is not matched; scenarios gate it.\n"
-status = "running"
-attempts = 1
+status = "todo"
+attempts = 0
 agent = 0
-slot = 2
+slot = 0
 reason = ""
 
 [[task]]

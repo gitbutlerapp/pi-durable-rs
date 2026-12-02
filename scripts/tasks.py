@@ -137,7 +137,7 @@ def take_lock(wait):
             if not wait or time.time() > deadline:
                 return False
             if time.time() > next_note:
-                print(f"waiting for the land lock ({LOCK})", flush=True)
+                print(f"waiting for the land lock ({LOCK})", file=sys.stderr, flush=True)
                 next_note = time.time() + 60
             time.sleep(5)
 

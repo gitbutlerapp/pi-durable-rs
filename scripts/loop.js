@@ -24,7 +24,9 @@ for (let round = 1; round <= 12; round++) {
   const out = await sh(`. scripts/dev-env.sh && python3 scripts/tasks.py step --mode ${MODE} --round ${round}`);
   let plan;
   try {
-    plan = JSON.parse(out);
+    // Lines before the JSON are progress notes, such as tasks.py's wait for the land lock.
+    const start = out.search(/^\{/m);
+    plan = JSON.parse(start >= 0 ? out.slice(start) : out);
   } catch {
     return `STEP OUTPUT NOT JSON:\n${out.slice(0, 2000)}`;
   }

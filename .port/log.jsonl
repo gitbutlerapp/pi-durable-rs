@@ -1212,3 +1212,5 @@
 {"time": "2026-12-02T10:23:32+01:00", "event": "finished", "task": "durable-harness-tests-context", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T10:23:32+01:00", "event": "claim", "task": "durable-harness-tests-hooks", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T10:23:33+01:00", "event": "audit-claim", "task": "durable-harness-tests-context", "attempt": 1}
+{"time": "2026-12-02T10:34:55+01:00", "event": "notes-added", "task": "fix-diff-harness-crash-1", "text": "supervisor: claim lost (the land-lock wait note broke loop.js's JSON parse before start_agent); back to todo"}
+{"time": "2026-12-02T10:34:55+01:00", "event": "notes-added", "task": "durable-harness-tests-hooks", "text": "supervisor: claim lost (the land-lock wait note broke loop.js's JSON parse before start_agent); back to todo"}
