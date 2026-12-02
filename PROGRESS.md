@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 60 done, 0 failed, 0 deferred, 3 running, 74 todo, of 137.
+Tasks: 60 done, 0 failed, 0 deferred, 4 running, 73 todo, of 137.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
@@ -16,8 +16,8 @@ Tasks: 60 done, 0 failed, 0 deferred, 3 running, 74 todo, of 137.
 
 ## Next
 
-Ready: durable-harness-scheduler-1, durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers.
-Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), durable-harness-generation (agent 2453, slot 4).
+Ready: durable-harness-tasks, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared.
+Running: durable-harness-context (agent 2448, slot 3), durable-harness-docs (agent 2451, slot 1), durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2).
 
 ## For David
 
@@ -279,8 +279,6 @@ After fix-durable-sqlite-storage-1 at 2026-12-02T02:07:21+01:00:
 
 ## Last events
 
-- 2026-12-02T01:55:59+01:00 claim task=durable-harness-context, slot=3, attempt=1
-- 2026-12-02T01:55:59+01:00 started task=durable-harness-context, agent=2448
 - 2026-12-02T01:56:13+01:00 fix-added task=fix-durable-session-core-3, source=durable-session-core, findings=2
 - 2026-12-02T01:58:42+01:00 done task=durable-sqlite-storage, commit=c696c2644749f7ed3de8129e48a61e34ca6fd01b
 - 2026-12-02T01:58:42+01:00 for-david task=durable-sqlite-storage, item=sqlite-storage "scans of another limit compile nothing once their statements are prepared" is ignored. SQLite 3.54 compiles a statement again on every run when it has an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`), because the STAT4 and heuristic planner marks those parameters for reprepare. Upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4]. Writing the equalities as `= +?` makes the count 0 (I measured this), but the SQL would then differ from upstream, so David needs to decide.
@@ -309,3 +307,5 @@ After fix-durable-sqlite-storage-1 at 2026-12-02T02:07:21+01:00:
 - 2026-12-02T02:07:22+01:00 stall key=flat:f410839e74a6ee6565a8cdb03c2abfc236ef8115, text=the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1)
 - 2026-12-02T02:07:34+01:00 done task=fix-durable-sqlite-storage-1, commit=f410839e74a6ee6565a8cdb03c2abfc236ef8115
 - 2026-12-02T02:07:34+01:00 finished task=fix-durable-sqlite-storage-1, state=done, outcome=DONE
+- 2026-12-02T02:07:34+01:00 claim task=durable-harness-scheduler-1, slot=2, attempt=1
+- 2026-12-02T02:07:34+01:00 started task=durable-harness-scheduler-1, agent=2454
