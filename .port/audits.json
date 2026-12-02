@@ -343,10 +343,10 @@
   "result": "2 findings, fix task fix-diff-schema-1"
  },
  "durable-session-tests-2": {
-  "status": "todo",
+  "status": "running",
   "commit": "a374f98cc0da133195bd87acad76c660ca76586b",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

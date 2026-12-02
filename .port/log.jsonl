@@ -1000,3 +1000,5 @@
 {"time": "2026-12-02T07:18:53+01:00", "event": "notes-added", "task": "fix-diff-schema-1", "text": "check every object walk for JS key order; fix-schema-compiler-2 waits for it"}
 {"time": "2026-12-02T07:18:59+01:00", "event": "done", "task": "durable-session-tests-2", "commit": "a374f98cc0da133195bd87acad76c660ca76586b", "tests": ["packages/durable/test/session-group-commit.test.ts: 34 of 34 cases ported, 34 passing, 0 skipped, 0 ignored", "packages/durable/test/session-deferred-commits.test.ts: 25 of 25 cases ported, 25 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_durable_compat: 76 of 76 differential"]}
 {"time": "2026-12-02T07:18:59+01:00", "event": "finished", "task": "durable-session-tests-2", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T07:18:59+01:00", "event": "claim", "task": "fix-diff-schema-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T07:18:59+01:00", "event": "audit-claim", "task": "durable-session-tests-2", "attempt": 1}
