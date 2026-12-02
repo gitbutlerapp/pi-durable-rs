@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:45:55+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:46:06+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 104 done, 0 failed, 0 deferred, 4 running, 51 todo, of 159.
+Tasks: 105 done, 0 failed, 0 deferred, 3 running, 51 todo, of 159.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 24 of 33 done
-- Phase 4: 26 of 49 done
+- Phase 4: 27 of 49 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: fix-ai-codex-src-1, fix-durable-images-1, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1.
-Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3), fix-scenarios-provider-1 (agent 2517, slot 2).
+Running: durable-api (agent 2514, slot 1), ca-model-runtime-src (agent 2511, slot 4), fix-scenarios-provider-1 (agent 2517, slot 2).
 
 ## For David
 
@@ -194,6 +194,7 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 | fix-durable-session-tests-1-1 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
 | fix-durable-session-tests-1-2 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision` | deferred: chord-delta-tracker: the early tracker diffs values, so assigning other stores a set at other.label where upstream stores a set of other |
 | fix-durable-session-tests-1-2 | crates/pi-durable/tests/upstream/session_documents.rs | ignore `writes_and_publishes_replayable_nonempty_structural_no_ops` | deferred: chord-delta-tracker: the early tracker diffs values, so shift then unshift is no change and writes nothing where upstream writes a nonempty delta |
+| fix-durable-harness-tests-lifecycle-1 | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 
 ## Audits
 
@@ -345,6 +346,7 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 | fix-durable-harness-scheduler-2-1 | 2026-12-02T04:02 | 1 | 9a8d482f4 |
 | fix-durable-codemode-src-1 | 2026-12-02T04:18 | 1 | 59c02a182 |
 | fix-scenarios-storage-1 | 2026-12-02T04:17 | 1 | b222da306 |
+| fix-durable-harness-tests-lifecycle-1 | 2026-12-02T04:46 | 1 | c962e9552 |
 | fix-ai-anthropic-src-1 | 2026-12-02T04:43 | 1 | a14fbcd00 |
 
 ## Failed and deferred
@@ -354,8 +356,6 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 
 ## Last events
 
-- 2026-12-02T04:39:38+01:00 finished task=audit:ai-anthropic-src, state=done, outcome=AUDITED
-- 2026-12-02T04:39:38+01:00 claim task=fix-ai-anthropic-src-1, slot=2, attempt=1
 - 2026-12-02T04:39:38+01:00 started task=fix-ai-anthropic-src-1, agent=2513
 - 2026-12-02T04:39:44+01:00 audit-queued task=ai-codex-src, text=supervisor: the app's second provider
 - 2026-12-02T04:39:55+01:00 done task=durable-images, commit=c534763f6c553d0ed06174b5b78e6dd88da2254c
@@ -384,3 +384,5 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 - 2026-12-02T04:45:45+01:00 audit-done task=ai-codex-src, findings=6, fix=fix-ai-codex-src-1
 - 2026-12-02T04:45:45+01:00 finished task=audit:ai-codex-src, state=done, outcome=AUDITED
 - 2026-12-02T04:45:55+01:00 notes-added task=fix-ai-codex-src-1, text=check-then-act across pi-ai; shared terminated error
+- 2026-12-02T04:46:06+01:00 done task=fix-durable-harness-tests-lifecycle-1, commit=c962e95520006199b604bfdbe5158c3c2d994085
+- 2026-12-02T04:46:06+01:00 finished task=fix-durable-harness-tests-lifecycle-1, state=done, outcome=DONE
