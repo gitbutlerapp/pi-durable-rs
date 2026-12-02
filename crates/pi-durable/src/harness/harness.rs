@@ -656,6 +656,11 @@ impl HarnessImpl {
         self.tasks.index_sizes()
     }
 
+    /// Internal, for tests: the child entries the scheduler's walks down visited so far.
+    pub fn walked_entries(&self) -> usize {
+        self.tasks.walked_entries()
+    }
+
     /// Internal, for tests: the kept contexts' idle state and its disagreements with a full recompute
     /// (`SCHEDULER_IDLE_STATE`).
     pub fn idle_state(&self) -> IdleState {

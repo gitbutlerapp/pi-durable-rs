@@ -45,7 +45,7 @@
 //!   reconcile, wake, drain and run hold the scheduler and a `KeepAlive` of the Session and its Harness until they
 //!   end. A scheduler whose Harness is gone arms no timer.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
@@ -617,6 +617,8 @@ struct State {
     pins: HashMap<Node, usize>,
     /// The keys the decision region underway reads.
     reading: RefCell<Option<IndexSet<String>>>,
+    /// The child entries walks down visited, for tests ([`TaskScheduler::walked_entries`]).
+    walked: Cell<usize>,
     cascade_pending: bool,
     unsubscribe_registry: Option<Unsubscribe>,
     enabled: bool,
@@ -2846,6 +2848,7 @@ impl State {
             let lists = [self.below.get(&at), links.and_then(|links| links.get(&at))];
             for children in lists.into_iter().flatten() {
                 for child in children {
+                    self.walked.set(self.walked.get() + 1);
                     let child_id = match child {
                         Node::Conversation(_) => {
                             pending.push(*child);
@@ -3593,6 +3596,12 @@ impl TaskScheduler {
             drop_queue: state.drop_queue.len(),
             pins: state.pins.len(),
         })
+    }
+
+    /// The child entries the walks down visited so far, for tests: a measure of how far ownership queries reach, which
+    /// upstream's tests take by counting `Set` iterations.
+    pub fn walked_entries(&self) -> usize {
+        self.with_state(|state| state.walked.get())
     }
 
     /// The kept contexts' idle state, for tests (a diagnostic, computed on demand): how many are kept and how many

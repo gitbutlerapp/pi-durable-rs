@@ -7,7 +7,10 @@
 //! - The members a subclass overrides (`report`, `conversationCreated`, `membershipKeys`, `beforeClose`) are the
 //!   methods of [`SessionHooks`], which the Harness sets with [`SessionImpl::set_hooks`]; without hooks they do what
 //!   upstream's base class does. `writeAtClose` and `storage` are public.
-//! - The line (`#tail`) and the outcome fences (`#fence`) are chains of shared futures. `#enqueue` and `#maintain`
+//! - The line (`#tail`) is a chain of shared futures. The outcome fence (`#fence`), a promise chain upstream, is the
+//!   set of jobs whose outcome is not settled and the deliveries waiting for them ([`SessionImpl::fence`]): a chain of
+//!   nested futures would poll as deep as it is long, and overflow the stack with tens of thousands of queued jobs,
+//!   where a promise chain does not. `#enqueue` and `#maintain`
 //!   register a job in line order when they are called, as upstream does, and spawn it as a task on the current tokio
 //!   runtime, so it runs as a promise chain does, whether or not anyone polls the handle they return. Dropping the
 //!   handle does not cancel the job. Their callbacks are therefore `'static`.
@@ -33,7 +36,7 @@
 //! - `GuardedStorage`'s set of calls underway is a count with a notifier. `toWellFormed` of a document key is the key
 //!   itself: a Rust string has no lone surrogates.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
@@ -479,7 +482,11 @@ struct State {
     /// The job on the line, while one runs: its index, and whether it waited at a gate.
     current: Option<Arc<Job>>,
     /// Settles once every job so far has its outcome delivered.
-    fence: Signal,
+    /// The line indexes of the jobs `enqueue()` registered whose outcome has not settled, for the outcome fence.
+    unsettled: BTreeSet<usize>,
+    /// Deliveries waiting at the outcome fence, by their job's line index: each until every job before it has its
+    /// outcome.
+    fenced: BTreeMap<usize, Vec<oneshot::Sender<()>>>,
     last_delivered: i64,
     /// Jobs that started on the line and have no outcome delivered yet (`MAX_OUTSTANDING`).
     outstanding: usize,
@@ -647,7 +654,8 @@ impl SessionImpl {
                     tail: settled(),
                     next_index: 0,
                     current: None,
-                    fence: settled(),
+                    unsettled: BTreeSet::new(),
+                    fenced: BTreeMap::new(),
                     last_delivered: -1,
                     outstanding: 0,
                     room: None,
@@ -2726,25 +2734,21 @@ impl SessionImpl {
         T: Send + 'static,
         W: FnOnce(usize) -> BoxFuture<'static, Result<Ran<T>, AbortReason>> + Send + 'static,
     {
-        let (job, previous, line_done, fence, outcome_done) = {
+        let (job, previous, line_done) = {
             let mut state = self.state.lock();
             let job = Job::new(state.next_index);
             state.next_index += 1;
             let (line_done, tail) = signal();
             let previous = std::mem::replace(&mut state.tail, tail);
-            let (outcome_done, outcome) = signal();
-            let fence = state.fence.clone();
-            let earlier = fence.clone();
             // Delivered later, after the outcomes before it.
-            state.fence = async move {
-                earlier.await;
-                outcome.await;
-            }
-            .boxed()
-            .shared();
-            (job, previous, line_done, fence, outcome_done)
+            state.unsettled.insert(job.index);
+            (job, previous, line_done)
         };
         let session = self.arc();
+        let outcome_done = OutcomeGuard {
+            session: session.clone(),
+            index: job.index,
+        };
         spawn_job(async move {
             let mut guard = JobGuard {
                 session: session.clone(),
@@ -2781,7 +2785,7 @@ impl SessionImpl {
             // before it.
             let fenced = !exempt || job.hit() || admitted;
             if fenced {
-                fence.await;
+                session.fence(job.index).await;
             }
             guard.counted = false;
             session.delivered(job.index, fenced);
@@ -2790,6 +2794,36 @@ impl SessionImpl {
             }
             outcome
         })
+    }
+
+    /// Resolve once every job `enqueue()` registered before line index `index` has its outcome.
+    fn fence(&self, index: usize) -> BoxFuture<'static, ()> {
+        let mut state = self.state.lock();
+        if state.unsettled.first().is_none_or(|first| *first >= index) {
+            return futures::future::ready(()).boxed();
+        }
+        let (sender, receiver) = oneshot::channel::<()>();
+        state.fenced.entry(index).or_default().push(sender);
+        receiver.map(|_| ()).boxed()
+    }
+
+    /// Job `index` has its outcome: release the deliveries no earlier outcome holds any more.
+    fn outcome_settled(&self, index: usize) {
+        let released = {
+            let mut state = self.state.lock();
+            state.unsettled.remove(&index);
+            match state.unsettled.first().copied() {
+                // Waiting at or before the first unsettled job: every outcome before them is settled.
+                Some(first) => {
+                    let held = state.fenced.split_off(&(first + 1));
+                    std::mem::replace(&mut state.fenced, held)
+                }
+                None => std::mem::take(&mut state.fenced),
+            }
+        };
+        for sender in released.into_values().flatten() {
+            let _ = sender.send(());
+        }
     }
 
     /// Wait while `MAX_OUTSTANDING` jobs have no outcome delivered, then count this one.
@@ -2951,6 +2985,19 @@ impl Drop for CurrentGuard<'_> {
         {
             state.current = None;
         }
+    }
+}
+
+/// A job's outcome, settled when dropped: when the job has it, or when its task ends without one (a panic, or a runtime
+/// shutting down), as a promise chain moves past a rejected link.
+struct OutcomeGuard {
+    session: Arc<SessionImpl>,
+    index: usize,
+}
+
+impl Drop for OutcomeGuard {
+    fn drop(&mut self) {
+        self.session.outcome_settled(self.index);
     }
 }
 
