@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:52:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:57:43+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 73 done, 0 failed, 0 deferred, 4 running, 67 todo, of 144.
+Tasks: 74 done, 0 failed, 0 deferred, 3 running, 67 todo, of 144.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 27 done
-- Phase 3: 17 of 29 done
+- Phase 3: 18 of 29 done
 - Phase 4: 13 of 42 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
-Ready: fix-durable-harness-tool-1, fix-durable-session-tests-1-1, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, scenarios-provider.
-Running: compat-fixture-dbs (agent 2470, slot 2), ai-oauth-providers (agent 2474, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4).
+Ready: fix-durable-harness-tool-1, fix-durable-session-tests-1-1, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src.
+Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
 
@@ -59,19 +59,20 @@ Found during the port:
 - 2026-12-02 durable-session-tests-1: session_documents::writes_and_publishes_replayable_nonempty_structural_no_ops: in the early tracker, shift then unshift is a no-op and writes no commit, where upstream writes a nonempty delta. Remove the ignore when chord-delta-tracker lands.
 - 2026-12-02 durable-harness-tool: The error branches of park_at_gate and park call scheduler::close_signal, which is still todo!("durable-harness-scheduler-2"). No test reaches them yet. They need a test once durable-harness-scheduler-2 lands.
 - 2026-12-02 durable-harness-tool: There is still no real TaskRuntime. The phase tests use a fake runtime over a memory Session. Nested calls, createTask with keys, parks, cancel and progress commits have no end-to-end test until the scheduler exists.
+- 2026-12-02 ai-oauth-providers: Real Anthropic and OpenAI Codex logins against the live servers. They need David's accounts. The tests use fetch stubs and local callback servers only.
 
 ## Score
 
-After mcp-protocol at 2026-12-02T02:48:43+01:00:
+After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
 
-- Upstream cases: 821 of 3388 passing; 873 ported, 13 skipped, 52 ignored.
+- Upstream cases: 838 of 3388 passing; 890 ported, 13 skipped, 52 ignored.
 - Differential tests: 0 of 0 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 821 | 0 to 0 | 0 to 0 | 57 |
+| 2026-12-02 | 178 to 838 | 0 to 0 | 0 to 0 | 58 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -80,7 +81,7 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 360 | 313 | 2 | 47 | 0/0 |
+| pi-ai | 649 | 377 | 330 | 2 | 47 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 147 | 143 | 0 | 4 | 0/0 |
@@ -93,7 +94,7 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 10 |
-| pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 114 |
+| pi-ai | 649 | 441 | 2 | 656 | 0 | 62 | 115 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
 | pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 297 |
@@ -267,6 +268,7 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 | ai-streaming-json | 2026-12-02T00:35 | 1 | 06850f21e |
 | ai-faux | 2026-12-02T01:06 | 1 | 23177919c |
 | ai-api-shared | 2026-12-02T01:54 | 1 | e55a2b160 |
+| ai-oauth-providers | 2026-12-02T02:57 | 1 | de821616a |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -310,9 +312,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 
 ## Last events
 
-- 2026-12-02T02:46:28+01:00 done task=durable-session-tests-1, commit=b9c2e4857a645483fc13322883d7e60be822ddef
-- 2026-12-02T02:46:28+01:00 for-david task=durable-session-tests-1, item=session_documents::adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision: the early tracker in crates/chord/src/delta/tracker.rs stores the op ["s",["other","label"],"y"] where upstream stores ["s",["other"],{"label":"y"}]. Remove the ignore when chord-delta-tracker lands.
-- 2026-12-02T02:46:28+01:00 for-david task=durable-session-tests-1, item=session_documents::writes_and_publishes_replayable_nonempty_structural_no_ops: in the early tracker, shift then unshift is a no-op and writes no commit, where upstream writes a nonempty delta. Remove the ignore when chord-delta-tracker lands.
 - 2026-12-02T02:46:28+01:00 finished task=durable-session-tests-1, state=done, outcome=DONE
 - 2026-12-02T02:46:28+01:00 claim task=compat-fixture-dbs, slot=2, attempt=1
 - 2026-12-02T02:46:28+01:00 audit-claim task=durable-session-tests-1, attempt=1
@@ -340,3 +339,6 @@ After mcp-protocol at 2026-12-02T02:48:43+01:00:
 - 2026-12-02T02:52:16+01:00 audit-done task=durable-harness-tool, findings=4, fix=fix-durable-harness-tool-1
 - 2026-12-02T02:52:16+01:00 finished task=audit:durable-harness-tool, state=done, outcome=AUDITED
 - 2026-12-02T02:52:24+01:00 notes-added task=fix-durable-harness-tool-1, text=one WHATWG streaming UTF-8 decoder in pi-js
+- 2026-12-02T02:57:43+01:00 done task=ai-oauth-providers, commit=de821616a7441890999b7dfa1d32abb6ff62622a
+- 2026-12-02T02:57:43+01:00 for-david task=ai-oauth-providers, item=Real Anthropic and OpenAI Codex logins against the live servers. They need David's accounts. The tests use fetch stubs and local callback servers only.
+- 2026-12-02T02:57:43+01:00 finished task=ai-oauth-providers, state=done, outcome=DONE
