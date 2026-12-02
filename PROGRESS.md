@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:44:30+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:45:00+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 88 done, 0 failed, 0 deferred, 4 running, 59 todo, of 151.
+Tasks: 88 done, 0 failed, 0 deferred, 4 running, 60 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 19 of 30 done
-- Phase 4: 19 of 45 done
+- Phase 4: 19 of 46 done
 - Phase 5: 4 of 14 done
 
 ## Next
 
-Ready: compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
+Ready: fix-durable-harness-scheduler-2-1, compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
 Running: durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2), fix-ca-config-auth-1 (agent 2491, slot 3).
 
 ## For David
@@ -212,7 +212,7 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
 | durable-harness-generation | done | 1 findings, fix task fix-durable-harness-generation-1 | .port/audits/durable-harness-generation.md |
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
-| durable-harness-scheduler-2 | running |  |  |
+| durable-harness-scheduler-2 | done | 4 findings, fix task fix-durable-harness-scheduler-2-1 | .port/audits/durable-harness-scheduler-2.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-tasks | done | 2 findings, fix task fix-durable-harness-tasks-1 | .port/audits/durable-harness-tasks.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
@@ -332,9 +332,6 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 
 ## Last events
 
-- 2026-12-02T03:25:20+01:00 fix-added task=fix-ai-responses-shared-1, source=ai-responses-shared, findings=1
-- 2026-12-02T03:25:20+01:00 notes-added task=ai-codex-src, text=built message key order; waits for fix-ai-responses-shared-1
-- 2026-12-02T03:25:20+01:00 notes-added task=ai-anthropic-src, text=built message key order; waits for fix-ai-responses-shared-1
 - 2026-12-02T03:32:14+01:00 done task=fix-durable-harness-generation-3, commit=13272f0f464ea5c475b2624dbdf714caed8d1d73
 - 2026-12-02T03:32:14+01:00 finished task=fix-durable-harness-generation-3, state=done, outcome=DONE
 - 2026-12-02T03:32:14+01:00 claim task=fix-ai-responses-shared-1, slot=2, attempt=1
@@ -362,3 +359,6 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 - 2026-12-02T03:44:20+01:00 finished task=schema-coerce, state=done, outcome=DONE
 - 2026-12-02T03:44:20+01:00 claim task=fix-ca-config-auth-1, slot=3, attempt=1
 - 2026-12-02T03:44:20+01:00 started task=fix-ca-config-auth-1, agent=2491
+- 2026-12-02T03:45:00+01:00 fix-added task=fix-durable-harness-scheduler-2-1, source=durable-harness-scheduler-2, findings=4
+- 2026-12-02T03:45:00+01:00 audit-done task=durable-harness-scheduler-2, findings=4, fix=fix-durable-harness-scheduler-2-1
+- 2026-12-02T03:45:00+01:00 finished task=audit:durable-harness-scheduler-2, state=done, outcome=AUDITED

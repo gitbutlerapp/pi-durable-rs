@@ -592,3 +592,6 @@
 {"time": "2026-12-02T03:44:20+01:00", "event": "finished", "task": "schema-coerce", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:44:20+01:00", "event": "claim", "task": "fix-ca-config-auth-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T03:44:20+01:00", "event": "started", "task": "fix-ca-config-auth-1", "agent": 2491}
+{"time": "2026-12-02T03:45:00+01:00", "event": "fix-added", "task": "fix-durable-harness-scheduler-2-1", "source": "durable-harness-scheduler-2", "findings": 4}
+{"time": "2026-12-02T03:45:00+01:00", "event": "audit-done", "task": "durable-harness-scheduler-2", "findings": 4, "fix": "fix-durable-harness-scheduler-2-1"}
+{"time": "2026-12-02T03:45:00+01:00", "event": "finished", "task": "audit:durable-harness-scheduler-2", "state": "done", "outcome": "AUDITED"}
