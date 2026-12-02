@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 49 done, 0 failed, 0 deferred, 3 running, 80 todo, of 132.
+Tasks: 49 done, 0 failed, 0 deferred, 4 running, 79 todo, of 132.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
 - Phase 2: 12 of 22 done
@@ -16,8 +16,8 @@ Tasks: 49 done, 0 failed, 0 deferred, 3 running, 80 todo, of 132.
 
 ## Next
 
-Ready: durable-sqlite-storage, ai-api-shared, durable-tools-2, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
-Running: codemode-execution (agent 2435, slot 4), durable-session-core (agent 2438, slot 3), fix-durable-tools-1-1 (agent 2437, slot 1).
+Ready: ai-api-shared, durable-tools-2, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider, chord-delta-diff.
+Running: codemode-execution (agent 2435, slot 4), durable-session-core (agent 2438, slot 3), durable-sqlite-storage (agent 2440, slot 2), fix-durable-tools-1-1 (agent 2437, slot 1).
 
 ## For David
 
@@ -156,7 +156,7 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 | ai-models-src | done | 3 findings, fix task fix-ai-models-src-1 | .port/audits/ai-models-src.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
-| durable-search | todo |  |  |
+| durable-search | running |  |  |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-transaction | running |  |  |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
@@ -230,10 +230,6 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 
 ## Last events
 
-- 2026-12-02T01:18:58+01:00 notes-added task=fix-durable-harness-skeleton-1, text=atomic abort listener in pi_js
-- 2026-12-02T01:19:21+01:00 done task=codemode-vm, commit=a714071cded0f03de3a7feee0e8f1e1cd14f50e9
-- 2026-12-02T01:19:21+01:00 finished task=codemode-vm, state=done, outcome=DONE
-- 2026-12-02T01:19:21+01:00 claim task=fix-durable-harness-skeleton-1, slot=4, attempt=1
 - 2026-12-02T01:19:21+01:00 started task=fix-durable-harness-skeleton-1, agent=2434
 - 2026-12-02T01:19:36+01:00 notes-added task=codemode-execution, text=test the early execution code, exit codes, deep JSON
 - 2026-12-02T01:24:51+01:00 done task=fix-durable-harness-skeleton-1, commit=01e9649116f6044d154d029e873e15a10361d372
@@ -260,3 +256,7 @@ After durable-search at 2026-12-02T01:31:20+01:00:
 - 2026-12-02T01:29:51+01:00 started task=audit:durable-session-transaction, agent=2439
 - 2026-12-02T01:31:31+01:00 done task=durable-search, commit=68c7620692dfc11acfe11c6a1a417d26f05ed709
 - 2026-12-02T01:31:31+01:00 finished task=durable-search, state=done, outcome=DONE
+- 2026-12-02T01:31:31+01:00 claim task=durable-sqlite-storage, slot=2, attempt=1
+- 2026-12-02T01:31:31+01:00 audit-claim task=durable-search, attempt=1
+- 2026-12-02T01:31:31+01:00 started task=durable-sqlite-storage, agent=2440
+- 2026-12-02T01:31:31+01:00 started task=audit:durable-search, agent=2441
