@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:05:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:06:04+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 40 done, 0 failed, 0 deferred, 4 running, 86 todo, of 130.
+Tasks: 41 done, 0 failed, 0 deferred, 3 running, 86 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 15 of 28 done
 - Phase 2: 7 of 21 done
-- Phase 3: 14 of 28 done
+- Phase 3: 15 of 28 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, chord-delta-diff.
-Running: codemode-vm (agent 2428, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-sqlite-schema (agent 2426, slot 2), ai-faux (agent 2425, slot 1).
+Ready: durable-env-node, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
+Running: codemode-vm (agent 2428, slot 4), durable-harness-skeleton (agent 2422, slot 3), durable-sqlite-schema (agent 2426, slot 2).
 
 ## For David
 
@@ -194,6 +194,7 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 | ai-models-src | 2026-12-02T00:39 | 1 | 02131faf8 |
 | ai-retry-http | 2026-12-02T00:49 | 1 | 2e3f4c6f2 |
 | ai-streaming-json | 2026-12-02T00:35 | 1 | 06850f21e |
+| ai-faux | 2026-12-02T01:06 | 1 | 23177919c |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -215,8 +216,6 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 
 ## Last events
 
-- 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-tasks, text=build records with the key-order helpers
-- 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-tool, text=build records with the key-order helpers
 - 2026-12-02T00:52:38+01:00 notes-added task=durable-harness-generation, text=build records with the key-order helpers
 - 2026-12-02T00:54:54+01:00 done task=fix-ai-retry-http-1, commit=c28ec3c7a2b464d3085b916efdba02126695eb70
 - 2026-12-02T00:54:54+01:00 for-david task=fix-ai-retry-http-1, item=none new. The bigint/undefined conversion question is already listed for David.
@@ -245,3 +244,5 @@ After ai-faux at 2026-12-02T01:05:51+01:00:
 - 2026-12-02T01:05:35+01:00 claim task=codemode-vm, slot=4, attempt=1
 - 2026-12-02T01:05:35+01:00 started task=codemode-vm, agent=2428
 - 2026-12-02T01:05:37+01:00 notes-added task=ai-api-shared, text=move V8 JSON.parse messages to pi-js for codemode
+- 2026-12-02T01:06:04+01:00 done task=ai-faux, commit=23177919cf281b50134ddf6b5b3844be794dbdc0
+- 2026-12-02T01:06:04+01:00 finished task=ai-faux, state=done, outcome=DONE
