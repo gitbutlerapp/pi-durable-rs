@@ -3399,10 +3399,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::tool::"
 done = "python3 scripts/check-task.py durable-harness-tool"
 notes = "\nFrom fix-durable-types-1 (9bf24ab): stored JSON must have upstream's key order byte for byte. EntryRecord, EntryDraft, SubmissionRecord and TaskRecord carry a key_order (types.rs, KeyOrder); build records only with the helpers that set upstream's order: EntryDraft::into_record for #appendEntry, TypedEntryDraft::with_kind for { ...draft, kind }, SubmissionCreate::with_id for { ...create, id }. Where upstream deletes a key and adds it again (progressed, withAbortMark on restarts), JavaScript moves the key to the end; do the same through key_order. Check what you write against the recorded commits in fixtures/scenarios/expected/*/commits.jsonl as JSON text, not as parsed values.\n\nFrom fix-durable-harness-skeleton-1 (01e9649): harness/tool.rs already has a #[cfg(test)] module and a hand-written Deserialize for ToolTaskResult that reads a version 1 result without kind as Model. Keep both when you port the file.\n\nFrom fix-durable-session-core-3 (82c6854): Session::commit, Conversation::commit and the document reads are plain fns that return BoxFuture<'static, ...> and take their place on the mutation line at the call, as upstream's promises do. ToolExecutionApi::commit (harness/types.rs) is still async_trait methods, which take their place at first poll. Change it to the same shape before implementing, and test that two commits polled in reverse order run in call order.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
