@@ -454,3 +454,4 @@
 {"time": "2026-12-02T02:29:17+01:00", "event": "started", "task": "durable-session-tests-1", "agent": 2463}
 {"time": "2026-12-02T02:29:17+01:00", "event": "started", "task": "ca-config", "agent": 2464}
 {"time": "2026-12-02T02:29:17+01:00", "event": "started", "task": "audit:durable-harness-generation", "agent": 2465}
+{"time": "2026-12-02T02:29:34+01:00", "event": "notes-added", "task": "durable-harness-scheduler-2", "text": "provider sessions, ended_by_crashes, end-to-end generation"}
