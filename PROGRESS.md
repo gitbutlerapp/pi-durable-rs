@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:17:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:21:43+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 81 done, 0 failed, 0 deferred, 4 running, 64 todo, of 149.
+Tasks: 82 done, 0 failed, 0 deferred, 3 running, 64 todo, of 149.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
 - Phase 3: 18 of 29 done
-- Phase 4: 16 of 45 done
+- Phase 4: 17 of 45 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
 Ready: ca-config-auth, mcp-transports, schema-coerce, compat-cross-writer, scenarios-storage, ai-anthropic-src, scenarios-provider, chord-delta-diff.
-Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-2 (agent 2483, slot 4), fix-durable-harness-generation-3 (agent 2482, slot 2).
+Running: ai-responses-shared (agent 2480, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-3 (agent 2482, slot 2).
 
 ## For David
 
@@ -63,7 +63,7 @@ Found during the port:
 
 ## Score
 
-After fix-compat-fixture-dbs-1 at 2026-12-02T03:16:45+01:00:
+After fix-durable-harness-tool-2 at 2026-12-02T03:21:31+01:00:
 
 - Upstream cases: 838 of 3388 passing; 890 ported, 13 skipped, 52 ignored.
 - Differential tests: 7 of 7 passing.
@@ -72,7 +72,7 @@ After fix-compat-fixture-dbs-1 at 2026-12-02T03:16:45+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 838 | 0 to 7 | 0 to 0 | 65 |
+| 2026-12-02 | 178 to 838 | 0 to 7 | 0 to 0 | 66 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -315,6 +315,7 @@ After fix-compat-fixture-dbs-1 at 2026-12-02T03:16:45+01:00:
 | fix-durable-harness-tool-1 | 2026-12-02T03:10 | 1 | 9921d24da |
 | fix-durable-harness-generation-2 | 2026-12-02T03:11 | 1 | 713a87997 |
 | fix-durable-session-tests-1-2 | 2026-12-02T03:14 | 1 | 03f903daf |
+| fix-durable-harness-tool-2 | 2026-12-02T03:21 | 1 | 6b8e62100 |
 | fix-compat-fixture-dbs-1 | 2026-12-02T03:17 | 1 | 7b60960bc |
 
 ## Failed and deferred
@@ -324,8 +325,6 @@ After fix-compat-fixture-dbs-1 at 2026-12-02T03:16:45+01:00:
 
 ## Last events
 
-- 2026-12-02T03:04:59+01:00 fix-added task=fix-durable-session-tests-1-2, source=durable-session-tests-1, findings=1
-- 2026-12-02T03:07:47+01:00 done task=compat-fixture-dbs, commit=c8e6608b2a2a9a55ab351c5d9ec02291bdc9b004
 - 2026-12-02T03:07:47+01:00 finished task=compat-fixture-dbs, state=done, outcome=DONE
 - 2026-12-02T03:07:47+01:00 claim task=fix-durable-session-tests-1-2, slot=2, attempt=1
 - 2026-12-02T03:07:47+01:00 audit-claim task=compat-fixture-dbs, attempt=1
@@ -354,3 +353,5 @@ After fix-compat-fixture-dbs-1 at 2026-12-02T03:16:45+01:00:
 - 2026-12-02T03:17:00+01:00 claim task=fix-durable-harness-tool-2, slot=4, attempt=1
 - 2026-12-02T03:17:00+01:00 started task=fix-durable-harness-tool-2, agent=2483
 - 2026-12-02T03:17:09+01:00 notes-added task=compat-golden-read, text=compare delta replay at earlier points
+- 2026-12-02T03:21:42+01:00 done task=fix-durable-harness-tool-2, commit=6b8e6210067380c67b04ccb9f5b4ec8322fe0360
+- 2026-12-02T03:21:42+01:00 finished task=fix-durable-harness-tool-2, state=done, outcome=DONE

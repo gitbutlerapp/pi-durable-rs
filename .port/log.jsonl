@@ -553,3 +553,5 @@
 {"time": "2026-12-02T03:17:00+01:00", "event": "claim", "task": "fix-durable-harness-tool-2", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T03:17:00+01:00", "event": "started", "task": "fix-durable-harness-tool-2", "agent": 2483}
 {"time": "2026-12-02T03:17:09+01:00", "event": "notes-added", "task": "compat-golden-read", "text": "compare delta replay at earlier points"}
+{"time": "2026-12-02T03:21:42+01:00", "event": "done", "task": "fix-durable-harness-tool-2", "commit": "6b8e6210067380c67b04ccb9f5b4ec8322fe0360", "tests": ["(no upstream test file for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. The pi-js text_decoder tests pass 5 of 5, including the whole Node recording of 5124 runs.", "scenarios: 0/120 checks (main: 0/120); pi_durable_compat: 7 of 7 differential; pi_durable_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T03:21:42+01:00", "event": "finished", "task": "fix-durable-harness-tool-2", "state": "done", "outcome": "DONE"}
