@@ -8531,10 +8531,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::tool::"
 done = "python3 scripts/check-task.py fix-durable-harness-tool-3"
 notes = "Fix the findings of the audit of durable-harness-tool (.port/manual/durable-harness-tool.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src (harness/tool.rs call_arguments, harness/json.rs, codemode/codemode.rs call_arguments, and every other recursive clone, compare, drop, walk or serialization of a JSON value that can come from a model, a tool or the wire): a value nested deep enough (tool arguments parsed by pi-ai's streaming JSON parser, which accepts 100,000 levels; a tool result; a document value) overflows the native stack and aborts the process. Upstream's JSON.stringify and its recursive copies throw RangeError \"Maximum call stack size exceeded\", which the Harness catches and records as that tool call's or task's failure. pi-schema now handles this (fix-schema-compiler-2, ff1f817: stacker growth, MAX_DEPTH 1000, StackOverflow error) and pi-ai drops deep values without recursion (streaming_json::drop_deep). Supervisor's decision: in pi-durable (and pi-js's stringify and the serde_json conversions it uses, and chord's Json conversions if they recurse), grow the stack with stacker in every recursive walk over such values and drop deep values without recursion, so no input aborts the process; where upstream throws RangeError at that depth (JSON.stringify, copyJson, structuredClone), fail the same call with \"Maximum call stack size exceeded\" as an AbortReason/Result, at the same point upstream's throw lands (tool call error, task failure, rejected commit). Use one shared depth limit and helper in pi-js (move pi-schema's if that fits) rather than a copy per crate. Tests: a tool call whose arguments nest 100,000 levels through the Harness with the faux provider ends as upstream ends it (check the outcome and stored entries through the oracle at a depth upstream also throws at), and the same for a tool result and a codemode host call; a 100,000-level value stored, read and dropped without a crash."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2595
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -8791,9 +8791,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- sqlite_commit:: sqlite_storage:: sqlite_facade::"
 done = "python3 scripts/check-task.py fix-durable-sqlite-storage-2"
 notes = "Fix the findings of the audit of durable-sqlite-storage (.port/manual/durable-sqlite-storage.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/storage/sqlite/storage.rs and commit.rs, crates/chord/src/sqlite/database.rs: the scenario nested-tools-park (recorded by diff-codemode-journal, de14f84) fails its harness check on main (131/132): with two parallel nested calls where one completes while the other parks or is still starting, Rust orders commits, and live publications against commits, differently from TypeScript. Cause: upstream's SQLite (node:sqlite, DatabaseSync) is synchronous, so a Storage call runs its statements inside the call and its promise settles a fixed number of microtasks later; Rust's SQLite runs on its own thread and answers over a channel, so other tasks on the Harness's current-thread runtime get turns while a commit is in flight. Supervisor's decision: match upstream's model at the root. Run SQLite statements synchronously on the calling thread inside the Storage call, as DatabaseSync does (rusqlite is synchronous; keep one connection per database owned by the Harness's thread or behind a mutex that is never held across an await), and return futures that settle after the same number of turns as upstream's async functions do (count upstream's awaits in sqlite-storage.ts / chord's sqlite driver for each method). Remove the SQLite thread and channel. Update PORTING.md's \"Runtime\" section. Every scenario (all 44, including nested-tools-park and the codemode ones) must match in every stage, and the runner workaround the builder tried (waiting for commits synchronously) must not be needed. Also allow codemode-journal's scenario to make its nested calls in parallel again if the earlier ordering problem was the only reason they were made one after another, and add a crash-point case where parallel calls are cut by a crash. Measure the cost of a commit before and after (the existing storage benchmarks or a simple timing of 10,000 commits) and report it."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 

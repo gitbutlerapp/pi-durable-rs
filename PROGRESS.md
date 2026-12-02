@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:53:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:59:42+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 168 done, 0 failed, 0 deferred, 4 running, 20 todo, of 192.
+Tasks: 169 done, 0 failed, 0 deferred, 3 running, 20 todo, of 192.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 38 of 39 done
-- Phase 4: 38 of 57 done
+- Phase 4: 39 of 57 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-durable-sqlite-storage-2, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
-Running: diff-harness-crash (agent 2599, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3), fix-durable-harness-scheduler-1-1 (agent 2600, slot 4).
+Running: diff-harness-crash (agent 2599, slot 1), fix-ai-streaming-json-2 (agent 2597, slot 3), fix-durable-harness-scheduler-1-1 (agent 2600, slot 4).
 
 ## For David
 
@@ -99,10 +99,12 @@ Found during the port:
 - 2026-12-02 ai-models-tests: identity.rs: the 4 "client identity in requests" cases need api/openai-completions.ts and are `#[ignore = "phase 7: openai-completions"]`. Stub stream functions that panic stand in for the completions API.
 - 2026-12-02 ai-provider-tests: none. Every ignored test is "phase 7: <provider>": openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, mistral-conversations, pi-messages, bedrock-converse-stream and the openrouter image APIs.
 - 2026-12-02 diff-ai-streams: Streams recorded from real Anthropic and Codex traffic need credentials, so none are here yet. Every fixture is synthetic.
+- 2026-12-02 fix-durable-harness-tool-3: Rust refuses values nested more than 1,000 levels deep. Upstream fails only where V8's stack runs out: 6,035 levels for `JSON.stringify` with an empty stack, 3,192 for `structuredClone`, less inside the Harness. For depths between those, Rust fails where upstream may not. This follows the supervisor's choice of one shared limit, and PORTING.md now lists it as a deviation.
+- 2026-12-02 fix-durable-harness-tool-3: `pi_js::json_parse` still uses `serde_json::from_str`, which stops at 128 levels where V8's `JSON.parse` reads any depth. I only fixed the SQLite storage reads (`rows::parse_json`). The other callers of `json_parse` need the same fix.
 
 ## Score
 
-After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
+After fix-durable-harness-tool-3 at 2026-12-02T08:59:08+01:00:
 
 - Upstream cases: 2074 of 3388 passing; 2157 ported, 56 skipped, 83 ignored.
 - Differential tests: 158 of 158 passing.
@@ -111,7 +113,7 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2074 | 0 to 158 | 0 to 131 | 152 |
+| 2026-12-02 | 178 to 2074 | 0 to 158 | 0 to 131 | 153 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -135,10 +137,10 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 49 |
-| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 242 |
+| pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 243 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
-| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 465 |
+| pi-durable | 1523 | 584 | 0 | 674 | 0 | 4 | 474 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -586,6 +588,7 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 | fix-durable-session-tests-3-1 | 2026-12-02T07:57 | 1 | d273e764a |
 | fix-durable-session-tests-4-1 | 2026-12-02T07:59 | 1 | 726d9c9ee |
 | fix-fix-durable-session-tests-3-1-1 | 2026-12-02T08:42 | 1 | 935107755 |
+| fix-durable-harness-tool-3 | 2026-12-02T08:59 | 1 | 87b3293fe |
 | fix-ai-codex-tests-2-1 | 2026-12-02T08:25 | 1 | d08f935c7 |
 | fix-telemetry-memory-2 | 2026-12-02T08:33 | 1 | 79dbfe819 |
 | fix-ai-provider-tests-1 | 2026-12-02T08:33 | 1 | ad01c1dcf |
@@ -597,10 +600,6 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 
 ## Last events
 
-- 2026-12-02T08:31:47+01:00 fix-added task=fix-ai-streaming-json-2, source=ai-streaming-json, findings=1
-- 2026-12-02T08:33:27+01:00 done task=fix-telemetry-memory-2, commit=79dbfe8198bc143769328a14d3656f4935c2917d
-- 2026-12-02T08:33:27+01:00 finished task=fix-telemetry-memory-2, state=done, outcome=DONE
-- 2026-12-02T08:33:27+01:00 done task=fix-ai-provider-tests-1, commit=ad01c1dcff2a2e3336e1e48252738398a8e3b37f
 - 2026-12-02T08:33:27+01:00 finished task=fix-ai-provider-tests-1, state=done, outcome=DONE
 - 2026-12-02T08:33:28+01:00 claim task=fix-ai-streaming-json-2, slot=3, attempt=1
 - 2026-12-02T08:33:28+01:00 claim task=diff-codemode-journal, slot=4, attempt=1
@@ -627,3 +626,7 @@ After diff-codemode-journal at 2026-12-02T08:48:55+01:00:
 - 2026-12-02T08:51:27+01:00 started task=audit:diff-codemode-journal, agent=2602
 - 2026-12-02T08:53:42+01:00 audit-done task=diff-codemode-journal, findings=0, fix=
 - 2026-12-02T08:53:42+01:00 finished task=audit:diff-codemode-journal, state=done, outcome=AUDITED
+- 2026-12-02T08:59:42+01:00 done task=fix-durable-harness-tool-3, commit=87b3293fee193c1e0c64dafc106a7cd6f30d6541
+- 2026-12-02T08:59:42+01:00 for-david task=fix-durable-harness-tool-3, item=Rust refuses values nested more than 1,000 levels deep. Upstream fails only where V8's stack runs out: 6,035 levels for `JSON.stringify` with an empty stack, 3,192 for `structuredClone`, less inside the Harness. For depths between those, Rust fails where upstream may not. This follows the supervisor's choice of one shared limit, and PORTING.md now lists it as a deviation.
+- 2026-12-02T08:59:42+01:00 for-david task=fix-durable-harness-tool-3, item=`pi_js::json_parse` still uses `serde_json::from_str`, which stops at 128 levels where V8's `JSON.parse` reads any depth. I only fixed the SQLite storage reads (`rows::parse_json`). The other callers of `json_parse` need the same fix.
+- 2026-12-02T08:59:42+01:00 finished task=fix-durable-harness-tool-3, state=done, outcome=DONE
