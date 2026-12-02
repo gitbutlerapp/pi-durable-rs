@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:47:02+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:47:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 127 done, 0 failed, 0 deferred, 3 running, 40 todo, of 170.
+Tasks: 127 done, 0 failed, 0 deferred, 4 running, 39 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 127 done, 0 failed, 0 deferred, 3 running, 40 todo, of 170.
 
 ## Next
 
-Ready: ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema.
-Running: diff-harness-scenarios (agent 2541, slot 3), durable-codemode-tests (agent 2543, slot 4), fix-durable-api-4 (agent 2542, slot 1).
+Ready: ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests, chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox.
+Running: diff-harness-scenarios (agent 2541, slot 3), durable-codemode-tests (agent 2543, slot 4), ca-model-runtime-tests-1 (agent 2545, slot 2), fix-durable-api-4 (agent 2542, slot 1).
 
 ## For David
 
@@ -393,8 +393,6 @@ After fix-ai-anthropic-tests-1-1 at 2026-12-02T05:46:47+01:00:
 
 ## Last events
 
-- 2026-12-02T05:33:47+01:00 fix-added task=fix-chord-delta-tracker-1, source=chord-delta-tracker, findings=1
-- 2026-12-02T05:33:47+01:00 audit-done task=chord-delta-tracker, findings=1, fix=fix-chord-delta-tracker-1
 - 2026-12-02T05:33:47+01:00 finished task=audit:chord-delta-tracker, state=done, outcome=AUDITED
 - 2026-12-02T05:36:24+01:00 done task=ai-codex-tests-1, commit=6b338d32ef92b030f0510c070089ff144a85354c
 - 2026-12-02T05:36:24+01:00 finished task=ai-codex-tests-1, state=done, outcome=DONE
@@ -423,3 +421,5 @@ After fix-ai-anthropic-tests-1-1 at 2026-12-02T05:46:47+01:00:
 - 2026-12-02T05:44:26+01:00 started task=audit:fix-chord-delta-core-1, agent=2544
 - 2026-12-02T05:47:02+01:00 done task=fix-ai-anthropic-tests-1-1, commit=b4b926b199848ba062681cc82645b85eb39cb2c3
 - 2026-12-02T05:47:02+01:00 finished task=fix-ai-anthropic-tests-1-1, state=done, outcome=DONE
+- 2026-12-02T05:47:02+01:00 claim task=ca-model-runtime-tests-1, slot=2, attempt=1
+- 2026-12-02T05:47:03+01:00 started task=ca-model-runtime-tests-1, agent=2545
