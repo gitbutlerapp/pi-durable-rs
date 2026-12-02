@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:40:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:40:55+01:00; do not edit.
 
 ## Status
 
@@ -352,7 +352,6 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 
 ## Last events
 
-- 2026-12-02T04:30:02+01:00 started task=scenarios-provider, agent=2509
 - 2026-12-02T04:30:19+01:00 audit-queued task=ai-anthropic-src, text=supervisor: the app's main provider
 - 2026-12-02T04:30:22+01:00 audit-claim task=ai-anthropic-src, attempt=1
 - 2026-12-02T04:30:22+01:00 started task=audit:ai-anthropic-src, agent=2510
@@ -382,3 +381,4 @@ After durable-images at 2026-12-02T04:39:21+01:00:
 - 2026-12-02T04:39:55+01:00 started task=durable-api, agent=2514
 - 2026-12-02T04:39:55+01:00 started task=audit:ai-codex-src, agent=2515
 - 2026-12-02T04:40:51+01:00 fix-added task=fix-durable-images-1, source=durable-images, findings=1
+- 2026-12-02T04:40:55+01:00 notes-added task=fix-durable-images-1, text=pi-images as wasm under wasmtime
