@@ -601,3 +601,4 @@
 {"time": "2026-12-02T03:49:34+01:00", "event": "finished", "task": "fix-ai-responses-shared-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:49:34+01:00", "event": "claim", "task": "fix-durable-harness-scheduler-2-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T03:49:34+01:00", "event": "started", "task": "fix-durable-harness-scheduler-2-1", "agent": 2492}
+{"time": "2026-12-02T03:49:43+01:00", "event": "audit-queued", "task": "fix-ai-responses-shared-1", "text": "supervisor: unsafe SharedText in pi-ai core types"}

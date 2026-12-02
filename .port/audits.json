@@ -194,5 +194,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "4 findings, fix task fix-durable-harness-scheduler-2-1"
+ },
+ "fix-ai-responses-shared-1": {
+  "status": "todo",
+  "commit": "a62d992216f160542fd49bb64945a668e7806988",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
