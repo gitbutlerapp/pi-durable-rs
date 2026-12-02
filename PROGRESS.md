@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:35:55+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:39:35+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 68 done, 0 failed, 0 deferred, 4 running, 70 todo, of 142.
+Tasks: 69 done, 0 failed, 0 deferred, 3 running, 70 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
 - Phase 4: 11 of 41 done
-- Phase 5: 0 of 13 done
+- Phase 5: 1 of 13 done
 
 ## Next
 
-Ready: fix-durable-harness-tasks-1, fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage, scenarios-provider.
-Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), ca-config (agent 2464, slot 4), mcp-protocol (agent 2466, slot 3).
+Ready: fix-durable-harness-tasks-1, fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage.
+Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3).
 
 ## For David
 
@@ -58,7 +58,7 @@ Found during the port:
 
 ## Score
 
-After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
+After ca-config at 2026-12-02T02:39:23+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -67,7 +67,7 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 52 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 53 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -91,7 +91,7 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 114 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
 | pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 279 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
@@ -266,6 +266,7 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | durable-tools-2 | 2026-12-02T01:52 | 1 | ffc9113b0 |
+| ca-config | 2026-12-02T02:39 | 1 | 785dabb76 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -297,8 +298,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations.
-- 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through.
 - 2026-12-02T02:29:16+01:00 finished task=durable-harness-generation, state=done, outcome=DONE
 - 2026-12-02T02:29:16+01:00 done task=fix-durable-harness-context-1, commit=0a95dcc8fda2c53f7d85b5a1d7ae4157387f52d7
 - 2026-12-02T02:29:16+01:00 finished task=fix-durable-harness-context-1, state=done, outcome=DONE
@@ -327,3 +326,5 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 - 2026-12-02T02:35:42+01:00 audit-done task=durable-harness-tasks, findings=2, fix=fix-durable-harness-tasks-1
 - 2026-12-02T02:35:42+01:00 finished task=audit:durable-harness-tasks, state=done, outcome=AUDITED
 - 2026-12-02T02:35:48+01:00 notes-added task=fix-durable-harness-tasks-1, text=check every guard report's context
+- 2026-12-02T02:39:35+01:00 done task=ca-config, commit=785dabb765dff20e931e2e5182a62a1875d09323
+- 2026-12-02T02:39:35+01:00 finished task=ca-config, state=done, outcome=DONE

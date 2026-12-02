@@ -4786,10 +4786,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --lib -- config:: utils::paths:: utils::child_process:: utils::shell:: utils::text::"
 done = "python3 scripts/check-task.py ca-config"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2464
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
