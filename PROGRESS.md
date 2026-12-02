@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:00:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:00:37+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 91 done, 0 failed, 0 deferred, 3 running, 58 todo, of 152.
+Tasks: 91 done, 0 failed, 0 deferred, 4 running, 57 todo, of 152.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 91 done, 0 failed, 0 deferred, 3 running, 58 todo, of 152.
 
 ## Next
 
-Ready: compat-cross-writer, scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff.
-Running: durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4), fix-durable-harness-scheduler-2-1 (agent 2492, slot 2).
+Ready: scenarios-storage, ai-anthropic-src, ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
+Running: compat-cross-writer (agent 2496, slot 3), durable-harness-tests-lifecycle (agent 2494, slot 1), durable-codemode-src (agent 2489, slot 4), fix-durable-harness-scheduler-2-1 (agent 2492, slot 2).
 
 ## For David
 
@@ -337,8 +337,6 @@ After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
 
 ## Last events
 
-- 2026-12-02T03:41:44+01:00 fix-added task=fix-ca-config-auth-1, source=ca-config-auth, findings=2
-- 2026-12-02T03:44:20+01:00 done task=schema-coerce, commit=f07d54b1ad4e709457b905b314e2654cb63de43e
 - 2026-12-02T03:44:20+01:00 finished task=schema-coerce, state=done, outcome=DONE
 - 2026-12-02T03:44:20+01:00 claim task=fix-ca-config-auth-1, slot=3, attempt=1
 - 2026-12-02T03:44:20+01:00 started task=fix-ca-config-auth-1, agent=2491
@@ -367,3 +365,5 @@ After fix-ca-config-auth-1 at 2026-12-02T04:00:14+01:00:
 - 2026-12-02T04:00:32+01:00 done task=fix-ca-config-auth-1, commit=f01ff94bb18e32ffe50681336026a06013819767
 - 2026-12-02T04:00:32+01:00 for-david task=fix-ca-config-auth-1, item=An auth.json entry of type `oauth` with a missing or mistyped field (for example no `expires`) is read, listed and modified unchanged, as upstream does. Callers that switch on `type` (pi-ai resolve and models) treat it as a credential of another type and resolve no auth. Upstream instead goes on with `undefined` fields: no refresh, and `toAuth` with `access`. Matching that needs `OAuthCredential` fields that can be absent across every OAuth flow. The same applies to an `api_key` entry whose `env` is malformed: its key resolves as upstream's does, but resolve passes it on as no stored credential.
 - 2026-12-02T04:00:32+01:00 finished task=fix-ca-config-auth-1, state=done, outcome=DONE
+- 2026-12-02T04:00:32+01:00 claim task=compat-cross-writer, slot=3, attempt=1
+- 2026-12-02T04:00:37+01:00 started task=compat-cross-writer, agent=2496

@@ -1839,7 +1839,7 @@ done = "python3 scripts/check-task.py compat-cross-writer"
 notes = "Through the oracle runner: TypeScript storage commits a scenario, Rust storage opens the file and commits more, TypeScript reopens and reads everything, then the storage conformance checks run on the result; and the reverse order."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2496
 slot = 3
 reason = ""
 
