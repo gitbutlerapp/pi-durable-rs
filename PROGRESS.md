@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:26:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:29:16+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 65 done, 0 failed, 0 deferred, 4 running, 71 todo, of 140.
+Tasks: 66 done, 0 failed, 0 deferred, 3 running, 71 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 8 of 39 done
+- Phase 4: 9 of 39 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage.
-Running: durable-harness-generation (agent 2453, slot 4), durable-harness-tasks (agent 2455, slot 3), durable-harness-tool (agent 2462, slot 1), fix-durable-harness-context-1 (agent 2460, slot 2).
+Running: durable-harness-tasks (agent 2455, slot 3), durable-harness-tool (agent 2462, slot 1), fix-durable-harness-context-1 (agent 2460, slot 2).
 
 ## For David
 
@@ -52,10 +52,12 @@ Found during the port:
 - 2026-12-02 durable-harness-skeleton: Skeleton members that need the Session core (SessionImpl, Transaction) are left out, with a comment naming durable-session-core. These are TaskSchedulerOptions.session, storage, writeAtClose, settleOutcome and withdrawInputs, plus TaskScheduler.membershipKeys, ConversationViews::new, TaskGraphView::new, Submissions::new, and context.rs captureContextBounds, readContextFrom and readContext.
 - 2026-12-02 durable-sqlite-storage: sqlite-storage "scans of another limit compile nothing once their statements are prepared" is ignored. SQLite 3.54 compiles a statement again on every run when it has an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`), because the STAT4 and heuristic planner marks those parameters for reprepare. Upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4]. Writing the equalities as `= +?` makes the count 0 (I measured this), but the SQL would then differ from upstream, so David needs to decide.
 - 2026-12-02 durable-harness-context: `SystemMessage` key order: pi-ai's struct writes `toolsAdded` before `toolsRemoved`, but upstream `planSystemEntries` writes `toolsRemoved` first. A stored `pi.system` entry that carries both keys therefore has a different key order from TypeScript's. The fix is a field reorder in pi-ai `types.rs`, which belongs to a pi-ai task, so I did not change it. It can be fixed without David if the owner agrees.
+- 2026-12-02 durable-harness-generation: The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations.
+- 2026-12-02 durable-harness-generation: The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through.
 
 ## Score
 
-After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
+After fix-durable-harness-context-1 at 2026-12-02T02:29:06+01:00:
 
 - Upstream cases: 735 of 3388 passing; 785 ported, 13 skipped, 50 ignored.
 - Differential tests: 0 of 0 passing.
@@ -64,7 +66,7 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 49 |
+| 2026-12-02 | 178 to 735 | 0 to 0 | 0 to 0 | 51 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -89,7 +91,7 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 114 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 260 |
+| pi-durable | 1523 | 125 | 0 | 217 | 0 | 2 | 269 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -195,6 +197,7 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
+| durable-harness-generation | todo |  |  |
 | durable-harness-scheduler-1 | running |  |  |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -255,6 +258,7 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 | ai-api-shared | 2026-12-02T01:54 | 1 | e55a2b160 |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
+| durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
 | durable-harness-scheduler-1 | 2026-12-02T02:24 | 1 | 426c2d0b4 |
 | durable-env-node | 2026-12-02T01:29 | 1 | d134572f9 |
 | durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
@@ -289,10 +293,6 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 
 ## Last events
 
-- 2026-12-02T02:15:53+01:00 finished task=durable-harness-docs, state=done, outcome=DONE
-- 2026-12-02T02:15:53+01:00 claim task=fix-ai-types-2, slot=1, attempt=1
-- 2026-12-02T02:15:53+01:00 audit-claim task=durable-harness-docs, attempt=1
-- 2026-12-02T02:15:54+01:00 started task=fix-ai-types-2, agent=2457
 - 2026-12-02T02:15:54+01:00 started task=audit:durable-harness-docs, agent=2458
 - 2026-12-02T02:18:41+01:00 fix-added task=fix-durable-harness-context-1, source=durable-harness-context, findings=3
 - 2026-12-02T02:18:41+01:00 audit-done task=durable-harness-context, findings=3, fix=fix-durable-harness-context-1
@@ -319,3 +319,7 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 - 2026-12-02T02:26:07+01:00 started task=durable-harness-tool, agent=2462
 - 2026-12-02T02:26:12+01:00 notes-added task=ai-responses-shared, text=usage key order splits_before_total
 - 2026-12-02T02:26:12+01:00 notes-added task=ai-codex-src, text=usage key order splits_before_total
+- 2026-12-02T02:29:16+01:00 done task=durable-harness-generation, commit=ccb7c70c778868f1a0af08564bd0d54e042d514d
+- 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations.
+- 2026-12-02T02:29:16+01:00 for-david task=durable-harness-generation, item=The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through.
+- 2026-12-02T02:29:16+01:00 finished task=durable-harness-generation, state=done, outcome=DONE

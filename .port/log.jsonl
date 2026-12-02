@@ -440,3 +440,7 @@
 {"time": "2026-12-02T02:26:07+01:00", "event": "started", "task": "durable-harness-tool", "agent": 2462}
 {"time": "2026-12-02T02:26:12+01:00", "event": "notes-added", "task": "ai-responses-shared", "text": "usage key order splits_before_total"}
 {"time": "2026-12-02T02:26:12+01:00", "event": "notes-added", "task": "ai-codex-src", "text": "usage key order splits_before_total"}
+{"time": "2026-12-02T02:29:16+01:00", "event": "done", "task": "durable-harness-generation", "commit": "ccb7c70c778868f1a0af08564bd0d54e042d514d", "tests": ["packages/durable/src/harness/generation.ts: 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored (source-only, with 8 unit tests in harness::generation::tests, all passing)", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T02:29:16+01:00", "event": "for-david", "task": "durable-harness-generation", "item": "The scheduler (agent 2454) has to attach a `generation::ProviderSessions` to each runtime's signal. Until it does, `ensure_provider_session_id` records into a scratch set, so provider session IDs are not shared across one Harness's generations."}
+{"time": "2026-12-02T02:29:16+01:00", "event": "for-david", "task": "durable-harness-generation", "item": "The scheduler's `ended_by_crashes` mark has to survive the JSON round trip that `end_answered_cut_off` puts NextTaskState through."}
+{"time": "2026-12-02T02:29:16+01:00", "event": "finished", "task": "durable-harness-generation", "state": "done", "outcome": "DONE"}
