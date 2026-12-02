@@ -3063,11 +3063,9 @@ mod tool_rounds {
         assert!(failure["taskId"].is_number());
         assert!(failure["first"].is_number());
         // Upstream's final message holds a function; Rust's holds a non-finite number (see harness_generation).
-        assert!(
-            failure["detail"]
-                .as_str()
-                .expect("a detail")
-                .contains("non-finite number"),
+        assert_eq!(
+            failure["detail"],
+            json!("Value contains a non-finite number and is not strict JSON"),
             "{failure}"
         );
         assert_eq!(
@@ -3077,7 +3075,7 @@ mod tool_rounds {
                     "taskId": failure["taskId"],
                     "inputs": [submission.id()],
                     "reason": "faulted",
-                    "detail": failure["detail"],
+                    "detail": "Value contains a non-finite number and is not strict JSON",
                     "first": failure["first"],
                 },
             })
@@ -3179,8 +3177,9 @@ mod definitions_and_waits {
         w.open("other");
         harness.wait_for_task(other, &context()).await.unwrap();
         match inspected(harness.as_ref(), waiter).await {
-            Some(TaskInspectionState::Blocked { reason, .. }) => {
+            Some(TaskInspectionState::Blocked { reason, error }) => {
                 assert_eq!(json_of(&reason), json!("missing_task"));
+                assert!(error.is_none(), "expected no error, got {error:?}");
             }
             found => panic!("expected blocked, got {found:?}"),
         }
