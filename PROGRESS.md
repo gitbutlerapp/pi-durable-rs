@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 145 done, 0 failed, 0 deferred, 3 running, 29 todo, of 177.
+Tasks: 145 done, 0 failed, 0 deferred, 4 running, 28 todo, of 177.
 - Phase 0: 4 of 4 done
 - Phase 1: 34 of 35 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 145 done, 0 failed, 0 deferred, 3 running, 29 todo, of 177.
 
 ## Next
 
-Ready: fix-telemetry-memory-1, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
-Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4), fix-fix-ca-skills-1-1 (agent 2569, slot 3).
+Ready: durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal.
+Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-telemetry-memory-1 (agent 2570, slot 2).
 
 ## For David
 
@@ -280,7 +280,7 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
-| diff-schema | todo |  |  |
+| diff-schema | running |  |  |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -475,10 +475,6 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 
 ## Last events
 
-- 2026-12-02T06:53:39+01:00 started task=schema-coerce-typebox, agent=2564
-- 2026-12-02T06:55:41+01:00 done task=schema-coerce-typebox, commit=9498697e682982d6178ac09d959a0886a986e55e
-- 2026-12-02T06:55:41+01:00 finished task=schema-coerce-typebox, state=done, outcome=DONE
-- 2026-12-02T06:55:41+01:00 claim task=telemetry-memory, slot=3, attempt=1
 - 2026-12-02T06:55:41+01:00 started task=telemetry-memory, agent=2565
 - 2026-12-02T06:58:30+01:00 done task=fix-ca-skills-1, commit=f14e47a2437872b7c22115b0ad7b3e23c913f186
 - 2026-12-02T06:58:30+01:00 finished task=fix-ca-skills-1, state=done, outcome=DONE
@@ -505,3 +501,7 @@ After diff-schema at 2026-12-02T07:14:25+01:00:
 - 2026-12-02T07:14:44+01:00 done task=diff-schema, commit=3262af2b30f04448f94d3efa3208afa5af9c734f
 - 2026-12-02T07:14:44+01:00 for-david task=diff-schema, item=A `$ref` cycle that consumes nothing, such as `{"$ref": "#"}`, overflows the stack in Rust's check() and aborts the process. Upstream throws RangeError "Maximum call stack size exceeded" from check() instead. A `Check` is `Fn(&Value) -> bool`, so Rust cannot throw there. Matching upstream needs a depth limit, or a fallible check, in pi-schema. The generator avoids these schemas.
 - 2026-12-02T07:14:44+01:00 finished task=diff-schema, state=done, outcome=DONE
+- 2026-12-02T07:14:44+01:00 claim task=fix-telemetry-memory-1, slot=2, attempt=1
+- 2026-12-02T07:14:44+01:00 audit-claim task=diff-schema, attempt=1
+- 2026-12-02T07:14:44+01:00 started task=fix-telemetry-memory-1, agent=2570
+- 2026-12-02T07:14:44+01:00 started task=audit:diff-schema, agent=2571

@@ -991,3 +991,5 @@
 {"time": "2026-12-02T07:14:44+01:00", "event": "finished", "task": "diff-schema", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:14:44+01:00", "event": "claim", "task": "fix-telemetry-memory-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T07:14:44+01:00", "event": "audit-claim", "task": "diff-schema", "attempt": 1}
+{"time": "2026-12-02T07:14:44+01:00", "event": "started", "task": "fix-telemetry-memory-1", "agent": 2570}
+{"time": "2026-12-02T07:14:44+01:00", "event": "started", "task": "audit:diff-schema", "agent": 2571}
