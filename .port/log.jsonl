@@ -1020,3 +1020,4 @@
 {"time": "2026-12-02T07:27:06+01:00", "event": "started", "task": "fix-durable-session-tests-2-1", "agent": 2575}
 {"time": "2026-12-02T07:27:06+01:00", "event": "started", "task": "audit:compat-golden-read", "agent": 2576}
 {"time": "2026-12-02T07:27:14+01:00", "event": "fix-added", "task": "fix-ai-types-3", "source": "ai-types", "findings": 1}
+{"time": "2026-12-02T07:27:21+01:00", "event": "for-david", "task": "compat-golden-read", "item": "Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust."}

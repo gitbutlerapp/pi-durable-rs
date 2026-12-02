@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:27:14+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:27:21+01:00; do not edit.
 
 ## Status
 
@@ -89,6 +89,7 @@ Found during the port:
 - 2026-12-02 fix-ca-skills-1: audit finding [other] crates/pi-yaml/src/errors.rs:170: upstream's excerpt cut at 80 UTF-16 units can leave a lone surrogate in the message, which JSON.stringify writes as a `\udXXX` escape and stdout writes as U+FFFD; Rust replaces it with U+FFFD (from_utf16_lossy), so printed text matches but JSON-serialized diagnostics differ. A Rust String cannot hold a lone surrogate, so matching it needs a decision.
 - 2026-12-02 diff-schema: A `$ref` cycle that consumes nothing, such as `{"$ref": "#"}`, overflows the stack in Rust's check() and aborts the process. Upstream throws RangeError "Maximum call stack size exceeded" from check() instead. A `Check` is `Fn(&Value) -> bool`, so Rust cannot throw there. Matching upstream needs a depth limit, or a fallible check, in pi-schema. The generator avoids these schemas.
 - 2026-12-02 durable-session-tests-2: audit finding [other] crates/pi-durable/src/session/transaction.rs:1615: upstream's `adopt`, `adoptHeld` and `CachedStorage.published` have no test hook; Rust adds thread-local spy hooks (`spy_adopt`, `spy_adopt_held`, `spy_published`, also `cached_storage.rs:132` and `transaction.rs:1733`) that are compiled into release builds and cost a thread-local lookup and a `RefCell` borrow on every call. David should decide whether to put them behind a test-only cargo feature or accept the cost.
+- 2026-12-02 compat-golden-read: Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust.
 
 ## Score
 
@@ -481,7 +482,6 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 
 ## Last events
 
-- 2026-12-02T07:14:44+01:00 audit-claim task=diff-schema, attempt=1
 - 2026-12-02T07:14:44+01:00 started task=fix-telemetry-memory-1, agent=2570
 - 2026-12-02T07:14:44+01:00 started task=audit:diff-schema, agent=2571
 - 2026-12-02T07:14:52+01:00 fix-added task=fix-schema-compiler-2, source=schema-compiler, findings=1
@@ -511,3 +511,4 @@ After compat-golden-read at 2026-12-02T07:26:30+01:00:
 - 2026-12-02T07:27:06+01:00 started task=fix-durable-session-tests-2-1, agent=2575
 - 2026-12-02T07:27:06+01:00 started task=audit:compat-golden-read, agent=2576
 - 2026-12-02T07:27:14+01:00 fix-added task=fix-ai-types-3, source=ai-types, findings=1
+- 2026-12-02T07:27:21+01:00 for-david task=compat-golden-read, item=Information, no action needed: the app database holds fields from a pi newer than the port's pin (545 pi.agent values with a top-level cacheRetention, 314 pi.compaction entries with data.durationMs). Rust reads them and keeps them when it changes values in place, but the port's types don't model them yet. The upstream sync after the port brings the pin up to the app's pi version before the app switches to Rust.
