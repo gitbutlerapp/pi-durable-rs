@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:25:21+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:30:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 99 done, 0 failed, 0 deferred, 4 running, 52 todo, of 155.
+Tasks: 100 done, 0 failed, 0 deferred, 3 running, 52 todo, of 155.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
-- Phase 3: 20 of 30 done
+- Phase 3: 21 of 30 done
 - Phase 4: 25 of 48 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
-Ready: scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, durable-codemode-tests.
-Running: ai-anthropic-src (agent 2498, slot 4), ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
+Ready: scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance, ai-anthropic-tests-1.
+Running: ai-codex-src (agent 2506, slot 2), durable-images (agent 2503, slot 1), fix-durable-harness-tests-lifecycle-1 (agent 2507, slot 3).
 
 ## For David
 
@@ -65,19 +65,22 @@ Found during the port:
 - 2026-12-02 fix-ca-config-auth-1: An auth.json entry of type `oauth` with a missing or mistyped field (for example no `expires`) is read, listed and modified unchanged, as upstream does. Callers that switch on `type` (pi-ai resolve and models) treat it as a credential of another type and resolve no auth. Upstream instead goes on with `undefined` fields: no refresh, and `toAuth` with `access`. Matching that needs `OAuthCredential` fields that can be absent across every OAuth flow. The same applies to an `api_key` entry whose `env` is malformed: its key resolves as upstream's does, but resolve passes it on as no stored credential.
 - 2026-12-02 durable-codemode-src: Nested tool calls with arguments that are not an object (`tools.read("a.txt")`) get the Harness's validation message from codemode without creating a nested task. Rust nested calls take a `JsonMap`. Upstream creates a nested task that then fails validation. The task store differs, but the script gets the same message.
 - 2026-12-02 durable-codemode-src: `declaredNamespaces` sorts with an approximation of `localeCompare` (ICU root order for ASCII: punctuation, then digits, then letters case-insensitively with lower case first, other characters by code point). icu_collator is not cached offline, so it was not added.
+- 2026-12-02 ai-anthropic-src: Workload identity federation (ANTHROPIC_FEDERATION_RULE_ID and the related variables) is resolved as upstream does, but the SDK's token exchange is not ported. Such a request fails with FEDERATION_NOT_PORTED.
+- 2026-12-02 ai-anthropic-src: `options.client` (a prebuilt SDK client such as AnthropicVertex) does not exist, because the port has no SDK.
+- 2026-12-02 ai-anthropic-src: My file holds minimal copies of github-copilot-headers.ts (hasCopilotVisionInput, buildCopilotDynamicHeaders) and utils/openrouter-cost.ts (isOpenRouterModel, applyOpenRouterReportedCost), with comments naming the source. Both upstream files are phase 7 and have no task yet. Their tasks should replace these copies.
 
 ## Score
 
-After durable-tool-search at 2026-12-02T04:24:07+01:00:
+After ai-anthropic-src at 2026-12-02T04:29:43+01:00:
 
-- Upstream cases: 1019 of 3388 passing; 1065 ported, 17 skipped, 46 ignored.
+- Upstream cases: 1026 of 3388 passing; 1065 ported, 17 skipped, 39 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 40 of 120, provider 0/40, storage 40/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1019 | 0 to 76 | 0 to 40 | 83 |
+| 2026-12-02 | 178 to 1026 | 0 to 76 | 0 to 40 | 84 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,7 +89,7 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
-| pi-ai | 649 | 377 | 337 | 2 | 40 | 0/0 |
+| pi-ai | 649 | 377 | 344 | 2 | 33 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 208 | 203 | 0 | 5 | 76/76 |
@@ -99,7 +102,7 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 146 |
+| pi-ai | 649 | 441 | 2 | 670 | 0 | 48 | 160 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 59 |
 | pi-durable | 1523 | 238 | 0 | 327 | 0 | 5 | 413 |
@@ -139,12 +142,6 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_toauth_falls_back_to_the_enterprise_domain_then_the_individual_endpoint` | phase 7: github-copilot OAuth flow |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_refresh_preserves_the_enterprise_domain` | phase 7: github-copilot OAuth flow |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `resolves_stored_github_copilot_oauth_credentials_including_per_credential_baseurl` | phase 7: providers/github-copilot.ts and the github-copilot OAuth flow |
-| ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `sends_anthropic_updates_and_tool_changes_in_native_system_messages` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
-| ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `redefines_an_anthropic_tool_by_value_under_the_same_name` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
-| ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `sends_the_current_anthropic_tool_list_without_an_initial_tool` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
-| ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `holds_an_anthropic_update_past_an_assistant_message_that_converts_to_no_blocks` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
-| ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `folds_anthropic_updates_into_the_system_prompt_without_native_support` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
-| ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `requires_both_anthropic_capabilities_for_native_tool_changes` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) and streamSimple with onPayload (task ai-models-src) |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `declares_every_openai_tool_in_additional_tools_at_its_developer_message` | phase 7: openai-responses |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `maps_system_message_additions_into_synthetic_tool_search` | phase 7: openai-responses |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `folds_openai_updates_into_the_leading_developer_message_without_native_support` | phase 7: openai-responses |
@@ -178,7 +175,6 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `uses_medium_sampling_params_for_summary_only_openai_responses_requests` | phase 7: openai-responses |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `uses_medium_sampling_params_for_summary_only_azure_openai_responses_requests` | phase 7: azure-openai-responses |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `overrides_named_request_fields` | phase 7: openai-completions |
-| ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `is_ignored_by_non_openai_compatible_apis` | phase 7: needs Anthropic Messages request building (task ai-anthropic-src, which depends on this task) |
 | ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_5_6_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
 | ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_astra` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
 | ai-api-shared | crates/pi-ai/tests/upstream/max_thinking.rs | ignore `sends_max_as_the_initial_reasoning_effort_for_openai_codex_gpt_6_sol` | phase 7: needs OpenAI Codex Responses request building (task ai-codex-src, which depends on this task) |
@@ -289,6 +285,7 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 | ai-api-shared | 2026-12-02T01:54 | 1 | e55a2b160 |
 | ai-oauth-providers | 2026-12-02T02:57 | 1 | de821616a |
 | ai-responses-shared | 2026-12-02T03:25 | 1 | ea8703d4f |
+| ai-anthropic-src | 2026-12-02T04:30 | 1 | 170495dc7 |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -352,11 +349,6 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 
 ## Last events
 
-- 2026-12-02T04:10:56+01:00 started task=fix-scenarios-storage-1, agent=2501
-- 2026-12-02T04:10:56+01:00 started task=audit:compat-cross-writer, agent=2502
-- 2026-12-02T04:13:29+01:00 audit-done task=compat-cross-writer, findings=0, fix=
-- 2026-12-02T04:13:29+01:00 finished task=audit:compat-cross-writer, state=done, outcome=AUDITED
-- 2026-12-02T04:15:16+01:00 done task=durable-harness-tests-lifecycle, commit=0b65d64bda552dc65d2330daf37cb35dee28da7c
 - 2026-12-02T04:15:16+01:00 finished task=durable-harness-tests-lifecycle, state=done, outcome=DONE
 - 2026-12-02T04:15:16+01:00 claim task=durable-images, slot=1, attempt=1
 - 2026-12-02T04:15:16+01:00 audit-claim task=durable-harness-tests-lifecycle, attempt=1
@@ -382,3 +374,8 @@ After durable-tool-search at 2026-12-02T04:24:07+01:00:
 - 2026-12-02T04:24:15+01:00 started task=audit:durable-tool-search, agent=2508
 - 2026-12-02T04:25:17+01:00 audit-done task=durable-tool-search, findings=0, fix=
 - 2026-12-02T04:25:17+01:00 finished task=audit:durable-tool-search, state=done, outcome=AUDITED
+- 2026-12-02T04:30:01+01:00 done task=ai-anthropic-src, commit=170495dc7a7735ea4bd8931acf3c43653653e832
+- 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=Workload identity federation (ANTHROPIC_FEDERATION_RULE_ID and the related variables) is resolved as upstream does, but the SDK's token exchange is not ported. Such a request fails with FEDERATION_NOT_PORTED.
+- 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=`options.client` (a prebuilt SDK client such as AnthropicVertex) does not exist, because the port has no SDK.
+- 2026-12-02T04:30:01+01:00 for-david task=ai-anthropic-src, item=My file holds minimal copies of github-copilot-headers.ts (hasCopilotVisionInput, buildCopilotDynamicHeaders) and utils/openrouter-cost.ts (isOpenRouterModel, applyOpenRouterReportedCost), with comments naming the source. Both upstream files are phase 7 and have no task yet. Their tasks should replace these copies.
+- 2026-12-02T04:30:01+01:00 finished task=ai-anthropic-src, state=done, outcome=DONE
