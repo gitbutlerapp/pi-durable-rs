@@ -407,3 +407,4 @@
 {"time": "2026-12-02T02:14:46+01:00", "event": "audit-claim", "task": "durable-harness-context", "attempt": 1}
 {"time": "2026-12-02T02:15:36+01:00", "event": "started", "task": "durable-harness-tasks", "agent": 2455}
 {"time": "2026-12-02T02:15:36+01:00", "event": "started", "task": "audit:durable-harness-context", "agent": 2456}
+{"time": "2026-12-02T02:15:44+01:00", "event": "fix-added", "task": "fix-ai-types-2", "source": "ai-types", "findings": 1}

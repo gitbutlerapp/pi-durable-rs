@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:15:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:15:44+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 61 done, 0 failed, 0 deferred, 4 running, 72 todo, of 137.
+Tasks: 61 done, 0 failed, 0 deferred, 4 running, 73 todo, of 138.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
-- Phase 3: 16 of 28 done
+- Phase 3: 16 of 29 done
 - Phase 4: 5 of 37 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce.
+Ready: fix-ai-types-2, durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared.
 Running: durable-harness-docs (agent 2451, slot 1), durable-harness-generation (agent 2453, slot 4), durable-harness-scheduler-1 (agent 2454, slot 2), durable-harness-tasks (agent 2455, slot 3).
 
 ## For David
@@ -282,7 +282,6 @@ After durable-harness-docs at 2026-12-02T02:15:36+01:00:
 
 ## Last events
 
-- 2026-12-02T01:58:43+01:00 started task=audit:durable-sqlite-storage, agent=2450
 - 2026-12-02T02:00:15+01:00 done task=fix-durable-session-core-2, commit=794022bee46716de3d554f0e6353e08a603425d4
 - 2026-12-02T02:00:15+01:00 finished task=fix-durable-session-core-2, state=done, outcome=DONE
 - 2026-12-02T02:00:15+01:00 claim task=durable-harness-docs, slot=1, attempt=1
@@ -312,3 +311,4 @@ After durable-harness-docs at 2026-12-02T02:15:36+01:00:
 - 2026-12-02T02:14:46+01:00 audit-claim task=durable-harness-context, attempt=1
 - 2026-12-02T02:15:36+01:00 started task=durable-harness-tasks, agent=2455
 - 2026-12-02T02:15:36+01:00 started task=audit:durable-harness-context, agent=2456
+- 2026-12-02T02:15:44+01:00 fix-added task=fix-ai-types-2, source=ai-types, findings=1
