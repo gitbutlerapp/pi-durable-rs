@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 65 done, 0 failed, 0 deferred, 3 running, 72 todo, of 140.
+Tasks: 65 done, 0 failed, 0 deferred, 4 running, 71 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
@@ -16,8 +16,8 @@ Tasks: 65 done, 0 failed, 0 deferred, 3 running, 72 todo, of 140.
 
 ## Next
 
-Ready: durable-harness-tool, durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce.
-Running: durable-harness-generation (agent 2453, slot 4), durable-harness-tasks (agent 2455, slot 3), fix-durable-harness-context-1 (agent 2460, slot 2).
+Ready: durable-session-tests-1, ca-config, mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage.
+Running: durable-harness-generation (agent 2453, slot 4), durable-harness-tasks (agent 2455, slot 3), durable-harness-tool (agent 2462, slot 1), fix-durable-harness-context-1 (agent 2460, slot 2).
 
 ## For David
 
@@ -289,8 +289,6 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 
 ## Last events
 
-- 2026-12-02T02:15:36+01:00 started task=audit:durable-harness-context, agent=2456
-- 2026-12-02T02:15:44+01:00 fix-added task=fix-ai-types-2, source=ai-types, findings=1
 - 2026-12-02T02:15:45+01:00 notes-added task=durable-harness-scheduler-2, text=conversation_views lookup of the Harness
 - 2026-12-02T02:15:53+01:00 done task=durable-harness-docs, commit=818d9245ace5c5e6fbcb69e212da685c09eabc83
 - 2026-12-02T02:15:53+01:00 finished task=durable-harness-docs, state=done, outcome=DONE
@@ -319,3 +317,5 @@ After fix-durable-harness-docs-1 at 2026-12-02T02:25:50+01:00:
 - 2026-12-02T02:24:31+01:00 notes-added task=durable-harness-scheduler-2, text=second-half stubs and scheduler tests
 - 2026-12-02T02:26:07+01:00 done task=fix-durable-harness-docs-1, commit=731f09ca4786964bb0b49c90d0c8788542a6fbe6
 - 2026-12-02T02:26:07+01:00 finished task=fix-durable-harness-docs-1, state=done, outcome=DONE
+- 2026-12-02T02:26:07+01:00 claim task=durable-harness-tool, slot=1, attempt=1
+- 2026-12-02T02:26:07+01:00 started task=durable-harness-tool, agent=2462
