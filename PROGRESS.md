@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:18:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:18:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 145 done, 0 failed, 0 deferred, 4 running, 30 todo, of 179.
+Tasks: 146 done, 0 failed, 0 deferred, 3 running, 30 todo, of 179.
 - Phase 0: 4 of 4 done
 - Phase 1: 34 of 37 done
-- Phase 2: 26 of 30 done
+- Phase 2: 27 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
 - Phase 5: 14 of 18 done
@@ -17,7 +17,7 @@ Tasks: 145 done, 0 failed, 0 deferred, 4 running, 30 todo, of 179.
 ## Next
 
 Ready: fix-diff-schema-1, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams.
-Running: compat-golden-read (agent 2566, slot 1), durable-session-tests-2 (agent 2567, slot 4), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-telemetry-memory-1 (agent 2570, slot 2).
+Running: compat-golden-read (agent 2566, slot 1), fix-fix-ca-skills-1-1 (agent 2569, slot 3), fix-telemetry-memory-1 (agent 2570, slot 2).
 
 ## For David
 
@@ -298,6 +298,7 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
+| durable-session-tests-2 | todo |  |  |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -364,6 +365,7 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 | compat-fixture-dbs | 2026-12-02T03:07 | 1 | c8e6608b2 |
 | compat-cross-writer | 2026-12-02T04:10 | 1 | c3fa338fb |
 | scenarios-storage | 2026-12-02T04:07 | 1 | c504eb8e5 |
+| durable-session-tests-2 | 2026-12-02T07:18 | 1 | a374f98cc |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
@@ -475,8 +477,6 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 
 ## Last events
 
-- 2026-12-02T06:59:40+01:00 audit-queued task=fix-ca-skills-1, text=supervisor: new pi-yaml crate parsing user files
-- 2026-12-02T06:59:44+01:00 done task=fix-diff-chord-delta-1, commit=af58faa57b80df4bbc559b606ca5f080e1e967f2
 - 2026-12-02T06:59:44+01:00 finished task=fix-diff-chord-delta-1, state=done, outcome=DONE
 - 2026-12-02T06:59:44+01:00 claim task=durable-session-tests-2, slot=4, attempt=1
 - 2026-12-02T06:59:44+01:00 audit-claim task=fix-ca-skills-1, attempt=1
@@ -505,3 +505,5 @@ After durable-session-tests-2 at 2026-12-02T07:18:45+01:00:
 - 2026-12-02T07:18:44+01:00 audit-done task=diff-schema, findings=2, fix=fix-diff-schema-1
 - 2026-12-02T07:18:44+01:00 finished task=audit:diff-schema, state=done, outcome=AUDITED
 - 2026-12-02T07:18:53+01:00 notes-added task=fix-diff-schema-1, text=check every object walk for JS key order; fix-schema-compiler-2 waits for it
+- 2026-12-02T07:18:59+01:00 done task=durable-session-tests-2, commit=a374f98cc0da133195bd87acad76c660ca76586b
+- 2026-12-02T07:18:59+01:00 finished task=durable-session-tests-2, state=done, outcome=DONE
