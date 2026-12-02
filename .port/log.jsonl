@@ -658,3 +658,4 @@
 {"time": "2026-12-02T04:17:22+01:00", "event": "done", "task": "fix-scenarios-storage-1", "commit": "b222da30664c849e82f166e344cd4222de50ee5c", "tests": ["(no upstream test files; fix task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 40/120 checks (main: 40/120), storage 40/40; pi_durable_compat: 76 of 76 differential, pi_durable_diff: 0 of 0"]}
 {"time": "2026-12-02T04:17:22+01:00", "event": "finished", "task": "fix-scenarios-storage-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T04:17:22+01:00", "event": "claim", "task": "durable-tool-search", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T04:18:38+01:00", "event": "started", "task": "durable-tool-search", "agent": 2505}
