@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:29:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:32:45+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 120 done, 0 failed, 0 deferred, 4 running, 43 todo, of 167.
+Tasks: 121 done, 0 failed, 0 deferred, 3 running, 43 todo, of 167.
 - Phase 0: 4 of 4 done
 - Phase 1: 24 of 31 done
 - Phase 2: 26 of 30 done
-- Phase 3: 27 of 34 done
+- Phase 3: 28 of 34 done
 - Phase 4: 32 of 53 done
 - Phase 5: 7 of 15 done
 
 ## Next
 
 Ready: fix-chord-delta-core-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
-Running: ai-anthropic-tests-1 (agent 2533, slot 4), ai-codex-tests-1 (agent 2536, slot 2), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3).
+Running: ai-codex-tests-1 (agent 2536, slot 2), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3).
 
 ## For David
 
@@ -78,19 +78,20 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-src: utils/json.ts stripJsonComments is a local copy in model_config.rs. utils/pi-user-agent.ts getPiUserAgent is a local copy in remote_catalog_provider.rs.
 - 2026-12-02 ca-model-runtime-src: session-manager.ts SessionEntry is a local enum in virtual_models.rs with only the fields that file reads.
 - 2026-12-02 ca-model-runtime-src: audit finding [other] crates/pi-coding-agent/src/core/provider_composer.rs:1670: upstream's composed `getModels`/`getAllModels` throw when a later base catalog makes composition fail. pi-ai's `Models.getModels` catches that, but `getAvailable` and `getAllAvailable` call `provider.getModels()` without a catch, so they reject. Rust's `unwrap_or_default()` returns no models, so `getAvailable` resolves with an empty list. Matching upstream needs a fallible `Provider::get_models` in pi-ai, so David has to decide.
+- 2026-12-02 ai-anthropic-tests-1: anthropic-tool-name-normalization: all 4 cases run against the live API with an Anthropic OAuth token. They are ignored as "credentials: ANTHROPIC_OAUTH_TOKEN" and read that env var, not ~/.pi/agent/auth.json as upstream's resolveApiKey does.
 
 ## Score
 
-After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
+After ai-anthropic-tests-1 at 2026-12-02T05:32:29+01:00:
 
-- Upstream cases: 1217 of 3388 passing; 1254 ported, 18 skipped, 37 ignored.
+- Upstream cases: 1266 of 3388 passing; 1308 ported, 18 skipped, 42 ignored.
 - Differential tests: 76 of 76 passing.
 - Scenarios: 0 of 41 match TypeScript end to end; checks 82 of 123, provider 41/41, storage 41/41, harness 0/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1217 | 0 to 76 | 0 to 82 | 104 |
+| 2026-12-02 | 178 to 1266 | 0 to 76 | 0 to 82 | 105 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -99,7 +100,7 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 197 | 196 | 1 | 1 | 0/0 |
-| pi-ai | 649 | 377 | 344 | 2 | 33 | 0/0 |
+| pi-ai | 649 | 431 | 393 | 2 | 38 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 317 | 314 | 0 | 3 | 76/76 |
@@ -112,7 +113,7 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 206 | 1 | 205 | 0 | 1 | 34 |
-| pi-ai | 649 | 441 | 2 | 678 | 0 | 40 | 181 |
+| pi-ai | 649 | 516 | 2 | 748 | 0 | 45 | 181 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
 | pi-durable | 1523 | 361 | 0 | 452 | 0 | 3 | 450 |
@@ -184,6 +185,11 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `uses_medium_sampling_params_for_summary_only_openai_responses_requests` | phase 7: openai-responses |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `uses_medium_sampling_params_for_summary_only_azure_openai_responses_requests` | phase 7: azure-openai-responses |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `overrides_named_request_fields` | phase 7: openai-completions |
+| ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_strict_tool_fallback.rs | ignore `preserves_prefer_through_pi_messages_so_the_gateway_s_anthropic_adapter_can_fall_back` | phase 7: pi-messages |
+| ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_normalize_user_defined_tool_matching_cc_name_todowrite_todowrite_todowrite` | credentials: ANTHROPIC_OAUTH_TOKEN |
+| ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_pi_s_built_in_tools_read_write_edit_bash` | credentials: ANTHROPIC_OAUTH_TOKEN |
+| ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_not_map_find_to_glob_find_is_not_a_cc_tool_name` | credentials: ANTHROPIC_OAUTH_TOKEN |
+| ai-anthropic-tests-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_custom_tools_that_don_t_match_any_cc_tool_names` | credentials: ANTHROPIC_OAUTH_TOKEN |
 | durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
@@ -298,6 +304,7 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 | ai-anthropic-src | 2026-12-02T04:30 | 1 | 170495dc7 |
 | ai-codex-src | 2026-12-02T04:39 | 1 | 6cc4a3286 |
 | scenarios-provider | 2026-12-02T04:35 | 1 | f7f4a31be |
+| ai-anthropic-tests-1 | 2026-12-02T05:32 | 1 | 61d5d567d |
 | durable-harness-context | 2026-12-02T02:14 | 1 | 115667033 |
 | durable-harness-docs | 2026-12-02T02:15 | 1 | 818d9245a |
 | durable-harness-generation | 2026-12-02T02:29 | 1 | ccb7c70c7 |
@@ -375,9 +382,6 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 
 ## Last events
 
-- 2026-12-02T05:14:41+01:00 done task=chord-delta-diff, commit=3294ca88b2972d49aadd5f3d53c53f9a22ed1ad8
-- 2026-12-02T05:14:41+01:00 finished task=chord-delta-diff, state=done, outcome=DONE
-- 2026-12-02T05:14:41+01:00 claim task=schema-conformance, slot=3, attempt=1
 - 2026-12-02T05:15:52+01:00 started task=schema-conformance, agent=2531
 - 2026-12-02T05:15:59+01:00 fix-added task=fix-chord-delta-diff-1, source=chord-delta-diff, findings=1
 - 2026-12-02T05:16:05+01:00 done task=chord-delta-pending, commit=63fd0c205e6c49a655fde02172d5b2043c7e6b80
@@ -405,3 +409,6 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 - 2026-12-02T05:28:57+01:00 audit-queued task=chord-delta-tracker, text=supervisor: the overlay behind every document write
 - 2026-12-02T05:29:06+01:00 audit-claim task=chord-delta-tracker, attempt=1
 - 2026-12-02T05:29:07+01:00 started task=audit:chord-delta-tracker, agent=2537
+- 2026-12-02T05:32:45+01:00 done task=ai-anthropic-tests-1, commit=61d5d567d5037f3949ed399df10188ed5092f258
+- 2026-12-02T05:32:45+01:00 for-david task=ai-anthropic-tests-1, item=anthropic-tool-name-normalization: all 4 cases run against the live API with an Anthropic OAuth token. They are ignored as "credentials: ANTHROPIC_OAUTH_TOKEN" and read that env var, not ~/.pi/agent/auth.json as upstream's resolveApiKey does.
+- 2026-12-02T05:32:45+01:00 finished task=ai-anthropic-tests-1, state=done, outcome=DONE

@@ -2878,10 +2878,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- anthropic_sse_parsing:: anthropic_message_threads:: anthropic_strict_tool_fallback:: anthropic_strict_tool_schema:: anthropic_tool_name_normalization::"
 done = "python3 scripts/check-task.py ai-anthropic-tests-1"
 notes = "\nAlso from ai-transcript (2523dec): crates/pi-ai/tests/upstream/transcript_tool_changes.rs has 6 Anthropic Messages cases ignored with class \"phase 7\", which is wrong: they need only Anthropic Messages and the Rust stream entry point, which exist once ai-anthropic-src (and ai-models-src) landed. Give the helpers capture_payload and get_model at the top of that file real bodies for the Anthropic API (they panic today), remove those 6 ignores, and add `transcript_tool_changes::` to the cases you run; they must pass. The 17 OpenAI cases there stay ignored as phase 7.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2533
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
