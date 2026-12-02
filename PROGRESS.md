@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:32:39+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:32:40+01:00; do not edit.
 
 ## Status
 
@@ -399,7 +399,7 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 | durable-harness-tests-inbox | done | 0 findings | .port/audits/durable-harness-tests-inbox.md |
 | durable-harness-tests-lifecycle | done | 7 findings, fix task fix-durable-harness-tests-lifecycle-1 | .port/audits/durable-harness-tests-lifecycle.md |
 | durable-harness-tests-nested | done | 0 findings | .port/audits/durable-harness-tests-nested.md |
-| durable-harness-tests-ownership | todo |  |  |
+| durable-harness-tests-ownership | running |  |  |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -631,8 +631,6 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 
 ## Last events
 
-- 2026-12-02T12:09:59+01:00 finished task=fix-diff-harness-crash-1, state=done, outcome=REQUEUE
-- 2026-12-02T12:09:59+01:00 claim task=fix-setup-js-compat-4, slot=1, attempt=1
 - 2026-12-02T12:09:59+01:00 started task=fix-setup-js-compat-4, agent=2660
 - 2026-12-02T12:10:20+01:00 notes-added task=fix-diff-harness-crash-1, text=previous attempt finished the work; only land it
 - 2026-12-02T12:11:16+01:00 audit-done task=durable-harness-tests-inbox, findings=0, fix=
@@ -661,3 +659,5 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 - 2026-12-02T12:32:36+01:00 notes-added task=fix-durable-harness-tests-ownership-1, text=audited (scheduler ordering)
 - 2026-12-02T12:32:39+01:00 audit-done task=fix-setup-js-compat-4, findings=0, fix=
 - 2026-12-02T12:32:39+01:00 finished task=audit:fix-setup-js-compat-4, state=done, outcome=AUDITED
+- 2026-12-02T12:32:40+01:00 audit-claim task=durable-harness-tests-ownership, attempt=1
+- 2026-12-02T12:32:40+01:00 started task=audit:durable-harness-tests-ownership, agent=2669

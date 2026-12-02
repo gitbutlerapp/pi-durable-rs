@@ -1296,3 +1296,4 @@
 {"time": "2026-12-02T12:32:39+01:00", "event": "audit-done", "task": "fix-setup-js-compat-4", "findings": 0, "fix": ""}
 {"time": "2026-12-02T12:32:39+01:00", "event": "finished", "task": "audit:fix-setup-js-compat-4", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T12:32:40+01:00", "event": "audit-claim", "task": "durable-harness-tests-ownership", "attempt": 1}
+{"time": "2026-12-02T12:32:40+01:00", "event": "started", "task": "audit:durable-harness-tests-ownership", "agent": 2669}
