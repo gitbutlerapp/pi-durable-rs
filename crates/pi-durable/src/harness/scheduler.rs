@@ -3625,6 +3625,18 @@ impl TaskScheduler {
         })
     }
 
+    /// The live task records in the scheduler's memory (`#live`), for tests that check it mirrors committed state.
+    #[cfg(feature = "test-hooks")]
+    pub fn live_records(&self) -> Vec<TaskRecord> {
+        self.with_state(|state| {
+            state
+                .live
+                .values()
+                .map(|record| (**record).clone())
+                .collect()
+        })
+    }
+
     /// The child entries the walks down visited so far, for tests: a measure of how far ownership queries reach, which
     /// upstream's tests take by counting `Set` iterations.
     #[cfg(feature = "test-hooks")]

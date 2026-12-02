@@ -669,6 +669,12 @@ impl HarnessImpl {
         self.tasks.index_sizes()
     }
 
+    /// Internal, for tests: the live task records in the scheduler's memory.
+    #[cfg(feature = "test-hooks")]
+    pub fn live_records(&self) -> Vec<crate::types::TaskRecord> {
+        self.tasks.live_records()
+    }
+
     /// Internal, for tests: the child entries the scheduler's walks down visited so far.
     #[cfg(feature = "test-hooks")]
     pub fn walked_entries(&self) -> usize {
@@ -1437,6 +1443,24 @@ pub fn harness_impl(harness: &dyn Harness) -> Option<&HarnessImpl> {
 }
 
 impl dyn Harness {
+    /// Rust only: run host code on the Harness's core ([`SessionImpl::run_on_core`]). Its calls into the Harness, its
+    /// conversations, submissions and tasks run at once on the core and its continuations are tasks of the core, so
+    /// it gets upstream's full order (PORTING.md, "Ordering guarantees") whatever runtime the caller uses: a commit's,
+    /// `waitForTask()`'s or `Submission.wait()`'s continuation starts before the next commit is published, and a
+    /// `close()` after `await abortTask(id)` seals before the core's next step. A host on a multi-threaded runtime
+    /// drives the Harness through it wherever such an order matters.
+    pub fn run_on_core<R, F, Fut>(&self, work: F) -> BoxFuture<'static, R>
+    where
+        R: Send + 'static,
+        F: FnOnce() -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = R> + Send + 'static,
+    {
+        harness_impl(self)
+            .expect("every Harness is a HarnessImpl")
+            .session()
+            .run_on_core(work)
+    }
+
     /// Open a Harness over storage. The registry may keep changing while the Harness runs. Builds the Harness and
     /// puts the open's commit on the Session line at the call.
     pub fn open<T: AsToolRegistration>(

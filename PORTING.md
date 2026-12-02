@@ -54,20 +54,49 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   `session/core_thread.rs`). I/O runs on the shared runtime and reports back over channels. SQLite runs on its own
   thread (Chord's rusqlite driver).
 - What keeps JavaScript's event-loop order there: core tasks run without tokio's budget (`unconstrained`); a call
-  from another thread enters through the core's inbox and runs at the call; its result is handed over a microtask
-  after it settled, and the core then runs only that caller's calls until it resumed (on a single-threaded caller
-  runtime until its task yields); a caller on a single-threaded runtime holds the core for each synchronous stretch;
-  wakeups from other threads enter through the inbox, so one event's wakeups join the queue together and in order.
-  `core_thread::microtask()` is one turn of the core's queue, `core_thread::macrotask()` (`yield_now`) waits for the
-  whole queue; never use `yield_now` for an upstream `await`.
+  from another thread enters through the core's inbox and runs at the call, and the calls of one thread enter in the
+  order it makes them; its result is handed over a microtask after it settled; wakeups from other threads enter
+  through the inbox, so one event's wakeups join the queue together and in order. `core_thread::microtask()` is one
+  turn of the core's queue, `core_thread::macrotask()` (`yield_now`) waits for the whole queue; never use `yield_now`
+  for an upstream `await`.
+- Where the caller's code runs decides how much of upstream's order it gets:
+  - Code on the core gets all of it: tools, hooks, observers, task handlers, and host code run with
+    `Harness::run_on_core` or `SessionImpl::run_on_core` (`CoreHandle::run`). `work` is called on the core and its
+    future is a task of the core, so its calls run at once and its continuations are core tasks. The app port drives
+    the Harness through it wherever a continuation must come before the core's next step.
+  - A caller on a single-threaded runtime gets it too. It holds the core for each synchronous stretch of its code,
+    from its first call until its task yields, and again from each result the core hands it until its task yields.
+    While held, the core runs the calls of that caller's thread and puts off every other thread's calls. A marker task
+    spawned on the caller's runtime ends the hold when it runs or is dropped; there is no timer. The upstream tests
+    ported as `#[tokio::test]` need this: without it, `harness_tasks::task_abort::signals_and_joins_the_run_before_returning_then_runs_the_abort_handler`,
+    `harness_continue::continue_::starts_the_inputs_queued_behind_a_continue_with_nothing_to_answer_under_afterfailedrun_continue`,
+    `harness_signals::delivery::answers_not_found_invalid_delivered_duplicate_and_closed`,
+    `harness_signals::sleeping_on_signals::throws_on_reading_a_value_of_a_newer_version_or_of_an_older_one_without_migrate`
+    and the host thread forms of the ordering tests fail. Its limits: a holder that blocks its thread (a
+    `std::thread::JoinHandle::join`, a blocking channel receive) on something only another thread's call into the same
+    core can bring waits forever, as JavaScript code cannot block its thread that way; await it instead (as with
+    `spawn_blocking`). A caller whose `block_on` returns while it holds the core keeps it held until that runtime is
+    driven again or dropped. A thread of the runtime's blocking pool holds nothing once a marker showed which thread
+    drives the runtime.
+  - A plain caller on a multi-threaded runtime is never waited for, a deliberate limit: for it the guarantees about
+    continuations cover only that it resumed before the core's next step, and its calls after an `await` race with the
+    core's own work. Its synchronous stretch cannot be detected: tokio gives no signal when a task's poll returns, a
+    task can move between workers at each poll, and a waker says nothing about when the woken task has run. Waiting
+    for it would mean waiting on the caller's progress, which deadlocks once the caller blocks on something only the
+    core can do, and a timer that ends the wait makes the order depend on timing. Such a host uses `run_on_core`
+    (supervisor's and David's decision, 2026-12-02, task fix-fix-durable-harness-tests-ownership-4-1).
+- A Session's core thread stops once the Session is dropped and nothing on the core holds it (a pending timer, a
+  queued dispatch, an attached observer hold a `KeepAlive`, as upstream's closures keep the Session reachable), or
+  once the runtime it was opened on shuts down. A call into a stopped core blocks no thread: its synchronous part runs
+  on the caller's thread, since nothing else runs on the core any more, and what it would run as a task of the core is
+  dropped, so an asynchronous result stays pending, as a promise of a stopped event loop never settles.
 - Tests wait for the core with `core_thread::flush()` (behind `test-hooks`), upstream's `flush()`: it resolves once
   the cores of the Sessions opened on the test's runtime ran everything they can (no task polled, no message taken,
   no SQLite request in flight) and the test's runtime ran what they handed it. `session_support::flush` and
   `task_support::eventually`/`settled` use it. Never port an upstream `flush()` or `eventually()` as a sleep or a
   real-time poll; upstream's own `setTimeout(resolve, ms)` and `waitFor()` stay as they are.
 - Upstream awaits get a turn of their own only where an ordering test needs it ("Ordering guarantees" below says
-  which). A caller on a multi-threaded runtime runs in parallel with the core once it took a result, so for it the
-  guarantees about continuations cover only that it resumed before the core's next step.
+  which).
 - Node `worker_threads` become threads or `spawn_blocking`. Node streams become tokio streams.
 - HTTP is reqwest with rustls; WebSocket is tokio-tungstenite; servers in tests are hyper on `127.0.0.1:0`.
 
@@ -182,7 +211,8 @@ Every statement about order, or about what one step observes of another, in upst
 ports' own (core_thread.rs, "Runtime" above). "ordering" tests are in `cargo test -p pi-durable --test ordering`
 (`crates/pi-durable/tests/ordering/`): each runs on a `multi_thread` runtime with 4 workers, with callers on several
 threads at once, and repeats 10 to 50 iterations. Where upstream runs a continuation on the Session's event loop, one
-test runs it on host threads (each with a single-threaded runtime of its own) and one on the core. "upstream" tests
+test runs it on host threads (each with a single-threaded runtime of its own), one on the core, and one in host code
+that tasks of the 4-worker runtime run with `run_on_core`. "upstream" tests
 are in `pi_durable_upstream`.
 
 | Guarantee | Source | Test |
@@ -195,11 +225,15 @@ are in `pi_durable_upstream`.
 | Watch listeners run later, as tasks the line never waits for; commits never wait for a callback to settle. | `docs/spec.md:86-88`, `docs/spec.md:1966-1967`, `docs/spec.md:6307-6308` | `ordering spec::the_line_never_waits_for_a_watch_listener` |
 | A watch has one serialized listener: it awaits the listener before its next call, and each call carries the newest committed value. | `docs/spec.md:6143`, `docs/spec.md:6302-6308` | `ordering spec::calls_a_watch_listener_one_call_at_a_time_in_commit_order` |
 | Host `observeCommits()` observers of a commit run one task after its publication and before the next commit of the call is published. | `docs/spec.md:1915-1917`, `docs/spec.md:1920-1922`, `docs/group-commit.md:28-29`, `src/session/session.ts:207-208`, `src/session/session.ts:896-899`, `src/session/session.ts:1398-1400`, `session/session.rs` header (`queueMicrotask`) | `ordering spec::host_observers_of_a_commit_run_before_the_next_is_published` |
+| As above, with the commits made in host code run with `run_on_core` from tasks of the 4-worker runtime. | as above | `ordering spec::host_observers_of_a_commit_run_on_the_core_from_multi_thread_callers_run_before_the_next_is_published` |
 | The continuation of the `commit()` a commit resolves starts before the next commit of the same storage call is published (host thread form). | `docs/spec.md:1920-1923`, `docs/group-commit.md:28-29`, `docs/group-commit.md:217-220`, `src/session/writer.ts:74-75`, `src/session/writer.ts:239`, `src/session/writer.ts:347-350`, `writer::Writer` | `ordering spec::a_commit_continuation_on_a_host_thread_starts_before_the_next_commit_is_published` |
 | As above, continuation spawned on the Session's core (upstream's event loop form). | as above | `ordering spec::a_commit_continuation_on_the_core_starts_before_the_next_commit_is_published` |
+| As above, commit and continuation in host code run with `run_on_core` from tasks of the 4-worker runtime. | as above | `ordering spec::a_commit_continuation_run_on_the_core_from_a_multi_thread_caller_starts_before_the_next_commit_is_published` |
 | The continuation of a `waitForTask()` a commit resolves starts after the host observers got the commit and before the next commit of the call is published (host thread form). | `docs/spec.md:1915-1917`, `docs/spec.md:1920-1923`, `docs/group-commit.md:217-220`, `src/session/session.ts:913-917` | `ordering spec_tasks::a_wait_for_task_continuation_on_a_host_thread_starts_before_the_next_commit_is_published` |
 | As above, wait made and continued on the Session's core. | as above | `ordering spec_tasks::a_wait_for_task_continuation_on_the_core_starts_before_the_next_commit_is_published` |
-| An observer detached before the dispatch of a commit does not get it; nothing reaches it once `detach()` returned. | `docs/spec.md:1953-1957`, `CoreHandle::call` | `ordering spec::a_detached_host_observer_gets_no_commit_once_detach_returned` |
+| As above, wait and continuation in host code run with `Harness::run_on_core` from tasks of the 4-worker runtime. | as above | `ordering spec_tasks::a_wait_for_task_continuation_run_on_the_core_from_a_multi_thread_caller_starts_before_the_next_commit_is_published` |
+| The continuation of a `Submission.wait()` a commit resolves starts after the host observers got the settling commit and before the next commit is published; conversations answer with the faux provider while load callers commit (host thread, core and `run_on_core` forms). | `docs/spec.md:1922-1923`, `docs/group-commit.md:219-220` | `ordering spec_tasks::a_submission_wait_continuation_on_a_host_thread_starts_before_the_next_commit_is_published`, `ordering spec_tasks::a_submission_wait_continuation_on_the_core_starts_before_the_next_commit_is_published`, `ordering spec_tasks::a_submission_wait_continuation_run_on_the_core_from_a_multi_thread_caller_starts_before_the_next_commit_is_published` |
+| An observer detached before the dispatch of a commit does not get it; nothing reaches it once `detach()` returned. | `docs/spec.md:1953-1957`, `CoreHandle::enter` | `ordering spec::a_detached_host_observer_gets_no_commit_once_detach_returned` |
 | A host observer's `end` comes once, when the Session has closed, after its last publication. | `docs/spec.md:1957-1958`, `src/session/session.ts:898-899` | `ordering spec::a_host_observer_ends_after_its_last_publication` |
 | A host commit observer's `advance` may return work (upstream: a promise). Nothing waits for it and the observer keeps getting commits; a failure of the work is reported once it happens, with the context of the publication whose `advance` returned it, then detaches the observer and ends it `listener_error`. The work runs as a task of the core. | `src/session/session.ts:1789-1810` (`guardObserver`), `test/harness-telemetry.test.ts` ("preserves async listener error containment and report counting") | `upstream harness_telemetry::durable_telemetry::preserves_async_listener_error_containment_and_report_counting`, pi-durable lib `session::session::tests::a_commit_observer_whose_work_fails_is_reported_then_and_gets_commits_until_then` |
 | Close listeners run when close begins, after admission is sealed. | `docs/spec.md:1960-1961`, `docs/spec.md:1980-1981`, `docs/group-commit.md:224` | `ordering spec::close_listeners_run_after_admission_is_sealed` |
@@ -209,15 +243,25 @@ are in `pi_durable_upstream`.
 | Holds leave their queue at logical admission, so a commit never stores a hold adopted after it in line order; every stored document is a state memory had. | `docs/spec.md:75-76`, `docs/spec.md:2063-2066`, `docs/group-commit.md:212-213`, `src/session/session.ts:1145-1146` | `ordering spec::a_commit_never_stores_a_hold_adopted_after_it` |
 | Each commit of a storage call gets its own outcome in line order: before a refusal they resolve, the refused one rejects with the refusal, every later job gets `SessionFailed` even when its callback ran first; nothing after the failure is published. | `docs/spec.md:64-66`, `docs/spec.md:6927-6935`, `docs/spec.md:6952-6953`, `docs/group-commit.md:136-137`, `docs/group-commit.md:201-202`, `src/session/session.ts:1592-1593` | `ordering spec::outcomes_after_a_refused_commit_are_session_failed_in_line_order` |
 | A refusal fails the Session only once the commits before it are published and the host observers got the last of them. | `docs/spec.md:6933-6935`, `docs/spec.md:6963-6965`, `src/session/writer.ts:195-199`, `src/session/writer.ts:284-286` | `ordering spec::the_session_fails_after_host_observers_got_every_published_commit` |
+| A storage call that rejects after storing some of its commits: the stored ones are published and the host observers get them, then every commit of the call rejects with the storage error; the unstored ones are not published; the Session fails with that error. | `docs/spec.md:62-64`, `docs/spec.md:6936-6940`, `docs/group-commit.md:138-139` | `ordering spec::a_call_that_rejects_after_storing_publishes_what_it_stored_then_rejects_every_commit` |
+| A commit whose adoption throws rejects with that error; the commits after it in the call are durable, unpublished and get `SessionFailed`; the ones before resolve. | `docs/spec.md:6941-6945`, `docs/group-commit.md:140-141` | `ordering spec::the_commits_after_one_whose_adoption_throws_are_durable_unpublished_and_session_failed` |
+| A commit whose own observer (`followCommits`) throws stands; the commits after it in the call are durable, unpublished and get `SessionFailed`. | `docs/spec.md:6941-6945`, `docs/group-commit.md:140-141` | `ordering spec::the_commits_after_one_whose_own_observer_throws_are_durable_unpublished_and_session_failed` |
+| A scheduler commit (`commit_internal`) that writes nothing and waited at no gate delivers at once, ahead of an unpublished commit before it; one that writes waits for its own publication. | `docs/spec.md:1896-1897`, `docs/group-commit.md:203-206`, `src/session/session.ts:481-486` | `ordering spec::an_internal_commit_without_writes_delivers_at_once_and_one_with_writes_after_its_publication` |
+| `onReport` gets the error that fails the Session once, after the Session is sealed: a commit the handler makes is rejected with `SessionFailed`. | `docs/spec.md:6903-6905` | `ordering spec_tasks::on_report_gets_the_failure_once_after_the_session_is_sealed` |
 | A commit resolves only once it is durable and published. | `docs/spec.md:1894-1895`, `docs/group-commit.md:26`, `docs/group-commit.md:135` | `ordering group_commit::a_commit_resolves_only_once_it_is_durable_and_published` |
 | The writer sends the pending batch only when no call is in flight and the previous call's parts are published. | `docs/spec.md:1875-1877`, `docs/group-commit.md:150-151`, `src/session/writer.ts:72-74`, `src/session/writer.ts:160` | `ordering group_commit::the_writer_sends_one_call_at_a_time_once_the_previous_one_is_published` |
 | The abort signal of a run invocation whose task a commit newly marks follows the publication, after the host commit observers got it. | `docs/spec.md:1913-1917`, `src/harness/scheduler.ts:855-858`, `src/session/session.ts:913-917` | `ordering scheduler::the_abort_signal_follows_the_host_observers_of_the_mark` |
 | A run invocation never commits after its durable abort mark; a runtime commit it queued lands before the end decision or is rejected. | `docs/spec.md:2509`, `src/harness/scheduler.ts:306-310` | `ordering scheduler::a_run_invocation_never_commits_after_its_abort_mark` |
+| The scheduler's memory mirrors every committed non-terminal task record and changes only at publication; its decisions never act on a write before its publication (a waiter resumes only once the end of the task it waits for is published). | `docs/spec.md:2487-2493`, `src/harness/scheduler.ts:292-294`, `src/harness/scheduler.ts:311-317` | `ordering scheduler::the_scheduler_memory_mirrors_published_task_records_and_its_decisions_wait_for_them` |
 | The calls of one thread enter the core in the order it makes them; a job takes its line position at the call. | `session/core_thread.rs` header, `session/session.rs` header (the line) | `ordering rust_port::the_calls_of_one_thread_take_their_places_on_the_line_in_call_order` |
 | A job runs in line order whether or not its caller polls the returned future; dropping it does not withdraw it. | `session/session.rs` header (the line), `session::spawn_job`, `Session::commit` (types.rs) | `ordering rust_port::a_commit_runs_in_line_order_whether_or_not_its_caller_polls_it` |
+| While a caller on a single-threaded runtime holds the core for a synchronous stretch, the core runs no other thread's call. | `session/core_thread.rs` header, `Queue::hold` | `ordering rust_port::the_core_runs_no_other_threads_call_inside_a_callers_stretch` |
+| A caller that polled a result once and dropped it is not waited for (multi-threaded and single-threaded callers). | `session/core_thread.rs`, `Delivered`'s drop | `ordering rust_port::a_caller_that_dropped_a_polled_result_does_not_hold_the_core` |
+| A call into a stopped core blocks no thread: a synchronous call returns, an asynchronous result stays pending. | `session/core_thread.rs` header, `CoreHandle::enter` | `ordering rust_port::a_call_into_a_stopped_core_blocks_no_thread` |
+| A dropped Session's core thread ends and leaves no task on the runtime it was opened on (1,000 Sessions). | `session/core_thread.rs` header | `ordering rust_port::dropping_sessions_ends_their_core_threads` |
 | Of a commit's two parts stored together, the reservation pass that a publication asks for plans while the next part waits at `publishing`; the writer starts a flush at the admission, as `#pump` runs `#flush` at once. | `src/session/writer.ts:138-157`, `test/harness-tasks.test.ts:787-853` | `upstream harness_tasks::task_scheduling::runs_a_waiter_whose_last_dependency_is_published_while_a_reservation_pass_plans` |
 | Handlers that await one promise a host resolves continue together, in order, before what they start runs (the wakeups of one event on another thread join the core's queue at once). | `test/harness-tasks.test.ts:731-785` | `upstream harness_tasks::task_scheduling::finalizes_a_holder_whose_last_child_is_published_while_a_finalize_pass_plans_other_holders` |
-| After `await abortTask(id); await close()` the seal comes before the drain starts the abort handler: the caller's continuation runs before the core's next step. | `src/harness/scheduler.ts:1957-1962`, `test/harness-tasks.test.ts` ("signals and joins the run before returning, then runs the abort handler") | `upstream harness_tasks::task_abort::signals_and_joins_the_run_before_returning_then_runs_the_abort_handler`, `upstream harness_ownership::ownership::applies_marks_found_through_an_edge_loaded_after_reopen_once_a_failed_cascade_commit_is_reopened` |
+| After `await abortTask(id); await close()` the seal comes before the drain starts the abort handler: the caller's continuation runs before the core's next step. | `src/harness/scheduler.ts:1957-1962`, `test/harness-tasks.test.ts` ("signals and joins the run before returning, then runs the abort handler") | `upstream harness_tasks::task_abort::signals_and_joins_the_run_before_returning_then_runs_the_abort_handler`, `upstream harness_ownership::ownership::applies_marks_found_through_an_edge_loaded_after_reopen_once_a_failed_cascade_commit_is_reopened`, `ordering spec_tasks::close_after_an_awaited_abort_task_on_a_host_thread_seals_before_the_abort_handler_starts`, `ordering spec_tasks::close_after_an_awaited_abort_task_on_the_core_seals_before_the_abort_handler_starts`, `ordering spec_tasks::close_after_an_awaited_abort_task_run_on_the_core_from_a_multi_thread_caller_seals_before_the_abort_handler_starts` |
 | An awaited commit outcome resumes after the host dispatch its publication queued, also when the writer published at the admission. | `src/session/session.ts:127-130`, `test/harness-telemetry.test.ts` | `upstream harness_telemetry::durable_telemetry::attaches_synchronous_commit_listener_reports_to_the_active_submission_span` |
 | A tool round's results are appended in the order upstream's turns give: `await tool.execute()`, `await attempt.end()` and `await finalResult()` each resume a microtask later. | `src/harness/tool.ts:572-592` | `upstream harness_structured::tool_rounds::aborts_a_parallel_round_with_its_generation_tools_first_then_the_generation_with_every_result_written`, `upstream harness_tools::*` (positional results), `upstream harness_park_children::nested_calls_without_waiting::park_on_their_handles_with_policy_any_and_collect_the_results_by_key_across_wakes`, scenario `nested-tools-parallel::harness` and `::harness-mt` |
 | A queued document sweep runs before the continuation of the call whose end queued it. | `src/session/session.ts:1031-1033` | `upstream session_document_retention::document_cache_retention::migrates_a_document_again_after_its_eviction` |
@@ -228,13 +272,7 @@ Not tested:
 
 | Guarantee | Source | Why |
 | --- | --- | --- |
-| The continuation of a `Submission.wait()` a commit resolves starts before the next commit is published. | `docs/spec.md:1922-1923`, `docs/group-commit.md:219-220` | none: needs a faux provider run; the same delivery as the commit and `waitForTask` continuations decides it |
-| A call that rejects after storing: its stored commits are published, host observers get them and their waits resolve, then they reject. | `docs/spec.md:62-64`, `docs/spec.md:6936-6940`, `docs/group-commit.md:138-139` | none: TestStorage only refuses |
-| A commit whose adoption or own observer throws: the commits after it in the call are durable, unpublished, `SessionFailed`. | `docs/spec.md:6941-6945`, `docs/group-commit.md:140-141` | none |
-| A scheduler commit that writes nothing and waited at no gate delivers at once; one that writes waits for its publication. | `docs/spec.md:1896-1897`, `docs/group-commit.md:203-206`, `src/session/session.ts:481-486` | none: internal `commit_internal`, no public API reaches it alone |
 | An observer attached between a publication and its dispatch gets the commit only when one was attached at the publication. | `docs/spec.md:1953-1956` | none: the window is one core task, which a host thread cannot target |
-| `onReport` gets a failure once, after the Session is sealed. | `docs/spec.md:6903-6905` | none |
-| The scheduler's memory mirrors committed state; decisions read it in regions that wait for unpublished writers. | `docs/spec.md:2487-2493`, `src/harness/scheduler.ts:292-294`, `src/harness/scheduler.ts:311-317` | indirectly through `scheduler.rs` |
 | No order between host listeners, watch listeners and `onWake`. | `docs/spec.md:1917-1920`, `src/session/session.ts:208-209`, `src/harness/scheduler.ts:1830-1831` | none: states that there is no order |
 
 ## Streaming partials

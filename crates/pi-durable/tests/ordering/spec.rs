@@ -538,6 +538,20 @@ async fn calls_a_watch_listener_one_call_at_a_time_in_commit_order() {
 /// published. At each host observer call, the commit it gets is the newest the Session's own observers have.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn host_observers_of_a_commit_run_before_the_next_is_published() {
+    host_observers(false).await;
+}
+
+/// As [`host_observers_of_a_commit_run_before_the_next_is_published`], with each caller's commits run through
+/// `SessionImpl::run_on_core` from tasks of the 4-worker runtime.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn host_observers_of_a_commit_run_on_the_core_from_multi_thread_callers_run_before_the_next_is_published()
+ {
+    host_observers(true).await;
+}
+
+/// Callers on several threads commit; at each host observer call, the commit it gets is the newest publication.
+/// With `run_on_core`, each caller makes its commits in code run on the core.
+async fn host_observers(run_on_core: bool) {
     const PER_CALLER: usize = 8;
     for iteration in 0..20 {
         let storage = TestStorage::with_latency(200, iteration + 19);
@@ -562,19 +576,27 @@ async fn host_observers_of_a_commit_run_before_the_next_is_published() {
         on_threads(CALLERS, |k| {
             let (session, ids, line) = (session.clone(), ids.clone(), line.clone());
             async move {
-                let commits: Vec<_> = (0..PER_CALLER)
-                    .map(|i| {
-                        tagged(
-                            &session,
-                            ids[k * PER_CALLER + i],
-                            format!("{k}.{i}"),
-                            &line,
-                            None,
-                        )
-                    })
-                    .collect();
-                for result in futures::future::join_all(commits).await {
-                    result.expect("the commit resolves");
+                let runner = session.clone();
+                let commits = async move {
+                    let commits: Vec<_> = (0..PER_CALLER)
+                        .map(|i| {
+                            tagged(
+                                &session,
+                                ids[k * PER_CALLER + i],
+                                format!("{k}.{i}"),
+                                &line,
+                                None,
+                            )
+                        })
+                        .collect();
+                    for result in futures::future::join_all(commits).await {
+                        result.expect("the commit resolves");
+                    }
+                };
+                if run_on_core {
+                    runner.run_on_core(move || commits).await;
+                } else {
+                    commits.await;
                 }
             }
         })
@@ -587,14 +609,17 @@ async fn host_observers_of_a_commit_run_before_the_next_is_published() {
 
 /// Where the continuation of a public wait runs.
 #[derive(Clone, Copy)]
-enum Continuation {
-    /// A host thread other than the core's, one per caller, each with a single-threaded runtime. A caller on a
-    /// multi-threaded runtime runs in parallel with the core once it took a result, so there the guarantee covers only
-    /// that it resumed before the next publication, which no test can observe from inside the caller
-    /// (`core_thread::Delivered`).
+pub enum Continuation {
+    /// A host thread other than the core's, one per caller, each with a single-threaded runtime. A plain caller on a
+    /// multi-threaded runtime runs in parallel with the core once it took a result, so for it the guarantee covers
+    /// only that it resumed before the core's next step (PORTING.md, "Runtime"), which no test can observe from
+    /// inside the caller.
     Host,
     /// A task spawned on the Session's core, as upstream's continuations run on the Session's event loop.
     Core,
+    /// Host code run on the core with `run_on_core`, called from tasks of the test's 4-worker runtime: the form a
+    /// multi-threaded host uses to get upstream's full order.
+    RunOnCore,
 }
 
 /// Hold one commit in storage, admit `count` more from several callers, release them so the writer stores them in one
@@ -614,6 +639,7 @@ async fn commit_continuations(continuation: Continuation) {
         let handles: Vec<_> = (0..COUNT)
             .map(|k| {
                 let core = session.core().clone();
+                let runner = session.clone();
                 let (session, ids, line, published, violations) = (
                     session.clone(),
                     ids.clone(),
@@ -632,6 +658,7 @@ async fn commit_continuations(continuation: Continuation) {
                 match continuation {
                     Continuation::Host => crate::support::on_own_thread(caller),
                     Continuation::Core => core.spawn(caller),
+                    Continuation::RunOnCore => tokio::spawn(runner.run_on_core(move || caller)),
                 }
             })
             .collect();
@@ -693,6 +720,14 @@ async fn a_commit_continuation_on_a_host_thread_starts_before_the_next_commit_is
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commit_continuation_on_the_core_starts_before_the_next_commit_is_published() {
     commit_continuations(Continuation::Core).await;
+}
+
+/// As [`a_commit_continuation_on_a_host_thread_starts_before_the_next_commit_is_published`], with each caller a task
+/// of the 4-worker runtime that runs its commit and continuation through `SessionImpl::run_on_core`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_commit_continuation_run_on_the_core_from_a_multi_thread_caller_starts_before_the_next_commit_is_published()
+ {
+    commit_continuations(Continuation::RunOnCore).await;
 }
 
 /// spec.md:1953-1957: an observer detached before the dispatch of a commit does not get it. Observers are detached
@@ -1076,7 +1111,7 @@ async fn a_commit_never_stores_a_hold_adopted_after_it() {
 }
 
 /// A commit that appends an entry of kind `refuse` besides its note, which [`TestStorage::set_refuse`] refuses.
-fn refused_commit(
+pub fn refused_commit(
     session: &pi_durable::session::session::SessionImpl,
     id: pi_durable::types::ConversationId,
     line: &Log,
@@ -1094,7 +1129,7 @@ fn refused_commit(
     })
 }
 
-fn refuses(writes: &[StorageWrite]) -> bool {
+pub fn refuses(writes: &[StorageWrite]) -> bool {
     writes
         .iter()
         .any(|write| matches!(write, StorageWrite::Entry { value } if value.kind == "refuse"))
@@ -1242,5 +1277,331 @@ async fn the_session_fails_after_host_observers_got_every_published_commit() {
             "iteration {iteration}: the Session failed"
         );
         violations.assert_none();
+    }
+}
+
+/// What one commit of [`one_call`] came to: its outcome, and at the moment it settled, whether it was published and
+/// whether the host observers had it.
+struct Settled {
+    tag: String,
+    result: Result<f64, AbortReason>,
+    published: bool,
+    host_got: bool,
+}
+
+/// Admit `count` commits from tasks of the test's runtime while a first one is held in storage, run `arm` once their
+/// callbacks ran (with their tags in line order), then release them, so the writer stores them in one call. Returns
+/// what each settled to, in line order, and the Session.
+async fn one_call(
+    iteration: u64,
+    count: usize,
+    storage: &Arc<TestStorage>,
+    arm: impl FnOnce(&pi_durable::session::session::SessionImpl, &[String]),
+) -> (
+    Vec<Settled>,
+    Arc<pi_durable::session::session::SessionImpl>,
+    crate::support::Publications,
+) {
+    let session = new_session(storage.clone());
+    let ids = Arc::new(conversations(&session, count + 1).await);
+    let line = Log::default();
+    let published = follow(&session);
+    let hosts = HostObserver::new();
+    session.observe_commits(hosts.clone());
+    let (entered, release) = storage.hold_next();
+    let first = tagged(&session, ids[count], "held".to_owned(), &line, None);
+    entered.wait().await;
+    let handles: Vec<_> = (0..count)
+        .map(|k| {
+            let (session, ids, line, published, hosts) = (
+                session.clone(),
+                ids.clone(),
+                line.clone(),
+                published.clone(),
+                hosts.clone(),
+            );
+            tokio::spawn(async move {
+                let tag = format!("{k}");
+                let result = tagged(&session, ids[k], tag.clone(), &line, None).await;
+                let published = published.lock().iter().any(|p| p.tags.contains(&tag));
+                let host_got = hosts.tags().contains(&tag);
+                Settled {
+                    tag,
+                    result,
+                    published,
+                    host_got,
+                }
+            })
+        })
+        .collect();
+    eventually(|| line.lock().len() == count + 1).await;
+    let order: Vec<String> = line.lock()[1..].to_vec();
+    arm(&session, &order);
+    release.open();
+    first.await.expect("the held commit resolves");
+    let mut settled: HashMap<String, Settled> = HashMap::new();
+    for handle in handles {
+        let one = handle.await.unwrap();
+        settled.insert(one.tag.clone(), one);
+    }
+    assert_eq!(
+        storage.calls.load(Ordering::SeqCst),
+        3,
+        "iteration {iteration}: setup, held, the rest"
+    );
+    let settled = order
+        .iter()
+        .map(|tag| settled.remove(tag).expect("every commit settled"))
+        .collect();
+    (settled, session, published)
+}
+
+/// spec.md:6936-6940, spec.md:62-64, group-commit.md:138-139: a storage call that rejects after storing some of its
+/// commits does not roll them back: they are published, host observers get them, and then they reject with the
+/// storage error, as do the commits it did not store, which are not published; the Session fails with that error.
+/// Callers on several threads admit commits behind a held one; the call that stores them stores half and rejects.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_call_that_rejects_after_storing_publishes_what_it_stored_then_rejects_every_commit() {
+    const COUNT: usize = 6;
+    const STORED: usize = 3;
+    for iteration in 0..30 {
+        let storage = TestStorage::new();
+        let (settled, session, _) = one_call(iteration, COUNT, &storage, |_, _| {
+            storage.reject_next_after(STORED);
+        })
+        .await;
+        let mut violations = Vec::new();
+        for (position, one) in settled.iter().enumerate() {
+            let stored = position < STORED;
+            let rejected = one
+                .result
+                .as_ref()
+                .is_err_and(|error| message(error) == crate::support::STORAGE_LOST);
+            if !rejected || one.published != stored || one.host_got != stored {
+                violations.push(format!(
+                    "commit {} at {position} (stored: {stored}): {:?}, published {}, host observers got it {}",
+                    one.tag, one.result, one.published, one.host_got
+                ));
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "iteration {iteration}: {violations:#?}"
+        );
+        assert_eq!(
+            session.failure().map(|error| message(&error)).as_deref(),
+            Some(crate::support::STORAGE_LOST),
+            "iteration {iteration}: the Session failed with the storage error"
+        );
+        assert_eq!(
+            storage.durable.load(Ordering::SeqCst),
+            2 + STORED,
+            "iteration {iteration}: setup, held and the stored part are durable"
+        );
+    }
+}
+
+/// The error a test's adoption spy throws.
+const ADOPTION_FAILED: &str = "adoption failed";
+
+/// spec.md:6941-6945, group-commit.md:140-141: a commit whose adoption throws rejects with the adoption error and the
+/// Session fails; the commits after it in the call are durable but not published, and reject with `SessionFailed`.
+/// The commits before it are published and resolve. Callers on several threads admit commits behind a held one; the
+/// third of the call fails to adopt.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_commits_after_one_whose_adoption_throws_are_durable_unpublished_and_session_failed() {
+    const COUNT: usize = 6;
+    const FAILS: usize = 2;
+    for iteration in 0..30 {
+        let storage = TestStorage::new();
+        let (settled, session, _) = one_call(iteration, COUNT, &storage, |_, _| {
+            // The held commit adopts first, then the call's in line order.
+            let adopted = AtomicUsize::new(0);
+            pi_durable::session::transaction::spy_adopt(Some(Box::new(move || {
+                if adopted.fetch_add(1, Ordering::SeqCst) == 1 + FAILS {
+                    Err(plain_error(ADOPTION_FAILED))
+                } else {
+                    Ok(())
+                }
+            })));
+        })
+        .await;
+        pi_durable::session::transaction::spy_adopt(None);
+        check_failed_publication(iteration, &settled, FAILS, ADOPTION_FAILED, false);
+        assert_eq!(
+            session.failure().map(|error| message(&error)).as_deref(),
+            Some(ADOPTION_FAILED),
+            "iteration {iteration}: the Session failed with the adoption error"
+        );
+        assert_eq!(
+            storage.durable.load(Ordering::SeqCst),
+            2 + COUNT,
+            "iteration {iteration}: every commit of the call is durable"
+        );
+    }
+}
+
+/// The error a test's own observer throws.
+const OBSERVER_FAILED: &str = "observer failed";
+
+/// spec.md:6941-6945, group-commit.md:140-141: a commit whose own observer (`followCommits`) throws stands and
+/// resolves, and the Session fails; the commits after it in the call are durable but not published, and reject with
+/// `SessionFailed`. Callers on several threads admit commits behind a held one; an own observer throws at the third
+/// of the call.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_commits_after_one_whose_own_observer_throws_are_durable_unpublished_and_session_failed()
+ {
+    const COUNT: usize = 6;
+    const FAILS: usize = 2;
+    for iteration in 0..30 {
+        let storage = TestStorage::new();
+        let (settled, session, _) = one_call(iteration, COUNT, &storage, |session, order| {
+            let failing = order[FAILS].clone();
+            session
+                .follow_commits(Arc::new(move |publication, _| {
+                    if crate::support::observed_tags(publication).contains(&failing) {
+                        Err(plain_error(OBSERVER_FAILED))
+                    } else {
+                        Ok(())
+                    }
+                }))
+                .expect("the Session takes followers");
+        })
+        .await;
+        check_failed_publication(iteration, &settled, FAILS, OBSERVER_FAILED, true);
+        assert_eq!(
+            session.failure().map(|error| message(&error)).as_deref(),
+            Some(OBSERVER_FAILED),
+            "iteration {iteration}: the Session failed with the observer's error"
+        );
+        assert_eq!(
+            storage.durable.load(Ordering::SeqCst),
+            2 + COUNT,
+            "iteration {iteration}: every commit of the call is durable"
+        );
+    }
+}
+
+/// The outcomes of a call whose commit at `fails` failed to publish with `error`: the ones before resolve and are
+/// published; it rejects with `error`, or resolves when it `stands`; the ones after reject with `SessionFailed`,
+/// unpublished.
+fn check_failed_publication(
+    iteration: u64,
+    settled: &[Settled],
+    fails: usize,
+    error: &str,
+    stands: bool,
+) {
+    let mut violations = Vec::new();
+    for (position, one) in settled.iter().enumerate() {
+        let expected = match position.cmp(&fails) {
+            std::cmp::Ordering::Less => one.result.is_ok() && one.published,
+            std::cmp::Ordering::Equal if stands => one.result.is_ok(),
+            std::cmp::Ordering::Equal => one
+                .result
+                .as_ref()
+                .is_err_and(|failure| message(failure) == error),
+            std::cmp::Ordering::Greater => {
+                one.result.as_ref().is_err_and(is_session_failed) && !one.published
+            }
+        };
+        if !expected {
+            violations.push(format!(
+                "commit {} at {position} (fails at {fails}): {:?}, published {}",
+                one.tag, one.result, one.published
+            ));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "iteration {iteration}: {violations:#?}"
+    );
+}
+
+/// spec.md:1896-1897, group-commit.md:203-206, session.ts:481-486: a scheduler commit (`commit_internal`) that writes
+/// nothing and waited at no gate delivers at once, ahead of the outcome of an unpublished commit before it; one that
+/// writes waits for its own publication and every earlier outcome. A commit is held in storage while callers on
+/// several threads make internal commits without writes, then with writes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_internal_commit_without_writes_delivers_at_once_and_one_with_writes_after_its_publication()
+ {
+    for iteration in 0..20 {
+        let storage = TestStorage::new();
+        let session = new_session(storage.clone());
+        let ids = Arc::new(conversations(&session, CALLERS + 1).await);
+        let line = Log::default();
+        let published = follow(&session);
+        let (entered, release) = storage.hold_next();
+        let first = tagged(&session, ids[CALLERS], "held".to_owned(), &line, None);
+        entered.wait().await;
+        on_threads(CALLERS, |k| {
+            let (session, published) = (session.clone(), published.clone());
+            async move {
+                let empty = session
+                    .commit_internal(Box::new(move |_tx| async move { Ok(k) }.boxed()), &ctx());
+                let result = tokio::time::timeout(Duration::from_secs(10), empty)
+                    .await
+                    .expect(
+                        "an internal commit without writes delivers while an earlier one is held",
+                    );
+                assert_eq!(result.unwrap(), k);
+                assert!(
+                    !tags_of(&published).contains(&"held".to_owned()),
+                    "the held commit is unpublished"
+                );
+            }
+        })
+        .await;
+        let violations = Violations::default();
+        let writers: Vec<_> = (0..CALLERS)
+            .map(|k| {
+                let (session, ids, published, violations) = (
+                    session.clone(),
+                    ids.clone(),
+                    published.clone(),
+                    violations.clone(),
+                );
+                tokio::spawn(async move {
+                    let tag = format!("internal.{k}");
+                    let written = tag.clone();
+                    let id = ids[k];
+                    let result = session
+                        .commit_internal(
+                            Box::new(move |tx| {
+                                async move {
+                                    let draft = tx.doc(&NOTE, DocArgs::owned(id), None).await?;
+                                    increment(&draft)?;
+                                    draft
+                                        .set("tag", written.as_str())
+                                        .map_err(AbortReason::error)?;
+                                    Ok(())
+                                }
+                                .boxed()
+                            }),
+                            &ctx(),
+                        )
+                        .await;
+                    let tags = tags_of(&published);
+                    result.expect("the internal commit resolves");
+                    if !tags.contains(&"held".to_owned()) || !tags.contains(&tag) {
+                        violations.push(format!(
+                            "internal commit {tag} resolved when {tags:?} were published"
+                        ));
+                    }
+                })
+            })
+            .collect();
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        assert!(
+            writers.iter().all(|writer| !writer.is_finished()),
+            "iteration {iteration}: no internal commit with writes resolved while the held commit is unpublished"
+        );
+        release.open();
+        first.await.unwrap();
+        for writer in writers {
+            writer.await.unwrap();
+        }
+        violations.assert_none();
+        session.close(&ctx()).await.unwrap();
     }
 }

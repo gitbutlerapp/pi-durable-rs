@@ -30,7 +30,8 @@ use pi_durable::types::{
     DocumentFork, DocumentHistory, DocumentId, DocumentPoint, DocumentQuery, DocumentRecord,
     DocumentSemantics, EntryId, EntryQuery, EntryRecord, HeadMarker, JsonObject, Page, Seq,
     Storage, StorageWrite, StoredDocument, StoredEntry, SubmissionId, SubmissionQuery,
-    SubmissionRecord, TableCommitChange, TaskId, TaskQuery, TaskRecord, TaskState,
+    SubmissionRecord, SubmissionStatus, TableCommitChange, TaskId, TaskQuery, TaskRecord,
+    TaskState,
 };
 use pi_js::AbortReason;
 use serde_json::json;
@@ -158,11 +159,14 @@ pub enum StorageEvent {
     Close,
 }
 
+/// The error of a call [`TestStorage::reject_next_after`] makes reject.
+pub const STORAGE_LOST: &str = "the storage lost its connection";
+
 type Refuse = Box<dyn Fn(&[StorageWrite]) -> bool + Send + Sync>;
 type CallStartHook = Arc<dyn Fn(usize) + Send + Sync>;
 
 /// Memory storage that delays each commit call by a random latency, holds the next call while a hold is set, refuses
-/// the first batch a predicate matches, and records its calls: which call stored each seq, the number of durable
+/// the first batch a predicate matches, rejects a call after storing some of its batches, and records its calls: which call stored each seq, the number of durable
 /// batches, the calls in flight, and the order of calls and close.
 #[derive(Default)]
 pub struct TestStorage {
@@ -172,6 +176,8 @@ pub struct TestStorage {
     random: Mutex<Option<Random>>,
     held: Mutex<Option<(Arc<Latch>, Arc<Latch>)>>,
     refuse: Mutex<Option<Refuse>>,
+    /// The next call stores this many of its batches and then rejects with [`STORAGE_LOST`].
+    reject_after: Mutex<Option<usize>>,
     /// Calls so far.
     pub calls: AtomicUsize,
     pub in_flight: AtomicUsize,
@@ -207,6 +213,11 @@ impl TestStorage {
 
     pub fn set_refuse(&self, refuse: impl Fn(&[StorageWrite]) -> bool + Send + Sync + 'static) {
         *self.refuse.lock() = Some(Box::new(refuse));
+    }
+
+    /// Make the next commit call store its first `stored` batches and then reject.
+    pub fn reject_next_after(&self, stored: usize) {
+        *self.reject_after.lock() = Some(stored);
     }
 
     pub fn call_of(&self, seq: Seq) -> Option<usize> {
@@ -257,6 +268,8 @@ impl Storage for TestStorage {
         if let Some(hook) = hook {
             hook(self.durable.load(Ordering::SeqCst));
         }
+        // Taken at the start, so a call made while another is held is the one that rejects.
+        let reject_after = self.reject_after.lock().take();
         let held = self.held.lock().take();
         if let Some((entered, release)) = held {
             entered.open();
@@ -264,6 +277,18 @@ impl Storage for TestStorage {
         }
         if let Some(latency) = self.latency() {
             tokio::time::sleep(latency).await;
+        }
+        if let Some(count) = reject_after {
+            let mut step = |index: usize, seq: Seq| {
+                self.durable.fetch_add(1, Ordering::SeqCst);
+                self.call_of_seq.lock().insert(seq, call);
+                receive(index, seq);
+            };
+            let stored = &batches[..count.min(batches.len())];
+            self.memory
+                .commit(stored, &mut step, commit_context)
+                .await?;
+            return Err(plain_error(STORAGE_LOST));
         }
         let refused_at = {
             let mut refuse = self.refuse.lock();
@@ -579,13 +604,32 @@ pub fn observed_tags(publication: &ObservedCommit) -> Vec<String> {
 }
 
 /// One publication to the Session's own observers: its seq (none for a deferred one), its tags, the tasks it made
-/// terminal and the tasks it abort-marked.
+/// terminal, the tasks it abort-marked and the submissions it settled.
 #[derive(Debug, Clone)]
 pub struct Published {
     pub seq: Option<Seq>,
     pub tags: Vec<String>,
     pub terminal: Vec<TaskId>,
     pub marked: Vec<TaskId>,
+    pub settled: Vec<SubmissionId>,
+}
+
+/// The submissions a commit's changes settle (`done` or `unanswered`).
+pub fn settled_submissions(changes: &[CommitChange]) -> Vec<SubmissionId> {
+    changes
+        .iter()
+        .filter_map(|change| match change {
+            CommitChange::Table(TableCommitChange::Submission { value })
+                if matches!(
+                    value.status,
+                    SubmissionStatus::Done | SubmissionStatus::Unanswered
+                ) =>
+            {
+                Some(value.id)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The task records a commit's changes carry.
@@ -617,9 +661,13 @@ pub fn follow(session: &SessionImpl) -> Publications {
     let recorder = published.clone();
     session
         .follow_commits(Arc::new(move |publication, _| {
-            let (seq, tasks) = match publication {
-                ObservedCommit::Stored { seq, changes } => (Some(*seq), task_records(changes)),
-                ObservedCommit::Memory { .. } => (None, Vec::new()),
+            let (seq, tasks, settled) = match publication {
+                ObservedCommit::Stored { seq, changes } => (
+                    Some(*seq),
+                    task_records(changes),
+                    settled_submissions(changes),
+                ),
+                ObservedCommit::Memory { .. } => (None, Vec::new(), Vec::new()),
             };
             recorder.lock().push(Published {
                 seq,
@@ -634,6 +682,7 @@ pub fn follow(session: &SessionImpl) -> Publications {
                     .filter(|record| record.abort_requested)
                     .map(|record| record.id)
                     .collect(),
+                settled,
             });
             Ok(())
         }))
