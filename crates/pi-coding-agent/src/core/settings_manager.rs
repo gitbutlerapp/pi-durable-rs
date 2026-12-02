@@ -12,7 +12,8 @@
 //! `globalSettingsLoadError` and `projectSettingsLoadError` (only `save` reads them), and `getOrCreateDeviceId`:
 //! writing settings is out of scope.
 //! Not ported: `FileSettingsStorage.acquireLockSyncWithRetry` and the proper-lockfile lock `withLock` takes: locking
-//! is out of scope. [`FileSettingsStorage::with_lock`] reads the file without a lock and does not write.
+//! is out of scope. [`FileSettingsStorage::with_lock`] reads the file without a lock, and fails with
+//! [`SettingsLoadError::WriteNotPorted`] when its callback asks it to write.
 //! Not ported: the other getters (`getSessionDir`, `getShellPath`, `getRetrySettings`, `getHttpIdleTimeoutMs`,
 //! `getCacheWarmingMode`, `getExternalEditorCommand`, `getTuiMode`, `getTerminalCapabilityOverrides` and the rest),
 //! `parseTimeoutSetting`, `getToolListError`, `CACHE_WARMING_MODES` and `DEFAULT_COMPACTION_TOKEN_SETTINGS`: the app
@@ -22,8 +23,18 @@
 //! - [`Settings`] is the JSON object of the file (settings_schema.rs). Getters that upstream types as a string return
 //!   `None` for a value of another type, where upstream returns the value as it is.
 //! - `[...(value ?? [])]` in `getSkillPaths`, `getExtensionPaths` and `getPackages`: an array gives its entries (the
-//!   string entries, for the string lists), a string its characters, and any other value an empty list where the
-//!   spread throws a `TypeError`.
+//!   string entries, for the string lists), a string its characters, and any other value fails with the `TypeError`
+//!   V8 throws ([`NotIterable`]). The other array spreads of the ported code spread values upstream has checked to be
+//!   arrays, so they never throw.
+//! - A settings file may nest as deep as `JSON.parse` reads (`pi_js::json_parse`). The manager holds its settings in
+//!   `pi_js::DropDeep`s and copies values with `pi_js::depth::clone_value`, so no depth overflows the stack. Where
+//!   upstream recurses and V8's stack runs out, Rust fails with `pi_js::StackOverflow` ("Maximum call stack size
+//!   exceeded") past `pi_js::MAX_DEPTH` levels: the merge of two settings layers (`deepMergeObjects`, which fails
+//!   `create`, `fromStorage`, `reload`, `setProjectTrusted` and `applyOverrides` as upstream's throw does) and the
+//!   `structuredClone` of `getSettings`, `getGlobalSettings`, `getProjectSettings` and `inMemory`. Upstream's limit
+//!   depends on the stack: Node 24 merges two files nested 2,000 levels and throws at 5,000.
+//! - `getPackages` entries and `getNotices` are held in `pi_js::DropDeep`s, since a settings value may nest deeper
+//!   than `Value`'s own drop fits on the stack.
 //! - Object spreads of a settings value (`{ ...notices }`) copy the members of an object and the entries of an array
 //!   under their indexes; a string value copies nothing, where JavaScript copies its characters under their indexes.
 //! - A settings file whose JSON is not an object fails to load with the `TypeError` the first `in` check of
@@ -34,6 +45,8 @@
 use std::path::Path;
 
 use parking_lot::Mutex;
+use pi_js::depth::{clone_object, clone_value, grow};
+use pi_js::{DropDeep, MAX_DEPTH, StackOverflow, drop_deep};
 use serde_json::{Map, Value};
 
 pub use super::settings_schema::{DefaultProjectTrust, PackageSource, Settings};
@@ -44,23 +57,45 @@ use crate::config::{CONFIG_DIR_NAME, get_agent_dir};
 use crate::utils::paths::{FileUrlToPathError, PathInputOptions, native, resolve_path};
 use crate::utils::text::strip_bom;
 
+/// `deepMergeObjects`, whose recursion throws `RangeError` once V8's stack runs out: here past [`MAX_DEPTH`] levels of
+/// objects merged inside one another. `depth` is how deep `base` and `overrides` sit, 1 for the settings themselves.
 fn deep_merge_objects(
     base: &Map<String, Value>,
     overrides: &Map<String, Value>,
-) -> Map<String, Value> {
-    let mut result = base.clone();
+    depth: usize,
+) -> Result<Map<String, Value>, StackOverflow> {
+    if depth > MAX_DEPTH {
+        return Err(StackOverflow);
+    }
+    // `{ ...base }`, without copying the members the loop replaces.
+    let mut result = DropDeep(
+        base.iter()
+            .map(|(key, value)| {
+                let copy = if overrides.contains_key(key) {
+                    Value::Null
+                } else {
+                    clone_value(value)
+                };
+                (key.clone(), copy)
+            })
+            .collect::<Map<String, Value>>(),
+    );
 
     for (key, override_value) in overrides {
         let merged = match (base.get(key), override_value) {
             (Some(Value::Object(base_value)), Value::Object(override_value)) => {
-                Value::Object(deep_merge_objects(base_value, override_value))
+                Value::Object(grow(|| {
+                    deep_merge_objects(base_value, override_value, depth + 1)
+                })?)
             }
-            _ => override_value.clone(),
+            _ => clone_value(override_value),
         };
-        result.insert(key.clone(), merged);
+        if let Some(replaced) = result.insert(key.clone(), merged) {
+            drop_deep(replaced);
+        }
     }
 
-    result
+    Ok(result.into_inner())
 }
 
 /// Tools enabled at startup when `defaultTools` does not change them.
@@ -98,16 +133,18 @@ pub fn apply_tool_modifiers<S: AsRef<str>>(base: &[S], entries: &[String]) -> Ve
 /// one; a list of only `+name`/`-name` entries is appended, so it modifies the inherited selection.
 fn merge_default_tools(base: Option<&Value>, overrides: Option<&Value>) -> Option<Value> {
     let Some(overrides) = overrides else {
-        return base.cloned();
+        return base.map(clone_value);
     };
     // Settings files are not validated; a malformed value replaces instead of throwing here.
     match (base, overrides) {
         (Some(Value::Array(base)), Value::Array(entries))
             if entries.iter().all(is_tool_modifier_value) =>
         {
-            Some(Value::Array(base.iter().chain(entries).cloned().collect()))
+            Some(Value::Array(
+                base.iter().chain(entries).map(clone_value).collect(),
+            ))
         }
-        _ => Some(overrides.clone()),
+        _ => Some(clone_value(overrides)),
     }
 }
 
@@ -126,14 +163,18 @@ fn resolve_default_tools(entries: &[String]) -> Vec<String> {
 }
 
 /// Deep merge settings: project/overrides take precedence, nested objects merge recursively
-fn deep_merge_settings(base: &Settings, overrides: &Settings) -> Settings {
-    let mut merged = deep_merge_objects(base, overrides);
+fn deep_merge_settings(
+    base: &Settings,
+    overrides: &Settings,
+) -> Result<DropDeep<Settings>, StackOverflow> {
+    let mut merged = DropDeep(deep_merge_objects(base, overrides, 1)?);
     if let Some(default_tools) =
         merge_default_tools(base.get("defaultTools"), overrides.get("defaultTools"))
+        && let Some(replaced) = merged.insert("defaultTools".to_owned(), default_tools)
     {
-        merged.insert("defaultTools".to_owned(), default_tools);
+        drop_deep(replaced);
     }
-    merged
+    Ok(merged)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +207,36 @@ pub enum SettingsLoadError {
     /// A `TypeError`, with its message.
     #[error("{0}")]
     Type(String),
+    /// A [`SettingsStorage::with_lock`] callback of [`FileSettingsStorage`] returned content to write: writing
+    /// settings files is not ported.
+    #[error("writing settings files is not ported (settings_manager.rs)")]
+    WriteNotPorted,
+}
+
+/// The `TypeError` V8 throws for `[...(value ?? [])]` of a value that is not iterable, such as `"skills": 5`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{expression} is not iterable")]
+pub struct NotIterable {
+    /// The spread expression as V8 prints it, such as `(this.settings.skills ?? [])`.
+    pub expression: &'static str,
+}
+
+impl NotIterable {
+    /// The error's name, as JavaScript's `error.name` gives it.
+    pub fn name(&self) -> &'static str {
+        "TypeError"
+    }
+}
+
+/// What [`SettingsManager::create`] throws.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CreateError {
+    /// `resolvePath` of `cwd` or `agentDir`.
+    #[error(transparent)]
+    Path(#[from] FileUrlToPathError),
+    /// The merge of the global and project settings ran out of stack (see the module docs).
+    #[error(transparent)]
+    StackOverflow(#[from] StackOverflow),
 }
 
 /// What a [`SettingsStorage::with_lock`] callback gets: the scope's current content, if any. It returns the new
@@ -262,12 +333,10 @@ impl SettingsStorage for FileSettingsStorage {
         } else {
             None
         };
-        let next = f(current.as_deref());
-        assert!(
-            next.is_none(),
-            "writing settings files is not ported (settings_manager.rs, task ca-skills-context)"
-        );
-        Ok(())
+        match f(current.as_deref()) {
+            None => Ok(()),
+            Some(_) => Err(SettingsLoadError::WriteNotPorted),
+        }
     }
 }
 
@@ -312,36 +381,50 @@ fn js_string(value: &Value) -> String {
     }
 }
 
-/// The members `{ ...value }` copies from a JSON value: an object's members, an array's entries under their indexes.
-fn spread_object(value: Option<&Value>) -> Map<String, Value> {
+/// The members `{ ...value }` copies from a JSON value it owns: an object's members, an array's entries under their
+/// indexes.
+fn spread_object(value: Value) -> Map<String, Value> {
     match value {
-        Some(Value::Object(members)) => members.clone(),
-        Some(Value::Array(items)) => items
-            .iter()
+        Value::Object(members) => members,
+        Value::Array(items) => items
+            .into_iter()
             .enumerate()
-            .map(|(index, item)| (index.to_string(), item.clone()))
+            .map(|(index, item)| (index.to_string(), item))
             .collect(),
         _ => Map::new(),
     }
 }
 
-/// `[...(value ?? [])]` for a list of strings.
-fn spread_strings(value: Option<&Value>) -> Vec<String> {
+/// `[...(value ?? [])]` for a list of strings, with `expression` the spread as V8 prints it in its `TypeError`.
+fn spread_strings(
+    value: Option<&Value>,
+    expression: &'static str,
+) -> Result<Vec<String>, NotIterable> {
     match value {
-        Some(Value::Array(items)) => items
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => Ok(items
             .iter()
             .filter_map(|item| item.as_str().map(str::to_owned))
-            .collect(),
-        Some(Value::String(text)) => text.chars().map(String::from).collect(),
-        _ => Vec::new(),
+            .collect()),
+        Some(Value::String(text)) => Ok(text.chars().map(String::from).collect()),
+        Some(_) => Err(NotIterable { expression }),
     }
+}
+
+/// `structuredClone(settings)`, which throws `RangeError` for settings nested deeper than V8's stack holds: here
+/// more than [`MAX_DEPTH`] levels, the settings object included.
+fn structured_clone(settings: &Settings) -> Result<Settings, StackOverflow> {
+    if pi_js::depth::DeepJson::deeper_than(settings, MAX_DEPTH) {
+        return Err(StackOverflow);
+    }
+    Ok(clone_object(settings))
 }
 
 pub struct SettingsManager {
     storage: Box<dyn SettingsStorage>,
-    global_settings: Settings,
-    project_settings: Settings,
-    settings: Settings,
+    global_settings: DropDeep<Settings>,
+    project_settings: DropDeep<Settings>,
+    settings: DropDeep<Settings>,
     project_trusted: bool,
     errors: Vec<SettingsError>,
     settings_paths: SettingsPaths,
@@ -350,14 +433,14 @@ pub struct SettingsManager {
 impl SettingsManager {
     fn new(
         storage: Box<dyn SettingsStorage>,
-        initial_global: Settings,
-        initial_project: Settings,
+        initial_global: DropDeep<Settings>,
+        initial_project: DropDeep<Settings>,
         initial_errors: Vec<SettingsError>,
         project_trusted: bool,
         settings_paths: SettingsPaths,
-    ) -> Self {
-        let settings = deep_merge_settings(&initial_global, &initial_project);
-        Self {
+    ) -> Result<Self, StackOverflow> {
+        let settings = deep_merge_settings(&initial_global, &initial_project)?;
+        Ok(Self {
             storage,
             global_settings: initial_global,
             project_settings: initial_project,
@@ -365,7 +448,7 @@ impl SettingsManager {
             project_trusted,
             errors: initial_errors,
             settings_paths,
-        }
+        })
     }
 
     /// Create a SettingsManager that loads from files. `agent_dir` defaults to `getAgentDir()`.
@@ -373,7 +456,7 @@ impl SettingsManager {
         cwd: &str,
         agent_dir: Option<&str>,
         options: SettingsManagerCreateOptions,
-    ) -> Result<Self, FileUrlToPathError> {
+    ) -> Result<Self, CreateError> {
         let agent_dir = match agent_dir {
             Some(agent_dir) => agent_dir.to_owned(),
             None => get_agent_dir()?,
@@ -392,14 +475,14 @@ impl SettingsManager {
                     "settings.json",
                 ])),
             },
-        ))
+        )?)
     }
 
     /// Create a SettingsManager from an arbitrary storage backend
     pub fn from_storage(
         storage: Box<dyn SettingsStorage>,
         options: SettingsManagerCreateOptions,
-    ) -> Self {
+    ) -> Result<Self, StackOverflow> {
         Self::from_storage_with_paths(storage, options, SettingsPaths::default())
     }
 
@@ -408,7 +491,7 @@ impl SettingsManager {
         storage: Box<dyn SettingsStorage>,
         options: SettingsManagerCreateOptions,
         settings_paths: SettingsPaths,
-    ) -> Self {
+    ) -> Result<Self, StackOverflow> {
         let project_trusted = options.project_trusted.unwrap_or(true);
         let global_load = Self::try_load_from_storage(&*storage, SettingsScope::Global, true);
         let project_load =
@@ -420,7 +503,7 @@ impl SettingsManager {
                 error,
                 settings_paths.global.as_ref(),
             ));
-            Settings::new()
+            DropDeep::default()
         });
         let project_settings = project_load.unwrap_or_else(|error| {
             initial_errors.push(to_settings_error(
@@ -428,7 +511,7 @@ impl SettingsManager {
                 error,
                 settings_paths.project.as_ref(),
             ));
-            Settings::new()
+            DropDeep::default()
         });
 
         Self::new(
@@ -442,10 +525,15 @@ impl SettingsManager {
     }
 
     /// Create an in-memory SettingsManager (no file I/O)
-    pub fn in_memory(settings: Settings, options: SettingsManagerCreateOptions) -> Self {
+    pub fn in_memory(
+        settings: Settings,
+        options: SettingsManagerCreateOptions,
+    ) -> Result<Self, StackOverflow> {
+        let settings = DropDeep(settings);
+        let mut initial_settings = DropDeep(structured_clone(&settings)?);
+        Self::migrate_settings(&mut initial_settings);
         let storage = InMemorySettingsStorage::new();
-        let initial_settings = Self::migrate_settings(settings);
-        let text = pi_js::stringify_pretty(&Value::Object(initial_settings), 2);
+        let text = pi_js::stringify_pretty(&Value::Object(initial_settings.into_inner()), 2);
         storage
             .with_lock(SettingsScope::Global, &mut |_| Some(text.clone()))
             .expect("in-memory settings storage does not fail");
@@ -456,9 +544,9 @@ impl SettingsManager {
         storage: &dyn SettingsStorage,
         scope: SettingsScope,
         project_trusted: bool,
-    ) -> Result<Settings, SettingsLoadError> {
+    ) -> Result<DropDeep<Settings>, SettingsLoadError> {
         if scope == SettingsScope::Project && !project_trusted {
-            return Ok(Settings::new());
+            return Ok(DropDeep::default());
         }
 
         let mut content: Option<String> = None;
@@ -468,18 +556,19 @@ impl SettingsManager {
         })?;
 
         let Some(content) = content.filter(|content| !content.is_empty()) else {
-            return Ok(Settings::new());
+            return Ok(DropDeep::default());
         };
-        let settings = pi_js::json_parse(strip_bom(&content))?;
-        Ok(Self::migrate_settings(Self::settings_object(settings)?))
+        let settings = DropDeep(pi_js::json_parse(strip_bom(&content))?);
+        let mut settings = DropDeep(Self::settings_object(settings.into_inner())?);
+        Self::migrate_settings(&mut settings);
+        Ok(settings)
     }
 
     /// The object `migrateSettings` works on: its first `"queueMode" in settings` throws for a primitive, and an
     /// array reads as an object keyed by its indexes.
     fn settings_object(settings: Value) -> Result<Settings, SettingsLoadError> {
         match settings {
-            Value::Object(settings) => Ok(settings),
-            Value::Array(_) => Ok(spread_object(Some(&settings))),
+            settings @ (Value::Object(_) | Value::Array(_)) => Ok(spread_object(settings)),
             primitive => Err(SettingsLoadError::Type(format!(
                 "Cannot use 'in' operator to search for 'queueMode' in {}",
                 js_string(&primitive)
@@ -491,12 +580,13 @@ impl SettingsManager {
         storage: &dyn SettingsStorage,
         scope: SettingsScope,
         project_trusted: bool,
-    ) -> Result<Settings, SettingsLoadError> {
+    ) -> Result<DropDeep<Settings>, SettingsLoadError> {
         Self::load_from_storage(storage, scope, project_trusted)
     }
 
-    /// Migrate old settings format to new format
-    fn migrate_settings(mut settings: Settings) -> Settings {
+    /// Migrate old settings format to new format. Values it removes or replaces are dropped with `drop_deep`, since
+    /// any of them may nest deeply.
+    fn migrate_settings(settings: &mut Settings) {
         // Migrate queueMode -> steeringMode
         if settings.contains_key("queueMode") && !settings.contains_key("steeringMode") {
             let queue_mode = settings.shift_remove("queueMode").unwrap_or(Value::Null);
@@ -515,7 +605,7 @@ impl SettingsManager {
         // Migrate showCacheMissNotices -> notices.*; keys already set in notices win
         if let Some(Value::Bool(shown)) = settings.get("showCacheMissNotices") {
             let shown = *shown;
-            let mut notices = Map::new();
+            let mut notices = DropDeep(Map::new());
             for key in [
                 "cacheMisses",
                 "cacheWarming",
@@ -524,30 +614,46 @@ impl SettingsManager {
             ] {
                 notices.insert(key.to_owned(), Value::Bool(shown));
             }
-            notices.extend(spread_object(settings.get("notices")));
-            settings.insert("notices".to_owned(), Value::Object(notices));
+            // `notices` keeps its place: the old value is taken out and the new one written over it.
+            if let Some(old) = settings.get_mut("notices").map(std::mem::take) {
+                for (key, value) in spread_object(old) {
+                    if let Some(replaced) = notices.insert(key, value) {
+                        drop_deep(replaced);
+                    }
+                }
+            }
+            settings.insert("notices".to_owned(), Value::Object(notices.into_inner()));
         }
-        settings.shift_remove("showCacheMissNotices");
+        if let Some(removed) = settings.shift_remove("showCacheMissNotices") {
+            drop_deep(removed);
+        }
 
         // Migrate old skills object format to new array format
-        if let Some(Value::Object(skills_settings)) = settings.get("skills") {
-            let skills_settings = skills_settings.clone();
+        if let Some(skills @ Value::Object(_)) = settings.get_mut("skills") {
+            let Value::Object(skills_settings) = std::mem::take(skills) else {
+                unreachable!("matched an object above");
+            };
+            let mut skills_settings = DropDeep(skills_settings);
             if let Some(enable_skill_commands) = skills_settings.get("enableSkillCommands")
                 && !settings.contains_key("enableSkillCommands")
             {
                 settings.insert(
                     "enableSkillCommands".to_owned(),
-                    enable_skill_commands.clone(),
+                    clone_value(enable_skill_commands),
                 );
             }
-            match skills_settings.get("customDirectories") {
-                Some(Value::Array(custom_directories)) if !custom_directories.is_empty() => {
-                    settings.insert(
-                        "skills".to_owned(),
-                        Value::Array(custom_directories.clone()),
-                    );
+            match skills_settings.shift_remove("customDirectories") {
+                Some(custom_directories @ Value::Array(_))
+                    if custom_directories
+                        .as_array()
+                        .is_some_and(|directories| !directories.is_empty()) =>
+                {
+                    settings.insert("skills".to_owned(), custom_directories);
                 }
-                _ => {
+                other => {
+                    if let Some(other) = other {
+                        drop_deep(other);
+                    }
                     settings.shift_remove("skills");
                 }
             }
@@ -555,69 +661,83 @@ impl SettingsManager {
 
         // Migrate retry.maxDelayMs -> retry.provider.maxRetryDelayMs
         if let Some(Value::Object(retry_settings)) = settings.get_mut("retry") {
-            let provider_settings = match retry_settings.get("provider") {
-                Some(provider @ (Value::Object(_) | Value::Array(_))) => {
-                    Some(spread_object(Some(provider)))
+            if let Some(Value::Number(max_delay_ms)) = retry_settings.get("maxDelayMs") {
+                let max_delay_ms = Value::Number(max_delay_ms.clone());
+                // `providerSettings`: the provider value when it is an object or an array.
+                let provider_retry_delay_unset = match retry_settings.get("provider") {
+                    Some(Value::Object(provider)) => {
+                        provider.get("maxRetryDelayMs").is_none_or(Value::is_null)
+                    }
+                    // An array's spread has only index keys.
+                    _ => true,
+                };
+                if provider_retry_delay_unset {
+                    let mut provider = match retry_settings.get_mut("provider") {
+                        Some(provider_settings @ (Value::Object(_) | Value::Array(_))) => {
+                            DropDeep(spread_object(std::mem::take(provider_settings)))
+                        }
+                        _ => DropDeep(Map::new()),
+                    };
+                    provider.insert("maxRetryDelayMs".to_owned(), max_delay_ms);
+                    if let Some(replaced) = retry_settings
+                        .insert("provider".to_owned(), Value::Object(provider.into_inner()))
+                    {
+                        drop_deep(replaced);
+                    }
                 }
-                _ => None,
-            };
-            if let Some(max_delay_ms @ Value::Number(_)) = retry_settings.get("maxDelayMs").cloned()
-                && provider_settings
-                    .as_ref()
-                    .and_then(|provider| provider.get("maxRetryDelayMs"))
-                    .is_none_or(Value::is_null)
-            {
-                let mut provider = provider_settings.unwrap_or_default();
-                provider.insert("maxRetryDelayMs".to_owned(), max_delay_ms);
-                retry_settings.insert("provider".to_owned(), Value::Object(provider));
             }
-            retry_settings.shift_remove("maxDelayMs");
+            if let Some(removed) = retry_settings.shift_remove("maxDelayMs") {
+                drop_deep(removed);
+            }
         }
-
-        settings
     }
 
     /// A copy of the effective settings: global and project settings merged, with overrides.
-    pub fn get_settings(&self) -> Settings {
-        self.settings.clone()
+    pub fn get_settings(&self) -> Result<Settings, StackOverflow> {
+        structured_clone(&self.settings)
     }
 
-    pub fn get_global_settings(&self) -> Settings {
-        self.global_settings.clone()
+    pub fn get_global_settings(&self) -> Result<Settings, StackOverflow> {
+        structured_clone(&self.global_settings)
     }
 
-    pub fn get_project_settings(&self) -> Settings {
-        self.project_settings.clone()
+    pub fn get_project_settings(&self) -> Result<Settings, StackOverflow> {
+        structured_clone(&self.project_settings)
     }
 
     pub fn is_project_trusted(&self) -> bool {
         self.project_trusted
     }
 
-    pub fn set_project_trusted(&mut self, trusted: bool) {
+    /// Fails as upstream's throws when the merge runs out of stack, after the trust and the project settings have
+    /// changed and before the effective settings do.
+    pub fn set_project_trusted(&mut self, trusted: bool) -> Result<(), StackOverflow> {
         if self.project_trusted == trusted {
-            return;
+            return Ok(());
         }
 
         self.project_trusted = trusted;
 
         if !trusted {
-            self.project_settings = Settings::new();
-            self.settings = deep_merge_settings(&self.global_settings, &self.project_settings);
-            return;
+            self.project_settings = DropDeep::default();
+            self.settings = deep_merge_settings(&self.global_settings, &self.project_settings)?;
+            return Ok(());
         }
 
         match Self::try_load_from_storage(&*self.storage, SettingsScope::Project, trusted) {
             Ok(settings) => self.project_settings = settings,
             Err(error) => {
-                self.project_settings = Settings::new();
+                self.project_settings = DropDeep::default();
                 self.record_error(SettingsScope::Project, error);
             }
         }
-        self.settings = deep_merge_settings(&self.global_settings, &self.project_settings);
+        self.settings = deep_merge_settings(&self.global_settings, &self.project_settings)?;
+        Ok(())
     }
 
-    pub async fn reload(&mut self) {
+    /// Rejects as upstream's does when the merge runs out of stack, after the global and project settings have
+    /// reloaded and before the effective settings change.
+    pub async fn reload(&mut self) -> Result<(), StackOverflow> {
         match Self::try_load_from_storage(&*self.storage, SettingsScope::Global, true) {
             Ok(settings) => self.global_settings = settings,
             Err(error) => self.record_error(SettingsScope::Global, error),
@@ -632,12 +752,15 @@ impl SettingsManager {
             Err(error) => self.record_error(SettingsScope::Project, error),
         }
 
-        self.settings = deep_merge_settings(&self.global_settings, &self.project_settings);
+        self.settings = deep_merge_settings(&self.global_settings, &self.project_settings)?;
+        Ok(())
     }
 
-    /// Apply additional overrides on top of current settings
-    pub fn apply_overrides(&mut self, overrides: &Settings) {
-        self.settings = deep_merge_settings(&self.settings, overrides);
+    /// Apply additional overrides on top of current settings. Fails, leaving the settings as they were, when the
+    /// merge runs out of stack.
+    pub fn apply_overrides(&mut self, overrides: &Settings) -> Result<(), StackOverflow> {
+        self.settings = deep_merge_settings(&self.settings, overrides)?;
+        Ok(())
     }
 
     fn record_error(&mut self, scope: SettingsScope, error: SettingsLoadError) {
@@ -681,20 +804,32 @@ impl SettingsManager {
         }
     }
 
-    pub fn get_packages(&self) -> Vec<PackageSource> {
+    pub fn get_packages(&self) -> Result<Vec<PackageSource>, NotIterable> {
         match self.settings.get("packages") {
-            Some(Value::Array(packages)) => packages.clone(),
-            Some(Value::String(text)) => text.chars().map(|c| Value::from(c.to_string())).collect(),
-            _ => Vec::new(),
+            None | Some(Value::Null) => Ok(Vec::new()),
+            Some(Value::Array(packages)) => Ok(packages
+                .iter()
+                .map(|package| DropDeep(clone_value(package)))
+                .collect()),
+            Some(Value::String(text)) => Ok(text
+                .chars()
+                .map(|c| DropDeep(Value::from(c.to_string())))
+                .collect()),
+            Some(_) => Err(NotIterable {
+                expression: "(this.settings.packages ?? [])",
+            }),
         }
     }
 
-    pub fn get_extension_paths(&self) -> Vec<String> {
-        spread_strings(self.settings.get("extensions"))
+    pub fn get_extension_paths(&self) -> Result<Vec<String>, NotIterable> {
+        spread_strings(
+            self.settings.get("extensions"),
+            "(this.settings.extensions ?? [])",
+        )
     }
 
-    pub fn get_skill_paths(&self) -> Vec<String> {
-        spread_strings(self.settings.get("skills"))
+    pub fn get_skill_paths(&self) -> Result<Vec<String>, NotIterable> {
+        spread_strings(self.settings.get("skills"), "(this.settings.skills ?? [])")
     }
 
     /// The resolved `defaultTools` selection, or `None` when no settings layer sets it.
@@ -711,13 +846,23 @@ impl SettingsManager {
     }
 
     /// Which transcript notices to show, with defaults filled in.
-    pub fn get_notices(&self) -> Map<String, Value> {
-        let mut notices: Map<String, Value> = SETTINGS_DEFAULTS
-            .notices
-            .iter()
-            .map(|(key, shown)| ((*key).to_owned(), Value::Bool(*shown)))
-            .collect();
-        notices.extend(spread_object(self.settings.get("notices")));
+    pub fn get_notices(&self) -> DropDeep<Map<String, Value>> {
+        let mut notices = DropDeep(
+            SETTINGS_DEFAULTS
+                .notices
+                .iter()
+                .map(|(key, shown)| ((*key).to_owned(), Value::Bool(*shown)))
+                .collect::<Map<String, Value>>(),
+        );
+        let spread = match self.settings.get("notices") {
+            Some(value @ (Value::Object(_) | Value::Array(_))) => spread_object(clone_value(value)),
+            _ => Map::new(),
+        };
+        for (key, value) in spread {
+            if let Some(replaced) = notices.insert(key, value) {
+                drop_deep(replaced);
+            }
+        }
         notices
     }
 }
@@ -736,12 +881,13 @@ mod tests {
 
     #[test]
     fn migrates_legacy_fields() {
-        let migrated = SettingsManager::migrate_settings(object(json!({
+        let mut migrated = object(json!({
             "queueMode": "all",
             "websockets": true,
             "skills": { "enableSkillCommands": false, "customDirectories": ["/skills"] },
             "retry": { "maxDelayMs": 5000 },
-        })));
+        }));
+        SettingsManager::migrate_settings(&mut migrated);
         assert_eq!(
             Value::Object(migrated),
             json!({
@@ -769,7 +915,273 @@ mod tests {
         let manager = SettingsManager::in_memory(
             object(json!({ "skills": ["~/skills", "./local"] })),
             SettingsManagerCreateOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(manager.get_skill_paths().unwrap(), ["~/skills", "./local"]);
+    }
+
+    /// A settings file `{"a": {"a": ... {}}}` of `levels` objects nested inside one another, the outer one included.
+    fn nested_objects(levels: usize) -> String {
+        format!(
+            "{}{{}}{}",
+            "{\"a\":".repeat(levels - 1),
+            "}".repeat(levels - 1)
+        )
+    }
+
+    /// `agent/settings.json` and `project/.pi/settings.json` under a temp dir, each written when given.
+    struct Files {
+        dir: tempfile::TempDir,
+    }
+
+    impl Files {
+        fn new(global: Option<&str>, project: Option<&str>) -> Files {
+            let dir = tempfile::tempdir().unwrap();
+            let files = Files { dir };
+            std::fs::create_dir_all(files.agent_dir()).unwrap();
+            std::fs::create_dir_all(format!("{}/.pi", files.project_dir())).unwrap();
+            files.write(global, project);
+            files
+        }
+
+        fn write(&self, global: Option<&str>, project: Option<&str>) {
+            if let Some(global) = global {
+                std::fs::write(format!("{}/settings.json", self.agent_dir()), global).unwrap();
+            }
+            if let Some(project) = project {
+                std::fs::write(format!("{}/.pi/settings.json", self.project_dir()), project)
+                    .unwrap();
+            }
+        }
+
+        fn agent_dir(&self) -> String {
+            format!("{}/agent", self.dir.path().display())
+        }
+
+        fn project_dir(&self) -> String {
+            format!("{}/project", self.dir.path().display())
+        }
+
+        fn create(&self, project_trusted: bool) -> Result<SettingsManager, CreateError> {
+            SettingsManager::create(
+                &self.project_dir(),
+                Some(&self.agent_dir()),
+                SettingsManagerCreateOptions {
+                    project_trusted: Some(project_trusted),
+                },
+            )
+        }
+    }
+
+    /// Runs `f` on a thread with a 2 MiB stack, the size of a tokio worker's.
+    fn on_small_stack(f: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn block_on<F: std::future::Future>(future: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(future)
+    }
+
+    const RANGE_ERROR: &str = "Maximum call stack size exceeded";
+
+    /// Node 24 at the pin loads either file alone, nested 100,000 levels: `JSON.parse` reads any depth and merging
+    /// with an empty layer does not recurse. Only `getSettings`'s `structuredClone` throws.
+    #[test]
+    fn a_settings_file_nested_100_000_levels_loads_and_drops_without_overflowing() {
+        on_small_stack(|| {
+            let deep = format!(
+                "{{\"skills\":[\"/skills\"],\"deep\":{}}}",
+                nested_objects(100_000)
+            );
+            for (global, project) in [(Some(deep.as_str()), None), (None, Some(deep.as_str()))] {
+                let files = Files::new(global, project);
+                let mut manager = files.create(true).unwrap();
+                assert_eq!(manager.drain_errors(), []);
+                assert_eq!(manager.get_skill_paths().unwrap(), ["/skills"]);
+                assert_eq!(manager.get_settings().unwrap_err().to_string(), RANGE_ERROR);
+                let scope = if global.is_some() {
+                    manager.get_global_settings()
+                } else {
+                    manager.get_project_settings()
+                };
+                assert_eq!(scope.unwrap_err(), StackOverflow);
+                block_on(manager.reload()).unwrap();
+                manager.set_project_trusted(false).unwrap();
+                manager.set_project_trusted(true).unwrap();
+                assert_eq!(manager.get_skill_paths().unwrap(), ["/skills"]);
+            }
+        });
+    }
+
+    /// Node 24 at the pin merges two files nested 2,000 levels and throws `RangeError` from `create` at 5,000.
+    #[test]
+    fn merging_two_files_nested_past_the_depth_limit_fails_with_a_range_error() {
+        on_small_stack(|| {
+            let limit = nested_objects(MAX_DEPTH);
+            let files = Files::new(Some(&limit), Some(&limit));
+            let manager = files.create(true).unwrap();
+            assert!(manager.get_settings().is_ok());
+
+            let deep = nested_objects(100_000);
+            for deep in [nested_objects(MAX_DEPTH + 1), deep] {
+                let files = Files::new(Some(&deep), Some(&deep));
+                let error = files.create(true).err().unwrap();
+                assert_eq!(error, CreateError::StackOverflow(StackOverflow));
+                assert_eq!(error.to_string(), RANGE_ERROR);
+
+                // Trusting the project merges the deep project file; reloading merges both again.
+                let mut manager = files.create(false).unwrap();
+                assert_eq!(manager.set_project_trusted(true), Err(StackOverflow));
+                assert!(manager.is_project_trusted());
+                assert_eq!(block_on(manager.reload()), Err(StackOverflow));
+                assert_eq!(manager.drain_errors(), []);
+
+                let files = Files::new(Some(&deep), None);
+                let mut manager = files.create(true).unwrap();
+                let overrides = DropDeep(
+                    SettingsManager::settings_object(pi_js::json_parse(&deep).unwrap()).unwrap(),
+                );
+                assert_eq!(manager.apply_overrides(&overrides), Err(StackOverflow));
+                files.write(None, Some(&deep));
+                assert_eq!(block_on(manager.reload()), Err(StackOverflow));
+            }
+        });
+    }
+
+    #[test]
+    fn migrating_deeply_nested_legacy_values_drops_them_without_overflowing() {
+        on_small_stack(|| {
+            let deep = nested_objects(100_000);
+            let text = format!(
+                "{{\"queueMode\":{deep},\"showCacheMissNotices\":true,\"notices\":{{\"x\":{deep}}},\
+                 \"skills\":{{\"enableSkillCommands\":{deep},\"customDirectories\":{deep}}},\
+                 \"retry\":{{\"maxDelayMs\":{deep},\"provider\":{{\"a\":{deep}}}}}}}"
+            );
+            let files = Files::new(Some(&text), Some("{\"showCacheMissNotices\":[{\"a\":[]}]}"));
+            let mut manager = files.create(true).unwrap();
+            assert_eq!(manager.drain_errors(), []);
+            assert!(manager.get_notices().contains_key("x"));
+            assert_eq!(manager.get_skill_paths().unwrap(), Vec::<String>::new());
+
+            let text = format!(
+                "{{\"retry\":{{\"maxDelayMs\":5,\"provider\":[{deep}]}},\"packages\":[{deep}]}}"
+            );
+            files.write(Some(&text), Some("{}"));
+            block_on(manager.reload()).unwrap();
+            assert_eq!(manager.get_packages().unwrap().len(), 1);
+            assert_eq!(
+                manager.settings["retry"]["provider"]["maxRetryDelayMs"],
+                json!(5)
+            );
+            assert!(manager.settings["retry"]["provider"]["0"].is_object());
+        });
+    }
+
+    #[test]
+    fn in_memory_settings_nested_past_the_depth_limit_fail_with_a_range_error() {
+        on_small_stack(|| {
+            let deep = SettingsManager::settings_object(
+                pi_js::json_parse(&nested_objects(100_000)).unwrap(),
+            )
+            .unwrap();
+            let error = SettingsManager::in_memory(deep, SettingsManagerCreateOptions::default())
+                .err()
+                .unwrap();
+            assert_eq!(error.to_string(), RANGE_ERROR);
+        });
+    }
+
+    /// The messages Node 24 at the pin gives for these files.
+    #[test]
+    fn spreading_a_list_setting_that_is_not_iterable_throws_a_type_error() {
+        let cases = [
+            (
+                "{\"packages\":5}",
+                "packages",
+                "(this.settings.packages ?? []) is not iterable",
+            ),
+            (
+                "{\"packages\":{}}",
+                "packages",
+                "(this.settings.packages ?? []) is not iterable",
+            ),
+            (
+                "{\"skills\":5}",
+                "skills",
+                "(this.settings.skills ?? []) is not iterable",
+            ),
+            (
+                "{\"skills\":true}",
+                "skills",
+                "(this.settings.skills ?? []) is not iterable",
+            ),
+            (
+                "{\"extensions\":5}",
+                "extensions",
+                "(this.settings.extensions ?? []) is not iterable",
+            ),
+        ];
+        for (text, field, message) in cases {
+            let files = Files::new(Some(text), None);
+            let manager = files.create(true).unwrap();
+            let error = match field {
+                "packages" => manager.get_packages().err().unwrap(),
+                "skills" => manager.get_skill_paths().unwrap_err(),
+                _ => manager.get_extension_paths().unwrap_err(),
+            };
+            assert_eq!(error.name(), "TypeError");
+            assert_eq!(error.to_string(), message, "{text}");
+        }
+
+        // `null` spreads as `[]`, a string as its characters, and a skills object is migrated away.
+        for (text, skills) in [
+            ("{\"skills\":null}", vec![]),
+            ("{\"skills\":\"ab\"}", vec!["a", "b"]),
+            ("{\"skills\":{\"x\":1}}", vec![]),
+        ] {
+            let files = Files::new(Some(text), None);
+            let manager = files.create(true).unwrap();
+            assert_eq!(manager.get_skill_paths().unwrap(), skills, "{text}");
+        }
+
+        // An override is not migrated, so a skills object reaches the spread.
+        let mut manager =
+            SettingsManager::in_memory(Settings::new(), SettingsManagerCreateOptions::default())
+                .unwrap();
+        manager
+            .apply_overrides(&object(json!({ "skills": { "x": 1 } })))
+            .unwrap();
+        assert_eq!(
+            manager.get_skill_paths().unwrap_err().to_string(),
+            "(this.settings.skills ?? []) is not iterable"
         );
-        assert_eq!(manager.get_skill_paths(), ["~/skills", "./local"]);
+    }
+
+    #[test]
+    fn file_storage_refuses_to_write() {
+        let files = Files::new(Some("{}"), None);
+        let storage = FileSettingsStorage::new(&files.project_dir(), &files.agent_dir()).unwrap();
+        let result = storage.with_lock(SettingsScope::Global, &mut |_| Some("{}".to_owned()));
+        assert_eq!(result, Err(SettingsLoadError::WriteNotPorted));
+        assert_eq!(
+            SettingsLoadError::WriteNotPorted.to_string(),
+            "writing settings files is not ported (settings_manager.rs)"
+        );
+        assert!(
+            storage
+                .with_lock(SettingsScope::Global, &mut |current| {
+                    assert_eq!(current, Some("{}"));
+                    None
+                })
+                .is_ok()
+        );
     }
 }

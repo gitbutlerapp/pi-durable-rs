@@ -15,13 +15,14 @@
 //! Deviations from upstream: settings files are not validated (`additionalProperties: true`, and the manager casts
 //! what `JSON.parse` returns), so [`Settings`] is the JSON object itself, in the key order of the file, and the
 //! getters in settings_manager.rs read the fields they need from it. [`PackageSource`] is the JSON value of a
-//! `packages` entry for the same reason.
+//! `packages` entry for the same reason, held in a `pi_js::DropDeep` since it may nest deeper than `Value`'s own drop
+//! fits on the stack.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// A `packages` entry: a source string, or an object with `source` and resource filters.
-pub type PackageSource = Value;
+pub type PackageSource = pi_js::DropDeep<Value>;
 
 /// Where project trust comes from when a project has no decision yet. Global setting only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

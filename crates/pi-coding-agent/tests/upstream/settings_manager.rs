@@ -11,7 +11,8 @@ use std::fs;
 
 use pi_coding_agent::core::settings_defaults::SETTINGS_DEFAULTS;
 use pi_coding_agent::core::settings_manager::{
-    DefaultProjectTrust, Settings, SettingsManager, SettingsManagerCreateOptions, SettingsScope,
+    DefaultProjectTrust, PackageSource, Settings, SettingsManager, SettingsManagerCreateOptions,
+    SettingsScope,
 };
 use serde_json::{Map, Value, json};
 
@@ -112,9 +113,9 @@ mod settingsmanager {
 
             let manager = f.create();
 
-            assert_eq!(manager.get_packages(), Vec::<Value>::new());
+            assert_eq!(manager.get_packages().unwrap(), Vec::<PackageSource>::new());
             assert_eq!(
-                manager.get_extension_paths(),
+                manager.get_extension_paths().unwrap(),
                 ["/local/ext.ts", "./relative/ext.ts"]
             );
         }
@@ -138,11 +139,11 @@ mod settingsmanager {
 
             let manager = f.create();
 
-            let packages = manager.get_packages();
+            let packages = manager.get_packages().unwrap();
             assert_eq!(packages.len(), 2);
-            assert_eq!(packages[0], "npm:simple-pkg");
+            assert_eq!(*packages[0], "npm:simple-pkg");
             assert_eq!(
-                packages[1],
+                *packages[1],
                 json!({
                     "source": "npm:shitty-extensions",
                     "extensions": ["extensions/oracle.ts"],
@@ -160,11 +161,12 @@ mod settingsmanager {
             let manager = SettingsManager::in_memory(
                 object(json!({ "notices": { "cacheMisses": true } })),
                 SettingsManagerCreateOptions::default(),
-            );
+            )
+            .unwrap();
 
             let mut expected = notice_defaults();
             expected.insert("cacheMisses".to_owned(), Value::Bool(true));
-            assert_eq!(manager.get_notices(), expected);
+            assert_eq!(manager.get_notices().into_inner(), expected);
         }
 
         // skip: migrates showCacheMissNotices to every notice and drops it on save: out-of-scope: writing settings is not ported, only reading
@@ -181,7 +183,7 @@ mod settingsmanager {
             let manager = f.create();
 
             assert_eq!(
-                Value::Object(manager.get_notices()),
+                Value::Object(manager.get_notices().into_inner()),
                 json!({
                     "cacheMisses": true,
                     "cacheWarming": false,
@@ -215,10 +217,10 @@ mod settingsmanager {
                 }),
             );
 
-            manager.reload().await;
+            manager.reload().await.unwrap();
 
             assert_eq!(manager.get_theme().as_deref(), Some("light"));
-            assert_eq!(manager.get_extension_paths(), ["/after.ts"]);
+            assert_eq!(manager.get_extension_paths().unwrap(), ["/after.ts"]);
             assert_eq!(
                 manager.get_default_model().as_deref(),
                 Some("claude-sonnet")
@@ -234,7 +236,7 @@ mod settingsmanager {
             let mut manager = f.create();
 
             fs::write(&settings_path, "{ invalid json").unwrap();
-            manager.reload().await;
+            manager.reload().await.unwrap();
 
             assert_eq!(manager.get_theme().as_deref(), Some("dark"));
             let errors = manager.drain_errors();
@@ -290,7 +292,7 @@ mod settingsmanager {
 
             assert!(!manager.is_project_trusted());
             assert_eq!(manager.get_theme().as_deref(), Some("global"));
-            assert_eq!(manager.get_project_settings(), Settings::new());
+            assert_eq!(manager.get_project_settings().unwrap(), Settings::new());
         }
 
         #[test]
@@ -300,7 +302,7 @@ mod settingsmanager {
             write(&f.project_settings_path(), &json!({ "theme": "project" }));
             let mut manager = f.create_with(untrusted());
 
-            manager.set_project_trusted(true);
+            manager.set_project_trusted(true).unwrap();
 
             assert!(manager.is_project_trusted());
             assert_eq!(manager.get_theme().as_deref(), Some("project"));
@@ -430,6 +432,7 @@ mod settingsmanager {
 
         fn in_memory(settings: Value) -> SettingsManager {
             SettingsManager::in_memory(object(settings), SettingsManagerCreateOptions::default())
+                .unwrap()
         }
 
         #[test]
@@ -490,7 +493,9 @@ mod settingsmanager {
                 strings(&["read", "bash", "tool_search"])
             );
 
-            manager.apply_overrides(&object(json!({ "defaultTools": ["+codemode"] })));
+            manager
+                .apply_overrides(&object(json!({ "defaultTools": ["+codemode"] })))
+                .unwrap();
             assert_eq!(
                 manager.get_default_tools(),
                 strings(&["read", "bash", "tool_search", "codemode"])
