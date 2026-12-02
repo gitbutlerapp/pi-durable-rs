@@ -7086,10 +7086,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- codemode::codemode:: codemode::describe:: codemode:: codemode::models:: codemode::output::"
 done = "python3 scripts/check-task.py fix-durable-codemode-src-1"
 notes = "Fix the findings of the audit of durable-codemode-src (.port/manual/durable-codemode-src.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/codemode/: a nested tool call whose arguments are not an object (for example `tools.read(\"a.txt\")`) fails in Rust with the Harness's validation message without creating a nested task, because Rust nested calls take a JsonMap. Upstream creates the nested task, which then fails validation, so the task store (tasks, pi.tool.nested-call documents, tool details) differs from TypeScript's. Make nested calls accept any JSON value as arguments, as upstream does, so a non-object call creates the same nested task and records as upstream, and test the stored records as JSON text against upstream's for a string, a number, an array and null argument."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2499
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

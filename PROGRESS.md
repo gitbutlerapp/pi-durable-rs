@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:18:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:18:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 97 done, 0 failed, 0 deferred, 4 running, 53 todo, of 154.
+Tasks: 98 done, 0 failed, 0 deferred, 3 running, 53 todo, of 154.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 26 of 30 done
 - Phase 3: 20 of 30 done
-- Phase 4: 23 of 47 done
+- Phase 4: 24 of 47 done
 - Phase 5: 5 of 14 done
 
 ## Next
 
 Ready: ai-codex-src, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, schema-conformance.
-Running: ai-anthropic-src (agent 2498, slot 4), durable-images (agent 2503, slot 1), durable-tool-search (agent 2505, slot 3), fix-durable-codemode-src-1 (agent 2499, slot 2).
+Running: ai-anthropic-src (agent 2498, slot 4), durable-images (agent 2503, slot 1), durable-tool-search (agent 2505, slot 3).
 
 ## For David
 
@@ -340,6 +340,7 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 | fix-ai-responses-shared-1 | 2026-12-02T03:49 | 1 | a62d99221 |
 | fix-ca-config-auth-1 | 2026-12-02T04:00 | 1 | f01ff94bb |
 | fix-durable-harness-scheduler-2-1 | 2026-12-02T04:02 | 1 | 9a8d482f4 |
+| fix-durable-codemode-src-1 | 2026-12-02T04:18 | 1 | 59c02a182 |
 | fix-scenarios-storage-1 | 2026-12-02T04:17 | 1 | b222da306 |
 
 ## Failed and deferred
@@ -349,8 +350,6 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 
 ## Last events
 
-- 2026-12-02T04:07:01+01:00 started task=ai-anthropic-src, agent=2498
-- 2026-12-02T04:07:09+01:00 fix-added task=fix-durable-codemode-src-1, source=durable-codemode-src, findings=1
 - 2026-12-02T04:07:18+01:00 done task=scenarios-storage, commit=c504eb8e5b5fb60980166703004b2c3ed1f25c1d
 - 2026-12-02T04:07:18+01:00 finished task=scenarios-storage, state=done, outcome=DONE
 - 2026-12-02T04:07:18+01:00 claim task=fix-durable-codemode-src-1, slot=2, attempt=1
@@ -379,3 +378,5 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 - 2026-12-02T04:17:22+01:00 finished task=fix-scenarios-storage-1, state=done, outcome=DONE
 - 2026-12-02T04:17:22+01:00 claim task=durable-tool-search, slot=3, attempt=1
 - 2026-12-02T04:18:38+01:00 started task=durable-tool-search, agent=2505
+- 2026-12-02T04:18:50+01:00 done task=fix-durable-codemode-src-1, commit=59c02a1826b7752fdd34e94e09f06461378d8c7f
+- 2026-12-02T04:18:50+01:00 finished task=fix-durable-codemode-src-1, state=done, outcome=DONE
