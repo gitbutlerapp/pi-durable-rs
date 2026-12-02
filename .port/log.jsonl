@@ -717,3 +717,4 @@
 {"time": "2026-12-02T04:41:29+01:00", "event": "finished", "task": "audit:scenarios-provider", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T04:41:29+01:00", "event": "audit-claim", "task": "durable-images", "attempt": 1}
 {"time": "2026-12-02T04:41:29+01:00", "event": "started", "task": "audit:durable-images", "agent": 2516}
+{"time": "2026-12-02T04:41:36+01:00", "event": "notes-added", "task": "fix-scenarios-provider-1", "text": "record respond step positions"}
