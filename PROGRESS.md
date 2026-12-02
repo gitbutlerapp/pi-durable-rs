@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 123 done, 0 failed, 0 deferred, 3 running, 43 todo, of 169.
+Tasks: 123 done, 0 failed, 0 deferred, 4 running, 42 todo, of 169.
 - Phase 0: 4 of 4 done
 - Phase 1: 25 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 123 done, 0 failed, 0 deferred, 3 running, 43 todo, of 169.
 
 ## Next
 
-Ready: fix-ai-anthropic-tests-1-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
-Running: fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4).
+Ready: diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output, diff-chord-delta.
+Running: fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3), fix-chord-delta-core-1 (agent 2538, slot 4), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2).
 
 ## For David
 
@@ -384,8 +384,6 @@ After fix-chord-delta-tracker-1 at 2026-12-02T05:38:03+01:00:
 
 ## Last events
 
-- 2026-12-02T05:22:49+01:00 started task=fix-ca-model-runtime-src-1, agent=2534
-- 2026-12-02T05:22:58+01:00 fix-added task=fix-durable-api-3, source=durable-api, findings=1
 - 2026-12-02T05:23:06+01:00 done task=schema-conformance, commit=740f085f260f444009c3897bf12a4216269e6a5c
 - 2026-12-02T05:23:06+01:00 finished task=schema-conformance, state=done, outcome=DONE
 - 2026-12-02T05:23:07+01:00 claim task=fix-durable-api-3, slot=3, attempt=1
@@ -414,3 +412,5 @@ After fix-chord-delta-tracker-1 at 2026-12-02T05:38:03+01:00:
 - 2026-12-02T05:36:33+01:00 notes-added task=fix-ai-anthropic-tests-1-1, text=restore listener-count assertions
 - 2026-12-02T05:38:11+01:00 done task=fix-chord-delta-tracker-1, commit=d6bf72938abbb4ff95dcdbcbc7aaed4ba1a8c2bc
 - 2026-12-02T05:38:11+01:00 finished task=fix-chord-delta-tracker-1, state=done, outcome=DONE
+- 2026-12-02T05:38:11+01:00 claim task=fix-ai-anthropic-tests-1-1, slot=2, attempt=1
+- 2026-12-02T05:38:11+01:00 started task=fix-ai-anthropic-tests-1-1, agent=2540

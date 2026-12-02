@@ -845,3 +845,4 @@
 {"time": "2026-12-02T05:38:11+01:00", "event": "done", "task": "fix-chord-delta-tracker-1", "commit": "d6bf72938abbb4ff95dcdbcbc7aaed4ba1a8c2bc", "tests": ["packages/chord/src/delta/tracker.ts: no upstream test file for this task, 0 of 0 cases. The fixed case session_documents::session_document_transactions::copies_assigned_values_per_placement passes.", "scenarios: 82/123 checks (main: 82/123); chord_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T05:38:11+01:00", "event": "finished", "task": "fix-chord-delta-tracker-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:38:11+01:00", "event": "claim", "task": "fix-ai-anthropic-tests-1-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T05:38:11+01:00", "event": "started", "task": "fix-ai-anthropic-tests-1-1", "agent": 2540}
