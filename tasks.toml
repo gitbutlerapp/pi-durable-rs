@@ -9726,9 +9726,47 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_group_commit:: harness_observers:: harness_scheduler_indexes:: harness_scheduler_retention::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-scheduler-2"
 notes = "Fix the findings of the audit of durable-harness-tests-scheduler (.port/audits/durable-harness-tests-scheduler.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-durable/tests/upstream/harness_observers.rs:833 (attach at 792-812, claim at 11-14): upstream checks with a WeakRef that the first values of the view, the graph and the doc are all collected once a later commit replaces them; Rust checks only the doc's value and the contexts, based on a false claim that ConversationView has no shared allocation (its `entries` is an `Arc<[Arc<EntryRecord>]>` that revisions share), so a view first value Durable keeps alive goes unnoticed. Add a Weak to `view.value.entries` and assert it is gone after `collect()`.\n- [bug] crates/pi-durable/tests/upstream/harness_scheduler_indexes.rs:176: upstream Probe races its gate against `aborted(signal)`, which rejects, so an abort ends the phase with the abort error; Rust's `opened()` returns false, Probe ignores it and after an abort still calls `owned_tasks()`, records it and commits `completed` (lines 176-183), so \"rejects once its invocation has ended\" runs a different task path than upstream. `opened()`-based Hold here and Hold/Spawner/Rejected in harness_scheduler_retention.rs also return Ok(()) where upstream's phase throws. Propagate the abort error as harness_group_commit.rs's Hold does (`rejected = aborted(...) => rejected?`).\nSupervisor: for the abort finding, sweep every test helper in crates/pi-durable/tests that waits on a gate with `opened()` (or any bool-returning wait) where upstream races the gate against `aborted(signal)` and lets the rejection end the phase. Each must return upstream's abort error. List every helper changed.\n"
+status = "done"
+attempts = 1
+agent = 0
+slot = 0
+reason = ""
+
+[[task]]
+id = "fix-durable-harness-tests-structured-1"
+title = "Fix audit findings in durable-harness-tests-structured"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-structured.test.ts",
+  "packages/durable/test/harness-reports.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_structured.rs",
+  "crates/pi-durable/tests/upstream/harness_reports.rs",
+]
+test_modules = [
+  "harness_structured",
+  "harness_reports",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2172
+priority = 193
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_structured:: harness_reports::"
+done = "python3 scripts/check-task.py fix-durable-harness-tests-structured-1"
+notes = "Fix the findings of the audit of durable-harness-tests-structured (.port/audits/durable-harness-tests-structured.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_structured.rs:3070: upstream checks `runFailure.detail` for an exact string (\"Value contains a non-JSON function; expected strict JSON\"); Rust only asserts the detail contains \"non-finite number\", and its later `assert_eq!` compares `detail` with itself. Rust's error text is fixed: chord json.rs NON_FINITE is \"Value contains a non-finite number and is not strict JSON\". The test should assert that exact string.\n- [missing-check] crates/pi-durable/tests/upstream/harness_structured.rs:3182: upstream's `toEqual({ kind: \"blocked\", reason: \"missing_task\" })` also requires the inspection state to have no `error`; Rust matches `Blocked { reason, .. }` and ignores `error`, so a blocked state that carries an error would still pass. It should also assert `error.is_none()`."
 status = "running"
 attempts = 1
-agent = 2733
+agent = 0
 slot = 4
 reason = ""
 

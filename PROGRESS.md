@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:36:02+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T15:43:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 204 done, 0 failed, 1 deferred, 4 running, 8 todo, of 217.
+Tasks: 205 done, 0 failed, 1 deferred, 3 running, 9 todo, of 218.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 65 of 73 done
+- Phase 4: 66 of 74 done
 - Phase 5: 15 of 19 done
 
 ## Next
 
-Ready: durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-ca-skills-1-2 (agent 2740, slot 1), fix-durable-harness-tests-scheduler-2 (agent 2733, slot 4).
+Ready: fix-durable-harness-tests-structured-1, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Running: durable-harness-tests-tasks (agent 2727, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-ca-skills-1-2 (agent 2740, slot 1).
 
 ## For David
 
@@ -111,16 +111,16 @@ Decided:
 
 ## Score
 
-After durable-harness-tests-structured at 2026-12-02T14:57:34+01:00:
+After durable-harness-tests-tasks at 2026-12-02T15:43:44+01:00:
 
-- Upstream cases: 2879 of 3388 passing; 2963 ported, 57 skipped, 84 ignored.
+- Upstream cases: 2933 of 3388 passing; 3017 ported, 58 skipped, 84 ignored.
 - Differential tests: 201 of 201 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2879 | 0 to 201 | 0 to 132 | 188 |
+| 2026-12-02 | 178 to 2933 | 0 to 201 | 0 to 132 | 190 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -133,7 +133,7 @@ After durable-harness-tests-structured at 2026-12-02T14:57:34+01:00:
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 1340 | 1335 | 1 | 5 | 122/122 |
+| pi-durable | 1523 | 1394 | 1389 | 2 | 5 | 122/122 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -147,7 +147,7 @@ After durable-harness-tests-structured at 2026-12-02T14:57:34+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 266 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 111 |
-| pi-durable | 1523 | 1426 | 1 | 1562 | 0 | 5 | 534 |
+| pi-durable | 1523 | 1482 | 2 | 1618 | 0 | 5 | 534 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 34 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -410,7 +410,7 @@ After durable-harness-tests-structured at 2026-12-02T14:57:34+01:00:
 | durable-harness-tests-runs | done | 0 findings | .port/audits/durable-harness-tests-runs.md |
 | durable-harness-tests-scheduler | done | 2 findings, fix task fix-durable-harness-tests-scheduler-2 | .port/audits/durable-harness-tests-scheduler.md |
 | durable-harness-tests-signals | done | 0 findings | .port/audits/durable-harness-tests-signals.md |
-| durable-harness-tests-structured | running |  |  |
+| durable-harness-tests-structured | done | 2 findings, fix task fix-durable-harness-tests-structured-1 | .port/audits/durable-harness-tests-structured.md |
 | durable-harness-tool | done | 4 findings, fix task fix-durable-harness-tool-1 | .port/audits/durable-harness-tool.md |
 | durable-images | done | 2 findings, fix task fix-durable-images-2 | .port/audits/durable-images.md |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
@@ -656,6 +656,7 @@ After durable-harness-tests-structured at 2026-12-02T14:57:34+01:00:
 | fix-fix-diff-harness-crash-1-2 | 2026-12-02T14:08 | 1 | df4db6739 |
 | fix-fix-fix-setup-js-compat-5-1-1 | 2026-12-02T14:18 | 1 | ec025a6af |
 | fix-fix-durable-harness-tests-context-1-1 | 2026-12-02T14:42 | 1 | e995e8174 |
+| fix-durable-harness-tests-scheduler-2 | 2026-12-02T15:43 | 1 | 2062322d3 |
 
 ## Failed and deferred
 
@@ -665,11 +666,6 @@ After durable-harness-tests-structured at 2026-12-02T14:57:34+01:00:
 
 ## Last events
 
-- 2026-12-02T14:29:09+01:00 audit-claim task=durable-harness-tests-scheduler, attempt=1
-- 2026-12-02T14:32:20+01:00 started task=durable-harness-tests-tasks, agent=2727
-- 2026-12-02T14:32:20+01:00 started task=audit:durable-harness-tests-scheduler, agent=2728
-- 2026-12-02T14:32:45+01:00 fix-added task=fix-fix-ca-skills-1-2, source=fix-ca-skills-1, findings=1
-- 2026-12-02T14:32:46+01:00 fix-added task=fix-durable-harness-tests-scheduler-1, source=durable-harness-tests-scheduler, findings=2
 - 2026-12-02T14:32:50+01:00 notes-added task=fix-durable-harness-tests-scheduler-1, text=after the core-thread change
 - 2026-12-02T14:32:59+01:00 done task=fix-codemode-vm-1, commit=d711dabe0655f413bf30cab232c339703e3eb286
 - 2026-12-02T14:32:59+01:00 finished task=fix-codemode-vm-1, state=done, outcome=DONE
@@ -695,3 +691,8 @@ After durable-harness-tests-structured at 2026-12-02T14:57:34+01:00:
 - 2026-12-02T15:16:01+01:00 audit-claim task=durable-harness-tests-structured, attempt=1
 - 2026-12-02T15:36:02+01:00 started task=fix-fix-ca-skills-1-2, agent=2740
 - 2026-12-02T15:36:02+01:00 started task=audit:durable-harness-tests-structured, agent=2741
+- 2026-12-02T15:43:53+01:00 done task=fix-durable-harness-tests-scheduler-2, commit=2062322d340723dd4def054df9cc6d275c23b5d6
+- 2026-12-02T15:43:53+01:00 finished task=fix-durable-harness-tests-scheduler-2, state=done, outcome=DONE
+- 2026-12-02T15:43:53+01:00 fix-added task=fix-durable-harness-tests-structured-1, source=durable-harness-tests-structured, findings=2
+- 2026-12-02T15:43:53+01:00 audit-done task=durable-harness-tests-structured, findings=2, fix=fix-durable-harness-tests-structured-1
+- 2026-12-02T15:43:53+01:00 finished task=audit:durable-harness-tests-structured, state=done, outcome=AUDITED

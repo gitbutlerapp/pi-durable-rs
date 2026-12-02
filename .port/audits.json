@@ -525,10 +525,10 @@
   "result": "2 findings, fix task fix-durable-harness-tests-scheduler-2"
  },
  "durable-harness-tests-structured": {
-  "status": "running",
+  "status": "done",
   "commit": "e4a1cf165e7ace5aa3ec5813ef514e7ce6865992",
-  "agent": 2741,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "2 findings, fix task fix-durable-harness-tests-structured-1"
  }
 }
