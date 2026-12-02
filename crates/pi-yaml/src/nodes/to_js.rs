@@ -5,6 +5,20 @@
 //!
 //! `YAML.parse` calls `toJS` with `keep: true` (scalars keep their `Date` and `Buffer` values) and `mapAsMap: false`.
 //! Where JavaScript throws, these functions return the error, which `YAML.parse` throws as it is.
+//!
+//! Objects go into the context's [`Heap`] (see value.rs). As upstream's `ctx.onCreate`, an anchored collection is
+//! the anchor's result as soon as it is created, so an alias inside it refers to it and makes a cycle. A scalar
+//! keeps its `Date` or `Buffer` object (`keep: true` returns `this.value`), so every conversion of one scalar node
+//! gives the same object.
+//!
+//! Deviations from upstream:
+//! - `Alias.resolve` scans the document's alias and anchor nodes for every alias, and `getAliasCount` visits the
+//!   whole document for every alias it meets. Here the target of every alias is computed once, in one pass, which
+//!   gives the same targets, and the alias count of a subtree without aliases, which never changes, once.
+//! - Merges recurse without a limit upstream, until the call stack runs out: a map that merges itself (`&a {!!merge
+//!   <<: *a}`) throws `RangeError: Maximum call stack size exceeded`. Here more than [`MAX_MERGE_DEPTH`] nested
+//!   merges throw that error. Node 24 merged a chain of 3,000 maps, each merging the one before, without running
+//!   out of stack (the chain took 77 seconds there).
 
 use std::collections::HashMap;
 
@@ -13,39 +27,62 @@ use indexmap::IndexMap;
 use super::node::{MapClass, NodeId, NodeKind, Pair, ScalarValue, SeqClass, SeqItem};
 use crate::doc::document::Document;
 use crate::errors::YamlError;
-use crate::value::Value;
+use crate::value::{Heap, Object, ObjectId, Parsed, Value};
+
+/// The deepest nesting of merges, each converting a merge source that holds the next merge, before `toJS` throws
+/// "Maximum call stack size exceeded".
+pub const MAX_MERGE_DEPTH: usize = 10_000;
 
 /// `{ aliasCount, count, res }` of `ctx.anchors`.
 struct AnchorData {
     alias_count: f64,
     count: f64,
-    /// `None` while the node is being built.
+    /// `None` while the node is being built and its object is not created yet.
     res: Option<Value>,
 }
 
 /// The `ctx` of `Document.toJS`.
 pub struct ToJsContext<'a> {
     pub doc: &'a Document,
+    pub heap: Heap,
     anchors: HashMap<NodeId, AnchorData>,
     /// The anchor names of the nodes in `anchors`, in insertion order, for stringifying collection keys.
     anchor_order: Vec<NodeId>,
     max_alias_count: f64,
-    alias_resolve_cache: Option<Vec<NodeId>>,
+    /// `ctx.onCreate`: the anchored node whose result is the next object created.
+    on_create: Option<NodeId>,
+    /// What `Alias.resolve` gives for every alias node, computed on first use.
+    alias_targets: Option<HashMap<NodeId, Option<NodeId>>>,
+    /// `getAliasCount` of the nodes whose subtree holds no alias.
+    fixed_alias_counts: HashMap<NodeId, f64>,
+    /// The `Date` and `Buffer` objects of scalar nodes.
+    scalar_objects: HashMap<NodeId, ObjectId>,
+    /// How many merges enclose the one being converted.
+    merge_depth: usize,
 }
 
 /// `doc.toJS({ maxAliasCount: 100 })`.
-pub fn document_to_js(doc: &Document) -> Result<Value, YamlError> {
+pub fn document_to_js(doc: &Document) -> Result<Parsed, YamlError> {
     let mut ctx = ToJsContext {
         doc,
+        heap: Heap::default(),
         anchors: HashMap::new(),
         anchor_order: Vec::new(),
         max_alias_count: 100.0,
-        alias_resolve_cache: None,
+        on_create: None,
+        alias_targets: None,
+        fixed_alias_counts: HashMap::new(),
+        scalar_objects: HashMap::new(),
+        merge_depth: 0,
     };
-    match doc.contents {
-        Some(contents) => to_js(&mut ctx, contents),
-        None => Ok(Value::Null),
-    }
+    let value = match doc.contents {
+        Some(contents) => to_js(&mut ctx, contents)?,
+        None => Value::Null,
+    };
+    Ok(Parsed {
+        heap: ctx.heap,
+        value,
+    })
 }
 
 impl ToJsContext<'_> {
@@ -55,6 +92,17 @@ impl ToJsContext<'_> {
             .iter()
             .filter_map(|id| self.doc.nodes.get(*id).anchor.clone())
             .collect()
+    }
+
+    /// Puts a new object on the heap; it is the result of a pending anchor (`ctx.onCreate(obj)`).
+    fn create(&mut self, object: Object) -> ObjectId {
+        let id = self.heap.alloc(object);
+        if let Some(anchor) = self.on_create.take()
+            && let Some(data) = self.anchors.get_mut(&anchor)
+        {
+            data.res = Some(Value::Object(id));
+        }
+        id
     }
 }
 
@@ -79,8 +127,11 @@ fn to_js_node(ctx: &mut ToJsContext<'_>, id: NodeId) -> Result<Value, YamlError>
             res: None,
         },
     );
+    ctx.on_create = Some(id);
     let res = to_json(ctx, id)?;
-    if let Some(data) = ctx.anchors.get_mut(&id) {
+    if let Some(anchor) = ctx.on_create.take()
+        && let Some(data) = ctx.anchors.get_mut(&anchor)
+    {
         data.res = Some(res.clone());
     }
     Ok(res)
@@ -97,40 +148,39 @@ fn to_js_opt(ctx: &mut ToJsContext<'_>, id: Option<NodeId>) -> Result<Value, Yam
 fn to_json(ctx: &mut ToJsContext<'_>, id: NodeId) -> Result<Value, YamlError> {
     let doc = ctx.doc;
     match &doc.nodes.get(id).kind {
-        NodeKind::Scalar(scalar) => Ok(scalar_value_to_js(&scalar.value)),
-        NodeKind::Map { class, items, .. } => match class {
-            MapClass::YamlMap => {
-                let mut map = JsMap::Object(IndexMap::new());
-                for pair in items {
-                    add_pair_to_js_map(ctx, &mut map, pair)?;
-                }
-                Ok(map.into_value())
+        NodeKind::Scalar(scalar) => Ok(scalar_to_js(ctx, id, &scalar.value)),
+        NodeKind::Map { class, items, .. } => {
+            let object = ctx.create(match class {
+                MapClass::YamlMap => Object::Plain(IndexMap::new()),
+                MapClass::YamlSet => Object::Set(Vec::new()),
+            });
+            for pair in items {
+                add_pair_to_js_map(ctx, object, pair)?;
             }
-            MapClass::YamlSet => {
-                let mut map = JsMap::Set(Vec::new());
-                for pair in items {
-                    add_pair_to_js_map(ctx, &mut map, pair)?;
-                }
-                Ok(map.into_value())
-            }
-        },
+            Ok(Value::Object(object))
+        }
         NodeKind::Seq { class, items, .. } => match class {
             SeqClass::YamlSeq => {
-                let mut seq = Vec::with_capacity(items.len());
+                let seq = ctx.create(Object::Array(Vec::with_capacity(items.len())));
                 for item in items {
-                    seq.push(match item {
+                    let value = match item {
                         SeqItem::Node(item) => to_js(ctx, *item)?,
                         SeqItem::Pair(pair) => {
-                            let mut map = JsMap::Object(IndexMap::new());
-                            add_pair_to_js_map(ctx, &mut map, pair)?;
-                            map.into_value()
+                            // Pair.toJSON: a plain object with the pair.
+                            let map = ctx.heap.alloc(Object::Plain(IndexMap::new()));
+                            add_pair_to_js_map(ctx, map, pair)?;
+                            Value::Object(map)
                         }
-                    });
+                    };
+                    let Object::Array(seq) = ctx.heap.get_mut(seq) else {
+                        unreachable!("an array")
+                    };
+                    seq.push(value);
                 }
-                Ok(Value::Array(seq))
+                Ok(Value::Object(seq))
             }
             SeqClass::YamlOMap => {
-                let mut map: Vec<(Value, Value)> = Vec::new();
+                let map = ctx.create(Object::Map(Vec::new()));
                 for item in items {
                     let (key, value) = match item {
                         SeqItem::Pair(pair) => {
@@ -140,36 +190,54 @@ fn to_json(ctx: &mut ToJsContext<'_>, id: NodeId) -> Result<Value, YamlError> {
                         }
                         SeqItem::Node(node) => (to_js(ctx, *node)?, Value::Null),
                     };
-                    if map.iter().any(|(k, _)| same_value_zero(k, &key)) {
+                    let Object::Map(entries) = ctx.heap.get_mut(map) else {
+                        unreachable!("a map")
+                    };
+                    if entries.iter().any(|(k, _)| same_value_zero(k, &key)) {
                         return Err(YamlError::thrown(
                             "Error",
                             "Ordered maps must not include duplicate keys",
                         ));
                     }
-                    map.push((key, value));
+                    entries.push((key, value));
                 }
-                Ok(Value::Map(map))
+                Ok(Value::Object(map))
             }
         },
         NodeKind::Alias(source) => alias_to_json(ctx, id, source),
     }
 }
 
-pub fn scalar_value_to_js(value: &ScalarValue) -> Value {
-    match value {
-        ScalarValue::Null => Value::Null,
-        ScalarValue::Bool(b) => Value::Bool(*b),
-        ScalarValue::Number(n) => Value::Number(*n),
-        ScalarValue::String(s) => Value::String(s.clone()),
-        ScalarValue::Date(ms) => Value::Date(*ms),
-        ScalarValue::Buffer(bytes) => Value::Buffer(bytes.clone()),
-        ScalarValue::Merge => Value::Symbol("<<".to_owned()),
+/// `Scalar.toJSON` with `keep: true`: the scalar's value, the same `Date` or `Buffer` object every time.
+fn scalar_to_js(ctx: &mut ToJsContext<'_>, id: NodeId, value: &ScalarValue) -> Value {
+    let object = match value {
+        ScalarValue::Null => return Value::Null,
+        ScalarValue::Bool(b) => return Value::Bool(*b),
+        ScalarValue::Number(n) => return Value::Number(*n),
+        ScalarValue::String(s) => return Value::String(s.clone()),
+        ScalarValue::Merge => return Value::Symbol("<<".to_owned()),
+        ScalarValue::Date(ms) => Object::Date(*ms),
+        ScalarValue::Buffer(bytes) => Object::Buffer(bytes.clone()),
+    };
+    if let Some(&object) = ctx.scalar_objects.get(&id) {
+        return Value::Object(object);
     }
+    let object = ctx.heap.alloc(object);
+    ctx.scalar_objects.insert(id, object);
+    Value::Object(object)
 }
 
 /// `String(value)` of a scalar value.
 pub fn scalar_value_to_string(value: &ScalarValue) -> String {
-    js_to_string(&scalar_value_to_js(value))
+    match value {
+        ScalarValue::Null => "null".to_owned(),
+        ScalarValue::Bool(b) => b.to_string(),
+        ScalarValue::Number(n) => pi_js::number_to_string(*n),
+        ScalarValue::String(s) => s.clone(),
+        ScalarValue::Merge => "Symbol(<<)".to_owned(),
+        ScalarValue::Date(ms) => date_to_string(*ms),
+        ScalarValue::Buffer(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------
@@ -177,25 +245,24 @@ pub fn scalar_value_to_string(value: &ScalarValue) -> String {
 // ------------------------------------------------------------------------------------------------------------
 
 /// `Alias.resolve(doc, ctx)`: the last node with this anchor before the alias.
-fn alias_resolve(ctx: &mut ToJsContext<'_>, alias: NodeId, source: &str) -> Option<NodeId> {
+fn alias_resolve(ctx: &mut ToJsContext<'_>, alias: NodeId) -> Option<NodeId> {
     let doc = ctx.doc;
-    let nodes = ctx
-        .alias_resolve_cache
-        .get_or_insert_with(|| doc.nodes.alias_and_anchor_nodes(doc.contents));
-    resolve_in(doc, nodes, alias, source)
-}
-
-fn resolve_in(doc: &Document, nodes: &[NodeId], alias: NodeId, source: &str) -> Option<NodeId> {
-    let mut found = None;
-    for &node in nodes {
-        if node == alias {
-            break;
+    let targets = ctx.alias_targets.get_or_insert_with(|| {
+        // One pass over the nodes in `visit` order, remembering the last node of every anchor name.
+        let mut last: HashMap<&str, NodeId> = HashMap::new();
+        let mut targets = HashMap::new();
+        for node in doc.nodes.alias_and_anchor_nodes(doc.contents) {
+            let n = doc.nodes.get(node);
+            if let NodeKind::Alias(source) = &n.kind {
+                targets.insert(node, last.get(source.as_str()).copied());
+            }
+            if let Some(anchor) = n.anchor.as_deref() {
+                last.insert(anchor, node);
+            }
         }
-        if doc.nodes.get(node).anchor.as_deref() == Some(source) {
-            found = Some(node);
-        }
-    }
-    found
+        targets
+    });
+    targets.get(&alias).copied().flatten()
 }
 
 fn alias_to_json(
@@ -203,7 +270,7 @@ fn alias_to_json(
     alias: NodeId,
     source: &str,
 ) -> Result<Value, YamlError> {
-    let Some(target) = alias_resolve(ctx, alias, source) else {
+    let Some(target) = alias_resolve(ctx, alias) else {
         return Err(YamlError::thrown(
             "ReferenceError",
             format!("Unresolved alias (the anchor must be set before the alias): {source}"),
@@ -211,6 +278,12 @@ fn alias_to_json(
     };
     if !ctx.anchors.contains_key(&target) {
         to_js(ctx, target)?;
+    }
+    if ctx.anchors[&target].res.is_none() {
+        return Err(YamlError::thrown(
+            "ReferenceError",
+            "This should not happen: Alias anchor was not resolved?",
+        ));
     }
     if ctx.max_alias_count >= 0.0 {
         let alias_count = match ctx.anchors.get(&target) {
@@ -230,89 +303,78 @@ fn alias_to_json(
             ));
         }
     }
-    // A collection that contains its own alias is still being built: JavaScript returns the unfinished object, the
-    // port an empty one of its type.
-    Ok(match &ctx.anchors[&target].res {
-        Some(res) => res.clone(),
-        None => match &ctx.doc.nodes.get(target).kind {
-            NodeKind::Map {
-                class: MapClass::YamlSet,
-                ..
-            } => Value::Set(Vec::new()),
-            NodeKind::Map { .. } => Value::Object(IndexMap::new()),
-            NodeKind::Seq {
-                class: SeqClass::YamlOMap,
-                ..
-            } => Value::Map(Vec::new()),
-            _ => Value::Array(Vec::new()),
-        },
-    })
+    Ok(ctx.anchors[&target].res.clone().expect("checked above"))
 }
 
 /// `getAliasCount(doc, node, anchors)`.
-fn get_alias_count(ctx: &ToJsContext<'_>, node: Option<NodeId>) -> f64 {
+fn get_alias_count(ctx: &mut ToJsContext<'_>, node: Option<NodeId>) -> f64 {
+    alias_count(ctx, node).0
+}
+
+/// `getAliasCount` and whether the subtree holds an alias. The count of a subtree without aliases never changes
+/// (1 for a scalar, the largest of its items for a collection), so it is computed once.
+fn alias_count(ctx: &mut ToJsContext<'_>, node: Option<NodeId>) -> (f64, bool) {
     crate::with_stack(|| alias_count_of(ctx, node))
 }
 
-fn alias_count_of(ctx: &ToJsContext<'_>, node: Option<NodeId>) -> f64 {
+fn alias_count_of(ctx: &mut ToJsContext<'_>, node: Option<NodeId>) -> (f64, bool) {
     let Some(node) = node else {
-        return 1.0;
+        return (1.0, false);
     };
+    if let Some(&count) = ctx.fixed_alias_counts.get(&node) {
+        return (count, false);
+    }
     let doc = ctx.doc;
-    match &doc.nodes.get(node).kind {
-        NodeKind::Alias(source) => {
-            let nodes = doc.nodes.alias_and_anchor_nodes(doc.contents);
-            let target = resolve_in(doc, &nodes, node, source);
-            match target.and_then(|target| ctx.anchors.get(&target)) {
+    let (count, has_alias) = match &doc.nodes.get(node).kind {
+        NodeKind::Alias(_) => {
+            let target = alias_resolve(ctx, node);
+            let count = match target.and_then(|target| ctx.anchors.get(&target)) {
                 Some(anchor) => anchor.count * anchor.alias_count,
                 None => 0.0,
-            }
+            };
+            (count, true)
         }
-        NodeKind::Map { items, .. } => items
-            .iter()
-            .map(|pair| get_pair_alias_count(ctx, pair))
-            .fold(0.0, f64::max),
-        NodeKind::Seq { items, .. } => items
-            .iter()
-            .map(|item| match item {
-                SeqItem::Node(item) => get_alias_count(ctx, Some(*item)),
-                SeqItem::Pair(pair) => get_pair_alias_count(ctx, pair),
-            })
-            .fold(0.0, f64::max),
-        NodeKind::Scalar(_) => 1.0,
+        NodeKind::Map { items, .. } => {
+            let mut out = (0.0, false);
+            for pair in items {
+                let (count, has_alias) = pair_alias_count(ctx, pair);
+                out = (f64::max(out.0, count), out.1 || has_alias);
+            }
+            out
+        }
+        NodeKind::Seq { items, .. } => {
+            let mut out = (0.0, false);
+            for item in items {
+                let (count, has_alias) = match item {
+                    SeqItem::Node(item) => alias_count(ctx, Some(*item)),
+                    SeqItem::Pair(pair) => pair_alias_count(ctx, pair),
+                };
+                out = (f64::max(out.0, count), out.1 || has_alias);
+            }
+            out
+        }
+        NodeKind::Scalar(_) => (1.0, false),
+    };
+    if !has_alias {
+        ctx.fixed_alias_counts.insert(node, count);
     }
+    (count, has_alias)
 }
 
-fn get_pair_alias_count(ctx: &ToJsContext<'_>, pair: &Pair) -> f64 {
-    let kc = get_alias_count(ctx, pair.key);
-    let vc = get_alias_count(ctx, pair.value);
-    kc.max(vc)
+fn pair_alias_count(ctx: &mut ToJsContext<'_>, pair: &Pair) -> (f64, bool) {
+    let (kc, ka) = alias_count(ctx, pair.key);
+    let (vc, va) = alias_count(ctx, pair.value);
+    (kc.max(vc), ka || va)
 }
 
 // ------------------------------------------------------------------------------------------------------------
 // addPairToJSMap.js and merge.js
 // ------------------------------------------------------------------------------------------------------------
 
-/// The `map` argument of `addPairToJSMap`: a plain object, a `Map` or a `Set`.
-enum JsMap {
-    Object(IndexMap<String, Value>),
-    Map(Vec<(Value, Value)>),
-    Set(Vec<Value>),
-}
-
-impl JsMap {
-    fn into_value(self) -> Value {
-        match self {
-            JsMap::Object(map) => Value::Object(map),
-            JsMap::Map(map) => Value::Map(map),
-            JsMap::Set(set) => Value::Set(set),
-        }
-    }
-}
-
+/// `addPairToJSMap(ctx, map, pair)`; `map` is a plain object, a `Map` or a `Set`.
 fn add_pair_to_js_map(
     ctx: &mut ToJsContext<'_>,
-    map: &mut JsMap,
+    map: ObjectId,
     pair: &Pair,
 ) -> Result<(), YamlError> {
     let doc = ctx.doc;
@@ -326,9 +388,12 @@ fn add_pair_to_js_map(
         return add_merge_to_js_map(ctx, map, pair.value);
     }
     let js_key = to_js_opt(ctx, pair.key)?;
-    match map {
-        JsMap::Map(entries) => {
+    match ctx.heap.get(map) {
+        Object::Map(_) => {
             let value = to_js_opt(ctx, pair.value)?;
+            let Object::Map(entries) = ctx.heap.get_mut(map) else {
+                unreachable!("a map")
+            };
             match entries
                 .iter_mut()
                 .find(|(k, _)| same_value_zero(k, &js_key))
@@ -337,14 +402,20 @@ fn add_pair_to_js_map(
                 None => entries.push((js_key, value)),
             }
         }
-        JsMap::Set(set) => {
+        Object::Set(_) => {
+            let Object::Set(set) = ctx.heap.get_mut(map) else {
+                unreachable!("a set")
+            };
             if !set.iter().any(|v| same_value_zero(v, &js_key)) {
                 set.push(js_key);
             }
         }
-        JsMap::Object(object) => {
+        _ => {
             let string_key = stringify_key(ctx, pair.key, &js_key)?;
             let value = to_js_opt(ctx, pair.value)?;
+            let Object::Plain(object) = ctx.heap.get_mut(map) else {
+                unreachable!("a plain object")
+            };
             object.insert(string_key, value);
         }
     }
@@ -358,21 +429,21 @@ fn stringify_key(
 ) -> Result<String, YamlError> {
     match js_key {
         Value::Null => Ok(String::new()),
-        Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Symbol(_) => {
-            Ok(js_to_string(js_key))
-        }
-        _ => match key {
+        Value::Object(_) => match key {
             Some(key) => crate::stringify::stringify::stringify_key_node(ctx, key),
             None => Ok(pi_js::stringify(
-                &js_key.to_json().unwrap_or(serde_json::Value::Null),
+                &crate::value::to_json(&ctx.heap, js_key)
+                    .map_err(|message| YamlError::thrown("TypeError", message))?
+                    .unwrap_or(serde_json::Value::Null),
             )),
         },
+        _ => Ok(js_to_string(&ctx.heap, js_key)),
     }
 }
 
 fn add_merge_to_js_map(
     ctx: &mut ToJsContext<'_>,
-    map: &mut JsMap,
+    map: ObjectId,
     value: Option<NodeId>,
 ) -> Result<(), YamlError> {
     let source = resolve_alias_value(ctx, value);
@@ -395,7 +466,24 @@ fn add_merge_to_js_map(
 
 fn merge_value(
     ctx: &mut ToJsContext<'_>,
-    map: &mut JsMap,
+    map: ObjectId,
+    value: Option<NodeId>,
+) -> Result<(), YamlError> {
+    if ctx.merge_depth >= MAX_MERGE_DEPTH {
+        return Err(YamlError::thrown(
+            "RangeError",
+            "Maximum call stack size exceeded",
+        ));
+    }
+    ctx.merge_depth += 1;
+    let merged = crate::with_stack(|| merge_value_into(ctx, map, value));
+    ctx.merge_depth -= 1;
+    merged
+}
+
+fn merge_value_into(
+    ctx: &mut ToJsContext<'_>,
+    map: ObjectId,
     value: Option<NodeId>,
 ) -> Result<(), YamlError> {
     let source = resolve_alias_value(ctx, value);
@@ -406,30 +494,40 @@ fn merge_value(
         ));
     };
     // source.toJSON(null, ctx, Map)
-    let mut src_map = JsMap::Map(Vec::new());
+    let src_map = ctx.create(Object::Map(Vec::new()));
     for pair in ctx.doc.nodes.map_items(source) {
-        add_pair_to_js_map(ctx, &mut src_map, pair)?;
+        add_pair_to_js_map(ctx, src_map, pair)?;
     }
-    let JsMap::Map(src_map) = src_map else {
-        unreachable!()
+    let Object::Map(src_entries) = ctx.heap.get(src_map) else {
+        unreachable!("a map")
     };
-    for (key, value) in src_map {
-        match map {
-            JsMap::Map(entries) => {
+    for (key, value) in src_entries.clone() {
+        match ctx.heap.get(map) {
+            Object::Map(_) => {
+                let Object::Map(entries) = ctx.heap.get_mut(map) else {
+                    unreachable!("a map")
+                };
                 if !entries.iter().any(|(k, _)| same_value_zero(k, &key)) {
                     entries.push((key, value));
                 }
             }
-            JsMap::Set(set) => {
+            Object::Set(_) => {
+                let Object::Set(set) = ctx.heap.get_mut(map) else {
+                    unreachable!("a set")
+                };
                 if !set.iter().any(|v| same_value_zero(v, &key)) {
                     set.push(key);
                 }
             }
-            JsMap::Object(object) => {
+            _ => {
+                // A symbol key defines a symbol property, which no caller reads and `Object.keys` leaves out.
                 if matches!(key, Value::Symbol(_)) {
                     continue;
                 }
-                let key = to_property_key(&key)?;
+                let key = to_property_key(&ctx.heap, &key)?;
+                let Object::Plain(object) = ctx.heap.get_mut(map) else {
+                    unreachable!("a plain object")
+                };
                 if !object.contains_key(&key) {
                     object.insert(key, value);
                 }
@@ -442,69 +540,105 @@ fn merge_value(
 fn resolve_alias_value(ctx: &mut ToJsContext<'_>, value: Option<NodeId>) -> Option<NodeId> {
     let value = value?;
     match &ctx.doc.nodes.get(value).kind {
-        NodeKind::Alias(source) => {
-            let source = source.clone();
-            alias_resolve(ctx, value, &source)
-        }
+        NodeKind::Alias(_) => alias_resolve(ctx, value),
         _ => Some(value),
     }
 }
 
-/// SameValueZero. Objects compare by identity in JavaScript; every alias here holds a copy, so two objects are
-/// never the same.
+/// SameValueZero: objects compare by identity.
 fn same_value_zero(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Null, Value::Null) => true,
         (Value::Bool(a), Value::Bool(b)) => a == b,
         (Value::Number(a), Value::Number(b)) => a == b || (a.is_nan() && b.is_nan()),
         (Value::String(a), Value::String(b)) => a == b,
+        (Value::Object(a), Value::Object(b)) => a == b,
         _ => false,
     }
 }
 
 /// `ToPropertyKey(value)` for a value that is not a symbol: `ToString`, which throws for a symbol inside an array.
-fn to_property_key(value: &Value) -> Result<String, YamlError> {
-    match value {
+fn to_property_key(heap: &Heap, value: &Value) -> Result<String, YamlError> {
+    let mut joining = Vec::new();
+    property_key(heap, value, &mut joining)
+}
+
+fn property_key(
+    heap: &Heap,
+    value: &Value,
+    joining: &mut Vec<ObjectId>,
+) -> Result<String, YamlError> {
+    crate::with_stack(|| match value {
         Value::Symbol(_) => Err(YamlError::thrown(
             "TypeError",
             "Cannot convert a Symbol value to a string",
         )),
-        Value::Array(items) => {
-            let mut parts = Vec::with_capacity(items.len());
-            for item in items {
-                parts.push(match item {
-                    Value::Null => String::new(),
-                    item => to_property_key(item)?,
-                });
+        Value::Object(id) => match heap.get(*id) {
+            Object::Array(items) => {
+                // Array.prototype.join gives "" for an array it is already joining.
+                if joining.contains(id) {
+                    return Ok(String::new());
+                }
+                joining.push(*id);
+                let mut parts = Vec::with_capacity(items.len());
+                for item in items {
+                    match item {
+                        Value::Null => parts.push(String::new()),
+                        item => match property_key(heap, item, joining) {
+                            Ok(part) => parts.push(part),
+                            Err(error) => {
+                                joining.pop();
+                                return Err(error);
+                            }
+                        },
+                    }
+                }
+                joining.pop();
+                Ok(parts.join(","))
             }
-            Ok(parts.join(","))
-        }
-        value => Ok(js_to_string(value)),
-    }
+            _ => Ok(js_to_string(heap, value)),
+        },
+        value => Ok(js_to_string(heap, value)),
+    })
 }
 
 /// `String(value)`.
-pub fn js_to_string(value: &Value) -> String {
-    match value {
+pub fn js_to_string(heap: &Heap, value: &Value) -> String {
+    let mut joining = Vec::new();
+    to_string(heap, value, &mut joining)
+}
+
+fn to_string(heap: &Heap, value: &Value, joining: &mut Vec<ObjectId>) -> String {
+    crate::with_stack(|| match value {
         Value::Null => "null".to_owned(),
         Value::Bool(b) => b.to_string(),
         Value::Number(n) => pi_js::number_to_string(*n),
         Value::String(s) => s.clone(),
-        Value::Array(items) => items
-            .iter()
-            .map(|item| match item {
-                Value::Null => String::new(),
-                item => js_to_string(item),
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => "[object Object]".to_owned(),
-        Value::Map(_) => "[object Map]".to_owned(),
-        Value::Set(_) => "[object Set]".to_owned(),
-        Value::Date(ms) => date_to_string(*ms),
-        Value::Buffer(bytes) => String::from_utf8_lossy(bytes).into_owned(),
         Value::Symbol(description) => format!("Symbol({description})"),
-    }
+        Value::Object(id) => match heap.get(*id) {
+            Object::Array(items) => {
+                if joining.contains(id) {
+                    return String::new();
+                }
+                joining.push(*id);
+                let joined = items
+                    .iter()
+                    .map(|item| match item {
+                        Value::Null => String::new(),
+                        item => to_string(heap, item, joining),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                joining.pop();
+                joined
+            }
+            Object::Plain(_) => "[object Object]".to_owned(),
+            Object::Map(_) => "[object Map]".to_owned(),
+            Object::Set(_) => "[object Set]".to_owned(),
+            Object::Date(ms) => date_to_string(*ms),
+            Object::Buffer(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+        },
+    })
 }
 
 /// `Date.prototype.toString` in UTC. JavaScript uses the local time zone; the port assumes UTC.

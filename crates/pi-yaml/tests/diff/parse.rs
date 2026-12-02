@@ -2,23 +2,31 @@
 
 use base64::Engine;
 use pi_oracle::{JsValue, Oracle, OracleError};
-use pi_yaml::Value;
+use pi_yaml::{Heap, Object, ObjectId, Value};
 use proptest::prelude::*;
 use serde_json::{Value as Json, json};
 
-/// What a parse gives, as text: the value in the wire form, or `THROW <name>: <message>`.
+/// What a parse gives, as text: the value in the wire form of oracle/adapters/yaml.mjs, or
+/// `THROW <name>: <message>`.
 fn rust_result(src: &str) -> String {
     match pi_yaml::parse(src) {
-        Ok(value) => {
-            serde_json::to_string(&normalize_numbers(&to_wire(&value))).expect("wire form")
-        }
+        Ok(parsed) => serde_json::to_string(&normalize_numbers(&to_wire(
+            &parsed.heap,
+            &parsed.value,
+            &mut Vec::new(),
+        )))
+        .expect("wire form"),
         Err(error) => format!("THROW {}: {}", error.name, error.message),
     }
 }
 
 fn upstream_result(src: &str) -> String {
-    match Oracle::shared().call("yaml", "parse", &[json!(src)]) {
-        Ok(value) => serde_json::to_string(&normalize_numbers(&value)).expect("wire form"),
+    match Oracle::shared().call("./adapters/yaml.mjs", "parse", &[json!(src)]) {
+        Ok(Json::String(text)) => {
+            let value: Json = serde_json::from_str(&text).expect("the adapter writes JSON");
+            serde_json::to_string(&normalize_numbers(&value)).expect("wire form")
+        }
+        Ok(other) => panic!("the adapter returned {other}"),
         Err(OracleError::Thrown(error)) => format!("THROW {}: {}", error.name, error.message),
         Err(other) => panic!("oracle failed: {other}"),
     }
@@ -38,47 +46,60 @@ fn normalize_numbers(value: &Json) -> Json {
     }
 }
 
-/// A value in the oracle's wire form, as its runner encodes what `YAML.parse` returns.
-fn to_wire(value: &Value) -> Json {
-    match value {
-        Value::Null => Json::Null,
-        Value::Bool(b) => Json::Bool(*b),
-        Value::Number(n) => pi_oracle::number(*n),
-        Value::String(s) => Json::String(s.clone()),
-        Value::Array(items) => Json::Array(items.iter().map(to_wire).collect()),
-        Value::Object(map) => {
-            let entries = Value::own_keys(map)
+/// A value in the adapter's wire form: the runner's codec, with an object already on the path from the root as
+/// `{"$oracle": "cycle", "depth": d}`.
+fn to_wire(heap: &Heap, value: &Value, path: &mut Vec<ObjectId>) -> Json {
+    let id = match value {
+        Value::Null => return Json::Null,
+        Value::Bool(b) => return Json::Bool(*b),
+        Value::Number(n) => return pi_oracle::number(*n),
+        Value::String(s) => return Json::String(s.clone()),
+        Value::Symbol(description) => {
+            return json!({ "$oracle": "symbol", "description": description });
+        }
+        Value::Object(id) => *id,
+    };
+    if let Some(depth) = path.iter().position(|on_path| *on_path == id) {
+        return json!({ "$oracle": "cycle", "depth": depth });
+    }
+    path.push(id);
+    let wire = match heap.get(id) {
+        Object::Array(items) => {
+            Json::Array(items.iter().map(|item| to_wire(heap, item, path)).collect())
+        }
+        Object::Plain(map) => {
+            let entries = pi_yaml::value::own_keys(map)
                 .into_iter()
-                .map(|key| (key.clone(), JsValue::from_wire(&to_wire(&map[key]))))
+                .map(|key| {
+                    (
+                        key.clone(),
+                        JsValue::from_wire(&to_wire(heap, &map[key], path)),
+                    )
+                })
                 .collect();
             JsValue::Object(entries).to_wire()
         }
-        Value::Map(entries) => json!({
+        Object::Map(entries) => json!({
             "$oracle": "Map",
-            "entries": entries.iter().map(|(k, v)| json!([to_wire(k), to_wire(v)])).collect::<Vec<_>>(),
+            "entries": entries.iter().map(|(k, v)| json!([to_wire(heap, k, path), to_wire(heap, v, path)])).collect::<Vec<_>>(),
         }),
-        Value::Set(values) => json!({
+        Object::Set(values) => json!({
             "$oracle": "Set",
-            "values": values.iter().map(to_wire).collect::<Vec<_>>(),
+            "values": values.iter().map(|v| to_wire(heap, v, path)).collect::<Vec<_>>(),
         }),
-        // The runner encodes a Date through its toJSON.
-        Value::Date(ms) => match pi_yaml::value::date_to_iso_string(*ms) {
+        // The adapter encodes a Date through its toJSON.
+        Object::Date(ms) => match pi_yaml::value::date_to_iso_string(*ms) {
             Some(iso) => Json::String(iso),
             None => Json::Null,
         },
-        Value::Buffer(bytes) => json!({
+        Object::Buffer(bytes) => json!({
             "$oracle": "Uint8Array",
             "base64": base64::engine::general_purpose::STANDARD.encode(bytes),
         }),
-        Value::Symbol(description) => json!({ "$oracle": "symbol", "description": description }),
-    }
+    };
+    path.pop();
+    wire
 }
-
-/// Marks a `Date` collection key, which the port writes in UTC and JavaScript in the local time zone.
-const UTC_DATE_KEY: &str = "GMT+0000 (Coordinated Universal Time)";
-
-/// What the oracle throws for a document whose value contains itself (`&a [*a]`), which the port can't build either.
-const CYCLE: &str = "THROW TypeError: oracle: cannot encode a cyclic value";
 
 /// Whether upstream's error excerpt may cut a surrogate pair: it cuts lines at 80 UTF-16 units, and the oracle's
 /// JSON reader rejects the lone surrogate that leaves (and the runner stops answering after it). Such inputs are
@@ -94,7 +115,7 @@ fn check(src: &str) -> Result<String, String> {
     }
     let rust = rust_result(src);
     let upstream = upstream_result(src);
-    if rust == upstream || rust.contains(UTC_DATE_KEY) || upstream == CYCLE {
+    if rust == upstream {
         Ok(rust)
     } else {
         Err(format!(
@@ -243,9 +264,8 @@ fn audit_inputs_match_upstream() {
     }
 }
 
-/// Hand-written cases beyond the audit: every scalar form, collection style and yaml-1.1 tag. Two documented
-/// deviations are left out: a collection holding its own alias (`a: &x [*x]`, which the oracle can't encode either)
-/// and a `!!timestamp` collection key, which JavaScript writes in the local time zone.
+/// Hand-written cases beyond the audit: every scalar form, collection style and yaml-1.1 tag, cycles, shared
+/// objects and `Date` keys.
 #[test]
 fn hand_written_cases_match_upstream() {
     let inputs: Vec<String> = [
@@ -370,6 +390,27 @@ fn hand_written_cases_match_upstream() {
         "a: !!float .inf",
         "*a",
         "- *a\n- &a x",
+        // Cycles and shared objects.
+        "a: &x [*x]",
+        "&a [*a]",
+        "&a {b: *a, c: [*a, {d: *a}]}",
+        "a: &x {b: 1}\nc: [*x, *x]",
+        "!!set {&a [1]: , *a : }",
+        "!!set {? &d !!timestamp 2001-12-14, ? *d}",
+        "!!omap [&k [1]: a, *k : b]",
+        "&a !!omap [x: *a]",
+        "&a !!set {? *a}",
+        // Date keys, written with Date.prototype.toString.
+        "? !!timestamp 2001-12-14t21:59:43.10-05:00\n: v",
+        "? [!!timestamp 2001-12-14]\n: v",
+        "? [!!timestamp 1e9]\n: v",
+        // Merges, including maps that merge themselves.
+        "a: &a {x: 1}\nb: {!!merge <<: [*a, {y: 2}], z: 3}",
+        "&a {!!merge <<: *a}",
+        "&a {x: 1, !!merge <<: *a}",
+        "a: &a {b: 1, !!merge <<: [*a]}",
+        "&a [ {!!merge <<: *a} ]",
+        "!!merge <<",
     ]
     .into_iter()
     .map(str::to_owned)

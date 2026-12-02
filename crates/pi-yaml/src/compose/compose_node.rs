@@ -43,21 +43,37 @@ pub fn compose_node(
             node = Some(id);
         }
         TokenType::BlockMap | TokenType::BlockSeq | TokenType::FlowCollection => {
-            // Upstream catches the stack overflow of a deep document here.
-            if ctx.depth >= crate::MAX_DEPTH {
-                on_error.error(
-                    ErrorSource::Token(token),
-                    "RESOURCE_EXHAUSTION",
-                    "Maximum call stack size exceeded",
-                );
-            } else {
-                ctx.depth += 1;
-                let id = crate::with_stack(|| compose_collection(ctx, token, props, on_error));
-                ctx.depth -= 1;
-                if let Some(anchor) = anchor {
-                    ctx.nodes.get_mut(id).anchor = Some(substring1(&anchor.source));
+            // Upstream catches the stack overflow of a deep document here (see `crate::STACK_SIZE`).
+            if !on_error.unwinding {
+                let frame = crate::stack_frame(token);
+                if ctx.stack_used + frame.cost > crate::STACK_SIZE {
+                    // The stack runs out composing this collection. The `composeNode` of the collection
+                    // `frame.catch_back` levels up catches it.
+                    let failing = ctx.depth + 1;
+                    let catching = failing.saturating_sub(frame.catch_back).max(1);
+                    if catching == failing {
+                        stack_overflow(token, on_error);
+                    } else {
+                        ctx.unwind_to = Some(catching);
+                        on_error.unwinding = true;
+                    }
+                } else {
+                    ctx.depth += 1;
+                    ctx.stack_used += frame.cost;
+                    let id = crate::with_stack(|| compose_collection(ctx, token, props, on_error));
+                    ctx.stack_used -= frame.cost;
+                    ctx.depth -= 1;
+                    if ctx.unwind_to == Some(ctx.depth + 1) {
+                        ctx.unwind_to = None;
+                        on_error.unwinding = false;
+                        stack_overflow(token, on_error);
+                    } else if !on_error.unwinding {
+                        if let Some(anchor) = anchor {
+                            ctx.nodes.get_mut(id).anchor = Some(substring1(&anchor.source));
+                        }
+                        node = Some(id);
+                    }
                 }
-                node = Some(id);
             }
         }
         _ => {
@@ -94,6 +110,15 @@ pub fn compose_node(
         );
     }
     node
+}
+
+/// `onError(token, 'RESOURCE_EXHAUSTION', message)` for the `RangeError` of a stack overflow.
+fn stack_overflow(token: &Token, on_error: &mut OnError) {
+    on_error.error(
+        ErrorSource::Token(token),
+        "RESOURCE_EXHAUSTION",
+        "Maximum call stack size exceeded",
+    );
 }
 
 /// `source.substring(1)`.

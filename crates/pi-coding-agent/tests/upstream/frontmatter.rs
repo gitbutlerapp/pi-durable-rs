@@ -9,9 +9,9 @@ mod parsefrontmatter {
         let input =
             "---\nname: \"skill-name\"\ndescription: 'A desc'\nfoo-bar: value\n---\n\nBody text";
         let parsed = parse_frontmatter(input).unwrap();
-        assert_eq!(parsed.frontmatter["name"], "skill-name");
-        assert_eq!(parsed.frontmatter["description"], "A desc");
-        assert_eq!(parsed.frontmatter["foo-bar"], "value");
+        assert_eq!(parsed.frontmatter.get("name"), "skill-name");
+        assert_eq!(parsed.frontmatter.get("description"), "A desc");
+        assert_eq!(parsed.frontmatter.get("foo-bar"), "value");
         assert_eq!(parsed.body, "Body text");
     }
 
@@ -36,7 +36,10 @@ mod parsefrontmatter {
     fn parses_multiline_yaml_syntax() {
         let input = "---\ndescription: |\n  Line one\n  Line two\n---\n\nBody";
         let parsed = parse_frontmatter(input).unwrap();
-        assert_eq!(parsed.frontmatter["description"], "Line one\nLine two\n");
+        assert_eq!(
+            parsed.frontmatter.get("description"),
+            "Line one\nLine two\n"
+        );
         assert_eq!(parsed.body, "Body");
     }
 
@@ -59,7 +62,7 @@ mod parsefrontmatter {
     fn returns_empty_object_for_empty_or_comment_only_frontmatter() {
         let input = "---\n# just a comment\n---\nBody";
         let parsed = parse_frontmatter(input).unwrap();
-        assert_eq!(parsed.frontmatter, json!({}));
+        assert!(parsed.frontmatter == json!({}), "{:?}", parsed.frontmatter);
     }
 }
 

@@ -16,8 +16,8 @@ use std::path::Path;
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use indexmap::IndexMap;
+use pi_yaml::Property;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::auth_storage::ErrnoException;
 use super::diagnostics::{
@@ -231,11 +231,11 @@ fn validate_name(name: &str) -> Vec<String> {
 }
 
 /// Validate description per Agent Skills spec.
-fn validate_description(description: Option<&Value>) -> Vec<String> {
+fn validate_description(description: Property<'_>) -> Vec<String> {
     let mut errors = Vec::new();
 
-    match description {
-        Some(Value::String(description)) if !pi_js::trim(description).is_empty() => {
+    match description.as_str() {
+        Some(description) if !pi_js::trim(description).is_empty() => {
             let length = pi_js::utf16_len(description);
             if length > MAX_DESCRIPTION_LENGTH {
                 errors.push(format!(
@@ -516,10 +516,9 @@ fn load_skill_from_file(file_path: &str, source: &str) -> LoadSkillFromFileResul
     };
 
     let description = frontmatter.get("description");
-    let has_description = matches!(
-        description,
-        Some(Value::String(description)) if !pi_js::trim(description).is_empty()
-    );
+    let has_description = description
+        .as_str()
+        .is_some_and(|description| !pi_js::trim(description).is_empty());
     if !is_declared_skill && !has_description {
         return LoadSkillFromFileResult {
             skill: None,
@@ -537,11 +536,10 @@ fn load_skill_from_file(file_path: &str, source: &str) -> LoadSkillFromFileResul
     }
 
     // Use name from frontmatter, or fall back to parent directory name
-    let frontmatter_name = match frontmatter.get("name") {
-        Some(Value::String(name)) if !name.is_empty() => Some(name.clone()),
-        _ => None,
-    };
-    let name = frontmatter_name.unwrap_or(parent_dir_name);
+    let frontmatter_name = frontmatter.get("name").as_str();
+    let name = frontmatter_name
+        .filter(|name| !name.is_empty())
+        .map_or(parent_dir_name, str::to_owned);
 
     // Validate name
     let name_errors = validate_name(&name);
@@ -550,7 +548,7 @@ fn load_skill_from_file(file_path: &str, source: &str) -> LoadSkillFromFileResul
     }
 
     // Still load the skill even with warnings, unless description is missing or empty.
-    let Some(Value::String(description)) = description.filter(|_| has_description) else {
+    let Some(description) = description.as_str().filter(|_| has_description) else {
         return LoadSkillFromFileResult {
             skill: None,
             diagnostics,
@@ -560,12 +558,11 @@ fn load_skill_from_file(file_path: &str, source: &str) -> LoadSkillFromFileResul
     LoadSkillFromFileResult {
         skill: Some(Skill {
             name,
-            description: description.clone(),
+            description: description.to_owned(),
             file_path: file_path.to_owned(),
             base_dir: skill_dir.clone(),
             source_info: create_skill_source_info(file_path, &skill_dir, source),
-            disable_model_invocation: frontmatter.get("disable-model-invocation")
-                == Some(&Value::Bool(true)),
+            disable_model_invocation: frontmatter.get("disable-model-invocation").is_true(),
         }),
         diagnostics,
     }

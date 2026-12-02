@@ -13,7 +13,7 @@ use base64::Engine;
 
 use crate::errors::YamlError;
 use crate::nodes::node::{NodeId, NodeKind, Pair, Scalar, ScalarType, ScalarValue, SeqItem};
-use crate::nodes::to_js::{ToJsContext, js_to_string};
+use crate::nodes::to_js::{ToJsContext, scalar_value_to_string};
 use crate::schema::tags::{
     CORE_SCALAR_TAGS, KNOWN_SCALAR_TAGS, MAP_TAG, SEQ_TAG, STR_TAG, ScalarTag, TagDefault,
 };
@@ -50,9 +50,7 @@ pub fn stringify_key_node(tctx: &ToJsContext<'_>, key: NodeId) -> Result<String,
     let node = tctx.doc.nodes.get(key);
     match &node.kind {
         // Scalar.toString(): String(this.value)
-        NodeKind::Scalar(scalar) => Ok(js_to_string(&crate::nodes::to_js::scalar_value_to_js(
-            &scalar.value,
-        ))),
+        NodeKind::Scalar(scalar) => Ok(scalar_value_to_string(&scalar.value)),
         _ => node_to_string(&mut sctx, key, &ctx),
     }
 }
@@ -778,7 +776,7 @@ fn stringify_string(
 ) -> String {
     let value = match &scalar.value {
         ScalarValue::String(s) => s.clone(),
-        other => crate::nodes::to_js::scalar_value_to_string(other),
+        other => scalar_value_to_string(other),
     };
     stringify_string_value(sctx, value, scalar.ty, ctx, actual_string)
 }

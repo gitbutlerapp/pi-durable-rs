@@ -23,6 +23,8 @@ pub fn compose_doc(directives: &mut Directives, token: &Token, on_error: &mut On
         strict: true,
         pushed_tags: Vec::new(),
         depth: 0,
+        stack_used: 0,
+        unwind_to: None,
     };
     let props = resolve_props(
         start,

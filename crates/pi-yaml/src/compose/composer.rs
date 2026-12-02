@@ -43,6 +43,9 @@ impl ErrorSource<'_> {
 #[derive(Debug, Default)]
 pub struct OnError {
     pub errors: Vec<YamlError>,
+    /// Set while the composer unwinds from a stack overflow (see [`crate::STACK_SIZE`]): upstream's thrown `RangeError`
+    /// skips the rest of the collections it passes, so they report nothing.
+    pub unwinding: bool,
 }
 
 impl OnError {
@@ -52,6 +55,9 @@ impl OnError {
         code: &'static str,
         message: impl Into<String>,
     ) {
+        if self.unwinding {
+            return;
+        }
         self.errors
             .push(YamlError::parse_error(source.pos(), code, message));
     }
@@ -83,8 +89,13 @@ pub struct ComposeContext {
     pub strict: bool,
     /// The known collection tags pushed onto `schema.tags`.
     pub pushed_tags: Vec<&'static str>,
-    /// How many collections enclose the node being composed; see [`crate::MAX_DEPTH`].
+    /// How many collections enclose the node being composed.
     pub depth: usize,
+    /// The call stack upstream's composer would use for the collections that enclose the node; see
+    /// [`crate::STACK_SIZE`].
+    pub stack_used: u64,
+    /// While unwinding from a stack overflow: the depth of the collection whose `composeNode` catches it.
+    pub unwind_to: Option<usize>,
 }
 
 /// `Composer`.
