@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 116 done, 0 failed, 0 deferred, 3 running, 46 todo, of 165.
+Tasks: 116 done, 0 failed, 0 deferred, 4 running, 45 todo, of 165.
 - Phase 0: 4 of 4 done
 - Phase 1: 21 of 30 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 116 done, 0 failed, 0 deferred, 3 running, 46 todo, of 165.
 
 ## Next
 
-Ready: fix-chord-delta-diff-1, ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client.
-Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), fix-durable-api-1 (agent 2526, slot 1).
+Ready: ai-anthropic-tests-1, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
+Running: chord-delta-tracker (agent 2530, slot 2), schema-conformance (agent 2531, slot 3), fix-durable-api-1 (agent 2526, slot 1), fix-chord-delta-diff-1 (agent 2532, slot 4).
 
 ## For David
 
@@ -376,8 +376,6 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 
 ## Last events
 
-- 2026-12-02T05:08:39+01:00 finished task=fix-durable-images-1, state=done, outcome=DONE
-- 2026-12-02T05:08:40+01:00 done task=fix-ai-oauth-providers-1, commit=43028f1ddb71f4f5b9cf003fa8972475e12ec1f4
 - 2026-12-02T05:08:40+01:00 finished task=fix-ai-oauth-providers-1, state=done, outcome=DONE
 - 2026-12-02T05:08:40+01:00 done task=fix-durable-api-2, commit=676793fe1e53813ea2723c62afa388723d366ea3
 - 2026-12-02T05:08:40+01:00 finished task=fix-durable-api-2, state=done, outcome=DONE
@@ -406,3 +404,5 @@ After chord-delta-pending at 2026-12-02T05:15:49+01:00:
 - 2026-12-02T05:15:59+01:00 fix-added task=fix-chord-delta-diff-1, source=chord-delta-diff, findings=1
 - 2026-12-02T05:16:05+01:00 done task=chord-delta-pending, commit=63fd0c205e6c49a655fde02172d5b2043c7e6b80
 - 2026-12-02T05:16:05+01:00 finished task=chord-delta-pending, state=done, outcome=DONE
+- 2026-12-02T05:16:05+01:00 claim task=fix-chord-delta-diff-1, slot=4, attempt=1
+- 2026-12-02T05:16:05+01:00 started task=fix-chord-delta-diff-1, agent=2532

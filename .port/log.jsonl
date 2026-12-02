@@ -806,3 +806,4 @@
 {"time": "2026-12-02T05:16:05+01:00", "event": "done", "task": "chord-delta-pending", "commit": "63fd0c205e6c49a655fde02172d5b2043c7e6b80", "tests": ["packages/chord/test/delta-pending.test.ts: 22 of 23 cases ported, 22 passing, 1 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); chord_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T05:16:05+01:00", "event": "finished", "task": "chord-delta-pending", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:16:05+01:00", "event": "claim", "task": "fix-chord-delta-diff-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T05:16:05+01:00", "event": "started", "task": "fix-chord-delta-diff-1", "agent": 2532}
