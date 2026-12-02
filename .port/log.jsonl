@@ -1030,3 +1030,7 @@
 {"time": "2026-12-02T07:30:30+01:00", "event": "finished", "task": "fix-fix-ca-skills-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T07:30:30+01:00", "event": "claim", "task": "fix-ai-types-3", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T07:30:30+01:00", "event": "started", "task": "fix-ai-types-3", "agent": 2577}
+{"time": "2026-12-02T07:33:34+01:00", "event": "done", "task": "durable-session-tests-3", "commit": "c4d9ef859df736ef739a261ecfc8b3c4169edb1b", "tests": ["packages/durable/test/session-forks.test.ts: 14 of 14 cases ported, 14 passing, 0 skipped, 0 ignored", "packages/durable/test/session-watches.test.ts: 28 of 28 cases ported, 28 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi_durable_compat: 76 of 76 differential, pi_durable_diff: 0 of 0"]}
+{"time": "2026-12-02T07:33:34+01:00", "event": "finished", "task": "durable-session-tests-3", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T07:33:34+01:00", "event": "claim", "task": "durable-session-tests-4", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T07:33:34+01:00", "event": "audit-claim", "task": "durable-session-tests-3", "attempt": 1}

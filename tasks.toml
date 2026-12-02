@@ -1982,10 +1982,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- session_forks:: session_watches::"
 done = "python3 scripts/check-task.py durable-session-tests-3"
 notes = ""
-status = "running"
+status = "done"
 attempts = 1
-agent = 2574
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -2025,10 +2025,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- session_observers:: session_adoption:: session_checkpoints_migrations::"
 done = "python3 scripts/check-task.py durable-session-tests-4"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]

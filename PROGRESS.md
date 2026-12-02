@@ -1,15 +1,15 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:30:41+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:33:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 149 done, 0 failed, 0 deferred, 4 running, 29 todo, of 182.
+Tasks: 150 done, 0 failed, 0 deferred, 3 running, 29 todo, of 182.
 - Phase 0: 4 of 4 done
 - Phase 1: 35 of 37 done
-- Phase 2: 28 of 32 done
+- Phase 2: 29 of 32 done
 - Phase 3: 30 of 36 done
 - Phase 4: 37 of 55 done
 - Phase 5: 15 of 18 done
@@ -17,7 +17,7 @@ Tasks: 149 done, 0 failed, 0 deferred, 4 running, 29 todo, of 182.
 ## Next
 
 Ready: durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash.
-Running: durable-session-tests-3 (agent 2574, slot 2), fix-diff-schema-1 (agent 2572, slot 4), fix-durable-session-tests-2-1 (agent 2575, slot 1), fix-ai-types-3 (agent 2577, slot 3).
+Running: fix-diff-schema-1 (agent 2572, slot 4), fix-durable-session-tests-2-1 (agent 2575, slot 1), fix-ai-types-3 (agent 2577, slot 3).
 
 ## For David
 
@@ -94,16 +94,16 @@ Found during the port:
 
 ## Score
 
-After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
+After durable-session-tests-3 at 2026-12-02T07:33:23+01:00:
 
-- Upstream cases: 1821 of 3388 passing; 1872 ported, 56 skipped, 51 ignored.
+- Upstream cases: 1863 of 3388 passing; 1914 ported, 56 skipped, 51 ignored.
 - Differential tests: 97 of 97 passing.
 - Scenarios: 41 of 41 match TypeScript end to end; checks 123 of 123, provider 41/41, storage 41/41, harness 41/41.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1821 | 0 to 97 | 0 to 123 | 133 |
+| 2026-12-02 | 178 to 1863 | 0 to 97 | 0 to 123 | 134 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -115,7 +115,7 @@ After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 | pi-ai | 649 | 459 | 421 | 2 | 38 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 437 | 434 | 0 | 3 | 76/76 |
+| pi-durable | 1523 | 479 | 476 | 0 | 3 | 76/76 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 5/5 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -129,7 +129,7 @@ After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 | pi-ai | 649 | 546 | 2 | 778 | 0 | 45 | 180 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 108 |
-| pi-durable | 1523 | 487 | 0 | 578 | 0 | 3 | 452 |
+| pi-durable | 1523 | 529 | 0 | 620 | 0 | 3 | 452 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 27 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 77 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -303,6 +303,7 @@ After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
 | durable-session-tests-2 | done | 3 findings, fix task fix-durable-session-tests-2-1 | .port/audits/durable-session-tests-2.md |
+| durable-session-tests-3 | todo |  |  |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -371,6 +372,7 @@ After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 | scenarios-storage | 2026-12-02T04:07 | 1 | c504eb8e5 |
 | compat-golden-read | 2026-12-02T07:27 | 1 | 3d5b6f93d |
 | durable-session-tests-2 | 2026-12-02T07:18 | 1 | a374f98cc |
+| durable-session-tests-3 | 2026-12-02T07:33 | 1 | c4d9ef859 |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
@@ -484,8 +486,6 @@ After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 
 ## Last events
 
-- 2026-12-02T07:18:59+01:00 claim task=fix-diff-schema-1, slot=4, attempt=1
-- 2026-12-02T07:18:59+01:00 audit-claim task=durable-session-tests-2, attempt=1
 - 2026-12-02T07:19:00+01:00 started task=fix-diff-schema-1, agent=2572
 - 2026-12-02T07:19:00+01:00 started task=audit:durable-session-tests-2, agent=2573
 - 2026-12-02T07:21:25+01:00 done task=fix-telemetry-memory-1, commit=cda1fe90fc993307c03ddeeedfe1a6ab2debd9cf
@@ -514,3 +514,5 @@ After fix-fix-ca-skills-1-1 at 2026-12-02T07:29:59+01:00:
 - 2026-12-02T07:30:30+01:00 finished task=fix-fix-ca-skills-1-1, state=done, outcome=DONE
 - 2026-12-02T07:30:30+01:00 claim task=fix-ai-types-3, slot=3, attempt=1
 - 2026-12-02T07:30:30+01:00 started task=fix-ai-types-3, agent=2577
+- 2026-12-02T07:33:34+01:00 done task=durable-session-tests-3, commit=c4d9ef859df736ef739a261ecfc8b3c4169edb1b
+- 2026-12-02T07:33:34+01:00 finished task=durable-session-tests-3, state=done, outcome=DONE
