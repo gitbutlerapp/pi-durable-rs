@@ -84,10 +84,10 @@
   "result": "1 findings, fix task fix-durable-storage-memory-1"
  },
  "durable-storage-conformance": {
-  "status": "todo",
+  "status": "running",
   "commit": "f7c3cff9a9f7cfa8cc9a1e21d0326f76c7ed53e3",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
