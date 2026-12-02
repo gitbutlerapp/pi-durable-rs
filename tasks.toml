@@ -3997,10 +3997,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_diff -- codemode_journal::"
 done = "python3 scripts/check-task.py diff-codemode-journal"
 notes = "Same VM fingerprint on both sides is the precondition; assert it first."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
@@ -8709,9 +8709,9 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- streaming_json:: context_estimate::"
 done = "python3 scripts/check-task.py fix-ai-streaming-json-2"
 notes = "Fix the findings of the audit of ai-streaming-json (.port/manual/ai-streaming-json.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-ai/tests/upstream/streaming_json.rs (reads_deep_nesting_without_recursion_and_in_linear_time): the test asserts a wall-clock limit (5 s); it took 5.66 s during diff-ai-streams' land run (load average 30, four slots building and testing at once) and failed the land, though nothing it covers changed. Upstream's test may use wall time, but under the port's parallel land runs any absolute wall-clock bound is flaky. Make the linear-time claim with a measure that does not depend on machine load: count work (bytes scanned, allocations, or steps through a counter behind the crate's `test-hooks` feature) and assert linear growth between two sizes, or compare the ratio of two sizes' times measured in the same run with a generous factor, keeping upstream's sizes. Then check every other wall-clock assertion in the workspace's tests (grep for `elapsed()` compared to a constant in crates/*/tests and #[cfg(test)] modules: chord output, pi-ai codex stream and oauth, pi-codemode worker_lifetime and sandbox, pi-durable images, pi-mcp stdio and streamable_http, pi-telemetry store_conformance and others) and convert each absolute time limit that is not on tokio's paused clock the same way. Keep any check that guards a real timeout the code itself enforces, but give it slack proportional to that timeout. Run each converted test 20 times while other crates' tests run in parallel."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
