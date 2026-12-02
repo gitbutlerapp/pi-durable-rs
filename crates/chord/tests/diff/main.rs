@@ -5,9 +5,10 @@
 //! `applyImmutable` (per batch, as batches, and the trusted variant) with the containers the result shares with the
 //! target, `PendingOps` folding, `diffRevisions` and the wire encoder and decoder. Errors compare by name and message.
 //!
-//! The generators keep to what both sides can hold. Paths that a valid op takes use an index only on an array, as the
-//! pending queue's and the encoder's path keys tell `1` from `"1"` in Rust and not in TypeScript. A trim never splits a
-//! surrogate pair, which would leave a lone surrogate that a Rust string cannot hold (PLAN.md, section 3). A raw path
+//! The generators keep to what both sides can hold. Paths that valid ops take put integer segments on objects as well
+//! as on arrays (`["s", ["o", 1], v]`), so [`Seg::key`] runs in `apply`, `applyImmutable`, the pending queue and the
+//! encoder; both sides key paths so that `1` and `"1"` differ (`JSON.stringify(path)` upstream, `Vec<Seg>` in Rust).
+//! A trim never splits a surrogate pair, which would leave a lone surrogate that a Rust string cannot hold (PLAN.md, section 3). A raw path
 //! segment or path id stays below 2^64 (see `delta`'s header). Every random choice comes from a seed proptest
 //! generates, so a failing case prints its seeds and its inputs.
 //!
@@ -246,7 +247,8 @@ fn nodes(value: &Json) -> Vec<(Vec<Seg>, Json)> {
     out
 }
 
-/// A random node whose value passes `filter`, or `None`.
+/// A random node whose value passes `filter`, or `None`. Now and then an object key that is a canonical integer
+/// becomes an integer segment, which reaches the same member (`obj[1]` is `obj["1"]`).
 fn pick_node(
     rng: &mut Rng,
     value: &Json,
@@ -256,8 +258,42 @@ fn pick_node(
         .into_iter()
         .filter(|(path, node)| filter(path, node))
         .collect();
-    (!matching.is_empty()).then(|| matching[rng.below(matching.len())].clone())
+    if matching.is_empty() {
+        return None;
+    }
+    let (path, node) = matching[rng.below(matching.len())].clone();
+    let path = path
+        .into_iter()
+        .map(|seg| match seg {
+            Seg::Key(key) if rng.chance(30) => match integer_key(&key) {
+                Some(index) => Seg::Index(index),
+                None => Seg::Key(key),
+            },
+            seg => seg,
+        })
+        .collect();
+    Some((path, node))
 }
+
+/// The integer whose `String` is `key`, if there is one and it is a safe integer. A larger one would need the
+/// shortest decimal of its double, which `INTEGER_SEGMENTS` covers.
+fn integer_key(key: &str) -> Option<usize> {
+    let index: usize = key.parse().ok()?;
+    (index <= 9_007_199_254_740_991 && index.to_string() == key).then_some(index)
+}
+
+/// Integer segments for object members: array-index keys, the first integers that are not (2^32 - 1 and up), and one
+/// past 2^53 whose key is the shortest decimal that reads back (`2 ** 60` is `"1152921504606847000"`).
+const INTEGER_SEGMENTS: [usize; 8] = [
+    0,
+    1,
+    2,
+    10,
+    4_294_967_294,
+    4_294_967_295,
+    10_000_000_000_000_000_000,
+    1_152_921_504_606_846_976,
+];
 
 fn with(path: &[Seg], seg: Seg) -> Vec<Seg> {
     let mut path = path.to_vec();
@@ -265,8 +301,8 @@ fn with(path: &[Seg], seg: Seg) -> Vec<Seg> {
     path
 }
 
-/// A path to write a member at: an existing member or a new key of an object, or an index up to one past the end of an
-/// array. `None` when the value holds no container.
+/// A path to write a member at: an existing member or a new key of an object, either as a key or as an integer
+/// segment, or an index up to one past the end of an array. `None` when the value holds no container.
 fn member_path(rng: &mut Rng, value: &Json, existing_only: bool) -> Option<Vec<Seg>> {
     let (path, node) = pick_node(rng, value, |_, node| node.is_container())?;
     match &node {
@@ -274,16 +310,22 @@ fn member_path(rng: &mut Rng, value: &Json, existing_only: bool) -> Option<Vec<S
             if members.is_empty() && existing_only {
                 return None;
             }
-            let key = if !members.is_empty() && (existing_only || rng.chance(60)) {
-                members
+            let seg = if !members.is_empty() && (existing_only || rng.chance(60)) {
+                let key = members
                     .keys()
                     .nth(rng.below(members.len()))
                     .unwrap()
-                    .clone()
+                    .clone();
+                match integer_key(&key) {
+                    Some(index) if rng.chance(30) => Seg::Index(index),
+                    _ => Seg::Key(key),
+                }
+            } else if rng.chance(15) {
+                Seg::Index(*rng.pick(&INTEGER_SEGMENTS))
             } else {
-                gen_key(rng)
+                Seg::Key(gen_key(rng))
             };
-            Some(with(&path, Seg::Key(key)))
+            Some(with(&path, seg))
         }
         Json::Array(items) => {
             let bound = if existing_only {
@@ -696,7 +738,7 @@ fn pending_case(seed: u64, op_seeds: &[u64]) -> Result<(), TestCaseError> {
 
     let mut queue = PendingOps::new();
     let mut results = Vec::new();
-    let mut replayed = start.clone();
+    let mut replayed = Ok(start.clone());
     for step in &steps {
         match step {
             Some(ops) => {
@@ -706,9 +748,7 @@ fn pending_case(seed: u64, op_seeds: &[u64]) -> Result<(), TestCaseError> {
             None => match queue.take() {
                 PendingTake::Replace => results.push(Value::from("replace")),
                 PendingTake::Ops(ops) => {
-                    replayed = delta::apply(replayed, &ops).map_err(|error| {
-                        TestCaseError::fail(format!("folded ops do not apply: {error}"))
-                    })?;
+                    replayed = replayed.and_then(|value| delta::apply(value, &ops));
                     results.push(Value::from(ops_text(&ops)));
                 }
             },
@@ -720,14 +760,6 @@ fn pending_case(seed: u64, op_seeds: &[u64]) -> Result<(), TestCaseError> {
             .map(|step| step.as_deref().map_or(Json::Null, ops_json))
             .collect(),
     ));
-    if text(&replayed) != text(&current) {
-        return Err(TestCaseError::fail(format!(
-            "folded ops replay to {} instead of {}\nstart: {}\nsteps: {steps_text}",
-            text(&replayed),
-            text(&current),
-            text(&start)
-        )));
-    }
     let rust = json!({ "ok": true, "results": results, "unchanged": true });
     let typescript = oracle("pending", &[&steps_text]);
     check(
@@ -735,7 +767,37 @@ fn pending_case(seed: u64, op_seeds: &[u64]) -> Result<(), TestCaseError> {
         &[("start", &text(&start)), ("steps", &steps_text)],
         &rust,
         &typescript,
-    )
+    )?;
+    // Upstream's queue takes the tracker's ops, which name an object member by its key only. Steps that name one
+    // member both as `1` and as `"1"` fold as two paths on both sides, and may replay out of order or not at all.
+    if names_a_member_twice(&steps) {
+        return Ok(());
+    }
+    match replayed {
+        Ok(replayed) if text(&replayed) == text(&current) => Ok(()),
+        Ok(replayed) => Err(TestCaseError::fail(format!(
+            "folded ops replay to {} instead of {}\nstart: {}\nsteps: {steps_text}",
+            text(&replayed),
+            text(&current),
+            text(&start)
+        ))),
+        Err(error) => Err(TestCaseError::fail(format!(
+            "folded ops do not apply: {error}\nstart: {}\nsteps: {steps_text}",
+            text(&start)
+        ))),
+    }
+}
+
+/// Whether two different paths of the ops in `steps` reach the same member, such as `["o", 1]` and `["o", "1"]`.
+fn names_a_member_twice(steps: &[Option<Vec<Op>>]) -> bool {
+    let mut seen: std::collections::HashMap<Vec<String>, &[Seg]> = std::collections::HashMap::new();
+    steps.iter().flatten().flatten().any(|op| {
+        let Some(path) = op.path() else {
+            return false;
+        };
+        let keys = path.iter().map(|seg| seg.key().into_owned()).collect();
+        *seen.entry(keys).or_insert(path) != path
+    })
 }
 
 /// `diffRevisions(before, after)` with `after` from ops on `before` (sharing what they left alone), the same value

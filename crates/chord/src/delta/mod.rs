@@ -23,6 +23,8 @@
 //! - A path segment or path id is a `usize`, so one of 2^64 or more (`1e21`) is refused as unsafe or as a bad id, where
 //!   JavaScript takes it as an object key or a map key. Counts (a splice's index and remove count, a trim's count)
 //!   take any non-negative integer and saturate at `usize::MAX`, which `splice` and `slice` clamp as JavaScript does.
+//!   A saturated count is written back as `18446744073709552000` ([`Op::to_json`], [`WireOp::to_json`]), where
+//!   upstream writes the number it was given (`1e+21`).
 
 pub mod apply_immutable_trusted;
 pub mod diff;
