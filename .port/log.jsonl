@@ -463,3 +463,6 @@
 {"time": "2026-12-02T02:32:19+01:00", "event": "started", "task": "mcp-protocol", "agent": 2466}
 {"time": "2026-12-02T02:32:19+01:00", "event": "started", "task": "audit:durable-harness-tasks", "agent": 2467}
 {"time": "2026-12-02T02:32:26+01:00", "event": "notes-added", "task": "durable-harness-scheduler-2", "text": "compaction provider sessions, one RuntimeHookApi"}
+{"time": "2026-12-02T02:33:20+01:00", "event": "fix-added", "task": "fix-durable-harness-generation-1", "source": "durable-harness-generation", "findings": 1}
+{"time": "2026-12-02T02:33:20+01:00", "event": "audit-done", "task": "durable-harness-generation", "findings": 1, "fix": "fix-durable-harness-generation-1"}
+{"time": "2026-12-02T02:33:20+01:00", "event": "finished", "task": "audit:durable-harness-generation", "state": "done", "outcome": "AUDITED"}

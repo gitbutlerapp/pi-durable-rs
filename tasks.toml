@@ -6605,3 +6605,36 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-generation-1"
+title = "Fix audit findings in durable-harness-generation"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = [
+  "packages/durable/src/harness/generation.ts",
+]
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-durable/src/harness/generation.rs",
+]
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 1370
+test_lines = 0
+priority = 42
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --lib -- harness::generation::"
+done = "python3 scripts/check-task.py fix-durable-harness-generation-1"
+notes = "Fix the findings of the audit of durable-harness-generation (.port/audits/durable-harness-generation.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/harness/generation.rs:1818: upstream `convertPartial` appends `{ ...copyJson(partial), stopReason: \"aborted\" }`, keeping the stored partial's key order and every field it holds; Rust deserializes the partial into the `AssistantMessage` struct and re-serializes it, so a partial whose keys are in another order (such as `responseId` set mid-stream after `timestamp`, as a TypeScript-written partial has it) or that holds fields the struct does not model is appended reordered or without those fields"
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

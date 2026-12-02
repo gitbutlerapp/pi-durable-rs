@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:32:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:33:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 68 done, 0 failed, 0 deferred, 4 running, 68 todo, of 140.
+Tasks: 68 done, 0 failed, 0 deferred, 4 running, 69 todo, of 141.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
 - Phase 3: 17 of 29 done
-- Phase 4: 11 of 39 done
+- Phase 4: 11 of 40 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Ready: fix-durable-harness-generation-1, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
 Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), ca-config (agent 2464, slot 4), mcp-protocol (agent 2466, slot 3).
 
 ## For David
@@ -198,7 +198,7 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
 | durable-harness-docs | done | 3 findings, fix task fix-durable-harness-docs-1 | .port/audits/durable-harness-docs.md |
-| durable-harness-generation | running |  |  |
+| durable-harness-generation | done | 1 findings, fix task fix-durable-harness-generation-1 | .port/audits/durable-harness-generation.md |
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
 | durable-harness-tasks | running |  |  |
@@ -297,9 +297,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:24:31+01:00 notes-added task=durable-harness-scheduler-2, text=second-half stubs and scheduler tests
-- 2026-12-02T02:26:07+01:00 done task=fix-durable-harness-docs-1, commit=731f09ca4786964bb0b49c90d0c8788542a6fbe6
-- 2026-12-02T02:26:07+01:00 finished task=fix-durable-harness-docs-1, state=done, outcome=DONE
 - 2026-12-02T02:26:07+01:00 claim task=durable-harness-tool, slot=1, attempt=1
 - 2026-12-02T02:26:07+01:00 started task=durable-harness-tool, agent=2462
 - 2026-12-02T02:26:12+01:00 notes-added task=ai-responses-shared, text=usage key order splits_before_total
@@ -327,3 +324,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 - 2026-12-02T02:32:19+01:00 started task=mcp-protocol, agent=2466
 - 2026-12-02T02:32:19+01:00 started task=audit:durable-harness-tasks, agent=2467
 - 2026-12-02T02:32:26+01:00 notes-added task=durable-harness-scheduler-2, text=compaction provider sessions, one RuntimeHookApi
+- 2026-12-02T02:33:20+01:00 fix-added task=fix-durable-harness-generation-1, source=durable-harness-generation, findings=1
+- 2026-12-02T02:33:20+01:00 audit-done task=durable-harness-generation, findings=1, fix=fix-durable-harness-generation-1
+- 2026-12-02T02:33:20+01:00 finished task=audit:durable-harness-generation, state=done, outcome=AUDITED

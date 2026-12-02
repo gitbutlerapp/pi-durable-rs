@@ -154,11 +154,11 @@
   "result": "0 findings"
  },
  "durable-harness-generation": {
-  "status": "running",
+  "status": "done",
   "commit": "ccb7c70c778868f1a0af08564bd0d54e042d514d",
-  "agent": 2465,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-durable-harness-generation-1"
  },
  "durable-harness-tasks": {
   "status": "running",
