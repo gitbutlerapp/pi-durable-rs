@@ -4,12 +4,14 @@
 //! upstream"). Ported code calls it wherever TypeScript uses `JSON.stringify`, `JSON.parse`, `Number(string)`,
 //! `Number.prototype.toString`, `Number.prototype.toFixed`, `String.prototype.trim`, or `.length`, `.slice` and
 //! `.substring` on strings, `TextDecoder` for UTF-8, and `AbortController` and `AbortSignal` wherever TypeScript uses
-//! those globals.
+//! those globals. [`SharedText`] is the append-only shared string that pi-ai's streamed partials and chord's JSON
+//! strings hold, where JavaScript keeps immutable strings that concatenation does not copy.
 
 pub mod abort;
 mod json;
 mod json_parse;
 mod number;
+mod shared_text;
 mod string;
 mod text_decoder;
 mod utf16;
@@ -18,6 +20,7 @@ pub use abort::{AbortController, AbortReason, AbortSignal, DomException};
 pub use json::{array_index, stringify, stringify_pretty, stringify_with_gap, to_string, to_string_pretty};
 pub use json_parse::{JsonSyntaxError, json_parse};
 pub use number::{number_to_fixed, number_to_string, string_to_number};
+pub use shared_text::{SharedText, WeakText};
 pub use string::{is_js_whitespace, trim};
 pub use text_decoder::{TextDecoder, TextDecoderOptions};
 pub use utf16::{

@@ -33,7 +33,7 @@ mod append_op_text {
     /// The string bytes `value` keeps.
     fn value_bytes(value: &Json) -> usize {
         match value {
-            Json::String(text) => text.len(),
+            Json::String(text) => text.capacity(),
             Json::Array(items) => items.iter().map(value_bytes).sum(),
             Json::Object(members) => members
                 .iter()

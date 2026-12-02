@@ -208,10 +208,11 @@ fn merge(previous: &Op, next: &Op) -> Option<Op> {
             Some(Op::Append(path.clone(), format!("{previous}{text}")))
         }
         // Only a string set takes an append; the tracker never appends to another primitive.
-        (Op::Set(path, Json::String(previous)), Op::Append(_, text)) => Some(Op::Set(
-            path.clone(),
-            Json::from(format!("{previous}{text}")),
-        )),
+        (Op::Set(path, Json::String(previous)), Op::Append(_, text)) => {
+            let mut merged = previous.clone();
+            merged.push_str(text);
+            Some(Op::Set(path.clone(), Json::String(merged)))
+        }
         _ => None,
     }
 }

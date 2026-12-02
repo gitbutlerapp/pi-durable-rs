@@ -27,6 +27,12 @@ impl<T: ?Sized> Collectable for std::sync::Weak<T> {
     }
 }
 
+impl Collectable for pi_js::WeakText {
+    fn collected(&self) -> bool {
+        self.strong_count() == 0
+    }
+}
+
 impl<T: ?Sized> Collectable for std::rc::Weak<T> {
     fn collected(&self) -> bool {
         self.strong_count() == 0

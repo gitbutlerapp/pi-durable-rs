@@ -1,9 +1,11 @@
 //! Port of packages/chord/src/delta/index.ts at upstream 0b251093e.
 //!
 //! Deviations from upstream:
-//! - Values are [`Json`], a persistent JSON tree whose containers and strings sit behind `Arc` (PLAN.md, section 4,
+//! - Values are [`Json`], a persistent JSON tree whose containers sit behind `Arc` (PLAN.md, section 4,
 //!   "Chord delta"). Cloning a value is O(1), and JavaScript identity (`===` on an object) is pointer identity
-//!   ([`Json::same`]). Upstream re-exports `JsonValue` from `json.ts`; [`Json`] converts from and to that
+//!   ([`Json::same`]). Strings are [`pi_js::SharedText`], an append-only buffer that clones share: an append op
+//!   extends the newest revision's string in place, as a JavaScript concatenation does not copy its left side, so
+//!   streaming text into a document costs time and memory linear in its length (PORTING.md, "Streaming partials"). Upstream re-exports `JsonValue` from `json.ts`; [`Json`] converts from and to that
 //!   `serde_json::Value`. Objects keep insertion order; JavaScript would list integer-like keys first.
 //! - Ops are typed ([`Op`], [`WireOp`]), so a Rust op cannot hold a negative index, a fractional count or a path that
 //!   is not an array. Untrusted ops arrive as JSON: [`assert_valid_op`] and [`assert_valid_wire_op`] check them with
@@ -29,6 +31,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+use pi_js::SharedText;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub use crate::json::TypeError;
@@ -45,7 +48,7 @@ pub enum Json {
     Null,
     Bool(bool),
     Number(f64),
-    String(Arc<str>),
+    String(SharedText),
     Array(Arc<Vec<Json>>),
     Object(Arc<JsonObject>),
 }
@@ -1222,14 +1225,11 @@ fn apply_op(root: &mut Json, op: &Op) -> Result<(), DeltaError> {
                     Arc::make_mut(parent).remove(index);
                 }
                 Op::Append(_, text) => {
-                    let Some(Json::String(current)) = read(parent) else {
+                    let Some(Json::String(mut current)) = read(parent) else {
                         return Err(PathError::new(path).into());
                     };
-                    write_index(
-                        Arc::make_mut(parent),
-                        index,
-                        Json::from(format!("{current}{text}")),
-                    );
+                    current.push_str(text);
+                    write_index(Arc::make_mut(parent), index, Json::String(current));
                 }
                 Op::Trim(_, count) => {
                     let Some(Json::String(current)) = read(parent) else {
@@ -1257,11 +1257,11 @@ fn apply_op(root: &mut Json, op: &Op) -> Result<(), DeltaError> {
                     }
                 }
                 Op::Append(_, text) => {
-                    let Some(Json::String(current)) = read(parent) else {
+                    let Some(Json::String(mut current)) = read(parent) else {
                         return Err(PathError::new(path).into());
                     };
-                    Arc::make_mut(parent)
-                        .insert(key.into_owned(), Json::from(format!("{current}{text}")));
+                    current.push_str(text);
+                    Arc::make_mut(parent).insert(key.into_owned(), Json::String(current));
                 }
                 Op::Trim(_, count) => {
                     let Some(Json::String(current)) = read(parent) else {

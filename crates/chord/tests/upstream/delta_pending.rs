@@ -1173,19 +1173,19 @@ mod pendingops_references {
 
     struct Pending {
         payload: std::sync::Weak<JsonObject>,
-        replaced: std::sync::Weak<str>,
+        replaced: pi_js::WeakText,
     }
 
     fn pending(queue: &mut PendingOps) -> Pending {
         let payload = Json::from(json!({ "big": "x".repeat(1000) }));
-        // A string instead of upstream's 1, so the op owns an `Arc` to watch.
+        // A string instead of upstream's 1, so the op owns a buffer to watch.
         let replaced = Op::Set(vec![Seg::from("n")], Json::from("1"));
         let (Json::Object(object), Op::Set(_, Json::String(text))) = (&payload, &replaced) else {
             unreachable!();
         };
         let weak = Pending {
             payload: Arc::downgrade(object),
-            replaced: Arc::downgrade(text),
+            replaced: text.downgrade(),
         };
         queue.push(&Arc::from(vec![replaced]));
         queue.push(&Arc::from(vec![

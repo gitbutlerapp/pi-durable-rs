@@ -505,7 +505,7 @@ pub fn append_text(draft: &Draft, key: impl Into<Seg>, text: &str) -> Result<(),
     } else {
         object_value(&context.nodes[node], &name).cloned()
     };
-    let Some(Json::String(current)) = current else {
+    let Some(Json::String(mut current)) = current else {
         return Err(type_error(format!(
             "appendText() needs a string at {}",
             pi_js::stringify(&serde_json::Value::String(name))
@@ -520,11 +520,9 @@ pub fn append_text(draft: &Draft, key: impl Into<Seg>, text: &str) -> Result<(),
         .get(&name)
         .cloned()
         .or_else(|| (!has_object_write(entry, &name)).then(String::new));
-    set_object_write(
-        &mut context.nodes[node],
-        &name,
-        Json::from(format!("{current}{text}")),
-    );
+    // The draft's string is the tip of the revision's buffer, so this appends in place (pi_js::SharedText).
+    current.push_str(text);
+    set_object_write(&mut context.nodes[node], &name, Json::String(current));
     mark_dirty(context, node);
     if let Some(appended) = appended {
         context.nodes[node].appends.insert(name, appended + text);

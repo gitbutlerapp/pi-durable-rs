@@ -4,8 +4,6 @@
 //! an [`Operations`] with an `overflowed` flag.
 //! Deviation: JavaScript's `===` is [`Json::same`] (containers by identity, primitives by value), and a `Map` keyed by
 //! values keys on [`Identity`], which compares the same way.
-//! Deviation: `diff_value` takes an `appended` hook, the early tracker's way to emit an `appendText()` record without
-//! comparing the strings; `diff_revisions` passes none.
 //! Deviation: every read of an item of an array the diff walks goes through [`item`] or [`items`], which count it
 //! (see [`item_reads`]). Upstream's tests count these reads with a Proxy on the arrays; a Rust slice has no read hook.
 
@@ -57,7 +55,9 @@ fn items(
 
 /// `values.slice(start, end)`, its reads counted.
 fn slice(values: &[Json], start: usize, end: usize) -> Vec<Json> {
-    items(values, start, end).map(|(_, value)| value.clone()).collect()
+    items(values, start, end)
+        .map(|(_, value)| value.clone())
+        .collect()
 }
 
 /// The ops of one diff, and whether it overflowed `MAX_DELTA_OPERATIONS` (upstream's `overflowedBatches`).
@@ -66,10 +66,6 @@ pub(crate) struct Operations {
     pub(crate) ops: Vec<Op>,
     pub(crate) overflowed: bool,
 }
-
-/// The text an `appendText()` record appended to the string `before` at `path`, if it holds one for exactly that
-/// string.
-pub(crate) type Appended<'a> = &'a dyn Fn(&[Seg], &Arc<str>) -> Option<String>;
 
 fn emit_operation(operations: &mut Operations, operation: Op) {
     if operations.overflowed {
@@ -380,7 +376,6 @@ fn process_array_matches(
     after: &[Json],
     path: &[Seg],
     operations: &mut Operations,
-    appended: Appended<'_>,
     before_start: usize,
     before_end: usize,
     after_start: usize,
@@ -400,7 +395,6 @@ fn process_array_matches(
             after,
             path,
             operations,
-            appended,
             before_at,
             before_match,
             after_at,
@@ -414,7 +408,6 @@ fn process_array_matches(
                 item(after, after_match),
                 &child_path(path, Seg::Index(output_at)),
                 operations,
-                appended,
             );
         }
         output_at += 1;
@@ -423,8 +416,7 @@ fn process_array_matches(
     }
     if !operations.overflowed {
         diff_array_region(
-            before, after, path, operations, appended, before_at, before_end, after_at, after_end,
-            output_at,
+            before, after, path, operations, before_at, before_end, after_at, after_end, output_at,
         );
     }
 }
@@ -435,7 +427,6 @@ fn diff_array_region(
     after: &[Json],
     path: &[Seg],
     operations: &mut Operations,
-    appended: Appended<'_>,
     mut before_start: usize,
     mut before_end: usize,
     mut after_start: usize,
@@ -484,7 +475,6 @@ fn diff_array_region(
             after,
             path,
             operations,
-            appended,
             before_start,
             before_end,
             after_start,
@@ -559,7 +549,6 @@ fn diff_array_region(
             item(after, after_start),
             &child_path(path, Seg::Index(output_start)),
             operations,
-            appended,
         );
         return;
     }
@@ -574,13 +563,7 @@ fn diff_array_region(
     );
 }
 
-fn diff_array(
-    before: &[Json],
-    after: &[Json],
-    path: &[Seg],
-    operations: &mut Operations,
-    appended: Appended<'_>,
-) {
+fn diff_array(before: &[Json], after: &[Json], path: &[Seg], operations: &mut Operations) {
     if equal_items(before, after) {
         return;
     }
@@ -604,7 +587,6 @@ fn diff_array(
         after,
         path,
         operations,
-        appended,
         0,
         before.len(),
         0,
@@ -662,7 +644,12 @@ fn shifted(before: &[Json], after: &[Json], path: &[Seg], operations: &mut Opera
         emit_operation(operations, Op::Splice(path.to_vec(), 0, up, Vec::new()));
         emit_operation(
             operations,
-            Op::Splice(path.to_vec(), length - up, 0, slice(after, length - up, length)),
+            Op::Splice(
+                path.to_vec(),
+                length - up,
+                0,
+                slice(after, length - up, length),
+            ),
         );
         return true;
     }
@@ -676,13 +663,7 @@ fn same_run(before: &[Json], from: usize, after: &[Json], to: usize, count: usiz
         .all(|((_, left), (_, right))| left.same(right))
 }
 
-fn diff_object(
-    before: &JsonObject,
-    after: &JsonObject,
-    path: &[Seg],
-    operations: &mut Operations,
-    appended: Appended<'_>,
-) {
+fn diff_object(before: &JsonObject, after: &JsonObject, path: &[Seg], operations: &mut Operations) {
     let reserved = |key: &String| super::is_reserved(key);
     if before.keys().any(reserved) || after.keys().any(reserved) {
         if before != after {
@@ -696,7 +677,7 @@ fn diff_object(
         }
         let child = child_path(path, Seg::Key(key.clone()));
         match before.get(key) {
-            Some(previous) => diff_value(previous, value, &child, operations, appended),
+            Some(previous) => diff_value(previous, value, &child, operations),
             None => emit_set(&child, value, operations),
         }
     }
@@ -720,31 +701,17 @@ fn child_path(path: &[Seg], seg: Seg) -> Vec<Seg> {
     child
 }
 
-pub(crate) fn diff_value(
-    before: &Json,
-    after: &Json,
-    path: &[Seg],
-    operations: &mut Operations,
-    appended: Appended<'_>,
-) {
+fn diff_value(before: &Json, after: &Json, path: &[Seg], operations: &mut Operations) {
     if before.same(after) || operations.overflowed {
         return;
     }
     match (before, after) {
         (Json::String(previous), Json::String(next)) if !path.is_empty() => {
-            match appended(path, previous) {
-                Some(text) if !text.is_empty() => {
-                    emit_operation(operations, Op::Append(path.to_vec(), text))
-                }
-                Some(_) => {}
-                None => emit_string(previous, next, path, operations),
-            }
+            emit_string(previous, next, path, operations)
         }
-        (Json::Array(previous), Json::Array(next)) => {
-            diff_array(previous, next, path, operations, appended)
-        }
+        (Json::Array(previous), Json::Array(next)) => diff_array(previous, next, path, operations),
         (Json::Object(previous), Json::Object(next)) => {
-            diff_object(previous, next, path, operations, appended)
+            diff_object(previous, next, path, operations)
         }
         _ => emit_set(path, after, operations),
     }
@@ -825,7 +792,7 @@ fn operation_cost(operation: &Op) -> usize {
 /// Compute a compact operation batch from two immutable JSON revisions.
 pub fn diff_revisions(before: &Json, after: &Json) -> Vec<Op> {
     let mut operations = Operations::default();
-    diff_value(before, after, &[], &mut operations, &|_, _| None);
+    diff_value(before, after, &[], &mut operations);
     if operations.overflowed {
         return vec![Op::Replace(after.clone())];
     }

@@ -130,7 +130,7 @@ Record each in the file's header and keep this list current.
 | `AbortController`, `AbortSignal` globals | `pi_js::abort` | One signal type shared by chord, pi-ai and pi-durable; reasons are `AbortReason` |
 | `copyJson(unknown)`, `isJsonValue(unknown)` | `chord::json` on any `Serialize` value | `None` is `undefined`; cycles and prototypes don't exist in Rust values |
 | Chord drafts as Proxies | Explicit draft API | No Proxies in Rust; ops and values stay the same |
-| Chord delta `JsonValue` | `chord::delta::Json`, containers and strings behind `Arc` | Revisions share what they did not change; JS identity is `Json::same` (pointer equality) |
+| Chord delta `JsonValue` | `chord::delta::Json`, containers behind `Arc`, strings `pi_js::SharedText` | Revisions share what they did not change; JS identity is `Json::same` (pointer equality); an append op extends the string in place, see "Streaming partials" |
 | `quickjs-wasi` JS glue, Node workers | wasmtime host in `pi-codemode/src/runtime/host.rs`, threads | Same `quickjs.wasm`, same VM fingerprint |
 | `diff` package | Its `diffLines` ported in pi-durable `tools/edit_diff.rs` | Line alignment and patch text identical to diff 8.0.4's |
 | photon, image worker threads | `pi-images.wasm` under wasmtime (pi-durable `images/pi_images/processor.rs`), `spawn_blocking` | The same file upstream loads (`crates/pi-durable/wasm/SOURCE.md`): same bytes out, same 512 MiB ceiling, a trap loses only its instance |
@@ -140,7 +140,7 @@ Record each in the file's header and keep this list current.
 | Records whose key order depends on the spreads that built them | `KeyOrder` field on `EntryRecord`, `EntryDraft`, `SubmissionRecord`, `TaskRecord` (pi-durable types.rs) | A struct has one field order; the code that builds a record sets the order upstream's spreads give, and a record read from storage keeps its own |
 | Message objects copied as JSON (`copyJson`, spreads) | `MessageJson` field on pi-ai's message and content block structs (pi-ai types.rs) | A message or block read from JSON writes its keys in the order it read them and keeps the keys its struct does not model |
 | `TelemetryContext.startSpan<T>`, `WeakMap` context identities | `start_span_dyn` with a boxed callback plus `TelemetryContextExt::start_span`; adapters downcast contexts | Generic trait methods are not object safe; the callback returns `Result<T, E>` with `E: AsSpanError` |
-| Events that all hold the provider's one mutable message as `partial` | Each event holds a clone; `SharedText` for block text, thinking and signatures, `ToolCallArguments` (shared JSON) for tool call arguments (pi-ai types.rs) | A clone shares every string, so streaming costs time and memory linear in its length; see "Streaming partials" |
+| Events that all hold the provider's one mutable message as `partial` | Each event holds a clone; `SharedText` (pi-js shared_text.rs, re-exported by pi-ai types.rs) for block text, thinking and signatures, `ToolCallArguments` (shared JSON) for tool call arguments (pi-ai types.rs) | A clone shares every string, so streaming costs time and memory linear in its length; see "Streaming partials" |
 | Content blocks of types the unions do not name, kept by erased TypeScript types | `Unknown(JsonValue)` variant on pi-ai's `TextOrImageContent` and `AssistantContent` | A stored block of another type, such as the agent app's `file` attachments, reads and writes back unchanged; code that switches on `type` sends it down the branch upstream's code gives it |
 | `globalThis.fetch`, `vi.stubGlobal("fetch", ...)` | `pi_ai::types::global_fetch`, `stub_global_fetch` | Code that calls the global (OAuth flows) gets a process-wide fetch that tests replace; stubs are serialized |
 | Credentials built as object literals in a flow's key order, auth.json entries the `Credential` union does not name | `CredentialKeyOrder` on pi-ai's `ApiKeyCredential` and `OAuthCredential`, `Credential::Unknown(Value)`, `CredentialType` (pi-ai auth/types.rs) | auth.json is shared with the TypeScript app: a refreshed credential writes the bytes TypeScript writes, and an entry of another type or with a missing field reads and writes back unchanged |
@@ -164,6 +164,15 @@ Every provider follows these rules:
 - Code that needs the arguments as JSON calls `arguments.to_object()` or `to_value()` once, outside the per-delta path.
 - A partial clone still copies the content `Vec` and the short strings of each block (ids, names), so it costs the
   number of blocks.
+
+Chord's JSON strings are `SharedText` too (`chord::delta::Json::String`), for the same reason: a tracker keeps the
+previous revision while the next one appends to its string, and every append op (`appendText()`, `apply`,
+`applyImmutable`, the trusted apply and the pending queue's merge) calls `push_str` on a clone of the old string.
+The tracker's draft appends in place, and when `prepare()` then applies the same append op to the base revision,
+`push_str` finds the appended bytes already in the buffer after the base's text and shares them instead of copying.
+So streaming text into a document costs time and memory linear in its length
+(`delta_append_text::appendtext_cost`). A string keeps its whole buffer alive, up to twice the length of the longest
+text appended to it; retention tests count `SharedText::capacity()`.
 
 `constrained_sampling::constrained_tool_sampling::streams_custom_tool_input_in_time_and_memory_linear_in_its_length`
 measures the allocated bytes as upstream does, and `api::openai_responses_shared::tests::partials_share_the_text_and_tool_input_they_stream`

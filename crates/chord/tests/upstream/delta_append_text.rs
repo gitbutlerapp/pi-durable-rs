@@ -5,7 +5,8 @@
 //!
 //! Drafts are the explicit handles of `chord::delta::Draft`; `draft.text += x` is a read and a `set`. `StringKeys<T>`
 //! is a TypeScript type with no Rust counterpart: `append_text` takes any key and checks at run time, as upstream does
-//! for JavaScript callers. The V8 heap measurement becomes the capacity of each op text.
+//! for JavaScript callers. The V8 heap measurement becomes the capacity of each op text, and `allocatedBytes` a
+//! counting global allocator (`appendtext_cost`).
 
 use chord::delta::{Draft, Json, Op, Tracker, apply_immutable};
 use serde_json::json;
@@ -257,42 +258,109 @@ mod appendtext {
 }
 
 mod appendtext_cost {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
     use chord::delta::{append_text, track};
 
     use super::doc;
 
+    // The part of upstream's test/memory-helpers.ts this test uses, which has no task: bytes a function allocates. A
+    // global allocator counts the bytes the current thread allocates while counting is on, including what it frees
+    // again, as upstream adds back what collections freed.
+    struct CountingAllocator;
+
+    thread_local! {
+        static COUNTING: Cell<bool> = const { Cell::new(false) };
+        static ALLOCATED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    fn record(size: usize) {
+        let _ = COUNTING.try_with(|counting| {
+            if counting.get() {
+                let _ = ALLOCATED.try_with(|allocated| allocated.set(allocated.get() + size));
+            }
+        });
+    }
+
+    // SAFETY: every call goes to `System` unchanged; the counters are const thread locals without destructors, so
+    // touching them never allocates.
+    unsafe impl GlobalAlloc for CountingAllocator {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            record(layout.size());
+            // SAFETY: the caller's contract for `alloc` holds for `System.alloc`.
+            unsafe { System.alloc(layout) }
+        }
+
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            record(layout.size());
+            // SAFETY: as for `alloc`.
+            unsafe { System.alloc_zeroed(layout) }
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            // SAFETY: `ptr` came from `System` with `layout`.
+            unsafe { System.dealloc(ptr, layout) }
+        }
+
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            record(new_size);
+            // SAFETY: `ptr` came from `System` with `layout`.
+            unsafe { System.realloc(ptr, layout, new_size) }
+        }
+    }
+
+    #[global_allocator]
+    static ALLOCATOR: CountingAllocator = CountingAllocator;
+
+    /// Bytes `run` allocates on this thread, including what it frees again.
+    fn allocated_bytes(run: impl FnOnce()) -> usize {
+        ALLOCATED.with(|allocated| allocated.set(0));
+        COUNTING.with(|counting| counting.set(true));
+        run();
+        COUNTING.with(|counting| counting.set(false));
+        ALLOCATED.with(Cell::get)
+    }
+
     /// One change per 40-character chunk, appended to one streamed text until it has `length` characters.
-    fn stream(length: usize) -> std::time::Duration {
+    fn stream(length: usize) -> usize {
         let tracker = track(doc());
         let chunk = "0123456789abcdefghij0123456789abcdefghij";
-        let started = std::time::Instant::now();
-        let mut streamed = 0;
-        while streamed < length {
-            let mut change = tracker.begin_change();
-            append_text(
-                &change
-                    .state()
-                    .unwrap()
-                    .at("content")
-                    .unwrap()
-                    .at(0)
-                    .unwrap(),
-                "text",
-                chunk,
-            )
-            .unwrap();
-            tracker.adopt(&change.prepare().unwrap()).unwrap();
-            streamed += chunk.len();
-        }
-        started.elapsed()
+        allocated_bytes(|| {
+            let mut streamed = 0;
+            while streamed < length {
+                let mut change = tracker.begin_change();
+                append_text(
+                    &change
+                        .state()
+                        .unwrap()
+                        .at("content")
+                        .unwrap()
+                        .at(0)
+                        .unwrap(),
+                    "text",
+                    chunk,
+                )
+                .unwrap();
+                tracker.adopt(&change.prepare().unwrap()).unwrap();
+                streamed += chunk.len();
+            }
+        })
     }
 
     #[test]
-    #[ignore = "deferred: Json strings are Arc<str>, so every append copies the whole string (O(length) per change); linear streaming needs a rope or shared-buffer string in Json, a value representation decision"]
     fn costs_o_chunk_per_change_a_500_kb_stream_allocates_linearly() {
         let small = stream(50_000);
         let large = stream(500_000);
         // Ten times the text: linear growth is about 10x.
-        assert!(large.as_secs_f64() / small.as_secs_f64() < 20.0);
+        assert!(
+            (large as f64) / (small as f64) < 20.0,
+            "{large} bytes for 500 KB, {small} for 50 KB"
+        );
+        assert!(
+            (large as f64) / 12_500.0 < 40_000.0,
+            "{} bytes per change",
+            large / 12_500
+        );
     }
 }

@@ -55,10 +55,11 @@ pub fn apply_immutable_trusted(target: &Json, operations: &[Op]) -> Result<Json,
                         _ => unreachable!("copy_path returns a container"),
                     },
                     Op::Append(_, text) => {
-                        let Some(Json::String(current)) = read(target, key) else {
+                        let Some(Json::String(mut current)) = read(target, key) else {
                             return Err(type_error("Trusted append target is not a string"));
                         };
-                        define_data(target, key, Json::from(format!("{current}{text}")))?;
+                        current.push_str(text);
+                        define_data(target, key, Json::String(current))?;
                     }
                     Op::Trim(_, count) => {
                         let Some(Json::String(current)) = read(target, key) else {
