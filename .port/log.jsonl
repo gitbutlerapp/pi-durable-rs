@@ -1344,3 +1344,6 @@
 {"time": "2026-12-02T13:03:36+01:00", "event": "audit-done", "task": "durable-harness-tests-recovery", "findings": 1, "fix": "fix-durable-harness-tests-recovery-1"}
 {"time": "2026-12-02T13:03:36+01:00", "event": "finished", "task": "audit:durable-harness-tests-recovery", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T13:03:45+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-recovery-1", "text": "sweep ignored close results across tests"}
+{"time": "2026-12-02T13:09:03+01:00", "event": "done", "task": "fix-fix-setup-js-compat-5-1", "commit": "9985dfe7cd170bb7bad72df8ba26fef45358a60e", "tests": ["(no upstream test files for this task; check is cargo test -p pi-js): passing. New unit tests in crates/pi-mcp/src/protocol/content.rs (2), crates/pi-mcp/src/model_content.rs (1) and crates/pi-ai/src/auth/oauth/meta.rs (2) all pass.", "scenarios: 132/132 checks (main: 132/132); workspace score at landing: upstream cases 2653 of 3388 passing (2737 ported, 57 skipped, 84 ignored), differential 197 of 197"]}
+{"time": "2026-12-02T13:09:03+01:00", "event": "finished", "task": "fix-fix-setup-js-compat-5-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T13:09:03+01:00", "event": "claim", "task": "fix-durable-harness-tests-recovery-1", "slot": 4, "attempt": 1}

@@ -9197,10 +9197,10 @@ skip_limit = 10
 check = "cargo test -p pi-js"
 done = "python3 scripts/check-task.py fix-fix-setup-js-compat-5-1"
 notes = "Fix the findings of the audit of fix-setup-js-compat-5 (.port/audits/fix-setup-js-compat-5.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-mcp/src/protocol/content.rs:229: upstream's blockToLlmContent returns `{type:\"text\", text}` for a text block whatever extra members it holds, and JSON.parse reads any depth; Rust reads each block with pi_js::from_value, which since this commit refuses input nested more than MAX_READ_DEPTH (130,944) levels (crates/pi-js/src/depth.rs:94), and the fallback turns such a text, image or resource block into ContentBlock::Unsupported, so the model gets \"[unsupported MCP content text]\" instead of the text. Upstream throws nowhere on this path, so the cap goes beyond the task's \"refuse where upstream throws\".\n- [error-text] crates/pi-ai/src/auth/oauth/meta.rs:111: upstream readJson keeps any `typeof json === \"object\"` body, arrays included, so an invalid device authorization response that is an array gives \"Invalid Meta device authorization response: [...]\"; Rust's read_json keeps only objects and gives \"Invalid Meta device authorization response: null\".\n- [error-text] crates/pi-ai/src/auth/oauth/meta.rs:149: upstream's `JSON.stringify(json)` in the \"Invalid Meta device authorization response\" error throws `RangeError: Maximum call stack size exceeded` for a body nested past the stack; Rust's json_text copies the body and writes its full text into the auth error at any depth, instead of failing with StackOverflow (pi_js::try_stringify) past MAX_DEPTH as the other paths in this commit do."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2675
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -9320,9 +9320,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tasks_recovery:: harness_restart_failure:: harness_storage_failure::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-recovery-1"
 notes = "Fix the findings of the audit of durable-harness-tests-recovery (.port/audits/durable-harness-tests-recovery.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_storage_failure.rs:1095: upstream `await closing;` asserts that the host close started during the failed commit resolves; Rust `let _ = closing.await.unwrap();` discards the close's Result, so a close that returns Err still passes. The same pattern, `let _ = harness.close(&context()).await` where upstream's `await harness.close(context)` would throw on rejection, is at lines 671, 688, 723, 827, 897, 907, 934, 945, 1075 and 1164.\nSupervisor: sweep the whole of crates/pi-durable/tests/ (and the other crates' tests/upstream) for the same class: any `let _ =`, `.ok()`, or ignored Result where upstream awaits a promise that would fail the test on rejection. Known other sites: codemode.rs:1808 (harness.close), harness_restart_failure.rs:296, harness_tool_hooks.rs:276, harness_turn_limit.rs:1087 (storage.close inside wrappers; check what upstream does there, a Proxy may swallow on purpose). Fix each where upstream would fail, and list the ones kept and why.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
