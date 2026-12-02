@@ -1087,3 +1087,4 @@
 {"time": "2026-12-02T08:06:05+01:00", "event": "done", "task": "fix-compat-golden-read-1", "commit": "b7cbad4570119e898825178be87b0987d6d68940", "tests": ["(no upstream test file; the check is scripts/golden-read.sh): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. golden-read.sh PASSED: the dumps are the same bytes, and every record reads typed.", "scenarios: 123/123 checks (main: 123/123); 41 of 41 scenarios match end to end; differential 98 of 98"]}
 {"time": "2026-12-02T08:06:05+01:00", "event": "finished", "task": "fix-compat-golden-read-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T08:06:05+01:00", "event": "claim", "task": "fix-fix-durable-session-tests-3-1-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T08:07:40+01:00", "event": "started", "task": "fix-fix-durable-session-tests-3-1-1", "agent": 2589}
