@@ -890,3 +890,5 @@
 {"time": "2026-12-02T06:13:33+01:00", "event": "started", "task": "audit:ca-skills", "agent": 2550}
 {"time": "2026-12-02T06:17:02+01:00", "event": "done", "task": "diff-harness-scenarios", "commit": "ebbfe44f473ebbea639525399cc44491bf763253", "tests": ["scenarios: 123/123 checks (main: 82/123); pi_durable_compat: 76 of 76 differential"]}
 {"time": "2026-12-02T06:17:02+01:00", "event": "finished", "task": "diff-harness-scenarios", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T06:17:02+01:00", "event": "claim", "task": "chord-output", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T06:17:03+01:00", "event": "audit-claim", "task": "diff-harness-scenarios", "attempt": 1}
