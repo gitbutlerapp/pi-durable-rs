@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:57:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:58:41+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 224 done, 0 failed, 1 deferred, 4 running, 2 todo, of 231.
+Tasks: 225 done, 0 failed, 1 deferred, 3 running, 2 todo, of 231.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 77 of 83 done
+- Phase 4: 78 of 83 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
 Ready: none.
-Running: fix-durable-harness-tests-ownership-3 (agent 2806, slot 1), fix-durable-harness-tests-scheduler-1 (agent 2794, slot 3), fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2), fix-fix-fix-durable-harness-tests-tools-1-1-1 (agent 2810, slot 4).
+Running: fix-durable-harness-tests-ownership-3 (agent 2806, slot 1), fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2), fix-fix-fix-durable-harness-tests-tools-1-1-1 (agent 2810, slot 4).
 
 ## For David
 
@@ -115,7 +115,7 @@ Decided:
 
 ## Score
 
-After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
+After fix-durable-harness-tests-scheduler-1 at 2026-12-02T18:58:23+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -124,7 +124,7 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 208 |
+| 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 209 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -151,7 +151,7 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 269 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
-| pi-durable | 1523 | 1613 | 2 | 1750 | 0 | 5 | 553 |
+| pi-durable | 1523 | 1614 | 2 | 1750 | 0 | 5 | 553 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -864,6 +864,7 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 | fix-durable-harness-tests-ownership-4 | 2026-12-02T17:32 | 1 | 7ae4e7493 |
 | fix-durable-harness-tests-signals-1 | 2026-12-02T18:47 | 1 | 2ae47d448 |
 | fix-fix-ca-skills-1-2 | 2026-12-02T15:47 | 1 | 1e792cad3 |
+| fix-durable-harness-tests-scheduler-1 | 2026-12-02T18:58 | 1 | 1887a92ec |
 | fix-fix-durable-harness-tests-context-1-1 | 2026-12-02T14:42 | 1 | e995e8174 |
 | fix-durable-harness-tests-scheduler-2 | 2026-12-02T15:43 | 1 | 2062322d3 |
 | fix-durable-harness-tests-structured-1 | 2026-12-02T15:53 | 1 | ef80a6e36 |
@@ -885,8 +886,6 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 
 ## Last events
 
-- 2026-12-02T17:37:39+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:37:05+01:00, ref_item=audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked , decision=Supervisor, by David's rule (any order TypeScript can't produce is a bug): multi-threaded callers must get upstream's full continuation order, or an on-core API where Rust cannot detect the synchronous stretch; fix-fix-durable-harness-tests-ownership-4-1 does it.
-- 2026-12-02T17:37:57+01:00 notes-added task=fix-fix-durable-harness-tests-ownership-4-1, text=David's steer: no stretch detection; run_on_core public API with full order, tested on 4 workers; remove the hold on multi-threaded callers; weaker promise for plain multi-threaded callers is a documented limit
 - 2026-12-02T17:37:57+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:32:23+01:00, ref_item=A caller on a multi-threaded tokio runtime runs in parallel with the Harness cor, decision=David, 2026-12-02: a plain multi-threaded caller gets the weaker promise (resumed before the core's next step) as a documented limit; code run through a new `run_on_core` API gets upstream's full order (fix-fix-durable-harness-tests-ownership-4-1).
 - 2026-12-02T17:37:57+01:00 decided task=fix-durable-harness-tests-ownership-4, ref_time=2026-12-02T17:37:05+01:00, ref_item=audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked , decision=David, 2026-12-02: a plain multi-threaded caller gets the weaker promise (resumed before the core's next step) as a documented limit; code run through a new `run_on_core` API gets upstream's full order (fix-fix-durable-harness-tests-ownership-4-1).
 - 2026-12-02T17:37:57+01:00 decision task=fix-fix-durable-harness-tests-ownership-4-1, text=David, 2026-12-02: a plain multi-threaded caller gets the weaker promise (resumed before the core's next step) as a documented limit; code run through a new `run_on_core` API gets upstream's full order (fix-fix-durable-harness-tests-ownership-4-1).
@@ -915,3 +914,5 @@ After fix-durable-harness-tests-signals-1 at 2026-12-02T18:47:23+01:00:
 - 2026-12-02T18:57:45+01:00 audit-done task=fix-durable-harness-tests-signals-1, findings=10, fix=fix-fix-durable-harness-tests-signals-1-1
 - 2026-12-02T18:57:45+01:00 finished task=audit:fix-durable-harness-tests-signals-1, state=done, outcome=AUDITED
 - 2026-12-02T18:57:54+01:00 notes-added task=fix-fix-durable-harness-tests-signals-1-1, text=after -ownership-4-1; sweep call-time starts that stop at the first Pending; exact clock reads; exact oracle assertions; audited
+- 2026-12-02T18:58:41+01:00 done task=fix-durable-harness-tests-scheduler-1, commit=1887a92ece97ef28ba9950d5090f235826f7fed3
+- 2026-12-02T18:58:41+01:00 finished task=fix-durable-harness-tests-scheduler-1, state=done, outcome=DONE

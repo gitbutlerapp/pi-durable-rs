@@ -9641,10 +9641,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_group_commit:: harness_observers:: harness_scheduler_indexes:: harness_scheduler_retention::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-scheduler-1"
 notes = "Fix the findings of the audit of durable-harness-tests-scheduler (.port/manual/scheduler-runnable.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [perf] crates/pi-durable/src/harness/scheduler.rs (TaskScheduler::reserve, around line 3452): `state.runnable.shift_remove` is O(n) per reservation, about 13 s of the 20,000-deep chain retention test in debug; upstream's Set delete is O(1) and keeps insertion order. `runnable` is iterated in order, so use an ordered structure with O(1) removal that iterates in insertion order as JS's Set does (for example an IndexMap with tombstones compacted when half are dead, or a slab plus an intrusive linked list), and check every other `shift_remove` / `Vec::remove` / `retain` on the scheduler's and session's hot paths for the same cost. Add a counted-work test (no wall-clock limit) that a 20,000-task chain does linear work in reserve.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_group_commit.rs, harness_observers.rs, harness_scheduler_indexes.rs, harness_scheduler_retention.rs (durable-harness-tests-scheduler, b372a52), and the other harness test files that do the same: an upstream `flush()` that waits for Harness progress became a flush plus a 20 ms sleep, and `eventually()` polls in real time, because the Harness core ran on the caller's runtime. After fix-durable-harness-tests-ownership-4 runs the core on its own thread, give tests a deterministic way to wait until the core is idle (the core's equivalent of draining the microtask queue, behind `test-hooks`), and replace every sleep-based flush and real-time poll in crates/pi-durable/tests with it. A sleep makes a test pass or fail by timing, and lets an order that upstream's flush rules out slip through."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2794
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
