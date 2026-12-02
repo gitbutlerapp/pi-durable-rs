@@ -910,13 +910,15 @@ fn assert_request_auth(
 }
 
 /// `AnthropicFederationConfig`: the SDK's `config` option.
-type AnthropicFederationConfig = Value;
+pub type AnthropicFederationConfig = Value;
 
 /// Workload identity federation config from the ANTHROPIC_* variables the
 /// Anthropic SDK documents; the SDK performs the token exchange and refresh.
 /// Only for the anthropic provider, since the exchange is an Anthropic API
 /// endpoint, and only when no key or auth header was resolved.
-fn get_anthropic_federation(
+///
+/// Public because the SDK client that would receive the config is not ported: tests read the config here.
+pub fn get_anthropic_federation(
     model: &Model,
     api_key: Option<&str>,
     headers: Option<&ProviderHeaders>,
