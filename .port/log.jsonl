@@ -1268,3 +1268,4 @@
 {"time": "2026-12-02T12:09:59+01:00", "event": "finished", "task": "fix-diff-harness-crash-1", "state": "done", "outcome": "REQUEUE"}
 {"time": "2026-12-02T12:09:59+01:00", "event": "claim", "task": "fix-setup-js-compat-4", "slot": 1, "attempt": 1}
 {"time": "2026-12-02T12:09:59+01:00", "event": "started", "task": "fix-setup-js-compat-4", "agent": 2660}
+{"time": "2026-12-02T12:10:20+01:00", "event": "notes-added", "task": "fix-diff-harness-crash-1", "text": "previous attempt finished the work; only land it"}
