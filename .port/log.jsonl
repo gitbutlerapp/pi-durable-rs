@@ -285,3 +285,5 @@
 {"time": "2026-12-02T01:14:53+01:00", "event": "audit-claim", "task": "durable-harness-skeleton", "attempt": 1}
 {"time": "2026-12-02T01:14:53+01:00", "event": "started", "task": "durable-session-transaction", "agent": 2430}
 {"time": "2026-12-02T01:14:53+01:00", "event": "started", "task": "audit:durable-harness-skeleton", "agent": 2431}
+{"time": "2026-12-02T01:15:33+01:00", "event": "done", "task": "durable-sqlite-schema", "commit": "4528e95cb6bddcfeb64996d93fad25c3adde9b94", "tests": ["packages/durable/test/sqlite-migrations.test.ts: 6 of 6 cases ported, 6 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi-durable: 0 of 0 differential (pi_durable_diff and pi_durable_compat have no tests yet)"]}
+{"time": "2026-12-02T01:15:33+01:00", "event": "finished", "task": "durable-sqlite-schema", "state": "done", "outcome": "DONE"}

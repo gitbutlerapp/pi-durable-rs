@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:15:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:15:33+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 42 done, 0 failed, 0 deferred, 4 running, 84 todo, of 130.
+Tasks: 43 done, 0 failed, 0 deferred, 3 running, 84 todo, of 130.
 - Phase 0: 4 of 4 done
 - Phase 1: 15 of 28 done
-- Phase 2: 8 of 21 done
+- Phase 2: 9 of 21 done
 - Phase 3: 15 of 28 done
 - Phase 4: 0 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
-Ready: durable-tools-1, durable-search, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
-Running: codemode-vm (agent 2428, slot 4), durable-session-transaction (agent 2430, slot 3), durable-sqlite-schema (agent 2426, slot 2), durable-env-node (agent 2429, slot 1).
+Ready: durable-tools-1, durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce.
+Running: codemode-vm (agent 2428, slot 4), durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1).
 
 ## For David
 
@@ -157,6 +157,7 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-skeleton | running |  |  |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
+| durable-sqlite-schema | todo |  |  |
 | durable-storage-conformance | done | 0 findings | .port/audits/durable-storage-conformance.md |
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
@@ -190,6 +191,7 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 | durable-session-helpers | 2026-12-02T00:43 | 1 | aed6e2228 |
 | durable-storage-memory | 2026-12-02T00:45 | 1 | a3a792ff2 |
 | durable-storage-conformance | 2026-12-02T01:02 | 1 | f7c3cff9a |
+| durable-sqlite-schema | 2026-12-02T01:15 | 1 | 4528e95cb |
 | ai-types | 2026-12-01T23:50 | 1 | 304f69311 |
 | ai-auth | 2026-12-02T00:18 | 1 | 8428e403f |
 | ai-events-validation | 2026-12-02T00:20 | 1 | a108c2b84 |
@@ -220,8 +222,6 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 
 ## Last events
 
-- 2026-12-02T00:56:22+01:00 started task=ai-faux, agent=2425
-- 2026-12-02T00:56:22+01:00 stall key=flat:660c15cfbd9a789a3bbf58a3d6e4584fda8957c9, text=the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1)
 - 2026-12-02T00:56:24+01:00 notes-added task=ai-anthropic-src, text=partial arguments through shared_object_value
 - 2026-12-02T00:56:24+01:00 notes-added task=ai-codex-src, text=partial arguments through shared_object_value
 - 2026-12-02T01:02:40+01:00 done task=durable-storage-conformance, commit=f7c3cff9a9f7cfa8cc9a1e21d0326f76c7ed53e3
@@ -250,3 +250,5 @@ After durable-sqlite-schema at 2026-12-02T01:15:14+01:00:
 - 2026-12-02T01:14:53+01:00 audit-claim task=durable-harness-skeleton, attempt=1
 - 2026-12-02T01:14:53+01:00 started task=durable-session-transaction, agent=2430
 - 2026-12-02T01:14:53+01:00 started task=audit:durable-harness-skeleton, agent=2431
+- 2026-12-02T01:15:33+01:00 done task=durable-sqlite-schema, commit=4528e95cb6bddcfeb64996d93fad25c3adde9b94
+- 2026-12-02T01:15:33+01:00 finished task=durable-sqlite-schema, state=done, outcome=DONE

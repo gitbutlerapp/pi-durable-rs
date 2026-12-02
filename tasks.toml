@@ -1683,10 +1683,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- sqlite_migrations::"
 done = "python3 scripts/check-task.py durable-sqlite-schema"
 notes = "Copy the DDL and migration SQL verbatim. Format rules: PLAN section 3. Never change the format to make a test pass; a mismatch you cannot resolve is a storage format surprise: #[ignore = \"deferred: <short reason>\"] and report it.\nFrom chord-sqlite (9de0dfa): node:sqlite binds every JS number as REAL. That stores the same as an Integer only in INTEGER, NUMERIC and STRICT INTEGER columns. For every number bound into a TEXT or untyped column, check what upstream stores (the oracle, or a TypeScript run's database dump) before binding SqliteValue::Integer; the compat tests compare stored bytes.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2426
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
