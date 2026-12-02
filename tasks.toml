@@ -10426,9 +10426,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tools:: harness_tool_gates:: harness_tool_parks::"
 done = "python3 scripts/check-task.py fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1"
 notes = "Fix the findings of the audit of fix-fix-fix-durable-harness-tests-tools-1-1-1 (.port/manual/park-deep-composite.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/harness/tool.rs (`take_too_deep` / `park()` via a wrapper composite): a park returned through a wrapper composite has its `Arc<ToolPark>` shared with the base's park list, so `Arc::make_mut` clones the park with the derived `Clone`, which recurses through a 100,000-level checkpoint and can overflow the native stack, aborting the process (found by fix-fix-fix-durable-harness-tests-tools-1-1-1, 360029e, and left as is). Decided rule: no input may abort the process. Take the deep checkpoint out without a recursive clone: for example, clone the park's shallow fields and move the checkpoint out through `pi_js::DropDeep`/`clone_value`, or keep the checkpoint in a `DropDeep` inside `ToolPark` so a clone of the park is cheap and non-recursive. Park identity (`Arc::ptr_eq` against the base parks) must stay as it is. Test: a wrapper composite that passes through its base's park with a 100,000-level checkpoint ends as upstream does (check the stored task state and result against upstream at the pin with a vitest script kept outside the repo, as /tmp/oracle2810 did), on the default test thread stack. Sweep the other places that clone tool values that may hold deep JSON (ToolPark, ToolExecutionResult details, Resumed) with the derived Clone, and list each with its decision in NOTES."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2823
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:47:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T19:47:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 228 done, 0 failed, 1 deferred, 3 running, 0 todo, of 232.
+Tasks: 229 done, 0 failed, 1 deferred, 2 running, 0 todo, of 232.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 81 of 84 done
+- Phase 4: 82 of 84 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-durable-harness-tests-telemetry-1-1 (agent 2833, slot 3), fix-fix-durable-harness-tests-signals-1-1 (agent 2832, slot 2), fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 (agent 2823, slot 1).
+Running: fix-fix-durable-harness-tests-telemetry-1-1 (agent 2833, slot 3), fix-fix-durable-harness-tests-signals-1-1 (agent 2832, slot 2).
 
 ## For David
 
@@ -885,6 +885,7 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 | fix-fix-ai-auth-1-1 | 2026-12-02T17:20 | 1 | 06cfd2b83 |
 | fix-fix-durable-harness-tests-ownership-4-1 | 2026-12-02T19:41 | 1 | 8119d27a2 |
 | fix-fix-fix-durable-harness-tests-tools-1-1-1 | 2026-12-02T19:19 | 1 | 360029e04 |
+| fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 | 2026-12-02T19:47 | 1 | dda5af88d |
 
 ## Failed and deferred
 
@@ -894,8 +895,6 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 
 ## Last events
 
-- 2026-12-02T18:57:45+01:00 finished task=audit:fix-durable-harness-tests-signals-1, state=done, outcome=AUDITED
-- 2026-12-02T18:57:54+01:00 notes-added task=fix-fix-durable-harness-tests-signals-1-1, text=after -ownership-4-1; sweep call-time starts that stop at the first Pending; exact clock reads; exact oracle assertions; audited
 - 2026-12-02T18:58:41+01:00 done task=fix-durable-harness-tests-scheduler-1, commit=1887a92ece97ef28ba9950d5090f235826f7fed3
 - 2026-12-02T18:58:41+01:00 finished task=fix-durable-harness-tests-scheduler-1, state=done, outcome=DONE
 - 2026-12-02T18:59:01+01:00 audit-queued task=fix-durable-harness-tests-scheduler-1, text=JsMap/JsSet replace IndexMap in scheduler and session (iteration order must match JS Map/Set exactly, including delete-then-reinsert and iteration while mutating); core_thread::flush and chord track_requests behind test-hooks (no cost without the feature; flush cannot pass early); test sleeps replaced
@@ -924,3 +923,5 @@ After fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1 at 2026-12-02T19:46:29
 - 2026-12-02T19:46:33+01:00 started task=fix-fix-durable-harness-tests-telemetry-1-1, agent=2833
 - 2026-12-02T19:46:33+01:00 started task=audit:fix-fix-durable-harness-tests-ownership-4-1, agent=2834
 - 2026-12-02T19:47:07+01:00 for-david task=fix-fix-durable-harness-tests-ownership-4-1, item=Info: a caller on a current-thread runtime holds the Harness core after its block_on returns, until that runtime runs again or is dropped (other threads' calls wait meanwhile), and deadlocks if it blocks its thread on another thread's call into the same core. run_on_core avoids both. Documented in PORTING.md "Runtime"; the audit looks for a release that does not depend on the caller's progress.
+- 2026-12-02T19:47:22+01:00 done task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, commit=dda5af88d44624a2e45fd8ca503b2a4f770887cc
+- 2026-12-02T19:47:22+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1, state=done, outcome=DONE
