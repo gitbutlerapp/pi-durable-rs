@@ -1719,3 +1719,5 @@
 {"time": "2026-12-02T23:33:43+01:00", "event": "finished", "task": "audit:fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T23:33:43+01:00", "event": "claim", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T23:33:43+01:00", "event": "started", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "agent": 2881}
+{"time": "2026-12-02T23:33:49+01:00", "event": "requeue", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "reason": "cancelled outside the supervisor", "text": "LOST: cancelled outside the supervisor"}
+{"time": "2026-12-02T23:33:49+01:00", "event": "finished", "task": "fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1", "state": "cancelled", "outcome": "REQUEUE"}
