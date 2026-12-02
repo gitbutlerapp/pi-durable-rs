@@ -666,3 +666,4 @@
 {"time": "2026-12-02T04:19:16+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-lifecycle-1", "source": "durable-harness-tests-lifecycle", "findings": 7}
 {"time": "2026-12-02T04:19:16+01:00", "event": "audit-done", "task": "durable-harness-tests-lifecycle", "findings": 7, "fix": "fix-durable-harness-tests-lifecycle-1"}
 {"time": "2026-12-02T04:19:16+01:00", "event": "finished", "task": "audit:durable-harness-tests-lifecycle", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T04:19:23+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-lifecycle-1", "text": "all harness methods take their line place at the call"}

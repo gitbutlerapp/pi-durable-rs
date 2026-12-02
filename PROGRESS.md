@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:19:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:19:23+01:00; do not edit.
 
 ## Status
 
@@ -350,7 +350,6 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 
 ## Last events
 
-- 2026-12-02T04:07:18+01:00 started task=audit:scenarios-storage, agent=2500
 - 2026-12-02T04:09:17+01:00 fix-added task=fix-scenarios-storage-1, source=scenarios-storage, findings=2
 - 2026-12-02T04:09:17+01:00 audit-done task=scenarios-storage, findings=2, fix=fix-scenarios-storage-1
 - 2026-12-02T04:09:17+01:00 finished task=audit:scenarios-storage, state=done, outcome=AUDITED
@@ -380,3 +379,4 @@ After fix-durable-codemode-src-1 at 2026-12-02T04:18:33+01:00:
 - 2026-12-02T04:19:16+01:00 fix-added task=fix-durable-harness-tests-lifecycle-1, source=durable-harness-tests-lifecycle, findings=7
 - 2026-12-02T04:19:16+01:00 audit-done task=durable-harness-tests-lifecycle, findings=7, fix=fix-durable-harness-tests-lifecycle-1
 - 2026-12-02T04:19:16+01:00 finished task=audit:durable-harness-tests-lifecycle, state=done, outcome=AUDITED
+- 2026-12-02T04:19:23+01:00 notes-added task=fix-durable-harness-tests-lifecycle-1, text=all harness methods take their line place at the call
