@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 135 done, 0 failed, 0 deferred, 3 running, 35 todo, of 173.
+Tasks: 136 done, 0 failed, 0 deferred, 2 running, 35 todo, of 173.
 - Phase 0: 4 of 4 done
 - Phase 1: 28 of 33 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 36 of 55 done
-- Phase 5: 11 of 16 done
+- Phase 5: 12 of 16 done
 
 ## Next
 
 Ready: fix-chord-delta-core-2, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
-Running: mcp-client (agent 2547, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2).
+Running: fix-ca-skills-1 (agent 2553, slot 1), fix-diff-harness-scenarios-1 (agent 2555, slot 2).
 
 ## For David
 
@@ -358,6 +358,7 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 | mcp-streamable-http | 2026-12-02T05:12 | 1 | bfa7d35c3 |
 | ca-model-runtime-tests-1 | 2026-12-02T06:01 | 1 | 7d66f42a1 |
 | ca-skills | 2026-12-02T06:13 | 1 | e1c34a951 |
+| mcp-client | 2026-12-02T06:27 | 1 | 34fc3e6c6 |
 | mcp-oauth-1 | 2026-12-02T06:21 | 1 | ad858b59d |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
@@ -420,8 +421,6 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 
 ## Last events
 
-- 2026-12-02T06:13:29+01:00 audit-queued task=ca-skills, text=supervisor: YAML parser replaced (granit-parser for the yaml package)
-- 2026-12-02T06:13:32+01:00 audit-claim task=ca-skills, attempt=1
 - 2026-12-02T06:13:33+01:00 started task=audit:ca-skills, agent=2550
 - 2026-12-02T06:17:02+01:00 done task=diff-harness-scenarios, commit=ebbfe44f473ebbea639525399cc44491bf763253
 - 2026-12-02T06:17:02+01:00 finished task=diff-harness-scenarios, state=done, outcome=DONE
@@ -450,3 +449,5 @@ After mcp-client at 2026-12-02T06:27:46+01:00:
 - 2026-12-02T06:26:40+01:00 fix-added task=fix-chord-delta-core-2, source=chord-delta-core, findings=1
 - 2026-12-02T06:27:58+01:00 done task=chord-output, commit=7a7f50bd3e99a1b5395540769a986efd59e92bb3
 - 2026-12-02T06:27:58+01:00 finished task=chord-output, state=done, outcome=DONE
+- 2026-12-02T06:27:58+01:00 done task=mcp-client, commit=34fc3e6c69c23edcc07e8fd412c9157b80972672
+- 2026-12-02T06:27:58+01:00 finished task=mcp-client, state=done, outcome=DONE
