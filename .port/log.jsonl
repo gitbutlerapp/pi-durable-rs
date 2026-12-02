@@ -460,3 +460,5 @@
 {"time": "2026-12-02T02:32:19+01:00", "event": "finished", "task": "durable-harness-tasks", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:32:19+01:00", "event": "claim", "task": "mcp-protocol", "slot": 3, "attempt": 1}
 {"time": "2026-12-02T02:32:19+01:00", "event": "audit-claim", "task": "durable-harness-tasks", "attempt": 1}
+{"time": "2026-12-02T02:32:19+01:00", "event": "started", "task": "mcp-protocol", "agent": 2466}
+{"time": "2026-12-02T02:32:19+01:00", "event": "started", "task": "audit:durable-harness-tasks", "agent": 2467}

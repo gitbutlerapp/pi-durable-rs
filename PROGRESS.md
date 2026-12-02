@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 68 done, 0 failed, 0 deferred, 3 running, 69 todo, of 140.
+Tasks: 68 done, 0 failed, 0 deferred, 4 running, 68 todo, of 140.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 18 of 26 done
@@ -16,8 +16,8 @@ Tasks: 68 done, 0 failed, 0 deferred, 3 running, 69 todo, of 140.
 
 ## Next
 
-Ready: mcp-protocol, compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
-Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), ca-config (agent 2464, slot 4).
+Ready: compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Running: durable-session-tests-1 (agent 2463, slot 2), durable-harness-tool (agent 2462, slot 1), ca-config (agent 2464, slot 4), mcp-protocol (agent 2466, slot 3).
 
 ## For David
 
@@ -201,7 +201,7 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 | durable-harness-generation | running |  |  |
 | durable-harness-scheduler-1 | done | 0 findings | .port/audits/durable-harness-scheduler-1.md |
 | durable-harness-skeleton | done | 4 findings, fix task fix-durable-harness-skeleton-1 | .port/audits/durable-harness-skeleton.md |
-| durable-harness-tasks | todo |  |  |
+| durable-harness-tasks | running |  |  |
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
@@ -297,10 +297,6 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 
 ## Last events
 
-- 2026-12-02T02:24:24+01:00 finished task=durable-harness-scheduler-1, state=done, outcome=DONE
-- 2026-12-02T02:24:25+01:00 claim task=fix-durable-harness-context-1, slot=2, attempt=1
-- 2026-12-02T02:24:25+01:00 audit-claim task=durable-harness-scheduler-1, attempt=1
-- 2026-12-02T02:24:25+01:00 started task=fix-durable-harness-context-1, agent=2460
 - 2026-12-02T02:24:25+01:00 started task=audit:durable-harness-scheduler-1, agent=2461
 - 2026-12-02T02:24:31+01:00 notes-added task=durable-harness-scheduler-2, text=second-half stubs and scheduler tests
 - 2026-12-02T02:26:07+01:00 done task=fix-durable-harness-docs-1, commit=731f09ca4786964bb0b49c90d0c8788542a6fbe6
@@ -327,3 +323,7 @@ After durable-harness-tasks at 2026-12-02T02:32:05+01:00:
 - 2026-12-02T02:32:19+01:00 done task=durable-harness-tasks, commit=2b3a14ee89b4e952d30c2de38389abcdf99c588c
 - 2026-12-02T02:32:19+01:00 for-david task=durable-harness-tasks, item=compaction.rs gives `ensure_provider_session_id` a scratch provider-session set, because a phase handler cannot reach the scheduler's `provider_session_ids`. As a result, the Harness close does not see a provider session that only a compaction used. Fix this once scheduler-1 exposes its set per task (for example `scheduler::provider_sessions(task_id)`). The deviation is recorded in the file header.
 - 2026-12-02T02:32:19+01:00 finished task=durable-harness-tasks, state=done, outcome=DONE
+- 2026-12-02T02:32:19+01:00 claim task=mcp-protocol, slot=3, attempt=1
+- 2026-12-02T02:32:19+01:00 audit-claim task=durable-harness-tasks, attempt=1
+- 2026-12-02T02:32:19+01:00 started task=mcp-protocol, agent=2466
+- 2026-12-02T02:32:19+01:00 started task=audit:durable-harness-tasks, agent=2467

@@ -4876,7 +4876,7 @@ done = "python3 scripts/check-task.py mcp-protocol"
 notes = ""
 status = "running"
 attempts = 1
-agent = 0
+agent = 2466
 slot = 3
 reason = ""
 
