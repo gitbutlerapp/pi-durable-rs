@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:45:43+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:49:21+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 139 done, 0 failed, 0 deferred, 4 running, 31 todo, of 174.
+Tasks: 139 done, 0 failed, 0 deferred, 4 running, 32 todo, of 175.
 - Phase 0: 4 of 4 done
-- Phase 1: 30 of 33 done
+- Phase 1: 30 of 34 done
 - Phase 2: 26 of 30 done
 - Phase 3: 30 of 35 done
 - Phase 4: 37 of 55 done
@@ -16,7 +16,7 @@ Tasks: 139 done, 0 failed, 0 deferred, 4 running, 31 todo, of 174.
 
 ## Next
 
-Ready: telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2, ai-models-tests.
+Ready: fix-diff-chord-delta-1, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4, ai-anthropic-tests-2, ai-codex-tests-2.
 Running: diff-schema (agent 2560, slot 2), schema-coerce-typebox (agent 2561, slot 4), fix-ca-skills-1 (agent 2553, slot 1), fix-mcp-client-1 (agent 2559, slot 3).
 
 ## For David
@@ -82,6 +82,8 @@ Found during the port:
 - 2026-12-02 diff-harness-scenarios: audit finding [other] crates/pi-durable/tests/scenarios/stage_harness.rs:1314: the scenario tool yields once after its body so the Harness resumes one turn later, as TypeScript's await of an async `execute` does. The ported tools (bash, read, code mode) and harness/tool.rs `run` take no such turn, so real Rust tools resume one turn earlier than in TypeScript, and no scenario can show that ordering difference. David needs to decide whether the Harness should take that turn itself or the difference stays.
 - 2026-12-02 mcp-client: audit finding [other] crates/pi-mcp/src/lib.rs:62-64: index.ts exports McpAuthRequiredError and McpSessionExpiredError; lib.rs re-exports only McpHttpError and leaves out McpHttpErrorKind, the Rust form of those two classes, even though its header says the pub use lines re-export what index.ts exports. Needs a decision on how to export them.
 - 2026-12-02 diff-chord-delta: A raw path segment or path id of 2^64 or more (such as `1e21`) is refused in Rust as unsafe or as a bad id. JavaScript takes it as an object key or a map key. Matching this would mean changing `Seg::Index(usize)`. It is recorded in the header of crates/chord/src/delta/mod.rs, and the generators keep such numbers out. Nothing is needed from David unless he wants full parity for these hostile inputs.
+- 2026-12-02 diff-chord-delta: audit finding [other] crates/chord/src/delta/mod.rs:23: upstream's `assertSafePath`, `okRef` and the `#` check take any non-negative integer. A segment like `1e21` on an object writes the key `"1e+21"`, and a path id of `1e21` defines and resolves. Rust stores segments and ids as `usize` (`non_negative_integer`, line 476). It refuses them with `UnsafePathError`, `bad path id` (line 1165) or `# shape` (line 1265). The file header records this, but the PORTING.md "Deviations from upstream" table does not list it. The tests avoid it (tests/diff/main.rs:868, 917).
+- 2026-12-02 diff-chord-delta: audit finding [other] crates/chord/src/delta/mod.rs:489: upstream keeps a splice index, remove count or trim count of 2^64 or more as the number it was given, so a decoded op's JSON text says `1e+21`. Rust's `non_negative_count` saturates it to `usize::MAX`, and `Op::to_json` and `WireOp::to_json` then write `18446744073709552000`. The header mentions only the saturation, not that the op text changes. The test hides it with `below_2_64` (tests/diff/main.rs:917-933). Keeping the original number would need a different count type in `Op`.
 
 ## Score
 
@@ -236,7 +238,7 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
-| diff-chord-delta | running |  |  |
+| diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-harness-scenarios | done | 4 findings, fix task fix-diff-harness-scenarios-1 | .port/audits/diff-harness-scenarios.md |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
@@ -425,11 +427,6 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 
 ## Last events
 
-- 2026-12-02T06:27:58+01:00 finished task=chord-output, state=done, outcome=DONE
-- 2026-12-02T06:27:58+01:00 done task=mcp-client, commit=34fc3e6c69c23edcc07e8fd412c9157b80972672
-- 2026-12-02T06:27:58+01:00 finished task=mcp-client, state=done, outcome=DONE
-- 2026-12-02T06:27:58+01:00 claim task=fix-chord-delta-core-2, slot=3, attempt=1
-- 2026-12-02T06:27:58+01:00 claim task=diff-chord-delta, slot=4, attempt=1
 - 2026-12-02T06:27:59+01:00 started task=fix-chord-delta-core-2, agent=2556
 - 2026-12-02T06:27:59+01:00 started task=diff-chord-delta, agent=2557
 - 2026-12-02T06:28:21+01:00 audit-queued task=mcp-client, text=supervisor: MCP client the app calls; lenient result reading
@@ -455,3 +452,8 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 - 2026-12-02T06:45:30+01:00 audit-claim task=diff-chord-delta, attempt=1
 - 2026-12-02T06:45:30+01:00 started task=schema-coerce-typebox, agent=2561
 - 2026-12-02T06:45:30+01:00 started task=audit:diff-chord-delta, agent=2562
+- 2026-12-02T06:49:21+01:00 for-david task=diff-chord-delta, item=audit finding [other] crates/chord/src/delta/mod.rs:23: upstream's `assertSafePath`, `okRef` and the `#` check take any non-negative integer. A segment like `1e21` on an object writes the key `"1e+21"`, and a path id of `1e21` defines and resolves. Rust stores segments and ids as `usize` (`non_negative_integer`, line 476). It refuses them with `UnsafePathError`, `bad path id` (line 1165) or `# shape` (line 1265). The file header records this, but the PORTING.md "Deviations from upstream" table does not list it. The tests avoid it (tests/diff/main.rs:868, 917).
+- 2026-12-02T06:49:21+01:00 for-david task=diff-chord-delta, item=audit finding [other] crates/chord/src/delta/mod.rs:489: upstream keeps a splice index, remove count or trim count of 2^64 or more as the number it was given, so a decoded op's JSON text says `1e+21`. Rust's `non_negative_count` saturates it to `usize::MAX`, and `Op::to_json` and `WireOp::to_json` then write `18446744073709552000`. The header mentions only the saturation, not that the op text changes. The test hides it with `below_2_64` (tests/diff/main.rs:917-933). Keeping the original number would need a different count type in `Op`.
+- 2026-12-02T06:49:21+01:00 fix-added task=fix-diff-chord-delta-1, source=diff-chord-delta, findings=1
+- 2026-12-02T06:49:21+01:00 audit-done task=diff-chord-delta, findings=3, fix=fix-diff-chord-delta-1
+- 2026-12-02T06:49:21+01:00 finished task=audit:diff-chord-delta, state=done, outcome=AUDITED

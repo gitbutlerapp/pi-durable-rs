@@ -8030,3 +8030,32 @@ agent = 2559
 slot = 3
 reason = ""
 
+[[task]]
+id = "fix-diff-chord-delta-1"
+title = "Fix audit findings in diff-chord-delta"
+phase = 1
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 76
+audit = false
+skip_limit = 10
+check = "cargo test -p chord --test chord_diff"
+done = "python3 scripts/check-task.py fix-diff-chord-delta-1"
+notes = "Fix the findings of the audit of diff-chord-delta (.port/audits/diff-chord-delta.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/chord/tests/diff/main.rs:8: upstream's path keys are `JSON.stringify(path)` (pending.ts:162, index.ts:580), so `1` and `\"1\"` are different keys, just as Rust's `Vec<Seg>` equality makes them. The comment claims TypeScript cannot tell them apart and uses that to justify `member_path` (line 270). Because of it, valid ops never put an integer segment on an object, such as `[\"s\", [\"o\", 1], v]`. That leaves `Seg::key` untested in apply, applyImmutable, PendingOps folding and the encoder, and the reason given for the gap is false."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

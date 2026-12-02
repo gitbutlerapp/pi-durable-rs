@@ -322,10 +322,10 @@
   "result": "10 findings, fix task fix-mcp-client-1"
  },
  "diff-chord-delta": {
-  "status": "running",
+  "status": "done",
   "commit": "2190cfb359fe94c89d9264cf26c1dbc5cf8826ee",
-  "agent": 2562,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "3 findings, fix task fix-diff-chord-delta-1"
  }
 }
