@@ -5,9 +5,13 @@
 //!   with that error at once, before any request (api/anthropic_messages.rs and api/openai_codex_responses.rs,
 //!   deviations), so `expectMissingAuthThrows` checks the stream's error message and that it is an error result.
 //! - The Azure OpenAI Responses, Google Generative AI, Mistral, OpenAI Completions and OpenAI Responses adapters come
-//!   in phase 7. The case is ignored until they land; its Anthropic and Codex checks pass with `--ignored`.
+//!   in phase 7, and [`stream_simple`] panics for them. The case is split by adapter: the Anthropic and Codex rows
+//!   run as `throws_synchronously_when_auth_is_missing_<api>`, and the case under upstream's name keeps the phase-7
+//!   rows and is ignored until they land.
 
-use pi_ai::types::{AssistantMessageEventStream, Context, Model, SimpleStreamOptions, StopReason};
+use pi_ai::types::{
+    AssistantMessageEventStream, Context, Model, SimpleStreamOptions, StopReason, TranscriptContext,
+};
 use pi_ai::utils::transcript::normalize_context;
 use serde_json::json;
 
@@ -27,6 +31,23 @@ fn model(api: &str) -> Model {
     .unwrap()
 }
 
+/// `streamSimple` of the API module of `model.api`.
+fn stream_simple(
+    model: &Model,
+    context: &TranscriptContext,
+    options: SimpleStreamOptions,
+) -> AssistantMessageEventStream {
+    match model.api.as_str() {
+        "anthropic-messages" => {
+            pi_ai::api::anthropic_messages::stream_simple(model, context, Some(options))
+        }
+        "openai-codex-responses" => {
+            pi_ai::api::openai_codex_responses::stream_simple(model, context, Some(options))
+        }
+        api => panic!("the {api} API comes in phase 7"),
+    }
+}
+
 async fn expect_missing_auth_throws(create: impl FnOnce() -> AssistantMessageEventStream) {
     let result = create().result().await;
     assert_eq!(result.stop_reason, StopReason::Error);
@@ -36,34 +57,35 @@ async fn expect_missing_auth_throws(create: impl FnOnce() -> AssistantMessageEve
     );
 }
 
+/// One row of the case: `expectMissingAuthThrows(() => streamX(model(api), context, {}))`.
+async fn expect_missing_auth_throws_for(api: &str) {
+    let context = normalize_context(&Context::default());
+    expect_missing_auth_throws(|| {
+        stream_simple(&model(api), &context, SimpleStreamOptions::default())
+    })
+    .await;
+}
+
 mod direct_api_authentication {
     use super::*;
 
     #[tokio::test]
     #[ignore = "phase 7: azure-openai-responses, google-generative-ai, mistral-conversations, openai-completions, openai-responses"]
     async fn throws_synchronously_when_auth_is_missing() {
-        let context = normalize_context(&Context::default());
-        let options = || Some(SimpleStreamOptions::default());
-        expect_missing_auth_throws(|| {
-            pi_ai::api::anthropic_messages::stream_simple(
-                &model("anthropic-messages"),
-                &context,
-                options(),
-            )
-        })
-        .await;
-        // phase 7: streamAzure(model("azure-openai-responses"), context, {})
-        // phase 7: streamGoogle(model("google-generative-ai"), context, {})
-        // phase 7: streamMistral(model("mistral-conversations"), context, {})
-        expect_missing_auth_throws(|| {
-            pi_ai::api::openai_codex_responses::stream_simple(
-                &model("openai-codex-responses"),
-                &context,
-                options(),
-            )
-        })
-        .await;
-        // phase 7: streamOpenAICompletions(model("openai-completions"), context, {})
-        // phase 7: streamOpenAIResponses(model("openai-responses"), context, {})
+        expect_missing_auth_throws_for("azure-openai-responses").await;
+        expect_missing_auth_throws_for("google-generative-ai").await;
+        expect_missing_auth_throws_for("mistral-conversations").await;
+        expect_missing_auth_throws_for("openai-completions").await;
+        expect_missing_auth_throws_for("openai-responses").await;
+    }
+
+    #[tokio::test]
+    async fn throws_synchronously_when_auth_is_missing_anthropic_messages() {
+        expect_missing_auth_throws_for("anthropic-messages").await;
+    }
+
+    #[tokio::test]
+    async fn throws_synchronously_when_auth_is_missing_openai_codex_responses() {
+        expect_missing_auth_throws_for("openai-codex-responses").await;
     }
 }

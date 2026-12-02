@@ -6,7 +6,10 @@
 //!   `expect(globalThis.fetch).toBe(fallback)` compares the global with `Arc::ptr_eq`.
 //! - The OpenAI Completions, OpenAI Responses, Azure OpenAI Responses, Mistral, pi-messages, Google Generative AI,
 //!   Google Vertex and OpenRouter image APIs come in phase 7. [`stream_simple`] dispatches on `model.api` and
-//!   panics for those, so the cases that use them are ported in full and ignored until they land.
+//!   panics for those, so the cases that use them are ported in full and ignored until they land. "uses fetch for
+//!   Mistral, Codex SSE, and pi-messages HTTP requests" is split by adapter: its Codex row runs as
+//!   `..._openai_codex_responses` and expects one of upstream's three calls, and the case under upstream's name keeps
+//!   the Mistral and pi-messages rows and the other two calls.
 //! - "keeps the global dispatcher for Google adapters when no fetch is given" checks that the request's `init` has no
 //!   `dispatcher`, an undici option that a Rust request does not have; the port checks the calls of the global fetch.
 
@@ -186,6 +189,21 @@ mod fetch_stream_option {
             options("test-key", Some(&custom), None),
         )
         .await;
+        // The Codex SSE row is uses_fetch_for_mistral_codex_sse_and_pi_messages_http_requests_openai_codex_responses.
+        stream_simple(
+            &create_model("pi-messages"),
+            options("test-key", Some(&custom), None),
+        )
+        .await;
+        assert_eq!(custom.times(), 2);
+        assert_eq!(fallback.times(), 0);
+        assert!(Arc::ptr_eq(&global_fetch(), &fallback.fetch));
+    }
+
+    #[tokio::test]
+    async fn uses_fetch_for_mistral_codex_sse_and_pi_messages_http_requests_openai_codex_responses()
+    {
+        let (custom, fallback, _stub) = mock_fetches();
         let payload = base64::engine::general_purpose::STANDARD.encode(pi_js::stringify(
             &json!({ "https://api.openai.com/auth": { "chatgpt_account_id": "account" } }),
         ));
@@ -196,12 +214,7 @@ mod fetch_stream_option {
         );
         codex_options.transport = Some(Transport::Sse);
         stream_simple(&create_model("openai-codex-responses"), codex_options).await;
-        stream_simple(
-            &create_model("pi-messages"),
-            options("test-key", Some(&custom), None),
-        )
-        .await;
-        assert_eq!(custom.times(), 3);
+        assert_eq!(custom.times(), 1);
         assert_eq!(fallback.times(), 0);
         assert!(Arc::ptr_eq(&global_fetch(), &fallback.fetch));
     }
