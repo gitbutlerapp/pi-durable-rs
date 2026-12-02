@@ -15,8 +15,6 @@
 //!   value; the payload of the `s` op is still the snapshot's own subtree.
 //! - An unloaded document reloads with the same content; MemoryStorage's values share their containers, so the case
 //!   checks that the reload read storage, where upstream checks that the reload is a new value.
-//! - Assigning a `Json` places that immutable value: two placements of one value share it, and a later change of the
-//!   caller's copy cannot reach either.
 
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -526,6 +524,7 @@ mod session_document_transactions {
             *get(&snapshot, "copy"),
             Json::from(json!({ "label": "shared" }))
         );
+        assert!(!get(&snapshot, "copy").same(get(&snapshot, "other")));
         assert_ne!(Json::from(value), *get(&snapshot, "other"));
     }
 
