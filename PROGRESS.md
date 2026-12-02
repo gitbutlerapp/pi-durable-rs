@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:53:01+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:53:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 188 done, 0 failed, 1 deferred, 3 running, 14 todo, of 206.
+Tasks: 188 done, 0 failed, 1 deferred, 4 running, 13 todo, of 206.
 - Phase 0: 9 of 10 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 188 done, 0 failed, 1 deferred, 3 running, 14 todo, of 206.
 
 ## Next
 
-Ready: fix-fix-diff-harness-crash-1-1, fix-fix-setup-js-compat-5-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools.
-Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3).
+Ready: fix-fix-setup-js-compat-5-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
+Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-durable-harness-tests-ownership-1 (agent 2671, slot 3), fix-fix-diff-harness-crash-1-1 (agent 2673, slot 1).
 
 ## For David
 
@@ -637,8 +637,6 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 
 ## Last events
 
-- 2026-12-02T12:33:23+01:00 decided task=chord-delta-core, ref_time=2026-12-01T23:56:30+01:00, decision=David: leave as is., ref_item=delta_append_text::appendtext_cost::costs_o_chunk_per_change_a_500_kb_stream_all
-- 2026-12-02T12:33:23+01:00 decided task=ai-models-src, ref_time=2026-12-02T00:42:40+01:00, decision=David: leave as is., ref_item=audit finding [other] crates/pi-ai/src/utils/identity.rs:125: upstream's detaile
 - 2026-12-02T12:33:23+01:00 decided task=fix-ai-models-src-1, ref_time=2026-12-02T00:47:49+01:00, decision=David: leave as is., ref_item=crates/pi-ai/src/utils/identity.rs:125, the audit's [other] finding. The detaile
 - 2026-12-02T12:33:23+01:00 decided task=ai-retry-http, ref_time=2026-12-02T00:49:48+01:00, decision=David: leave as is., ref_item=In validation_probes.rs, 4 cases assert what Rust does instead of upstream's res
 - 2026-12-02T12:33:23+01:00 decided task=fix-ai-retry-http-1, ref_time=2026-12-02T00:54:54+01:00, decision=David: leave as is., ref_item=none new. The bigint/undefined conversion question is already listed for David.
@@ -667,3 +665,5 @@ After fix-setup-js-compat-6 at 2026-12-02T12:51:57+01:00:
 - 2026-12-02T12:52:56+01:00 notes-added task=fix-durable-env-node-tests-1, text=after fix-fix-diff-harness-crash-1-1 (both touch the scenario runners)
 - 2026-12-02T12:53:01+01:00 done task=fix-setup-js-compat-6, commit=dc9d4ff7be094599e0e764aa30cc882ae46960f6
 - 2026-12-02T12:53:01+01:00 finished task=fix-setup-js-compat-6, state=done, outcome=DONE
+- 2026-12-02T12:53:01+01:00 claim task=fix-fix-diff-harness-crash-1-1, slot=1, attempt=1
+- 2026-12-02T12:53:02+01:00 started task=fix-fix-diff-harness-crash-1-1, agent=2673
