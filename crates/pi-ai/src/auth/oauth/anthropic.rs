@@ -1,8 +1,4 @@
-//! Port of packages/ai/src/auth/oauth/anthropic.ts at upstream 0b251093e. Task ai-oauth-providers: replace this stub.
-//!
-//! early: needed by ai-auth (oauth-auth.test.ts calls `anthropicOAuth.toAuth` and `refresh`, and resolves stored
-//! credentials through `loadAnthropicOAuth`). The whole flow is ported; task ai-oauth-providers ports its tests,
-//! checks this file against them and removes the stub marker above.
+//! Port of packages/ai/src/auth/oauth/anthropic.ts at upstream 0b251093e.
 //!
 //! Anthropic OAuth flow (Claude Pro/Max)
 //!

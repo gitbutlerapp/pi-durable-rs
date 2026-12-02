@@ -6,10 +6,13 @@
 //! - `wait()` can be awaited any number of times, like upstream's shared promise; a rejection is shared, so each
 //!   `wait()` returns an `AuthError` that wraps it (same message, `source()` is the original).
 //! - Dropping the server closes it, since a dropped handle can no longer be waited on, cancelled or closed.
+//! - `close()` drops the listener before it returns, so the port is free at once, as Node's `server.close()` stops
+//!   listening at once. Aborting the accept task alone frees it only when the runtime next runs that task.
 
 use std::convert::Infallible;
 use std::error::Error;
 use std::sync::{Arc, Weak};
+use std::task::Poll;
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -75,7 +78,11 @@ struct Inner<T> {
     state: Mutex<State<T>>,
     settled: Notify,
     accept: Mutex<Option<JoinHandle<()>>>,
+    listener: ListenerSlot,
 }
+
+/// The listener, shared by the accept task and `close()`, which takes it out to stop listening.
+type ListenerSlot = Arc<Mutex<Option<TcpListener>>>;
 
 impl<T> Inner<T> {
     fn finish(&self, result: WaitResult<T>) {
@@ -132,6 +139,7 @@ impl<T> OAuthCallbackServer<T> {
 
     pub fn close(&self) {
         self.inner.fail("OAuth callback server closed".into());
+        drop(self.inner.listener.lock().take());
         if let Some(accept) = self.inner.accept.lock().take() {
             accept.abort();
         }
@@ -249,9 +257,16 @@ async fn handle_request<T>(
     }
 }
 
-async fn accept_loop<T: Send + 'static>(listener: TcpListener, inner: Weak<Inner<T>>) {
+async fn accept_loop<T: Send + 'static>(listener: ListenerSlot, inner: Weak<Inner<T>>) {
     loop {
-        let accepted = listener.accept().await;
+        let accepted = std::future::poll_fn(|cx| match listener.lock().as_ref() {
+            Some(listener) => listener.poll_accept(cx).map(Some),
+            None => Poll::Ready(None),
+        })
+        .await;
+        let Some(accepted) = accepted else {
+            return;
+        };
         let Some(server) = inner.upgrade() else {
             return;
         };
@@ -282,6 +297,7 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
 
     let listener = TcpListener::bind((options.host.as_str(), options.port)).await?;
     let port = listener.local_addr()?.port();
+    let listener: ListenerSlot = Arc::new(Mutex::new(Some(listener)));
 
     let inner = Arc::new(Inner {
         provider_name: options.provider_name.clone(),
@@ -298,6 +314,7 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
         }),
         settled: Notify::new(),
         accept: Mutex::new(None),
+        listener: listener.clone(),
     });
     *inner.accept.lock() = Some(tokio::spawn(accept_loop(listener, Arc::downgrade(&inner))));
 
@@ -408,4 +425,32 @@ pub async fn wait_for_callback_or_manual_input<T: Clone>(
         None => manual.await?,
     };
     Ok(CallbackOrManualInput::Manual { input })
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::FutureExt;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn close_frees_the_port_before_it_returns() {
+        let server = start_oauth_callback_server(OAuthCallbackServerOptions {
+            provider_name: "Test".into(),
+            host: "127.0.0.1".into(),
+            port: 0,
+            path: "/callback".into(),
+            redirect_host: None,
+            state: None,
+            complete: Arc::new(|code| async move { Ok(code) }.boxed()),
+            signal: None,
+            timeout_ms: None,
+        })
+        .await
+        .unwrap();
+        let port = Url::parse(&server.redirect_uri).unwrap().port().unwrap();
+        server.close();
+        // No await between close() and bind, so the accept task has not run since.
+        std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    }
 }
