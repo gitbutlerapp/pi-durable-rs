@@ -299,5 +299,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "0 findings"
+ },
+ "ca-skills": {
+  "status": "todo",
+  "commit": "e1c34a951b37751a8b0561426f656f6b6ccd19d4",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
