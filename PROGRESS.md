@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:53:35+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T07:53:36+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 155 done, 0 failed, 0 deferred, 3 running, 25 todo, of 183.
+Tasks: 155 done, 0 failed, 0 deferred, 4 running, 24 todo, of 183.
 - Phase 0: 4 of 4 done
 - Phase 1: 36 of 37 done
 - Phase 2: 31 of 33 done
@@ -16,8 +16,8 @@ Tasks: 155 done, 0 failed, 0 deferred, 3 running, 25 todo, of 183.
 
 ## Next
 
-Ready: ai-codex-tests-2, ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction.
-Running: fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1), fix-durable-session-tests-3-1 (agent 2582, slot 3).
+Ready: ai-models-tests, ai-provider-tests, diff-ai-streams, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context.
+Running: ai-codex-tests-2 (agent 2584, slot 2), fix-schema-compiler-2 (agent 2581, slot 4), fix-compat-golden-read-1 (agent 2583, slot 1), fix-durable-session-tests-3-1 (agent 2582, slot 3).
 
 ## For David
 
@@ -328,7 +328,7 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 | durable-session-tests-1 | done | 3 findings, fix task fix-durable-session-tests-1-1 | .port/audits/durable-session-tests-1.md |
 | durable-session-tests-2 | done | 3 findings, fix task fix-durable-session-tests-2-1 | .port/audits/durable-session-tests-2.md |
 | durable-session-tests-3 | done | 1 findings, fix task fix-durable-session-tests-3-1 | .port/audits/durable-session-tests-3.md |
-| durable-session-tests-4 | todo |  |  |
+| durable-session-tests-4 | running |  |  |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -516,10 +516,6 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 
 ## Last events
 
-- 2026-12-02T07:33:34+01:00 done task=durable-session-tests-3, commit=c4d9ef859df736ef739a261ecfc8b3c4169edb1b
-- 2026-12-02T07:33:34+01:00 finished task=durable-session-tests-3, state=done, outcome=DONE
-- 2026-12-02T07:33:34+01:00 claim task=durable-session-tests-4, slot=2, attempt=1
-- 2026-12-02T07:33:34+01:00 audit-claim task=durable-session-tests-3, attempt=1
 - 2026-12-02T07:34:54+01:00 started task=durable-session-tests-4, agent=2578
 - 2026-12-02T07:34:54+01:00 started task=audit:durable-session-tests-3, agent=2579
 - 2026-12-02T07:35:12+01:00 done task=fix-durable-session-tests-2-1, commit=e4740394d6cef8f9bc6b1cada789f6c7db3281cf
@@ -546,3 +542,7 @@ After durable-session-tests-4 at 2026-12-02T07:53:12+01:00:
 - 2026-12-02T07:53:35+01:00 done task=durable-session-tests-4, commit=9996ca506a8250e50e1f7b358e36692995d274ef
 - 2026-12-02T07:53:35+01:00 for-david task=durable-session-tests-4, item=none. The one ignored case, "publishes a JSONL commit once the storage reclaimed its sidecar and resolved", is `#[ignore = "phase 7: JSONL storage"]`. JSONL storage is a phase 7 item in sync/paths.toml, so it needs no decision from David.
 - 2026-12-02T07:53:35+01:00 finished task=durable-session-tests-4, state=done, outcome=DONE
+- 2026-12-02T07:53:35+01:00 claim task=ai-codex-tests-2, slot=2, attempt=1
+- 2026-12-02T07:53:35+01:00 audit-claim task=durable-session-tests-4, attempt=1
+- 2026-12-02T07:53:36+01:00 started task=ai-codex-tests-2, agent=2584
+- 2026-12-02T07:53:36+01:00 started task=audit:durable-session-tests-4, agent=2585

@@ -3019,7 +3019,7 @@ done = "python3 scripts/check-task.py ai-codex-tests-2"
 notes = "Continue crates/pi-ai/tests/upstream/openai_codex_stream.rs from where ai-codex-tests-1 stopped (its header says where). Done when every upstream case is ported or skipped with a reason."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2584
 slot = 2
 reason = ""
 
