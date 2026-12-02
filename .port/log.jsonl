@@ -849,3 +849,4 @@
 {"time": "2026-12-02T05:40:45+01:00", "event": "done", "task": "fix-durable-api-3", "commit": "831f5dc1a11c682f71544094bd0a4b96d77f90e3", "tests": ["packages/durable/test/spec-usage.test.ts: 1 of 1 cases ported, 1 passing, 0 skipped, 0 ignored", "packages/durable/test/conversation-transcript.test.ts: 16 of 16 cases ported, 16 passing, 0 skipped, 0 ignored", "packages/durable/test/session-document-retention.test.ts: 21 of 21 cases ported, 21 passing, 0 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); pi_durable_compat: 76 of 76 differential (pi_durable_diff: 0 of 0)"]}
 {"time": "2026-12-02T05:40:45+01:00", "event": "finished", "task": "fix-durable-api-3", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:40:45+01:00", "event": "claim", "task": "diff-harness-scenarios", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T05:42:05+01:00", "event": "started", "task": "diff-harness-scenarios", "agent": 2541}

@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:40:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T05:42:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 124 done, 0 failed, 0 deferred, 3 running, 42 todo, of 169.
+Tasks: 124 done, 0 failed, 0 deferred, 4 running, 41 todo, of 169.
 - Phase 0: 4 of 4 done
 - Phase 1: 25 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 124 done, 0 failed, 0 deferred, 3 running, 42 todo, of 169.
 
 ## Next
 
-Ready: diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output, diff-chord-delta.
-Running: fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-chord-delta-core-1 (agent 2538, slot 4), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2).
+Ready: durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output, diff-chord-delta, diff-schema.
+Running: diff-harness-scenarios (agent 2541, slot 3), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-chord-delta-core-1 (agent 2538, slot 4), fix-ai-anthropic-tests-1-1 (agent 2540, slot 2).
 
 ## For David
 
@@ -82,7 +82,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-api-3 at 2026-12-02T05:40:23+01:00:
+After fix-ca-model-runtime-src-1 at 2026-12-02T05:42:01+01:00:
 
 - Upstream cases: 1294 of 3388 passing; 1336 ported, 18 skipped, 42 ignored.
 - Differential tests: 76 of 76 passing.
@@ -91,7 +91,7 @@ After fix-durable-api-3 at 2026-12-02T05:40:23+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 1294 | 0 to 76 | 0 to 82 | 108 |
+| 2026-12-02 | 178 to 1294 | 0 to 76 | 0 to 82 | 109 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -115,10 +115,10 @@ After fix-durable-api-3 at 2026-12-02T05:40:23+01:00:
 | chord | 299 | 206 | 1 | 205 | 0 | 1 | 34 |
 | pi-ai | 649 | 545 | 2 | 777 | 0 | 45 | 181 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 91 |
+| pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 97 |
 | pi-durable | 1523 | 361 | 0 | 452 | 0 | 3 | 450 |
 | pi-mcp | 177 | 109 | 0 | 108 | 0 | 0 | 21 |
-| pi-schema | 329 | 102 | 8 | 245 | 0 | 0 | 66 |
+| pi-schema | 329 | 102 | 8 | 245 | 0 | 0 | 71 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
 
 ## Skips and ignores
@@ -385,8 +385,6 @@ After fix-durable-api-3 at 2026-12-02T05:40:23+01:00:
 
 ## Last events
 
-- 2026-12-02T05:23:07+01:00 claim task=fix-durable-api-3, slot=3, attempt=1
-- 2026-12-02T05:23:07+01:00 started task=fix-durable-api-3, agent=2535
 - 2026-12-02T05:28:47+01:00 done task=chord-delta-tracker, commit=2e50ebf5cd7b2481629585e042ff97e4cff68ba8
 - 2026-12-02T05:28:47+01:00 finished task=chord-delta-tracker, state=done, outcome=DONE
 - 2026-12-02T05:28:47+01:00 claim task=ai-codex-tests-1, slot=2, attempt=1
@@ -415,3 +413,5 @@ After fix-durable-api-3 at 2026-12-02T05:40:23+01:00:
 - 2026-12-02T05:38:11+01:00 started task=fix-ai-anthropic-tests-1-1, agent=2540
 - 2026-12-02T05:40:45+01:00 done task=fix-durable-api-3, commit=831f5dc1a11c682f71544094bd0a4b96d77f90e3
 - 2026-12-02T05:40:45+01:00 finished task=fix-durable-api-3, state=done, outcome=DONE
+- 2026-12-02T05:40:45+01:00 claim task=diff-harness-scenarios, slot=3, attempt=1
+- 2026-12-02T05:42:05+01:00 started task=diff-harness-scenarios, agent=2541
