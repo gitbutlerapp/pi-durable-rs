@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 120 done, 0 failed, 0 deferred, 3 running, 43 todo, of 166.
+Tasks: 120 done, 0 failed, 0 deferred, 4 running, 42 todo, of 166.
 - Phase 0: 4 of 4 done
 - Phase 1: 24 of 30 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 120 done, 0 failed, 0 deferred, 3 running, 43 todo, of 166.
 
 ## Next
 
-Ready: ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests.
-Running: ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3).
+Ready: diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-delta-tracker-tests, chord-output.
+Running: ai-anthropic-tests-1 (agent 2533, slot 4), ai-codex-tests-1 (agent 2536, slot 2), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3).
 
 ## For David
 
@@ -374,8 +374,6 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 
 ## Last events
 
-- 2026-12-02T05:12:06+01:00 started task=chord-delta-tracker, agent=2530
-- 2026-12-02T05:13:07+01:00 for-david task=ca-model-runtime-src, item=audit finding [other] crates/pi-coding-agent/src/core/provider_composer.rs:1670: upstream's composed `getModels`/`getAllModels` throw when a later base catalog makes composition fail. pi-ai's `Models.getModels` catches that, but `getAvailable` and `getAllAvailable` call `provider.getModels()` without a catch, so they reject. Rust's `unwrap_or_default()` returns no models, so `getAvailable` resolves with an empty list. Matching upstream needs a fallible `Provider::get_models` in pi-ai, so David has to decide.
 - 2026-12-02T05:13:07+01:00 fix-added task=fix-ca-model-runtime-src-1, source=ca-model-runtime-src, findings=5
 - 2026-12-02T05:13:07+01:00 audit-done task=ca-model-runtime-src, findings=6, fix=fix-ca-model-runtime-src-1
 - 2026-12-02T05:13:07+01:00 finished task=audit:ca-model-runtime-src, state=done, outcome=AUDITED
@@ -404,3 +402,5 @@ After chord-delta-tracker at 2026-12-02T05:28:14+01:00:
 - 2026-12-02T05:23:07+01:00 started task=fix-durable-api-3, agent=2535
 - 2026-12-02T05:28:47+01:00 done task=chord-delta-tracker, commit=2e50ebf5cd7b2481629585e042ff97e4cff68ba8
 - 2026-12-02T05:28:47+01:00 finished task=chord-delta-tracker, state=done, outcome=DONE
+- 2026-12-02T05:28:47+01:00 claim task=ai-codex-tests-1, slot=2, attempt=1
+- 2026-12-02T05:28:47+01:00 started task=ai-codex-tests-1, agent=2536

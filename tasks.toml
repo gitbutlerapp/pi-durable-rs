@@ -2918,7 +2918,7 @@ done = "python3 scripts/check-task.py ai-codex-tests-1"
 notes = ""
 status = "running"
 attempts = 1
-agent = 0
+agent = 2536
 slot = 2
 reason = ""
 
