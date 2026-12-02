@@ -504,10 +504,10 @@
   "result": "0 findings"
  },
  "durable-harness-tests-signals": {
-  "status": "todo",
+  "status": "running",
   "commit": "ff0ea24d6ef23f12d873f3a2aff5799c2f4a94a4",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

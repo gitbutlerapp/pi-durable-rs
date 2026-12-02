@@ -9462,10 +9462,10 @@ skip_limit = 10
 check = "cargo test -p pi-js"
 done = "python3 scripts/check-task.py fix-fix-fix-setup-js-compat-5-1-1"
 notes = "Fix the findings of the audit of fix-fix-setup-js-compat-5-1 (.port/audits/fix-fix-setup-js-compat-5-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [error-text] crates/pi-ai/src/auth/oauth/meta.rs:126: upstream's errorDetail uses JavaScript's `value.trim()`, which strips U+FEFF and keeps U+0085, so a detail of \"\\u0085\" gives \": \\u0085\" and \" \\uFEFF \" is skipped as blank; Rust uses `str::trim` (lines 126 and 128), which keeps U+FEFF and strips U+0085, so it writes \": \\u{feff}\" for \" \\u{feff} \" and skips \"\\u{85}\". It should use `pi_js::trim`, as openai_codex.rs does.\nSupervisor: sweep the class, not only meta.rs. Rust's str::trim/trim_start/trim_end strip Unicode White_Space (incl. U+0085) and keep U+FEFF; JS's trim/trimStart/trimEnd strip WhiteSpace+LineTerminator (incl. U+FEFF) and keep U+0085. About 20 call sites in crates/*/src use str::trim* without pi_js (json_parse.rs 4, env/node.rs 3, node_http_proxy.rs 2, meta.rs 2, shell.rs, prelude_source.rs, provider_retry.rs, models_error.rs, error_body.rs, openai_codex.rs, anthropic.rs, auth/context.rs; pi-oracle is test tooling). For each, find the upstream line: where upstream calls JS trim, use pi_js::trim (add trim_start/trim_end to pi_js if missing); where upstream trims something else (a regex, a fixed char set, or nothing) match that. Also check `split_whitespace`, `is_whitespace` and `char::is_ascii_whitespace` uses against upstream's /\\s/ or the same JS rules. List every site and the decision in NOTES. Unit tests with U+FEFF and U+0085 for each changed path.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
@@ -9500,9 +9500,9 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-ownership-4"
 notes = "Fix the findings of the audit of durable-harness-tests-ownership (.port/manual/harness-core-thread.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/harness and crates/pi-durable/src/session (18 `tokio::spawn` sites, writer.rs:10, Harness::open): PLAN.md \"Harness concurrency\" and PORTING.md \"Runtime\" require the Harness core (Session line, scheduler, task state, publication, observers) to run on one thread with a current-thread executor per Harness, because upstream's ordering guarantees come from JavaScript's single thread. The code does not do that: nothing builds a per-Harness runtime (the only `new_current_thread` is in a tool.rs test), and the core spawns onto whatever runtime the caller is on. Every test passes only because `#[tokio::test]` defaults to a current-thread runtime. On a multi-thread runtime, which is what an app's server uses (`#[tokio::main]`), the core's tasks run in parallel. fix-durable-harness-tests-ownership-2 (a437625) found one concrete result: writer.rs unregisters a part's keys and then publishes it, so a reconcile commit on another thread reads the scheduler in between, sees a sibling as still completing, and finalizes it a second time (\"Task N is already terminal\" in harness_ownership::finalizes_many_held_siblings_that_end_together_in_one_pass, about half the runs on `flavor = \"multi_thread\"`)."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 
