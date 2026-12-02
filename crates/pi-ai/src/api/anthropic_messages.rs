@@ -600,8 +600,10 @@ fn prepare_thread_request(
     session_id: &str,
     params: &MessageCreateParamsStreaming,
 ) -> Option<PreparedThreadRequest> {
-    let state = THREAD_STATE.lock().get(session_id).cloned();
-    match state {
+    // Checked and removed under one lock, as upstream does in one synchronous step, so a concurrent
+    // request cannot continue the same reply.
+    let mut state = THREAD_STATE.lock();
+    match state.get(session_id) {
         Some(ThreadState::Off) => return None,
         Some(ThreadState::Entry(entry)) => {
             let messages = params_messages(params);
@@ -609,8 +611,10 @@ fn prepare_thread_request(
                 && hash_thread_prefix(model, params, &messages[..entry.prefix_count])
                     == entry.prefix_hash
             {
+                let entry = entry.clone();
                 // Each reply can be continued once; deleting also keeps a concurrent request from trying.
-                THREAD_STATE.lock().shift_remove(session_id);
+                state.shift_remove(session_id);
+                drop(state);
                 let mut body = params.clone();
                 body.shift_remove("system");
                 body.shift_remove("tools");
@@ -3463,9 +3467,9 @@ impl AnthropicClient {
         } else {
             format!("{base_url}{path}")
         };
-        let url = url::Url::parse(&url_text).map_err(|parse_error| {
-            SendError::Other(error(format!("Invalid URL: {parse_error}")))
-        })?;
+        // The SDK's `new URL(...)` throws a TypeError whose message is "Invalid URL" whatever the reason.
+        let url = url::Url::parse(&url_text)
+            .map_err(|_| SendError::Other(error("Invalid URL")))?;
 
         let mut request = reqwest::Request::new(reqwest::Method::POST, url);
         let mut names: Vec<&String> = headers.values.keys().collect();
@@ -4223,6 +4227,28 @@ mod tests {
         ])
         .await;
         assert_eq!(results[1]["requests"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn invalid_base_url_fails_with_the_url_constructor_message() {
+        let model: Model =
+            serde_json::from_value(model(json!({ "baseUrl": "not a url" }))).unwrap();
+        let context = normalize_context(&serde_json::from_value(hi()).unwrap());
+        let mut base = StreamOptions::default();
+        base.base.api_key = Some("sk-ant-api".to_owned());
+        base.base.max_retries = Some(0.0);
+        let message = stream_anthropic(
+            &model,
+            &context,
+            Some(AnthropicOptions {
+                base,
+                ..AnthropicOptions::default()
+            }),
+        )
+        .result()
+        .await;
+        assert_eq!(message.stop_reason, StopReason::Error);
+        assert_eq!(message.error_message.as_deref(), Some("Invalid URL"));
     }
 
     #[tokio::test]

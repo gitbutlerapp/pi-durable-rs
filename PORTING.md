@@ -144,6 +144,7 @@ Record each in the file's header and keep this list current.
 | Content blocks of types the unions do not name, kept by erased TypeScript types | `Unknown(JsonValue)` variant on pi-ai's `TextOrImageContent` and `AssistantContent` | A stored block of another type, such as the agent app's `file` attachments, reads and writes back unchanged; code that switches on `type` sends it down the branch upstream's code gives it |
 | `globalThis.fetch`, `vi.stubGlobal("fetch", ...)` | `pi_ai::types::global_fetch`, `stub_global_fetch` | Code that calls the global (OAuth flows) gets a process-wide fetch that tests replace; stubs are serialized |
 | Credentials built as object literals in a flow's key order, auth.json entries the `Credential` union does not name | `CredentialKeyOrder` on pi-ai's `ApiKeyCredential` and `OAuthCredential`, `Credential::Unknown(Value)`, `CredentialType` (pi-ai auth/types.rs) | auth.json is shared with the TypeScript app: a refreshed credential writes the bytes TypeScript writes, and an entry of another type or with a missing field reads and writes back unchanged |
+| Anthropic workload identity federation: the SDK exchanges and caches the OIDC token (`getAnthropicFederation`) | `FEDERATION_NOT_PORTED` (pi-ai api/anthropic_messages.rs) | The config resolves as upstream resolves it, but a request that needs the token exchange fails with this message. David uses Anthropic OAuth subscriptions, not federation |
 
 ## Streaming partials
 

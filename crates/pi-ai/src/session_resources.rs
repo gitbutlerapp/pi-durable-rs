@@ -91,7 +91,9 @@ mod tests {
         unregister_failing();
         unregister_ok();
         unregister_again();
-        let _ = cleanup_session_resources(None);
+        // A session id no other test uses: `None` would also run the cleanups other modules registered, such as
+        // the Anthropic provider's thread state, which tests running in parallel in this binary rely on.
+        let _ = cleanup_session_resources(Some("session-resources-test-after-unregister"));
         assert_eq!(seen.lock().len(), 1);
     }
 }
