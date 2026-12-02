@@ -1580,3 +1580,5 @@
 {"time": "2026-12-02T17:20:15+01:00", "event": "started", "task": "audit:fix-fix-ai-auth-1-1", "agent": 2791}
 {"time": "2026-12-02T17:22:52+01:00", "event": "audit-done", "task": "fix-fix-ai-auth-1-1", "findings": 0, "fix": ""}
 {"time": "2026-12-02T17:22:52+01:00", "event": "finished", "task": "audit:fix-fix-ai-auth-1-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T17:32:05+01:00", "event": "done", "task": "fix-durable-harness-tests-ownership-4", "commit": "7ae4e7493d6a46d1228b5349f8c2098509f954bf", "tests": ["packages/durable/test/harness-ownership.test.ts: 37 of 37 cases ported, 37 passing, 0 skipped, 0 ignored", "packages/durable/test/harness-submit-in-commit.test.ts: 24 of 24 cases ported, 24 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi-durable: 46 of 46 differential (pi_durable_diff), 76 of 76 compat"]}
+{"time": "2026-12-02T17:32:05+01:00", "event": "finished", "task": "fix-durable-harness-tests-ownership-4", "state": "done", "outcome": "DONE"}
