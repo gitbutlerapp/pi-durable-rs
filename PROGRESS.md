@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:25:00+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T01:27:45+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 45 done, 0 failed, 0 deferred, 4 running, 82 todo, of 131.
+Tasks: 46 done, 0 failed, 0 deferred, 3 running, 82 todo, of 131.
 - Phase 0: 4 of 4 done
 - Phase 1: 16 of 28 done
 - Phase 2: 10 of 22 done
 - Phase 3: 15 of 28 done
-- Phase 4: 0 of 36 done
+- Phase 4: 1 of 36 done
 - Phase 5: 0 of 13 done
 
 ## Next
 
 Ready: durable-search, durable-sqlite-storage, ai-api-shared, ca-config, mcp-protocol, ai-oauth-providers, schema-coerce, scenarios-provider.
-Running: codemode-execution (agent 2435, slot 4), durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1), durable-tools-1 (agent 2432, slot 2).
+Running: codemode-execution (agent 2435, slot 4), durable-session-transaction (agent 2430, slot 3), durable-env-node (agent 2429, slot 1).
 
 ## For David
 
@@ -53,7 +53,7 @@ Found during the port:
 
 ## Score
 
-After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
+After durable-tools-1 at 2026-12-02T01:27:26+01:00:
 
 - Upstream cases: 546 of 3388 passing; 576 ported, 13 skipped, 30 ignored.
 - Differential tests: 0 of 0 passing.
@@ -62,7 +62,7 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 546 | 0 to 0 | 0 to 0 | 29 |
+| 2026-12-02 | 178 to 546 | 0 to 0 | 0 to 0 | 30 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -86,7 +86,7 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 | pi-ai | 649 | 311 | 2 | 557 | 0 | 31 | 100 |
 | pi-codemode | 109 | 40 | 7 | 40 | 0 | 0 | 36 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 0 |
-| pi-durable | 1523 | 19 | 0 | 50 | 0 | 0 | 118 |
+| pi-durable | 1523 | 19 | 0 | 50 | 0 | 0 | 141 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -202,6 +202,7 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 | ai-retry-http | 2026-12-02T00:49 | 1 | 2e3f4c6f2 |
 | ai-streaming-json | 2026-12-02T00:35 | 1 | 06850f21e |
 | ai-faux | 2026-12-02T01:06 | 1 | 23177919c |
+| durable-tools-1 | 2026-12-02T01:27 | 1 | 5558f3b19 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -224,8 +225,6 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 
 ## Last events
 
-- 2026-12-02T01:14:53+01:00 for-david task=durable-harness-skeleton, item=Chord registries (packages/chord/src/registries/registry.ts) and native sources (packages/chord/src/state/native-source.ts) are not ported and no task owns them. registry_reader.rs declares the minimal RegistryValue, NativeObserver and NativeObservation it needs, with a comment naming the upstream source.
-- 2026-12-02T01:14:53+01:00 for-david task=durable-harness-skeleton, item=Skeleton members that need the Session core (SessionImpl, Transaction) are left out, with a comment naming durable-session-core. These are TaskSchedulerOptions.session, storage, writeAtClose, settleOutcome and withdrawInputs, plus TaskScheduler.membershipKeys, ConversationViews::new, TaskGraphView::new, Submissions::new, and context.rs captureContextBounds, readContextFrom and readContext.
 - 2026-12-02T01:14:53+01:00 finished task=durable-harness-skeleton, state=done, outcome=DONE
 - 2026-12-02T01:14:53+01:00 claim task=durable-session-transaction, slot=3, attempt=1
 - 2026-12-02T01:14:53+01:00 audit-claim task=durable-harness-skeleton, attempt=1
@@ -254,3 +253,5 @@ After fix-durable-harness-skeleton-1 at 2026-12-02T01:24:33+01:00:
 - 2026-12-02T01:24:51+01:00 started task=codemode-execution, agent=2435
 - 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tasks, text=keep the skeleton fixes
 - 2026-12-02T01:24:53+01:00 notes-added task=durable-harness-tool, text=keep the skeleton fixes
+- 2026-12-02T01:27:45+01:00 done task=durable-tools-1, commit=5558f3b19f060e6a429e2da8695a419672f601f9
+- 2026-12-02T01:27:45+01:00 finished task=durable-tools-1, state=done, outcome=DONE

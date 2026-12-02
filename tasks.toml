@@ -3569,10 +3569,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- tools::bash:: tools::write:: tools::edit:: tools::edit_diff:: tools::path_utils:: tools::file_mutation_queue:: tools::env::"
 done = "python3 scripts/check-task.py durable-tools-1"
 notes = "edit-diff uses the `similar` crate where upstream uses `diff`; the resulting diff text must equal upstream's for the cases in tools.test.ts."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2432
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
