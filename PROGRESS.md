@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:17:02+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:17:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 132 done, 0 failed, 0 deferred, 3 running, 35 todo, of 170.
+Tasks: 132 done, 0 failed, 0 deferred, 4 running, 34 todo, of 170.
 - Phase 0: 4 of 4 done
 - Phase 1: 26 of 32 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 132 done, 0 failed, 0 deferred, 3 running, 35 todo, of 170.
 
 ## Next
 
-Ready: chord-output, diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3.
-Running: chord-delta-tracker-tests (agent 2549, slot 2), mcp-client (agent 2547, slot 4), mcp-oauth-1 (agent 2548, slot 1).
+Ready: diff-chord-delta, diff-schema, schema-coerce-typebox, telemetry-memory, compat-golden-read, durable-session-tests-2, durable-session-tests-3, durable-session-tests-4.
+Running: chord-delta-tracker-tests (agent 2549, slot 2), chord-output (agent 2551, slot 3), mcp-client (agent 2547, slot 4), mcp-oauth-1 (agent 2548, slot 1).
 
 ## For David
 
@@ -229,7 +229,7 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 | chord-delta-tracker | done | 1 findings, fix task fix-chord-delta-tracker-1 | .port/audits/chord-delta-tracker.md |
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
-| diff-harness-scenarios | todo |  |  |
+| diff-harness-scenarios | running |  |  |
 | durable-api | done | 1 findings, fix task fix-durable-api-2 | .port/audits/durable-api.md |
 | durable-env-core | done | 0 findings | .port/audits/durable-env-core.md |
 | durable-harness-context | done | 3 findings, fix task fix-durable-harness-context-1 | .port/audits/durable-harness-context.md |
@@ -409,10 +409,6 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 
 ## Last events
 
-- 2026-12-02T05:44:25+01:00 audit-claim task=fix-chord-delta-core-1, attempt=1
-- 2026-12-02T05:44:26+01:00 started task=audit:fix-chord-delta-core-1, agent=2544
-- 2026-12-02T05:47:02+01:00 done task=fix-ai-anthropic-tests-1-1, commit=b4b926b199848ba062681cc82645b85eb39cb2c3
-- 2026-12-02T05:47:02+01:00 finished task=fix-ai-anthropic-tests-1-1, state=done, outcome=DONE
 - 2026-12-02T05:47:02+01:00 claim task=ca-model-runtime-tests-1, slot=2, attempt=1
 - 2026-12-02T05:47:03+01:00 started task=ca-model-runtime-tests-1, agent=2545
 - 2026-12-02T05:47:12+01:00 notes-added task=ai-provider-tests, text=hook error status retry; fallible produce
@@ -439,3 +435,7 @@ After diff-harness-scenarios at 2026-12-02T06:16:35+01:00:
 - 2026-12-02T06:13:33+01:00 started task=audit:ca-skills, agent=2550
 - 2026-12-02T06:17:02+01:00 done task=diff-harness-scenarios, commit=ebbfe44f473ebbea639525399cc44491bf763253
 - 2026-12-02T06:17:02+01:00 finished task=diff-harness-scenarios, state=done, outcome=DONE
+- 2026-12-02T06:17:02+01:00 claim task=chord-output, slot=3, attempt=1
+- 2026-12-02T06:17:03+01:00 audit-claim task=diff-harness-scenarios, attempt=1
+- 2026-12-02T06:17:03+01:00 started task=chord-output, agent=2551
+- 2026-12-02T06:17:03+01:00 started task=audit:diff-harness-scenarios, agent=2552
