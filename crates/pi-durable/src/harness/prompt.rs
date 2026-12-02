@@ -258,12 +258,12 @@ fn system_entry(
         role: SystemRole::System,
         content: SystemMessageContent::Text(String::new()),
         sections,
-        tools_added: tools
-            .filter(|tools| !tools.tools_added.is_empty())
-            .map(|tools| tools.tools_added.clone()),
         tools_removed: tools
             .filter(|tools| !tools.tools_removed.is_empty())
             .map(|tools| tools.tools_removed.clone()),
+        tools_added: tools
+            .filter(|tools| !tools.tools_added.is_empty())
+            .map(|tools| tools.tools_added.clone()),
         timestamp,
     };
     TypedEntryDraft {
@@ -349,6 +349,11 @@ mod tests {
         serde_json::to_value(draft.model.as_ref().unwrap()).unwrap()
     }
 
+    /// The draft's model as `JSON.stringify` writes it, keys in order.
+    fn model_text(draft: &EntryDraft) -> String {
+        pi_js::to_string(draft.model.as_ref().unwrap()).unwrap()
+    }
+
     #[test]
     fn replays_sections_in_order() {
         let messages = vec![
@@ -377,16 +382,16 @@ mod tests {
         );
         assert_eq!(planned.len(), 1);
         assert_eq!(planned[0].kind, "pi.system");
+        // The stored JSON text, so the key order counts: upstream's `systemEntry()` writes `toolsRemoved` before
+        // `toolsAdded`.
         assert_eq!(
-            model(&planned[0]),
-            json!([{
-                "role": "system",
-                "content": "",
-                "sections": { "a": "A2", "b": null },
-                "toolsAdded": [{ "name": "edit", "description": "e2", "parameters": { "type": "object" } }],
-                "toolsRemoved": [{ "name": "edit" }],
-                "timestamp": 5.0
-            }])
+            model_text(&planned[0]),
+            concat!(
+                r#"[{"role":"system","content":"","sections":{"a":"A2","b":null},"#,
+                r#""toolsRemoved":[{"name":"edit"}],"#,
+                r#""toolsAdded":[{"name":"edit","description":"e2","parameters":{"type":"object"}}],"#,
+                r#""timestamp":5}]"#
+            )
         );
         assert_eq!(
             plan_system_entries(
@@ -433,6 +438,23 @@ mod tests {
                 .map(|tool| tool["name"].clone())
                 .collect::<Vec<_>>(),
             vec![json!("edit"), json!("read")]
+        );
+        let keys = model(&planned[1])[0]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(
+            keys,
+            [
+                "role",
+                "content",
+                "sections",
+                "toolsRemoved",
+                "toolsAdded",
+                "timestamp"
+            ]
         );
     }
 

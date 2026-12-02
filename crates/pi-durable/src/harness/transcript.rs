@@ -760,29 +760,35 @@ mod tests {
                 "e12"
             ]
         );
-        // A stale descriptor resolves to the gap it became.
+        // A stale descriptor resolves to the gap it became: `6..11` fills `8..11` with 9 and 10, in one load.
+        let before = calls.load(Ordering::SeqCst);
         let filled = transcript.fill_gap(&gap, &context).await.unwrap();
-        let filled = transcript
-            .fill_gap(
-                &TranscriptItem::Gap {
-                    after: EntryId(8),
-                    up_to: EntryId(11),
-                },
-                &context,
-            )
-            .await
-            .map(|later| (filled, later))
-            .unwrap()
-            .1;
+        assert_eq!(calls.load(Ordering::SeqCst), before + 1);
         assert_eq!(
             labels(&filled),
             (1..=12).map(|id| format!("e{id}")).collect::<Vec<_>>()
         );
-        // A gap that is gone returns the current view.
+        // A gap that is gone returns the current view, with no load.
+        let before = calls.load(Ordering::SeqCst);
         assert!(Arc::ptr_eq(
             &transcript.fill_gap(&gap, &context).await.unwrap().items,
             &filled.items
         ));
+        assert!(Arc::ptr_eq(
+            &transcript
+                .fill_gap(
+                    &TranscriptItem::Gap {
+                        after: EntryId(8),
+                        up_to: EntryId(11),
+                    },
+                    &context,
+                )
+                .await
+                .unwrap()
+                .items,
+            &filled.items
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), before);
     }
 
     #[test]

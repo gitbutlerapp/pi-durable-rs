@@ -396,10 +396,12 @@ impl ConversationViews {
                 id,
                 window,
                 move |_value, release| {
+                    // `(error) => this.report(error)`: the guard's context is dropped, so a listener error records
+                    // no report event on a context.
                     let report: crate::session::session::GuardReport =
-                        Arc::new(move |error, context: Option<&Context>| {
+                        Arc::new(move |error, _context: Option<&Context>| {
                             if let Some(session) = session.upgrade() {
-                                session.report(error, ReportInfo::ListenerError, context);
+                                session.report(error, ReportInfo::ListenerError, None);
                             }
                         });
                     let guarded = Arc::new(guard_observer(
@@ -1114,5 +1116,56 @@ mod tests {
         assert_eq!(ends.len(), 1);
         assert_eq!(ends[0].kind(), "failed");
         assert!(views.mounts.lock().is_empty());
+    }
+
+    /// An observer whose listener throws.
+    struct Throws;
+
+    impl Observer<ConversationView> for Throws {
+        fn advance(
+            &self,
+            _call: WatchCall<ConversationView>,
+            _context: &Context,
+        ) -> Result<(), AbortReason> {
+            Err(AbortReason::error(PlainError {
+                message: "listener broke".to_owned(),
+            }))
+        }
+
+        fn end(&self, _end: WatchEnd) {}
+    }
+
+    /// Records reports, and whether each came with a context.
+    #[derive(Default)]
+    struct Reports {
+        reports: Mutex<Vec<(String, ReportInfo, bool)>>,
+    }
+
+    impl crate::session::session::SessionHooks for Reports {
+        fn report(&self, error: AbortReason, info: ReportInfo, context: Option<&Context>) {
+            self.reports
+                .lock()
+                .push((error.to_string(), info, context.is_some()));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_observer_listener_error_is_reported_without_a_context() {
+        let (_memory, session) = session_with_root().await;
+        let reports = Arc::new(Reports::default());
+        let hooks: Arc<dyn crate::session::session::SessionHooks> = reports.clone();
+        session.set_hooks(Arc::downgrade(&hooks));
+        let views = ConversationViews::with_mounted(session.clone(), &NOTES);
+        let _observation = views
+            .observe(ROOT_CONVERSATION_ID, Arc::new(Throws), &context(), None)
+            .await
+            .unwrap();
+        append(&session, vec![draft("pi.user", vec![user("a")])]).await;
+        // Upstream's guard report is `(error) => this.report(error)`: the commit's frame context is dropped, so the
+        // Harness records no report event on it.
+        assert_eq!(
+            reports.reports.lock().clone(),
+            vec![("listener broke".to_owned(), ReportInfo::ListenerError, false)]
+        );
     }
 }
