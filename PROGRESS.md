@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:57:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:01:23+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 74 done, 0 failed, 0 deferred, 4 running, 66 todo, of 144.
+Tasks: 75 done, 0 failed, 0 deferred, 3 running, 66 todo, of 144.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 27 done
 - Phase 3: 18 of 29 done
-- Phase 4: 13 of 42 done
+- Phase 4: 14 of 42 done
 - Phase 5: 2 of 13 done
 
 ## Next
 
 Ready: fix-durable-session-tests-1-1, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider.
-Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4), fix-durable-harness-tool-1 (agent 2475, slot 3).
+Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-tool-1 (agent 2475, slot 3).
 
 ## For David
 
@@ -63,7 +63,7 @@ Found during the port:
 
 ## Score
 
-After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
+After fix-durable-harness-generation-1 at 2026-12-02T03:01:05+01:00:
 
 - Upstream cases: 838 of 3388 passing; 890 ported, 13 skipped, 52 ignored.
 - Differential tests: 0 of 0 passing.
@@ -72,7 +72,7 @@ After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 838 | 0 to 0 | 0 to 0 | 58 |
+| 2026-12-02 | 178 to 838 | 0 to 0 | 0 to 0 | 59 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -94,10 +94,10 @@ After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 10 |
-| pi-ai | 649 | 441 | 2 | 656 | 0 | 62 | 115 |
+| pi-ai | 649 | 441 | 2 | 656 | 0 | 62 | 117 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 297 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 299 |
 | pi-mcp | 177 | 56 | 0 | 56 | 0 | 0 | 14 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -303,6 +303,7 @@ After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
 | fix-ai-types-2 | 2026-12-02T02:19 | 1 | b5e0d1590 |
 | fix-durable-harness-context-1 | 2026-12-02T02:29 | 1 | 0a95dcc8f |
 | fix-durable-harness-docs-1 | 2026-12-02T02:26 | 1 | 731f09ca4 |
+| fix-durable-harness-generation-1 | 2026-12-02T03:01 | 1 | 281b9ea6f |
 | fix-durable-harness-tasks-1 | 2026-12-02T02:43 | 1 | 745772859 |
 
 ## Failed and deferred
@@ -312,8 +313,6 @@ After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
 
 ## Last events
 
-- 2026-12-02T02:46:28+01:00 audit-claim task=durable-session-tests-1, attempt=1
-- 2026-12-02T02:47:28+01:00 started task=compat-fixture-dbs, agent=2470
 - 2026-12-02T02:47:28+01:00 started task=audit:durable-session-tests-1, agent=2471
 - 2026-12-02T02:47:35+01:00 notes-added task=chord-delta-tracker, text=un-ignore two session_documents tests
 - 2026-12-02T02:48:53+01:00 done task=durable-harness-tool, commit=c6209df7c2ca8fba4147d969f82594a097642c06
@@ -342,3 +341,5 @@ After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
 - 2026-12-02T02:57:43+01:00 finished task=ai-oauth-providers, state=done, outcome=DONE
 - 2026-12-02T02:57:43+01:00 claim task=fix-durable-harness-tool-1, slot=3, attempt=1
 - 2026-12-02T02:57:43+01:00 started task=fix-durable-harness-tool-1, agent=2475
+- 2026-12-02T03:01:23+01:00 done task=fix-durable-harness-generation-1, commit=281b9ea6fc8fb5e0a730fc44ecbc2c8daa0a1bae
+- 2026-12-02T03:01:23+01:00 finished task=fix-durable-harness-generation-1, state=done, outcome=DONE

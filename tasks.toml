@@ -6632,10 +6632,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- harness::generation::"
 done = "python3 scripts/check-task.py fix-durable-harness-generation-1"
 notes = "Fix the findings of the audit of durable-harness-generation (.port/audits/durable-harness-generation.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/harness/generation.rs:1818: upstream `convertPartial` appends `{ ...copyJson(partial), stopReason: \"aborted\" }`, keeping the stored partial's key order and every field it holds; Rust deserializes the partial into the `AssistantMessage` struct and re-serializes it, so a partial whose keys are in another order (such as `responseId` set mid-stream after `timestamp`, as a TypeScript-written partial has it) or that holds fields the struct does not model is appended reordered or without those fields\nNote from the supervisor: do convertPartial on the stored JSON object (copy it, set stopReason in place, which keeps its position when the key exists and appends it otherwise), not through AssistantMessage. Then grep pi-durable's harness for other places that read a stored message or record into a pi-ai struct and write it back (copyJson and spreads of stored values upstream), and fix those the same way; list them in NOTES. Test with a partial whose responseId comes after timestamp and which holds a field the struct does not model.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2469
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
