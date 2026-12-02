@@ -274,3 +274,4 @@
 {"time": "2026-12-02T01:05:37+01:00", "event": "notes-added", "task": "ai-api-shared", "text": "move V8 JSON.parse messages to pi-js for codemode"}
 {"time": "2026-12-02T01:06:04+01:00", "event": "done", "task": "ai-faux", "commit": "23177919cf281b50134ddf6b5b3844be794dbdc0", "tests": ["packages/ai/test/faux-provider.test.ts: 24 of 24 cases ported, 24 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_ai_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T01:06:04+01:00", "event": "finished", "task": "ai-faux", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T01:06:04+01:00", "event": "claim", "task": "durable-env-node", "slot": 1, "attempt": 1}

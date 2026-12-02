@@ -3478,10 +3478,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- env::node:: env::node_watch::"
 done = "python3 scripts/check-task.py durable-env-node"
 notes = "Processes in their own process group (killpg on abort), file watching with notify (workspace dependency), spill to temp files as upstream."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
