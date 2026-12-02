@@ -320,3 +320,5 @@
 {"time": "2026-12-02T01:29:18+01:00", "event": "notes-added", "task": "durable-env-node-tests", "text": "stub_platform, a temp-file hook instead of TMPDIR"}
 {"time": "2026-12-02T01:29:50+01:00", "event": "done", "task": "durable-session-transaction", "commit": "4347f45a8c3c207a349c0477c36878c82df109d2", "tests": ["(no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; 10 unit tests in crates/pi-durable/src/session/transaction.rs, all passing", "scenarios: 0/120 checks (main: 0/120); pi_durable_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T01:29:50+01:00", "event": "finished", "task": "durable-session-transaction", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T01:29:51+01:00", "event": "claim", "task": "durable-session-core", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T01:29:51+01:00", "event": "audit-claim", "task": "durable-session-transaction", "attempt": 1}
