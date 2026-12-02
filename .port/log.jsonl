@@ -513,3 +513,4 @@
 {"time": "2026-12-02T02:57:43+01:00", "event": "for-david", "task": "ai-oauth-providers", "item": "Real Anthropic and OpenAI Codex logins against the live servers. They need David's accounts. The tests use fetch stubs and local callback servers only."}
 {"time": "2026-12-02T02:57:43+01:00", "event": "finished", "task": "ai-oauth-providers", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:57:43+01:00", "event": "claim", "task": "fix-durable-harness-tool-1", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T02:57:43+01:00", "event": "started", "task": "fix-durable-harness-tool-1", "agent": 2475}

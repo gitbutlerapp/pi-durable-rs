@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 74 done, 0 failed, 0 deferred, 3 running, 67 todo, of 144.
+Tasks: 74 done, 0 failed, 0 deferred, 4 running, 66 todo, of 144.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 27 done
@@ -16,8 +16,8 @@ Tasks: 74 done, 0 failed, 0 deferred, 3 running, 67 todo, of 144.
 
 ## Next
 
-Ready: fix-durable-harness-tool-1, fix-durable-session-tests-1-1, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src.
-Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4).
+Ready: fix-durable-session-tests-1-1, ai-responses-shared, ca-config-auth, mcp-transports, schema-coerce, scenarios-storage, ai-anthropic-src, scenarios-provider.
+Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-scheduler-2 (agent 2472, slot 1), fix-durable-harness-generation-1 (agent 2469, slot 4), fix-durable-harness-tool-1 (agent 2475, slot 3).
 
 ## For David
 
@@ -312,8 +312,6 @@ After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
 
 ## Last events
 
-- 2026-12-02T02:46:28+01:00 finished task=durable-session-tests-1, state=done, outcome=DONE
-- 2026-12-02T02:46:28+01:00 claim task=compat-fixture-dbs, slot=2, attempt=1
 - 2026-12-02T02:46:28+01:00 audit-claim task=durable-session-tests-1, attempt=1
 - 2026-12-02T02:47:28+01:00 started task=compat-fixture-dbs, agent=2470
 - 2026-12-02T02:47:28+01:00 started task=audit:durable-session-tests-1, agent=2471
@@ -342,3 +340,5 @@ After ai-oauth-providers at 2026-12-02T02:57:30+01:00:
 - 2026-12-02T02:57:43+01:00 done task=ai-oauth-providers, commit=de821616a7441890999b7dfa1d32abb6ff62622a
 - 2026-12-02T02:57:43+01:00 for-david task=ai-oauth-providers, item=Real Anthropic and OpenAI Codex logins against the live servers. They need David's accounts. The tests use fetch stubs and local callback servers only.
 - 2026-12-02T02:57:43+01:00 finished task=ai-oauth-providers, state=done, outcome=DONE
+- 2026-12-02T02:57:43+01:00 claim task=fix-durable-harness-tool-1, slot=3, attempt=1
+- 2026-12-02T02:57:43+01:00 started task=fix-durable-harness-tool-1, agent=2475
