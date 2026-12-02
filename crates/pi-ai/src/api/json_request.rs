@@ -16,7 +16,7 @@ use crate::auth::resolve::timeout_signal;
 use crate::models::calculate_cost;
 use crate::types::{
     BaseModel, ProviderError, ProviderHeaders, ProviderRequestOptions, ProviderResponse, Usage,
-    UsageCost, global_fetch,
+    UsageCost, UsageKeyOrder, global_fetch,
 };
 use crate::utils::headers::{headers_to_record, provider_headers_to_record};
 use crate::utils::identity::{ClientIdentityTarget, get_identity_headers};
@@ -317,6 +317,7 @@ pub fn parse_pi_usage<M: BaseModel + ?Sized>(value: &Value, model: &M) -> Option
         image_output: optional_split("imageOutput"),
         total_tokens,
         cost: UsageCost::default(),
+        key_order: UsageKeyOrder::splits_before_total(),
         ..Usage::default()
     };
     match raw_cost.filter(|_| has_provider_cost) {

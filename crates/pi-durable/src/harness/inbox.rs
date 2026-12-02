@@ -807,6 +807,40 @@ pub(crate) mod tests {
         assert_eq!(value["data"], serde_json::json!({ "author": "ada" }));
     }
 
+    #[tokio::test]
+    async fn an_input_entry_keeps_null_data() {
+        // `pickInputEntry` keeps `data: null`: only `undefined` drops it.
+        let entry: InputEntry =
+            serde_json::from_value(serde_json::json!({ "kind": "app.message", "data": null }))
+                .unwrap();
+        assert_eq!(entry.data, Some(serde_json::Value::Null));
+        let session = session_with_root().await;
+        let record = commit(&session, move |tx| {
+            async move {
+                append_input(
+                    tx,
+                    ROOT_CONVERSATION_ID,
+                    &UserMessageContent::Text("hi".to_owned()),
+                    Some(&entry),
+                    7.0,
+                )
+                .await
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        let value = serde_json::to_value(&record).unwrap();
+        let keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, ["kind", "data", "model", "id", "conversationId"]);
+        assert_eq!(value["data"], serde_json::Value::Null);
+    }
+
     #[test]
     fn display_only_writes_have_no_model_head_or_edits() {
         assert!(is_display_only(&EntryDraft::new("app.note")));
@@ -827,6 +861,7 @@ pub(crate) mod tests {
                 { "id": 1, "mode": "steer", "content": "a", "onAbort": "keep" },
                 { "id": 2, "mode": "write", "entry": { "kind": "app.note", "data": null } },
                 { "id": 3, "mode": "followUp", "content": [{ "type": "text", "text": "b" }], "entry": { "kind": "app.x" } },
+                { "id": 4, "mode": "steer", "content": "c", "entry": { "kind": "app.y", "data": null } },
             ]
         });
         let state: InboxState = serde_json::from_value(value.clone()).unwrap();

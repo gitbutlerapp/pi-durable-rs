@@ -81,7 +81,12 @@ pub type UserInput = UserMessageContent;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InputEntry {
     pub kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// `data?: JsonValue`: `null` is a value and is kept, only an absent `data` is `None`.
+    #[serde(
+        default,
+        deserialize_with = "crate::types::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub data: Option<JsonValue>,
 }
 

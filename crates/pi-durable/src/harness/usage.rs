@@ -5,8 +5,6 @@
 //!   on a plain value.
 //! - The `Object.hasOwn` and `Object.defineProperty` guards against prototype keys (`toString`, `__proto__`) have no
 //!   Rust meaning: maps hold only their own keys.
-//! - `recordUsage` stores a key's first usage as serde writes [`Usage`], in its field order with absent optional
-//!   counters left out, where upstream's `copyJson` keeps the key order of the provider's object.
 
 use std::marker::PhantomData;
 use std::sync::{Arc, LazyLock};
@@ -81,7 +79,8 @@ pub async fn record_usage(
         .await?;
     let totals = doc.at(bucket.key()).map_err(AbortReason::error)?;
     match totals.get(key).map_err(AbortReason::error)? {
-        // Providers may leave optional counters `undefined`; drafts take strict JSON, which serde's skips give.
+        // Providers may leave optional counters `undefined`; drafts take strict JSON, which serde's skips give. The
+        // copy keeps the key order of the provider's object (`Usage::key_order`), as `copyJson` does.
         None => totals
             .set(key, usage_json(usage))
             .map_err(AbortReason::error),
@@ -171,7 +170,7 @@ pub fn add_usage_state(sum: &mut UsageState, state: &UsageState) {
 
 #[cfg(test)]
 mod tests {
-    use pi_ai::types::UsageCost;
+    use pi_ai::types::{UsageCost, UsageKeyOrder};
 
     use super::*;
 
@@ -193,7 +192,75 @@ mod tests {
                 total: 0.75,
                 total_from_provider: None,
             },
+            key_order: UsageKeyOrder::default(),
         }
+    }
+
+    /// The keys of the usage `record_usage` stores first for `p/m`.
+    async fn first_usage_keys(usage: Usage) -> Vec<String> {
+        use futures::FutureExt;
+
+        use crate::harness::inbox::tests::{commit, session_with_root};
+        use crate::types::ROOT_CONVERSATION_ID;
+
+        let session = session_with_root().await;
+        let value = commit(&session, move |tx| {
+            async move {
+                record_usage(tx, ROOT_CONVERSATION_ID, UsageBucket::Models, "p/m", &usage).await?;
+                let doc = tx
+                    .doc(
+                        &USAGE_DOC.erased(),
+                        DocArgs::owned(ROOT_CONVERSATION_ID),
+                        None,
+                    )
+                    .await?;
+                Ok(doc.value().map_err(AbortReason::error)?.to_value())
+            }
+            .boxed()
+        })
+        .await
+        .unwrap();
+        value["models"]["p/m"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn record_usage_keeps_the_key_order_of_the_providers_object() {
+        // Anthropic assigns `cacheWrite1h` and `reasoning` to an object that already has `totalTokens` and `cost`.
+        let mut anthropic = usage(1.0, Some(3.0));
+        anthropic.cache_write_1h = Some(0.0);
+        assert_eq!(
+            first_usage_keys(anthropic).await,
+            [
+                "input",
+                "output",
+                "cacheRead",
+                "cacheWrite",
+                "totalTokens",
+                "cost",
+                "cacheWrite1h",
+                "reasoning"
+            ]
+        );
+        // OpenAI Codex builds the object with `reasoning` before `totalTokens`.
+        let mut codex = usage(1.0, Some(3.0));
+        codex.key_order = UsageKeyOrder::splits_before_total();
+        assert_eq!(
+            first_usage_keys(codex).await,
+            [
+                "input",
+                "output",
+                "cacheRead",
+                "cacheWrite",
+                "reasoning",
+                "totalTokens",
+                "cost"
+            ]
+        );
     }
 
     #[test]

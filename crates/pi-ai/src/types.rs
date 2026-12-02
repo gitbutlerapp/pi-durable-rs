@@ -31,6 +31,10 @@
 //!   is a `ProviderError`.
 //! - `StreamFunction`, `ImagesFunction` and `ClassifierFunction` are generic over their options only: models are not
 //!   generic over their API.
+//! - `Usage` keeps the order of its keys in a [`UsageKeyOrder`] field, because providers build the object in
+//!   different orders and stored JSON keeps them: the order it was read with, or the one the provider sets. Without
+//!   one it writes `input, output, cacheRead, cacheWrite, totalTokens, cost`, then the optional counters, the order of
+//!   the object Anthropic, OpenAI Codex and faux start from and append counters to.
 //!
 //! Not ported:
 //! - `ApiOptionsMap`, `ApiStreamOptions`: type-level mapping from an API name to its options type, which Rust can't
@@ -825,8 +829,8 @@ pub struct UsageCost {
     pub total_from_provider: Option<bool>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct Usage {
     pub input: f64,
     pub output: f64,
@@ -847,6 +851,123 @@ pub struct Usage {
     pub image_output: Option<f64>,
     pub total_tokens: f64,
     pub cost: UsageCost,
+    /// The order this usage writes its keys in (crate docs, deviations).
+    #[serde(skip)]
+    pub key_order: UsageKeyOrder,
+}
+
+/// The keys of a stored [`Usage`] in the order a usage without a [`UsageKeyOrder`] writes them: the object every
+/// in-scope provider starts from (`{ input, output, cacheRead, cacheWrite, totalTokens, cost }`, anthropic-messages.ts,
+/// openai-codex-responses.ts, faux.ts), with the optional counters appended in the order Anthropic and `addUsage` set
+/// them.
+pub const USAGE_KEYS: [&str; 9] = [
+    "input",
+    "output",
+    "cacheRead",
+    "cacheWrite",
+    "totalTokens",
+    "cost",
+    "cacheWrite1h",
+    "reasoning",
+    "imageOutput",
+];
+
+/// The order of a [`Usage`]'s keys, as the JavaScript object it stands for had them.
+///
+/// A usage writes the keys its order lists first, in that order, then the others in [`USAGE_KEYS`] order, as
+/// JavaScript appends a key an object did not have. Absent optional counters are left out wherever they are listed.
+/// Equality ignores the order, as `toEqual` does.
+#[derive(Clone, Debug, Default)]
+pub struct UsageKeyOrder(Option<Arc<[&'static str]>>);
+
+impl UsageKeyOrder {
+    /// The order `keys` give; keys that are not usage keys are ignored.
+    pub fn new<'a>(keys: impl IntoIterator<Item = &'a str>) -> Self {
+        Self(Some(
+            keys.into_iter()
+                .filter_map(|key| USAGE_KEYS.iter().copied().find(|known| *known == key))
+                .collect(),
+        ))
+    }
+
+    /// `{ input, output, cacheRead, cacheWrite, reasoning?, imageOutput?, totalTokens, cost }`: the object
+    /// openai-responses-shared.ts builds for a completed response (OpenAI Codex) and json-request.ts `parsePiUsage`
+    /// builds, with the counter splits before `totalTokens`.
+    pub fn splits_before_total() -> Self {
+        Self::new([
+            "input",
+            "output",
+            "cacheRead",
+            "cacheWrite",
+            "reasoning",
+            "imageOutput",
+            "totalTokens",
+            "cost",
+        ])
+    }
+
+    /// Every usage key, in the order this usage writes them.
+    fn keys(&self) -> impl Iterator<Item = &'static str> + '_ {
+        let listed = self.0.as_deref().unwrap_or_default();
+        listed.iter().copied().chain(
+            USAGE_KEYS
+                .iter()
+                .copied()
+                .filter(move |key| !listed.contains(key)),
+        )
+    }
+}
+
+impl PartialEq for UsageKeyOrder {
+    /// Always equal: key order is not part of a usage's value.
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Serialize for Usage {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        for key in self.key_order.keys() {
+            match key {
+                "input" => map.serialize_entry(key, &self.input)?,
+                "output" => map.serialize_entry(key, &self.output)?,
+                "cacheRead" => map.serialize_entry(key, &self.cache_read)?,
+                "cacheWrite" => map.serialize_entry(key, &self.cache_write)?,
+                "totalTokens" => map.serialize_entry(key, &self.total_tokens)?,
+                "cost" => map.serialize_entry(key, &self.cost)?,
+                "cacheWrite1h" => {
+                    if let Some(value) = &self.cache_write_1h {
+                        map.serialize_entry(key, value)?;
+                    }
+                }
+                "reasoning" => {
+                    if let Some(value) = &self.reasoning {
+                        map.serialize_entry(key, value)?;
+                    }
+                }
+                "imageOutput" => {
+                    if let Some(value) = &self.image_output {
+                        map.serialize_entry(key, value)?;
+                    }
+                }
+                _ => unreachable!("USAGE_KEYS lists every usage key"),
+            }
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Usage {
+    /// Reads a usage and the order of its keys.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let object = serde_json::Map::<String, Value>::deserialize(deserializer)?;
+        let key_order = UsageKeyOrder::new(object.keys().map(String::as_str));
+        let mut usage = Usage::deserialize(Value::Object(object)).map_err(D::Error::custom)?;
+        usage.key_order = key_order;
+        Ok(usage)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1733,5 +1854,68 @@ mod tests {
         );
         let read: SystemMessage = serde_json::from_str(&text).unwrap();
         assert_eq!(read, message);
+    }
+
+    fn usage_text(usage: &Usage) -> String {
+        pi_js::stringify(&serde_json::to_value(usage).unwrap())
+    }
+
+    /// A faux usage as fixtures/scenarios/expected/compaction-then-turn/commits.jsonl records it.
+    const FAUX_USAGE: &str = r#"{"input":0,"output":2,"cacheRead":0,"cacheWrite":6,"totalTokens":8,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}"#;
+
+    #[test]
+    fn usage_without_an_order_writes_the_recorded_faux_order() {
+        let usage = Usage {
+            output: 2.0,
+            cache_write: 6.0,
+            total_tokens: 8.0,
+            ..Usage::default()
+        };
+        assert_eq!(usage_text(&usage), FAUX_USAGE);
+        let read: Usage = serde_json::from_str(FAUX_USAGE).unwrap();
+        assert_eq!(usage_text(&read), FAUX_USAGE);
+    }
+
+    /// Anthropic starts from `{ input, output, cacheRead, cacheWrite, totalTokens, cost }` and assigns
+    /// `cacheWrite1h` at `message_start` and `reasoning` at `message_delta` (anthropic-messages.ts), so both follow
+    /// `cost`.
+    #[test]
+    fn usage_without_an_order_appends_optional_counters_after_cost() {
+        let usage = Usage {
+            input: 3.0,
+            output: 5.0,
+            total_tokens: 8.0,
+            cache_write_1h: Some(0.0),
+            reasoning: Some(2.0),
+            ..Usage::default()
+        };
+        let text = r#"{"input":3,"output":5,"cacheRead":0,"cacheWrite":0,"totalTokens":8,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0},"cacheWrite1h":0,"reasoning":2}"#;
+        assert_eq!(usage_text(&usage), text);
+        let read: Usage = serde_json::from_str(text).unwrap();
+        assert_eq!(read, usage);
+        assert_eq!(usage_text(&read), text);
+    }
+
+    /// openai-responses-shared.ts builds `{ input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost }`.
+    #[test]
+    fn usage_with_splits_before_total_writes_reasoning_before_total_tokens() {
+        let mut usage = Usage {
+            input: 3.0,
+            output: 5.0,
+            reasoning: Some(2.0),
+            total_tokens: 8.0,
+            key_order: UsageKeyOrder::splits_before_total(),
+            ..Usage::default()
+        };
+        let text = r#"{"input":3,"output":5,"cacheRead":0,"cacheWrite":0,"reasoning":2,"totalTokens":8,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}"#;
+        assert_eq!(usage_text(&usage), text);
+        let mut read: Usage = serde_json::from_str(text).unwrap();
+        assert_eq!(usage_text(&read), text);
+        // A counter the object lacked is appended, as JavaScript assigns it.
+        usage.cache_write_1h = Some(1.0);
+        read.cache_write_1h = Some(1.0);
+        let appended = r#"{"input":3,"output":5,"cacheRead":0,"cacheWrite":0,"reasoning":2,"totalTokens":8,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0},"cacheWrite1h":1}"#;
+        assert_eq!(usage_text(&usage), appended);
+        assert_eq!(usage_text(&read), appended);
     }
 }

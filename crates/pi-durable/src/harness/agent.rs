@@ -356,12 +356,7 @@ fn is_safe_integer(value: f64) -> bool {
 
 /// A stored copy of a conversation's compaction settings, without undefined fields.
 fn compaction_settings(settings: &CompactionSettings) -> Result<CompactionSettings, AbortReason> {
-    let policy = compaction_fields(&PartialCompactionPolicy {
-        enabled: settings.enabled,
-        reserve_tokens: settings.reserve_tokens,
-        keep_recent_tokens: settings.keep_recent_tokens,
-        background_tokens: settings.background_tokens,
-    })?;
+    // Upstream checks every override before the top-level policy, so an invalid override's error wins.
     let model_overrides = match &settings.model_overrides {
         None => None,
         Some(overrides) => Some(
@@ -371,6 +366,12 @@ fn compaction_settings(settings: &CompactionSettings) -> Result<CompactionSettin
                 .collect::<Result<IndexMap<_, _>, AbortReason>>()?,
         ),
     };
+    let policy = compaction_fields(&PartialCompactionPolicy {
+        enabled: settings.enabled,
+        reserve_tokens: settings.reserve_tokens,
+        keep_recent_tokens: settings.keep_recent_tokens,
+        background_tokens: settings.background_tokens,
+    })?;
     Ok(CompactionSettings {
         enabled: policy.enabled,
         reserve_tokens: policy.reserve_tokens,
@@ -981,6 +982,37 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "compaction.keepRecentTokens must be an integer 0 or more, got -1"
+        );
+        // Overrides are checked before the top-level policy, so an invalid override's error wins.
+        let error = commit(&session, |tx| {
+            async move {
+                configure(
+                    tx,
+                    ROOT_CONVERSATION_ID,
+                    &AgentChange {
+                        compaction: Some(Some(CompactionSettings {
+                            keep_recent_tokens: Some(-1.0),
+                            model_overrides: Some(IndexMap::from([(
+                                "faux/small".to_owned(),
+                                PartialCompactionPolicy {
+                                    reserve_tokens: Some(0.5),
+                                    ..Default::default()
+                                },
+                            )])),
+                            ..Default::default()
+                        })),
+                        ..Default::default()
+                    },
+                )
+                .await
+            }
+            .boxed()
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "compaction.reserveTokens must be an integer 0 or more, got 0.5"
         );
     }
 
