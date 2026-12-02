@@ -10219,3 +10219,42 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-fix-durable-harness-tests-ownership-4-1"
+title = "Fix audit findings in fix-durable-harness-tests-ownership-4"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-ownership.test.ts",
+  "packages/durable/test/harness-submit-in-commit.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_ownership.rs",
+  "crates/pi-durable/tests/upstream/harness_submit_in_commit.rs",
+]
+test_modules = [
+  "harness_ownership",
+  "harness_submit_in_commit",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2084
+priority = 203
+audit = false
+skip_limit = 10
+minutes = 420
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_ownership:: harness_submit_in_commit::"
+done = "python3 scripts/check-task.py fix-fix-durable-harness-tests-ownership-4-1"
+notes = "Fix the findings of the audit of fix-durable-harness-tests-ownership-4 (.port/audits/fix-durable-harness-tests-ownership-4.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/src/session/core_thread.rs:146: upstream (JS) runs nothing between one caller's synchronous calls or before its continuation, and the module header (lines 14-19) and PORTING.md:58 claim the hold runs \"only that caller's calls\"; `hold_with` runs every inbox Entry from any thread, so other threads' calls interleave inside a caller's synchronous stretch or handover.\n- [bug] crates/pi-durable/src/session/core_thread.rs:488: upstream has no handover; a multi-threaded caller that polls a call's result once and then drops it leaves its waker in the slot (Drop only takes `hold`), so `Deliver::send` (line 434-464) parks a Release that nothing frees and blocks the core thread until HOLD_LIMIT (2 s, restarted by every inbox message), stalling core tasks and timers.\n- [bug] crates/pi-durable/src/session/core_thread.rs:339: upstream's call into a stopped loop leaves a pending promise and blocks no thread; once the core stops (the opening runtime shut down, line 232) an `enter`/`call` posts an Entry that is never run or dropped, because the Inbox, kept alive by the caller's own CoreHandle, holds the receiver, so `receiver.recv()` blocks the calling OS thread forever and the panic at line 342 cannot be reached.\n- [missing-check] crates/pi-durable/src/session/core_thread.rs:206: the original finding asked for a test that no core threads leak; the thread is detached and stops only when its Session drops, and no test drops many Sessions (such as 1,000) and checks that the count of `pi-durable-core` threads goes back down.\n- [missing-check] PORTING.md:224: upstream specifies that a `Submission.wait()` continuation starts before the next commit is published; Rust has no test, though one is feasible with the faux provider (tests/ordering/harness_support.rs opens a Harness).\n- [missing-check] PORTING.md:225: upstream specifies that a storage call that rejects after storing publishes its commits, notifies observers and resolves waits, then rejects; Rust has no test, though one is feasible by extending TestStorage with a commit that stores and then rejects.\n- [missing-check] PORTING.md:226: upstream specifies that when a commit's adoption or own observer throws, the later commits of the call are durable, unpublished and `SessionFailed`; Rust has no test, though one is feasible with a throwing observer or adoption.\n- [missing-check] PORTING.md:227: upstream specifies that a scheduler commit with no writes delivers at once and one with writes waits for its publication; Rust has no test, though one is feasible with a test-hooks probe on `commit_internal`.\n- [missing-check] PORTING.md:229: upstream specifies that `onReport` gets a failure once, after the seal; Rust has no test, though one is feasible with a failed Session and an onReport spy.\n- [missing-check] PORTING.md:230: upstream specifies that the scheduler's memory mirrors committed state and its decisions wait for unpublished writers; Rust lists only \"indirectly through scheduler.rs\" and has no named test, though one is feasible with a scheduler probe or reconcile checks against stored records."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

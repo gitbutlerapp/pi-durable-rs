@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:32:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:37:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 221 done, 0 failed, 1 deferred, 4 running, 1 todo, of 227.
+Tasks: 221 done, 0 failed, 1 deferred, 4 running, 2 todo, of 228.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 74 of 79 done
+- Phase 4: 74 of 80 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
-Ready: fix-durable-harness-tests-ownership-3.
+Ready: fix-fix-durable-harness-tests-ownership-4-1, fix-durable-harness-tests-ownership-3.
 Running: fix-durable-harness-tests-signals-1 (agent 2795, slot 4), fix-durable-harness-tests-scheduler-1 (agent 2794, slot 3), fix-durable-harness-tests-telemetry-1 (agent 2793, slot 2), fix-fix-durable-harness-tests-tools-1-1 (agent 2792, slot 1).
 
 ## For David
@@ -99,6 +99,7 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 - 2026-12-02 fix-durable-harness-tests-ownership-4: A caller on a multi-threaded tokio runtime runs in parallel with the Harness core once it has taken a result, so for such a caller the continuation guarantees only promise that it resumed before the core's next step (PORTING.md "Runtime"). Callers on a current-thread runtime, or code run on the core, get upstream's full order. Info only.
+- 2026-12-02 fix-durable-harness-tests-ownership-4: audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked for multi-thread callers, and upstream's continuation runs before the next publication; Rust's continuation tests run "host" callers on single-threaded per-thread runtimes, and PORTING.md:64-65 limits the guarantee for multi-threaded callers to having polled the result, so David must decide whether that weaker guarantee stands or whether the core should hold until the caller's task yields on multi-threaded runtimes too.
 
 Decided:
 
@@ -626,7 +627,7 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
-| fix-durable-harness-tests-ownership-4 | running |  |  |
+| fix-durable-harness-tests-ownership-4 | done | 11 findings, fix task fix-fix-durable-harness-tests-ownership-4-1 | .port/audits/fix-durable-harness-tests-ownership-4.md |
 | fix-durable-harness-tests-tools-1 | done | 3 findings, fix task fix-fix-durable-harness-tests-tools-1-1 | .port/audits/fix-durable-harness-tests-tools-1.md |
 | fix-durable-session-tests-3-1 | done | 4 findings, fix task fix-fix-durable-session-tests-3-1-1 | .port/audits/fix-durable-session-tests-3-1.md |
 | fix-fix-ai-auth-1-1 | done | 0 findings | .port/audits/fix-fix-ai-auth-1-1.md |
@@ -879,10 +880,6 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 
 ## Last events
 
-- 2026-12-02T16:52:22+01:00 claim task=fix-ai-auth-1, slot=1, attempt=1
-- 2026-12-02T16:52:22+01:00 started task=fix-ai-auth-1, agent=2788
-- 2026-12-02T16:59:55+01:00 fix-added task=fix-fix-ai-auth-1-1, source=fix-ai-auth-1, findings=1
-- 2026-12-02T17:00:00+01:00 notes-added task=fix-fix-ai-auth-1-1, text=after -ownership-4: harness/util.rs is in that task's rewrite
 - 2026-12-02T17:00:10+01:00 notes-added task=fix-fix-ai-auth-1-1, text=dependency on -ownership-4 removed: that branch does not touch util.rs, pi-mcp or pi-codemode
 - 2026-12-02T17:00:11+01:00 done task=fix-ai-auth-1, commit=19f5554286906b621885e52fa7a0b0c7ce5b9f37
 - 2026-12-02T17:00:11+01:00 finished task=fix-ai-auth-1, state=done, outcome=DONE
@@ -909,3 +906,7 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 - 2026-12-02T17:32:05+01:00 started task=audit:fix-durable-harness-tests-ownership-4, agent=2796
 - 2026-12-02T17:32:23+01:00 for-david task=fix-durable-harness-tests-ownership-4, item=A caller on a multi-threaded tokio runtime runs in parallel with the Harness core once it has taken a result, so for such a caller the continuation guarantees only promise that it resumed before the core's next step (PORTING.md "Runtime"). Callers on a current-thread runtime, or code run on the core, get upstream's full order. Info only.
 - 2026-12-02T17:32:23+01:00 decision task=fix-durable-sqlite-storage-2, text=stays deferred and is not merged: fix-durable-harness-tests-ownership-4 reached upstream's order with targeted microtasks; one yield per upstream await plus a synchronous SQLite driver cost 7x per commit
+- 2026-12-02T17:37:05+01:00 for-david task=fix-durable-harness-tests-ownership-4, item=audit finding [other] crates/pi-durable/tests/ordering/spec.rs:602: David asked for multi-thread callers, and upstream's continuation runs before the next publication; Rust's continuation tests run "host" callers on single-threaded per-thread runtimes, and PORTING.md:64-65 limits the guarantee for multi-threaded callers to having polled the result, so David must decide whether that weaker guarantee stands or whether the core should hold until the caller's task yields on multi-threaded runtimes too.
+- 2026-12-02T17:37:05+01:00 fix-added task=fix-fix-durable-harness-tests-ownership-4-1, source=fix-durable-harness-tests-ownership-4, findings=10
+- 2026-12-02T17:37:05+01:00 audit-done task=fix-durable-harness-tests-ownership-4, findings=11, fix=fix-fix-durable-harness-tests-ownership-4-1
+- 2026-12-02T17:37:05+01:00 finished task=audit:fix-durable-harness-tests-ownership-4, state=done, outcome=AUDITED

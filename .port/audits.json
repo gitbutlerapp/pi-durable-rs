@@ -581,10 +581,10 @@
   "result": "0 findings"
  },
  "fix-durable-harness-tests-ownership-4": {
-  "status": "running",
+  "status": "done",
   "commit": "7ae4e7493d6a46d1228b5349f8c2098509f954bf",
-  "agent": 2796,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "11 findings, fix task fix-fix-durable-harness-tests-ownership-4-1"
  }
 }
