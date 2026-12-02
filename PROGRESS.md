@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:06:02+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:08:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 210 done, 0 failed, 1 deferred, 3 running, 6 todo, of 220.
+Tasks: 210 done, 0 failed, 1 deferred, 4 running, 5 todo, of 220.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 210 done, 0 failed, 1 deferred, 3 running, 6 todo, of 220.
 
 ## Next
 
-Ready: ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: ca-skills-context, mcp-oauth-2.
+Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), ca-model-runtime-tests-2 (agent 2757, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -111,16 +111,16 @@ Decided:
 
 ## Score
 
-After fix-durable-codemode-tests-1 at 2026-12-02T16:05:49+01:00:
+After durable-harness-tests-tools at 2026-12-02T16:08:48+01:00:
 
-- Upstream cases: 2933 of 3388 passing; 3017 ported, 58 skipped, 84 ignored.
+- Upstream cases: 3002 of 3388 passing; 3086 ported, 58 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 2933 | 0 to 202 | 0 to 132 | 194 |
+| 2026-12-02 | 178 to 3002 | 0 to 202 | 0 to 132 | 195 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -133,7 +133,7 @@ After fix-durable-codemode-tests-1 at 2026-12-02T16:05:49+01:00:
 | pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 114 | 106 | 1 | 8 | 0/0 |
-| pi-durable | 1523 | 1394 | 1389 | 2 | 5 | 122/122 |
+| pi-durable | 1523 | 1463 | 1458 | 2 | 5 | 122/122 |
 | pi-mcp | 177 | 145 | 145 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -147,7 +147,7 @@ After fix-durable-codemode-tests-1 at 2026-12-02T16:05:49+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 266 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 39 |
 | pi-coding-agent | 269 | 116 | 1 | 108 | 0 | 8 | 111 |
-| pi-durable | 1523 | 1482 | 2 | 1618 | 0 | 5 | 534 |
+| pi-durable | 1523 | 1551 | 2 | 1687 | 0 | 5 | 534 |
 | pi-mcp | 177 | 181 | 0 | 179 | 0 | 0 | 34 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 1 |
@@ -675,8 +675,6 @@ After fix-durable-codemode-tests-1 at 2026-12-02T16:05:49+01:00:
 
 ## Last events
 
-- 2026-12-02T15:47:09+01:00 done task=durable-harness-tests-tasks, commit=a58f0ba4d6180cb512fc9cf286e4a19e0817ddea
-- 2026-12-02T15:47:09+01:00 finished task=durable-harness-tests-tasks, state=done, outcome=DONE
 - 2026-12-02T15:47:09+01:00 claim task=durable-harness-tests-telemetry, slot=2, attempt=1
 - 2026-12-02T15:47:09+01:00 audit-claim task=durable-harness-tests-tasks, attempt=1
 - 2026-12-02T15:47:09+01:00 started task=durable-harness-tests-telemetry, agent=2743
@@ -705,3 +703,5 @@ After fix-durable-codemode-tests-1 at 2026-12-02T16:05:49+01:00:
 - 2026-12-02T15:59:39+01:00 started task=fix-durable-codemode-tests-1, agent=2753
 - 2026-12-02T16:06:02+01:00 done task=fix-durable-codemode-tests-1, commit=72cce9220896b6f9ef956769ad777e8a23e792d0
 - 2026-12-02T16:06:02+01:00 finished task=fix-durable-codemode-tests-1, state=done, outcome=DONE
+- 2026-12-02T16:06:02+01:00 claim task=ca-model-runtime-tests-2, slot=4, attempt=1
+- 2026-12-02T16:08:52+01:00 started task=ca-model-runtime-tests-2, agent=2757
