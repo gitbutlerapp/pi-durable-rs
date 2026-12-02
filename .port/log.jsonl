@@ -1568,3 +1568,4 @@
 {"time": "2026-12-02T16:52:22+01:00", "event": "started", "task": "fix-ai-auth-1", "agent": 2788}
 {"time": "2026-12-02T16:59:55+01:00", "event": "fix-added", "task": "fix-fix-ai-auth-1-1", "source": "fix-ai-auth-1", "findings": 1}
 {"time": "2026-12-02T17:00:00+01:00", "event": "notes-added", "task": "fix-fix-ai-auth-1-1", "text": "after -ownership-4: harness/util.rs is in that task's rewrite"}
+{"time": "2026-12-02T17:00:10+01:00", "event": "notes-added", "task": "fix-fix-ai-auth-1-1", "text": "dependency on -ownership-4 removed: that branch does not touch util.rs, pi-mcp or pi-codemode"}
