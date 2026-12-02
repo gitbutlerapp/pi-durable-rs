@@ -1419,3 +1419,5 @@
 {"time": "2026-12-02T14:01:03+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-ownership-4", "text": "point 1 replaced with David's correction (chat 655638); agent 2714 was told directly"}
 {"time": "2026-12-02T14:01:15+01:00", "event": "audit-done", "task": "durable-harness-tests-signals", "findings": 0, "fix": ""}
 {"time": "2026-12-02T14:01:15+01:00", "event": "finished", "task": "audit:durable-harness-tests-signals", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T14:08:33+01:00", "event": "done", "task": "fix-fix-diff-harness-crash-1-2", "commit": "df4db67394eac48f41d2d8a9da62dbc46f911a37", "tests": ["(no upstream test files; kind fix): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential (pi_durable_compat: 76 of 76)"]}
+{"time": "2026-12-02T14:08:33+01:00", "event": "finished", "task": "fix-fix-diff-harness-crash-1-2", "state": "done", "outcome": "DONE"}

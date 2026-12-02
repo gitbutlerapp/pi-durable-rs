@@ -9433,10 +9433,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
 done = "python3 scripts/check-task.py fix-fix-diff-harness-crash-1-2"
 notes = "Fix the findings of the audit of fix-diff-harness-crash-1 (.port/manual/crash-restarts.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/diff/crash.rs (unused_responses, the filter for interrupted generations, from 31330ee): it treats any generation whose status is not \"terminal\" as interrupted and repeating its request, while upstream's recovery sets `restarts` (and repeats or ends the attempt) only for tasks that were \"running\" at the crash. A pending generation in its request phase would be counted wrongly. No current crash point hits it, because every non-terminal generation in its request phase is \"running\" in the recorded runs. Match upstream's condition (status \"running\", and whatever else upstream's recovery checks before it calls interrupted()), and add a crash scenario point or a unit test of unused_responses with a pending generation so the rule is exercised."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2717
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
