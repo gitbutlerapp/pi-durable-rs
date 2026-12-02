@@ -3523,10 +3523,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream --no-run"
 done = "python3 scripts/check-task.py durable-harness-support"
 notes = "Helpers only; done when they compile and the next tasks can use them."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
@@ -3723,10 +3723,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --lib -- codemode::codemode:: codemode::describe:: codemode:: codemode::models:: codemode::output::"
 done = "python3 scripts/check-task.py durable-codemode-src"
 notes = ""
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]

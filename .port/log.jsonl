@@ -581,3 +581,6 @@
 {"time": "2026-12-02T03:40:45+01:00", "event": "finished", "task": "durable-harness-scheduler-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:40:45+01:00", "event": "done", "task": "ca-config-auth", "commit": "ebb2ffbe1e7558a71d0d83b7750c7d690a69598f", "tests": ["packages/coding-agent/test/auth-storage.test.ts: 32 of 32 cases ported, 32 passing, 0 skipped, 0 ignored", "packages/coding-agent/test/resolve-config-value.test.ts: 9 of 9 cases ported, 9 passing, 0 skipped, 0 ignored", "packages/coding-agent/test/runtime-credentials.test.ts: 7 of 7 cases ported, 7 passing, 0 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi-coding-agent: no differential tests (workspace differential 7 of 7)"]}
 {"time": "2026-12-02T03:40:45+01:00", "event": "finished", "task": "ca-config-auth", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-02T03:40:45+01:00", "event": "claim", "task": "durable-harness-support", "slot": 1, "attempt": 1}
+{"time": "2026-12-02T03:40:45+01:00", "event": "claim", "task": "durable-codemode-src", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T03:40:45+01:00", "event": "audit-claim", "task": "durable-harness-scheduler-2", "attempt": 1}
