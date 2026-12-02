@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:37:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:40:32+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 85 done, 0 failed, 0 deferred, 3 running, 62 todo, of 150.
+Tasks: 85 done, 0 failed, 0 deferred, 4 running, 61 todo, of 150.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 85 done, 0 failed, 0 deferred, 3 running, 62 todo, of 150.
 
 ## Next
 
-Ready: schema-coerce, compat-cross-writer, scenarios-storage, scenarios-provider, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
-Running: durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
+Ready: compat-cross-writer, scenarios-storage, scenarios-provider, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker, ca-skills.
+Running: schema-coerce (agent 2487, slot 3), durable-harness-scheduler-2 (agent 2472, slot 1), ca-config-auth (agent 2484, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
 
 ## For David
 
@@ -64,16 +64,16 @@ Found during the port:
 
 ## Score
 
-After mcp-transports at 2026-12-02T03:37:22+01:00:
+After ca-config-auth at 2026-12-02T03:40:31+01:00:
 
-- Upstream cases: 866 of 3388 passing; 912 ported, 13 skipped, 46 ignored.
+- Upstream cases: 914 of 3388 passing; 960 ported, 13 skipped, 46 ignored.
 - Differential tests: 7 of 7 passing.
 - Scenarios: 0 of 40 match TypeScript end to end; checks 0 of 120, provider 0/40, storage 0/40, harness 0/40.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 866 | 0 to 7 | 0 to 0 | 69 |
+| 2026-12-02 | 178 to 914 | 0 to 7 | 0 to 0 | 71 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -84,7 +84,7 @@ After mcp-transports at 2026-12-02T03:37:22+01:00:
 | chord | 299 | 148 | 147 | 0 | 1 | 0/0 |
 | pi-ai | 649 | 377 | 336 | 2 | 41 | 0/0 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
-| pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0/0 |
+| pi-coding-agent | 269 | 48 | 48 | 0 | 0 | 0/0 |
 | pi-durable | 1523 | 147 | 143 | 0 | 4 | 7/7 |
 | pi-mcp | 177 | 58 | 58 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 55 | 55 | 4 | 0 | 0/0 |
@@ -97,8 +97,8 @@ After mcp-transports at 2026-12-02T03:37:22+01:00:
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
 | pi-ai | 649 | 441 | 2 | 662 | 0 | 56 | 140 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
-| pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 314 |
+| pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 55 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 327 |
 | pi-mcp | 177 | 79 | 0 | 78 | 0 | 0 | 19 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -323,8 +323,6 @@ After mcp-transports at 2026-12-02T03:37:22+01:00:
 
 ## Last events
 
-- 2026-12-02T03:14:22+01:00 notes-added task=compat-golden-read, text=typed round trip of every record
-- 2026-12-02T03:14:32+01:00 done task=fix-durable-session-tests-1-2, commit=03f903dafbe82575e64da4d31b380e907f25abbc
 - 2026-12-02T03:14:32+01:00 finished task=fix-durable-session-tests-1-2, state=done, outcome=DONE
 - 2026-12-02T03:14:33+01:00 claim task=fix-durable-harness-generation-3, slot=2, attempt=1
 - 2026-12-02T03:14:33+01:00 started task=fix-durable-harness-generation-3, agent=2482
@@ -353,3 +351,5 @@ After mcp-transports at 2026-12-02T03:37:22+01:00:
 - 2026-12-02T03:32:21+01:00 notes-added task=ai-anthropic-src, text=Unknown content blocks as upstream
 - 2026-12-02T03:37:36+01:00 done task=mcp-transports, commit=63616b0145ba3fa0d8a5af322cb021fc9d693d7b
 - 2026-12-02T03:37:36+01:00 finished task=mcp-transports, state=done, outcome=DONE
+- 2026-12-02T03:37:37+01:00 claim task=schema-coerce, slot=3, attempt=1
+- 2026-12-02T03:40:32+01:00 started task=schema-coerce, agent=2487

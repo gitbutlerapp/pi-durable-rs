@@ -825,7 +825,7 @@ done = "python3 scripts/check-task.py schema-coerce"
 notes = ""
 status = "running"
 attempts = 1
-agent = 0
+agent = 2487
 slot = 3
 reason = ""
 
