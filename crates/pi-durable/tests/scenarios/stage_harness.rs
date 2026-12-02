@@ -13,6 +13,8 @@
 //!   call is in flight and the runtime has had `IDLE_YIELDS` turns in a row without one starting.
 //! - The storage records commits and crashes as `recordingStorage` does: once `crash.afterCommit` batches are stored,
 //!   that `commit()` and every later Storage call of the incarnation fail with "scenario crash".
+//! - A scenario with `database` starts from a copy of that file, as the runner does. `crash.stop` is the runner's
+//!   only: the differential tests stop TypeScript and resume in Rust, not the reverse.
 //!
 //! - The faux provider records each request and the events streamed for it as `fauxSetup` does (`RequestRecorder`),
 //!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
@@ -92,6 +94,12 @@ pub fn check(scenario: &Scenario) -> Outcome {
         Err(error) => return Outcome::Failed(format!("tempdir: {error}")),
     };
     let path = directory.path().join("durable.sqlite");
+    // `database`: start from a copy of that file, as the runner does.
+    if let Some(database) = scenario.spec["database"].as_str()
+        && let Err(error) = copy_database(&scenario.dir.join("../..").join(database), &path)
+    {
+        return Outcome::Failed(format!("database {database}: {error}"));
+    }
     let start = scenario.spec["clock"]["start"]
         .as_f64()
         .unwrap_or(DEFAULT_CLOCK_START);
@@ -137,6 +145,20 @@ pub fn check(scenario: &Scenario) -> Outcome {
         None => Outcome::Ok,
         Some(difference) => Outcome::Differs(format!("dump: {difference}")),
     }
+}
+
+/// `copyDatabase` of the runner: the file and its write-ahead log, if it has one.
+fn copy_database(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::copy(from, to)?;
+    let wal = |path: &Path| {
+        let mut name = path.as_os_str().to_owned();
+        name.push("-wal");
+        std::path::PathBuf::from(name)
+    };
+    if wal(from).exists() {
+        std::fs::copy(wal(from), wal(to))?;
+    }
+    Ok(())
 }
 
 /// The replaced JavaScript globals for one run: a fresh UUIDv7 generator on the scenario's clock, and on drop the
@@ -443,6 +465,18 @@ impl CodemodeSandboxStart for TrackedSandbox {
     }
 }
 
+/// The runner's code mode sandbox, `InlineCodemodeSandbox({ memoryLimitBytes: 64 MiB })` (see `inline_worker_url`).
+pub fn codemode_sandbox() -> Result<pi_codemode::CodemodeSandbox, CodemodeSandboxError> {
+    pi_codemode::CodemodeSandbox::new(pi_codemode::types::CodemodeSandboxOptions {
+        base: pi_codemode::types::CodemodeSandboxBaseOptions {
+            memory_limit_bytes: Some(64 * 1024 * 1024),
+            ..Default::default()
+        },
+        worker_url: Some(inline_worker_url()),
+        ..Default::default()
+    })
+}
+
 /// `INLINE_MAX_STACK_SIZE` and `DEFAULT_INTERRUPT_BUDGET` of upstream's runtime/inline.ts.
 const INLINE_MAX_STACK_SIZE: u32 = 256 * 1024;
 const DEFAULT_INTERRUPT_BUDGET: u64 = 100_000;
@@ -626,15 +660,7 @@ async fn run(scenario: &Scenario, path: &Path, time: Arc<FakeTime>) -> Result<Re
     }
     if !spec["codemode"].is_null() && spec["codemode"] != json!(false) {
         let sandbox =
-            pi_codemode::CodemodeSandbox::new(pi_codemode::types::CodemodeSandboxOptions {
-                base: pi_codemode::types::CodemodeSandboxBaseOptions {
-                    memory_limit_bytes: Some(64 * 1024 * 1024),
-                    ..Default::default()
-                },
-                worker_url: Some(inline_worker_url()),
-                ..Default::default()
-            })
-            .map_err(|error| failed(format!("codemode sandbox: {error}")))?;
+            codemode_sandbox().map_err(|error| failed(format!("codemode sandbox: {error}")))?;
         let mut options = CodemodeToolOptions::new(Arc::new(TrackedSandbox {
             inner: sandbox,
             run: state.clone(),

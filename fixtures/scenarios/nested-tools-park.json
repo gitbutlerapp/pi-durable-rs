@@ -1,0 +1,105 @@
+{
+ "description": "A tool calls two nested tools at once; one completes while the other parks for a while.",
+ "extensions": [
+  {
+   "name": "nested",
+   "tools": [
+    {
+     "name": "read",
+     "description": "The read tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "replay": "safe",
+     "run": [
+      {
+       "output": "line one\n"
+      }
+     ]
+    },
+    {
+     "name": "slow",
+     "description": "The slow tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "replay": "safe",
+     "run": [
+      {
+       "output": "slow\n"
+      },
+      {
+       "sleep": 1000
+      }
+     ]
+    },
+    {
+     "name": "fanout",
+     "description": "The fanout tool",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": true
+     },
+     "run": [
+      {
+       "call": [
+        {
+         "name": "read",
+         "args": {
+          "path": "b.txt"
+         }
+        },
+        {
+         "name": "slow",
+         "args": {
+          "path": "c.txt"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "fanout",
+     "arguments": {}
+    }
+   ]
+  },
+  "Done."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Fan out"
+   }
+  }
+ ]
+}

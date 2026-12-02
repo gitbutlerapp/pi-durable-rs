@@ -22,9 +22,10 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
-mod stage_harness;
-mod stage_provider;
-mod stage_storage;
+// Public, as `load` and `Scenario`, for the differential tests that include this file (tests/diff/main.rs).
+pub mod stage_harness;
+pub mod stage_provider;
+pub mod stage_storage;
 
 /// The check kinds, in the order each scenario runs them.
 const CHECKS: [&str; 4] = ["fixture", "provider", "storage", "harness"];
@@ -121,7 +122,8 @@ fn parse_lines(text: &str, what: &str) -> Result<Vec<Value>, String> {
         .collect()
 }
 
-fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
+/// Loads `<dir>/<name>.json` and TypeScript's run of it from `<dir>/expected/<name>/`.
+pub fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
     let spec = parse(
         &read(&dir.join(format!("{name}.json")))?,
         &format!("{name}.json"),

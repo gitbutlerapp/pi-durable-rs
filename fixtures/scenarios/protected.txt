@@ -1,6 +1,12 @@
 abort-while-tool-sleeps::harness
 abort-while-tool-sleeps::provider
 abort-while-tool-sleeps::storage
+codemode-crash-replay::harness
+codemode-crash-replay::provider
+codemode-crash-replay::storage
+codemode-journal::harness
+codemode-journal::provider
+codemode-journal::storage
 codemode-script::harness
 codemode-script::provider
 codemode-script::storage
@@ -49,6 +55,8 @@ nested-tools-deep::storage
 nested-tools-parallel::harness
 nested-tools-parallel::provider
 nested-tools-parallel::storage
+nested-tools-park::provider
+nested-tools-park::storage
 nested-tools::harness
 nested-tools::provider
 nested-tools::storage

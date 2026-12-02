@@ -1,0 +1,81 @@
+{
+ "description": "Code mode: a script makes tool calls one after another, waits on one that sleeps, calls a global, stores a value and reads the VM clock and generator, so its journal has several entries.",
+ "codemode": true,
+ "extensions": [
+  {
+   "name": "files",
+   "tools": [
+    {
+     "name": "read",
+     "description": "The read tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "replay": "safe",
+     "run": [
+      {
+       "output": "line one\n"
+      }
+     ]
+    },
+    {
+     "name": "slow",
+     "description": "The slow tool",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "additionalProperties": false
+     },
+     "replay": "safe",
+     "run": [
+      {
+       "output": "slow\n"
+      },
+      {
+       "sleep": 1000
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "codemode",
+     "arguments": {
+      "code": "const first = await tools.read({ path: 'a.txt' });\nconst slow = await tools.slow({ path: 'b.txt' });\nconst found = await searchTools('read');\nstore('count', found.length);\nconsole.log(Date.now(), Math.random());\nconst last = await tools.read({ path: 'c.txt' });\nreturn [first, slow, JSON.stringify(found), last, Date.now()].join('\\n');"
+     }
+    }
+   ]
+  },
+  "The script read the files."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Use code mode to read the files"
+   }
+  }
+ ]
+}

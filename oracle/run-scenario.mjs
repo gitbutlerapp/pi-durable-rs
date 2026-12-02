@@ -11,6 +11,8 @@
 // - events.jsonl: what the Session published, in order: {"type": "commit", "seq", "changes"} per CommitPublication,
 //   {"type": "live", "value"} per call of an observer of the root conversation's pi.live document, {"type": "report",
 //   "kind", "message"} per onReport, {"type": "crash", "afterCommit"} and {"type": "reopen"} around a crash.
+// - With crash.stop, the run ends at the crash: durable.sqlite, the SQLite file as the crash left it, and
+//   stopped.json, {"now"}: the clock at the crash, where a process that reopens the file starts its own.
 //
 // Usage: node oracle/run-scenario.mjs <cache dir> <scenario.json> <out dir>
 //
@@ -28,8 +30,8 @@
 
 import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 
@@ -343,6 +345,8 @@ async function main() {
 	rmSync(dir, { recursive: true, force: true });
 	mkdirSync(dir, { recursive: true });
 	const path = join(dir, "durable.sqlite");
+	// Start from a copy of another run's file, such as one a stopped crash left (crash.stop), as a new process would.
+	if (scenario.database !== undefined) copyDatabase(resolve(dirname(scenarioArg), scenario.database), path);
 
 	// The Harness of the current incarnation, also while open() is still creating the root.
 	let opened;
@@ -498,12 +502,16 @@ async function main() {
 	} catch (error) {
 		if (!crashed) throw error;
 	}
+	// With crash.stop the run ends at the crash and leaves its file for another process to reopen.
+	const stop = crashAt !== undefined && scenario.crash.stop === true;
 	if (crashAt !== undefined) {
 		if (!crashed) throw new Error(`scenario ${scenarioArg}: the run made only ${commits.length} commits, fewer than crash.afterCommit`);
 		// The crashed process is gone: drop its timers and wait for its Session to finish failing.
 		await opened?.close(context).catch(() => {});
 		for (let index = 0; index < SCENARIO_IDLE_TURNS; index++) await turn();
 		time.clear();
+	}
+	if (crashAt !== undefined && !stop) {
 		crashed = false;
 		incarnation++;
 		events.push({ type: "reopen" });
@@ -511,7 +519,7 @@ async function main() {
 		await runSteps(state, scenario.crash.steps ?? []);
 		await settle(state.harness.waitForIdle(context));
 	}
-	await settle(state.harness.close(context));
+	if (!stop) await settle(state.harness.close(context));
 
 	mkdirSync(out, { recursive: true });
 	const lines = (items) => items.map((item) => `${JSON.stringify(item)}\n`).join("");
@@ -519,7 +527,17 @@ async function main() {
 	writeFileSync(join(out, "commits.jsonl"), lines(commits));
 	writeFileSync(join(out, "events.jsonl"), lines(events));
 	writeFileSync(join(out, "dump.json"), `${JSON.stringify(dumpDatabase(path), null, 1)}\n`);
+	if (stop) {
+		copyDatabase(path, join(out, "durable.sqlite"));
+		writeFileSync(join(out, "stopped.json"), `${JSON.stringify({ now: time.now })}\n`);
+	}
 	rmSync(dir, { recursive: true, force: true });
+}
+
+// Copies a SQLite file with its write-ahead log, if it has one; no connection writes to it meanwhile.
+function copyDatabase(from, to) {
+	copyFileSync(from, to);
+	if (existsSync(`${from}-wal`)) copyFileSync(`${from}-wal`, `${to}-wal`);
 }
 
 // Request options as JSON: callbacks, the abort signal and options set to undefined left out, as JSON.stringify
