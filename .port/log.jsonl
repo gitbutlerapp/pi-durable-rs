@@ -596,3 +596,4 @@
 {"time": "2026-12-02T03:45:00+01:00", "event": "audit-done", "task": "durable-harness-scheduler-2", "findings": 4, "fix": "fix-durable-harness-scheduler-2-1"}
 {"time": "2026-12-02T03:45:00+01:00", "event": "finished", "task": "audit:durable-harness-scheduler-2", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T03:45:06+01:00", "event": "notes-added", "task": "fix-durable-harness-scheduler-2-1", "text": "check every runtime method's ended guard"}
+{"time": "2026-12-02T03:49:06+01:00", "event": "notes-added", "task": "durable-harness-support", "text": "check runs the upstream test binary, not --no-run"}

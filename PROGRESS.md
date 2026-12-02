@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:45:21+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T03:49:06+01:00; do not edit.
 
 ## Status
 
@@ -96,7 +96,7 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 151 | 0 | 150 | 0 | 1 | 12 |
-| pi-ai | 649 | 441 | 2 | 662 | 0 | 56 | 140 |
+| pi-ai | 649 | 441 | 2 | 663 | 0 | 55 | 144 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 50 | 0 | 50 | 0 | 0 | 55 |
 | pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 327 |
@@ -332,7 +332,6 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 
 ## Last events
 
-- 2026-12-02T03:32:14+01:00 finished task=fix-durable-harness-generation-3, state=done, outcome=DONE
 - 2026-12-02T03:32:14+01:00 claim task=fix-ai-responses-shared-1, slot=2, attempt=1
 - 2026-12-02T03:32:15+01:00 started task=fix-ai-responses-shared-1, agent=2486
 - 2026-12-02T03:32:21+01:00 notes-added task=ai-codex-src, text=Unknown content blocks as upstream
@@ -362,3 +361,4 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 - 2026-12-02T03:45:00+01:00 audit-done task=durable-harness-scheduler-2, findings=4, fix=fix-durable-harness-scheduler-2-1
 - 2026-12-02T03:45:00+01:00 finished task=audit:durable-harness-scheduler-2, state=done, outcome=AUDITED
 - 2026-12-02T03:45:06+01:00 notes-added task=fix-durable-harness-scheduler-2-1, text=check every runtime method's ended guard
+- 2026-12-02T03:49:06+01:00 notes-added task=durable-harness-support, text=check runs the upstream test binary, not --no-run
