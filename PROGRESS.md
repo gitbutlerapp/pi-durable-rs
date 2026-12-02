@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 182 done, 0 failed, 1 deferred, 3 running, 13 todo, of 199.
+Tasks: 182 done, 0 failed, 1 deferred, 4 running, 12 todo, of 199.
 - Phase 0: 6 of 8 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 182 done, 0 failed, 1 deferred, 3 running, 13 todo, of 199.
 
 ## Next
 
-Ready: fix-setup-js-compat-4, fix-diff-harness-crash-1, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks.
-Running: durable-harness-tests-ownership (agent 2653, slot 2), fix-setup-js-compat-5 (agent 2659, slot 4), fix-durable-harness-tests-hooks-1 (agent 2658, slot 3).
+Ready: fix-diff-harness-crash-1, durable-harness-tests-recovery, durable-harness-tests-runs, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry.
+Running: durable-harness-tests-ownership (agent 2653, slot 2), fix-setup-js-compat-4 (agent 2660, slot 1), fix-setup-js-compat-5 (agent 2659, slot 4), fix-durable-harness-tests-hooks-1 (agent 2658, slot 3).
 
 ## For David
 
@@ -624,8 +624,6 @@ After durable-harness-tests-hooks at 2026-12-02T11:29:20+01:00:
 
 ## Last events
 
-- 2026-12-02T11:17:49+01:00 audit-claim task=durable-harness-tests-nested, attempt=1
-- 2026-12-02T11:25:05+01:00 started task=fix-setup-js-compat-5, agent=2648
 - 2026-12-02T11:25:05+01:00 started task=audit:durable-harness-tests-nested, agent=2649
 - 2026-12-02T11:25:15+01:00 done task=durable-harness-tests-inbox, commit=3bd2a45ac3ce7f7e33ca2f221d25a0b0041cf788
 - 2026-12-02T11:25:15+01:00 finished task=durable-harness-tests-inbox, state=done, outcome=DONE
@@ -666,3 +664,5 @@ Remaining caveats:
 
 The disk was full, which broke one test run. Each slot's target directory holds about 120 GB. In my slot, target/debug/build and target/debug/incremental held 118 GB of old build outputs, and I deleted the ones older than an hour.
 - 2026-12-02T12:09:59+01:00 finished task=fix-diff-harness-crash-1, state=done, outcome=REQUEUE
+- 2026-12-02T12:09:59+01:00 claim task=fix-setup-js-compat-4, slot=1, attempt=1
+- 2026-12-02T12:09:59+01:00 started task=fix-setup-js-compat-4, agent=2660
