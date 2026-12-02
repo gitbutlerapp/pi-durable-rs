@@ -384,6 +384,14 @@ impl ConversationViews {
             .expect("a ConversationViews method runs while it is alive")
     }
 
+    // early: needed by durable-harness-tests-lifecycle
+    /// The number of conversation view mounts, for tests that check no cancelled observer kept one; upstream's test
+    /// compares view values by identity, which a Rust value does not have.
+    #[doc(hidden)]
+    pub fn mount_count(&self) -> usize {
+        self.mounts.lock().len()
+    }
+
     /// Report an observer's listener error through the Harness.
     pub fn report(&self, error: AbortReason) {
         self.session.report(error, ReportInfo::ListenerError, None);
