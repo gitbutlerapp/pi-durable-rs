@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:20:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:20:13+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 219 done, 0 failed, 1 deferred, 2 running, 5 todo, of 227.
+Tasks: 220 done, 0 failed, 1 deferred, 1 running, 5 todo, of 227.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
-- Phase 3: 40 of 41 done
+- Phase 3: 41 of 41 done
 - Phase 4: 73 of 79 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
 Ready: none.
-Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-fix-ai-auth-1-1 (agent 2790, slot 1).
+Running: fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
 
@@ -546,6 +546,14 @@ After fix-fix-ai-auth-1-1 at 2026-12-02T17:19:46+01:00:
 | fix-ai-auth-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_toauth_falls_back_to_the_enterprise_domain_then_the_individual_endpoint` | phase 7: github-copilot OAuth flow |
 | fix-ai-auth-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_refresh_preserves_the_enterprise_domain` | phase 7: github-copilot OAuth flow |
 | fix-ai-auth-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `resolves_stored_github_copilot_oauth_credentials_including_per_credential_baseurl` | phase 7: providers/github-copilot.ts and the github-copilot OAuth flow |
+| fix-fix-ai-auth-1-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows |
+| fix-fix-ai-auth-1-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `openai_exposes_chatgpt_oauth_alongside_api_key_auth` | phase 7: providers/openai.ts and the openai-chatgpt OAuth flow |
+| fix-fix-ai-auth-1-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `openrouter_derives_the_api_key_and_keeps_the_permanent_credential_on_refresh` | phase 7: openrouter OAuth flow |
+| fix-fix-ai-auth-1-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `xai_toauth_derives_the_api_key_from_the_access_token` | phase 7: xai OAuth flow |
+| fix-fix-ai-auth-1-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_toauth_derives_baseurl_from_the_token_proxy_endpoint` | phase 7: github-copilot OAuth flow |
+| fix-fix-ai-auth-1-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_toauth_falls_back_to_the_enterprise_domain_then_the_individual_endpoint` | phase 7: github-copilot OAuth flow |
+| fix-fix-ai-auth-1-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `github_copilot_refresh_preserves_the_enterprise_domain` | phase 7: github-copilot OAuth flow |
+| fix-fix-ai-auth-1-1 | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `resolves_stored_github_copilot_oauth_credentials_including_per_credential_baseurl` | phase 7: providers/github-copilot.ts and the github-copilot OAuth flow |
 
 ## Audits
 
@@ -858,6 +866,7 @@ After fix-fix-ai-auth-1-1 at 2026-12-02T17:19:46+01:00:
 | fix-ca-skills-context-1 | 2026-12-02T16:43 | 1 | f743b5b71 |
 | fix-mcp-oauth-2-1 | 2026-12-02T16:52 | 1 | 6f2e29655 |
 | fix-ai-auth-1 | 2026-12-02T17:00 | 1 | 19f555428 |
+| fix-fix-ai-auth-1-1 | 2026-12-02T17:20 | 1 | 06cfd2b83 |
 
 ## Failed and deferred
 
@@ -867,8 +876,6 @@ After fix-fix-ai-auth-1-1 at 2026-12-02T17:19:46+01:00:
 
 ## Last events
 
-- 2026-12-02T16:37:12+01:00 finished task=audit:mcp-oauth-2, state=done, outcome=AUDITED
-- 2026-12-02T16:37:13+01:00 claim task=fix-mcp-oauth-2-1, slot=2, attempt=1
 - 2026-12-02T16:39:08+01:00 started task=fix-mcp-oauth-2-1, agent=2780
 - 2026-12-02T16:39:27+01:00 done task=fix-durable-harness-tests-tools-1, commit=3e1f28a3dfbb096f73c125f1172b4fe3abb990e7
 - 2026-12-02T16:39:27+01:00 finished task=fix-durable-harness-tests-tools-1, state=done, outcome=DONE
@@ -897,3 +904,5 @@ After fix-fix-ai-auth-1-1 at 2026-12-02T17:19:46+01:00:
 - 2026-12-02T17:00:11+01:00 claim task=fix-fix-ai-auth-1-1, slot=1, attempt=1
 - 2026-12-02T17:00:11+01:00 started task=fix-fix-ai-auth-1-1, agent=2790
 - 2026-12-02T17:20:12+01:00 audit-queued task=fix-fix-ai-auth-1-1, text=drop guards across Harness Waiters, codemode, pi-codemode execution, CombinedAbortSignal: check upstream behaviour unchanged when futures run to completion, and the Rust-only drop paths (withdrawn waits, aborted execution) cannot fire for a future that is still awaited
+- 2026-12-02T17:20:13+01:00 done task=fix-fix-ai-auth-1-1, commit=06cfd2b83939ff3fe47a2e268aafd41db6a82684
+- 2026-12-02T17:20:13+01:00 finished task=fix-fix-ai-auth-1-1, state=done, outcome=DONE
