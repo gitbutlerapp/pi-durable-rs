@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:46:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T04:46:40+01:00; do not edit.
 
 ## Status
 
@@ -231,6 +231,7 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
+| fix-durable-harness-tests-lifecycle-1 | todo |  |  |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
 | scenarios-record | done | 4 findings, fix task fix-scenarios-record-1 | .port/audits/scenarios-record.md |
 | scenarios-storage | done | 2 findings, fix task fix-scenarios-storage-1 | .port/audits/scenarios-storage.md |
@@ -356,7 +357,6 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 
 ## Last events
 
-- 2026-12-02T04:39:55+01:00 finished task=durable-images, state=done, outcome=DONE
 - 2026-12-02T04:39:55+01:00 claim task=durable-api, slot=1, attempt=1
 - 2026-12-02T04:39:55+01:00 audit-claim task=ai-codex-src, attempt=1
 - 2026-12-02T04:39:55+01:00 started task=durable-api, agent=2514
@@ -386,3 +386,4 @@ After fix-durable-harness-tests-lifecycle-1 at 2026-12-02T04:45:37+01:00:
 - 2026-12-02T04:46:06+01:00 claim task=fix-durable-images-2, slot=3, attempt=1
 - 2026-12-02T04:46:06+01:00 started task=fix-durable-images-2, agent=2518
 - 2026-12-02T04:46:16+01:00 notes-added task=fix-durable-images-1, text=waits for fix-durable-images-2
+- 2026-12-02T04:46:40+01:00 audit-queued task=fix-durable-harness-tests-lifecycle-1, text=supervisor: ~50 harness methods reshaped to act at the call

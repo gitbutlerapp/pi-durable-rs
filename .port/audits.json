@@ -264,5 +264,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-durable-images-2"
+ },
+ "fix-durable-harness-tests-lifecycle-1": {
+  "status": "todo",
+  "commit": "c962e95520006199b604bfdbe5158c3c2d994085",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
