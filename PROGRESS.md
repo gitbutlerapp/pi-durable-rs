@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:16:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:16:58+01:00; do not edit.
 
 ## Status
 
@@ -679,8 +679,6 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 
 ## Last events
 
-- 2026-12-02T15:50:43+01:00 notes-added task=fix-durable-harness-tests-tasks-1, text=sweep ungated doc(hidden) test hooks across crates
-- 2026-12-02T15:53:32+01:00 done task=fix-durable-harness-tests-structured-1, commit=ef80a6e3611fd7188c82376c8d02e98f2ca7f57d
 - 2026-12-02T15:53:32+01:00 finished task=fix-durable-harness-tests-structured-1, state=done, outcome=DONE
 - 2026-12-02T15:53:32+01:00 audit-done task=fix-fix-ca-skills-1-2, findings=0, fix=
 - 2026-12-02T15:53:32+01:00 finished task=audit:fix-fix-ca-skills-1-2, state=done, outcome=AUDITED
@@ -709,3 +707,5 @@ After durable-harness-tests-telemetry at 2026-12-02T16:14:02+01:00:
 - 2026-12-02T16:16:49+01:00 fix-added task=fix-durable-harness-tests-tools-1, source=durable-harness-tests-tools, findings=2
 - 2026-12-02T16:16:49+01:00 audit-done task=durable-harness-tests-tools, findings=2, fix=fix-durable-harness-tests-tools-1
 - 2026-12-02T16:16:49+01:00 finished task=audit:durable-harness-tests-tools, state=done, outcome=AUDITED
+- 2026-12-02T16:16:58+01:00 notes-added task=fix-durable-harness-tests-tools-1, text=decided: park identity via private id kept by Clone (or Arc::ptr_eq); audited
+- 2026-12-02T16:16:58+01:00 decision task=fix-durable-harness-tests-tools-1, text=ToolPark carries identity (private id or Arc) so a wrapper's equal copy is refused as upstream's Set<ToolPark> refuses it

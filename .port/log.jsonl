@@ -1520,3 +1520,5 @@
 {"time": "2026-12-02T16:16:49+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-tools-1", "source": "durable-harness-tests-tools", "findings": 2}
 {"time": "2026-12-02T16:16:49+01:00", "event": "audit-done", "task": "durable-harness-tests-tools", "findings": 2, "fix": "fix-durable-harness-tests-tools-1"}
 {"time": "2026-12-02T16:16:49+01:00", "event": "finished", "task": "audit:durable-harness-tests-tools", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T16:16:58+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-tools-1", "text": "decided: park identity via private id kept by Clone (or Arc::ptr_eq); audited"}
+{"time": "2026-12-02T16:16:58+01:00", "event": "decision", "task": "fix-durable-harness-tests-tools-1", "text": "ToolPark carries identity (private id or Arc) so a wrapper's equal copy is refused as upstream's Set<ToolPark> refuses it"}
