@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:32:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T17:32:23+01:00; do not edit.
 
 ## Status
 
@@ -98,6 +98,7 @@ Found during the port:
 - 2026-12-02 durable-harness-tests-context: audit finding [other] crates/pi-durable/tests/upstream/harness_view.rs:989: upstream asserts expect(frames[2].value.entries[0]).toBe(frames[1].value.entries[3]), that a splice moves entries and never copies them; Rust compares the two entries by value, for the same type reason as line 459, so the same decision applies.
 - 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
+- 2026-12-02 fix-durable-harness-tests-ownership-4: A caller on a multi-threaded tokio runtime runs in parallel with the Harness core once it has taken a result, so for such a caller the continuation guarantees only promise that it resumed before the core's next step (PORTING.md "Runtime"). Callers on a current-thread runtime, or code run on the core, get upstream's full order. Info only.
 
 Decided:
 
@@ -878,8 +879,6 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 
 ## Last events
 
-- 2026-12-02T16:52:22+01:00 done task=fix-mcp-oauth-2-1, commit=6f2e296554829ba78dabf9760530f85b7630e352
-- 2026-12-02T16:52:22+01:00 finished task=fix-mcp-oauth-2-1, state=done, outcome=DONE
 - 2026-12-02T16:52:22+01:00 claim task=fix-ai-auth-1, slot=1, attempt=1
 - 2026-12-02T16:52:22+01:00 started task=fix-ai-auth-1, agent=2788
 - 2026-12-02T16:59:55+01:00 fix-added task=fix-fix-ai-auth-1-1, source=fix-ai-auth-1, findings=1
@@ -908,3 +907,5 @@ After fix-durable-harness-tests-ownership-4 at 2026-12-02T17:31:27+01:00:
 - 2026-12-02T17:32:05+01:00 started task=fix-durable-harness-tests-scheduler-1, agent=2794
 - 2026-12-02T17:32:05+01:00 started task=fix-durable-harness-tests-signals-1, agent=2795
 - 2026-12-02T17:32:05+01:00 started task=audit:fix-durable-harness-tests-ownership-4, agent=2796
+- 2026-12-02T17:32:23+01:00 for-david task=fix-durable-harness-tests-ownership-4, item=A caller on a multi-threaded tokio runtime runs in parallel with the Harness core once it has taken a result, so for such a caller the continuation guarantees only promise that it resumed before the core's next step (PORTING.md "Runtime"). Callers on a current-thread runtime, or code run on the core, get upstream's full order. Info only.
+- 2026-12-02T17:32:23+01:00 decision task=fix-durable-sqlite-storage-2, text=stays deferred and is not merged: fix-durable-harness-tests-ownership-4 reached upstream's order with targeted microtasks; one yield per upstream await plus a synchronous SQLite driver cost 7x per commit

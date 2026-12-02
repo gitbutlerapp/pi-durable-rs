@@ -1592,3 +1592,5 @@
 {"time": "2026-12-02T17:32:05+01:00", "event": "started", "task": "fix-durable-harness-tests-scheduler-1", "agent": 2794}
 {"time": "2026-12-02T17:32:05+01:00", "event": "started", "task": "fix-durable-harness-tests-signals-1", "agent": 2795}
 {"time": "2026-12-02T17:32:05+01:00", "event": "started", "task": "audit:fix-durable-harness-tests-ownership-4", "agent": 2796}
+{"time": "2026-12-02T17:32:23+01:00", "event": "for-david", "task": "fix-durable-harness-tests-ownership-4", "item": "A caller on a multi-threaded tokio runtime runs in parallel with the Harness core once it has taken a result, so for such a caller the continuation guarantees only promise that it resumed before the core's next step (PORTING.md \"Runtime\"). Callers on a current-thread runtime, or code run on the core, get upstream's full order. Info only."}
+{"time": "2026-12-02T17:32:23+01:00", "event": "decision", "task": "fix-durable-sqlite-storage-2", "text": "stays deferred and is not merged: fix-durable-harness-tests-ownership-4 reached upstream's order with targeted microtasks; one yield per upstream await plus a synchronous SQLite driver cost 7x per commit"}
