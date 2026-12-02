@@ -770,10 +770,11 @@ def headline(score):
 
 def check_stall(data):
     # Notes a stall in the log, and so in PROGRESS.md, once per occurrence. It changes nothing else.
-    kinds = {t["id"]: t["kind"] for t in data["task"]}
+    # Only landings that port upstream test files can move the score. Tool and source-only tasks port none, and fix
+    # tasks change code and tests that are already counted, so their landings never count for a flat score.
+    counts = {t["id"] for t in data["task"] if t["kind"] in ("port", "tests") and t["upstream_tests"]}
     history = scores()
-    # Tool and source-only tasks port no upstream tests, so only landings of the others count for a flat score.
-    moving = [i for i, sc in enumerate(history) if kinds.get(sc["task"]) in ("port", "tests", "fix")]
+    moving = [i for i, sc in enumerate(history) if sc["task"] in counts]
     found = None
     if len(moving) >= STALL_LANDINGS and moving[-STALL_LANDINGS] > 0:
         first = moving[-STALL_LANDINGS]
