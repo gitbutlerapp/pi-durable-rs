@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:29:10+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T12:30:23+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 186 done, 0 failed, 1 deferred, 4 running, 9 todo, of 200.
+Tasks: 186 done, 0 failed, 1 deferred, 4 running, 10 todo, of 201.
 - Phase 0: 8 of 9 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
-- Phase 4: 51 of 60 done
+- Phase 4: 51 of 61 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
-Ready: durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context.
+Ready: fix-durable-harness-tests-ownership-1, durable-harness-tests-scheduler, durable-harness-tests-signals, durable-harness-tests-structured, durable-harness-tests-tasks, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2.
 Running: durable-harness-tests-recovery (agent 2666, slot 4), durable-harness-tests-runs (agent 2668, slot 2), fix-diff-harness-crash-1 (agent 2665, slot 3), fix-setup-js-compat-6 (agent 2664, slot 1).
 
 ## For David
@@ -631,7 +631,6 @@ After durable-harness-tests-ownership at 2026-12-02T12:29:00+01:00:
 
 ## Last events
 
-- 2026-12-02T12:09:47+01:00 claim task=fix-setup-js-compat-5, slot=4, attempt=1
 - 2026-12-02T12:09:47+01:00 started task=fix-durable-harness-tests-hooks-1, agent=2658
 - 2026-12-02T12:09:47+01:00 started task=fix-setup-js-compat-5, agent=2659
 - 2026-12-02T12:09:59+01:00 requeue task=fix-diff-harness-crash-1, reason=the main checkout was dirty when it tried to land, text=4: the crash lost the model request. Upstream retries it after a 2000 ms backoff, which is past `advance: 0`, so the signal step finds no tool task.
@@ -664,3 +663,4 @@ The disk was full, which broke one test run. Each slot's target directory holds 
 - 2026-12-02T12:29:10+01:00 finished task=durable-harness-tests-ownership, state=done, outcome=DONE
 - 2026-12-02T12:29:10+01:00 claim task=durable-harness-tests-runs, slot=2, attempt=1
 - 2026-12-02T12:29:10+01:00 started task=durable-harness-tests-runs, agent=2668
+- 2026-12-02T12:30:23+01:00 fix-added task=fix-durable-harness-tests-ownership-1, source=durable-harness-tests-ownership, findings=2
