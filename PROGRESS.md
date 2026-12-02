@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:33:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:33:28+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 165 done, 0 failed, 0 deferred, 3 running, 22 todo, of 190.
+Tasks: 166 done, 0 failed, 0 deferred, 2 running, 22 todo, of 190.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
 - Phase 2: 34 of 35 done
-- Phase 3: 37 of 39 done
+- Phase 3: 38 of 39 done
 - Phase 4: 37 of 56 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-ai-streaming-json-2, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks.
-Running: fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-provider-tests-1 (agent 2594, slot 3).
+Running: fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2).
 
 ## For David
 
@@ -330,6 +330,31 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 | fix-schema-compiler-2 | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | fix-ai-types-3 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-durable-session-tests-4-1 | crates/pi-durable/tests/upstream/session_adoption.rs | ignore `publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved` | phase 7: JSONL storage |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `passes_fetch_through_streamsimple_to_openai_sdk_adapters` | phase 7: openai-completions, openai-responses, azure-openai-responses |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `uses_fetch_for_mistral_codex_sse_and_pi_messages_http_requests` | phase 7: mistral-conversations, pi-messages |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `passes_fetch_through_streamsimple_to_the_google_genai_sdk_adapters` | phase 7: google-generative-ai, google-vertex |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `keeps_the_global_dispatcher_for_google_adapters_when_no_fetch_is_given` | phase 7: google-generative-ai, google-vertex |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `uses_fetch_for_image_generation` | phase 7: openrouter-chat-images, openrouter-images |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/pre_generation_error.rs | ignore `throws_synchronously_when_auth_is_missing` | phase 7: azure-openai-responses, google-generative-ai, mistral-conversations, openai-completions, openai-responses |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_body_passthrough.rs | ignore `surfaces_the_http_body_reason_instead_of_an_opaque_status_message_openrouter_chat_images` | phase 7: openrouter-chat-images |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `openai_completions_body_blind_text_surfaces_status_body` | phase 7: openai-completions |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `openai_completions_does_not_double_print_the_openrouter_metadata_raw_extra` | phase 7: openai-completions |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `openai_responses_status_only_keeps_the_prefix_and_surfaces_the_body` | phase 7: openai-responses |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `bedrock_body_blind_surfaces_the_gateway_body_instead_of_unknown_unknownerror` | phase 7: bedrock-converse-stream |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_body_regression.rs | ignore `bedrock_preserves_the_sdk_validation_message_when_the_response_body_is_a_stream` | phase 7: bedrock-converse-stream |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_response.rs | ignore `openai_completions_reports_each_failed_attempt_to_onresponse` | phase 7: openai-completions |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_response.rs | ignore `openai_responses_reports_each_failed_attempt_to_onresponse` | phase 7: openai-responses |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_response.rs | ignore `azure_openai_responses_reports_each_failed_attempt_to_onresponse` | phase 7: azure-openai-responses |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/provider_error_response.rs | ignore `google_generative_ai_reports_each_failed_attempt_to_onresponse` | phase 7: google-generative-ai |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: openai-completions |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: openai-completions |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: openai-completions |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: mistral-conversations |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: mistral-conversations |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: mistral-conversations |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: pi-messages |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: pi-messages |
+| fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: pi-messages |
 
 ## Audits
 
@@ -560,6 +585,7 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 | fix-durable-session-tests-4-1 | 2026-12-02T07:59 | 1 | 726d9c9ee |
 | fix-ai-codex-tests-2-1 | 2026-12-02T08:25 | 1 | d08f935c7 |
 | fix-telemetry-memory-2 | 2026-12-02T08:33 | 1 | 79dbfe819 |
+| fix-ai-provider-tests-1 | 2026-12-02T08:33 | 1 | ad01c1dcf |
 
 ## Failed and deferred
 
@@ -568,8 +594,6 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 
 ## Last events
 
-- 2026-12-02T08:10:05+01:00 started task=diff-ai-streams, agent=2591
-- 2026-12-02T08:10:16+01:00 fix-added task=fix-durable-harness-tool-3, source=durable-harness-tool, findings=1
 - 2026-12-02T08:10:44+01:00 fix-added task=fix-ai-codex-tests-2-1, source=ai-codex-tests-2, findings=1
 - 2026-12-02T08:16:23+01:00 done task=ai-models-tests, commit=89126afeee0c5c264250afe055e957e37feb1a27
 - 2026-12-02T08:16:23+01:00 for-david task=ai-models-tests, item=model_cost_tiers.rs has a local port of `openRouterCost` (providers/openrouter-api.ts, phase 7), a cut-down `buildOpenRouterCatalog` (catalog/sources/openrouter.ts) and `getAiGatewayCost` (catalog/sources/vercel-ai-gateway.ts). The catalog generator is out of scope, so these live in the test file. They should be replaced by the real ports when those exist.
@@ -598,3 +622,5 @@ After fix-telemetry-memory-2 at 2026-12-02T08:33:16+01:00:
 - 2026-12-02T08:31:47+01:00 fix-added task=fix-ai-streaming-json-2, source=ai-streaming-json, findings=1
 - 2026-12-02T08:33:27+01:00 done task=fix-telemetry-memory-2, commit=79dbfe8198bc143769328a14d3656f4935c2917d
 - 2026-12-02T08:33:27+01:00 finished task=fix-telemetry-memory-2, state=done, outcome=DONE
+- 2026-12-02T08:33:27+01:00 done task=fix-ai-provider-tests-1, commit=ad01c1dcff2a2e3336e1e48252738398a8e3b37f
+- 2026-12-02T08:33:27+01:00 finished task=fix-ai-provider-tests-1, state=done, outcome=DONE

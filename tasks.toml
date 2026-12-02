@@ -8665,10 +8665,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai --test pi_ai_upstream -- fetch_option:: pre_generation_error:: provider_error_body_passthrough:: provider_error_body_regression:: provider_error_response:: streaming_tool_arguments:: system_message_replay::"
 done = "python3 scripts/check-task.py fix-ai-provider-tests-1"
 notes = "Fix the findings of the audit of ai-provider-tests (.port/manual/ai-provider-tests.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-ai/tests/upstream/{pre_generation_error,fetch_option,provider_error_body_passthrough,provider_error_body_regression,provider_error_response,streaming_tool_arguments}.rs: whole tests are #[ignore = \"phase 7: ...\"] when only some of their providers or rows are phase 7, so the parts that exercise ported providers (anthropic-messages, openai-codex-responses, faux, and any other API already in crates/pi-ai/src/api) never run. For example pre_generation_error's Anthropic and Codex part passes with --ignored but is ignored. Split each such test so every row or provider that is ported runs as its own test with upstream's assertions, and only the phase-7 rows stay ignored with \"phase 7: <api>\". Name the split tests after upstream's case plus the provider. Report the new counts."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2594
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
