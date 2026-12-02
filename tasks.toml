@@ -6717,10 +6717,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- session_cached_storage:: session_documents:: session_definitions:: session_tables::"
 done = "python3 scripts/check-task.py fix-durable-session-tests-1-1"
 notes = "Fix the findings of the audit of durable-session-tests-1 (.port/audits/durable-session-tests-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/session_cached_storage.rs:188: upstream `CountingStorage.task` calls `super.task()`, and MemoryStorage reads the record when called, so in \"keeps a read only when no commit overlapped it\" the read in flight holds the old `pending` record and the cache must drop it; Rust's `CountingStorage::task` calls `yield_now()` before `self.memory.task()`, so the read runs after `written` committed `running` to the backend and returns `running`. The case passes even if CachedStorage kept overlapped reads. Read memory first and yield after it. The module doc at lines 4-6 has the same wrong claim.\n- [weakened-assertion] crates/pi-durable/tests/upstream/session_documents.rs:1474: upstream \"reloads an unloaded document from Storage\" checks `expect(reloaded).not.toBe(loaded)`, which proves `unloadDocuments()` dropped the document and the snapshot read it back; Rust keeps only `assert_eq!(reloaded, loaded)`, and the later items check also passes if nothing was unloaded. It could check that `storage.document_read_count` (or a find_document read) grew after each `unload_documents()`.\n- [bug] crates/pi-durable/tests/upstream/setup_document_retention.rs:21: upstream sets the retention to `Number(forced)`, so an empty `PI_DURABLE_DOCUMENT_RETENTION_MS` gives 0 (evict at once) and hex like `0x10` gives 16; Rust's `forced.trim().parse::<f64>()` gives NaN for both. The comment at line 20 says NaN \"keeps the default\", which is false: upstream and Rust both store NaN as the new default."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 
 [[task]]
