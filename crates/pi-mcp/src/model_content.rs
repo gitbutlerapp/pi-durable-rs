@@ -13,7 +13,8 @@ use futures::future::join_all;
 
 use crate::output_limit::{McpOutputData, McpOutputSaver};
 use crate::protocol::content::{
-    CallToolResult, ContentBlock, LlmContent, ResourceContents, to_llm_content,
+    CallToolResult, ContentBlock, LlmContent, ResourceContents, block_to_llm_content,
+    to_llm_content,
 };
 
 /// How `to_mcp_model_content` handles what the model cannot read inline.
@@ -47,8 +48,9 @@ pub async fn to_mcp_model_content(
     .collect()
 }
 
+/// `toLlmContent({ content: [block] })`, without writing the block to JSON and reading it back.
 fn single_block(block: &ContentBlock) -> Vec<LlmContent> {
-    to_llm_content(&CallToolResult::new(Vec::from([block.clone()])))
+    Vec::from([block_to_llm_content(block)])
 }
 
 /// Model-facing content of one block of `server`'s result.
@@ -194,7 +196,34 @@ fn decode_base64(text: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_base64, extension_of, format_size};
+    use serde_json::json;
+
+    use super::{
+        McpModelContentOptions, decode_base64, extension_of, format_size, to_mcp_model_content,
+    };
+    use crate::protocol::content::{CallToolResult, LlmContent};
+
+    #[test]
+    fn keeps_the_text_of_a_block_whose_meta_nests_past_json_stringify() {
+        let mut meta = json!([]);
+        for _ in 0..pi_js::depth::MAX_DEPTH {
+            meta = serde_json::Value::Array(vec![meta]);
+        }
+        let mut block = json!({ "type": "text", "text": "a", "_meta": {} });
+        block["_meta"]
+            .as_object_mut()
+            .unwrap()
+            .insert("deep".to_string(), meta);
+        let mut result = json!({ "content": [] });
+        result["content"].as_array_mut().unwrap().push(block);
+        let result = CallToolResult::try_from(result).unwrap();
+        let content = futures::executor::block_on(to_mcp_model_content(
+            "s",
+            &result,
+            &McpModelContentOptions::default(),
+        ));
+        assert_eq!(content, Vec::from([LlmContent::text("a")]));
+    }
 
     #[test]
     fn decodes_like_node() {

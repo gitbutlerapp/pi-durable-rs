@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures::FutureExt;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::auth::oauth::device_code::{
     OAuthDeviceCodePollOptions, OAuthDeviceCodePollResult, poll_oauth_device_code_flow,
@@ -66,12 +66,13 @@ fn request_signal(signal: &AbortSignal) -> AbortSignal {
     AbortSignal::any(&[timeout_signal(REQUEST_TIMEOUT_MS), signal.clone()])
 }
 
-/// A response's status and its JSON object body, or `None` when the body is not a JSON object.
-/// `json` is the server's, which nests as deep as `JSON.parse` reads, so it is held in a `DropDeep`.
+/// A response's status and its JSON body when that is an object or an array (`typeof json === "object"`), else
+/// `None`. An array has none of the members the flow reads. `json` is the server's, which nests as deep as
+/// `JSON.parse` reads, so it is held in a `DropDeep`.
 struct JsonResponse {
     status: u16,
     ok: bool,
-    json: Option<pi_js::DropDeep<Map<String, Value>>>,
+    json: Option<pi_js::DropDeep>,
 }
 
 async fn post(
@@ -105,14 +106,11 @@ async fn post(
     .await
 }
 
-async fn read_json(response: reqwest::Response) -> Option<pi_js::DropDeep<Map<String, Value>>> {
+async fn read_json(response: reqwest::Response) -> Option<pi_js::DropDeep> {
     let text = response.text().await.ok()?;
     match pi_js::json_parse(&text).ok()? {
-        Value::Object(json) => Some(pi_js::DropDeep(json)),
-        other => {
-            pi_js::drop_deep(other);
-            None
-        }
+        json @ (Value::Object(_) | Value::Array(_)) => Some(pi_js::DropDeep(json)),
+        _ => None,
     }
 }
 
@@ -122,7 +120,7 @@ fn form(pairs: &[(&str, &str)]) -> String {
         .finish()
 }
 
-fn error_detail(json: Option<&Map<String, Value>>) -> String {
+fn error_detail(json: Option<&Value>) -> String {
     for key in ["error_description", "detail", "message", "error"] {
         if let Some(Value::String(value)) = json.and_then(|json| json.get(key))
             && !value.trim().is_empty()
@@ -146,15 +144,12 @@ fn non_empty_string(value: Option<&Value>) -> Option<String> {
     }
 }
 
-fn json_text(json: &Option<pi_js::DropDeep<Map<String, Value>>>) -> String {
+/// `JSON.stringify(json)`, which throws `RangeError: Maximum call stack size exceeded` for a body nested past the
+/// stack.
+fn json_text(json: Option<&Value>) -> Result<String, pi_js::StackOverflow> {
     match json {
-        Some(json) => {
-            let value = Value::Object(pi_js::depth::clone_object(json));
-            let text = pi_js::stringify(&value);
-            pi_js::drop_deep(value);
-            text
-        }
-        None => "null".into(),
+        Some(json) => pi_js::try_stringify(json),
+        None => Ok("null".into()),
     }
 }
 
@@ -193,7 +188,7 @@ async fn start_device_authorization(
     else {
         return Err(auth_error(format!(
             "Invalid Meta device authorization response: {}",
-            json_text(&response.json)
+            json_text(json)?
         )));
     };
     Ok(DeviceAuthorization {
@@ -383,11 +378,41 @@ mod tests {
     #[test]
     fn error_detail_takes_the_first_non_blank_field() {
         let json = json!({ "error": "bad", "message": "  " , "detail": " why " });
-        assert_eq!(error_detail(json.as_object()), ": why");
+        assert_eq!(error_detail(Some(&json)), ": why");
+        assert_eq!(error_detail(Some(&json!(["error"]))), "");
         assert_eq!(error_detail(None), "");
         assert_eq!(positive_number(Some(&json!(5))), Some(5.0));
         assert_eq!(positive_number(Some(&json!(0))), None);
         assert_eq!(positive_number(Some(&json!("5"))), None);
+    }
+
+    async fn read(body: &'static str) -> Option<pi_js::DropDeep> {
+        read_json(reqwest::Response::from(http::Response::new(body))).await
+    }
+
+    #[tokio::test]
+    async fn keeps_object_and_array_bodies_as_json_text_writes_them() {
+        let array = read("[1,\"a\"]").await;
+        assert_eq!(json_text(array.as_deref()), Ok("[1,\"a\"]".to_string()));
+        let object = read("{\"error\":\"x\"}").await;
+        assert_eq!(
+            json_text(object.as_deref()),
+            Ok("{\"error\":\"x\"}".to_string())
+        );
+        assert!(read("5").await.is_none());
+        assert!(read("null").await.is_none());
+        assert!(read("not json").await.is_none());
+        assert_eq!(json_text(None), Ok("null".to_string()));
+    }
+
+    #[test]
+    fn json_text_of_a_body_nested_past_the_stack_is_a_range_error() {
+        let mut deep = json!([]);
+        for _ in 0..pi_js::MAX_DEPTH {
+            deep = Value::Array(vec![deep]);
+        }
+        assert_eq!(json_text(Some(&deep)), Err(pi_js::StackOverflow));
+        pi_js::drop_deep(deep);
     }
 
     #[tokio::test]

@@ -1,9 +1,11 @@
 //! Port of packages/mcp/src/protocol/content.ts at upstream 0b251093e.
 //!
 //! Deviations:
-//! - `ContentBlock` is an enum tagged by `type`. A block of another type, or one whose fields do not match its
-//!   type, reads as `ContentBlock::Unsupported` with its JSON, which `to_llm_content` reports as upstream's
-//!   `default` branch does.
+//! - `ContentBlock` is an enum tagged by `type`. A block of another type, or one whose required fields (`text`,
+//!   `data` and `mimeType`, `uri` and `name`, `resource`) do not have their declared type, reads as
+//!   `ContentBlock::Unsupported` with its JSON, which `to_llm_content` reports as upstream's `default` branch does.
+//!   Optional members without their declared type read as `None` ([`ContentBlock::read`]), and other members are
+//!   left out, so a block reads at any depth, as upstream's `blockToLlmContent` reads only the members it uses.
 //! - `TextResourceContents | BlobResourceContents` is `ResourceContents`: a resource with `text` is a text resource,
 //!   as upstream's `"text" in resource` decides.
 //! - `structuredContent?: unknown` is `Option<Value>`: `None` is a missing field, `Some(Value::Null)` is `null`.
@@ -136,9 +138,7 @@ impl ResourceContents {
     pub fn read(object: &Map<String, Value>) -> Option<ResourceContents> {
         let uri = str_member(object, "uri")?.to_string();
         let mime_type = str_member(object, "mimeType").map(str::to_string);
-        let meta = object_member(object, "_meta")
-            .map(pi_js::depth::clone_object)
-            .map(DropDeep);
+        let meta = meta_member(object);
         if let Some(text) = str_member(object, "text") {
             return Some(ResourceContents::Text(TextResourceContents {
                 uri,
@@ -184,6 +184,67 @@ pub enum ContentBlock {
     Unsupported(DropDeep),
 }
 
+impl ContentBlock {
+    /// A wire block by its `type`: the members its type declares, without recursion, so a block nested as deep as
+    /// `JSON.parse` reads keeps its text. A block that is not an object, has another type, or whose required members
+    /// do not have their declared type is `Unsupported` with its JSON. Optional members without their declared type
+    /// are `None`, as in [`ResourceContents::read`].
+    pub fn read(block: &Value) -> ContentBlock {
+        ContentBlock::read_known(block).unwrap_or_else(|| {
+            ContentBlock::Unsupported(DropDeep(pi_js::depth::clone_value(block)))
+        })
+    }
+
+    fn read_known(block: &Value) -> Option<ContentBlock> {
+        let object = block.as_object()?;
+        let string = |key: &str| str_member(object, key).map(str::to_string);
+        let annotations = || object_member(object, "annotations").map(ContentAnnotations::read);
+        let meta = || meta_member(object);
+        Some(match str_member(object, "type")? {
+            "text" => ContentBlock::Text(TextContent {
+                text: string("text")?,
+                annotations: annotations(),
+                meta: meta(),
+            }),
+            "image" => ContentBlock::Image(ImageContent {
+                data: string("data")?,
+                mime_type: string("mimeType")?,
+                annotations: annotations(),
+                meta: meta(),
+            }),
+            "audio" => ContentBlock::Audio(AudioContent {
+                data: string("data")?,
+                mime_type: string("mimeType")?,
+                annotations: annotations(),
+                meta: meta(),
+            }),
+            "resource_link" => ContentBlock::ResourceLink(ResourceLinkContent {
+                uri: string("uri")?,
+                name: string("name")?,
+                title: string("title"),
+                description: string("description"),
+                mime_type: string("mimeType"),
+                size: f64_member(object, "size"),
+                annotations: annotations(),
+                meta: meta(),
+            }),
+            "resource" => ContentBlock::Resource(EmbeddedResourceContent {
+                resource: object_member(object, "resource").and_then(ResourceContents::read)?,
+                annotations: annotations(),
+                meta: meta(),
+            }),
+            _ => return None,
+        })
+    }
+}
+
+/// A copy of the `_meta` member when it is an object, made without recursion.
+fn meta_member(object: &Map<String, Value>) -> Option<DropDeep<Map<String, Value>>> {
+    object_member(object, "_meta")
+        .map(pi_js::depth::clone_object)
+        .map(DropDeep)
+}
+
 json_object!(
     /// A `tools/call` result as the server sent it. `content` is required by the spec, but servers that only
     /// return `structuredContent` omit it, so a missing `content` becomes `[]` (`validateCallToolResult`).
@@ -221,16 +282,7 @@ impl CallToolResult {
         self.0
             .get("content")
             .and_then(Value::as_array)
-            .map(|blocks| {
-                blocks
-                    .iter()
-                    .map(|block| {
-                        pi_js::from_value(pi_js::depth::clone_value(block)).unwrap_or_else(|_| {
-                            ContentBlock::Unsupported(DropDeep(pi_js::depth::clone_value(block)))
-                        })
-                    })
-                    .collect()
-            })
+            .map(|blocks| blocks.iter().map(ContentBlock::read).collect())
             .unwrap_or_default()
     }
 
@@ -281,7 +333,7 @@ impl LlmContent {
     }
 }
 
-fn block_to_llm_content(block: &ContentBlock) -> LlmContent {
+pub(crate) fn block_to_llm_content(block: &ContentBlock) -> LlmContent {
     match block {
         ContentBlock::Text(block) => LlmContent::text(block.text.clone()),
         ContentBlock::Image(block) => {
@@ -338,6 +390,84 @@ mod tests {
     use serde_json::json;
 
     use super::{CallToolResult, ContentBlock, LlmContent, to_llm_content};
+
+    /// `depth` arrays inside one another, built without recursion.
+    pub(crate) fn nested_arrays(depth: usize) -> serde_json::Value {
+        let mut value = json!([]);
+        for _ in 1..depth {
+            value = serde_json::Value::Array(vec![value]);
+        }
+        value
+    }
+
+    /// Runs `f` on a thread with a 2 MiB stack, the size of a tokio worker's.
+    pub(crate) fn on_small_stack(f: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn reads_blocks_whose_other_members_nest_past_the_read_depth() {
+        on_small_stack(|| {
+            let depth = pi_js::depth::MAX_READ_DEPTH + 10;
+            let block = |members: serde_json::Value| {
+                let mut block = members.as_object().unwrap().clone();
+                block.insert("extra".to_string(), nested_arrays(depth));
+                block.insert("_meta".to_string(), json!({}));
+                block["_meta"]
+                    .as_object_mut()
+                    .unwrap()
+                    .insert("deep".to_string(), nested_arrays(depth));
+                serde_json::Value::Object(block)
+            };
+            // `json!` writes an interpolated value with serde, which recurses, so the deep blocks go in by hand.
+            let mut result = json!({ "content": [] });
+            result["content"].as_array_mut().unwrap().extend([
+                block(json!({ "type": "text", "text": "a" })),
+                block(json!({ "type": "image", "data": "AAAA", "mimeType": "image/png" })),
+                block(
+                    json!({ "type": "resource", "resource": { "uri": "file:///a", "text": "b" } }),
+                ),
+            ]);
+            let result = CallToolResult::try_from(result).unwrap();
+            let content = result.content();
+            assert!(matches!(&content[0], ContentBlock::Text(text) if text.meta.is_some()));
+            assert_eq!(
+                to_llm_content(&result),
+                Vec::from([
+                    LlmContent::text("a"),
+                    LlmContent::image("AAAA", "image/png"),
+                    LlmContent::text("b"),
+                ])
+            );
+        });
+    }
+
+    #[test]
+    fn reads_optional_members_without_their_type_as_none() {
+        let result = CallToolResult::try_from(json!({
+            "content": [
+                { "type": "text", "text": "a", "annotations": "x", "_meta": 1 },
+                { "type": "resource_link", "uri": "u", "name": "n", "title": 1, "size": "2" },
+                { "type": "text", "text": 1 },
+                "text",
+            ],
+        }))
+        .unwrap();
+        let content = result.content();
+        assert!(
+            matches!(&content[0], ContentBlock::Text(text) if text.annotations.is_none() && text.meta.is_none())
+        );
+        assert!(
+            matches!(&content[1], ContentBlock::ResourceLink(link) if link.title.is_none() && link.size.is_none())
+        );
+        assert!(matches!(content[2], ContentBlock::Unsupported(_)));
+        assert!(matches!(content[3], ContentBlock::Unsupported(_)));
+    }
 
     #[test]
     fn reads_unknown_blocks_as_unsupported() {
