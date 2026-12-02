@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 119 done, 0 failed, 0 deferred, 3 running, 44 todo, of 166.
+Tasks: 119 done, 0 failed, 0 deferred, 4 running, 43 todo, of 166.
 - Phase 0: 4 of 4 done
 - Phase 1: 23 of 30 done
 - Phase 2: 26 of 30 done
@@ -16,8 +16,8 @@ Tasks: 119 done, 0 failed, 0 deferred, 3 running, 44 todo, of 166.
 
 ## Next
 
-Ready: fix-durable-api-3, ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1.
-Running: chord-delta-tracker (agent 2530, slot 2), ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1).
+Ready: ai-codex-tests-1, diff-harness-scenarios, durable-codemode-tests, ca-model-runtime-tests-1, ca-skills, mcp-client, mcp-oauth-1, chord-output.
+Running: chord-delta-tracker (agent 2530, slot 2), ai-anthropic-tests-1 (agent 2533, slot 4), fix-ca-model-runtime-src-1 (agent 2534, slot 1), fix-durable-api-3 (agent 2535, slot 3).
 
 ## For David
 
@@ -379,8 +379,6 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 
 ## Last events
 
-- 2026-12-02T05:12:06+01:00 notes-added task=mcp-client, text=replace stand_in; auth_provider; proxy path
-- 2026-12-02T05:12:06+01:00 done task=mcp-streamable-http, commit=bfa7d35c34b96a6f601a36756f005865a113e9e4
 - 2026-12-02T05:12:06+01:00 finished task=mcp-streamable-http, state=done, outcome=DONE
 - 2026-12-02T05:12:06+01:00 claim task=chord-delta-tracker, slot=2, attempt=1
 - 2026-12-02T05:12:06+01:00 started task=chord-delta-tracker, agent=2530
@@ -409,3 +407,5 @@ After schema-conformance at 2026-12-02T05:22:45+01:00:
 - 2026-12-02T05:22:58+01:00 fix-added task=fix-durable-api-3, source=durable-api, findings=1
 - 2026-12-02T05:23:06+01:00 done task=schema-conformance, commit=740f085f260f444009c3897bf12a4216269e6a5c
 - 2026-12-02T05:23:06+01:00 finished task=schema-conformance, state=done, outcome=DONE
+- 2026-12-02T05:23:07+01:00 claim task=fix-durable-api-3, slot=3, attempt=1
+- 2026-12-02T05:23:07+01:00 started task=fix-durable-api-3, agent=2535

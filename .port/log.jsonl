@@ -819,3 +819,4 @@
 {"time": "2026-12-02T05:23:06+01:00", "event": "done", "task": "schema-conformance", "commit": "740f085f260f444009c3897bf12a4216269e6a5c", "tests": ["packages/schema/test/conformance.test.ts: 1 of 1 cases ported, 1 passing, 0 skipped, 0 ignored", "scenarios: 82/123 checks (main: 82/123); pi_schema_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T05:23:06+01:00", "event": "finished", "task": "schema-conformance", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T05:23:07+01:00", "event": "claim", "task": "fix-durable-api-3", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T05:23:07+01:00", "event": "started", "task": "fix-durable-api-3", "agent": 2535}
