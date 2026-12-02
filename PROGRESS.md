@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:06:19+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T18:06:35+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 222 done, 0 failed, 1 deferred, 4 running, 1 todo, of 228.
+Tasks: 223 done, 0 failed, 1 deferred, 3 running, 1 todo, of 228.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 75 of 80 done
+- Phase 4: 76 of 80 done
 - Phase 5: 21 of 21 done
 
 ## Next
 
 Ready: fix-durable-harness-tests-ownership-3.
-Running: fix-durable-harness-tests-signals-1 (agent 2795, slot 4), fix-durable-harness-tests-scheduler-1 (agent 2794, slot 3), fix-fix-durable-harness-tests-tools-1-1 (agent 2792, slot 1), fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2).
+Running: fix-durable-harness-tests-signals-1 (agent 2795, slot 4), fix-durable-harness-tests-scheduler-1 (agent 2794, slot 3), fix-fix-durable-harness-tests-ownership-4-1 (agent 2804, slot 2).
 
 ## For David
 
@@ -871,6 +871,7 @@ After fix-fix-durable-harness-tests-tools-1-1 at 2026-12-02T18:06:17+01:00:
 | fix-durable-harness-tests-telemetry-1 | 2026-12-02T17:57 | 1 | 2c365dbf2 |
 | fix-ca-skills-context-1 | 2026-12-02T16:43 | 1 | f743b5b71 |
 | fix-mcp-oauth-2-1 | 2026-12-02T16:52 | 1 | 6f2e29655 |
+| fix-fix-durable-harness-tests-tools-1-1 | 2026-12-02T18:06 | 1 | d56cc8bd0 |
 | fix-ai-auth-1 | 2026-12-02T17:00 | 1 | 19f555428 |
 | fix-fix-ai-auth-1-1 | 2026-12-02T17:20 | 1 | 06cfd2b83 |
 
@@ -882,8 +883,6 @@ After fix-fix-durable-harness-tests-tools-1-1 at 2026-12-02T18:06:17+01:00:
 
 ## Last events
 
-- 2026-12-02T17:32:05+01:00 claim task=fix-durable-harness-tests-telemetry-1, slot=2, attempt=1
-- 2026-12-02T17:32:05+01:00 claim task=fix-durable-harness-tests-scheduler-1, slot=3, attempt=1
 - 2026-12-02T17:32:05+01:00 claim task=fix-durable-harness-tests-signals-1, slot=4, attempt=1
 - 2026-12-02T17:32:05+01:00 audit-claim task=fix-durable-harness-tests-ownership-4, attempt=1
 - 2026-12-02T17:32:05+01:00 started task=fix-fix-durable-harness-tests-tools-1-1, agent=2792
@@ -912,3 +911,5 @@ After fix-fix-durable-harness-tests-tools-1-1 at 2026-12-02T18:06:17+01:00:
 - 2026-12-02T17:57:02+01:00 audit-claim task=fix-durable-harness-tests-telemetry-1, attempt=1
 - 2026-12-02T18:06:19+01:00 started task=fix-fix-durable-harness-tests-ownership-4-1, agent=2804
 - 2026-12-02T18:06:19+01:00 started task=audit:fix-durable-harness-tests-telemetry-1, agent=2805
+- 2026-12-02T18:06:35+01:00 done task=fix-fix-durable-harness-tests-tools-1-1, commit=d56cc8bd0e7903e3dcca547465b20a2194d940c9
+- 2026-12-02T18:06:35+01:00 finished task=fix-fix-durable-harness-tests-tools-1-1, state=done, outcome=DONE
