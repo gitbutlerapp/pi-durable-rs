@@ -949,3 +949,4 @@
 {"time": "2026-12-02T06:49:21+01:00", "event": "fix-added", "task": "fix-diff-chord-delta-1", "source": "diff-chord-delta", "findings": 1}
 {"time": "2026-12-02T06:49:21+01:00", "event": "audit-done", "task": "diff-chord-delta", "findings": 3, "fix": "fix-diff-chord-delta-1"}
 {"time": "2026-12-02T06:49:21+01:00", "event": "finished", "task": "audit:diff-chord-delta", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-02T06:49:27+01:00", "event": "notes-added", "task": "fix-diff-chord-delta-1", "text": "keep refusal for >=2^64, record in PORTING.md; cover integer segments on objects"}

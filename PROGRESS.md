@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:49:21+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T06:49:27+01:00; do not edit.
 
 ## Status
 
@@ -427,7 +427,6 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 
 ## Last events
 
-- 2026-12-02T06:27:59+01:00 started task=fix-chord-delta-core-2, agent=2556
 - 2026-12-02T06:27:59+01:00 started task=diff-chord-delta, agent=2557
 - 2026-12-02T06:28:21+01:00 audit-queued task=mcp-client, text=supervisor: MCP client the app calls; lenient result reading
 - 2026-12-02T06:28:24+01:00 audit-claim task=mcp-client, attempt=1
@@ -457,3 +456,4 @@ After diff-chord-delta at 2026-12-02T06:45:09+01:00:
 - 2026-12-02T06:49:21+01:00 fix-added task=fix-diff-chord-delta-1, source=diff-chord-delta, findings=1
 - 2026-12-02T06:49:21+01:00 audit-done task=diff-chord-delta, findings=3, fix=fix-diff-chord-delta-1
 - 2026-12-02T06:49:21+01:00 finished task=audit:diff-chord-delta, state=done, outcome=AUDITED
+- 2026-12-02T06:49:27+01:00 notes-added task=fix-diff-chord-delta-1, text=keep refusal for >=2^64, record in PORTING.md; cover integer segments on objects
