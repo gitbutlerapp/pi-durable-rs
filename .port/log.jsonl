@@ -485,3 +485,5 @@
 {"time": "2026-12-02T02:46:28+01:00", "event": "finished", "task": "durable-session-tests-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T02:46:28+01:00", "event": "claim", "task": "compat-fixture-dbs", "slot": 2, "attempt": 1}
 {"time": "2026-12-02T02:46:28+01:00", "event": "audit-claim", "task": "durable-session-tests-1", "attempt": 1}
+{"time": "2026-12-02T02:47:28+01:00", "event": "started", "task": "compat-fixture-dbs", "agent": 2470}
+{"time": "2026-12-02T02:47:28+01:00", "event": "started", "task": "audit:durable-session-tests-1", "agent": 2471}

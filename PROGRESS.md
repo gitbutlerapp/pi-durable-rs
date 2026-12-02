@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:46:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T02:47:28+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 71 done, 0 failed, 0 deferred, 3 running, 68 todo, of 142.
+Tasks: 71 done, 0 failed, 0 deferred, 4 running, 67 todo, of 142.
 - Phase 0: 4 of 4 done
 - Phase 1: 18 of 29 done
 - Phase 2: 19 of 26 done
@@ -16,8 +16,8 @@ Tasks: 71 done, 0 failed, 0 deferred, 3 running, 68 todo, of 142.
 
 ## Next
 
-Ready: compat-fixture-dbs, ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff.
-Running: durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
+Ready: ai-oauth-providers, ai-responses-shared, ca-config-auth, schema-coerce, scenarios-storage, scenarios-provider, chord-delta-diff, chord-delta-pending.
+Running: compat-fixture-dbs (agent 2470, slot 2), durable-harness-tool (agent 2462, slot 1), mcp-protocol (agent 2466, slot 3), fix-durable-harness-generation-1 (agent 2469, slot 4).
 
 ## For David
 
@@ -60,7 +60,7 @@ Found during the port:
 
 ## Score
 
-After durable-session-tests-1 at 2026-12-02T02:46:07+01:00:
+After durable-harness-tool at 2026-12-02T02:47:24+01:00:
 
 - Upstream cases: 785 of 3388 passing; 837 ported, 13 skipped, 52 ignored.
 - Differential tests: 0 of 0 passing.
@@ -69,7 +69,7 @@ After durable-session-tests-1 at 2026-12-02T02:46:07+01:00:
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
-| 2026-12-02 | 178 to 785 | 0 to 0 | 0 to 0 | 55 |
+| 2026-12-02 | 178 to 785 | 0 to 0 | 0 to 0 | 56 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -90,11 +90,11 @@ After durable-session-tests-1 at 2026-12-02T02:46:07+01:00:
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 151 | 0 | 150 | 0 | 1 | 7 |
+| chord | 299 | 151 | 0 | 150 | 0 | 1 | 10 |
 | pi-ai | 649 | 424 | 2 | 639 | 0 | 62 | 114 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 38 |
 | pi-coding-agent | 269 | 0 | 0 | 0 | 0 | 0 | 53 |
-| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 280 |
+| pi-durable | 1523 | 177 | 0 | 267 | 0 | 4 | 297 |
 | pi-mcp | 177 | 0 | 0 | 0 | 0 | 0 | 0 |
 | pi-schema | 329 | 55 | 4 | 55 | 0 | 0 | 66 |
 | pi-telemetry | 33 | 26 | 0 | 26 | 0 | 0 | 0 |
@@ -209,7 +209,7 @@ After durable-session-tests-1 at 2026-12-02T02:46:07+01:00:
 | durable-search | done | 0 findings | .port/audits/durable-search.md |
 | durable-session-core | done | 1 findings, fix task fix-durable-session-core-2 | .port/audits/durable-session-core.md |
 | durable-session-helpers | done | 0 findings | .port/audits/durable-session-helpers.md |
-| durable-session-tests-1 | todo |  |  |
+| durable-session-tests-1 | running |  |  |
 | durable-session-transaction | done | 0 findings | .port/audits/durable-session-transaction.md |
 | durable-sqlite-schema | done | 0 findings | .port/audits/durable-sqlite-schema.md |
 | durable-sqlite-storage | done | 2 findings, fix task fix-durable-sqlite-storage-1 | .port/audits/durable-sqlite-storage.md |
@@ -305,10 +305,6 @@ After durable-session-tests-1 at 2026-12-02T02:46:07+01:00:
 
 ## Last events
 
-- 2026-12-02T02:29:17+01:00 started task=audit:durable-harness-generation, agent=2465
-- 2026-12-02T02:29:34+01:00 notes-added task=durable-harness-scheduler-2, text=provider sessions, ended_by_crashes, end-to-end generation
-- 2026-12-02T02:32:19+01:00 done task=durable-harness-tasks, commit=2b3a14ee89b4e952d30c2de38389abcdf99c588c
-- 2026-12-02T02:32:19+01:00 for-david task=durable-harness-tasks, item=compaction.rs gives `ensure_provider_session_id` a scratch provider-session set, because a phase handler cannot reach the scheduler's `provider_session_ids`. As a result, the Harness close does not see a provider session that only a compaction used. Fix this once scheduler-1 exposes its set per task (for example `scheduler::provider_sessions(task_id)`). The deviation is recorded in the file header.
 - 2026-12-02T02:32:19+01:00 finished task=durable-harness-tasks, state=done, outcome=DONE
 - 2026-12-02T02:32:19+01:00 claim task=mcp-protocol, slot=3, attempt=1
 - 2026-12-02T02:32:19+01:00 audit-claim task=durable-harness-tasks, attempt=1
@@ -335,3 +331,7 @@ After durable-session-tests-1 at 2026-12-02T02:46:07+01:00:
 - 2026-12-02T02:46:28+01:00 for-david task=durable-session-tests-1, item=session_documents::adopts_by_pointer_swap_and_shares_operation_payloads_with_the_published_revision: the early tracker in crates/chord/src/delta/tracker.rs stores the op ["s",["other","label"],"y"] where upstream stores ["s",["other"],{"label":"y"}]. Remove the ignore when chord-delta-tracker lands.
 - 2026-12-02T02:46:28+01:00 for-david task=durable-session-tests-1, item=session_documents::writes_and_publishes_replayable_nonempty_structural_no_ops: in the early tracker, shift then unshift is a no-op and writes no commit, where upstream writes a nonempty delta. Remove the ignore when chord-delta-tracker lands.
 - 2026-12-02T02:46:28+01:00 finished task=durable-session-tests-1, state=done, outcome=DONE
+- 2026-12-02T02:46:28+01:00 claim task=compat-fixture-dbs, slot=2, attempt=1
+- 2026-12-02T02:46:28+01:00 audit-claim task=durable-session-tests-1, attempt=1
+- 2026-12-02T02:47:28+01:00 started task=compat-fixture-dbs, agent=2470
+- 2026-12-02T02:47:28+01:00 started task=audit:durable-session-tests-1, agent=2471

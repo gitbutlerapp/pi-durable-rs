@@ -1808,7 +1808,7 @@ done = "python3 scripts/check-task.py compat-fixture-dbs"
 notes = "Extend scripts/oracle-build.sh to build tags v1.3.0 (schema v1) and v1.6.1 (schema v2) into .cache/upstream/<tag>/ the same way (git archive of the tag; never check out in the mirror). oracle/make-fixture-db.mjs writes a database with every built-in record kind using the faux provider. Write fixtures/db/v1.sqlite, v2.sqlite, v3.sqlite (small, committed). Test: copy each, let TypeScript at the pin migrate one copy and Rust the other; `sqlite3 .dump` outputs equal; then Rust reads every record."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2470
 slot = 2
 reason = ""
 
