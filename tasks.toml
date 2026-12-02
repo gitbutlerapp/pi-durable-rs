@@ -4742,10 +4742,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tools:: harness_tool_gates:: harness_tool_parks::"
 done = "python3 scripts/check-task.py durable-harness-tests-tools"
 notes = "Fixes to harness/ and session/ are expected; keep them minimal and rebase often, since other harness test tasks touch the same files."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 
 [[task]]
