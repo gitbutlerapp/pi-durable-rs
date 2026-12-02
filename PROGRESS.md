@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T22:45:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T22:51:01+01:00; do not edit.
 
 ## Status
 
@@ -904,7 +904,6 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 
 ## Last events
 
-- 2026-12-02T20:12:17+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-tools-1-1-1-1-1, state=done, outcome=DONE
 - 2026-12-02T20:23:14+01:00 done task=fix-fix-durable-harness-tests-telemetry-1-1, commit=91f7ef4828f3cd2ea4891d61fcce36fb411633a5
 - 2026-12-02T20:23:14+01:00 finished task=fix-fix-durable-harness-tests-telemetry-1-1, state=done, outcome=DONE
 - 2026-12-02T20:23:16+01:00 audit-claim task=fix-fix-durable-harness-tests-telemetry-1-1, attempt=1
@@ -934,3 +933,4 @@ After fix-fix-fix-durable-harness-tests-ownership-4-1-1 at 2026-12-02T21:48:59+0
 - 2026-12-02T21:54:16+01:00 notes-added task=fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1, text=no work on the opener's runtime; lazy settings; run_on_core sweep; deterministic codemode test; audited
 - 2026-12-02T22:17:25+01:00 for-david task=guard, item=Info: free disk fell from 456 GB at about 15:45 to 233 GB at 22:15, now about 60 GB an hour, from causes outside the port (the port's slots stay at about 82 GB; /private/tmp, which holds the app factory's reviewer and investigator build dirs, grew from 66 GB to 87 GB). At this rate the disk is full in about 4 hours, and port builds fail once it is. The supervisor does not delete anything outside the port.
 - 2026-12-02T22:45:33+01:00 decided task=guard, ref_time=2026-12-02T22:17:25+01:00, ref_item=Info: free disk fell from 456 GB at about 15:45 to 233 GB at 22:15, now about 60, decision=Resolved on its own: free disk was back at 353 GB at 22:45, after something outside the port freed about 120 GB.
+- 2026-12-02T22:51:01+01:00 decision task=guard, text=David, 2026-12-02: no disk-space updates to him. The supervisor handles disk on its own and mentions it only if it stops the port.
