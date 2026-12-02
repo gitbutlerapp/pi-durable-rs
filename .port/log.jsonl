@@ -936,3 +936,4 @@
 {"time": "2026-12-02T06:40:16+01:00", "event": "done", "task": "fix-diff-harness-scenarios-1", "commit": "2b92895f5f4358ddfe56285bf4fad87b33f50ed9", "tests": ["(no upstream test files in this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 123/123 checks (main: 123/123); pi-durable: pi_durable_compat 76 of 76 differential, pi_durable_diff 0 of 0"]}
 {"time": "2026-12-02T06:40:16+01:00", "event": "finished", "task": "fix-diff-harness-scenarios-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T06:40:16+01:00", "event": "claim", "task": "diff-schema", "slot": 2, "attempt": 1}
+{"time": "2026-12-02T06:40:17+01:00", "event": "started", "task": "diff-schema", "agent": 2560}
