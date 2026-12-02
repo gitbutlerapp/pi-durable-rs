@@ -9553,3 +9553,51 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-fix-ca-skills-1-2"
+title = "Fix audit findings in fix-ca-skills-1"
+phase = 5
+kind = "fix"
+crate = "pi-coding-agent"
+depends_on = []
+upstream_src = [
+  "packages/coding-agent/src/core/skills.ts",
+  "packages/coding-agent/src/utils/frontmatter.ts",
+  "packages/coding-agent/src/core/source-info.ts",
+  "packages/coding-agent/src/core/diagnostics.ts",
+]
+upstream_tests = [
+  "packages/coding-agent/test/skills.test.ts",
+  "packages/coding-agent/test/frontmatter.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = [
+  "crates/pi-coding-agent/src/core/skills.rs",
+  "crates/pi-coding-agent/src/utils/frontmatter.rs",
+  "crates/pi-coding-agent/src/core/source_info.rs",
+  "crates/pi-coding-agent/src/core/diagnostics.rs",
+]
+rust_tests = [
+  "crates/pi-coding-agent/tests/upstream/skills.rs",
+  "crates/pi-coding-agent/tests/upstream/frontmatter.rs",
+]
+test_modules = [
+  "skills",
+  "frontmatter",
+]
+upstream_cases = 0
+src_lines = 643
+test_lines = 494
+priority = 189
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- skills:: frontmatter::"
+done = "python3 scripts/check-task.py fix-fix-ca-skills-1-2"
+notes = "Fix the findings of the audit of fix-ca-skills-1 (.port/manual/yaml-set-key.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-yaml (key stringification of collection keys, nodes/to_js.rs and the stringify path it uses): the random fuzz crates/pi-yaml/tests/diff/parse.rs::generated_documents_match_upstream found \"!!set {a: }: a\\n\" during durable-harness-tests-scheduler's first land run (b372a52): Rust gives the key \"{ a: }\" and upstream gives \"{ a }\". A !!set written in flow style holds keys with null values, and upstream's stringify writes a Set's (or a null-valued pair's) flow form without the \": \". Find the rule in yaml 2.9.0 (.cache/upstream/v1.3.0/node_modules/yaml/dist: stringify/stringifyCollection, stringifyPair, the set tag's toString, and toJS's key stringify with its options) and port it exactly, then check related shapes against the oracle: `!!set {a: , b: }`, `? !!set {a: }`, nested sets, a plain `{a: }` key (not a set), `!!omap` keys, and block-style sets as keys. Add each as a fixed case in the diff test, and make the generator produce tagged collections as keys more often so this class is covered on every run, not only when the random generator happens to hit it. Report the seed policy of the fuzz (fixed or random per run); if it is random per run, print the seed on failure so a failure can be replayed."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+

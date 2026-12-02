@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:32:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T14:32:45+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 201 done, 0 failed, 1 deferred, 4 running, 7 todo, of 213.
+Tasks: 201 done, 0 failed, 1 deferred, 4 running, 8 todo, of 214.
 - Phase 0: 11 of 11 done
 - Phase 1: 38 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
 - Phase 4: 63 of 70 done
-- Phase 5: 15 of 18 done
+- Phase 5: 15 of 19 done
 
 ## Next
 
-Ready: durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Ready: fix-fix-ca-skills-1-2, durable-harness-tests-telemetry, durable-harness-tests-tools, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
 Running: durable-harness-tests-structured (agent 2725, slot 1), durable-harness-tests-tasks (agent 2727, slot 2), fix-codemode-vm-1 (agent 2723, slot 4), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
 
 ## For David
@@ -661,7 +661,6 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 
 ## Last events
 
-- 2026-12-02T13:58:51+01:00 finished task=fix-durable-env-node-tests-1, state=done, outcome=DONE
 - 2026-12-02T13:58:52+01:00 claim task=fix-fix-diff-harness-crash-1-2, slot=1, attempt=1
 - 2026-12-02T13:58:52+01:00 started task=fix-fix-diff-harness-crash-1-2, agent=2717
 - 2026-12-02T13:59:04+01:00 fix-added task=fix-durable-harness-tests-signals-1, source=durable-harness-tests-signals, findings=1
@@ -691,3 +690,4 @@ After fix-codemode-vm-1 at 2026-12-02T14:32:16+01:00:
 - 2026-12-02T14:29:09+01:00 audit-claim task=durable-harness-tests-scheduler, attempt=1
 - 2026-12-02T14:32:20+01:00 started task=durable-harness-tests-tasks, agent=2727
 - 2026-12-02T14:32:20+01:00 started task=audit:durable-harness-tests-scheduler, agent=2728
+- 2026-12-02T14:32:45+01:00 fix-added task=fix-fix-ca-skills-1-2, source=fix-ca-skills-1, findings=1

@@ -1439,3 +1439,4 @@
 {"time": "2026-12-02T14:29:09+01:00", "event": "audit-claim", "task": "durable-harness-tests-scheduler", "attempt": 1}
 {"time": "2026-12-02T14:32:20+01:00", "event": "started", "task": "durable-harness-tests-tasks", "agent": 2727}
 {"time": "2026-12-02T14:32:20+01:00", "event": "started", "task": "audit:durable-harness-tests-scheduler", "agent": 2728}
+{"time": "2026-12-02T14:32:45+01:00", "event": "fix-added", "task": "fix-fix-ca-skills-1-2", "source": "fix-ca-skills-1", "findings": 1}
