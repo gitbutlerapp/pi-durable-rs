@@ -631,3 +631,5 @@
 {"time": "2026-12-02T04:05:41+01:00", "event": "claim", "task": "ai-anthropic-src", "slot": 4, "attempt": 1}
 {"time": "2026-12-02T04:07:01+01:00", "event": "started", "task": "ai-anthropic-src", "agent": 2498}
 {"time": "2026-12-02T04:07:09+01:00", "event": "fix-added", "task": "fix-durable-codemode-src-1", "source": "durable-codemode-src", "findings": 1}
+{"time": "2026-12-02T04:07:18+01:00", "event": "done", "task": "scenarios-storage", "commit": "c504eb8e5b5fb60980166703004b2c3ed1f25c1d", "tests": ["(no upstream test files for this tool task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 40/120 checks (main: 0/120), with storage at 40/40, provider at 0/40 and harness at 0/40; pi_durable_compat: 7 of 7 differential, pi_durable_diff: 0 of 0 differential"]}
+{"time": "2026-12-02T04:07:18+01:00", "event": "finished", "task": "scenarios-storage", "state": "done", "outcome": "DONE"}

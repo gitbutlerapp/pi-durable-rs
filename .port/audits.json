@@ -208,5 +208,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "0 findings"
+ },
+ "scenarios-storage": {
+  "status": "todo",
+  "commit": "c504eb8e5b5fb60980166703004b2c3ed1f25c1d",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
