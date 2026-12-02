@@ -1201,6 +1201,9 @@ impl SessionImpl {
                 unstored = Some(error);
             }
         }
+        // The host dispatch of the last publication (`notify_hosts()`) is a task of its own, where upstream's is a
+        // microtask that runs before this continuation: let it run before the observers end.
+        tokio::task::yield_now().await;
         let (observers, end) = {
             let mut state = self.state.lock();
             let observers: Vec<_> = state.commit_listeners.drain(..).map(|(_, o)| o).collect();

@@ -25,7 +25,10 @@
 //! - The overloads of `entry` and `appendEntry` that take an entry token are `entry_of` and `append_typed_entry`.
 //! - `settleSubmission` and `placeSubmission` return the error for a settled transaction; through [`Tx`], whose
 //!   methods return nothing, they panic with it, which a callback's `&dyn Tx` cannot reach.
+//! - Rust only, for tests: [`spy_adopt`] and [`spy_adopt_held`] stand in for upstream's
+//!   `vi.spyOn(Transaction.prototype, "adopt" | "adoptHeld")`, as Rust has no prototype to patch.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -68,6 +71,38 @@ use super::forks::prepare_fork_document_copies;
 use super::keys::{TouchGate, document_key, incarnation_key, scope_key, table_keys};
 
 type AnyTaskRecord = TaskRecord;
+
+/// A test's stand-in for a spied method: runs at the start of each call, and its `Err` is the call's throw.
+pub type SpyHook = Box<dyn FnMut() -> Result<(), AbortReason>>;
+
+thread_local! {
+    static ADOPT_SPY: RefCell<Option<SpyHook>> = const { RefCell::new(None) };
+    static ADOPT_HELD_SPY: RefCell<Option<SpyHook>> = const { RefCell::new(None) };
+}
+
+/// Rust only, for tests (`vi.spyOn(Transaction.prototype, "adopt")`): run `hook` at the start of every
+/// [`Transaction::adopt`] on this thread until it is replaced or cleared with `None`. A Session on a current-thread
+/// runtime adopts on that runtime's thread, so a test's hook reaches only its own Sessions.
+#[doc(hidden)]
+pub fn spy_adopt(hook: Option<SpyHook>) {
+    ADOPT_SPY.with(|spy| *spy.borrow_mut() = hook);
+}
+
+/// Rust only, for tests (`vi.spyOn(Transaction.prototype, "adoptHeld")`): as [`spy_adopt`], for
+/// [`Transaction::adopt_held`].
+#[doc(hidden)]
+pub fn spy_adopt_held(hook: Option<SpyHook>) {
+    ADOPT_HELD_SPY.with(|spy| *spy.borrow_mut() = hook);
+}
+
+fn run_spy(
+    spy: &'static std::thread::LocalKey<RefCell<Option<SpyHook>>>,
+) -> Result<(), AbortReason> {
+    spy.with(|spy| match spy.borrow_mut().as_mut() {
+        Some(hook) => hook(),
+        None => Ok(()),
+    })
+}
 
 /// A staged submission change: a settlement, or the placement of a queued submission at its entry.
 #[derive(Debug, Clone, PartialEq)]
@@ -1577,6 +1612,7 @@ impl Transaction {
     /// Internal: adopt a held commit (`holdable()`) in memory only. Trackers advance by pointer swap; stored versions
     /// and delta counts stay, as nothing was stored. Returns its publication for the Session's own observers.
     pub fn adopt_held(&self) -> Result<Vec<DocumentCommitChange>, AbortReason> {
+        run_spy(&ADOPT_HELD_SPY)?;
         let state = self.inner.state.lock();
         let mut publications = Vec::new();
         for plan in &state.plans {
@@ -1694,6 +1730,7 @@ impl Transaction {
 
     /// Adopt every prepared change by pointer swap after Storage success and describe the publication.
     pub fn adopt(&self, seq: Seq) -> Result<AdoptedDocuments, AbortReason> {
+        run_spy(&ADOPT_SPY)?;
         let state = self.inner.state.lock();
         let mut publications = Vec::new();
         // Only when the commit stored held changes: then what Storage got differs from what memory adopted.

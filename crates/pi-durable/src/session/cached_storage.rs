@@ -11,7 +11,11 @@
 //! - `scopeOf(storage)` is [`scope_of`], which runs a publication in `storage`'s scope: Rust's `Storage::publishing`
 //!   always exists, its default running the publication directly, as a Session does for a backend without one.
 //! - `sizes` and `readsInFlight` are methods.
+//! - Rust only, for tests: [`spy_published`] stands in for upstream's `vi.spyOn(CachedStorage.prototype,
+//!   "published")`. `published()` cannot fail; a hook that panics is what upstream's throw is, which the writer takes
+//!   as an adoption failure.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
@@ -31,6 +35,18 @@ use crate::types::{
 };
 
 type AnyTaskRecord = TaskRecord;
+
+thread_local! {
+    static PUBLISHED_SPY: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
+}
+
+/// Rust only, for tests (`vi.spyOn(CachedStorage.prototype, "published")`): run `hook` at the start of every
+/// [`CachedStorage::published`] on this thread until it is replaced or cleared with `None`. A Session on a
+/// current-thread runtime publishes on that runtime's thread, so a test's hook reaches only its own Sessions.
+#[doc(hidden)]
+pub fn spy_published(hook: Option<Box<dyn FnMut()>>) {
+    PUBLISHED_SPY.with(|spy| *spy.borrow_mut() = hook);
+}
 
 /// Records kept per table, for tests that bound memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +129,11 @@ impl CachedStorage {
 
     /// Apply a batch `commit()` stored, when the Session publishes it.
     pub fn published(&self, writes: &[StorageWrite]) {
+        PUBLISHED_SPY.with(|spy| {
+            if let Some(hook) = spy.borrow_mut().as_mut() {
+                hook();
+            }
+        });
         let mut tables = self.tables.lock();
         for write in writes {
             match write {
