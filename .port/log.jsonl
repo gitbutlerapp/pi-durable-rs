@@ -1496,3 +1496,4 @@
 {"time": "2026-12-02T15:53:32+01:00", "event": "audit-done", "task": "fix-fix-ca-skills-1-2", "findings": 0, "fix": ""}
 {"time": "2026-12-02T15:53:32+01:00", "event": "finished", "task": "audit:fix-fix-ca-skills-1-2", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-02T15:53:32+01:00", "event": "claim", "task": "fix-durable-harness-tests-tasks-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-02T15:53:32+01:00", "event": "started", "task": "fix-durable-harness-tests-tasks-1", "agent": 2751}

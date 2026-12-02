@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 208 done, 0 failed, 1 deferred, 3 running, 8 todo, of 220.
+Tasks: 208 done, 0 failed, 1 deferred, 4 running, 7 todo, of 220.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 208 done, 0 failed, 1 deferred, 3 running, 8 todo, of 220.
 
 ## Next
 
-Ready: fix-durable-harness-tests-tasks-1, fix-durable-codemode-tests-1, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
-Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3).
+Ready: fix-durable-codemode-tests-1, ca-model-runtime-tests-2, ca-skills-context, mcp-oauth-2.
+Running: durable-harness-tests-telemetry (agent 2743, slot 2), durable-harness-tests-tools (agent 2745, slot 1), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tasks-1 (agent 2751, slot 4).
 
 ## For David
 
@@ -672,8 +672,6 @@ After fix-durable-harness-tests-structured-1 at 2026-12-02T15:53:22+01:00:
 
 ## Last events
 
-- 2026-12-02T15:36:02+01:00 started task=audit:durable-harness-tests-structured, agent=2741
-- 2026-12-02T15:43:53+01:00 done task=fix-durable-harness-tests-scheduler-2, commit=2062322d340723dd4def054df9cc6d275c23b5d6
 - 2026-12-02T15:43:53+01:00 finished task=fix-durable-harness-tests-scheduler-2, state=done, outcome=DONE
 - 2026-12-02T15:43:53+01:00 fix-added task=fix-durable-harness-tests-structured-1, source=durable-harness-tests-structured, findings=2
 - 2026-12-02T15:43:53+01:00 audit-done task=durable-harness-tests-structured, findings=2, fix=fix-durable-harness-tests-structured-1
@@ -702,3 +700,5 @@ After fix-durable-harness-tests-structured-1 at 2026-12-02T15:53:22+01:00:
 - 2026-12-02T15:53:32+01:00 finished task=fix-durable-harness-tests-structured-1, state=done, outcome=DONE
 - 2026-12-02T15:53:32+01:00 audit-done task=fix-fix-ca-skills-1-2, findings=0, fix=
 - 2026-12-02T15:53:32+01:00 finished task=audit:fix-fix-ca-skills-1-2, state=done, outcome=AUDITED
+- 2026-12-02T15:53:32+01:00 claim task=fix-durable-harness-tests-tasks-1, slot=4, attempt=1
+- 2026-12-02T15:53:32+01:00 started task=fix-durable-harness-tests-tasks-1, agent=2751
