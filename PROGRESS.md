@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:25:18+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T08:25:25+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 162 done, 0 failed, 0 deferred, 4 running, 23 todo, of 189.
+Tasks: 163 done, 0 failed, 0 deferred, 3 running, 23 todo, of 189.
 - Phase 0: 4 of 4 done
 - Phase 1: 37 of 38 done
 - Phase 2: 34 of 35 done
-- Phase 3: 35 of 38 done
+- Phase 3: 36 of 38 done
 - Phase 4: 37 of 56 done
 - Phase 5: 15 of 18 done
 
 ## Next
 
 Ready: fix-ai-provider-tests-1, fix-durable-harness-tool-3, diff-codemode-journal, diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation.
-Running: diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-ai-codex-tests-2-1 (agent 2592, slot 3), fix-telemetry-memory-2 (agent 2593, slot 4).
+Running: diff-ai-streams (agent 2591, slot 2), fix-fix-durable-session-tests-3-1-1 (agent 2589, slot 1), fix-telemetry-memory-2 (agent 2593, slot 4).
 
 ## For David
 
@@ -555,6 +555,7 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 | fix-compat-golden-read-1 | 2026-12-02T08:06 | 1 | b7cbad457 |
 | fix-durable-session-tests-3-1 | 2026-12-02T07:57 | 1 | d273e764a |
 | fix-durable-session-tests-4-1 | 2026-12-02T07:59 | 1 | 726d9c9ee |
+| fix-ai-codex-tests-2-1 | 2026-12-02T08:25 | 1 | d08f935c7 |
 
 ## Failed and deferred
 
@@ -563,8 +564,6 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 
 ## Last events
 
-- 2026-12-02T08:02:34+01:00 audit-done task=fix-durable-session-tests-3-1, findings=4, fix=fix-fix-durable-session-tests-3-1-1
-- 2026-12-02T08:02:34+01:00 finished task=audit:fix-durable-session-tests-3-1, state=done, outcome=AUDITED
 - 2026-12-02T08:02:44+01:00 notes-added task=fix-fix-durable-session-tests-3-1-1, text=pending refs keep the Harness alive (keep-alive handle); strong timers; disarm race
 - 2026-12-02T08:06:05+01:00 done task=fix-compat-golden-read-1, commit=b7cbad4570119e898825178be87b0987d6d68940
 - 2026-12-02T08:06:05+01:00 finished task=fix-compat-golden-read-1, state=done, outcome=DONE
@@ -593,3 +592,5 @@ After fix-ai-codex-tests-2-1 at 2026-12-02T08:25:11+01:00:
 - 2026-12-02T08:23:53+01:00 claim task=fix-telemetry-memory-2, slot=4, attempt=1
 - 2026-12-02T08:25:13+01:00 started task=fix-telemetry-memory-2, agent=2593
 - 2026-12-02T08:25:18+01:00 fix-added task=fix-ai-provider-tests-1, source=ai-provider-tests, findings=1
+- 2026-12-02T08:25:25+01:00 done task=fix-ai-codex-tests-2-1, commit=d08f935c72872473ea4b2a1d00cecbb96057973c
+- 2026-12-02T08:25:25+01:00 finished task=fix-ai-codex-tests-2-1, state=done, outcome=DONE
