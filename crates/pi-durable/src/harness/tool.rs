@@ -14,6 +14,9 @@
 //! - `copyJson` of values that are already serde values is a clone; `undefined` members do not exist.
 //! - The structured output validators are compiled per check instead of cached per schema object.
 //! - `performance.now()` is `std::time::Instant`.
+//! - A nested call's `ToolTaskInput.call` is a [`NestedCallInput`]: a `ToolCall` whose `arguments` may be any JSON
+//!   value, as upstream stores what `executeTool()` got without checking it is an object. Validation refuses one that
+//!   is not; until then hooks and the rest of the task see the call as a `ToolCall` with arguments `{}` in its place.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
@@ -34,10 +37,10 @@ use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_ai::models::Models;
 use pi_ai::types::{
-    AssistantContent, Message, TextContent, TextOrImageContent, ToolCall, ToolResultMessage,
-    ToolResultRole,
+    AssistantContent, Message, TextContent, TextOrImageContent, ToolCall, ToolCallType,
+    ToolResultMessage, ToolResultRole,
 };
-use pi_ai::utils::validation::{validate_tool_argument_value, validate_tool_arguments};
+use pi_ai::utils::validation::validate_tool_argument_value;
 use pi_js::AbortReason;
 use pi_schema::formats::FORMATS;
 use pi_schema::types::{CompileOptions, UnresolvedRefs};
@@ -101,11 +104,42 @@ pub enum ToolTaskInput {
         parent: TaskId,
         parent_call_id: String,
         key: String,
-        call: ToolCall,
+        call: NestedCallInput,
         /// `false`: commit no running output, details, or diagnostics to the slot; the result still gets them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         progress: Option<bool>,
     },
+}
+
+/// The call of a nested call's task input: a `ToolCall` with the arguments the caller passed, which upstream stores
+/// unchecked, so they may be any JSON value (a code mode script's `tools.read("a.txt")`). Validation refuses arguments
+/// that are not an object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NestedCallInput {
+    pub r#type: ToolCallType,
+    pub id: String,
+    pub name: String,
+    pub arguments: JsonValue,
+}
+
+impl NestedCallInput {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, arguments: JsonValue) -> Self {
+        Self {
+            r#type: ToolCallType::ToolCall,
+            id: id.into(),
+            name: name.into(),
+            arguments,
+        }
+    }
+
+    /// The call as hooks see it: arguments that are not an object are `{}`, since a `ToolCall` holds an object.
+    pub fn tool_call(&self) -> ToolCall {
+        let arguments = match &self.arguments {
+            JsonValue::Object(arguments) => arguments.clone(),
+            _ => JsonMap::new(),
+        };
+        ToolCall::new(self.id.clone(), self.name.clone(), arguments)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -304,10 +338,9 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
         );
         return reject(&runtime, &task.input, &call, None, error, &context).await;
     };
-    let prepared = prepare(&tool, &call.call);
-    let checked = match prepared {
-        Checked::Invalid { .. } => prepared,
-        Checked::Valid { args } => validate(&tool, &call.call, args),
+    let checked = match prepare(&tool, call_arguments(&task.input, &call.call)) {
+        Err(error) => Checked::Invalid { error },
+        Ok(args) => validate(&tool, &call.call, &args),
     };
     let args = match checked {
         Checked::Invalid { error } => {
@@ -396,7 +429,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
     if let Some(sleep) = sleep {
         return park_at_gate(&runtime, &task.input, &call, &tool, sleep, &context).await;
     }
-    let final_args = match validate(&tool, &call.call, args) {
+    let final_args = match validate(&tool, &call.call, &JsonValue::Object(args)) {
         Checked::Invalid { error } => {
             return reject(
                 &runtime,
@@ -1009,9 +1042,10 @@ async fn read_call(
             call,
             ..
         } => {
-            set_call_attributes(context, call);
+            let call = call.tool_call();
+            set_call_attributes(context, &call);
             return Ok(ToolHookCall {
-                call: call.clone(),
+                call,
                 parent: Some(ToolCallParent {
                     task_id: *parent,
                     call_id: parent_call_id.clone(),
@@ -1059,46 +1093,32 @@ enum Checked {
     Invalid { error: String },
 }
 
-/// The call's arguments as repaired by the tool; a throwing repair makes them invalid.
-fn prepare(tool: &ToolRegistration, call: &ToolCall) -> Checked {
-    let Some(repair) = &tool.prepare_arguments else {
-        return Checked::Valid {
-            args: call.arguments.to_object(),
-        };
-    };
-    match repair(&call.arguments.to_value()) {
-        Ok(JsonValue::Object(args)) => Checked::Valid { args },
-        // Upstream passes any value on to validation. Arguments past this point are objects, so a value that is not
-        // one is validated here, where an object schema refuses it with upstream's message.
-        Ok(other) => match validate_tool_argument_value(&tool.tool(), call, &other) {
-            Ok(JsonValue::Object(args)) => Checked::Valid { args },
-            Ok(other) => Checked::Invalid {
-                error: format!(
-                    "Tool {} repaired its arguments to a non-object: {}",
-                    tool.name,
-                    pi_js::stringify(&other)
-                ),
-            },
-            Err(error) => Checked::Invalid {
-                error: error.to_string(),
-            },
-        },
-        Err(error) => Checked::Invalid {
-            error: error_message(&error),
-        },
+/// The arguments the call was made with: a nested call's as its caller passed them, which may be any JSON value.
+fn call_arguments(input: &ToolTaskInput, call: &ToolCall) -> JsonValue {
+    match input {
+        ToolTaskInput::Nested { call, .. } => call.arguments.clone(),
+        ToolTaskInput::Model { .. } => call.arguments.to_value(),
     }
 }
 
-/// Arguments validated and coerced against the implementation's schema.
-fn validate(tool: &ToolRegistration, call: &ToolCall, args: JsonMap) -> Checked {
-    let call = ToolCall {
-        arguments: args.into(),
-        ..call.clone()
+/// The call's arguments as repaired by the tool; a throwing repair makes them invalid.
+fn prepare(tool: &ToolRegistration, args: JsonValue) -> Result<JsonValue, String> {
+    let Some(repair) = &tool.prepare_arguments else {
+        return Ok(args);
     };
-    match validate_tool_arguments(&tool.tool(), &call) {
+    repair(&args).map_err(|error| error_message(&error))
+}
+
+/// Arguments validated and coerced against the implementation's schema.
+fn validate(tool: &ToolRegistration, call: &ToolCall, args: &JsonValue) -> Checked {
+    match validate_tool_argument_value(&tool.tool(), call, args) {
         Ok(JsonValue::Object(args)) => Checked::Valid { args },
         Ok(other) => Checked::Invalid {
-            error: format!("Tool {} arguments are not an object: {other}", tool.name),
+            error: format!(
+                "Tool {} arguments are not an object: {}",
+                tool.name,
+                pi_js::stringify(&other)
+            ),
         },
         Err(error) => Checked::Invalid {
             error: error.to_string(),
@@ -1324,7 +1344,7 @@ impl Api {
     async fn start_nested(
         &self,
         name: &str,
-        tool_args: JsonMap,
+        tool_args: JsonValue,
         call_context: &Context,
         options: ExecuteToolOptions,
     ) -> Result<Arc<NestedCall>, AbortReason> {
@@ -1754,7 +1774,7 @@ impl ToolExecutionApi for Api {
     async fn execute_tool(
         &self,
         name: &str,
-        args: JsonMap,
+        args: JsonValue,
         context: &Context,
         options: Option<ExecuteToolOptions>,
     ) -> Result<NestedToolExecutionResult, AbortReason> {
@@ -1767,7 +1787,7 @@ impl ToolExecutionApi for Api {
     async fn execute_tool_started(
         &self,
         name: &str,
-        args: JsonMap,
+        args: JsonValue,
         context: &Context,
         options: Option<ExecuteToolOptions>,
     ) -> Result<Arc<dyn NestedToolCall>, AbortReason> {
@@ -2634,7 +2654,7 @@ async fn start_nested_call(
     runtime: &Runtime,
     parent_call_id: &str,
     name: &str,
-    args: JsonMap,
+    args: JsonValue,
     options: NestedCallOptions,
     context: &Context,
 ) -> Result<TaskId, AbortReason> {
@@ -2643,7 +2663,7 @@ async fn start_nested_call(
         progress,
         abandon_on_restart,
     } = options;
-    let call = ToolCall::new(format!("{parent_call_id}/{key}"), name, args);
+    let call = NestedCallInput::new(format!("{parent_call_id}/{key}"), name, args);
     let task_id = runtime.task_id();
     let conversation_id = runtime.conversation_id();
     let found: Arc<Mutex<Option<(TaskId, bool)>>> = Arc::new(Mutex::new(None));
@@ -2672,10 +2692,7 @@ async fn start_nested_call(
                                 .is_some_and(|input| match input {
                                     ToolTaskInput::Nested { call: made, .. } => {
                                         made.name == name
-                                            && json_equal(
-                                                &made.arguments.to_value(),
-                                                &call.arguments.to_value(),
-                                            )
+                                            && json_equal(&made.arguments, &call.arguments)
                                     }
                                     ToolTaskInput::Model { .. } => false,
                                 });
@@ -2718,7 +2735,7 @@ async fn start_nested_call(
                             "parentTaskId": crate::types::Id::get(task_id),
                             "name": name,
                             "taskId": crate::types::Id::get(created),
-                            "arguments": call.arguments.to_value(),
+                            "arguments": call.arguments,
                             "status": "pending",
                         });
                         live.at("nestedTools")
@@ -4325,7 +4342,7 @@ mod tests {
                         let nested = api
                             .execute_tool(
                                 "inner",
-                                serde_json::Map::new(),
+                                json!({}),
                                 &context,
                                 Some(ExecuteToolOptions {
                                     key: Some("a".to_owned()),

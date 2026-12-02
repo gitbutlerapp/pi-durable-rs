@@ -17,6 +17,9 @@
 //! - Methods generic over the commit's result (`commit<T>`) return a [`CommitValue`] (`Box<dyn Any + Send>`) so the
 //!   traits stay object safe; [`downcast_commit`] takes the value back. Overloads (`memo`, `executeTool` with
 //!   `wait: false`, `entry(token, id)`) are separate methods or the erased form, as in `TaskRuntime`.
+//! - `ToolExecutionApi.executeTool()` takes its arguments as a `JsonValue`, where upstream types them `JsonObject`:
+//!   a caller may pass any value (code mode passes a script's `tools.read("a.txt")` on), the nested task stores it,
+//!   and validation refuses one that is not an object.
 //! - `Omit<EntryQuery, "conversationId">` is an [`EntryQuery`] whose `conversation_id` is ignored.
 //! - Unions that host code builds (`SubmissionDraft`, `AgentChange` fields, `HarnessOptions.models`) are enums.
 //!   `field?: T | null` in a change is `Option<Option<T>>`: `None` changes nothing, `Some(None)` clears.
@@ -730,7 +733,7 @@ pub trait ToolExecutionApi:
     async fn execute_tool(
         &self,
         name: &str,
-        args: JsonMap,
+        args: JsonValue,
         context: &Context,
         options: Option<ExecuteToolOptions>,
     ) -> Result<NestedToolExecutionResult, AbortReason>;
@@ -739,7 +742,7 @@ pub trait ToolExecutionApi:
     async fn execute_tool_started(
         &self,
         name: &str,
-        args: JsonMap,
+        args: JsonValue,
         context: &Context,
         options: Option<ExecuteToolOptions>,
     ) -> Result<Arc<dyn NestedToolCall>, AbortReason>;

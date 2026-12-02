@@ -17,22 +17,22 @@
 
 use std::collections::HashSet;
 use std::pin::pin;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use chord::context::{Context, with_abort_signal};
 use chord::delta::Json;
 use chord::json::JsonValue;
 use chord::watch::{WatchCall, WatchEnd};
-use futures::future::{BoxFuture, maybe_done};
 use futures::FutureExt;
+use futures::future::{BoxFuture, maybe_done};
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_ai::models::create_models;
 use pi_ai::providers::faux::{
-    FauxAssistantMessageOptions, FauxResponseStep, FauxToolCallOptions, RegisterFauxProviderOptions,
-    faux_assistant_message, faux_text, faux_tool_call,
+    FauxAssistantMessageOptions, FauxResponseStep, FauxToolCallOptions,
+    RegisterFauxProviderOptions, faux_assistant_message, faux_text, faux_tool_call,
 };
 use pi_ai::session_resources::register_session_resource_cleanup;
 use pi_ai::types::StopReason;
@@ -58,9 +58,9 @@ use pi_durable::types::{
     CommitResult, CommonDocDefinition, ConversationId, ConversationOwnership, ConversationQuery,
     ConversationRecord, Cursor, DocArgs, DocDefinition, DocumentAddress, DocumentPoint,
     DocumentQuery, DocumentRecord, DocumentSemantics, EntryDraft, EntryId, EntryQuery, EntryRecord,
-    HeadMarker, Page, PhaseHandler, Seq, Session, SessionEnd, Storage, StorageWrite, StoredDocument,
-    StoredEntry, SubmissionCreate, SubmissionId, SubmissionQuery, SubmissionRecord, Task,
-    TaskDefinition, TaskId, TaskOptions, TaskOwnership, TaskQuery, TaskRecord, Tx,
+    HeadMarker, Page, PhaseHandler, Seq, Session, SessionEnd, Storage, StorageWrite,
+    StoredDocument, StoredEntry, SubmissionCreate, SubmissionId, SubmissionQuery, SubmissionRecord,
+    Task, TaskDefinition, TaskId, TaskOptions, TaskOwnership, TaskQuery, TaskRecord, Tx,
 };
 use pi_js::{AbortController, AbortReason};
 use pi_schema::builders::{Property, obj};
@@ -212,9 +212,8 @@ impl ProviderResources {
                 Some(id) => vec![id.to_owned()],
             };
             // Only this test's allocations: other tests' Harnesses run this cleanup too.
-            let ours = |id: &String| {
-                kept_live.lock().contains(id) || kept_cleaned.lock().contains(id)
-            };
+            let ours =
+                |id: &String| kept_live.lock().contains(id) || kept_cleaned.lock().contains(id);
             let targets: Vec<String> = targets.into_iter().filter(|id| ours(id)).collect();
             kept_cleaned.lock().extend(targets.iter().cloned());
             for target in &targets {
@@ -306,7 +305,9 @@ fn session_doc(kind: &str) -> AnyDocToken {
 
 async fn set_text(tx: &dyn Tx, token: &AnyDocToken, text: &str) -> Result<(), AbortReason> {
     let draft = tx.doc(token, DocArgs::session(), None).await?;
-    draft.set("text", Json::from(json!(text))).map_err(AbortReason::error)
+    draft
+        .set("text", Json::from(json!(text)))
+        .map_err(AbortReason::error)
 }
 
 fn note() -> EntryDraft {
@@ -520,7 +521,9 @@ impl Storage for FailingClose {
     }
 }
 
-fn harness_options(registry: Arc<dyn pi_durable::harness::types::RegistryReader>) -> HarnessOptions {
+fn harness_options(
+    registry: Arc<dyn pi_durable::harness::types::RegistryReader>,
+) -> HarnessOptions {
     HarnessOptions {
         telemetry: None,
         models: HarnessModels::Models(create_models(None)),
@@ -558,7 +561,10 @@ async fn provider_session_id(harness: &dyn Harness, id: ConversationId) -> Strin
 
 async fn submit_and_wait(conversation: &dyn Conversation, content: &str) {
     conversation
-        .submit(draft(json!({ "type": "input", "content": content })), &context())
+        .submit(
+            draft(json!({ "type": "input", "content": content })),
+            &context(),
+        )
         .await
         .unwrap()
         .wait(&context())
@@ -574,7 +580,8 @@ mod harness_open {
     use super::*;
 
     #[tokio::test]
-    async fn closes_without_a_cancelled_caller_context_and_rethrows_the_original_error_when_open_fails() {
+    async fn closes_without_a_cancelled_caller_context_and_rethrows_the_original_error_when_open_fails()
+     {
         let storage = Arc::new(ControlledStorage::new());
         seed_running_task(storage.as_ref()).await;
         let reader = counting_reader(create_registry::<ToolRegistration>());
@@ -608,7 +615,9 @@ mod harness_open {
             controlled: ControlledStorage::new(),
         });
         seed_running_task(storage.as_ref()).await;
-        storage.controlled.fail_next_commit(plain_error("disk full"));
+        storage
+            .controlled
+            .fail_next_commit(plain_error("disk full"));
         let reports: Arc<Mutex<Vec<AbortReason>>> = Arc::default();
         let kept = reports.clone();
         let mut options = harness_options(create_registry::<ToolRegistration>());
@@ -772,7 +781,10 @@ mod harness_close {
                 .unwrap();
             opened
                 .root
-                .submit(draft(json!({ "type": "input", "content": "go" })), &context())
+                .submit(
+                    draft(json!({ "type": "input", "content": "go" })),
+                    &context(),
+                )
                 .await
                 .unwrap();
             reached.promise.clone().await.unwrap();
@@ -810,9 +822,13 @@ mod harness_close {
             )
         };
         add_task(&setup.registry, AnyTask::new(stubborn.clone()), None);
-        let opened = open_chat(Arc::new(MemoryStorage::new()), &setup, OpenChatOptions::default())
-            .await
-            .unwrap();
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
         let (harness, root) = (opened.harness, opened.root);
         let session_id = provider_session_id(harness.as_ref(), root.id()).await;
         submit_and_wait(root.as_ref(), "allocate").await;
@@ -931,7 +947,8 @@ mod harness_close {
     }
 
     #[tokio::test]
-    async fn lets_a_new_harness_open_the_same_storage_once_close_resolved_no_old_invocation_code_runs() {
+    async fn lets_a_new_harness_open_the_same_storage_once_close_resolved_no_old_invocation_code_runs()
+     {
         let directory = tempfile::Builder::new()
             .prefix("pi-durable-lifecycle-")
             .tempdir()
@@ -959,8 +976,11 @@ mod harness_close {
             )
         };
         let storage = |path: std::path::PathBuf| async move {
-            Arc::new(open_node_sqlite_storage(path, Default::default()).await.unwrap())
-                as Arc<dyn Storage>
+            Arc::new(
+                open_node_sqlite_storage(path, Default::default())
+                    .await
+                    .unwrap(),
+            ) as Arc<dyn Storage>
         };
         let first = open_tasks(
             storage(path.clone()).await,
@@ -1008,7 +1028,8 @@ mod harness_close {
     }
 
     #[tokio::test]
-    async fn keeps_shutting_down_after_a_cancelled_close_and_a_second_close_awaits_the_same_shutdown() {
+    async fn keeps_shutting_down_after_a_cancelled_close_and_a_second_close_awaits_the_same_shutdown()
+     {
         let storage = Arc::new(MemoryStorage::new());
         let reached = deferred::<()>();
         let gate = deferred::<()>();
@@ -1240,7 +1261,8 @@ mod harness_close {
     }
 
     #[tokio::test]
-    async fn rejects_conversation_and_harness_operations_once_close_begins_inspect_queued_before_reports_closing() {
+    async fn rejects_conversation_and_harness_operations_once_close_begins_inspect_queued_before_reports_closing()
+     {
         let storage = Arc::new(ControlledStorage::new());
         let OpenedTasks { harness, .. } =
             open_tasks(storage.clone(), Vec::new(), OpenTasksOptions::default())
@@ -1337,12 +1359,18 @@ mod harness_close {
         outcomes.insert("abort", outcome(root.abort(&ctx, None).await));
         outcomes.insert("conversationIdle", outcome(root.wait_for_idle(&ctx).await));
         outcomes.insert("watch", outcome(root.watch(&ctx, None).await));
-        outcomes.insert("watchTaskGraph", outcome(harness.watch_task_graph(&ctx).await));
+        outcomes.insert(
+            "watchTaskGraph",
+            outcome(harness.watch_task_graph(&ctx).await),
+        );
         outcomes.insert("status", outcome(submission.status(&ctx).await));
         outcomes.insert("wait", outcome(submission.wait(&ctx).await));
         outcomes.insert("abortSubmission", outcome(submission.abort(&ctx).await));
         outcomes.insert("root", outcome(harness.root(&ctx, None).await));
-        outcomes.insert("conversation", outcome(harness.conversation(id, &ctx).await));
+        outcomes.insert(
+            "conversation",
+            outcome(harness.conversation(id, &ctx).await),
+        );
         outcomes.insert(
             "createConversation",
             outcome(
@@ -1365,7 +1393,10 @@ mod harness_close {
             outcome(harness.submission(submission.id(), &ctx).await),
         );
         outcomes.insert("abortTask", outcome(harness.abort_task(task, &ctx).await));
-        outcomes.insert("waitForTask", outcome(harness.wait_for_task(task, &ctx).await));
+        outcomes.insert(
+            "waitForTask",
+            outcome(harness.wait_for_task(task, &ctx).await),
+        );
         outcomes.insert("harnessIdle", outcome(harness.wait_for_idle(&ctx).await));
         outcomes.insert("usage", outcome(harness.usage(&ctx).await));
         let expected: IndexMap<&str, String> = outcomes
@@ -1384,7 +1415,8 @@ mod harness_close {
     }
 
     #[tokio::test]
-    async fn completes_reads_queued_at_the_seal_and_rejects_queued_waits_and_acquisitions_that_would_follow_commits() {
+    async fn completes_reads_queued_at_the_seal_and_rejects_queued_waits_and_acquisitions_that_would_follow_commits()
+     {
         let notes = session_doc("test.queued-at-seal");
         let absent = session_doc("test.queued-absent");
         let pending = one_step("test.queued-pending", None);
@@ -1442,7 +1474,10 @@ mod harness_close {
             ));
         }
         let snapshot = harness.snapshot(&notes, DocArgs::session(), &context());
-        queued.push(("snapshot", spawn(async move { settle(snapshot.await) }).await));
+        queued.push((
+            "snapshot",
+            spawn(async move { settle(snapshot.await) }).await,
+        ));
         {
             let write = write.clone();
             queued.push((
@@ -1464,7 +1499,10 @@ mod harness_close {
             ));
         }
         let watch_doc = harness.watch_doc(&notes, DocArgs::session(), &context());
-        queued.push(("watchDoc", spawn(async move { settle(watch_doc.await) }).await));
+        queued.push((
+            "watchDoc",
+            spawn(async move { settle(watch_doc.await) }).await,
+        ));
         {
             let root = root.clone();
             queued.push((
@@ -1701,7 +1739,8 @@ mod registry_changes_before_resume {
     use super::*;
 
     #[tokio::test]
-    async fn runs_what_the_registry_holds_at_resume_a_definition_installed_or_replaced_after_open() {
+    async fn runs_what_the_registry_holds_at_resume_a_definition_installed_or_replaced_after_open()
+    {
         let log: Arc<Mutex<Vec<String>>> = Arc::default();
         let define = |label: &'static str| {
             let log = log.clone();
@@ -1731,12 +1770,19 @@ mod registry_changes_before_resume {
         let installed = add_task(&first.registry, AnyTask::new(define("v1")), None);
         let tasks = first.harness.inspect(&context()).await.unwrap().tasks;
         assert_eq!(tasks.len(), 1);
-        assert!(matches!(tasks[0].state, TaskInspectionState::Pending { .. }));
+        assert!(matches!(
+            tasks[0].state,
+            TaskInspectionState::Pending { .. }
+        ));
         // The same extension name replaces the definition in place, still before resume.
         installed.dispose();
         add_task(&first.registry, AnyTask::new(define("v2")), None);
         first.harness.resume().unwrap();
-        first.harness.wait_for_task(missing, &context()).await.unwrap();
+        first
+            .harness
+            .wait_for_task(missing, &context())
+            .await
+            .unwrap();
         assert_eq!(*log.lock(), ["v2"]);
         first.harness.close(&context()).await.unwrap();
     }

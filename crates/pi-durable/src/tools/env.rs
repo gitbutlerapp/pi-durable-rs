@@ -80,7 +80,7 @@ pub(crate) mod testing {
         WatchTarget,
     };
     use crate::harness::types::{
-        Agent, CommitValue, ConversationHandle, ExecuteToolOptions, JsonMap, NestedToolCall,
+        Agent, CommitValue, ConversationHandle, ExecuteToolOptions, NestedToolCall,
         NestedToolExecutionResult, OutputChunk, RegistrySnapshot, RetainedOutput, SettledTask,
         ToolDiagnostic, ToolExecutionApi, ToolTaskOptions,
     };
@@ -586,7 +586,7 @@ pub(crate) mod testing {
         async fn execute_tool(
             &self,
             _name: &str,
-            _args: JsonMap,
+            _args: JsonValue,
             _context: &Context,
             _options: Option<ExecuteToolOptions>,
         ) -> Result<NestedToolExecutionResult, AbortReason> {
@@ -595,7 +595,7 @@ pub(crate) mod testing {
         async fn execute_tool_started(
             &self,
             _name: &str,
-            _args: JsonMap,
+            _args: JsonValue,
             _context: &Context,
             _options: Option<ExecuteToolOptions>,
         ) -> Result<Arc<dyn NestedToolCall>, AbortReason> {

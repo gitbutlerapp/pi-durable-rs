@@ -214,7 +214,8 @@ mod registryreader {
     use super::*;
 
     #[tokio::test]
-    async fn reads_the_composed_snapshot_a_listener_is_called_synchronously_inside_the_batch_that_composed() {
+    async fn reads_the_composed_snapshot_a_listener_is_called_synchronously_inside_the_batch_that_composed()
+     {
         let done = AnyTask::new(done_task());
         let (value, install) = serve(&done);
         let reader = registry_reader::<ToolRegistration>(value.clone(), &context());
@@ -246,7 +247,8 @@ mod registryreader {
     }
 
     #[tokio::test]
-    async fn wakes_a_harness_s_scheduler_a_task_blocked_on_its_missing_definition_runs_once_a_contribution_brings_it() {
+    async fn wakes_a_harness_s_scheduler_a_task_blocked_on_its_missing_definition_runs_once_a_contribution_brings_it()
+     {
         let task = done_task();
         let done = AnyTask::new(task.clone());
         let (value, install) = serve(&done);
@@ -294,8 +296,7 @@ mod registryreader {
             .map(|value| downcast_commit::<TaskId>(value).unwrap())
             .unwrap();
         let waiting = harness.clone();
-        let done_wait =
-            tokio::spawn(async move { waiting.wait_for_task(id, &context()).await });
+        let done_wait = tokio::spawn(async move { waiting.wait_for_task(id, &context()).await });
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         install();
         let settled = done_wait.await.unwrap().unwrap();
@@ -316,7 +317,11 @@ struct Viewer {
 
 impl Viewer {
     fn set(&self, view: &ConversationView) {
-        *self.kinds.lock() = view.entries.iter().map(|entry| entry.kind.clone()).collect();
+        *self.kinds.lock() = view
+            .entries
+            .iter()
+            .map(|entry| entry.kind.clone())
+            .collect();
     }
 
     fn has(&self, kind: &str) -> bool {
@@ -325,7 +330,11 @@ impl Viewer {
 }
 
 impl Observer<ConversationView> for Viewer {
-    fn advance(&self, call: WatchCall<ConversationView>, _context: &Context) -> Result<(), AbortReason> {
+    fn advance(
+        &self,
+        call: WatchCall<ConversationView>,
+        _context: &Context,
+    ) -> Result<(), AbortReason> {
         if let WatchCall::Value { value, .. } = call {
             self.set(&value);
         }
@@ -394,7 +403,8 @@ mod durable_s_views_from_other_objects_slice_8_5_s1 {
     use super::*;
 
     #[tokio::test]
-    async fn a_follower_of_a_contributed_harness_fails_when_that_harness_s_session_closes_and_follows_the_next_one() {
+    async fn a_follower_of_a_contributed_harness_fails_when_that_harness_s_session_closes_and_follows_the_next_one()
+     {
         let first = open_durable().await;
         let (viewer, _detach) = follow(first.as_ref()).await;
         pause(10).await;

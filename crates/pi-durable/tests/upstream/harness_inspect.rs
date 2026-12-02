@@ -367,7 +367,10 @@ mod harness_inspect {
 
         harness.resume().unwrap();
         eventually(|| migrations.load(Ordering::SeqCst) == 1).await;
-        harness.wait_for_task(ids.migrating, &context()).await.unwrap();
+        harness
+            .wait_for_task(ids.migrating, &context())
+            .await
+            .unwrap();
         let running = Arc::new(Mutex::new(harness.inspect(&context()).await.unwrap()));
         {
             let harness = harness.clone();
@@ -412,7 +415,10 @@ mod harness_inspect {
         );
 
         gate.resolve(());
-        harness.wait_for_task(ids.dependent, &context()).await.unwrap();
+        harness
+            .wait_for_task(ids.dependent, &context())
+            .await
+            .unwrap();
         let settled = harness.inspect(&context()).await.unwrap();
         assert_eq!(
             settled
@@ -430,9 +436,13 @@ mod harness_inspect {
         let setup = chat_setup(RegisterFauxProviderOptions::default());
         let busy = unanswered();
         setup.faux.set_responses(vec![busy.step]);
-        let opened = open_chat(Arc::new(MemoryStorage::new()), &setup, OpenChatOptions::default())
-            .await
-            .unwrap();
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
         let (harness, root) = (opened.harness, opened.root);
         let other = harness
             .create_conversation(
@@ -456,13 +466,19 @@ mod harness_inspect {
             .await
             .unwrap();
         let input = root
-            .submit(draft(json!({ "type": "input", "content": "hi" })), &context())
+            .submit(
+                draft(json!({ "type": "input", "content": "hi" })),
+                &context(),
+            )
             .await
             .unwrap();
         busy.reached.await.unwrap();
 
         let inspection = harness.inspect(&context()).await.unwrap();
-        assert_eq!(inspection.submissions, [input.status(&context()).await.unwrap()]);
+        assert_eq!(
+            inspection.submissions,
+            [input.status(&context()).await.unwrap()]
+        );
         assert_eq!(
             inspection
                 .tasks

@@ -48,9 +48,6 @@
 //! - `CodemodeToolOptions.sandbox` is any [`CodemodeSandboxStart`]: `CodemodeSandbox` or a `CodemodeSandboxBase`,
 //!   or a host's wrapper around one.
 //! - `CodemodeGlobal.execute` is a boxed async closure that gets the call's arguments (`None` for `undefined`).
-//! - A script's tool call with arguments that are not an object (`tools.read("a.txt")`) gets the validation error the
-//!   Harness would give without a nested call: nested calls carry object arguments in Rust (`JsonMap`), where upstream
-//!   passes the value on and its nested call fails validation.
 //! - The documents are read into the structs below and written through drafts with the same operations upstream's
 //!   Proxy drafts record; the stored results are built as JSON in upstream's key order.
 //! - The seed comes from a v4 UUID's random bits, upstream's `crypto.getRandomValues`.
@@ -707,19 +704,13 @@ struct Queued {
     global: Option<JournalGlobal>,
 }
 
-/// How a tool call ended: the nested call's result, or the validation error of arguments that are not an object.
-enum ToolEnd {
-    Nested(Box<NestedToolExecutionResult>),
-    Invalid(String),
-}
-
 /// A future of the call that ended.
 enum Event {
     FingerprintMismatchDecided(Result<(), AbortReason>),
     FingerprintRecorded(Result<(), AbortReason>),
     ReplayedTool {
         call: CodemodeHostCall,
-        result: Result<ToolEnd, AbortReason>,
+        result: Result<Box<NestedToolExecutionResult>, AbortReason>,
     },
     ReleaseChecked {
         calls: Vec<CodemodeHostCall>,
@@ -727,7 +718,7 @@ enum Event {
     },
     LaunchedTool {
         call: CodemodeHostCall,
-        result: Result<ToolEnd, AbortReason>,
+        result: Result<Box<NestedToolExecutionResult>, AbortReason>,
     },
     LaunchedGlobal {
         call: CodemodeHostCall,
@@ -759,8 +750,6 @@ struct CodemodeCall {
     controller: AbortController,
     run: Option<Arc<dyn CodemodeRun>>,
     start: Option<Start>,
-    /// The tools nested calls resolve among, for arguments that are not an object.
-    callable: Vec<ToolRegistration>,
     /// The journal as this attempt found it; replay delivers exactly these.
     replayed: Vec<JournalEntry>,
     /// Entries in the journal, replayed and live; the next delivery is `length + 1`.
@@ -824,7 +813,6 @@ impl CodemodeCall {
             controller: AbortController::new(),
             run: None,
             start: None,
-            callable: Vec::new(),
             replayed: Vec::new(),
             journal_length: 0,
             next_replayed: 0,
@@ -933,7 +921,6 @@ impl CodemodeCall {
                 instructions: namespace.instructions,
             })
             .collect();
-        self.callable = agent.callable.clone();
         let now = api.now()?;
         let seed = uuid::Uuid::new_v4().as_u128() as u32;
         let task_id = api.task_id();
@@ -1880,16 +1867,9 @@ impl CodemodeCall {
     fn call_tool(
         &self,
         call: CodemodeHostCall,
-    ) -> BoxFuture<'static, Result<ToolEnd, AbortReason>> {
+    ) -> BoxFuture<'static, Result<Box<NestedToolExecutionResult>, AbortReason>> {
         // Passed as the script gave them; validation reports arguments that are not an object.
-        let args = match &call.args {
-            None => Map::new(),
-            Some(JsonValue::Object(args)) => args.clone(),
-            Some(other) => {
-                let message = self.invalid_arguments(&call, other);
-                return async move { Ok(ToolEnd::Invalid(message)) }.boxed();
-            }
-        };
+        let args = call_arguments(&call);
         let api = self.api.clone();
         let context = self.context.clone();
         let slots = self.model_slots.clone();
@@ -1922,41 +1902,17 @@ impl CodemodeCall {
                 )
                 .await;
             drop(permit);
-            result.map(|result| ToolEnd::Nested(Box::new(result)))
+            result.map(Box::new)
         }
         .boxed()
     }
 
-    /// What the Harness's validation says about arguments that are not an object.
-    fn invalid_arguments(&self, call: &CodemodeHostCall, args: &JsonValue) -> String {
-        let Some(tool) = self.callable.iter().find(|tool| tool.name == call.name) else {
-            return format!("Tool {} failed", call.name);
-        };
-        let tool_call =
-            pi_ai::types::ToolCall::new(format!("c{}", call.id), call.name.clone(), Map::new());
-        match pi_ai::utils::validation::validate_tool_argument_value(&tool.tool(), &tool_call, args)
-        {
-            Err(error) => error.to_string(),
-            Ok(_) => format!("Tool {} arguments are not an object", call.name),
-        }
-    }
-
     /// What follows a tool call's result in `callTool()`: images counted, truncation noted, its row finished.
-    fn tool_ended(&mut self, call: &CodemodeHostCall, end: ToolEnd) -> CodemodeOutcome {
-        let result = match end {
-            ToolEnd::Nested(result) => *result,
-            ToolEnd::Invalid(message) => {
-                if let Some(row) = self.rows.get_mut(&call.id) {
-                    row.status = CodemodeNestedCallStatus::Error;
-                    row.error = Some(cut(&message, ERROR_PREVIEW_CHARS));
-                }
-                return CodemodeOutcome::Err {
-                    ok: False,
-                    message,
-                    properties: None,
-                };
-            }
-        };
+    fn tool_ended(
+        &mut self,
+        call: &CodemodeHostCall,
+        result: Box<NestedToolExecutionResult>,
+    ) -> CodemodeOutcome {
         if call.name == GENERATE_IMAGES_TOOL {
             self.generated_images += count_images(result.structured_output.as_ref());
         }
@@ -2426,6 +2382,14 @@ async fn output_dir(
     .map_err(|error| error_message(&error))
 }
 
+/// A tool call's arguments as the script gave them, `{}` for none (`call.args ?? {}`): `undefined` and `null`.
+fn call_arguments(call: &CodemodeHostCall) -> JsonValue {
+    match &call.args {
+        None | Some(JsonValue::Null) => JsonValue::Object(Map::new()),
+        Some(args) => args.clone(),
+    }
+}
+
 /// The call an earlier attempt made under this call's key, when it is another one: another target, tool, or
 /// arguments.
 async fn earlier(
@@ -2455,21 +2419,16 @@ async fn earlier(
     else {
         return Ok(None);
     };
-    let arguments = JsonValue::Object(made.arguments.to_object());
-    let args = call
-        .args
-        .clone()
-        .unwrap_or_else(|| JsonValue::Object(Map::new()));
     if call.target == CodemodeHostCallTarget::Tool
         && made.name == call.name
-        && same_json(Some(&arguments), Some(&args))
+        && same_json(Some(&made.arguments), Some(&call_arguments(call)))
     {
         return Ok(None);
     }
     Ok(Some(format!(
         "tools.{}({})",
         made.name,
-        pi_js::stringify(&arguments)
+        pi_js::stringify(&made.arguments)
     )))
 }
 
@@ -2762,6 +2721,227 @@ mod tests {
         let store = *store.downcast::<JsonValue>().unwrap();
         assert_eq!(store, json!({ "values": { "k": 1 } }));
         assert!(opened.reports.lock().is_empty());
+        opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+    }
+
+    /// Upstream's records of a script's `tools.read(a)` for a string, a number, an array and `null`, written by
+    /// oracle/run-scenario.mjs at the pin for a copy of fixtures/scenarios/codemode-script.json with this test's script
+    /// and a `read` tool that answers "x": per nested call its task input, its `pi.tool.nested-call` document as created
+    /// and the change that adds its result, and the `pi.live` slot it gets, as JSON text.
+    const NON_OBJECT_CALLS_UPSTREAM: [[&str; 4]; 4] = [
+        [
+            r#"{"kind":"nested","parent":12,"parentCallId":"call-1","key":"c1","call":{"type":"toolCall","id":"call-1/c1","name":"read","arguments":"a.txt"}}"#,
+            r#"{"version":1,"kind":"base","value":{"kind":"nested","taskId":17}}"#,
+            r#"{"version":1,"kind":"delta","ops":[["s",["result"],{"taskId":17,"isError":true,"diagnostics":[{"severity":"error","code":"invalid_arguments","message":"Validation failed for tool \"read\":\n  - root: expected object, got string\n\nReceived arguments:\n\"a.txt\""}],"durationMs":0}]]}"#,
+            r#"{"callId":"call-1/c1","parentCallId":"call-1","parentTaskId":12,"name":"read","taskId":17,"arguments":"a.txt","status":"pending"}"#,
+        ],
+        [
+            r#"{"kind":"nested","parent":12,"parentCallId":"call-1","key":"c2","call":{"type":"toolCall","id":"call-1/c2","name":"read","arguments":1}}"#,
+            r#"{"version":1,"kind":"base","value":{"kind":"nested","taskId":19}}"#,
+            r#"{"version":1,"kind":"delta","ops":[["s",["result"],{"taskId":19,"isError":true,"diagnostics":[{"severity":"error","code":"invalid_arguments","message":"Validation failed for tool \"read\":\n  - root: expected object, got integer\n\nReceived arguments:\n1"}],"durationMs":0}]]}"#,
+            r#"{"callId":"call-1/c2","parentCallId":"call-1","parentTaskId":12,"name":"read","taskId":19,"arguments":1,"status":"pending"}"#,
+        ],
+        [
+            r#"{"kind":"nested","parent":12,"parentCallId":"call-1","key":"c3","call":{"type":"toolCall","id":"call-1/c3","name":"read","arguments":[1]}}"#,
+            r#"{"version":1,"kind":"base","value":{"kind":"nested","taskId":21}}"#,
+            r#"{"version":1,"kind":"delta","ops":[["s",["result"],{"taskId":21,"isError":true,"diagnostics":[{"severity":"error","code":"invalid_arguments","message":"Validation failed for tool \"read\":\n  - root: expected object, got array\n\nReceived arguments:\n[\n  1\n]"}],"durationMs":0}]]}"#,
+            r#"{"callId":"call-1/c3","parentCallId":"call-1","parentTaskId":12,"name":"read","taskId":21,"arguments":[1],"status":"pending"}"#,
+        ],
+        [
+            r#"{"kind":"nested","parent":12,"parentCallId":"call-1","key":"c4","call":{"type":"toolCall","id":"call-1/c4","name":"read","arguments":{}}}"#,
+            r#"{"version":1,"kind":"base","value":{"kind":"nested","taskId":23}}"#,
+            r#"{"version":1,"kind":"delta","ops":[["s",["result"],{"taskId":23,"isError":true,"diagnostics":[{"severity":"error","code":"invalid_arguments","message":"Validation failed for tool \"read\":\n  - path: missing\n\nReceived arguments:\n{}"}],"durationMs":0}]]}"#,
+            r#"{"callId":"call-1/c4","parentCallId":"call-1","parentTaskId":12,"name":"read","taskId":23,"arguments":{},"status":"pending"}"#,
+        ],
+    ];
+
+    /// The code mode tool result's details in the same run.
+    const NON_OBJECT_CALLS_DETAILS_UPSTREAM: &str = r#"{"calls":[{"id":1,"name":"read","args":"\"a.txt\"","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got string\n\nReceived arguments:\n\"a.txt\""},{"id":2,"name":"read","args":"1","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got integer\n\nReceived arguments:\n1"},{"id":3,"name":"read","args":"[1]","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - root: expected object, got array\n\nReceived arguments:\n[\n  1\n]"},{"id":4,"name":"read","args":"null","status":"error","durationMs":0,"error":"Validation failed for tool \"read\":\n  - path: missing\n\nReceived arguments:\n{}"}]}"#;
+
+    /// Every number at key `durationMs` set to 0: upstream's scenario clock stands still, the test clock ticks per read.
+    fn zero_durations(value: &mut JsonValue) {
+        match value {
+            JsonValue::Object(map) => {
+                for (key, member) in map.iter_mut() {
+                    if key == "durationMs" && member.is_number() {
+                        *member = json!(0);
+                    } else {
+                        zero_durations(member);
+                    }
+                }
+            }
+            JsonValue::Array(items) => items.iter_mut().for_each(zero_durations),
+            _ => {}
+        }
+    }
+
+    #[tokio::test]
+    async fn a_tool_call_whose_arguments_are_not_an_object_makes_a_nested_call_that_fails_validation()
+     {
+        use crate::storage::memory::MemoryStorage;
+        use crate::types::StorageWrite;
+
+        let writes: Arc<parking_lot::Mutex<Vec<StorageWrite>>> = Arc::default();
+        let kept = writes.clone();
+        let storage = MemoryStorage::with_prepare_override(Box::new(move |prepared| {
+            kept.lock().extend(prepared.writes.iter().cloned());
+            prepared
+        }));
+        let read = ToolRegistration {
+            name: "read".to_owned(),
+            description: "The read tool".to_owned(),
+            parameters: json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"],
+                "additionalProperties": false,
+            }),
+            constrained_sampling: None,
+            replay: None,
+            execution_mode: None,
+            prepare_arguments: None,
+            structured_output_schema: None,
+            callers: None,
+            deferred: false,
+            output_limits: None,
+            execute: Arc::new(|_args, _api, _context| {
+                async move {
+                    Ok(ToolReturn::Result(ToolExecutionResult {
+                        output: Some(vec![TextOrImageContent::Text(TextContent::new("x"))]),
+                        ..ToolExecutionResult::default()
+                    }))
+                }
+                .boxed()
+            }),
+            cancel: None,
+        };
+        let sandbox = CodemodeSandbox::new(Default::default()).unwrap();
+        let mut options = CodemodeToolOptions::new(Arc::new(sandbox));
+        options.models = Some(false);
+        let codemode = create_codemode_tool(options);
+        let opened = crate::harness::harness::tests::open_harness_on(
+            Arc::new(storage),
+            vec![read, codemode],
+            None,
+        )
+        .await;
+        let mut args = Map::new();
+        args.insert(
+            "code".to_owned(),
+            json!("const out = [];\nfor (const a of [\"a.txt\", 1, [1], null]) {\n  try { out.push(await tools.read(a)); } catch (e) { out.push(String(e.message)); }\n}\nreturn out;"),
+        );
+        opened.faux.set_responses(vec![
+            answer(
+                faux_tool_call(
+                    CODEMODE_TOOL_NAME,
+                    args,
+                    FauxToolCallOptions {
+                        id: Some("call-1".to_owned()),
+                    },
+                ),
+                StopReason::ToolUse,
+            )
+            .into(),
+            answer("The script read the file.", StopReason::Stop).into(),
+        ]);
+        let root = opened
+            .harness
+            .root(
+                &BACKGROUND_CONTEXT,
+                Some(RootOptions {
+                    agent: Some(faux_agent()),
+                    init: None,
+                }),
+            )
+            .await
+            .unwrap();
+        let submission = root.submit(input("go"), &BACKGROUND_CONTEXT).await.unwrap();
+        submission.wait(&BACKGROUND_CONTEXT).await.unwrap();
+        opened
+            .harness
+            .wait_for_idle(&BACKGROUND_CONTEXT)
+            .await
+            .unwrap();
+
+        let writes: Vec<JsonValue> = writes
+            .lock()
+            .iter()
+            .map(|write| serde_json::to_value(write).unwrap())
+            .collect();
+        // The task IDs follow the order of the IDs upstream's run minted; the test maps its own onto them.
+        let inputs: Vec<&JsonValue> = writes
+            .iter()
+            .filter(|write| write["type"] == "task" && write["value"]["input"]["kind"] == "nested")
+            .map(|write| &write["value"])
+            .collect();
+        let mut seen = Vec::new();
+        let mut actual = Vec::new();
+        for task in inputs {
+            if seen.contains(&task["id"]) {
+                continue;
+            }
+            seen.push(task["id"].clone());
+            let input = &task["input"];
+            let key = input["key"].as_str().unwrap();
+            let created = writes
+                .iter()
+                .find(|write| {
+                    write["type"] == "document.create"
+                        && write["record"]["kind"] == "pi.tool.nested-call"
+                        && write["record"]["key"] == key
+                })
+                .expect("its nested call document");
+            let document = &created["record"]["id"];
+            let mut changed = writes
+                .iter()
+                .find(|write| write["type"] == "document.change" && write["id"] == *document)
+                .expect("its result")["content"]
+                .clone();
+            zero_durations(&mut changed);
+            let slot = writes
+                .iter()
+                .filter(|write| write["type"] == "document.change")
+                .flat_map(|write| {
+                    write["content"]["ops"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default()
+                })
+                .flat_map(|op| match op[0].as_str() {
+                    Some("s") if op[1] == json!(["nestedTools"]) => {
+                        op[2].as_array().cloned().unwrap_or_default()
+                    }
+                    Some("p") if op[1] == json!(["nestedTools"]) => {
+                        op[4].as_array().cloned().unwrap_or_default()
+                    }
+                    _ => Vec::new(),
+                })
+                .find(|slot| slot["taskId"] == task["id"])
+                .expect("its slot");
+            actual.push([
+                pi_js::stringify(input),
+                pi_js::stringify(&created["content"]),
+                pi_js::stringify(&changed),
+                pi_js::stringify(&slot),
+            ]);
+        }
+        let entries = entries_text(root.as_ref()).await;
+        let result: JsonValue = entries
+            .iter()
+            .map(|text| serde_json::from_str::<JsonValue>(text).unwrap())
+            .find(|entry| entry["kind"] == "pi.tool-result")
+            .expect("a tool result");
+        let mut details = result["model"][0]["details"].clone();
+        zero_durations(&mut details);
+        assert_eq!(
+            pi_js::stringify(&details),
+            NON_OBJECT_CALLS_DETAILS_UPSTREAM
+        );
+        let expected: Vec<[String; 4]> = NON_OBJECT_CALLS_UPSTREAM
+            .iter()
+            .map(|records| records.map(str::to_owned))
+            .collect();
+        assert_eq!(actual, expected);
         opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
     }
 }

@@ -1658,7 +1658,7 @@ pub(crate) mod tests {
     }
 
     /// A Harness over `storage` with the faux provider, the `app.steps` task, and `tools` in extension `app`.
-    async fn open_harness_on(
+    pub(crate) async fn open_harness_on(
         storage: Arc<MemoryStorage>,
         tools: Vec<ToolRegistration>,
         read_only: Option<bool>,

@@ -23,10 +23,10 @@ use pi_durable::harness::generation::GENERATION_TASK;
 use pi_durable::harness::registry::{BUILTIN_TASKS, create_registry};
 use pi_durable::harness::tool::TOOL_TASK;
 use pi_durable::harness::types::{
-    Agent, AgentState, AnyTask, AsToolRegistration, BeforeToolDecision, ExtensionSelection,
-    Extension, GenerationHooks, HarnessSettings, ModelRef, PartialProgressPolicy, ProgressPolicy,
-    PromptInput, PromptSection, RegistrySnapshot, RenderSection, ToolHooks, ToolRegistration,
-    ToolSelection, YieldHookResult,
+    Agent, AgentState, AnyTask, AsToolRegistration, BeforeToolDecision, Extension,
+    ExtensionSelection, GenerationHooks, HarnessSettings, ModelRef, PartialProgressPolicy,
+    ProgressPolicy, PromptInput, PromptSection, RegistrySnapshot, RenderSection, ToolHooks,
+    ToolRegistration, ToolSelection, YieldHookResult,
 };
 use pi_durable::tasks::define_task;
 use pi_durable::types::{DocArgs, DocumentReader, EntryId, JsonObject, Task, TaskDefinition};
@@ -179,7 +179,9 @@ async fn rendered(agent: &Agent<AppTool>) -> Vec<(String, Option<String>)> {
             shown: IndexMap::new(),
             read: Arc::new(NoReads),
         };
-        let text = (item.render)(input, context()).await.expect("the section renders");
+        let text = (item.render)(input, context())
+            .await
+            .expect("the section renders");
         out.push((item.key.clone(), text));
     }
     out
@@ -189,10 +191,7 @@ fn same_snapshot<T: AsToolRegistration>(
     a: &Arc<dyn RegistrySnapshot<T>>,
     b: &Arc<dyn RegistrySnapshot<T>>,
 ) -> bool {
-    std::ptr::eq(
-        Arc::as_ptr(a).cast::<()>(),
-        Arc::as_ptr(b).cast::<()>(),
-    )
+    std::ptr::eq(Arc::as_ptr(a).cast::<()>(), Arc::as_ptr(b).cast::<()>())
 }
 
 mod registry {
@@ -219,8 +218,14 @@ mod registry {
         // A new object with an installed name replaces it at its position.
         let a2 = with_tools("a", vec![tool("grep")]);
         registry.install(a2.clone()).unwrap();
-        assert_eq!(extension_names(&registry.snapshot().installed()), ["a", "b"]);
-        assert!(Arc::ptr_eq(&registry.snapshot().extension("a").unwrap(), &a2));
+        assert_eq!(
+            extension_names(&registry.snapshot().installed()),
+            ["a", "b"]
+        );
+        assert!(Arc::ptr_eq(
+            &registry.snapshot().extension("a").unwrap(),
+            &a2
+        ));
         assert_eq!(
             registry
                 .snapshot()
@@ -232,13 +237,19 @@ mod registry {
         );
         // Old snapshots stay as they were.
         assert!(Arc::ptr_eq(&before.extension("a").unwrap(), &a));
-        assert_eq!(before.tools()[0].tool.snippet.as_deref(), Some("Read files"));
+        assert_eq!(
+            before.tools()[0].tool.snippet.as_deref(),
+            Some("Read files")
+        );
         // Uninstall matches the name, whichever object; a later install appends.
         registry.uninstall(&a);
         registry.uninstall(&a);
         assert_eq!(extension_names(&registry.snapshot().installed()), ["b"]);
         registry.install(a.clone()).unwrap();
-        assert_eq!(extension_names(&registry.snapshot().installed()), ["b", "a"]);
+        assert_eq!(
+            extension_names(&registry.snapshot().installed()),
+            ["b", "a"]
+        );
         assert_eq!(*listener.lock(), ["a", "a,b", "a,b", "b", "b,a"]);
     }
 
@@ -278,8 +289,14 @@ mod registry {
                 ]),
                 "two sections",
             ),
-            (sections(vec![section("Bad Key", render(""), None)]), "must match"),
-            (sections(vec![section("instructions", render(""), None)]), "reserved"),
+            (
+                sections(vec![section("Bad Key", render(""), None)]),
+                "must match",
+            ),
+            (
+                sections(vec![section("instructions", render(""), None)]),
+                "reserved",
+            ),
             (
                 with_tasks("x", vec![AnyTask::new(task("pi.generation", 1))]),
                 "already installed",
@@ -298,7 +315,10 @@ mod registry {
         assert!(published.lock().is_empty());
         // Replacing the extension that holds a task name is valid: the check runs on the state after replacement.
         registry
-            .install(with_tasks("tasks", vec![AnyTask::new(task("app.index", 2))]))
+            .install(with_tasks(
+                "tasks",
+                vec![AnyTask::new(task("app.index", 2))],
+            ))
             .unwrap();
         assert_eq!(
             registry
@@ -314,8 +334,7 @@ mod registry {
         let registry = create_registry::<ToolRegistration>();
         assert!(registry.snapshot().installed().is_empty());
         let same = |actual: &[AnyTask], expected: &[&AnyTask]| {
-            actual.len() == expected.len()
-                && actual.iter().zip(expected).all(|(a, b)| a.same(b))
+            actual.len() == expected.len() && actual.iter().zip(expected).all(|(a, b)| a.same(b))
         };
         let builtins: Vec<&AnyTask> = BUILTIN_TASKS.iter().collect();
         assert_eq!(builtins[0].name(), GENERATION_TASK.definition.name);
@@ -329,7 +348,13 @@ mod registry {
         let mut expected = builtins.clone();
         expected.push(&custom);
         assert!(same(&registry.snapshot().tasks(), &expected));
-        assert!(registry.snapshot().task("app.custom").unwrap().same(&custom));
+        assert!(
+            registry
+                .snapshot()
+                .task("app.custom")
+                .unwrap()
+                .same(&custom)
+        );
         registry.uninstall(&define_extension(Extension::new("custom")));
         assert!(registry.snapshot().task("app.custom").is_none());
     }
@@ -428,7 +453,9 @@ mod agent_resolution {
 
     #[test]
     fn selects_the_default_an_array_or_the_default_edited_by_add_and_remove() {
-        let Fixture { snapshot, skills, .. } = fixture();
+        let Fixture {
+            snapshot, skills, ..
+        } = fixture();
         assert_eq!(
             extension_names(&resolve(None, &*snapshot, None, None).extensions),
             ["coding", "skills", "reviewer"]
@@ -436,7 +463,13 @@ mod agent_resolution {
         let settings = settings_of(&["coding", "skills"]);
         assert_eq!(
             extension_names(
-                &resolve(Some(&AgentState::default()), &*snapshot, Some(&settings), None).extensions
+                &resolve(
+                    Some(&AgentState::default()),
+                    &*snapshot,
+                    Some(&settings),
+                    None
+                )
+                .extensions
             ),
             ["coding", "skills"]
         );
@@ -444,7 +477,9 @@ mod agent_resolution {
             extension_names(
                 &resolve(
                     Some(&state(
-                        Some(ExtensionSelection::Exactly(strings(&["reviewer", "coding"]))),
+                        Some(ExtensionSelection::Exactly(strings(&[
+                            "reviewer", "coding"
+                        ]))),
                         None
                     )),
                     &*snapshot,
@@ -469,7 +504,8 @@ mod agent_resolution {
         );
         // An old object stands for its name: the installed extension is selected.
         let stale = settings_of(&["skills", "skills"]);
-        let selected = resolve(Some(&AgentState::default()), &*snapshot, Some(&stale), None).extensions;
+        let selected =
+            resolve(Some(&AgentState::default()), &*snapshot, Some(&stale), None).extensions;
         assert_eq!(selected.len(), 1);
         assert!(Arc::ptr_eq(&selected[0], &skills));
     }
@@ -545,7 +581,9 @@ mod agent_resolution {
         let filtered = resolve(
             Some(&state(
                 None,
-                Some(ToolSelection::Exactly(strings(&["edit", "missing", "read", "edit"]))),
+                Some(ToolSelection::Exactly(strings(&[
+                    "edit", "missing", "read", "edit",
+                ]))),
             )),
             &*local.snapshot(),
             None,
@@ -699,14 +737,16 @@ mod agent_resolution {
                 .map(|each| (each.extension, each.handlers))
                 .collect::<Vec<_>>()
         };
-        let matches = |actual: Vec<(String, Arc<dyn std::any::Any + Send + Sync>)>,
-                       expected: &[(&str, &pi_durable::harness::types::HookRegistration)]| {
-            assert_eq!(actual.len(), expected.len());
-            for ((name, handlers), (expected_name, registration)) in actual.iter().zip(expected) {
-                assert_eq!(name, expected_name);
-                assert!(Arc::ptr_eq(handlers, &registration.handlers));
-            }
-        };
+        let matches =
+            |actual: Vec<(String, Arc<dyn std::any::Any + Send + Sync>)>,
+             expected: &[(&str, &pi_durable::harness::types::HookRegistration)]| {
+                assert_eq!(actual.len(), expected.len());
+                for ((name, handlers), (expected_name, registration)) in actual.iter().zip(expected)
+                {
+                    assert_eq!(name, expected_name);
+                    assert!(Arc::ptr_eq(handlers, &registration.handlers));
+                }
+            };
         matches(
             hooks_of(&resolve(None, &*local.snapshot(), None, None), "pi.tool"),
             &[("a", &first), ("b", &second)],
@@ -729,7 +769,10 @@ mod agent_resolution {
         matches(
             hooks_of(
                 &resolve(
-                    Some(&state(Some(ExtensionSelection::Exactly(strings(&["b"]))), None)),
+                    Some(&state(
+                        Some(ExtensionSelection::Exactly(strings(&["b"]))),
+                        None,
+                    )),
                     &*local.snapshot(),
                     None,
                     None,

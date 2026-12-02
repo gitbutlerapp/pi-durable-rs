@@ -29,7 +29,7 @@ use pi_durable::env::{
     ShellOutputWindow, TextLineReader, WatchTarget,
 };
 use pi_durable::harness::types::{
-    Agent, CommitValue, ConversationHandle, ExecuteToolOptions, JsonMap, NestedToolCall,
+    Agent, CommitValue, ConversationHandle, ExecuteToolOptions, NestedToolCall,
     NestedToolExecutionResult, OutputChunk, RegistrySnapshot, RetainedOutput, SettledTask,
     ToolDiagnostic, ToolExecutionApi, ToolExecutionResult, ToolRegistration, ToolReturn,
     ToolTaskOptions,
@@ -269,7 +269,7 @@ impl ToolExecutionApi for FakeApi {
     async fn execute_tool(
         &self,
         _name: &str,
-        _args: JsonMap,
+        _args: JsonValue,
         _context: &Context,
         _options: Option<ExecuteToolOptions>,
     ) -> Result<NestedToolExecutionResult, AbortReason> {
@@ -278,7 +278,7 @@ impl ToolExecutionApi for FakeApi {
     async fn execute_tool_started(
         &self,
         _name: &str,
-        _args: JsonMap,
+        _args: JsonValue,
         _context: &Context,
         _options: Option<ExecuteToolOptions>,
     ) -> Result<Arc<dyn NestedToolCall>, AbortReason> {

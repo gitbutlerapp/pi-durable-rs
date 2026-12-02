@@ -10,8 +10,8 @@ use std::sync::Arc;
 use futures::FutureExt;
 use parking_lot::Mutex;
 use pi_ai::providers::faux::{
-    FauxAssistantMessageOptions, FauxResponseStep, FauxToolCallOptions, RegisterFauxProviderOptions,
-    faux_assistant_message, faux_text, faux_tool_call,
+    FauxAssistantMessageOptions, FauxResponseStep, FauxToolCallOptions,
+    RegisterFauxProviderOptions, faux_assistant_message, faux_text, faux_tool_call,
 };
 use pi_ai::types::{AssistantMessage, StopReason, TextOrImageContent};
 use pi_durable::harness::agent::AGENT_DOC;
@@ -111,7 +111,7 @@ fn prober(names: &[&str]) -> Prober {
         async move {
             for name in names {
                 let result = api
-                    .execute_tool(&name, Default::default(), &call_context, None)
+                    .execute_tool(&name, serde_json::json!({}), &call_context, None)
                     .await?;
                 received.lock().insert(name, result);
             }
@@ -177,16 +177,23 @@ mod who_may_call_a_tool {
     use super::*;
 
     #[tokio::test]
-    async fn offers_the_model_only_tools_it_may_call_and_lets_tools_call_only_tools_they_may_call() {
+    async fn offers_the_model_only_tools_it_may_call_and_lets_tools_call_only_tools_they_may_call()
+    {
         let script = tool_with_callers("script", &["model"]);
         let hidden = tool_with_callers("hidden", &["tools"]);
         let both = tool("both");
         let probe = prober(&["script", "hidden", "both"]);
         let setup = setup_with(&[script, hidden, both, probe.registration.clone()]);
-        setup.faux.set_responses(vec![call("probe", None).into(), done()]);
-        let opened = open_chat(Arc::new(MemoryStorage::new()), &setup, OpenChatOptions::default())
-            .await
-            .unwrap();
+        setup
+            .faux
+            .set_responses(vec![call("probe", None).into(), done()]);
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
         let root = opened.root.as_ref();
         assert_eq!(offered(root).await, ["script", "both", "probe"]);
         assert_eq!(callable(root).await, ["hidden", "both", "probe"]);
@@ -205,15 +212,22 @@ mod who_may_call_a_tool {
     }
 
     #[tokio::test]
-    async fn narrows_what_the_model_is_offered_with_modeltools_leaving_the_rest_callable_by_tools() {
+    async fn narrows_what_the_model_is_offered_with_modeltools_leaving_the_rest_callable_by_tools()
+    {
         let read = tool("read");
         let bash = tool("bash");
         let probe = prober(&["read", "bash"]);
         let setup = setup_with(&[read, bash.clone(), probe.registration.clone()]);
-        setup.faux.set_responses(vec![call("probe", None).into(), done()]);
-        let opened = open_chat(Arc::new(MemoryStorage::new()), &setup, OpenChatOptions::default())
-            .await
-            .unwrap();
+        setup
+            .faux
+            .set_responses(vec![call("probe", None).into(), done()]);
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
         let (harness, root) = (&opened.harness, opened.root.as_ref());
         root.configure(
             model_tools(ModelToolsChange::Exactly(vec![probe.registration.clone()])),
@@ -266,10 +280,16 @@ mod who_may_call_a_tool {
         let bash = tool("bash");
         let probe = prober(&["bash"]);
         let setup = setup_with(&[read, bash.clone(), probe.registration.clone()]);
-        setup.faux.set_responses(vec![call("probe", None).into(), done()]);
-        let opened = open_chat(Arc::new(MemoryStorage::new()), &setup, OpenChatOptions::default())
-            .await
-            .unwrap();
+        setup
+            .faux
+            .set_responses(vec![call("probe", None).into(), done()]);
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
         let root = opened.root.as_ref();
         // modelTools cannot bring back what tools disabled.
         root.configure(
@@ -300,14 +320,23 @@ mod who_may_call_a_tool {
         let read = tool("read");
         let bash = tool("bash");
         let setup = setup_with(&[read.clone(), bash]);
-        setup.faux.set_responses(vec![call("bash", None).into(), done()]);
-        let opened = open_chat(Arc::new(MemoryStorage::new()), &setup, OpenChatOptions::default())
-            .await
-            .unwrap();
+        setup
+            .faux
+            .set_responses(vec![call("bash", None).into(), done()]);
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
         let root = opened.root.as_ref();
-        root.configure(model_tools(ModelToolsChange::Exactly(vec![read])), &context())
-            .await
-            .unwrap();
+        root.configure(
+            model_tools(ModelToolsChange::Exactly(vec![read])),
+            &context(),
+        )
+        .await
+        .unwrap();
         submit_and_wait(root, "go").await;
         let entries = root
             .entries(
@@ -354,14 +383,23 @@ mod who_may_call_a_tool {
             .boxed()
         });
         let setup = setup_with(&[extra, grow.clone()]);
-        setup.faux.set_responses(vec![call("grow", None).into(), done()]);
-        let opened = open_chat(Arc::new(MemoryStorage::new()), &setup, OpenChatOptions::default())
-            .await
-            .unwrap();
+        setup
+            .faux
+            .set_responses(vec![call("grow", None).into(), done()]);
+        let opened = open_chat(
+            Arc::new(MemoryStorage::new()),
+            &setup,
+            OpenChatOptions::default(),
+        )
+        .await
+        .unwrap();
         let (harness, root) = (&opened.harness, opened.root.as_ref());
-        root.configure(model_tools(ModelToolsChange::Exactly(vec![grow])), &context())
-            .await
-            .unwrap();
+        root.configure(
+            model_tools(ModelToolsChange::Exactly(vec![grow])),
+            &context(),
+        )
+        .await
+        .unwrap();
         submit_and_wait(root, "go").await;
         let stored = harness
             .snapshot(&AGENT_DOC.erased(), DocArgs::owned(root.id()), &context())

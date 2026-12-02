@@ -13,7 +13,9 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use parking_lot::Mutex;
-use pi_ai::providers::faux::{FauxAssistantMessageOptions, RegisterFauxProviderOptions, faux_assistant_message};
+use pi_ai::providers::faux::{
+    FauxAssistantMessageOptions, RegisterFauxProviderOptions, faux_assistant_message,
+};
 use pi_durable::entries::USER_ENTRY;
 use pi_durable::errors::ReadOnlySession;
 use pi_durable::harness::live::LIVE_DOC;
@@ -27,7 +29,9 @@ use pi_durable::types::{ConversationOwnership, DocArgs, EntryDraft, Storage, Tas
 use pi_js::AbortReason;
 use serde_json::json;
 
-use crate::chat_support::{ChatSetup, OpenChatOptions, OpenedChat, all_entries, chat_setup, open_chat, unanswered};
+use crate::chat_support::{
+    ChatSetup, OpenChatOptions, OpenedChat, all_entries, chat_setup, open_chat, unanswered,
+};
 use crate::session_support::context;
 
 fn sqlite_path(directory: &tempfile::TempDir) -> PathBuf {
@@ -49,7 +53,11 @@ async fn sqlite(path: &Path) -> Arc<dyn Storage> {
     )
 }
 
-async fn open_read_only(path: &Path, setup: &ChatSetup, on_wake: Option<OnWake>) -> Arc<dyn Harness> {
+async fn open_read_only(
+    path: &Path,
+    setup: &ChatSetup,
+    on_wake: Option<OnWake>,
+) -> Arc<dyn Harness> {
     let reports = setup.reports.clone();
     <dyn Harness>::open(
         sqlite(path).await,
@@ -111,7 +119,11 @@ async fn running_session(path: &Path, setup: &ChatSetup) -> OpenedChat {
 /// The task of the conversation's current run, from `pi.live`.
 async fn run_task(harness: &dyn Harness, conversation: &dyn Conversation) -> Option<TaskId> {
     let live = harness
-        .snapshot(&LIVE_DOC.erased(), DocArgs::owned(conversation.id()), &context())
+        .snapshot(
+            &LIVE_DOC.erased(),
+            DocArgs::owned(conversation.id()),
+            &context(),
+        )
         .await
         .unwrap()?
         .to_value();
@@ -122,7 +134,10 @@ async fn run_task(harness: &dyn Harness, conversation: &dyn Conversation) -> Opt
 async fn task_status(harness: &dyn Harness, id: TaskId) -> Option<String> {
     let record = harness.get_task(id, &context()).await.unwrap()?;
     let state = serde_json::to_value(&record.state).unwrap();
-    state.get("status").and_then(|status| status.as_str()).map(str::to_owned)
+    state
+        .get("status")
+        .and_then(|status| status.as_str())
+        .map(str::to_owned)
 }
 
 #[track_caller]
@@ -281,7 +296,12 @@ mod read_only_harness {
     async fn refuses_to_create_the_root_of_an_empty_storage() {
         let directory = temp_dir();
         let path = sqlite_path(&directory);
-        let viewer = open_read_only(&path, &chat_setup(RegisterFauxProviderOptions::default()), None).await;
+        let viewer = open_read_only(
+            &path,
+            &chat_setup(RegisterFauxProviderOptions::default()),
+            None,
+        )
+        .await;
         assert_read_only(
             viewer
                 .root(
@@ -314,7 +334,12 @@ mod read_only_harness {
             .await
             .expect("a running run");
 
-        let viewer = open_read_only(&path, &chat_setup(RegisterFauxProviderOptions::default()), None).await;
+        let viewer = open_read_only(
+            &path,
+            &chat_setup(RegisterFauxProviderOptions::default()),
+            None,
+        )
+        .await;
         viewer.close(&context()).await.unwrap();
 
         // The writable open recovers the task once, as if the viewer had never opened it.
@@ -325,7 +350,12 @@ mod read_only_harness {
         )
         .await
         .unwrap();
-        let record = writer.harness.get_task(task_id, &context()).await.unwrap().unwrap();
+        let record = writer
+            .harness
+            .get_task(task_id, &context())
+            .await
+            .unwrap()
+            .unwrap();
         let state = serde_json::to_value(&record.state).unwrap();
         assert_eq!(state.get("status"), Some(&json!("pending")));
         assert_eq!(record.restarts, Some(1));

@@ -33,18 +33,20 @@ use pi_durable::session::session::create_session;
 use pi_durable::storage::memory::MemoryStorage;
 use pi_durable::storage::sqlite::node::open_node_sqlite_storage;
 use pi_durable::tasks::define_task;
+use pi_durable::types::Id as _;
 use pi_durable::types::{
     CommonDocDefinition, ConversationId, ConversationOwnership, Cursor, DocArgs, DocDefinition,
     DocumentFork, DocumentHistory, DocumentSemantics, EntryDraft, EntryId, EntryQuery, EntryRecord,
-    JsonObject, PhaseHandler, ROOT_CONVERSATION_ID, ScanOrder, Session, Storage, Task, TaskDefinition,
-    TaskId, TaskOptions, TaskOwnership, Tx,
+    JsonObject, PhaseHandler, ROOT_CONVERSATION_ID, ScanOrder, Session, Storage, Task,
+    TaskDefinition, TaskId, TaskOptions, TaskOwnership, Tx,
 };
-use pi_durable::types::Id as _;
 use pi_js::AbortReason;
 use regex::Regex;
 use serde_json::{Value as JsonValue, json};
 
-use crate::harness_support::{OpenHarnessOptions, OpenedHarness, add_tool, open_harness, tool, user};
+use crate::harness_support::{
+    OpenHarnessOptions, OpenedHarness, add_tool, open_harness, tool, user,
+};
 use crate::session_support::{ControlledStorage, assert_throws, context, plain_error};
 
 static UUID_V7: LazyLock<Regex> = LazyLock::new(|| {
@@ -127,7 +129,11 @@ async fn harness_commit<T: Send + 'static>(
         .await
 }
 
-async fn snapshot(harness: &dyn Harness, token: &AnyDocToken, id: ConversationId) -> Option<JsonValue> {
+async fn snapshot(
+    harness: &dyn Harness,
+    token: &AnyDocToken,
+    id: ConversationId,
+) -> Option<JsonValue> {
     harness
         .snapshot(token, DocArgs::owned(id), &context())
         .await
@@ -137,13 +143,18 @@ async fn snapshot(harness: &dyn Harness, token: &AnyDocToken, id: ConversationId
 
 /// The draft text of `pi.agent`'s `field` in `tx`.
 async fn agent_field(tx: &dyn Tx, id: ConversationId, field: &str) -> Option<JsonValue> {
-    let draft = tx.doc(&agent_doc(), DocArgs::owned(id), None).await.unwrap();
+    let draft = tx
+        .doc(&agent_doc(), DocArgs::owned(id), None)
+        .await
+        .unwrap();
     draft.get(field).unwrap().map(|value| value.to_value())
 }
 
 async fn set_note(tx: &dyn Tx, id: ConversationId, text: &str) -> Result<(), AbortReason> {
     let draft = tx.doc(&NOTE_DOC, DocArgs::owned(id), None).await?;
-    draft.set("text", Json::from(json!(text))).map_err(AbortReason::error)
+    draft
+        .set("text", Json::from(json!(text)))
+        .map_err(AbortReason::error)
 }
 
 async fn note_text(tx: &dyn Tx, id: ConversationId) -> Result<String, AbortReason> {
@@ -311,7 +322,10 @@ mod harness_root_and_conversations {
                     init: Some(Arc::new(|tx, id| {
                         async move {
                             // The agent change applied before init.
-                            assert_eq!(agent_field(tx, id, "thinkingLevel").await, Some(json!("high")));
+                            assert_eq!(
+                                agent_field(tx, id, "thinkingLevel").await,
+                                Some(json!("high"))
+                            );
                             set_note(tx, id, "root note").await
                         }
                         .boxed()
@@ -335,7 +349,10 @@ mod harness_root_and_conversations {
                 "document.create",
             ]
         );
-        assert_eq!(snapshot(&*harness, &live_doc(), root.id()).await, Some(json!({})));
+        assert_eq!(
+            snapshot(&*harness, &live_doc(), root.id()).await,
+            Some(json!({}))
+        );
         assert_session_id(snapshot(&*harness, &provider_doc(), root.id()).await);
         assert_eq!(
             snapshot(&*harness, &agent_doc(), root.id()).await,
@@ -621,7 +638,10 @@ mod harness_root_and_conversations {
         append(grandchild.as_ref(), "g1").await;
 
         assert_eq!(all_entries(root.as_ref(), None).await, ["r3", "r2", "r1"]);
-        assert_eq!(all_entries(child.as_ref(), None).await, ["c2", "c1", "r2", "r1"]);
+        assert_eq!(
+            all_entries(child.as_ref(), None).await,
+            ["c2", "c1", "r2", "r1"]
+        );
         assert_eq!(
             all_entries(grandchild.as_ref(), None).await,
             ["g1", "c1", "r2", "r1"]
@@ -709,7 +729,8 @@ mod harness_root_and_conversations {
     }
 
     #[tokio::test]
-    async fn runs_conversationcreated_in_every_creating_commit_after_the_built_ins_and_before_agent_and_init() {
+    async fn runs_conversationcreated_in_every_creating_commit_after_the_built_ins_and_before_agent_and_init()
+     {
         let seen: Arc<Mutex<Vec<String>>> = Arc::default();
         let kept = seen.clone();
         let harness = <dyn Harness>::open(
@@ -733,7 +754,11 @@ mod harness_root_and_conversations {
                         seen.lock().push(format!(
                             "{}:{}:{cwd}",
                             conversation.id.get(),
-                            if conversation.parent.is_none() { "new" } else { "fork" },
+                            if conversation.parent.is_none() {
+                                "new"
+                            } else {
+                                "fork"
+                            },
                         ));
                         if note_text(tx, conversation.id).await?.is_empty() {
                             set_note(tx, conversation.id, "created").await?;
@@ -832,8 +857,7 @@ mod harness_agent {
 
     #[tokio::test]
     async fn replaces_whole_fields_clears_them_with_null_and_leaves_undefined_fields_alone() {
-        let OpenedHarness { harness, registry } =
-            opened(Arc::new(MemoryStorage::new()), &[]).await;
+        let OpenedHarness { harness, registry } = opened(Arc::new(MemoryStorage::new()), &[]).await;
         let read = tool("read", None);
         let bash = tool("bash", None);
         let edit = tool("edit", None);
@@ -889,7 +913,11 @@ mod harness_agent {
         // A new filter replaces the old one: edit is offered again.
         change(tools(Some(ToolsChange::Remove(vec![bash.clone()])))).await;
         assert_eq!(tool_names(root.as_ref()).await, ["read", "edit"]);
-        change(tools(Some(ToolsChange::Exactly(vec![edit.clone(), read.clone()])))).await;
+        change(tools(Some(ToolsChange::Exactly(vec![
+            edit.clone(),
+            read.clone(),
+        ]))))
+        .await;
         assert_eq!(tool_names(root.as_ref()).await, ["edit", "read"]);
         change(tools(None)).await;
         assert_eq!(tool_names(root.as_ref()).await, ["read", "bash", "edit"]);
@@ -908,9 +936,9 @@ mod harness_agent {
     }
 
     #[tokio::test]
-    async fn gives_conversations_created_through_tx_their_documents_empty_an_owner_copy_or_the_fork_s_as_of_copy() {
-        let OpenedHarness { harness, .. } =
-            opened(Arc::new(MemoryStorage::new()), &["read"]).await;
+    async fn gives_conversations_created_through_tx_their_documents_empty_an_owner_copy_or_the_fork_s_as_of_copy()
+     {
+        let OpenedHarness { harness, .. } = opened(Arc::new(MemoryStorage::new()), &["read"]).await;
         let root = harness
             .root(
                 &context(),
@@ -960,8 +988,14 @@ mod harness_agent {
         })
         .await
         .unwrap();
-        assert_eq!(snapshot(&*harness, &agent_doc(), plain).await, Some(json!({})));
-        assert_eq!(snapshot(&*harness, &live_doc(), plain).await, Some(json!({})));
+        assert_eq!(
+            snapshot(&*harness, &agent_doc(), plain).await,
+            Some(json!({}))
+        );
+        assert_eq!(
+            snapshot(&*harness, &live_doc(), plain).await,
+            Some(json!({}))
+        );
         let plain_session = assert_session_id(snapshot(&*harness, &provider_doc(), plain).await);
         let root_session = assert_session_id(snapshot(&*harness, &provider_doc(), root.id()).await);
         let owned_session = assert_session_id(snapshot(&*harness, &provider_doc(), owned).await);
@@ -1003,8 +1037,14 @@ mod harness_agent {
         })
         .await
         .unwrap();
-        assert_eq!(snapshot(&*harness, &agent_doc(), fork).await, Some(json!({})));
-        assert_eq!(snapshot(&*harness, &live_doc(), fork).await, Some(json!({})));
+        assert_eq!(
+            snapshot(&*harness, &agent_doc(), fork).await,
+            Some(json!({}))
+        );
+        assert_eq!(
+            snapshot(&*harness, &live_doc(), fork).await,
+            Some(json!({}))
+        );
         let fork_session = assert_session_id(snapshot(&*harness, &provider_doc(), fork).await);
         assert_ne!(fork_session, plain_session);
         harness.close(&context()).await.unwrap();
@@ -1063,7 +1103,10 @@ mod harness_lifecycle {
         ));
         assert_eq!(again.id(), root.id());
         harness.close(&context()).await.unwrap();
-        assert_throws(harness.root(&context(), None).await.map(|_| ()), "is closed");
+        assert_throws(
+            harness.root(&context(), None).await.map(|_| ()),
+            "is closed",
+        );
         assert_throws(
             harness
                 .create_conversation(ownerless(), &context())
