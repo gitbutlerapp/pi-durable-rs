@@ -460,5 +460,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "2 findings, fix task fix-durable-harness-tests-ownership-2"
+ },
+ "fix-diff-harness-crash-1": {
+  "status": "todo",
+  "commit": "3a2aac1844b602008ccadeee403b25fad296086d",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

@@ -1312,3 +1312,5 @@
 {"time": "2026-12-02T12:35:51+01:00", "event": "audit-claim", "task": "fix-setup-js-compat-5", "attempt": 1}
 {"time": "2026-12-02T12:38:41+01:00", "event": "started", "task": "audit:fix-setup-js-compat-5", "agent": 2670}
 {"time": "2026-12-02T12:38:47+01:00", "event": "notes-added", "task": "fix-durable-harness-tests-ownership-2", "text": "after -1, which overlaps the abort_then_close finding"}
+{"time": "2026-12-02T12:38:52+01:00", "event": "done", "task": "fix-diff-harness-crash-1", "commit": "3a2aac1844b602008ccadeee403b25fad296086d", "tests": ["pi_durable_diff crash:: (no upstream test file): 39 of 39 crash tests ported, 39 passing, 0 skipped, 0 ignored. They cover 535 crash points, and nested-tools-park now runs instead of being ignored.", "scenarios: 132/132 checks (main: 131/132); pi_durable_diff: 42 of 42 differential tests passing; pi_durable_compat: 76 of 76 passing. These are the numbers from the previous attempt's check-task run. This attempt only landed that work, and land.sh's check-task step passed."]}
+{"time": "2026-12-02T12:38:52+01:00", "event": "finished", "task": "fix-diff-harness-crash-1", "state": "done", "outcome": "DONE"}
