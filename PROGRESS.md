@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 167 done, 0 failed, 0 deferred, 3 running, 20 todo, of 190.
+Tasks: 167 done, 0 failed, 0 deferred, 4 running, 19 todo, of 190.
 - Phase 0: 4 of 4 done
 - Phase 1: 38 of 38 done
 - Phase 2: 35 of 35 done
@@ -16,8 +16,8 @@ Tasks: 167 done, 0 failed, 0 deferred, 3 running, 20 todo, of 190.
 
 ## Next
 
-Ready: diff-harness-crash, durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested.
-Running: diff-codemode-journal (agent 2598, slot 4), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3).
+Ready: durable-env-node-tests, durable-harness-tests-compaction, durable-harness-tests-context, durable-harness-tests-generation, durable-harness-tests-hooks, durable-harness-tests-inbox, durable-harness-tests-nested, durable-harness-tests-ownership.
+Running: diff-codemode-journal (agent 2598, slot 4), diff-harness-crash (agent 2599, slot 1), fix-durable-harness-tool-3 (agent 2595, slot 2), fix-ai-streaming-json-2 (agent 2597, slot 3).
 
 ## For David
 
@@ -595,8 +595,6 @@ After fix-fix-durable-session-tests-3-1-1 at 2026-12-02T08:42:15+01:00:
 
 ## Last events
 
-- 2026-12-02T08:23:53+01:00 done task=ai-provider-tests, commit=2ae36e2bf7a1040e7b48695be1fd7d24129690fd
-- 2026-12-02T08:23:53+01:00 for-david task=ai-provider-tests, item=none. Every ignored test is "phase 7: <provider>": openai-completions, openai-responses, azure-openai-responses, google-generative-ai, google-vertex, mistral-conversations, pi-messages, bedrock-converse-stream and the openrouter image APIs.
 - 2026-12-02T08:23:53+01:00 finished task=ai-provider-tests, state=done, outcome=DONE
 - 2026-12-02T08:23:53+01:00 claim task=fix-telemetry-memory-2, slot=4, attempt=1
 - 2026-12-02T08:25:13+01:00 started task=fix-telemetry-memory-2, agent=2593
@@ -625,3 +623,5 @@ After fix-fix-durable-session-tests-3-1-1 at 2026-12-02T08:42:15+01:00:
 - 2026-12-02T08:35:19+01:00 finished task=audit:diff-ai-streams, state=done, outcome=AUDITED
 - 2026-12-02T08:42:30+01:00 done task=fix-fix-durable-session-tests-3-1-1, commit=9351077558d73751057f92bf2acc50974964ff53
 - 2026-12-02T08:42:30+01:00 finished task=fix-fix-durable-session-tests-3-1-1, state=done, outcome=DONE
+- 2026-12-02T08:42:30+01:00 claim task=diff-harness-crash, slot=1, attempt=1
+- 2026-12-02T08:42:30+01:00 started task=diff-harness-crash, agent=2599

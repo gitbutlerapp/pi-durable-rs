@@ -4030,7 +4030,7 @@ done = "python3 scripts/check-task.py diff-harness-crash"
 notes = "For each scenario and each commit N: stop after N, reopen the file with the other implementation, finish, compare with the uninterrupted run."
 status = "running"
 attempts = 1
-agent = 0
+agent = 2599
 slot = 1
 reason = ""
 
