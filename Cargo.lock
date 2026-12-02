@@ -1745,6 +1745,7 @@ dependencies = [
  "chord",
  "futures",
  "hex",
+ "icu_normalizer",
  "indexmap",
  "libc",
  "notify",
