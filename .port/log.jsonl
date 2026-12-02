@@ -591,3 +591,4 @@
 {"time": "2026-12-02T03:44:20+01:00", "event": "done", "task": "schema-coerce", "commit": "f07d54b1ad4e709457b905b314e2654cb63de43e", "tests": ["packages/schema/test/coerce.test.ts: 44 of 48 cases ported, 44 passing, 4 skipped, 0 ignored", "scenarios: 0/120 checks (main: 0/120); pi_schema_diff: 0 of 0 differential"]}
 {"time": "2026-12-02T03:44:20+01:00", "event": "finished", "task": "schema-coerce", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-02T03:44:20+01:00", "event": "claim", "task": "fix-ca-config-auth-1", "slot": 3, "attempt": 1}
+{"time": "2026-12-02T03:44:20+01:00", "event": "started", "task": "fix-ca-config-auth-1", "agent": 2491}

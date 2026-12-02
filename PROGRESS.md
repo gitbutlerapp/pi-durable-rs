@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 88 done, 0 failed, 0 deferred, 3 running, 60 todo, of 151.
+Tasks: 88 done, 0 failed, 0 deferred, 4 running, 59 todo, of 151.
 - Phase 0: 4 of 4 done
 - Phase 1: 19 of 29 done
 - Phase 2: 23 of 29 done
@@ -16,8 +16,8 @@ Tasks: 88 done, 0 failed, 0 deferred, 3 running, 60 todo, of 151.
 
 ## Next
 
-Ready: fix-ca-config-auth-1, compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending.
-Running: durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2).
+Ready: compat-cross-writer, scenarios-storage, scenarios-provider, ca-model-runtime-src, mcp-streamable-http, chord-delta-diff, chord-delta-pending, chord-delta-tracker.
+Running: durable-harness-support (agent 2488, slot 1), durable-codemode-src (agent 2489, slot 4), fix-ai-responses-shared-1 (agent 2486, slot 2), fix-ca-config-auth-1 (agent 2491, slot 3).
 
 ## For David
 
@@ -332,8 +332,6 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 
 ## Last events
 
-- 2026-12-02T03:25:07+01:00 claim task=mcp-transports, slot=3, attempt=1
-- 2026-12-02T03:25:08+01:00 started task=mcp-transports, agent=2485
 - 2026-12-02T03:25:20+01:00 fix-added task=fix-ai-responses-shared-1, source=ai-responses-shared, findings=1
 - 2026-12-02T03:25:20+01:00 notes-added task=ai-codex-src, text=built message key order; waits for fix-ai-responses-shared-1
 - 2026-12-02T03:25:20+01:00 notes-added task=ai-anthropic-src, text=built message key order; waits for fix-ai-responses-shared-1
@@ -362,3 +360,5 @@ After schema-coerce at 2026-12-02T03:44:11+01:00:
 - 2026-12-02T03:41:44+01:00 fix-added task=fix-ca-config-auth-1, source=ca-config-auth, findings=2
 - 2026-12-02T03:44:20+01:00 done task=schema-coerce, commit=f07d54b1ad4e709457b905b314e2654cb63de43e
 - 2026-12-02T03:44:20+01:00 finished task=schema-coerce, state=done, outcome=DONE
+- 2026-12-02T03:44:20+01:00 claim task=fix-ca-config-auth-1, slot=3, attempt=1
+- 2026-12-02T03:44:20+01:00 started task=fix-ca-config-auth-1, agent=2491
