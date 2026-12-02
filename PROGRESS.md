@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:28:44+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-02T16:28:48+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-01T23:15:17+01:00.
 
-Tasks: 213 done, 0 failed, 1 deferred, 4 running, 5 todo, of 223.
+Tasks: 214 done, 0 failed, 1 deferred, 3 running, 5 todo, of 223.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 39 of 39 done
 - Phase 4: 72 of 78 done
-- Phase 5: 17 of 20 done
+- Phase 5: 18 of 20 done
 
 ## Next
 
 Ready: fix-ca-skills-context-1.
-Running: ca-skills-context (agent 2759, slot 1), mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4).
+Running: mcp-oauth-2 (agent 2761, slot 2), fix-durable-harness-tests-ownership-4 (agent 2714, slot 3), fix-durable-harness-tests-tools-1 (agent 2777, slot 4).
 
 ## For David
 
@@ -324,6 +324,90 @@ After ca-skills-context at 2026-12-02T16:28:18+01:00:
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `lists_built_in_openrouter_image_models_separately_from_chat_models` | phase 7: openrouter provider |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `keeps_image_generation_on_a_built_in_provider_composed_with_models_json_overrides` | phase 7: openrouter provider |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `does_not_add_image_generation_or_classification_to_composed_chat_only_providers` | phase 7: openrouter and typesafe providers |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should initialize with empty results before reload: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should not treat a project manifest as the owner of a project extension: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn about host dependencies in an extension package manifest: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn and keep loading when a configured package cannot be installed: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point temporary extension sources at the source instead of pi remove: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point project extension packages at pi remove --local: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn once about a failing install when project trust is resolved: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should fail when an extension package manifest cannot be parsed: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover skills from agentDir: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should ignore extra markdown files in auto-discovered skill dirs: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover prompts from agentDir: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should report invalid prompt frontmatter while loading valid siblings: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer project resources over user on name collisions: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load symlinked user and project extensions once: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load user extensions before trust and reuse them after trust resolves: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep both extensions loaded when command names collide: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should honor overrides for auto-discovered resources: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover AGENTS.md context files: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer AGENTS.override.md within each directory while preserving ancestor layering: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should ignore context file candidates that are directories: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip context file discovery when noContextFiles is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover SYSTEM.md from cwd/.pi: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip project resources that require trust when project is not trusted: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover APPEND_SYSTEM.md: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered project SYSTEM.md as the system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered global SYSTEM.md as the system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal system prompt text as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes file-backed system prompt options as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered APPEND_SYSTEM.md as an append system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal append system prompt text as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | only exposes file-backed append system prompt options as sources: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load skills and prompts with extension metadata: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load extension resources returned as file URLs: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep package metadata for skills, prompts, and themes: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip skill discovery when noSkills is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should still load additional skill paths when noSkills is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply skillsOverride: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply systemPromptOverride: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should detect tool conflicts between extensions: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer explicit CLI extensions over discovered extensions when commands and tools conflict: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should leave out replaceable extensions whose names another extension registers: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip built-in extensions disabled in settings: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip disabledBuiltinExtensions even when settings or -e enable them: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load built-in extensions after file extensions with and without trust resolution: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should disable built-in extensions with noExtensions unless loaded with -e builtin:<name>: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply project built-in extension overrides after trust resolves: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should preserve enabledModels when changing thinking level: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should preserve custom settings when changing theme: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should let in-memory changes override file changes for same key: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | creates one global device ID and reuses it in later processes: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | migrates showCacheMissNotices to every notice and drops it on save: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | writes only the toggled notice to global settings: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | stores slash-separated automatic theme settings separately from fixed theme names: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should fail project settings writes when project is not trusted: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should create .pi folder when writing project settings: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | maps explicit values and omits auto values: out-of-scope: getTerminalCapabilityOverrides is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | defaults and overrides agent retry delay cap: out-of-scope: getRetrySettings is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should default to 5 minutes: out-of-scope: getHttpIdleTimeoutMs is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should use merged global and project settings: out-of-scope: getHttpIdleTimeoutMs is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should reject invalid timeout values: out-of-scope: getHttpIdleTimeoutMs is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | defaults to idle and ignores project settings: out-of-scope: getCacheWarmingMode is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | persists the mode globally: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should resolve editor commands by precedence: out-of-scope: getExternalEditorCommand is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should fall back to platform defaults: out-of-scope: getExternalEditorCommand is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | defaults to fullscreen and persists regular mode: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | falls back to fullscreen for unsupported values: out-of-scope: getTuiMode is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | does not recognize the old uiMode setting: out-of-scope: getTuiMode is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | validates and persists fullscreen settings: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | persists fullscreen wheel scroll lines: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should default to 1 and persist binary values: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should treat unsupported outputPad values as default padding: out-of-scope: getOutputPad is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | defaults to streaming and persists rendering modes: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | falls back to streaming for unsupported values: out-of-scope: getMermaidRenderingMode is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should load shellCommandPrefix from settings: out-of-scope: getShellCommandPrefix is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should return undefined when shellCommandPrefix is not set: out-of-scope: getShellCommandPrefix is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should preserve shellCommandPrefix when saving unrelated settings: out-of-scope: writing settings is not ported, only reading |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should return undefined when not set: out-of-scope: getSessionDir is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should return global sessionDir: out-of-scope: getSessionDir is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should return project sessionDir, overriding global: out-of-scope: getSessionDir is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should expand ~ in sessionDir: out-of-scope: getSessionDir is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should return undefined when not set: out-of-scope: getShellPath is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should return an absolute shellPath unchanged: out-of-scope: getShellPath is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should expand ~ in shellPath: out-of-scope: getShellPath is not ported, the app reads only skill paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should expand a bare ~ in shellPath: out-of-scope: getShellPath is not ported, the app reads only skill paths |
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 | fix-ai-types-1 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
@@ -575,6 +659,7 @@ After ca-skills-context at 2026-12-02T16:28:18+01:00:
 | mcp-client | 2026-12-02T06:27 | 1 | 34fc3e6c6 |
 | mcp-oauth-1 | 2026-12-02T06:21 | 1 | ad858b59d |
 | ca-model-runtime-tests-2 | 2026-12-02T16:25 | 1 | 349f40c05 |
+| ca-skills-context | 2026-12-02T16:28 | 1 | c9fed24c0 |
 | fix-setup-js-compat-1 | 2026-12-01T23:22 | 1 | 04c80d033 |
 | fix-schema-core-1 | 2026-12-01T23:57 | 1 | 0e3d32f4c |
 | fix-scenarios-record-1 | 2026-12-01T23:39 | 1 | b4d916e2e |
@@ -682,8 +767,6 @@ After ca-skills-context at 2026-12-02T16:28:18+01:00:
 
 ## Last events
 
-- 2026-12-02T16:08:52+01:00 started task=ca-model-runtime-tests-2, agent=2757
-- 2026-12-02T16:09:01+01:00 done task=durable-harness-tests-tools, commit=545e995e52d72de03963db685535dff1c1bd1ed6
 - 2026-12-02T16:09:01+01:00 finished task=durable-harness-tests-tools, state=done, outcome=DONE
 - 2026-12-02T16:09:01+01:00 claim task=ca-skills-context, slot=1, attempt=1
 - 2026-12-02T16:09:01+01:00 audit-claim task=durable-harness-tests-tools, attempt=1
@@ -712,3 +795,5 @@ After ca-skills-context at 2026-12-02T16:28:18+01:00:
 - 2026-12-02T16:25:27+01:00 claim task=fix-durable-harness-tests-tools-1, slot=4, attempt=1
 - 2026-12-02T16:28:23+01:00 started task=fix-durable-harness-tests-tools-1, agent=2777
 - 2026-12-02T16:28:44+01:00 fix-added task=fix-ca-skills-context-1, source=ca-skills-context, findings=3
+- 2026-12-02T16:28:48+01:00 done task=ca-skills-context, commit=c9fed24c08b2b28a0b644c12d7b6965f40366e0e
+- 2026-12-02T16:28:48+01:00 finished task=ca-skills-context, state=done, outcome=DONE

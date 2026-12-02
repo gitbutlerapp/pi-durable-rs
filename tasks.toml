@@ -5394,10 +5394,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- resource_loader:: settings_manager::"
 done = "python3 scripts/check-task.py ca-skills-context"
 notes = "For partly ported test files, the Rust file header lists the upstream cases left out as out of scope; check-task counts only ported cases there."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2759
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
