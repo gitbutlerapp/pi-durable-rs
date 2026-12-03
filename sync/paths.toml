@@ -2720,7 +2720,7 @@ part = "loadProjectContextFiles and what it calls only"
 upstream = "packages/coding-agent/src/core/settings-manager.ts"
 rust = "crates/pi-coding-agent/src/core/settings_manager.rs"
 task = "ca-skills-context"
-part = "loading and merging settings files, getSkillPaths; no writing, locking or other getters"
+part = "loading and merging settings files, getSkillPaths; no writing or other getters; the read path takes the settings.json lock"
 
 [[file]]
 upstream = "packages/coding-agent/src/core/settings-schema.ts"

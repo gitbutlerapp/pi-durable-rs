@@ -14,7 +14,9 @@
 //! [`FileSettingsStorage::with_lock`] reads an existing settings file under upstream's proper-lockfile lock (the
 //! `settings.json.lock` directory, auth_storage.rs's `lockfile` port, `realpath: false`), taken with
 //! `acquireLockSyncWithRetry`'s 10 attempts 20 ms apart, so a pi process that writes the file under the same lock is
-//! never read half way. It fails with [`SettingsLoadError::WriteNotPorted`] when its callback asks it to write.
+//! never read half way. Threads of one process that read the same file wait for each other in
+//! `lockfile::sync_section` before they lock, since Node's single thread never runs two reads at once and so never
+//! fails a read with ELOCKED because of its own process. It fails with [`SettingsLoadError::WriteNotPorted`] when its callback asks it to write.
 //! Not ported: the other getters (`getSessionDir`, `getShellPath`, `getRetrySettings`, `getHttpIdleTimeoutMs`,
 //! `getCacheWarmingMode`, `getExternalEditorCommand`, `getTuiMode`, `getTerminalCapabilityOverrides` and the rest),
 //! `parseTimeoutSetting`, `getToolListError`, `CACHE_WARMING_MODES` and `DEFAULT_COMPACTION_TOKEN_SETTINGS`: the app
@@ -353,29 +355,32 @@ impl SettingsStorage for FileSettingsStorage {
             SettingsScope::Project => &self.project_settings_path,
         };
 
-        // Only create directory and lock if file exists or we need to write
-        let file_exists = Path::new(path).exists();
-        let release = if file_exists {
-            Some(Self::acquire_lock_sync_with_retry(path)?)
-        } else {
-            None
-        };
-        let result = (|| -> Result<(), SettingsLoadError> {
-            let current = if file_exists {
-                Some(read_file_utf8(path)?)
+        // Node runs this whole method without yielding; other threads of this process wait (`sync_section`).
+        lockfile::sync_section(path, || {
+            // Only create directory and lock if file exists or we need to write
+            let file_exists = Path::new(path).exists();
+            let release = if file_exists {
+                Some(Self::acquire_lock_sync_with_retry(path)?)
             } else {
                 None
             };
-            match f(current.as_deref()) {
-                None => Ok(()),
-                Some(_) => Err(SettingsLoadError::WriteNotPorted),
+            let result = (|| -> Result<(), SettingsLoadError> {
+                let current = if file_exists {
+                    Some(read_file_utf8(path)?)
+                } else {
+                    None
+                };
+                match f(current.as_deref()) {
+                    None => Ok(()),
+                    Some(_) => Err(SettingsLoadError::WriteNotPorted),
+                }
+            })();
+            // `finally`: an error releasing the lock replaces the result, as a throw in `finally` does.
+            if let Some(release) = release {
+                release()?;
             }
-        })();
-        // `finally`: an error releasing the lock replaces the result, as a throw in `finally` does.
-        if let Some(release) = release {
-            release()?;
-        }
-        result
+            result
+        })
     }
 }
 
@@ -1202,6 +1207,35 @@ mod tests {
             manager.get_skill_paths().unwrap_err().to_string(),
             "(this.settings.skills ?? []) is not iterable"
         );
+    }
+
+    /// Node never fails a settings read with ELOCKED because of its own process. 32 threads that each read the same
+    /// two files 20 times give the 10 lock attempts of a read, 20 ms apart, every chance to run out if the threads
+    /// raced each other for the lock directory.
+    #[test]
+    fn threads_reading_the_same_settings_files_at_once_never_fail() {
+        let files = Files::new(
+            Some("{\"skills\":[\"/global\"]}"),
+            Some("{\"theme\":\"project\"}"),
+        );
+        let barrier = std::sync::Barrier::new(32);
+        std::thread::scope(|scope| {
+            for _ in 0..32 {
+                scope.spawn(|| {
+                    barrier.wait();
+                    for _ in 0..20 {
+                        let mut manager = files.create(true).unwrap();
+                        assert_eq!(manager.drain_errors(), []);
+                        assert_eq!(manager.get_skill_paths().unwrap(), ["/global"]);
+                        assert_eq!(manager.get_theme_setting().as_deref(), Some("project"));
+                    }
+                });
+            }
+        });
+        let global = format!("{}/settings.json.lock", files.agent_dir());
+        let project = format!("{}/.pi/settings.json.lock", files.project_dir());
+        assert!(!Path::new(&global).exists());
+        assert!(!Path::new(&project).exists());
     }
 
     #[test]

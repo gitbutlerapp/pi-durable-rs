@@ -29,6 +29,9 @@
 //!   that is dropped without being called removes its lock instead. The synchronous lock has no mtime updates:
 //!   upstream's never run either, since `withLock` releases the lock before the event loop runs again. Every
 //!   synchronous lock probes the mtime precision, as upstream's does on the copy of `fs` it makes for each call.
+//! - A synchronous `withLock` runs in [`lockfile::sync_section`], so threads of one process that take the same
+//!   file's lock synchronously wait for each other instead of racing for it: Node's single thread never runs two
+//!   at once, so only another process can make one fail with ELOCKED.
 //! - `vi.spyOn(lockfile, "lock")` and `vi.spyOn(lockfile, "lockSync")` are [`lockfile::stub_lock`] and
 //!   [`lockfile::stub_lock_sync`], which hold for the calling thread only. They exist only with the `test-hooks`
 //!   feature, which pi-coding-agent's own tests turn on.
@@ -575,28 +578,31 @@ impl FileAuthStorageBackend {
 
 impl AuthStorageBackend for FileAuthStorageBackend {
     fn with_lock_dyn(&self, f: SyncLockFn<'_>) -> Result<(), AuthError> {
-        Self::ensure_parent_dir(&self.auth_path)?;
-        Self::ensure_file_exists(&self.auth_path)?;
+        // Node runs this whole method without yielding; other threads of this process wait (`sync_section`).
+        lockfile::sync_section(&self.auth_path, || {
+            Self::ensure_parent_dir(&self.auth_path)?;
+            Self::ensure_file_exists(&self.auth_path)?;
 
-        let release = Self::acquire_lock_sync_with_retry(&self.auth_path)
-            .map_err(|error| Box::new(error) as AuthError)?;
-        let result = (|| {
-            let current = if Path::new(&self.auth_path).exists() {
-                Some(
-                    read_file_utf8(&self.auth_path)
-                        .map_err(|error| fs_error(&error, "open", &self.auth_path))?,
-                )
-            } else {
-                None
-            };
-            if let Some(next) = f(current)? {
-                write_auth_file(&self.auth_path, &next)?;
-            }
-            Ok(())
-        })();
-        // An error of `release()` in `finally` replaces the result.
-        release().map_err(|error| Box::new(error) as AuthError)?;
-        result
+            let release = Self::acquire_lock_sync_with_retry(&self.auth_path)
+                .map_err(|error| Box::new(error) as AuthError)?;
+            let result = (|| {
+                let current = if Path::new(&self.auth_path).exists() {
+                    Some(
+                        read_file_utf8(&self.auth_path)
+                            .map_err(|error| fs_error(&error, "open", &self.auth_path))?,
+                    )
+                } else {
+                    None
+                };
+                if let Some(next) = f(current)? {
+                    write_auth_file(&self.auth_path, &next)?;
+                }
+                Ok(())
+            })();
+            // An error of `release()` in `finally` replaces the result.
+            release().map_err(|error| Box::new(error) as AuthError)?;
+            result
+        })
     }
 
     fn with_lock_async_dyn(
@@ -1403,13 +1409,14 @@ pub fn read_stored_credential(provider_id: &str, auth_path: Option<&str>) -> Opt
 pub mod lockfile {
     #[cfg(feature = "test-hooks")]
     use std::cell::RefCell;
+    use std::collections::HashMap;
     use std::io;
-    use std::sync::{Arc, OnceLock};
+    use std::sync::{Arc, LazyLock, OnceLock};
     use std::time::{Duration, UNIX_EPOCH};
 
     use futures::FutureExt;
     use futures::future::BoxFuture;
-    use parking_lot::Mutex;
+    use parking_lot::{Mutex, ReentrantMutex};
 
     use super::{ErrnoException, date_now};
     use crate::utils::paths::native;
@@ -1474,6 +1481,32 @@ pub mod lockfile {
             return stub(file, options);
         }
         original_lock(file, options)
+    }
+
+    /// One mutex per locked file for [`sync_section`]. Entries stay for the life of the process: a process locks few
+    /// files (auth.json and the settings files).
+    static SYNC_SECTIONS: LazyLock<Mutex<HashMap<String, Arc<ReentrantMutex<()>>>>> =
+        LazyLock::new(Mutex::default);
+
+    /// Runs `f`, a synchronous section that takes the lock of `file` with [`lock_sync`] and releases it, while no
+    /// other thread of this process runs a section for the same file.
+    ///
+    /// Node runs JavaScript on one thread, so a `withLock` that locks, reads, writes and releases without awaiting
+    /// never overlaps another one of the same process: only another process can make its `lockSync` fail with
+    /// ELOCKED. Rust threads run such sections at once, and without this the losers of the `mkdir` race would sleep,
+    /// retry and give up with ELOCKED where Node never does. The mutex is reentrant, so a section nested in another
+    /// one on the same thread reaches `lockSync` and fails with ELOCKED as it does in Node, instead of deadlocking.
+    /// The section covers what the caller does before locking too, such as creating a missing auth.json, which Node
+    /// also runs without yielding.
+    ///
+    /// Sections are told apart by the absolute path of `file`, without resolving symlinks: the file may not exist
+    /// yet, and the key must not change once it does. Two symlinked aliases of one file get two mutexes and still
+    /// exclude each other through the lock directory, as two processes do.
+    pub fn sync_section<T>(file: &str, f: impl FnOnce() -> T) -> T {
+        let key = native::resolve(&[file]);
+        let mutex = SYNC_SECTIONS.lock().entry(key).or_default().clone();
+        let _section = mutex.lock();
+        f()
     }
 
     /// `lockfile.lockSync(file, options)`.
@@ -2477,5 +2510,39 @@ mod tests {
                 .unwrap();
             assert_eq!(actual, expected, "case {index}");
         }
+    }
+
+    /// Node runs a synchronous `withLock` without yielding, so two of one process never race for the lock. 16 threads
+    /// that each count up 20 times in a missing auth.json under the synchronous lock lose no count and get no ELOCKED.
+    #[test]
+    fn threads_taking_the_sync_auth_lock_at_once_wait_for_each_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let auth_path = dir.path().join("agent/auth.json");
+        let backend = FileAuthStorageBackend::new(Some(auth_path.to_str().unwrap())).unwrap();
+        let barrier = std::sync::Barrier::new(16);
+        std::thread::scope(|scope| {
+            for _ in 0..16 {
+                scope.spawn(|| {
+                    barrier.wait();
+                    for _ in 0..20 {
+                        backend
+                            .with_lock(|current| {
+                                let current: Value =
+                                    serde_json::from_str(&current.unwrap()).unwrap();
+                                let count = current["count"].as_u64().unwrap_or(0);
+                                Ok(LockResult {
+                                    result: (),
+                                    next: Some(json!({ "count": count + 1 }).to_string()),
+                                })
+                            })
+                            .unwrap();
+                    }
+                });
+            }
+        });
+        let content: Value =
+            serde_json::from_str(&std::fs::read_to_string(&auth_path).unwrap()).unwrap();
+        assert_eq!(content, json!({ "count": 320 }));
+        assert!(!dir.path().join("agent/auth.json.lock").exists());
     }
 }
