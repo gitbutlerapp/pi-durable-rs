@@ -12837,7 +12837,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "oauth_auth::oauthauth_adapters::identifies_only_subscription_backed_oauth_flows_as_subscriptions"
 class = "phase 7"
-reason = "openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows; port with an OAuth flows task; the anthropic and openai-codex rows run as _anthropic_and_openai_codex"
+reason = "openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows; stays: the anthropic and openai-codex rows run as _anthropic_and_openai_codex"
 
 [[case]]
 file = "packages/ai/test/oauth-auth.test.ts"
@@ -12859,7 +12859,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "oauth_auth::oauthauth_adapters::openai_exposes_chatgpt_oauth_alongside_api_key_auth"
 class = "phase 7"
-reason = "providers/openai.ts and the openai-chatgpt OAuth flow; port with an OAuth flows task (auth/oauth/openai-chatgpt.ts, 309 lines); the app signs in only to anthropic and openai-codex"
+reason = "providers/openai.ts and the openai-chatgpt OAuth flow; stays: the app signs in only to anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/oauth-auth.test.ts"
@@ -12881,7 +12881,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "oauth_auth::oauthauth_adapters::openrouter_derives_the_api_key_and_keeps_the_permanent_credential_on_refresh"
 class = "phase 7"
-reason = "openrouter OAuth flow; port with an OAuth flows task (auth/oauth/openrouter.ts, 169 lines); the app signs in only to anthropic and openai-codex"
+reason = "openrouter OAuth flow; stays: the app signs in only to anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/oauth-auth.test.ts"
@@ -12893,7 +12893,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "oauth_auth::oauthauth_adapters::xai_toauth_derives_the_api_key_from_the_access_token"
 class = "phase 7"
-reason = "xai OAuth flow; port with an OAuth flows task (auth/oauth/xai.ts, 239 lines); the app signs in only to anthropic and openai-codex"
+reason = "xai OAuth flow; stays: the app signs in only to anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/oauth-auth.test.ts"
@@ -12905,7 +12905,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "oauth_auth::oauthauth_adapters::github_copilot_toauth_derives_baseurl_from_the_token_proxy_endpoint"
 class = "phase 7"
-reason = "github-copilot OAuth flow; port with an OAuth flows task (auth/oauth/github-copilot.ts, 510 lines); the app signs in only to anthropic and openai-codex"
+reason = "github-copilot OAuth flow; stays: the app signs in only to anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/oauth-auth.test.ts"
@@ -12917,7 +12917,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "oauth_auth::oauthauth_adapters::github_copilot_toauth_falls_back_to_the_enterprise_domain_then_the_individual_endpoint"
 class = "phase 7"
-reason = "github-copilot OAuth flow; port with an OAuth flows task (auth/oauth/github-copilot.ts, 510 lines); the app signs in only to anthropic and openai-codex"
+reason = "github-copilot OAuth flow; stays: the app signs in only to anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/oauth-auth.test.ts"
@@ -12939,7 +12939,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "oauth_auth::oauthauth_adapters::github_copilot_refresh_preserves_the_enterprise_domain"
 class = "phase 7"
-reason = "github-copilot OAuth flow; port with an OAuth flows task (auth/oauth/github-copilot.ts, 510 lines); the app signs in only to anthropic and openai-codex"
+reason = "github-copilot OAuth flow; stays: the app signs in only to anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/oauth-auth.test.ts"
@@ -12961,7 +12961,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "oauth_auth::oauth_through_models_getauth_lazy_load_chain::resolves_stored_github_copilot_oauth_credentials_including_per_credential_baseurl"
 class = "phase 7"
-reason = "providers/github-copilot.ts and the github-copilot OAuth flow; port with an OAuth flows task; the app signs in only to anthropic and openai-codex"
+reason = "providers/github-copilot.ts and the github-copilot OAuth flow; stays: the app signs in only to anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/oauth-callback-server.test.ts"
@@ -14023,7 +14023,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::declares_every_openai_tool_in_additional_tools_at_its_developer_message"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14035,7 +14035,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::maps_system_message_additions_into_synthetic_tool_search"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14047,7 +14047,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::folds_openai_updates_into_the_leading_developer_message_without_native_support"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14059,7 +14059,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::announces_openai_removals_as_text"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14071,7 +14071,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::redefines_an_openai_tool_with_additional_tools_instead_of_announcing_a_removal"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14083,7 +14083,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::keeps_the_openai_request_prefix_across_a_removal_and_later_loads"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14095,7 +14095,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::stops_listing_a_tool_as_unavailable_once_it_is_declared_again"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14107,7 +14107,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::does_not_list_a_tool_as_still_unavailable_before_its_removal_is_announced"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14119,7 +14119,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::keeps_the_openai_tool_search_prefix_across_loads_after_a_removal"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"
+reason = "openai-responses; stays: the shared code Codex uses runs in the _openai_codex_responses twin"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14141,7 +14141,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::anchors_kimi_additions_in_tool_bearing_system_messages"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14153,7 +14153,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::keeps_the_kimi_prefix_across_loads_after_a_removal"
 class = "phase 7"
-reason = "openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions and the kimi-coding catalog; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14165,7 +14165,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::anchors_additions_for_kimi_coding_k3"
 class = "phase 7"
-reason = "openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions and the kimi-coding catalog; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14177,7 +14177,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::anchors_additions_for_kimi_coding_k3_256k"
 class = "phase 7"
-reason = "openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions and the kimi-coding catalog; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14189,7 +14189,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::anchors_additions_for_kimi_coding_kimi_for_coding"
 class = "phase 7"
-reason = "openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions and the kimi-coding catalog; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14201,7 +14201,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::keeps_kimi_coding_highspeed_additions_in_top_level_tools"
 class = "phase 7"
-reason = "openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions and the kimi-coding catalog; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14213,7 +14213,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::keeps_kimi_k2_system_text_inline_without_dynamic_tool_messages"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/transcript-tool-changes.test.ts"
@@ -14225,7 +14225,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "transcript_tool_changes::transcript_system_messages::folds_openai_compatible_updates_into_the_system_prompt_without_native_support"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/overflow.test.ts"
@@ -18646,7 +18646,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::merges_request_sampling_params_into_the_request_body"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18658,7 +18658,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::omits_sampling_params_when_neither_options_nor_model_set_them"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18670,7 +18670,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::applies_model_level_sampling_params_with_request_keys_taking_precedence_for_azure_openai_responses"
 class = "phase 7"
-reason = "azure-openai-responses; port with a provider task: api/azure-openai-responses.ts, 239 lines, with azure-openai-config.ts, 107; Anthropic and Codex send no sampling params"
+reason = "azure-openai-responses; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18682,7 +18682,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_completions"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18694,7 +18694,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_responses"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Anthropic and Codex send no sampling params"
+reason = "openai-responses; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18706,7 +18706,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::passes_request_sampling_params_through_streamsimple"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18718,7 +18718,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::applies_sampling_params_for_the_effective_thinking_level_over_model_defaults"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18730,7 +18730,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::applies_off_sampling_params_when_reasoning_is_disabled"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18742,7 +18742,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::merges_stream_option_keys_over_thinking_level_keys"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18754,7 +18754,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::applies_thinking_level_params_between_model_and_request_params_for_azure_openai_responses"
 class = "phase 7"
-reason = "azure-openai-responses; port with a provider task: api/azure-openai-responses.ts, 239 lines, with azure-openai-config.ts, 107; Anthropic and Codex send no sampling params"
+reason = "azure-openai-responses; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18766,7 +18766,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::applies_thinking_level_params_between_model_and_request_params_for_openai_completions"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18778,7 +18778,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::applies_thinking_level_params_between_model_and_request_params_for_openai_responses"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Anthropic and Codex send no sampling params"
+reason = "openai-responses; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18790,7 +18790,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::uses_medium_sampling_params_for_summary_only_azure_openai_responses_requests"
 class = "phase 7"
-reason = "azure-openai-responses; port with a provider task: api/azure-openai-responses.ts, 239 lines, with azure-openai-config.ts, 107; Anthropic and Codex send no sampling params"
+reason = "azure-openai-responses; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18802,7 +18802,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::uses_medium_sampling_params_for_summary_only_openai_responses_requests"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Anthropic and Codex send no sampling params"
+reason = "openai-responses; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -18814,7 +18814,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "sampling_options::sampling_params::overrides_named_request_fields"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"
+reason = "openai-completions; stays: Anthropic and Codex send no sampling params"
 
 [[case]]
 file = "packages/ai/test/sampling-options.test.ts"
@@ -20516,7 +20516,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "anthropic_strict_tool_fallback::anthropic_preferred_strict_tool_fallback::preserves_prefer_through_pi_messages_so_the_gateway_s_anthropic_adapter_can_fall_back"
 class = "phase 7"
-reason = "pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the app streams only anthropic and openai-codex"
+reason = "pi-messages; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/anthropic-strict-tool-schema.test.ts"
@@ -21992,7 +21992,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_not_set_prompt_cache_retention_when_pi_cache_retention_is_not_set"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22004,7 +22004,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_set_prompt_cache_retention_to_24h_when_pi_cache_retention_long"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22016,7 +22016,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_set_prompt_cache_retention_for_non_api_openai_com_baseurl_by_default"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22028,7 +22028,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_omit_prompt_cache_retention_when_supportslongcacheretention_is_false"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22040,7 +22040,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_omit_prompt_cache_key_and_disable_implicit_writes_when_cacheretention_is_none"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22052,7 +22052,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_omit_prompt_cache_options_for_models_that_reject_it"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22064,7 +22064,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_use_the_supported_long_cache_field_for_gpt_4o_mini"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22076,7 +22076,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_use_the_supported_long_cache_field_for_gpt_6_astra"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22088,7 +22088,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_use_the_supported_long_cache_field_for_gpt_6_luna"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22100,7 +22100,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_responses_provider::should_use_the_supported_long_cache_field_for_gpt_6_sol"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"
+reason = "openai-responses; stays: Codex sends no prompt cache retention"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22112,7 +22112,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_completions_provider::should_set_prompt_cache_retention_for_non_api_openai_com_baseurl_by_default"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22124,7 +22124,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_completions_provider::should_omit_prompt_cache_retention_when_supportslongcacheretention_is_false"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22136,7 +22136,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_completions_provider::should_omit_long_cache_retention_for_opencode_deepseek_v4_1_flash"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22148,7 +22148,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_completions_provider::should_omit_long_cache_retention_for_opencode_deepseek_v4_pro"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22160,7 +22160,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_completions_provider::should_omit_long_cache_retention_for_opencode_minimax_m2_7"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22172,7 +22172,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_completions_provider::should_omit_strict_field_on_tools_for_cerebras_gpt_oss_120b"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/cache-retention.test.ts"
@@ -22184,7 +22184,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "cache_retention::cache_retention_pi_cache_retention::openai_completions_provider::should_omit_strict_field_on_tools_for_cerebras_qwen_3_8_27b"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/models-runtime.test.ts"
@@ -22836,7 +22836,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "identity::client_identity_in_requests::applies_the_identity_below_model_and_request_headers"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/identity.test.ts"
@@ -22848,7 +22848,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "identity::client_identity_in_requests::keeps_impersonating_model_headers_over_the_identity_user_agent"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/identity.test.ts"
@@ -22860,7 +22860,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "identity::client_identity_in_requests::merges_request_identity_over_the_models_and_wrapper_identities"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/identity.test.ts"
@@ -22872,7 +22872,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "identity::client_identity_in_requests::sends_the_opencode_session_header_to_custom_providers_pointing_at_opencode"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/fetch-option.test.ts"
@@ -22894,7 +22894,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "fetch_option::fetch_stream_option::passes_fetch_through_streamsimple_to_openai_sdk_adapters"
 class = "phase 7"
-reason = "openai-completions, openai-responses, azure-openai-responses; port with their provider tasks; the app streams only anthropic and openai-codex"
+reason = "openai-completions, openai-responses, azure-openai-responses; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/fetch-option.test.ts"
@@ -22906,7 +22906,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "fetch_option::fetch_stream_option::uses_fetch_for_mistral_codex_sse_and_pi_messages_http_requests"
 class = "phase 7"
-reason = "mistral-conversations, pi-messages; port with their provider tasks; the Codex row runs as _openai_codex_responses"
+reason = "mistral-conversations, pi-messages; stays: the Codex row runs as _openai_codex_responses"
 
 [[case]]
 file = "packages/ai/test/fetch-option.test.ts"
@@ -22918,7 +22918,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "fetch_option::fetch_stream_option::passes_fetch_through_streamsimple_to_the_google_genai_sdk_adapters"
 class = "phase 7"
-reason = "google-generative-ai, google-vertex; port with a provider task: api/google-generative-ai.ts, 441 lines, google-vertex.ts, 551, google-shared.ts, 644; the app streams only anthropic and openai-codex"
+reason = "google-generative-ai, google-vertex; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/fetch-option.test.ts"
@@ -22930,7 +22930,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "fetch_option::fetch_stream_option::keeps_the_global_dispatcher_for_google_adapters_when_no_fetch_is_given"
 class = "phase 7"
-reason = "google-generative-ai, google-vertex; port with a provider task: api/google-generative-ai.ts, 441 lines, google-vertex.ts, 551, google-shared.ts, 644; the app streams only anthropic and openai-codex"
+reason = "google-generative-ai, google-vertex; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/fetch-option.test.ts"
@@ -22942,7 +22942,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "fetch_option::fetch_stream_option::uses_fetch_for_image_generation"
 class = "phase 7"
-reason = "openrouter-chat-images, openrouter-images; port with a provider task: api/openrouter-chat-images.ts, openrouter-images.ts, openrouter-images-shared.ts, 302 lines; the app's providers have no image models"
+reason = "openrouter-chat-images, openrouter-images; stays: the app has credentials for no image model"
 
 [[case]]
 file = "packages/ai/test/pre-generation-error.test.ts"
@@ -22954,7 +22954,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "pre_generation_error::direct_api_authentication::throws_synchronously_when_auth_is_missing"
 class = "phase 7"
-reason = "azure-openai-responses, google-generative-ai, mistral-conversations, openai-completions, openai-responses; port with their provider tasks; the anthropic and openai-codex rows run"
+reason = "azure-openai-responses, google-generative-ai, mistral-conversations, openai-completions, openai-responses; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/provider-error-body-passthrough.test.ts"
@@ -22966,7 +22966,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_body_passthrough::provider_error_body_passthrough::surfaces_the_http_body_reason_instead_of_an_opaque_status_message_openrouter_chat_images"
 class = "phase 7"
-reason = "openrouter-chat-images; port with a provider task: api/openrouter-chat-images.ts, openrouter-images.ts, openrouter-images-shared.ts, 302 lines; the app's providers have no image models"
+reason = "openrouter-chat-images; stays: the app has credentials for no image model"
 
 [[case]]
 file = "packages/ai/test/provider-error-body-regression.test.ts"
@@ -22978,7 +22978,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_body_regression::provider_error_body_passthrough_per_tier_regression::openai_completions_body_blind_text_surfaces_status_body"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/provider-error-body-regression.test.ts"
@@ -22990,7 +22990,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_body_regression::provider_error_body_passthrough_per_tier_regression::openai_completions_does_not_double_print_the_openrouter_metadata_raw_extra"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/provider-error-body-regression.test.ts"
@@ -23002,7 +23002,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_body_regression::provider_error_body_passthrough_per_tier_regression::openai_responses_status_only_keeps_the_prefix_and_surfaces_the_body"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the app streams only anthropic and openai-codex"
+reason = "openai-responses; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/provider-error-body-regression.test.ts"
@@ -23014,7 +23014,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_body_regression::provider_error_body_passthrough_per_tier_regression::bedrock_body_blind_surfaces_the_gateway_body_instead_of_unknown_unknownerror"
 class = "phase 7"
-reason = "bedrock-converse-stream; port with a provider task: api/bedrock-converse-stream.ts, 1,489 lines; the app streams only anthropic and openai-codex"
+reason = "bedrock-converse-stream; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/provider-error-body-regression.test.ts"
@@ -23026,7 +23026,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_body_regression::provider_error_body_passthrough_per_tier_regression::bedrock_preserves_the_sdk_validation_message_when_the_response_body_is_a_stream"
 class = "phase 7"
-reason = "bedrock-converse-stream; port with a provider task: api/bedrock-converse-stream.ts, 1,489 lines; the app streams only anthropic and openai-codex"
+reason = "bedrock-converse-stream; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/provider-error-response.test.ts"
@@ -23048,7 +23048,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_response::provider_error_responses::azure_openai_responses_reports_each_failed_attempt_to_onresponse"
 class = "phase 7"
-reason = "azure-openai-responses; port with a provider task: api/azure-openai-responses.ts, 239 lines, with azure-openai-config.ts, 107; the app streams only anthropic and openai-codex"
+reason = "azure-openai-responses; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/provider-error-response.test.ts"
@@ -23060,7 +23060,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_response::provider_error_responses::google_generative_ai_reports_each_failed_attempt_to_onresponse"
 class = "phase 7"
-reason = "google-generative-ai; port with a provider task: api/google-generative-ai.ts, 441 lines, google-vertex.ts, 551, google-shared.ts, 644; the app streams only anthropic and openai-codex"
+reason = "google-generative-ai; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/provider-error-response.test.ts"
@@ -23072,7 +23072,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_response::provider_error_responses::openai_completions_reports_each_failed_attempt_to_onresponse"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"
+reason = "openai-completions; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/provider-error-response.test.ts"
@@ -23084,7 +23084,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "provider_error_response::provider_error_responses::openai_responses_reports_each_failed_attempt_to_onresponse"
 class = "phase 7"
-reason = "openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the app streams only anthropic and openai-codex"
+reason = "openai-responses; stays: the app streams only anthropic and openai-codex"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23116,7 +23116,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::mistral_conversations_tool_call_argument_streaming::shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments"
 class = "phase 7"
-reason = "mistral-conversations; port with a provider task: api/mistral-conversations.ts, 904 lines; the anthropic and openai-codex rows run"
+reason = "mistral-conversations; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23128,7 +23128,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::openai_completions_tool_call_argument_streaming::shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the anthropic and openai-codex rows run"
+reason = "openai-completions; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23150,7 +23150,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::pi_messages_tool_call_argument_streaming::shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments"
 class = "phase 7"
-reason = "pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run"
+reason = "pi-messages; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23182,7 +23182,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::mistral_conversations_tool_call_argument_streaming::allocates_linearly_in_the_argument_text"
 class = "phase 7"
-reason = "mistral-conversations; port with a provider task: api/mistral-conversations.ts, 904 lines; the anthropic and openai-codex rows run"
+reason = "mistral-conversations; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23194,7 +23194,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::openai_completions_tool_call_argument_streaming::allocates_linearly_in_the_argument_text"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the anthropic and openai-codex rows run"
+reason = "openai-completions; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23216,7 +23216,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::pi_messages_tool_call_argument_streaming::allocates_linearly_in_the_argument_text"
 class = "phase 7"
-reason = "pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run"
+reason = "pi-messages; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23248,7 +23248,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::mistral_conversations_tool_call_argument_streaming::releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them"
 class = "phase 7"
-reason = "mistral-conversations; port with a provider task: api/mistral-conversations.ts, 904 lines; the anthropic and openai-codex rows run"
+reason = "mistral-conversations; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23260,7 +23260,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::openai_completions_tool_call_argument_streaming::releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them"
 class = "phase 7"
-reason = "openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the anthropic and openai-codex rows run"
+reason = "openai-completions; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -23282,7 +23282,7 @@ crate = "pi-ai"
 target = "pi_ai_upstream"
 test = "streaming_tool_arguments::pi_messages_tool_call_argument_streaming::releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them"
 class = "phase 7"
-reason = "pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run"
+reason = "pi-messages; stays: the anthropic and openai-codex rows run"
 
 [[case]]
 file = "packages/ai/test/streaming-tool-arguments.test.ts"
@@ -38089,7 +38089,7 @@ crate = "pi-coding-agent"
 target = "pi_coding_agent_upstream"
 test = "model_runtime_auth_options::modelruntime_auth_options::projects_provider_owned_methods_names_and_status"
 class = "phase 7"
-reason = "amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers; port with their provider tasks; the app never lists auth options"
+reason = "amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers; stays: the app never lists auth options"
 
 [[case]]
 file = "packages/coding-agent/test/model-runtime-auth-options.test.ts"
@@ -38111,7 +38111,7 @@ crate = "pi-coding-agent"
 target = "pi_coding_agent_upstream"
 test = "model_runtime_auth_options::modelruntime_auth_options::distinguishes_subscription_oauth_from_generic_oauth_sign_in"
 class = "phase 7"
-reason = "openrouter and radius providers; port with their provider and OAuth flow tasks; the app never asks isUsingSubscription"
+reason = "openrouter and radius providers; stays: the app never asks isUsingSubscription"
 
 [[case]]
 file = "packages/coding-agent/test/model-runtime-auth-options.test.ts"
@@ -38178,12 +38178,10 @@ file = "packages/coding-agent/test/model-runtime-classifiers.test.ts"
 scope = ["ModelRuntime classifiers"]
 title = "lists Jev separately and classifies with runtime-resolved auth"
 line = 68
-state = "ignored"
+state = "passing"
 crate = "pi-coding-agent"
 target = "pi_coding_agent_upstream"
 test = "model_runtime_classifiers::modelruntime_classifiers::lists_jev_separately_and_classifies_with_runtime_resolved_auth"
-class = "phase 7"
-reason = "typesafe provider; port with a provider task: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, 341 lines; the app's providers have no classifier models"
 
 [[case]]
 file = "packages/coding-agent/test/model-runtime-classifiers.test.ts"
@@ -38195,19 +38193,17 @@ crate = "pi-coding-agent"
 target = "pi_coding_agent_upstream"
 test = "model_runtime_classifiers::modelruntime_classifiers::keeps_openrouter_s_image_form_when_models_json_routes_openrouter_through_a_proxy"
 class = "phase 7"
-reason = "openrouter provider; port with its provider task; the app's providers have no classifier or image models"
+reason = "openrouter provider; stays: the app classifies only with typesafe and has credentials for no image model"
 
 [[case]]
 file = "packages/coding-agent/test/model-runtime-classifiers.test.ts"
 scope = ["ModelRuntime classifiers"]
 title = "applies provider compat from models.json to classifier models"
 line = 103
-state = "ignored"
+state = "passing"
 crate = "pi-coding-agent"
 target = "pi_coding_agent_upstream"
 test = "model_runtime_classifiers::modelruntime_classifiers::applies_provider_compat_from_models_json_to_classifier_models"
-class = "phase 7"
-reason = "typesafe provider; port with a provider task: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, 341 lines; the app's providers have no classifier models"
 
 [[case]]
 file = "packages/coding-agent/test/model-runtime-credential-sync.test.ts"
@@ -38319,7 +38315,7 @@ crate = "pi-coding-agent"
 target = "pi_coding_agent_upstream"
 test = "model_runtime_images::modelruntime_image_generation::lists_built_in_openrouter_image_models_separately_from_chat_models"
 class = "phase 7"
-reason = "openrouter provider; port with its provider task; the app's providers have no image models"
+reason = "openrouter provider; stays: the app has credentials for no image model"
 
 [[case]]
 file = "packages/coding-agent/test/model-runtime-images.test.ts"
@@ -38370,7 +38366,7 @@ crate = "pi-coding-agent"
 target = "pi_coding_agent_upstream"
 test = "model_runtime_images::modelruntime_image_generation::keeps_image_generation_on_a_built_in_provider_composed_with_models_json_overrides"
 class = "phase 7"
-reason = "openrouter provider; port with its provider task; the app's providers have no image models"
+reason = "openrouter provider; stays: the app has credentials for no image model"
 
 [[case]]
 file = "packages/coding-agent/test/model-runtime-images.test.ts"
@@ -38382,7 +38378,7 @@ crate = "pi-coding-agent"
 target = "pi_coding_agent_upstream"
 test = "model_runtime_images::modelruntime_image_generation::does_not_add_image_generation_or_classification_to_composed_chat_only_providers"
 class = "phase 7"
-reason = "openrouter and typesafe providers; port with their provider tasks; the app's providers have no image or classifier models"
+reason = "openrouter provider; stays: the app has credentials for no image model"
 
 [[case]]
 file = "packages/coding-agent/test/skills.test.ts"

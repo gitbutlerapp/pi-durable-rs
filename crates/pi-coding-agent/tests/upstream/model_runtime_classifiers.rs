@@ -1,7 +1,8 @@
 //! Port of packages/coding-agent/test/model-runtime-classifiers.test.ts at upstream 0b251093e.
 //!
-//! Every case needs a built-in provider that classifies (typesafe, openrouter), which `builtinProviders()` gets in
-//! phase 7, so the cases are ported and ignored until then. The `fetch` option is a closure that records each
+//! The typesafe cases run against the typesafe provider of `builtinProviders()`. The openrouter case needs the
+//! openrouter provider, which comes in phase 7, so it is ported and ignored. The cases remove TYPESAFE_API_KEY from
+//! the process environment first, so a shell that exports it cannot configure the provider. The `fetch` option is a closure that records each
 //! `reqwest::Request` and answers with a JSON response; `createRuntime(modelsJson)` writes models.json into a
 //! `tempfile` directory that lives as long as the returned `TestRuntime`.
 
@@ -59,7 +60,18 @@ mod modelruntime_classifiers {
         }
     }
 
+    /// Removes TYPESAFE_API_KEY from the process environment, once. Upstream's case expects the typesafe provider to
+    /// be unconfigured until it sets a runtime key, as it is in upstream's CI; a developer or agent shell that exports
+    /// the key would otherwise configure it and send the unconfigured request to the real service.
+    fn without_typesafe_env_key() {
+        static REMOVED: std::sync::Once = std::sync::Once::new();
+        // SAFETY: no test of this target writes TYPESAFE_API_KEY, and the runtimes read it only through
+        // `std::env::var`, which takes the same lock of std's as `remove_var`.
+        REMOVED.call_once(|| unsafe { std::env::remove_var("TYPESAFE_API_KEY") });
+    }
+
     async fn create_runtime(models_json: Option<Value>) -> TestRuntime {
+        without_typesafe_env_key();
         let mut dir = None;
         let mut models_path = None;
         if let Some(models_json) = models_json {
@@ -162,7 +174,6 @@ mod modelruntime_classifiers {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: typesafe provider; port with a provider task: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, 341 lines; the app's providers have no classifier models"]
     async fn lists_jev_separately_and_classifies_with_runtime_resolved_auth() {
         let runtime = create_runtime(None).await;
         let jev = classifier(&runtime, "typesafe", "jev-latest");
@@ -227,7 +238,7 @@ mod modelruntime_classifiers {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter provider; port with its provider task; the app's providers have no classifier or image models"]
+    #[ignore = "phase 7: openrouter provider; stays: the app classifies only with typesafe and has credentials for no image model"]
     async fn keeps_openrouter_s_image_form_when_models_json_routes_openrouter_through_a_proxy() {
         let runtime = create_runtime(Some(json!({
             "providers": { "openrouter": { "baseUrl": "https://proxy.example.com/v1" } },
@@ -250,7 +261,6 @@ mod modelruntime_classifiers {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: typesafe provider; port with a provider task: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, 341 lines; the app's providers have no classifier models"]
     async fn applies_provider_compat_from_models_json_to_classifier_models() {
         let runtime = create_runtime(Some(json!({
             "providers": {

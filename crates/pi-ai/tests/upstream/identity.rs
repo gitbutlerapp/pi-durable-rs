@@ -418,7 +418,7 @@ mod client_identity_in_requests {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
     async fn applies_the_identity_below_model_and_request_headers() {
         let capture = capturing_fetch();
         let model = completions_model(
@@ -446,7 +446,7 @@ mod client_identity_in_requests {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
     async fn keeps_impersonating_model_headers_over_the_identity_user_agent() {
         let capture = capturing_fetch();
         let model = completions_model(
@@ -472,7 +472,7 @@ mod client_identity_in_requests {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
     async fn merges_request_identity_over_the_models_and_wrapper_identities() {
         let model = completions_model("openrouter", "https://openrouter.ai/api/v1", None);
         let attribution = |name: &str| ClientAttribution {
@@ -550,7 +550,7 @@ mod client_identity_in_requests {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
     async fn sends_the_opencode_session_header_to_custom_providers_pointing_at_opencode() {
         let model = completions_model("custom-opencode", "https://opencode.ai/zen/v1", None);
         let models = create_models(None);

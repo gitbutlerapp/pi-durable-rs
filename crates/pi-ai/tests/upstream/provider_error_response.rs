@@ -197,7 +197,7 @@ mod provider_error_responses {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
     async fn openai_completions_reports_each_failed_attempt_to_onresponse() {
         reports_each_failed_attempt_to_on_response(Adapter {
             api: "openai-completions",
@@ -207,7 +207,7 @@ mod provider_error_responses {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-responses; stays: the app streams only anthropic and openai-codex"]
     async fn openai_responses_reports_each_failed_attempt_to_onresponse() {
         reports_each_failed_attempt_to_on_response(Adapter {
             api: "openai-responses",
@@ -217,7 +217,7 @@ mod provider_error_responses {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: azure-openai-responses; port with a provider task: api/azure-openai-responses.ts, 239 lines, with azure-openai-config.ts, 107; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: azure-openai-responses; stays: the app streams only anthropic and openai-codex"]
     async fn azure_openai_responses_reports_each_failed_attempt_to_onresponse() {
         reports_each_failed_attempt_to_on_response(Adapter {
             api: "azure-openai-responses",
@@ -237,7 +237,7 @@ mod provider_error_responses {
 
     // @google/genai's ApiError carries no headers.
     #[tokio::test]
-    #[ignore = "phase 7: google-generative-ai; port with a provider task: api/google-generative-ai.ts, 441 lines, google-vertex.ts, 551, google-shared.ts, 644; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: google-generative-ai; stays: the app streams only anthropic and openai-codex"]
     async fn google_generative_ai_reports_each_failed_attempt_to_onresponse() {
         reports_each_failed_attempt_to_on_response(Adapter {
             api: "google-generative-ai",

@@ -70,7 +70,7 @@ mod direct_api_authentication {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: azure-openai-responses, google-generative-ai, mistral-conversations, openai-completions, openai-responses; port with their provider tasks; the anthropic and openai-codex rows run"]
+    #[ignore = "phase 7: azure-openai-responses, google-generative-ai, mistral-conversations, openai-completions, openai-responses; stays: the anthropic and openai-codex rows run"]
     async fn throws_synchronously_when_auth_is_missing() {
         expect_missing_auth_throws_for("azure-openai-responses").await;
         expect_missing_auth_throws_for("google-generative-ai").await;

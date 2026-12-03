@@ -22,7 +22,7 @@ mod provider_error_body_passthrough {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter-chat-images; port with a provider task: api/openrouter-chat-images.ts, openrouter-images.ts, openrouter-images-shared.ts, 302 lines; the app's providers have no image models"]
+    #[ignore = "phase 7: openrouter-chat-images; stays: the app has credentials for no image model"]
     async fn surfaces_the_http_body_reason_instead_of_an_opaque_status_message_openrouter_chat_images()
      {
         let model: ImageModel = serde_json::from_value(json!({

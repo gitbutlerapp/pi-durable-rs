@@ -370,7 +370,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_not_set_prompt_cache_retention_when_pi_cache_retention_is_not_set() {
             let _env = CacheRetentionEnv::new().await;
             let model = get_model("openai", "gpt-4o-mini");
@@ -384,7 +384,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_set_prompt_cache_retention_to_24h_when_pi_cache_retention_long() {
             let _env = CacheRetentionEnv::new().await;
             set_var("PI_CACHE_RETENTION", "long");
@@ -399,7 +399,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_set_prompt_cache_retention_for_non_api_openai_com_baseurl_by_default() {
             let _env = CacheRetentionEnv::new().await;
             set_var("PI_CACHE_RETENTION", "long");
@@ -417,7 +417,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_omit_prompt_cache_retention_when_supportslongcacheretention_is_false() {
             let _env = CacheRetentionEnv::new().await;
             let model = with_compat(
@@ -440,7 +440,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_omit_prompt_cache_key_and_disable_implicit_writes_when_cacheretention_is_none()
          {
             let _env = CacheRetentionEnv::new().await;
@@ -462,7 +462,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_omit_prompt_cache_options_for_models_that_reject_it() {
             let _env = CacheRetentionEnv::new().await;
             let model = get_model("openai", "gpt-4o-mini");
@@ -506,13 +506,13 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_use_the_supported_long_cache_field_for_gpt_4o_mini() {
             should_use_the_supported_long_cache_field_for("gpt-4o-mini", Some("24h"), None).await;
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_use_the_supported_long_cache_field_for_gpt_6_astra() {
             should_use_the_supported_long_cache_field_for(
                 "gpt-6-astra",
@@ -523,7 +523,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_use_the_supported_long_cache_field_for_gpt_6_sol() {
             should_use_the_supported_long_cache_field_for(
                 "gpt-6-sol",
@@ -534,7 +534,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Codex sends no prompt cache retention"]
+        #[ignore = "phase 7: openai-responses; stays: Codex sends no prompt cache retention"]
         async fn should_use_the_supported_long_cache_field_for_gpt_6_luna() {
             should_use_the_supported_long_cache_field_for(
                 "gpt-6-luna",
@@ -572,7 +572,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+        #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
         async fn should_set_prompt_cache_retention_for_non_api_openai_com_baseurl_by_default() {
             let _env = CacheRetentionEnv::new().await;
             let captured_payload = stream_openai_completions(
@@ -592,7 +592,7 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+        #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
         async fn should_omit_prompt_cache_retention_when_supportslongcacheretention_is_false() {
             let _env = CacheRetentionEnv::new().await;
             let captured_payload = stream_openai_completions(
@@ -640,19 +640,19 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+        #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
         async fn should_omit_long_cache_retention_for_opencode_deepseek_v4_1_flash() {
             should_omit_long_cache_retention_for("opencode", "deepseek-v4.1-flash").await;
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+        #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
         async fn should_omit_long_cache_retention_for_opencode_deepseek_v4_pro() {
             should_omit_long_cache_retention_for("opencode", "deepseek-v4-pro").await;
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+        #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
         async fn should_omit_long_cache_retention_for_opencode_minimax_m2_7() {
             should_omit_long_cache_retention_for("opencode", "minimax-m2.7").await;
         }
@@ -716,13 +716,13 @@ mod cache_retention_pi_cache_retention {
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+        #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
         async fn should_omit_strict_field_on_tools_for_cerebras_gpt_oss_120b() {
             should_omit_strict_field_on_tools_for_cerebras("gpt-oss-120b").await;
         }
 
         #[tokio::test]
-        #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+        #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
         async fn should_omit_strict_field_on_tools_for_cerebras_qwen_3_8_27b() {
             should_omit_strict_field_on_tools_for_cerebras("qwen-3.8-27b").await;
         }

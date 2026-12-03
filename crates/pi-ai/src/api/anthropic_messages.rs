@@ -26,9 +26,8 @@
 //!   fields in the order the stream sets them): [`OutputKeys`] records each key the stream sets in the message's
 //!   `MessageJson` (types.rs).
 //! - An aborted body read fails with the `AbortError` undici gives (`This operation was aborted`).
-//! - `hasCopilotVisionInput` and `buildCopilotDynamicHeaders` come from api/github-copilot-headers.ts, and
-//!   `isOpenRouterModel` and `applyOpenRouterReportedCost` from utils/openrouter-cost.ts; sync/paths.toml has no task
-//!   for either file yet (phase 7), so the parts this file needs are at its end.
+//! - `hasCopilotVisionInput` and `buildCopilotDynamicHeaders` come from api/github-copilot-headers.ts; sync/paths.toml
+//!   has no task for that file yet (phase 7), so the parts this file needs are at its end.
 //! - Content blocks of a type the unions do not name (`Unknown`) go down the branches upstream's code gives them: an
 //!   unknown user or tool result block is sent as an image block without `media_type` and `data` (they are
 //!   `undefined`), its `text` joins a text-only tool result as `undefined` joins (empty), and an unknown assistant
@@ -82,6 +81,7 @@ use crate::utils::hash::short_hash;
 use crate::utils::headers::headers_to_record;
 use crate::utils::identity::{ClientIdentity, ClientIdentityTarget, get_identity_headers};
 use crate::utils::json_parse::{json_parse, parse_json_with_repair};
+use crate::utils::openrouter_cost::{apply_open_router_reported_cost, is_open_router_model};
 use crate::utils::provider_env::get_provider_env_value;
 use crate::utils::provider_retry::{
     AsProviderError, ProviderErrorFields, ProviderRetryError, ProviderRetryOptions,
@@ -3042,60 +3042,6 @@ fn build_copilot_dynamic_headers(messages: &[Message], has_images: bool) -> Prov
     }
 
     headers
-}
-
-// From packages/ai/src/utils/openrouter-cost.ts (phase 7): the parts this file needs.
-
-fn is_valid_cost(value: Option<&Value>) -> Option<f64> {
-    value
-        .and_then(Value::as_f64)
-        .filter(|value| value.is_finite() && *value >= 0.0)
-}
-
-/// OpenRouter by provider ID, which survives baseUrl overrides, or by host, which covers regional endpoints.
-fn is_open_router_model(model: &Model) -> bool {
-    model.provider == "openrouter" || model.base_url.contains("openrouter.ai")
-}
-
-/// Replace the catalog total with OpenRouter's billed cost when the response contains complete, valid accounting.
-fn apply_open_router_reported_cost(usage: &mut Usage, reported: &Value) {
-    let Some(cost) = is_valid_cost(reported.get("cost")) else {
-        return;
-    };
-
-    match reported.get("is_byok") {
-        Some(Value::Bool(false)) => {
-            usage.cost.total = cost;
-            usage.cost.total_from_provider = Some(true);
-        }
-        Some(Value::Bool(true)) => {
-            let Some(details) = reported
-                .get("cost_details")
-                .filter(|details| truthy(details))
-            else {
-                return;
-            };
-            let upstream_cost = match details.get("upstream_inference_cost") {
-                Some(Value::Null) => {
-                    let (Some(prompt), Some(completions)) = (
-                        is_valid_cost(details.get("upstream_inference_prompt_cost")),
-                        is_valid_cost(details.get("upstream_inference_completions_cost")),
-                    ) else {
-                        return;
-                    };
-                    Some(prompt + completions)
-                }
-                value => is_valid_cost(value),
-            };
-            let Some(upstream_cost) = upstream_cost.filter(|cost| cost.is_finite() && *cost >= 0.0)
-            else {
-                return;
-            };
-            usage.cost.total = cost + upstream_cost;
-            usage.cost.total_from_provider = Some(true);
-        }
-        _ => {}
-    }
 }
 
 // What @anthropic-ai/sdk 0.129.0 does for `client.beta.messages.create(body, options).asResponse()` (crate docs,

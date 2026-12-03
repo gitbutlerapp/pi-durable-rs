@@ -259,7 +259,7 @@ mod modelruntime_auth_options {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers; port with their provider tasks; the app never lists auth options"]
+    #[ignore = "phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers; stays: the app never lists auth options"]
     async fn projects_provider_owned_methods_names_and_status() {
         let runtime = create(Arc::new(AuthStorage::in_memory(None))).await;
         let options = auth_options(&runtime, None);
@@ -334,7 +334,7 @@ mod modelruntime_auth_options {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter and radius providers; port with their provider and OAuth flow tasks; the app never asks isUsingSubscription"]
+    #[ignore = "phase 7: openrouter and radius providers; stays: the app never asks isUsingSubscription"]
     async fn distinguishes_subscription_oauth_from_generic_oauth_sign_in() {
         let runtime = create(Arc::new(AuthStorage::in_memory(data(json!({
             "anthropic": {

@@ -14,6 +14,7 @@ pub mod model_operations;
 pub mod models_error;
 pub mod node_http_proxy;
 pub mod oauth_page;
+pub mod openrouter_cost;
 pub mod overflow;
 pub mod provider_env;
 pub mod provider_retry;

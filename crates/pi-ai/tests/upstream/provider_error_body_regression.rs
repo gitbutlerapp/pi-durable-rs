@@ -169,7 +169,7 @@ mod provider_error_body_passthrough_per_tier_regression {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
     async fn openai_completions_body_blind_text_surfaces_status_body() {
         let openai_mock = OpenAIMock::new();
         let output = drain_result(stream_openai_completions(
@@ -190,7 +190,7 @@ mod provider_error_body_passthrough_per_tier_regression {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-completions; stays: the app streams only anthropic and openai-codex"]
     async fn openai_completions_does_not_double_print_the_openrouter_metadata_raw_extra() {
         // OpenRouter returns the extra reason under error.error.metadata.raw, which
         // is part of the parsed body normalizeProviderError already surfaces. The
@@ -223,7 +223,7 @@ mod provider_error_body_passthrough_per_tier_regression {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-responses; stays: the app streams only anthropic and openai-codex"]
     async fn openai_responses_status_only_keeps_the_prefix_and_surfaces_the_body() {
         let openai_mock = OpenAIMock::new();
         let output = drain_result(stream_openai_responses(
@@ -246,7 +246,7 @@ mod provider_error_body_passthrough_per_tier_regression {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: bedrock-converse-stream; port with a provider task: api/bedrock-converse-stream.ts, 1,489 lines; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: bedrock-converse-stream; stays: the app streams only anthropic and openai-codex"]
     async fn bedrock_body_blind_surfaces_the_gateway_body_instead_of_unknown_unknownerror() {
         let send_error = SdkError {
             name: "UnknownError".to_owned(),
@@ -284,7 +284,7 @@ mod provider_error_body_passthrough_per_tier_regression {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: bedrock-converse-stream; port with a provider task: api/bedrock-converse-stream.ts, 1,489 lines; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: bedrock-converse-stream; stays: the app streams only anthropic and openai-codex"]
     async fn bedrock_preserves_the_sdk_validation_message_when_the_response_body_is_a_stream() {
         let send_error = SdkError {
             name: "ValidationException".to_owned(),

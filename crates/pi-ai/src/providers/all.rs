@@ -1,10 +1,10 @@
 //! Port of packages/ai/src/providers/all.ts at upstream 0b251093e.
 //!
-//! Partial (tasks.toml): `builtinProviders()` registers anthropic and openai-codex now; the other providers come in
-//! phase 7. The faux provider is not built in upstream either: tests register it themselves.
+//! Partial (tasks.toml): `builtinProviders()` registers anthropic, openai-codex and typesafe now; the other providers
+//! come in phase 7. The faux provider is not built in upstream either: tests register it themselves.
 //!
 //! Not ported:
-//! - The other 41 provider factories (`amazonBedrockProvider`, `antLingProvider`, ...) and the `radiusProvider`
+//! - The other 40 provider factories (`amazonBedrockProvider`, `antLingProvider`, ...) and the `radiusProvider`
 //!   re-export: phase 7.
 //!
 //! Deviations:
@@ -27,6 +27,7 @@ use crate::model_catalog::{
 use crate::models::{CreateModelsOptions, MutableModels, Provider, create_models};
 use crate::providers::anthropic::anthropic_provider;
 use crate::providers::openai_codex::openai_codex_provider;
+use crate::providers::typesafe::typesafe_provider;
 use crate::types::{AnyModel, ClassifierModel, ImageModel, Model};
 
 /// Providers present in the generated catalog.
@@ -244,7 +245,11 @@ pub fn get_all_builtin_models(provider: &str) -> Vec<AnyModel> {
 
 /// All built-in providers, freshly constructed.
 pub fn builtin_providers() -> Vec<Provider> {
-    vec![anthropic_provider(), openai_codex_provider()]
+    vec![
+        anthropic_provider(),
+        openai_codex_provider(),
+        typesafe_provider(),
+    ]
 }
 
 /// A `Models` collection with every built-in provider registered.
@@ -306,7 +311,7 @@ mod tests {
             .into_iter()
             .map(|provider| provider.id)
             .collect();
-        assert_eq!(ids, ["anthropic", "openai-codex"]);
+        assert_eq!(ids, ["anthropic", "openai-codex", "typesafe"]);
         let models = builtin_models(None);
         let anthropic = get_builtin_models("anthropic");
         let model = models.get_model("anthropic", &anthropic[0].id).unwrap();

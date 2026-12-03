@@ -160,7 +160,7 @@ mod fetch_stream_option {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions, openai-responses, azure-openai-responses; port with their provider tasks; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: openai-completions, openai-responses, azure-openai-responses; stays: the app streams only anthropic and openai-codex"]
     async fn passes_fetch_through_streamsimple_to_openai_sdk_adapters() {
         let (custom, fallback, _stub) = mock_fetches();
         let adapters = [
@@ -181,7 +181,7 @@ mod fetch_stream_option {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: mistral-conversations, pi-messages; port with their provider tasks; the Codex row runs as _openai_codex_responses"]
+    #[ignore = "phase 7: mistral-conversations, pi-messages; stays: the Codex row runs as _openai_codex_responses"]
     async fn uses_fetch_for_mistral_codex_sse_and_pi_messages_http_requests() {
         let (custom, fallback, _stub) = mock_fetches();
         stream_simple(
@@ -221,7 +221,7 @@ mod fetch_stream_option {
 
     // Regression test for #12097: the Google adapters rejected a custom fetch.
     #[tokio::test]
-    #[ignore = "phase 7: google-generative-ai, google-vertex; port with a provider task: api/google-generative-ai.ts, 441 lines, google-vertex.ts, 551, google-shared.ts, 644; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: google-generative-ai, google-vertex; stays: the app streams only anthropic and openai-codex"]
     async fn passes_fetch_through_streamsimple_to_the_google_genai_sdk_adapters() {
         let (custom, fallback, _stub) = mock_fetches();
         let google = stream_simple(
@@ -261,7 +261,7 @@ mod fetch_stream_option {
     // #12097: without a fetch, @google/genai adds a per-request dispatcher that disables the
     // global dispatcher's header and body timeouts.
     #[tokio::test]
-    #[ignore = "phase 7: google-generative-ai, google-vertex; port with a provider task: api/google-generative-ai.ts, 441 lines, google-vertex.ts, 551, google-shared.ts, 644; the app streams only anthropic and openai-codex"]
+    #[ignore = "phase 7: google-generative-ai, google-vertex; stays: the app streams only anthropic and openai-codex"]
     async fn keeps_the_global_dispatcher_for_google_adapters_when_no_fetch_is_given() {
         let ambient = MockFetch::new(rejected_response);
         let _stub = stub_global_fetch(ambient.fetch.clone());
@@ -281,7 +281,7 @@ mod fetch_stream_option {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter-chat-images, openrouter-images; port with a provider task: api/openrouter-chat-images.ts, openrouter-images.ts, openrouter-images-shared.ts, 302 lines; the app's providers have no image models"]
+    #[ignore = "phase 7: openrouter-chat-images, openrouter-images; stays: the app has credentials for no image model"]
     async fn uses_fetch_for_image_generation() {
         let (custom, fallback, _stub) = mock_fetches();
         let images_options = || ProviderImagesOptions {
