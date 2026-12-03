@@ -4,7 +4,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 ## Status
 
-The port is running since 2026-12-01T23:15:17+01:00.
+The port is nothing left to start since 2026-12-03T01:23:34+01:00.
 
 Tasks: 240 done, 0 failed, 1 deferred, 0 running, 0 todo, of 241.
 - Phase 0: 11 of 11 done
@@ -918,7 +918,6 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 
 ## Last events
 
-- 2026-12-03T00:36:01+01:00 claim task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, slot=1, attempt=1
 - 2026-12-03T00:38:02+01:00 started task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, agent=2891
 - 2026-12-03T00:38:16+01:00 done task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, commit=09648212ae51ecc7f9ee6c0e492f0f99f67966a1
 - 2026-12-03T00:38:16+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, state=done, outcome=DONE
@@ -948,3 +947,4 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 - 2026-12-03T01:20:49+01:00 started task=audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, agent=2901
 - 2026-12-03T01:23:34+01:00 audit-done task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, findings=0, fix=
 - 2026-12-03T01:23:34+01:00 finished task=audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, state=done, outcome=AUDITED
+- 2026-12-03T01:23:34+01:00 all-done 

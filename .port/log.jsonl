@@ -1777,3 +1777,4 @@
 {"time": "2026-12-03T01:20:49+01:00", "event": "started", "task": "audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1", "agent": 2901}
 {"time": "2026-12-03T01:23:34+01:00", "event": "audit-done", "task": "fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1", "findings": 0, "fix": ""}
 {"time": "2026-12-03T01:23:34+01:00", "event": "finished", "task": "audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-03T01:23:34+01:00", "event": "all-done"}
