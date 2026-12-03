@@ -686,10 +686,10 @@
   "result": "0 findings"
  },
  "verify-decisions": {
-  "status": "running",
+  "status": "done",
   "commit": "f7dad5b173003850a5404793a9d9c091b60505e7",
-  "agent": 2914,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "5 findings, fix task fix-verify-decisions-1"
  }
 }

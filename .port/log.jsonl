@@ -1807,3 +1807,6 @@
 {"time": "2026-12-03T09:54:36+01:00", "event": "finished", "task": "verify-decisions", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-03T09:54:37+01:00", "event": "audit-claim", "task": "verify-decisions", "attempt": 1}
 {"time": "2026-12-03T09:54:37+01:00", "event": "started", "task": "audit:verify-decisions", "agent": 2914}
+{"time": "2026-12-03T09:58:34+01:00", "event": "fix-added", "task": "fix-verify-decisions-1", "source": "verify-decisions", "findings": 5}
+{"time": "2026-12-03T09:58:34+01:00", "event": "audit-done", "task": "verify-decisions", "findings": 5, "fix": "fix-verify-decisions-1"}
+{"time": "2026-12-03T09:58:34+01:00", "event": "finished", "task": "audit:verify-decisions", "state": "done", "outcome": "AUDITED"}

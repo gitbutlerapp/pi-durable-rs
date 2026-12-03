@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:54:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:58:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 241 done, 0 failed, 1 deferred, 3 running, 4 todo, of 249.
+Tasks: 241 done, 0 failed, 1 deferred, 3 running, 5 todo, of 250.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 93 done
-- Phase 5: 22 of 29 done
+- Phase 5: 22 of 30 done
 
 ## Next
 
-Ready: none.
+Ready: fix-verify-decisions-1.
 Running: verify-case-map (agent 2909, slot 1), verify-golden-write (agent 2911, slot 3), verify-linux (agent 2912, slot 4).
 
 ## For David
@@ -670,7 +670,7 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| verify-decisions | running |  |  |
+| verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 
 ## Done
 
@@ -926,9 +926,6 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 
 ## Last events
 
-- 2026-12-03T01:23:34+01:00 all-done 
-- 2026-12-03T01:29:40+01:00 port-checks task=guard, commit=c04e60df, text=On main c04e60df: cargo test --workspace passed (5,639 passed, 0 failed, 113 ignored); scripts/golden-read.sh PASSED on a fresh read-only copy of the app database (the TypeScript and Rust dumps match, every record reads, and every record Rust rewrites writes back as stored).
-- 2026-12-03T01:29:40+01:00 for-david task=guard, item=The port is complete at main c04e60df: all 240 tasks of phases 0 to 5 are done (1 deferred), cargo test --workspace passes (5,639 tests, 0 failed, 113 ignored) and scripts/golden-read.sh passes on a fresh copy of the app database. The daily upstream sync (PLAN.md section 8, RUNBOOK.md 'After the port') can start. The golden read's report-only lines: Rust's typed pi.agent shape writes cwd after tools and modelTools where stored values (built by JS mutation) have it before, pi.live tool entries write status before taskId, and fields newer than the pin (cacheRetention, durationMs) are not in the types. Rust never writes these documents back typed, so stored data stays identical.
 - 2026-12-03T09:43:22+01:00 task-added task=verify-case-map, text=Map every upstream case to one state: passing, skipped, ignored or unmapped
 - 2026-12-03T09:43:22+01:00 task-added task=verify-skips-resource-loader, text=Recheck the 46 skipped resource-loader cases; port what the app relies on
 - 2026-12-03T09:43:22+01:00 task-added task=verify-skips-settings-manager, text=Recheck the 38 skipped settings-manager cases; port what the app relies on
@@ -956,3 +953,6 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 - 2026-12-03T09:54:36+01:00 finished task=verify-decisions, state=done, outcome=DONE
 - 2026-12-03T09:54:37+01:00 audit-claim task=verify-decisions, attempt=1
 - 2026-12-03T09:54:37+01:00 started task=audit:verify-decisions, agent=2914
+- 2026-12-03T09:58:34+01:00 fix-added task=fix-verify-decisions-1, source=verify-decisions, findings=5
+- 2026-12-03T09:58:34+01:00 audit-done task=verify-decisions, findings=5, fix=fix-verify-decisions-1
+- 2026-12-03T09:58:34+01:00 finished task=audit:verify-decisions, state=done, outcome=AUDITED
