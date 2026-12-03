@@ -39750,7 +39750,7 @@ title = "should initialize with empty results before reload"
 line = 34
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "DefaultResourceLoader getters; the app never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39759,7 +39759,7 @@ title = "should not treat a project manifest as the owner of a project extension
 line = 43
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39768,7 +39768,7 @@ title = "should warn about host dependencies in an extension package manifest"
 line = 59
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39777,7 +39777,7 @@ title = "should warn and keep loading when a configured package cannot be instal
 line = 88
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39786,7 +39786,7 @@ title = "should point temporary extension sources at the source instead of pi re
 line = 110
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39795,7 +39795,7 @@ title = "should point project extension packages at pi remove --local"
 line = 131
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39804,7 +39804,7 @@ title = "should warn once about a failing install when project trust is resolved
 line = 153
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39813,25 +39813,27 @@ title = "should fail when an extension package manifest cannot be parsed"
 line = 171
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
 scope = ["DefaultResourceLoader", "reload"]
 title = "should discover skills from agentDir"
 line = 187
-state = "skipped"
-class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+state = "passing"
+crate = "pi-coding-agent"
+target = "pi_coding_agent_upstream"
+test = "resource_loader::defaultresourceloader::reload::should_discover_skills_from_agentdir"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
 scope = ["DefaultResourceLoader", "reload"]
 title = "should ignore extra markdown files in auto-discovered skill dirs"
 line = 206
-state = "skipped"
-class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+state = "passing"
+crate = "pi-coding-agent"
+target = "pi_coding_agent_upstream"
+test = "resource_loader::defaultresourceloader::reload::should_ignore_extra_markdown_files_in_auto_discovered_skill_dirs"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39840,7 +39842,7 @@ title = "should discover prompts from agentDir"
 line = 227
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "prompt templates; the app loads none"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39849,7 +39851,7 @@ title = "should report invalid prompt frontmatter while loading valid siblings"
 line = 246
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "prompt templates; the app loads none"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39858,7 +39860,7 @@ title = "should prefer project resources over user on name collisions"
 line = 267
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "DefaultResourceLoader precedence; the app's loadSkills with includeDefaults keeps the user skill, and the app loads no prompts or themes"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39867,7 +39869,7 @@ title = "should load symlinked user and project extensions once"
 line = 327
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39876,7 +39878,7 @@ title = "should load user extensions before trust and reuse them after trust res
 line = 357
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39885,7 +39887,7 @@ title = "should keep both extensions loaded when command names collide"
 line = 404
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39894,34 +39896,37 @@ title = "should honor overrides for auto-discovered resources"
 line = 470
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "settings overrides that start with - are applied by the package manager; the app's loadSkills takes skill paths as plain paths"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
 scope = ["DefaultResourceLoader", "reload"]
 title = "should discover AGENTS.md context files"
 line = 514
-state = "skipped"
-class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+state = "passing"
+crate = "pi-coding-agent"
+target = "pi_coding_agent_upstream"
+test = "resource_loader::defaultresourceloader::reload::should_discover_agents_md_context_files"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
 scope = ["DefaultResourceLoader", "reload"]
 title = "should prefer AGENTS.override.md within each directory while preserving ancestor layering"
 line = 524
-state = "skipped"
-class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+state = "passing"
+crate = "pi-coding-agent"
+target = "pi_coding_agent_upstream"
+test = "resource_loader::defaultresourceloader::reload::should_prefer_agents_override_md_within_each_directory_while_preserving_ancestor_layering"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
 scope = ["DefaultResourceLoader", "reload"]
 title = "should ignore context file candidates that are directories"
 line = 543
-state = "skipped"
-class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+state = "passing"
+crate = "pi-coding-agent"
+target = "pi_coding_agent_upstream"
+test = "resource_loader::defaultresourceloader::reload::should_ignore_context_file_candidates_that_are_directories"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39930,7 +39935,7 @@ title = "should skip context file discovery when noContextFiles is true"
 line = 561
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "noContextFiles is a DefaultResourceLoader option; the app always calls loadProjectContextFiles"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39939,7 +39944,7 @@ title = "should discover SYSTEM.md from cwd/.pi"
 line = 573
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39948,7 +39953,7 @@ title = "should skip project resources that require trust when project is not tr
 line = 584
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "project trust gating is DefaultResourceLoader's; the app's loadSkills and loadProjectContextFiles take no trust setting"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39957,7 +39962,7 @@ title = "should discover APPEND_SYSTEM.md"
 line = 630
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39966,7 +39971,7 @@ title = "exposes discovered project SYSTEM.md as the system prompt source"
 line = 643
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39975,7 +39980,7 @@ title = "exposes discovered global SYSTEM.md as the system prompt source"
 line = 656
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39984,7 +39989,7 @@ title = "does not expose literal system prompt text as a source"
 line = 667
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -39993,7 +39998,7 @@ title = "exposes file-backed system prompt options as a source"
 line = 675
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40002,7 +40007,7 @@ title = "exposes discovered APPEND_SYSTEM.md as an append system prompt source"
 line = 686
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40011,7 +40016,7 @@ title = "does not expose literal append system prompt text as a source"
 line = 699
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40020,7 +40025,7 @@ title = "only exposes file-backed append system prompt options as sources"
 line = 707
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40029,7 +40034,7 @@ title = "should load skills and prompts with extension metadata"
 line = 724
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40038,7 +40043,7 @@ title = "should load extension resources returned as file URLs"
 line = 789
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40047,7 +40052,7 @@ title = "should keep package metadata for skills, prompts, and themes"
 line = 829
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40056,7 +40061,7 @@ title = "should skip skill discovery when noSkills is true"
 line = 930
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "noSkills is a DefaultResourceLoader option; the app always loads skills with includeDefaults"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40065,7 +40070,7 @@ title = "should still load additional skill paths when noSkills is true"
 line = 949
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "noSkills and additionalSkillPaths are DefaultResourceLoader options; the app passes settings skill paths to loadSkills"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40074,7 +40079,7 @@ title = "should apply skillsOverride"
 line = 975
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "skillsOverride is a DefaultResourceLoader option; the app never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40083,7 +40088,7 @@ title = "should apply systemPromptOverride"
 line = 999
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "systemPromptOverride is a DefaultResourceLoader option; the app reads SYSTEM.md itself"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40092,7 +40097,7 @@ title = "should detect tool conflicts between extensions"
 line = 1012
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40101,7 +40106,7 @@ title = "should prefer explicit CLI extensions over discovered extensions when c
 line = 1056
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40110,7 +40115,7 @@ title = "should leave out replaceable extensions whose names another extension r
 line = 1125
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40119,7 +40124,7 @@ title = "should skip built-in extensions disabled in settings"
 line = 1175
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40128,7 +40133,7 @@ title = "should skip disabledBuiltinExtensions even when settings or -e enable t
 line = 1197
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40137,7 +40142,7 @@ title = "should load built-in extensions after file extensions with and without 
 line = 1218
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40146,7 +40151,7 @@ title = "should disable built-in extensions with noExtensions unless loaded with
 line = 1238
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"
@@ -40155,7 +40160,7 @@ title = "should apply project built-in extension overrides after trust resolves"
 line = 1259
 state = "skipped"
 class = "out-of-scope"
-reason = "DefaultResourceLoader is not ported, only loadProjectContextFiles"
+reason = "extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader"
 
 [[case]]
 file = "packages/coding-agent/test/resource-loader.test.ts"

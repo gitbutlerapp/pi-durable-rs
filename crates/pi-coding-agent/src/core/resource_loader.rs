@@ -15,8 +15,12 @@
 //! - `path.basename` and `path.dirname` are small helpers here for the resolved paths this file passes; the
 //!   `node:path` port in utils/paths.rs has neither.
 //! - The warning for a context file that cannot be read goes to stderr without chalk's yellow.
+//! - `vi.spyOn(console, "error")` is [`take_console_errors`]: the warnings this file wrote on the calling thread. It
+//!   exists only with the `test-hooks` feature, which pi-coding-agent's own tests turn on.
 //! - `loadProjectContextFiles` returns the error `resolvePath` throws for a file URL Node rejects.
 
+#[cfg(feature = "test-hooks")]
+use std::cell::RefCell;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -58,6 +62,27 @@ fn dirname(path: &str) -> String {
         None if path.starts_with(is_separator) => path[..1].to_owned(),
         None => ".".to_owned(),
     }
+}
+
+#[cfg(feature = "test-hooks")]
+thread_local! {
+    /// What this file wrote with `console.error` on this thread since the last [`take_console_errors`].
+    static CONSOLE_ERRORS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Returns and forgets the messages this file wrote with `console.error` on the calling thread, as upstream's tests
+/// read them with `vi.spyOn(console, "error")`.
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub fn take_console_errors() -> Vec<String> {
+    CONSOLE_ERRORS.with(|errors| std::mem::take(&mut *errors.borrow_mut()))
+}
+
+/// `console.error(message)`.
+fn console_error(message: String) {
+    eprintln!("{message}");
+    #[cfg(feature = "test-hooks")]
+    CONSOLE_ERRORS.with(|errors| errors.borrow_mut().push(message));
 }
 
 /// `readFileSync(path, "utf-8")`: invalid UTF-8 becomes U+FFFD, as Node's decoder writes it.
@@ -154,7 +179,9 @@ fn load_context_file_from_dir(dir: &str) -> Option<ContextFile> {
             match loaded {
                 Ok(Some(context_file)) => return Some(context_file),
                 Ok(None) => continue,
-                Err(error) => eprintln!("Warning: Could not read {file_path}: Error: {error}"),
+                Err(error) => console_error(format!(
+                    "Warning: Could not read {file_path}: Error: {error}"
+                )),
             }
         }
     }
@@ -267,5 +294,30 @@ mod tests {
         assert_eq!(dirname("/a"), "/");
         assert_eq!(dirname("/"), "/");
         assert_eq!(basename("/a/AGENTS.md"), "AGENTS.md");
+    }
+
+    #[cfg(feature = "test-hooks")]
+    #[test]
+    fn an_unreadable_context_file_is_written_to_console_error() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path().to_str().unwrap();
+        // No other candidate differs from AGENTS.override.md only in case, so a case-insensitive file system (macOS)
+        // finds it once.
+        let file_path = format!("{dir}/AGENTS.override.md");
+        std::fs::write(&file_path, "instructions").unwrap();
+        std::fs::set_permissions(&file_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&file_path).is_ok() {
+            // Root reads the file anyway, so there is no warning to see.
+            return;
+        }
+        take_console_errors();
+
+        assert_eq!(load_context_file_from_dir(dir), None);
+
+        let console_errors = take_console_errors();
+        assert_eq!(console_errors.len(), 1);
+        assert!(console_errors[0].starts_with(&format!("Warning: Could not read {file_path}: ")));
     }
 }

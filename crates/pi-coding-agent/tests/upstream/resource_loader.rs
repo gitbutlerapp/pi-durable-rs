@@ -1,14 +1,25 @@
 //! Port of packages/coding-agent/test/resource-loader.test.ts at upstream 0b251093e.
 //!
-//! Partly ported: the `loadProjectContextFiles` cases. The other cases test `DefaultResourceLoader`, which is out of
-//! scope (tasks.toml, ca-skills-context); each has a skip line below.
+//! Partly ported. `DefaultResourceLoader` is out of scope (PLAN.md section 2): the app calls `loadProjectContextFiles`,
+//! `loadSkills` and `SettingsManager.getSkillPaths` directly (server/src/agent.ts, `piSetupExtension`), and nothing in
+//! the app or pi-durable constructs a `DefaultResourceLoader`. Its cases that check behaviour the app gets through
+//! those calls are ported against the app's calls, with upstream's files and assertions:
+//! - The context file cases call `loadProjectContextFiles({ cwd, agentDir })`, which is what `reload()` stores as
+//!   `getAgentsFiles().agentsFiles` when neither `noContextFiles` nor `agentsFilesOverride` is set.
+//! - The skill discovery cases call `loadSkills({ cwd, agentDir, skillPaths, includeDefaults: true })` with
+//!   `skillPaths` from `SettingsManager.create(cwd, agentDir).getSkillPaths()`, as the app does. `reload()` finds the
+//!   same files through the package manager's auto-discovery and calls `loadSkills` with `includeDefaults: false`.
+//!
+//! The other cases have a skip line saying which behaviour the app has no call path to.
 
 use std::fs;
 use std::os::unix::fs::symlink;
 
 use pi_coding_agent::core::resource_loader::{
-    ContextFile, LoadProjectContextFilesOptions, load_project_context_files,
+    ContextFile, LoadProjectContextFilesOptions, load_project_context_files, take_console_errors,
 };
+use pi_coding_agent::core::settings_manager::{SettingsManager, SettingsManagerCreateOptions};
+use pi_coding_agent::core::skills::{LoadSkillsOptions, LoadSkillsResult, load_skills};
 
 fn join(dir: &str, name: &str) -> String {
     format!("{dir}/{name}")
@@ -47,58 +58,207 @@ mod defaultresourceloader {
         }
     }
 
-    // reload
-    // skip: should initialize with empty results before reload: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should not treat a project manifest as the owner of a project extension: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should warn about host dependencies in an extension package manifest: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should warn and keep loading when a configured package cannot be installed: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should point temporary extension sources at the source instead of pi remove: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should point project extension packages at pi remove --local: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should warn once about a failing install when project trust is resolved: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should fail when an extension package manifest cannot be parsed: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should discover skills from agentDir: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should ignore extra markdown files in auto-discovered skill dirs: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should discover prompts from agentDir: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should report invalid prompt frontmatter while loading valid siblings: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should prefer project resources over user on name collisions: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should load symlinked user and project extensions once: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should load user extensions before trust and reuse them after trust resolves: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should keep both extensions loaded when command names collide: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should honor overrides for auto-discovered resources: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should discover AGENTS.md context files: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should prefer AGENTS.override.md within each directory while preserving ancestor layering: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should ignore context file candidates that are directories: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should skip context file discovery when noContextFiles is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should discover SYSTEM.md from cwd/.pi: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should skip project resources that require trust when project is not trusted: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should discover APPEND_SYSTEM.md: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
+    /// `loadProjectContextFiles({ cwd, agentDir })`, what `reload()` stores as `getAgentsFiles().agentsFiles`.
+    fn agents_files(cwd: &str, agent_dir: &str) -> Vec<ContextFile> {
+        load_project_context_files(&LoadProjectContextFilesOptions {
+            cwd: cwd.to_owned(),
+            agent_dir: agent_dir.to_owned(),
+        })
+        .unwrap()
+    }
+
+    /// The app's skill loading (server/src/agent.ts): `loadSkills` with the settings' skill paths and the defaults.
+    fn app_skills(f: &Fixture) -> LoadSkillsResult {
+        let skill_paths = SettingsManager::create(
+            &f.cwd,
+            Some(&f.agent_dir),
+            SettingsManagerCreateOptions::default(),
+        )
+        .unwrap()
+        .get_skill_paths()
+        .unwrap();
+        load_skills(&LoadSkillsOptions {
+            cwd: f.cwd.clone(),
+            agent_dir: Some(f.agent_dir.clone()),
+            skill_paths,
+            include_defaults: true,
+        })
+        .unwrap()
+    }
+
+    mod reload {
+        use super::*;
+
+        // skip: should initialize with empty results before reload: out-of-scope: DefaultResourceLoader getters; the app never constructs a DefaultResourceLoader
+        // skip: should not treat a project manifest as the owner of a project extension: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should warn about host dependencies in an extension package manifest: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should warn and keep loading when a configured package cannot be installed: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should point temporary extension sources at the source instead of pi remove: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should point project extension packages at pi remove --local: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should warn once about a failing install when project trust is resolved: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should fail when an extension package manifest cannot be parsed: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+
+        #[test]
+        fn should_discover_skills_from_agentdir() {
+            let f = setup();
+            let skills_dir = join(&f.agent_dir, "skills");
+            fs::create_dir_all(&skills_dir).unwrap();
+            write(
+                &join(&skills_dir, "test-skill.md"),
+                "---
+name: test-skill
+description: A test skill
+---
+Skill content here.",
+            );
+
+            let LoadSkillsResult { skills, .. } = app_skills(&f);
+
+            assert!(skills.iter().any(|s| s.name == "test-skill"));
+        }
+
+        #[test]
+        fn should_ignore_extra_markdown_files_in_auto_discovered_skill_dirs() {
+            let f = setup();
+            let skill_dir = join(
+                &join(&join(&f.agent_dir, "skills"), "pi-skills"),
+                "browser-tools",
+            );
+            fs::create_dir_all(&skill_dir).unwrap();
+            write(
+                &join(&skill_dir, "SKILL.md"),
+                "---
+name: browser-tools
+description: Browser tools
+---
+Skill content here.",
+            );
+            write(&join(&skill_dir, "EFFICIENCY.md"), "No frontmatter here");
+
+            let LoadSkillsResult {
+                skills,
+                diagnostics,
+            } = app_skills(&f);
+
+            assert!(skills.iter().any(|s| s.name == "browser-tools"));
+            assert!(!diagnostics.iter().any(|d| {
+                d.path
+                    .as_deref()
+                    .is_some_and(|path| path.ends_with("EFFICIENCY.md"))
+            }));
+        }
+
+        // skip: should discover prompts from agentDir: out-of-scope: prompt templates; the app loads none
+        // skip: should report invalid prompt frontmatter while loading valid siblings: out-of-scope: prompt templates; the app loads none
+        // skip: should prefer project resources over user on name collisions: out-of-scope: DefaultResourceLoader precedence; the app's loadSkills with includeDefaults keeps the user skill, and the app loads no prompts or themes
+        // skip: should load symlinked user and project extensions once: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should load user extensions before trust and reuse them after trust resolves: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should keep both extensions loaded when command names collide: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+        // skip: should honor overrides for auto-discovered resources: out-of-scope: settings overrides that start with - are applied by the package manager; the app's loadSkills takes skill paths as plain paths
+
+        #[test]
+        fn should_discover_agents_md_context_files() {
+            let f = setup();
+            write(
+                &join(&f.cwd, "AGENTS.md"),
+                "# Project Guidelines\n\nBe helpful.",
+            );
+
+            let agents_files = agents_files(&f.cwd, &f.agent_dir);
+
+            assert!(agents_files.iter().any(|f| f.path.contains("AGENTS.md")));
+        }
+
+        #[test]
+        fn should_prefer_agents_override_md_within_each_directory_while_preserving_ancestor_layering()
+         {
+            let f = setup();
+            let nested_cwd = join(&f.cwd, "service");
+            fs::create_dir(&nested_cwd).unwrap();
+            write(&join(&f.agent_dir, "AGENTS.md"), "global instructions");
+            write(&join(&f.agent_dir, "AGENTS.override.md"), "global override");
+            write(&join(&f.cwd, "AGENTS.md"), "project instructions");
+            write(&join(&nested_cwd, "AGENTS.md"), "service instructions");
+            write(&join(&nested_cwd, "AGENTS.override.md"), "service override");
+
+            let agents_files = agents_files(&nested_cwd, &f.agent_dir);
+
+            let file = |path: String, content: &str| ContextFile {
+                path,
+                content: content.to_owned(),
+            };
+            assert_eq!(
+                agents_files,
+                [
+                    file(join(&f.agent_dir, "AGENTS.override.md"), "global override"),
+                    file(join(&f.cwd, "AGENTS.md"), "project instructions"),
+                    file(join(&nested_cwd, "AGENTS.override.md"), "service override"),
+                ]
+            );
+        }
+
+        #[test]
+        fn should_ignore_context_file_candidates_that_are_directories() {
+            let f = setup();
+            fs::create_dir(join(&f.cwd, "AGENTS.override.md")).unwrap();
+            fs::create_dir(join(&f.cwd, "AGENTS.md")).unwrap();
+            write(&join(&f.cwd, "CLAUDE.md"), "Fallback instructions");
+            take_console_errors();
+
+            let agents_files = agents_files(&f.cwd, &f.agent_dir);
+
+            assert!(agents_files.contains(&ContextFile {
+                path: join(&f.cwd, "CLAUDE.md"),
+                content: "Fallback instructions".to_owned(),
+            }));
+            let console_errors = take_console_errors();
+            let agents_md = join(&f.cwd, "AGENTS.md");
+            let agents_override_md = join(&f.cwd, "AGENTS.override.md");
+            assert!(
+                !console_errors
+                    .iter()
+                    .any(|message| message.contains(&agents_md))
+            );
+            assert!(
+                !console_errors
+                    .iter()
+                    .any(|message| message.contains(&agents_override_md))
+            );
+        }
+
+        // skip: should skip context file discovery when noContextFiles is true: out-of-scope: noContextFiles is a DefaultResourceLoader option; the app always calls loadProjectContextFiles
+        // skip: should discover SYSTEM.md from cwd/.pi: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
+        // skip: should skip project resources that require trust when project is not trusted: out-of-scope: project trust gating is DefaultResourceLoader's; the app's loadSkills and loadProjectContextFiles take no trust setting
+        // skip: should discover APPEND_SYSTEM.md: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
+    }
+
     // system prompt sources
-    // skip: exposes discovered project SYSTEM.md as the system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: exposes discovered global SYSTEM.md as the system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: does not expose literal system prompt text as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: exposes file-backed system prompt options as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: exposes discovered APPEND_SYSTEM.md as an append system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: does not expose literal append system prompt text as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: only exposes file-backed append system prompt options as sources: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
+    // skip: exposes discovered project SYSTEM.md as the system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
+    // skip: exposes discovered global SYSTEM.md as the system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
+    // skip: does not expose literal system prompt text as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
+    // skip: exposes file-backed system prompt options as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
+    // skip: exposes discovered APPEND_SYSTEM.md as an append system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
+    // skip: does not expose literal append system prompt text as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
+    // skip: only exposes file-backed append system prompt options as sources: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension)
     // extendResources
-    // skip: should load skills and prompts with extension metadata: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should load extension resources returned as file URLs: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should keep package metadata for skills, prompts, and themes: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
+    // skip: should load skills and prompts with extension metadata: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should load extension resources returned as file URLs: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should keep package metadata for skills, prompts, and themes: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
     // noSkills option
-    // skip: should skip skill discovery when noSkills is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should still load additional skill paths when noSkills is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
+    // skip: should skip skill discovery when noSkills is true: out-of-scope: noSkills is a DefaultResourceLoader option; the app always loads skills with includeDefaults
+    // skip: should still load additional skill paths when noSkills is true: out-of-scope: noSkills and additionalSkillPaths are DefaultResourceLoader options; the app passes settings skill paths to loadSkills
     // override functions
-    // skip: should apply skillsOverride: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should apply systemPromptOverride: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
+    // skip: should apply skillsOverride: out-of-scope: skillsOverride is a DefaultResourceLoader option; the app never constructs a DefaultResourceLoader
+    // skip: should apply systemPromptOverride: out-of-scope: systemPromptOverride is a DefaultResourceLoader option; the app reads SYSTEM.md itself
     // extension conflict detection
-    // skip: should detect tool conflicts between extensions: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should prefer explicit CLI extensions over discovered extensions when commands and tools conflict: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should leave out replaceable extensions whose names another extension registers: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should skip built-in extensions disabled in settings: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should skip disabledBuiltinExtensions even when settings or -e enable them: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should load built-in extensions after file extensions with and without trust resolution: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should disable built-in extensions with noExtensions unless loaded with -e builtin:<name>: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
-    // skip: should apply project built-in extension overrides after trust resolves: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles
+    // skip: should detect tool conflicts between extensions: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should prefer explicit CLI extensions over discovered extensions when commands and tools conflict: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should leave out replaceable extensions whose names another extension registers: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should skip built-in extensions disabled in settings: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should skip disabledBuiltinExtensions even when settings or -e enable them: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should load built-in extensions after file extensions with and without trust resolution: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should disable built-in extensions with noExtensions unless loaded with -e builtin:<name>: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
+    // skip: should apply project built-in extension overrides after trust resolves: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
 
     mod loadprojectcontextfiles_nested_worktree_dedup {
         use super::*;
