@@ -712,5 +712,12 @@
   "agent": 2922,
   "attempts": 1,
   "result": ""
+ },
+ "verify-skips-resource-loader": {
+  "status": "todo",
+  "commit": "05179952a451628c978e2006fb19c15cc919801d",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

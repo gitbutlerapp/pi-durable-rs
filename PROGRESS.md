@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:31:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:36:52+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 244 done, 0 failed, 2 deferred, 4 running, 3 todo, of 253.
+Tasks: 245 done, 0 failed, 2 deferred, 3 running, 3 todo, of 253.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 25 of 31 done
+- Phase 5: 26 of 31 done
 
 ## Next
 
 Ready: fix-fix-verify-decisions-1-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: verify-skips-resource-loader (agent 2916, slot 1), verify-skips-settings-manager (agent 2917, slot 2), verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
+Running: verify-skips-settings-manager (agent 2917, slot 2), verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
 
 ## For David
 
@@ -126,9 +126,9 @@ Decided:
 
 ## Score
 
-After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
+After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
-- Upstream cases: 3159 of 3388 passing; 3246 ported, 142 skipped, 87 ignored.
+- Upstream cases: 3164 of 3388 passing; 3251 ported, 137 skipped, 87 ignored.
 - Differential tests: 207 of 207 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
@@ -136,7 +136,7 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
-| 2026-12-03 | 3162 to 3159 | 202 to 207 | 132 to 132 | 11 |
+| 2026-12-03 | 3162 to 3164 | 202 to 207 | 132 to 132 | 12 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -148,7 +148,7 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
 | pi-ai | 649 | 647 | 575 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
-| pi-coding-agent | 269 | 184 | 176 | 85 | 8 | 0/0 |
+| pi-coding-agent | 269 | 189 | 181 | 80 | 8 | 0/0 |
 | pi-durable | 1523 | 1521 | 1516 | 2 | 5 | 127/127 |
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
@@ -162,7 +162,7 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 67 |
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 269 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
-| pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
+| pi-coding-agent | 269 | 191 | 80 | 183 | 0 | 8 | 124 |
 | pi-durable | 1523 | 1645 | 2 | 1781 | 0 | 5 | 573 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
@@ -338,52 +338,47 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `lists_built_in_openrouter_image_models_separately_from_chat_models` | phase 7: openrouter provider |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `keeps_image_generation_on_a_built_in_provider_composed_with_models_json_overrides` | phase 7: openrouter provider |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_images.rs | ignore `does_not_add_image_generation_or_classification_to_composed_chat_only_providers` | phase 7: openrouter and typesafe providers |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should initialize with empty results before reload: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should not treat a project manifest as the owner of a project extension: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn about host dependencies in an extension package manifest: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn and keep loading when a configured package cannot be installed: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point temporary extension sources at the source instead of pi remove: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point project extension packages at pi remove --local: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn once about a failing install when project trust is resolved: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should fail when an extension package manifest cannot be parsed: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover skills from agentDir: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should ignore extra markdown files in auto-discovered skill dirs: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover prompts from agentDir: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should report invalid prompt frontmatter while loading valid siblings: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer project resources over user on name collisions: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load symlinked user and project extensions once: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load user extensions before trust and reuse them after trust resolves: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep both extensions loaded when command names collide: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should honor overrides for auto-discovered resources: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover AGENTS.md context files: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer AGENTS.override.md within each directory while preserving ancestor layering: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should ignore context file candidates that are directories: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip context file discovery when noContextFiles is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover SYSTEM.md from cwd/.pi: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip project resources that require trust when project is not trusted: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover APPEND_SYSTEM.md: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered project SYSTEM.md as the system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered global SYSTEM.md as the system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal system prompt text as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes file-backed system prompt options as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered APPEND_SYSTEM.md as an append system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal append system prompt text as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | only exposes file-backed append system prompt options as sources: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load skills and prompts with extension metadata: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load extension resources returned as file URLs: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep package metadata for skills, prompts, and themes: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip skill discovery when noSkills is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should still load additional skill paths when noSkills is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply skillsOverride: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply systemPromptOverride: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should detect tool conflicts between extensions: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer explicit CLI extensions over discovered extensions when commands and tools conflict: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should leave out replaceable extensions whose names another extension registers: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip built-in extensions disabled in settings: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip disabledBuiltinExtensions even when settings or -e enable them: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load built-in extensions after file extensions with and without trust resolution: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should disable built-in extensions with noExtensions unless loaded with -e builtin:<name>: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply project built-in extension overrides after trust resolves: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should initialize with empty results before reload: out-of-scope: DefaultResourceLoader getters; the app never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should not treat a project manifest as the owner of a project extension: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn about host dependencies in an extension package manifest: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn and keep loading when a configured package cannot be installed: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point temporary extension sources at the source instead of pi remove: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point project extension packages at pi remove --local: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn once about a failing install when project trust is resolved: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should fail when an extension package manifest cannot be parsed: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover prompts from agentDir: out-of-scope: prompt templates; the app loads none |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should report invalid prompt frontmatter while loading valid siblings: out-of-scope: prompt templates; the app loads none |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer project resources over user on name collisions: out-of-scope: DefaultResourceLoader precedence; the app's loadSkills with includeDefaults keeps the user skill, and the app loads no prompts or themes |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load symlinked user and project extensions once: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load user extensions before trust and reuse them after trust resolves: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep both extensions loaded when command names collide: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should honor overrides for auto-discovered resources: out-of-scope: settings overrides that start with - are applied by the package manager; the app's loadSkills takes skill paths as plain paths |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip context file discovery when noContextFiles is true: out-of-scope: noContextFiles is a DefaultResourceLoader option; the app always calls loadProjectContextFiles |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover SYSTEM.md from cwd/.pi: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip project resources that require trust when project is not trusted: out-of-scope: project trust gating is DefaultResourceLoader's; the app's loadSkills and loadProjectContextFiles take no trust setting |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover APPEND_SYSTEM.md: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered project SYSTEM.md as the system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered global SYSTEM.md as the system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal system prompt text as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes file-backed system prompt options as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered APPEND_SYSTEM.md as an append system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal append system prompt text as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | only exposes file-backed append system prompt options as sources: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load skills and prompts with extension metadata: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load extension resources returned as file URLs: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep package metadata for skills, prompts, and themes: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip skill discovery when noSkills is true: out-of-scope: noSkills is a DefaultResourceLoader option; the app always loads skills with includeDefaults |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should still load additional skill paths when noSkills is true: out-of-scope: noSkills and additionalSkillPaths are DefaultResourceLoader options; the app passes settings skill paths to loadSkills |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply skillsOverride: out-of-scope: skillsOverride is a DefaultResourceLoader option; the app never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply systemPromptOverride: out-of-scope: systemPromptOverride is a DefaultResourceLoader option; the app reads SYSTEM.md itself |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should detect tool conflicts between extensions: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer explicit CLI extensions over discovered extensions when commands and tools conflict: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should leave out replaceable extensions whose names another extension registers: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip built-in extensions disabled in settings: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip disabledBuiltinExtensions even when settings or -e enable them: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load built-in extensions after file extensions with and without trust resolution: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should disable built-in extensions with noExtensions unless loaded with -e builtin:<name>: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| ca-skills-context | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply project built-in extension overrides after trust resolves: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
 | ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should preserve enabledModels when changing thinking level: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes |
 | ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should preserve custom settings when changing theme: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes |
 | ca-skills-context | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should let in-memory changes override file changes for same key: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes |
@@ -468,52 +463,47 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: pi-messages |
 | fix-durable-env-node-tests-1 | crates/pi-durable/tests/upstream/env_truncate.rs | skip | counts UTF-8 bytes and truncates correctly in a runtime without Buffer: js-only: it runs Node with the global Buffer deleted (fixtures/delete-buffer.ts, utf8-byte-length-without-buffer.ts); Rust has no Buffer global |
 | fix-durable-harness-tests-tasks-1 | crates/pi-durable/tests/upstream/harness_tasks.rs | skip | observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a property getter that throws; Rust settings are a value or a closure returning one, so resolving them cannot fail |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should initialize with empty results before reload: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should not treat a project manifest as the owner of a project extension: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn about host dependencies in an extension package manifest: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn and keep loading when a configured package cannot be installed: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point temporary extension sources at the source instead of pi remove: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point project extension packages at pi remove --local: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn once about a failing install when project trust is resolved: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should fail when an extension package manifest cannot be parsed: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover skills from agentDir: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should ignore extra markdown files in auto-discovered skill dirs: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover prompts from agentDir: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should report invalid prompt frontmatter while loading valid siblings: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer project resources over user on name collisions: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load symlinked user and project extensions once: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load user extensions before trust and reuse them after trust resolves: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep both extensions loaded when command names collide: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should honor overrides for auto-discovered resources: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover AGENTS.md context files: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer AGENTS.override.md within each directory while preserving ancestor layering: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should ignore context file candidates that are directories: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip context file discovery when noContextFiles is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover SYSTEM.md from cwd/.pi: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip project resources that require trust when project is not trusted: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover APPEND_SYSTEM.md: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered project SYSTEM.md as the system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered global SYSTEM.md as the system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal system prompt text as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes file-backed system prompt options as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered APPEND_SYSTEM.md as an append system prompt source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal append system prompt text as a source: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | only exposes file-backed append system prompt options as sources: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load skills and prompts with extension metadata: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load extension resources returned as file URLs: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep package metadata for skills, prompts, and themes: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip skill discovery when noSkills is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should still load additional skill paths when noSkills is true: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply skillsOverride: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply systemPromptOverride: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should detect tool conflicts between extensions: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer explicit CLI extensions over discovered extensions when commands and tools conflict: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should leave out replaceable extensions whose names another extension registers: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip built-in extensions disabled in settings: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip disabledBuiltinExtensions even when settings or -e enable them: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load built-in extensions after file extensions with and without trust resolution: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should disable built-in extensions with noExtensions unless loaded with -e builtin:<name>: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
-| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply project built-in extension overrides after trust resolves: out-of-scope: DefaultResourceLoader is not ported, only loadProjectContextFiles |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should initialize with empty results before reload: out-of-scope: DefaultResourceLoader getters; the app never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should not treat a project manifest as the owner of a project extension: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn about host dependencies in an extension package manifest: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn and keep loading when a configured package cannot be installed: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point temporary extension sources at the source instead of pi remove: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should point project extension packages at pi remove --local: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn once about a failing install when project trust is resolved: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should fail when an extension package manifest cannot be parsed: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover prompts from agentDir: out-of-scope: prompt templates; the app loads none |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should report invalid prompt frontmatter while loading valid siblings: out-of-scope: prompt templates; the app loads none |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer project resources over user on name collisions: out-of-scope: DefaultResourceLoader precedence; the app's loadSkills with includeDefaults keeps the user skill, and the app loads no prompts or themes |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load symlinked user and project extensions once: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load user extensions before trust and reuse them after trust resolves: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep both extensions loaded when command names collide: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should honor overrides for auto-discovered resources: out-of-scope: settings overrides that start with - are applied by the package manager; the app's loadSkills takes skill paths as plain paths |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip context file discovery when noContextFiles is true: out-of-scope: noContextFiles is a DefaultResourceLoader option; the app always calls loadProjectContextFiles |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover SYSTEM.md from cwd/.pi: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip project resources that require trust when project is not trusted: out-of-scope: project trust gating is DefaultResourceLoader's; the app's loadSkills and loadProjectContextFiles take no trust setting |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should discover APPEND_SYSTEM.md: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered project SYSTEM.md as the system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered global SYSTEM.md as the system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal system prompt text as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes file-backed system prompt options as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | exposes discovered APPEND_SYSTEM.md as an append system prompt source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | does not expose literal append system prompt text as a source: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | only exposes file-backed append system prompt options as sources: out-of-scope: the app reads SYSTEM.md and APPEND_SYSTEM.md itself (server/src/agent.ts, piSetupExtension) |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load skills and prompts with extension metadata: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load extension resources returned as file URLs: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should keep package metadata for skills, prompts, and themes: out-of-scope: resources that extensions and packages provide; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip skill discovery when noSkills is true: out-of-scope: noSkills is a DefaultResourceLoader option; the app always loads skills with includeDefaults |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should still load additional skill paths when noSkills is true: out-of-scope: noSkills and additionalSkillPaths are DefaultResourceLoader options; the app passes settings skill paths to loadSkills |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply skillsOverride: out-of-scope: skillsOverride is a DefaultResourceLoader option; the app never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply systemPromptOverride: out-of-scope: systemPromptOverride is a DefaultResourceLoader option; the app reads SYSTEM.md itself |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should detect tool conflicts between extensions: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should prefer explicit CLI extensions over discovered extensions when commands and tools conflict: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should leave out replaceable extensions whose names another extension registers: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip built-in extensions disabled in settings: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should skip disabledBuiltinExtensions even when settings or -e enable them: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should load built-in extensions after file extensions with and without trust resolution: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should disable built-in extensions with noExtensions unless loaded with -e builtin:<name>: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
+| fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should apply project built-in extension overrides after trust resolves: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
 | fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should preserve enabledModels when changing thinking level: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes |
 | fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should preserve custom settings when changing theme: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes |
 | fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/settings_manager.rs | skip | should let in-memory changes override file changes for same key: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes |
@@ -675,6 +665,7 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 | verify-case-map | running |  |  |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | running |  |  |
+| verify-skips-resource-loader | todo |  |  |
 
 ## Done
 
@@ -921,6 +912,7 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | 2026-12-03T01:03 | 1 | 181a98822 |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | 2026-12-03T01:20 | 1 | 8570832e7 |
 | verify-case-map | 2026-12-03T10:24 | 1 | eb6b7c531 |
+| verify-skips-resource-loader | 2026-12-03T10:36 | 1 | 05179952a |
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 | verify-golden-write | 2026-12-03T10:25 | 1 | 5ab2bcdd9 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
@@ -934,8 +926,6 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 
 ## Last events
 
-- 2026-12-03T10:24:49+01:00 claim task=verify-skips-resource-loader, slot=1, attempt=1
-- 2026-12-03T10:24:49+01:00 claim task=verify-skips-settings-manager, slot=2, attempt=1
 - 2026-12-03T10:24:49+01:00 claim task=verify-skips-providers, slot=4, attempt=1
 - 2026-12-03T10:24:49+01:00 audit-claim task=verify-case-map, attempt=1
 - 2026-12-03T10:24:49+01:00 started task=verify-skips-resource-loader, agent=2916
@@ -964,3 +954,5 @@ After verify-skips-settings-manager at 2026-12-03T10:31:12+01:00:
 - 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app, decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are , decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03T10:31:28+01:00 for-david task=verify-decisions, item=Every open decision is in docs/decisions-for-david.md (D1 to D13, each with what differs, an example, options with cost and a recommendation). Answer by id.
+- 2026-12-03T10:36:52+01:00 done task=verify-skips-resource-loader, commit=05179952a451628c978e2006fb19c15cc919801d
+- 2026-12-03T10:36:52+01:00 finished task=verify-skips-resource-loader, state=done, outcome=DONE

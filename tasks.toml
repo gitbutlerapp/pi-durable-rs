@@ -10862,10 +10862,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- resource_loader::"
 done = "python3 scripts/check-task.py verify-skips-resource-loader"
 notes = "Verification after the port (David, 2026-12-03: verify first, then the daily upstream sync, which stays on hold until he says go). Step 2, files: packages/coding-agent/test/resource-loader.test.ts (crates/pi-coding-agent/tests/upstream/resource_loader.rs, 46 of 57 cases skipped as out-of-scope by ca-skills-context). Recheck every upstream case of these files that does not pass (a `// skip:` line or an `#[ignore]`) against PORTING.md \"Skips\". Each case gets a verdict: port it now, or the skip stays, with a reason David can read in one line. \"Not used by the app\" or \"out of scope\" counts only if you show that the app has no call path to the behaviour: trace it from the agent app's code (~/code/agent, read only: find where its server calls pi packages) and from pi-durable's own code, through upstream at the pin, and name the entry points you checked in the reason or in NOTES. Port every case whose behaviour pi-durable or the app relies on, together with the upstream source it needs (a partial file may become a full port; list such files under CHANGED OUTSIDE TASK FILES). Record each verdict in the case's row of sync/case-map.toml (state and one-line reason; this task may edit that file), which verify-case-map added; the workspace check fails when a row and the Rust source disagree. End NOTES with the counts: cases ported now, skips that stay, grouped by reason. "
-status = "running"
+status = "done"
 attempts = 1
-agent = 2916
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 minutes = 240
 
