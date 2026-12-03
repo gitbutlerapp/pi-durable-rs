@@ -1790,3 +1790,7 @@
 {"time": "2026-12-03T09:43:22+01:00", "event": "task-added", "task": "verify-linux", "text": "Run the workspace tests, differential tests and scenarios on Linux"}
 {"time": "2026-12-03T09:43:22+01:00", "event": "decision", "task": "guard", "text": "David, 2026-12-03: verify first (steps 1 to 5 of the verification plan, as tasks with audits), then the daily upstream sync, which stays on hold until he says go."}
 {"time": "2026-12-03T09:43:26+01:00", "event": "go", "project": "pi-durable-rust"}
+{"time": "2026-12-03T09:43:26+01:00", "event": "claim", "task": "verify-case-map", "slot": 1, "attempt": 1}
+{"time": "2026-12-03T09:43:26+01:00", "event": "claim", "task": "verify-decisions", "slot": 2, "attempt": 1}
+{"time": "2026-12-03T09:43:26+01:00", "event": "claim", "task": "verify-golden-write", "slot": 3, "attempt": 1}
+{"time": "2026-12-03T09:43:26+01:00", "event": "claim", "task": "verify-linux", "slot": 4, "attempt": 1}
