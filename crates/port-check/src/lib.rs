@@ -189,6 +189,31 @@ pub fn check(rows: &[Row], sources: &Sources) -> Vec<String> {
                     ));
                     continue;
                 };
+                match sources.rust_files.get(&row.file) {
+                    None => problems.push(format!(
+                        "no Rust test file for {} in sync/paths.toml: {}",
+                        row.file,
+                        row.describe()
+                    )),
+                    Some(rust_file) => match target_of(rust_file) {
+                        None => problems.push(format!(
+                            "{rust_file} is not under crates/<crate>/tests/upstream/: {}",
+                            row.describe()
+                        )),
+                        Some((file_crate, file_target, module)) => {
+                            if file_crate != *krate
+                                || file_target != *target
+                                || !test.starts_with(&format!("{module}::"))
+                            {
+                                problems.push(format!(
+                                    "a row whose test is not in {rust_file} (crate {file_crate}, target \
+                                     {file_target}, module {module}): {}",
+                                    row.describe()
+                                ));
+                            }
+                        }
+                    },
+                }
                 if let Some(other) = named.insert((target, test), row) {
                     problems.push(format!(
                         "two rows name the same test: {} and {}",
@@ -308,6 +333,24 @@ fn check_test(row: &Row, test: Option<&Option<String>>, problems: &mut Vec<Strin
         }
         (State::Skipped | State::Unmapped, _) => {}
     }
+}
+
+/// The crate, test target and module of an upstream test file's Rust test file, as `target_of` in
+/// `scripts/cases.py` computes them: `crates/pi-ai/tests/upstream/foo/bar.rs` is
+/// `("pi-ai", "pi_ai_upstream", "foo::bar")`, and `foo/mod.rs` is module `foo`.
+fn target_of(rust_file: &str) -> Option<(String, String, String)> {
+    let rest = rust_file.strip_prefix("crates/")?;
+    let (krate, path) = rest.split_once("/tests/upstream/")?;
+    let path = path.strip_suffix(".rs")?;
+    if krate.is_empty() || krate.contains('/') || path.is_empty() {
+        return None;
+    }
+    let path = path.strip_suffix("/mod").unwrap_or(path);
+    Some((
+        krate.to_owned(),
+        format!("{}_upstream", krate.replace('-', "_")),
+        path.replace('/', "::"),
+    ))
 }
 
 /// `"phase 7: openai-completions"` is `("phase 7", "openai-completions")`, as `scripts/case-map.py` splits it.
@@ -559,11 +602,18 @@ pub fn profile_dir(test_binary: &Path) -> Option<PathBuf> {
 }
 
 /// A source of the test binary that changed after it was built, from the dep-info file cargo writes beside it
-/// (`<binary>.d`, a Makefile rule whose first line lists the binary's sources relative to the workspace root).
+/// (`<binary>.d`, a Makefile rule whose first line lists the binary's sources relative to the workspace root). A
+/// missing dep-info file is an error: without it the binary's tests may be stale.
 fn newer_source(root: &Path, binary: &Path) -> Result<Option<String>, String> {
-    let Ok(dep_info) = fs::read_to_string(binary.with_extension("d")) else {
-        return Ok(None);
-    };
+    let dep_info_path = binary.with_extension("d");
+    let dep_info = fs::read_to_string(&dep_info_path).map_err(|e| {
+        format!(
+            "{}: {e}, so whether {} is current is unknown; run `cargo test --workspace`, which builds every test \
+             target before it runs any",
+            dep_info_path.display(),
+            binary.display()
+        )
+    })?;
     let built = modified(binary)?;
     let first = dep_info.lines().next().unwrap_or_default();
     let sources = first
@@ -835,6 +885,136 @@ mod tests {
             ),
             "several rows, one of them skipped",
         );
+    }
+
+    #[test]
+    fn fails_on_a_row_whose_test_is_in_another_files_module() {
+        let a = case(&[], "a", false, 1);
+        let rows = [row(&a, State::Passing, Some("b::a"))];
+        one_problem(
+            &rows,
+            &sources(vec![a], &[("b::a", None)], &[]),
+            "a row whose test is not in crates/x/tests/upstream/a.rs",
+        );
+    }
+
+    #[test]
+    fn fails_on_a_row_whose_test_is_in_another_crates_target() {
+        let a = case(&[], "a", false, 1);
+        let mut other = row(&a, State::Passing, Some("a::a"));
+        other.krate = Some("y".to_owned());
+        other.target = Some("y_upstream".to_owned());
+        let mut sources = sources(vec![a], &[], &[]);
+        sources.targets.insert(
+            "y_upstream".to_owned(),
+            Ok(("y".to_owned(), HashMap::from([("a::a".to_owned(), None)]))),
+        );
+        one_problem(
+            &[other],
+            &sources,
+            "a row whose test is not in crates/x/tests/upstream/a.rs",
+        );
+    }
+
+    #[test]
+    fn finds_the_target_and_module_of_a_rust_test_file() {
+        let target = |crate_name: &str, target: &str, module: &str| {
+            Some((crate_name.to_owned(), target.to_owned(), module.to_owned()))
+        };
+        assert_eq!(
+            target_of("crates/pi-ai/tests/upstream/foo/bar.rs"),
+            target("pi-ai", "pi_ai_upstream", "foo::bar")
+        );
+        assert_eq!(
+            target_of("crates/pi-ai/tests/upstream/foo/mod.rs"),
+            target("pi-ai", "pi_ai_upstream", "foo")
+        );
+        assert_eq!(target_of("crates/pi-ai/tests/diff/foo.rs"), None);
+    }
+
+    /// A workspace with crate `x` whose manifest declares `targets`, and its profile directory.
+    fn workspace(targets: &[&str]) -> (tempfile::TempDir, PathBuf) {
+        let root = tempfile::tempdir().expect("temp dir");
+        let manifest: String = targets
+            .iter()
+            .map(|t| format!("[[test]]\nname = \"{t}\"\n"))
+            .collect();
+        fs::create_dir_all(root.path().join("crates/x")).expect("crate dir");
+        fs::write(root.path().join("crates/x/Cargo.toml"), manifest).expect("manifest");
+        let profile = root.path().join("target/debug");
+        fs::create_dir_all(profile.join("deps")).expect("deps dir");
+        (root, profile)
+    }
+
+    fn list_error(root: &Path, profile: &Path) -> String {
+        list_target(root, profile, "x", "x_upstream").expect_err("list_target fails")
+    }
+
+    #[test]
+    fn fails_on_a_test_target_the_manifest_does_not_declare() {
+        let (root, profile) = workspace(&["x_renamed"]);
+        assert!(
+            list_error(root.path(), &profile)
+                .contains("crates/x/Cargo.toml declares no test target x_upstream"),
+        );
+    }
+
+    #[test]
+    fn fails_on_a_test_target_with_no_binary() {
+        let (root, profile) = workspace(&["x_upstream"]);
+        let error = list_error(root.path(), &profile);
+        assert!(
+            error.contains("no binary of test target x_upstream")
+                && error.contains("run `cargo test --workspace`"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn fails_on_a_binary_with_no_dep_info_file() {
+        let (root, profile) = workspace(&["x_upstream"]);
+        fs::write(profile.join("deps/x_upstream-0123456789abcdef"), "").expect("binary");
+        let error = list_error(root.path(), &profile);
+        assert!(
+            error.contains("x_upstream-0123456789abcdef.d")
+                && error.contains("run `cargo test --workspace`"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn fails_on_a_binary_older_than_a_source() {
+        let (root, profile) = workspace(&["x_upstream"]);
+        let binary = profile.join("deps/x_upstream-0123456789abcdef");
+        fs::write(&binary, "").expect("binary");
+        fs::write(
+            binary.with_extension("d"),
+            format!("{}: crates/x/Cargo.toml\n", binary.display()),
+        )
+        .expect("dep-info");
+        let built = SystemTime::now() - std::time::Duration::from_secs(60);
+        fs::File::options()
+            .write(true)
+            .open(&binary)
+            .and_then(|f| f.set_modified(built))
+            .expect("binary time");
+        assert_eq!(
+            newer_source(root.path(), &binary),
+            Ok(Some("crates/x/Cargo.toml".to_owned()))
+        );
+        let error = list_error(root.path(), &profile);
+        assert!(
+            error.contains("is older than crates/x/Cargo.toml")
+                && error.contains("run `cargo test --workspace`"),
+            "{error}"
+        );
+        // Built after its sources, the same binary is current.
+        fs::File::options()
+            .write(true)
+            .open(&binary)
+            .and_then(|f| f.set_modified(SystemTime::now() + std::time::Duration::from_secs(60)))
+            .expect("binary time");
+        assert_eq!(newer_source(root.path(), &binary), Ok(None));
     }
 
     #[test]
