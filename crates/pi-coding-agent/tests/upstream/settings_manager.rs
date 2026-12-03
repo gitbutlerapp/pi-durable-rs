@@ -91,13 +91,13 @@ mod settingsmanager {
     }
 
     mod preserves_externally_added_settings {
-        // skip: should preserve enabledModels when changing thinking level: out-of-scope: writing settings is not ported, only reading
-        // skip: should preserve custom settings when changing theme: out-of-scope: writing settings is not ported, only reading
-        // skip: should let in-memory changes override file changes for same key: out-of-scope: writing settings is not ported, only reading
+        // skip: should preserve enabledModels when changing thinking level: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
+        // skip: should preserve custom settings when changing theme: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
+        // skip: should let in-memory changes override file changes for same key: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
     }
 
     mod deviceid {
-        // skip: creates one global device ID and reuses it in later processes: out-of-scope: writing settings is not ported, only reading
+        // skip: creates one global device ID and reuses it in later processes: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
     }
 
     mod packages_migration {
@@ -169,8 +169,8 @@ mod settingsmanager {
             assert_eq!(manager.get_notices().into_inner(), expected);
         }
 
-        // skip: migrates showCacheMissNotices to every notice and drops it on save: out-of-scope: writing settings is not ported, only reading
-        // skip: writes only the toggled notice to global settings: out-of-scope: writing settings is not ported, only reading
+        // skip: migrates showCacheMissNotices to every notice and drops it on save: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
+        // skip: writes only the toggled notice to global settings: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
 
         #[test]
         fn keeps_notices_already_set_over_the_legacy_setting() {
@@ -247,7 +247,7 @@ mod settingsmanager {
     }
 
     mod theme_setting {
-        // skip: stores slash-separated automatic theme settings separately from fixed theme names: out-of-scope: writing settings is not ported, only reading
+        // skip: stores slash-separated automatic theme settings separately from fixed theme names: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
     }
 
     mod error_tracking {
@@ -308,7 +308,7 @@ mod settingsmanager {
             assert_eq!(manager.get_theme().as_deref(), Some("project"));
         }
 
-        // skip: should fail project settings writes when project is not trusted: out-of-scope: writing settings is not ported, only reading
+        // skip: should fail project settings writes when project is not trusted: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
 
         #[test]
         fn should_read_default_project_trust_from_global_settings_only() {
@@ -369,58 +369,58 @@ mod settingsmanager {
             assert_eq!(manager.get_theme().as_deref(), Some("dark"));
         }
 
-        // skip: should create .pi folder when writing project settings: out-of-scope: writing settings is not ported, only reading
+        // skip: should create .pi folder when writing project settings: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
     }
 
     mod terminal_capability_overrides {
-        // skip: maps explicit values and omits auto values: out-of-scope: getTerminalCapabilityOverrides is not ported, the app reads only skill paths
+        // skip: maps explicit values and omits auto values: out-of-scope: getTerminalCapabilityOverrides is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 
     mod retry_settings {
-        // skip: defaults and overrides agent retry delay cap: out-of-scope: getRetrySettings is not ported, the app reads only skill paths
+        // skip: defaults and overrides agent retry delay cap: out-of-scope: getRetrySettings is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 
     mod httpidletimeoutms {
-        // skip: should default to 5 minutes: out-of-scope: getHttpIdleTimeoutMs is not ported, the app reads only skill paths
-        // skip: should use merged global and project settings: out-of-scope: getHttpIdleTimeoutMs is not ported, the app reads only skill paths
-        // skip: should reject invalid timeout values: out-of-scope: getHttpIdleTimeoutMs is not ported, the app reads only skill paths
+        // skip: should default to 5 minutes: out-of-scope: getHttpIdleTimeoutMs is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should use merged global and project settings: out-of-scope: getHttpIdleTimeoutMs is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should reject invalid timeout values: out-of-scope: getHttpIdleTimeoutMs is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 
     mod cachewarming {
-        // skip: defaults to idle and ignores project settings: out-of-scope: getCacheWarmingMode is not ported, the app reads only skill paths
-        // skip: persists the mode globally: out-of-scope: writing settings is not ported, only reading
+        // skip: defaults to idle and ignores project settings: out-of-scope: getCacheWarmingMode is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: persists the mode globally: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
     }
 
     mod externaleditor {
-        // skip: should resolve editor commands by precedence: out-of-scope: getExternalEditorCommand is not ported, the app reads only skill paths
-        // skip: should fall back to platform defaults: out-of-scope: getExternalEditorCommand is not ported, the app reads only skill paths
+        // skip: should resolve editor commands by precedence: out-of-scope: getExternalEditorCommand is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should fall back to platform defaults: out-of-scope: getExternalEditorCommand is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 
     mod tui_mode {
-        // skip: defaults to fullscreen and persists regular mode: out-of-scope: writing settings is not ported, only reading
-        // skip: falls back to fullscreen for unsupported values: out-of-scope: getTuiMode is not ported, the app reads only skill paths
-        // skip: does not recognize the old uiMode setting: out-of-scope: getTuiMode is not ported, the app reads only skill paths
+        // skip: defaults to fullscreen and persists regular mode: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
+        // skip: falls back to fullscreen for unsupported values: out-of-scope: getTuiMode is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: does not recognize the old uiMode setting: out-of-scope: getTuiMode is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 
-    // skip: validates and persists fullscreen settings: out-of-scope: writing settings is not ported, only reading
+    // skip: validates and persists fullscreen settings: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
 
     // #9758: wheel scrolling defaults to auto, persists line counts, and ignores invalid values.
-    // skip: persists fullscreen wheel scroll lines: out-of-scope: writing settings is not ported, only reading
+    // skip: persists fullscreen wheel scroll lines: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
 
     mod outputpad {
-        // skip: should default to 1 and persist binary values: out-of-scope: writing settings is not ported, only reading
-        // skip: should treat unsupported outputPad values as default padding: out-of-scope: getOutputPad is not ported, the app reads only skill paths
+        // skip: should default to 1 and persist binary values: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
+        // skip: should treat unsupported outputPad values as default padding: out-of-scope: getOutputPad is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 
     mod markdown_mermaid {
-        // skip: defaults to streaming and persists rendering modes: out-of-scope: writing settings is not ported, only reading
-        // skip: falls back to streaming for unsupported values: out-of-scope: getMermaidRenderingMode is not ported, the app reads only skill paths
+        // skip: defaults to streaming and persists rendering modes: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
+        // skip: falls back to streaming for unsupported values: out-of-scope: getMermaidRenderingMode is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 
     mod shellcommandprefix {
-        // skip: should load shellCommandPrefix from settings: out-of-scope: getShellCommandPrefix is not ported, the app reads only skill paths
-        // skip: should return undefined when shellCommandPrefix is not set: out-of-scope: getShellCommandPrefix is not ported, the app reads only skill paths
-        // skip: should preserve shellCommandPrefix when saving unrelated settings: out-of-scope: writing settings is not ported, only reading
+        // skip: should load shellCommandPrefix from settings: out-of-scope: getShellCommandPrefix is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should return undefined when shellCommandPrefix is not set: out-of-scope: getShellCommandPrefix is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should preserve shellCommandPrefix when saving unrelated settings: out-of-scope: writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes
     }
 
     mod defaulttools {
@@ -518,16 +518,16 @@ mod settingsmanager {
     }
 
     mod getsessiondir {
-        // skip: should return undefined when not set: out-of-scope: getSessionDir is not ported, the app reads only skill paths
-        // skip: should return global sessionDir: out-of-scope: getSessionDir is not ported, the app reads only skill paths
-        // skip: should return project sessionDir, overriding global: out-of-scope: getSessionDir is not ported, the app reads only skill paths
-        // skip: should expand ~ in sessionDir: out-of-scope: getSessionDir is not ported, the app reads only skill paths
+        // skip: should return undefined when not set: out-of-scope: getSessionDir is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should return global sessionDir: out-of-scope: getSessionDir is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should return project sessionDir, overriding global: out-of-scope: getSessionDir is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should expand ~ in sessionDir: out-of-scope: getSessionDir is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 
     mod getshellpath {
-        // skip: should return undefined when not set: out-of-scope: getShellPath is not ported, the app reads only skill paths
-        // skip: should return an absolute shellPath unchanged: out-of-scope: getShellPath is not ported, the app reads only skill paths
-        // skip: should expand ~ in shellPath: out-of-scope: getShellPath is not ported, the app reads only skill paths
-        // skip: should expand a bare ~ in shellPath: out-of-scope: getShellPath is not ported, the app reads only skill paths
+        // skip: should return undefined when not set: out-of-scope: getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should return an absolute shellPath unchanged: out-of-scope: getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should expand ~ in shellPath: out-of-scope: getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+        // skip: should expand a bare ~ in shellPath: out-of-scope: getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
     }
 }

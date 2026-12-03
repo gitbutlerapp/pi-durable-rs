@@ -40274,7 +40274,7 @@ title = "should preserve enabledModels when changing thinking level"
 line = 30
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40283,7 +40283,7 @@ title = "should preserve custom settings when changing theme"
 line = 61
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40292,7 +40292,7 @@ title = "should let in-memory changes override file changes for same key"
 line = 89
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40301,7 +40301,7 @@ title = "creates one global device ID and reuses it in later processes"
 line = 116
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40340,7 +40340,7 @@ title = "migrates showCacheMissNotices to every notice and drops it on save"
 line = 184
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40349,7 +40349,7 @@ title = "writes only the toggled notice to global settings"
 line = 204
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40388,7 +40388,7 @@ title = "stores slash-separated automatic theme settings separately from fixed t
 line = 282
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40427,7 +40427,7 @@ title = "should fail project settings writes when project is not trusted"
 line = 341
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40466,7 +40466,7 @@ title = "should create .pi folder when writing project settings"
 line = 392
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40475,7 +40475,7 @@ title = "maps explicit values and omits auto values"
 line = 418
 state = "skipped"
 class = "out-of-scope"
-reason = "getTerminalCapabilityOverrides is not ported, the app reads only skill paths"
+reason = "getTerminalCapabilityOverrides is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40484,7 +40484,7 @@ title = "defaults and overrides agent retry delay cap"
 line = 437
 state = "skipped"
 class = "out-of-scope"
-reason = "getRetrySettings is not ported, the app reads only skill paths"
+reason = "getRetrySettings is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40493,7 +40493,7 @@ title = "should default to 5 minutes"
 line = 453
 state = "skipped"
 class = "out-of-scope"
-reason = "getHttpIdleTimeoutMs is not ported, the app reads only skill paths"
+reason = "getHttpIdleTimeoutMs is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40502,7 +40502,7 @@ title = "should use merged global and project settings"
 line = 458
 state = "skipped"
 class = "out-of-scope"
-reason = "getHttpIdleTimeoutMs is not ported, the app reads only skill paths"
+reason = "getHttpIdleTimeoutMs is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40511,7 +40511,7 @@ title = "should reject invalid timeout values"
 line = 467
 state = "skipped"
 class = "out-of-scope"
-reason = "getHttpIdleTimeoutMs is not ported, the app reads only skill paths"
+reason = "getHttpIdleTimeoutMs is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40520,7 +40520,7 @@ title = "defaults to idle and ignores project settings"
 line = 476
 state = "skipped"
 class = "out-of-scope"
-reason = "getCacheWarmingMode is not ported, the app reads only skill paths"
+reason = "getCacheWarmingMode is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40529,7 +40529,7 @@ title = "persists the mode globally"
 line = 489
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40538,7 +40538,7 @@ title = "should resolve editor commands by precedence"
 line = 518
 state = "skipped"
 class = "out-of-scope"
-reason = "getExternalEditorCommand is not ported, the app reads only skill paths"
+reason = "getExternalEditorCommand is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40547,7 +40547,7 @@ title = "should fall back to platform defaults"
 line = 529
 state = "skipped"
 class = "out-of-scope"
-reason = "getExternalEditorCommand is not ported, the app reads only skill paths"
+reason = "getExternalEditorCommand is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40556,7 +40556,7 @@ title = "defaults to fullscreen and persists regular mode"
 line = 543
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40565,7 +40565,7 @@ title = "falls back to fullscreen for unsupported values"
 line = 556
 state = "skipped"
 class = "out-of-scope"
-reason = "getTuiMode is not ported, the app reads only skill paths"
+reason = "getTuiMode is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40574,7 +40574,7 @@ title = "does not recognize the old uiMode setting"
 line = 564
 state = "skipped"
 class = "out-of-scope"
-reason = "getTuiMode is not ported, the app reads only skill paths"
+reason = "getTuiMode is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40583,7 +40583,7 @@ title = "validates and persists fullscreen settings"
 line = 573
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40592,7 +40592,7 @@ title = "persists fullscreen wheel scroll lines"
 line = 599
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40601,7 +40601,7 @@ title = "should default to 1 and persist binary values"
 line = 620
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40610,7 +40610,7 @@ title = "should treat unsupported outputPad values as default padding"
 line = 633
 state = "skipped"
 class = "out-of-scope"
-reason = "getOutputPad is not ported, the app reads only skill paths"
+reason = "getOutputPad is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40619,7 +40619,7 @@ title = "defaults to streaming and persists rendering modes"
 line = 643
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40628,7 +40628,7 @@ title = "falls back to streaming for unsupported values"
 line = 656
 state = "skipped"
 class = "out-of-scope"
-reason = "getMermaidRenderingMode is not ported, the app reads only skill paths"
+reason = "getMermaidRenderingMode is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40637,7 +40637,7 @@ title = "should load shellCommandPrefix from settings"
 line = 664
 state = "skipped"
 class = "out-of-scope"
-reason = "getShellCommandPrefix is not ported, the app reads only skill paths"
+reason = "getShellCommandPrefix is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40646,7 +40646,7 @@ title = "should return undefined when shellCommandPrefix is not set"
 line = 673
 state = "skipped"
 class = "out-of-scope"
-reason = "getShellCommandPrefix is not ported, the app reads only skill paths"
+reason = "getShellCommandPrefix is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40655,7 +40655,7 @@ title = "should preserve shellCommandPrefix when saving unrelated settings"
 line = 682
 state = "skipped"
 class = "out-of-scope"
-reason = "writing settings is not ported, only reading"
+reason = "writes settings, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts, which never writes"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40714,7 +40714,7 @@ title = "should return undefined when not set"
 line = 756
 state = "skipped"
 class = "out-of-scope"
-reason = "getSessionDir is not ported, the app reads only skill paths"
+reason = "getSessionDir is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40723,7 +40723,7 @@ title = "should return global sessionDir"
 line = 762
 state = "skipped"
 class = "out-of-scope"
-reason = "getSessionDir is not ported, the app reads only skill paths"
+reason = "getSessionDir is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40732,7 +40732,7 @@ title = "should return project sessionDir, overriding global"
 line = 768
 state = "skipped"
 class = "out-of-scope"
-reason = "getSessionDir is not ported, the app reads only skill paths"
+reason = "getSessionDir is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40741,7 +40741,7 @@ title = "should expand ~ in sessionDir"
 line = 775
 state = "skipped"
 class = "out-of-scope"
-reason = "getSessionDir is not ported, the app reads only skill paths"
+reason = "getSessionDir is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40750,7 +40750,7 @@ title = "should return undefined when not set"
 line = 783
 state = "skipped"
 class = "out-of-scope"
-reason = "getShellPath is not ported, the app reads only skill paths"
+reason = "getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40759,7 +40759,7 @@ title = "should return an absolute shellPath unchanged"
 line = 789
 state = "skipped"
 class = "out-of-scope"
-reason = "getShellPath is not ported, the app reads only skill paths"
+reason = "getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40768,7 +40768,7 @@ title = "should expand ~ in shellPath"
 line = 795
 state = "skipped"
 class = "out-of-scope"
-reason = "getShellPath is not ported, the app reads only skill paths"
+reason = "getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/coding-agent/test/settings-manager.test.ts"
@@ -40777,7 +40777,7 @@ title = "should expand a bare ~ in shellPath"
 line = 804
 state = "skipped"
 class = "out-of-scope"
-reason = "getShellPath is not ported, the app reads only skill paths"
+reason = "getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts"
 
 [[case]]
 file = "packages/mcp/test/sign-in.test.ts"
