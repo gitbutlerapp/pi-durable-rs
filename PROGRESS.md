@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:06:05+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:06:15+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 253 done, 0 failed, 2 deferred, 4 running, 2 todo, of 261.
+Tasks: 254 done, 0 failed, 2 deferred, 3 running, 2 todo, of 261.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 34 of 39 done
+- Phase 5: 35 of 39 done
 
 ## Next
 
 Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: fix-verify-golden-write-1 (agent 3132, slot 4), fix-verify-skips-providers-1 (agent 3126, slot 3), fix-fix-verify-skips-settings-manager-1-1 (agent 3125, slot 2), fix-verify-skips-rest-1 (agent 3124, slot 1).
+Running: fix-verify-golden-write-1 (agent 3132, slot 4), fix-verify-skips-providers-1 (agent 3126, slot 3), fix-verify-skips-rest-1 (agent 3124, slot 1).
 
 ## For David
 
@@ -937,6 +937,7 @@ After fix-fix-verify-skips-settings-manager-1-1 at 2026-12-04T00:06:04+01:00:
 | fix-verify-skips-resource-loader-1 | 2026-12-03T11:08 | 1 | 1a0f1d5f1 |
 | fix-verify-skips-settings-manager-1 | 2026-12-03T11:08 | 1 | 3b558141a |
 | fix-fix-fix-verify-decisions-1-1-1 | 2026-12-04T00:00 | 1 | 7d1767dae |
+| fix-fix-verify-skips-settings-manager-1-1 | 2026-12-04T00:06 | 1 | 80d22adcb |
 
 ## Failed and deferred
 
@@ -947,8 +948,6 @@ After fix-fix-verify-skips-settings-manager-1-1 at 2026-12-04T00:06:04+01:00:
 
 ## Last events
 
-- 2026-12-03T11:09:14+01:00 decision task=verify-skips-providers, text=The app reaches typesafe/jev-latest through codemode models.classify (the running app's available classifier models), so the typesafe classifier provider is ported now. Image providers have no credentials in the app, so their cases stay ignored. Other phase 7 providers stay out; no provider tasks.
-- 2026-12-03T11:09:50+01:00 notes-added task=ca-skills-context, text=partial note: the read path takes the settings.json lock (2 places)
 - 2026-12-03T11:10:06+01:00 decision task=durable-sqlite-storage, text=David, 2026-12-03: the sqlite-storage case 'scans of another limit compile nothing once their statements are prepared' stays ignored (deferred); upstream fails the same way under SQLite 3.54.
 - 2026-12-03T11:10:06+01:00 decision task=verify-skips-rest, text=David, 2026-12-03: an out-of-range JSON number such as 1e400 is rejected by Rust's parser where JSON.parse gives Infinity; accepted as a known difference.
 - 2026-12-03T11:11:19+01:00 for-david task=fix-verify-skips-settings-manager-1, item=audit finding [other] tasks.toml:5368, tasks.toml:9962 and sync/paths.toml:2723: the settings-manager partial note still reads "no writing, locking or other getters", but the read path now takes the lock. The task asked for this note to be updated, but only the supervisor may edit these files, and the agent asked for the change in its NOTES ("no writing or other getters; the read path takes the settings.json lock"). This is the supervisor's edit, not a decision for David and not a fix task.
@@ -977,3 +976,5 @@ After fix-fix-verify-skips-settings-manager-1-1 at 2026-12-04T00:06:04+01:00:
 - 2026-12-04T00:00:59+01:00 finished task=fix-fix-fix-verify-decisions-1-1-1, state=done, outcome=DONE
 - 2026-12-04T00:00:59+01:00 claim task=fix-verify-golden-write-1, slot=4, attempt=1
 - 2026-12-04T00:06:05+01:00 started task=fix-verify-golden-write-1, agent=3132
+- 2026-12-04T00:06:15+01:00 done task=fix-fix-verify-skips-settings-manager-1-1, commit=80d22adcb689bbf9278a60bfc4a6bbb0d500d303
+- 2026-12-04T00:06:15+01:00 finished task=fix-fix-verify-skips-settings-manager-1-1, state=done, outcome=DONE

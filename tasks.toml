@@ -11158,11 +11158,11 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_turn_limit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-hooks-2"
 notes = "Fix the findings of the audit of durable-harness-tests-hooks (.port/manual/flaky-turn-limit.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_turn_limit.rs:856 (turn_limit::is_resumed_by_a_continue_with_a_fresh_budget_on_the_round_s_results): flaky. Failed once in fix-verify-decisions-1's land run on 2026-12-03 (got Null, expected 0), then passed 5 of 5 alone. Find the root cause under load (8 parallel test binaries): a race in the code is a bug to fix there; a test body that depends on the caller's synchronous stretch moves to run_on_core under David's one-promise rule, with a note in the file header. No sleeps, no loosened assertions. Prove it with 200 runs under load, 0 failures, and report the failure rate before the fix."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
-reason = "stopped"
+slot = 2
+reason = ""
 
 [[task]]
 id = "fix-fix-verify-decisions-1-1"
@@ -11397,10 +11397,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- settings_manager::"
 done = "python3 scripts/check-task.py fix-fix-verify-skips-settings-manager-1-1"
 notes = "Fix the findings of the audit of fix-verify-skips-settings-manager-1 (.port/audits/fix-verify-skips-settings-manager-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/src/core/settings_manager.rs:319 (acquire_lock_sync_with_retry, used by with_lock at 358): upstream's app process is single-threaded, so its own settings reads never compete for `settings.json.lock`; only another process can make a read return ELOCKED. In Rust, two threads in one process that read the same settings file at once (several `SettingsManager::create(...).get_skill_paths()` calls running in parallel on the server) compete for the same lock directory. The losing thread sleeps 20 ms and retries, and if other readers in the same process keep the lock taken through all 10 attempts, it records ELOCKED and leaves out that file's settings and skill paths. Node cannot fail this way within one process. Serialize lock acquisition within the process, for example with a mutex per lock path held around `lock_sync`, the read and the release, and add a test with many threads reading the same settings file at once and no errors.\nSupervisor: also change the settings-manager partial note in sync/paths.toml (about line 2723) from \"no writing, locking or other getters\" to \"no writing or other getters; the read path takes the settings.json lock\" (this task may edit that line; tasks.toml is already changed). Check whether auth_storage's lock use has the same in-process contention and fix it the same way if so.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 3125
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 minutes = 240
 
