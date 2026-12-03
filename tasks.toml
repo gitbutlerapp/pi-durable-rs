@@ -11187,10 +11187,10 @@ skip_limit = 10
 check = "test -s docs/decisions-for-david.md"
 done = "python3 scripts/check-task.py fix-fix-verify-decisions-1-1"
 notes = "Fix the findings of the audit of fix-verify-decisions-1 (.port/audits/fix-verify-decisions-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] docs/decisions-for-david.md:193: D9's \"From:\" line still lists ai-events-validation. That task's only PROGRESS.md item, the telemetry stand-ins, is also under \"Already resolved\" at line 309. At the commit, telemetry.rs and telemetry_options.rs have no stand-in left, so the item appears twice and D9 has no copy from it.\n- [bug] docs/decisions-for-david.md:25-26: D1 lists the files the patch changes as \"harness agent.ts, compaction.ts, generation.ts, prompt.ts, scheduler.ts and codemode describe.ts\". The patch (server/patches/pi-durable.patch, 11 file diffs) also changes codemode/codemode, entries, harness/types and types. All 10 are ported at the commit (sync/paths.toml maps each to a Rust file), so the claim \"porting has reached every file\" holds, but the list leaves out 4 of the 10 files.\n- [bug] docs/decisions-for-david.md:301: \"(25 items)\" counts bullets, but the bullets at 337 and 340 each say \"(two items)\". Several other bullets merge two or three PROGRESS.md items too. The list covers 33 PROGRESS.md items in 25 bullets, so the heading uses \"items\" for two different things.\n- [bug] PROGRESS.md:103 and 105: the \"For David\" summary lines that verify-decisions added are now stale against the corrected document. The D1 line still offers \"Upstream it first, carry it as patches/, or drop it\" and recommends \"upstream first, with patches/ as the fallback\". The document dropped the \"drop it\" option, states decision 1 and recommends carrying patches/ now. The D3 line still names only \"the 7 credential-ignored tests\" and leaves out the 27 deferred files.\nSupervisor: the PROGRESS.md finding is done by the supervisor (the stale summary lines are closed and replaced by one line pointing at the document); fix only docs/decisions-for-david.md. In 'Already resolved', count PROGRESS.md items, not bullets, and say so in the heading. Audited.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 minutes = 180
 
@@ -11217,10 +11217,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py fix-verify-case-map-1"
 notes = "Fix the findings of the audit of verify-case-map (.port/audits/verify-case-map.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/port-check/src/lib.rs:182-209: The task asked the table to stop crediting a case to an unrelated test. For a passing or ignored row, `check` only confirms that the named test exists in the named target and crate. It never checks the target and module against the upstream file's Rust test file in sync/paths.toml, which `Sources.rust_files` already holds. A row can therefore name a test from another upstream file's module, or from another crate, and the gate accepts it. Today all 4,103 rows are in their own file's module, but nothing enforces it. The fix is to require `target`, `crate` and the `<module>::` prefix to match `cases::target_of(rust_file)`, with a unit test that fails without the check.\n- [bug] crates/port-check/src/lib.rs:564-565: The supervisor asked that a stale test binary fail with a clear message. `newer_source` returns `Ok(None)`, meaning \"not stale\", when the binary's dep-info file (`<binary>.d`) is missing or unreadable. port-check then reads the test list of a binary whose staleness it never checked, and passes on it. It should fail with a message that says to run `cargo test --workspace`. Cargo writes the dep-info file in both build layouts, so the gap only opens when that file is gone. No unit test covers it, and none covers the missing-binary and renamed-target errors either."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 minutes = 240
 
