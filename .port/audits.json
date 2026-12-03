@@ -700,10 +700,10 @@
   "result": ""
  },
  "verify-case-map": {
-  "status": "todo",
+  "status": "running",
   "commit": "eb6b7c531895cfa88fad6c8084dee4ec3f11a46c",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

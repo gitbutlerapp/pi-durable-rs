@@ -1819,3 +1819,7 @@
 {"time": "2026-12-03T10:20:40+01:00", "event": "decision", "task": "verify-linux", "text": "David, 2026-12-03: stop running stuff on butbox. verify-linux is deferred and its agent cancelled; nothing of the port runs on butbox."}
 {"time": "2026-12-03T10:24:48+01:00", "event": "done", "task": "verify-case-map", "commit": "eb6b7c531895cfa88fad6c8084dee4ec3f11a46c", "tests": ["sync/cases.json (all 230 upstream test files): 3246 of 3388 cases ported, 3159 passing, 142 skipped, 87 ignored, 0 unmapped", "scenarios: 132/132 checks (main: 132/132); port-check: 16 of 16 tests passing (15 unit tests of the checks plus the case map test)"]}
 {"time": "2026-12-03T10:24:48+01:00", "event": "finished", "task": "verify-case-map", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-03T10:24:49+01:00", "event": "claim", "task": "verify-skips-resource-loader", "slot": 1, "attempt": 1}
+{"time": "2026-12-03T10:24:49+01:00", "event": "claim", "task": "verify-skips-settings-manager", "slot": 2, "attempt": 1}
+{"time": "2026-12-03T10:24:49+01:00", "event": "claim", "task": "verify-skips-providers", "slot": 4, "attempt": 1}
+{"time": "2026-12-03T10:24:49+01:00", "event": "audit-claim", "task": "verify-case-map", "attempt": 1}
