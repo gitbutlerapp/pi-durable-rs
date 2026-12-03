@@ -77,10 +77,7 @@ use crate::task_support::{Deferred, completed, deferred};
 type JsonTask = Task<JsonValue, JsonValue, JsonValue, ()>;
 
 fn model() -> ModelRef {
-    ModelRef {
-        provider: "faux".to_owned(),
-        model_id: "faux-1".to_owned(),
-    }
+    ModelRef::new("faux", "faux-1")
 }
 
 fn agent() -> AgentChange {

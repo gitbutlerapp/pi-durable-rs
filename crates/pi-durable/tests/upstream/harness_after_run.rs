@@ -520,6 +520,7 @@ fn compaction_settings() -> CompactionSettings {
         keep_recent_tokens: Some(1.0),
         background_tokens: Some(0.0),
         model_overrides: None,
+        ..Default::default()
     }
 }
 

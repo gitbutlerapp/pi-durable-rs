@@ -126,10 +126,7 @@ mod pi_live_runfailure {
         let (harness, root) = open(&setup).await;
         root.configure(
             AgentChange {
-                model: Some(Some(ModelRef {
-                    provider: "faux".to_owned(),
-                    model_id: "gone".to_owned(),
-                })),
+                model: Some(Some(ModelRef::new("faux", "gone"))),
                 ..AgentChange::default()
             },
             &context(),

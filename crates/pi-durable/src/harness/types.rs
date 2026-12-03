@@ -73,11 +73,32 @@ pub fn downcast_commit<T: 'static>(value: CommitValue) -> Option<T> {
 }
 
 /// Provider and model ID resolved through pi-ai `Models`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+///
+/// Upstream hands the stored object on as it is: `Agent.model` is `pi.agent`'s `model`, a generation or compaction
+/// checkpoint stores it, and `configure()` stores `{ ...change.model }`. So a reference read from JSON keeps the order
+/// of its keys and the keys it does not model in `json` and writes them back; one built with [`ModelRef::new`] writes
+/// `provider`, then `modelId`. Equality compares the unmodeled values too and ignores the order, as `toEqual` does.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct ModelRef {
     pub provider: String,
     pub model_id: String,
+    /// The order of the keys it was read with and the keys it does not model.
+    #[serde(skip)]
+    pub json: pi_ai::types::MessageJson,
+}
+
+pi_ai::keeps_message_json!(ModelRef, ["provider", "modelId"]);
+
+impl ModelRef {
+    /// `{ provider, modelId }`.
+    pub fn new(provider: impl Into<String>, model_id: impl Into<String>) -> Self {
+        Self {
+            provider: provider.into(),
+            model_id: model_id.into(),
+            json: Default::default(),
+        }
+    }
 }
 
 pub type UserInput = UserMessageContent;
@@ -1205,8 +1226,12 @@ pub enum ModelToolSelection {
 }
 
 /// Stored choices of one conversation; names, not objects. Unset fields follow the host.
+///
+/// Upstream's `AgentState` is the stored `pi.agent` object, whose keys are in the order they were first set, so both
+/// `{ ..., cwd, tools }` and `{ ..., tools, cwd }` occur. A state read from JSON keeps that order and the keys it does
+/// not model, such as a newer host's `cacheRetention`, in `json` and writes them back, as [`ModelRef`] does.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct AgentState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelRef>,
@@ -1243,7 +1268,25 @@ pub struct AgentState {
     /// model override. Task-owned children and forks inherit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction: Option<CompactionSettings>,
+    /// The order of the keys it was read with and the keys it does not model.
+    #[serde(skip)]
+    pub json: pi_ai::types::MessageJson,
 }
+
+pi_ai::keeps_message_json!(
+    AgentState,
+    [
+        "model",
+        "thinkingLevel",
+        "extensions",
+        "tools",
+        "modelTools",
+        "instructions",
+        "cwd",
+        "maxTurns",
+        "compaction"
+    ]
+);
 
 /// `AgentChange.extensions`.
 #[derive(Debug, Clone)]
@@ -1416,9 +1459,11 @@ pub struct CompactionPolicy {
     pub background_tokens: f64,
 }
 
-/// `Partial<CompactionPolicy>`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// `Partial<CompactionPolicy>`. One read from JSON, such as an override of the stored `pi.agent`'s `compaction`, which
+/// `Agent.compaction` hands on as it is, keeps the order of its keys and the keys it does not model in `json`, as
+/// [`ModelRef`] does.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct PartialCompactionPolicy {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
@@ -1428,13 +1473,30 @@ pub struct PartialCompactionPolicy {
     pub keep_recent_tokens: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_tokens: Option<f64>,
+    /// The order of the keys it was read with and the keys it does not model.
+    #[serde(skip)]
+    pub json: pi_ai::types::MessageJson,
 }
+
+pi_ai::keeps_message_json!(
+    PartialCompactionPolicy,
+    [
+        "enabled",
+        "reserveTokens",
+        "keepRecentTokens",
+        "backgroundTokens"
+    ]
+);
 
 /// Compaction settings of the harness (`HarnessSettings.compaction`) or of one conversation
 /// (`AgentState.compaction`). `modelOverrides` is keyed by exact `"provider/modelId"`; each field it sets replaces the
 /// general one for that model, so small- and large-window models can share a harness.
+///
+/// Upstream's `Agent.compaction` is the stored object, so settings read from JSON keep the order of their keys and the
+/// keys they do not model in `json`, as [`ModelRef`] does. `configure()` stores a copy built field by field, without
+/// either, as upstream's `compactionSettings()` does.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct CompactionSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
@@ -1446,7 +1508,21 @@ pub struct CompactionSettings {
     pub background_tokens: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_overrides: Option<IndexMap<String, PartialCompactionPolicy>>,
+    /// The order of the keys it was read with and the keys it does not model.
+    #[serde(skip)]
+    pub json: pi_ai::types::MessageJson,
 }
+
+pi_ai::keeps_message_json!(
+    CompactionSettings,
+    [
+        "enabled",
+        "reserveTokens",
+        "keepRecentTokens",
+        "backgroundTokens",
+        "modelOverrides"
+    ]
+);
 
 /// How often running progress is committed, and how long it may wait in memory before it is stored. Progress commits
 /// are deferred (`CommitPersistence`): watches see each at once, and Storage gets them together, at the run's next

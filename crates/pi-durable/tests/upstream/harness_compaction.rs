@@ -314,6 +314,7 @@ fn settings_of(policy: CompactionPolicy) -> CompactionSettings {
         keep_recent_tokens: Some(policy.keep_recent_tokens),
         background_tokens: Some(policy.background_tokens),
         model_overrides: None,
+        ..Default::default()
     }
 }
 
@@ -4874,10 +4875,7 @@ mod compaction_pinning_silent_overflow_and_late_policy_changes {
                     // Switched during the attempt: the retry still uses the pinned model.
                     root.configure(
                         AgentChange {
-                            model: Some(Some(ModelRef {
-                                provider: "faux".to_owned(),
-                                model_id: "faux-2".to_owned(),
-                            })),
+                            model: Some(Some(ModelRef::new("faux", "faux-2"))),
                             ..AgentChange::default()
                         },
                         &context(),

@@ -368,6 +368,7 @@ fn compaction_settings(settings: &CompactionSettings) -> Result<CompactionSettin
         reserve_tokens: settings.reserve_tokens,
         keep_recent_tokens: settings.keep_recent_tokens,
         background_tokens: settings.background_tokens,
+        json: Default::default(),
     })?;
     Ok(CompactionSettings {
         enabled: policy.enabled,
@@ -375,6 +376,7 @@ fn compaction_settings(settings: &CompactionSettings) -> Result<CompactionSettin
         keep_recent_tokens: policy.keep_recent_tokens,
         background_tokens: policy.background_tokens,
         model_overrides,
+        json: Default::default(),
     })
 }
 
@@ -396,6 +398,7 @@ fn compaction_fields(
         reserve_tokens: check("reserveTokens", policy.reserve_tokens)?,
         keep_recent_tokens: check("keepRecentTokens", policy.keep_recent_tokens)?,
         background_tokens: check("backgroundTokens", policy.background_tokens)?,
+        json: Default::default(),
     })
 }
 
@@ -876,10 +879,7 @@ mod tests {
                     tx,
                     ROOT_CONVERSATION_ID,
                     &AgentChange {
-                        model: Some(Some(ModelRef {
-                            provider: "p".into(),
-                            model_id: "m".into(),
-                        })),
+                        model: Some(Some(ModelRef::new("p", "m"))),
                         tools: Some(Some(ToolsChange::Remove(vec![tool("bash")]))),
                         instructions: Some(Some("Be brief.".into())),
                         max_turns: Some(Some(3.0)),

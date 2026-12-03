@@ -192,10 +192,7 @@ async fn read(
     });
     let models = create_models(None);
     models.set_provider(faux.provider.clone());
-    let reference = ModelRef {
-        provider: faux.models[0].provider.clone(),
-        model_id: "test".to_owned(),
-    };
+    let reference = ModelRef::new(faux.models[0].provider.clone(), "test");
     let env = options
         .env
         .unwrap_or_else(|| Arc::new(node_env(&directory.path())) as Arc<dyn ExecutionEnv>);

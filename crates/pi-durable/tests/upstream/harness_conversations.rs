@@ -234,10 +234,7 @@ fn thinking(level: ModelThinkingLevel) -> AgentChange {
 }
 
 fn model(provider: &str, model_id: &str) -> ModelRef {
-    ModelRef {
-        provider: provider.to_owned(),
-        model_id: model_id.to_owned(),
-    }
+    ModelRef::new(provider.to_owned(), model_id.to_owned())
 }
 
 fn unreachable_init() -> ConversationInit {

@@ -79,10 +79,7 @@ async fn open(
             &context(),
             Some(RootOptions {
                 agent: Some(AgentChange {
-                    model: Some(Some(ModelRef {
-                        provider: "faux".to_owned(),
-                        model_id: "faux-1".to_owned(),
-                    })),
+                    model: Some(Some(ModelRef::new("faux", "faux-1"))),
                     ..AgentChange::default()
                 }),
                 init: None,

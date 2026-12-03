@@ -1480,7 +1480,7 @@ struct ReadJson {
 
 impl MessageJson {
     /// Split `object` into the keys `modeled` lists, which stay in it, and the record of its order and other keys.
-    fn take(object: &mut JsonObject, modeled: &[&str]) -> Self {
+    pub fn take(object: &mut JsonObject, modeled: &[&str]) -> Self {
         let keys = object.keys().cloned().collect();
         let mut unmodeled = JsonObject::new();
         object.retain(|key, value| {
@@ -1506,7 +1506,7 @@ impl MessageJson {
         })))
     }
 
-    fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.0.is_none()
     }
 
@@ -1546,7 +1546,7 @@ impl MessageJson {
     }
 
     /// Write `fields`, a message's typed fields, with the unmodeled keys, in this order.
-    fn serialize<S: Serializer>(
+    pub fn serialize<S: Serializer>(
         &self,
         mut fields: JsonObject,
         serializer: S,
@@ -1593,30 +1593,35 @@ impl PartialEq for MessageJson {
 }
 
 /// Serde for a message or content block type that keeps a [`MessageJson`] in its `json` field; `$keys` lists the keys
-/// it models.
+/// it models. The type derives serde with `remote = "Self"`. pi-durable uses it for the objects it hands on as read,
+/// such as a `ModelRef`.
+#[macro_export]
 macro_rules! keeps_message_json {
     ($name:ident, $keys:expr) => {
-        impl Serialize for $name {
-            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        impl ::serde::Serialize for $name {
+            fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 if self.json.is_empty() {
                     return $name::serialize(self, serializer);
                 }
-                let fields = match $name::serialize(self, serde_json::value::Serializer) {
-                    Ok(Value::Object(fields)) => fields,
+                let fields = match $name::serialize(self, ::serde_json::value::Serializer) {
+                    Ok(::serde_json::Value::Object(fields)) => fields,
                     Ok(_) => unreachable!("a struct serializes as an object"),
-                    Err(error) => return Err(serde::ser::Error::custom(error)),
+                    Err(error) => return Err(::serde::ser::Error::custom(error)),
                 };
                 self.json.serialize(fields, serializer)
             }
         }
 
-        impl<'de> Deserialize<'de> for $name {
+        impl<'de> ::serde::Deserialize<'de> for $name {
             /// Reads a message or block, the order of its keys and the keys it does not model.
-            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let mut object = JsonObject::deserialize(deserializer)?;
-                let json = MessageJson::take(&mut object, &$keys);
-                let mut message =
-                    $name::deserialize(Value::Object(object)).map_err(D::Error::custom)?;
+            fn deserialize<D: ::serde::Deserializer<'de>>(
+                deserializer: D,
+            ) -> Result<Self, D::Error> {
+                use ::serde::de::Error as _;
+                let mut object = $crate::types::JsonObject::deserialize(deserializer)?;
+                let json = $crate::types::MessageJson::take(&mut object, &$keys);
+                let mut message = $name::deserialize(::serde_json::Value::Object(object))
+                    .map_err(D::Error::custom)?;
                 message.json = json;
                 Ok(message)
             }

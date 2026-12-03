@@ -167,10 +167,7 @@ pub(crate) mod generation {
     }
 
     fn faux_model() -> ModelRef {
-        ModelRef {
-            provider: "faux".to_owned(),
-            model_id: "faux-1".to_owned(),
-        }
+        ModelRef::new("faux", "faux-1")
     }
 
     async fn open(setup: &ChatSetup) -> (Arc<dyn Harness>, Arc<dyn Conversation>) {
@@ -783,10 +780,7 @@ pub(crate) mod generation {
 
         root.configure(
             AgentChange {
-                model: Some(Some(ModelRef {
-                    provider: "faux".to_owned(),
-                    model_id: "missing".to_owned(),
-                })),
+                model: Some(Some(ModelRef::new("faux", "missing"))),
                 ..Default::default()
             },
             &context(),

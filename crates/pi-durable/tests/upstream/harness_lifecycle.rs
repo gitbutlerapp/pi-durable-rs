@@ -533,10 +533,7 @@ fn harness_options(
 }
 
 fn faux_model() -> ModelRef {
-    ModelRef {
-        provider: "faux".to_owned(),
-        model_id: "faux-1".to_owned(),
-    }
+    ModelRef::new("faux", "faux-1")
 }
 
 async fn provider_session_id(harness: &dyn Harness, id: ConversationId) -> String {

@@ -435,10 +435,7 @@ pub async fn chats(harness: &Arc<dyn Harness>, count: usize) -> Vec<Arc<dyn Conv
         let options = ConversationCreateOptions {
             ownership: ConversationOwnership::Ownerless,
             agent: Some(AgentChange {
-                model: Some(Some(ModelRef {
-                    provider: "faux".to_owned(),
-                    model_id: "faux-1".to_owned(),
-                })),
+                model: Some(Some(ModelRef::new("faux", "faux-1"))),
                 ..AgentChange::default()
             }),
             init: None,

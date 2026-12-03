@@ -1925,10 +1925,7 @@ mod the_restart_limit_on_the_normal_path_11139 {
                         &context(),
                         Some(RootOptions {
                             agent: Some(AgentChange {
-                                model: Some(Some(ModelRef {
-                                    provider: "faux".to_owned(),
-                                    model_id: "faux-1".to_owned(),
-                                })),
+                                model: Some(Some(ModelRef::new("faux", "faux-1"))),
                                 ..AgentChange::default()
                             }),
                             init: None,

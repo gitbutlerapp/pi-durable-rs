@@ -164,10 +164,7 @@ async fn open_tracked_with(
             &context(),
             Some(RootOptions {
                 agent: Some(AgentChange {
-                    model: Some(Some(ModelRef {
-                        provider: "faux".to_owned(),
-                        model_id: "faux-1".to_owned(),
-                    })),
+                    model: Some(Some(ModelRef::new("faux", "faux-1"))),
                     ..AgentChange::default()
                 }),
                 init: None,
@@ -1308,6 +1305,7 @@ mod durable_telemetry {
             keep_recent_tokens: Some(150.0),
             background_tokens: Some(1000.0),
             model_overrides: None,
+            ..Default::default()
         });
         let telemetry = InMemoryTelemetryContext::new();
         add_hooks(
@@ -1575,6 +1573,7 @@ mod durable_telemetry {
             keep_recent_tokens: Some(1.0),
             background_tokens: None,
             model_overrides: None,
+            ..Default::default()
         });
         let telemetry = InMemoryTelemetryContext::new();
         let storage = Arc::new(ControlledStorage::new());

@@ -1177,10 +1177,7 @@ mod tests {
     #[test]
     fn policies_layer_model_overrides_over_conversation_fields() {
         let mut settings = resolve_settings(None);
-        let model = ModelRef {
-            provider: "p".into(),
-            model_id: "m".into(),
-        };
+        let model = ModelRef::new("p", "m");
         settings.compaction.model_overrides = Some(IndexMap::from([(
             "p/m".to_owned(),
             PartialCompactionPolicy {
@@ -1220,10 +1217,7 @@ mod tests {
         let policy = compaction_policy(&settings, &model, Some(&conversation));
         assert!(policy.enabled);
         assert_eq!(policy.reserve_tokens, 50.0);
-        let other = ModelRef {
-            provider: "p".into(),
-            model_id: "other".into(),
-        };
+        let other = ModelRef::new("p", "other");
         let policy = compaction_policy(&settings, &other, None);
         assert_eq!(policy.enabled, settings.compaction.enabled);
         assert_eq!(policy.reserve_tokens, settings.compaction.reserve_tokens);
@@ -1340,10 +1334,7 @@ mod tests {
         );
         let checkpoint = CompactionCheckpoint::Summarize(SummaryRequest {
             attempt: 1.0,
-            model: ModelRef {
-                provider: "faux".into(),
-                model_id: "faux-1".into(),
-            },
+            model: ModelRef::new("faux", "faux-1"),
             thinking_level: ModelThinkingLevel::Off,
             stream_options: ConversationStreamOptions::default(),
             max_tokens: 80.0,

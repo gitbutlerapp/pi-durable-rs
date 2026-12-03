@@ -20,13 +20,21 @@
 // - `{ "recordUsage": { "bucket", "key", "usage" }, "c" }`: `recordUsage()` (harness/usage.ts), as a generation, a
 //   compaction attempt or a tool result records its usage.
 // - `{ "appendEntry": draft, "c" }`: `tx.appendEntry(conversationId, draft)`.
+// - `{ "write": object, "c" }`: `Object.assign(await tx.doc(AgentDoc, conversationId), object)`, as a host that
+//   writes `pi.agent` itself does (the app's scale seed copies a configuration this way): members in the object's
+//   order and of any shape, such as a `model` with its keys in another order or keys `ModelRef` does not name.
+// - `{ "copyAgent": { "from" }, "c" }`: reads conversation `from`'s agent as `Conversation.agent()` resolves it
+//   (`resolveAgent()` over the stored `pi.agent`, with an empty registry and the default settings), and its stored
+//   `pi.agent` as `Harness.snapshot(AgentDoc)` returns it; adds a line with both serialized; then `configure()`s
+//   conversation `c` with the agent's `model`, `thinkingLevel`, `instructions`, `cwd`, `maxTurns` and `compaction`,
+//   as a host that copies one conversation's settings to another does.
 //
 // The result is one line per stored row, in table order: `documents` by ID, `document_revisions` by document and
-// seq, then `entries` by ID. JSON columns are kept as the text SQLite holds, so a difference in key order or number
-// formatting shows.
+// seq, then `entries` by ID, then one line per `copyAgent` in program order. JSON columns are kept as the text
+// SQLite holds, so a difference in key order or number formatting shows.
 
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { configure, createSession } from "@earendil-works/pi-durable";
+import { AgentDoc, configure, createRegistry, createSession } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -35,7 +43,7 @@ import { pathToFileURL } from "node:url";
 
 // The runner and oracle/golden-write.mjs both pass the cache directory as the first argument.
 const cache = process.argv[2];
-const { addTools, createAgent } = await import(pathToFileURL(join(cache, "packages/durable/dist/harness/agent.js")).href);
+const { addTools, createAgent, resolveAgent, resolveSettings } = await import(pathToFileURL(join(cache, "packages/durable/dist/harness/agent.js")).href);
 const { recordUsage } = await import(pathToFileURL(join(cache, "packages/durable/dist/harness/usage.js")).href);
 
 /** Runs `programs` (JSON text of an array of programs), each on a fresh file at `path`; returns the lines' JSON text. */
@@ -50,6 +58,7 @@ export async function runProgram(path, program) {
 	const storage = await openNodeSqliteStorage(path);
 	const session = createSession(storage);
 	const conversations = [];
+	const reads = [];
 	try {
 		for (const step of program.steps) {
 			const { operations, scope } = Array.isArray(step)
@@ -57,7 +66,7 @@ export async function runProgram(path, program) {
 				: { operations: step.operations, scope: { taskId: step.taskId } };
 			await session.commitWith(
 				async (tx) => {
-					for (const operation of operations) await apply(tx, operation, conversations);
+					for (const operation of operations) await apply(tx, operation, conversations, reads);
 				},
 				context,
 				scope,
@@ -66,10 +75,13 @@ export async function runProgram(path, program) {
 	} finally {
 		await session.close(context);
 	}
-	return rows(path, program.name);
+	return [
+		...rows(path, program.name),
+		...reads.map((read) => JSON.stringify({ program: program.name, table: "agent", ...read })),
+	];
 }
 
-async function apply(tx, operation, conversations) {
+async function apply(tx, operation, conversations, reads) {
 	const id = () => {
 		const found = conversations[operation.c];
 		if (found === undefined) throw new Error(`no conversation ${operation.c}`);
@@ -90,6 +102,18 @@ async function apply(tx, operation, conversations) {
 		await recordUsage(tx, id(), bucket, key, usage);
 	} else if (operation.appendEntry !== undefined) {
 		await tx.appendEntry(id(), operation.appendEntry);
+	} else if (operation.write !== undefined) {
+		Object.assign(await tx.doc(AgentDoc, id()), operation.write);
+	} else if (operation.copyAgent !== undefined) {
+		const from = conversations[operation.copyAgent.from].id;
+		const stored = JSON.parse(JSON.stringify(await tx.doc(AgentDoc, from)));
+		const agent = resolveAgent(stored, createRegistry().snapshot(), resolveSettings(undefined), (error) => {
+			throw error;
+		});
+		const { model, thinkingLevel, instructions, cwd, maxTurns, compaction } = agent;
+		const copied = { model, thinkingLevel, instructions, cwd, maxTurns, compaction };
+		reads.push({ c: operation.copyAgent.from, stored: JSON.stringify(stored), agent: JSON.stringify(copied) });
+		await configure(tx, id(), copied);
 	} else {
 		throw new Error(`unknown operation ${JSON.stringify(operation)}`);
 	}

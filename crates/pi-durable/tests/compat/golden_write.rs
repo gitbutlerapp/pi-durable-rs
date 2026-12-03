@@ -7,8 +7,10 @@
 //!
 //! - The tests below run constructed programs ([`programs`]) on both sides through the oracle runner. They cover every
 //!   field of `pi.agent` set, replaced and cleared in several orders, `addTools` on each shape of `tools` and
-//!   `modelTools`, `createAgent`, usages with and without their optional counters in both buckets of `pi.usage`, and
-//!   entries of every built-in kind with their optional fields.
+//!   `modelTools`, `createAgent`, a `pi.agent` a host wrote in its own key order read the way
+//!   `Conversation.agent()` and `Harness.snapshot()` read it and copied to another conversation with `configure()`,
+//!   usages with and without their optional counters in both buckets of `pi.usage`, and entries of every built-in kind
+//!   with their optional fields.
 //! - `crates/pi-durable/examples/golden_read.rs` (`write`), which `scripts/golden-read.sh` runs on programs built from
 //!   a copy of the app database, with `oracle/golden-write.mjs` as TypeScript's side.
 //!
@@ -22,17 +24,21 @@ use std::sync::Arc;
 use chord::context::BACKGROUND_CONTEXT;
 use futures::FutureExt;
 use parking_lot::Mutex;
-use pi_durable::harness::agent::{add_tools, configure, create_agent};
+use pi_durable::harness::agent::{
+    AGENT_DOC, add_tools, configure, create_agent, resolve_agent, resolve_settings,
+};
+use pi_durable::harness::registry::create_registry;
 use pi_durable::harness::types::{
-    AgentChange, CompactionSettings, Extension, ExtensionsChange, ModelRef, ModelToolsChange,
-    ToolRegistration, ToolReturn, ToolsChange,
+    AgentChange, AgentState, CompactionSettings, Extension, ExtensionsChange, ModelRef,
+    ModelToolsChange, ToolRegistration, ToolReturn, ToolsChange,
 };
 use pi_durable::harness::usage::{UsageBucket, record_usage};
 use pi_durable::session::session::create_session;
 use pi_durable::session::transaction::TransactionScope;
 use pi_durable::storage::sqlite::node::open_node_sqlite_storage;
 use pi_durable::types::{
-    ConversationOwner, ConversationOwnership, ConversationRecord, EntryDraft, Session, TaskId, Tx,
+    ConversationOwner, ConversationOwnership, ConversationRecord, DocArgs, EntryDraft, Session,
+    TaskId, Tx,
 };
 use pi_js::AbortReason;
 use serde_json::{Value, json};
@@ -47,6 +53,7 @@ pub async fn run_program(path: &Path, program: &Value) -> Vec<String> {
         .unwrap_or_else(|error| panic!("open {}: {error:?}", path.display()));
     let session = create_session(Arc::new(storage), None);
     let conversations: Arc<Mutex<Vec<ConversationRecord>>> = Arc::default();
+    let reads: Arc<Mutex<Vec<Value>>> = Arc::default();
     let name = program["name"].as_str().unwrap_or_default().to_owned();
     for step in program["steps"].as_array().into_iter().flatten() {
         let (step, scope) = match step {
@@ -60,12 +67,13 @@ pub async fn run_program(path: &Path, program: &Value) -> Vec<String> {
             ),
         };
         let conversations = conversations.clone();
+        let reads = reads.clone();
         session
             .commit_with(
                 Box::new(move |tx| {
                     async move {
                         for operation in &step {
-                            apply(tx, operation, &conversations).await?;
+                            apply(tx, operation, &conversations, &reads).await?;
                         }
                         Ok(())
                     }
@@ -79,13 +87,22 @@ pub async fn run_program(path: &Path, program: &Value) -> Vec<String> {
             .unwrap_or_else(|error| panic!("program {name}: {error:?}"));
     }
     session.close(&BACKGROUND_CONTEXT).await.unwrap();
-    rows(path, &name)
+    let mut lines = rows(path, &name);
+    for read in reads.lock().drain(..) {
+        let mut line = serde_json::Map::new();
+        line.insert("program".to_owned(), Value::String(name.clone()));
+        line.insert("table".to_owned(), Value::String("agent".to_owned()));
+        line.extend(read.as_object().cloned().unwrap_or_default());
+        lines.push(pi_js::stringify(&Value::Object(line)));
+    }
+    lines
 }
 
 async fn apply(
     tx: &dyn Tx,
     operation: &Value,
     conversations: &Mutex<Vec<ConversationRecord>>,
+    reads: &Mutex<Vec<Value>>,
 ) -> Result<(), AbortReason> {
     let record = |index: &Value| -> ConversationRecord {
         let index = index.as_u64().expect("a conversation index") as usize;
@@ -126,6 +143,70 @@ async fn apply(
     } else if let Some(draft) = operation.get("appendEntry") {
         let draft: EntryDraft = serde_json::from_value(draft.clone()).expect("an entry draft");
         tx.append_entry(id(), draft).await?;
+    } else if let Some(write) = operation.get("write") {
+        let agent = tx
+            .doc(&AGENT_DOC.erased(), DocArgs::owned(id()), None)
+            .await?;
+        for (key, value) in write.as_object().expect("an object to write") {
+            agent
+                .set(key.as_str(), chord::delta::Json::from(value.clone()))
+                .map_err(AbortReason::error)?;
+        }
+    } else if let Some(copy) = operation.get("copyAgent") {
+        let from = record(&copy["from"]).id;
+        let stored = tx
+            .doc(&AGENT_DOC.erased(), DocArgs::owned(from), None)
+            .await?
+            .value()
+            .map_err(AbortReason::error)?
+            .to_value();
+        // As `Harness::resolve_agent` reads the committed document. The typed state, serialized, stands for the
+        // stored object `Harness.snapshot(AgentDoc)` returns upstream.
+        let state: AgentState = pi_js::from_value(stored).map_err(AbortReason::error)?;
+        let stored = serde_json::to_value(&state).map_err(AbortReason::error)?;
+        let agent = resolve_agent(
+            Some(&state),
+            create_registry::<ToolRegistration>().snapshot().as_ref(),
+            &resolve_settings(None),
+            &|error, _| panic!("no extension is registered: {error:?}"),
+        );
+        let change = AgentChange {
+            model: agent.model.clone().map(Some),
+            thinking_level: Some(Some(agent.thinking_level)),
+            instructions: agent.instructions.clone().map(Some),
+            cwd: agent.cwd.clone().map(Some),
+            max_turns: agent.max_turns.map(Some),
+            compaction: agent.compaction.clone().map(Some),
+            ..AgentChange::default()
+        };
+        // `{ model, thinkingLevel, instructions, cwd, maxTurns, compaction }` of the agent, undefined ones left out.
+        let mut copied = serde_json::Map::new();
+        let mut put = |key: &str, value: Option<Value>| {
+            if let Some(value) = value {
+                copied.insert(key.to_owned(), value);
+            }
+        };
+        put("model", agent.model.as_ref().map(|model| json!(model)));
+        put("thinkingLevel", Some(json!(agent.thinking_level)));
+        put(
+            "instructions",
+            agent.instructions.as_ref().map(|text| json!(text)),
+        );
+        put("cwd", agent.cwd.as_ref().map(|cwd| json!(cwd)));
+        put("maxTurns", agent.max_turns.map(|turns| json!(turns)));
+        put(
+            "compaction",
+            agent
+                .compaction
+                .as_ref()
+                .map(|compaction| json!(compaction)),
+        );
+        reads.lock().push(json!({
+            "c": copy["from"],
+            "stored": pi_js::stringify(&stored),
+            "agent": pi_js::stringify(&Value::Object(copied)),
+        }));
+        configure(tx, id(), &change).await?;
     } else {
         panic!("unknown operation {operation}");
     }
@@ -158,9 +239,9 @@ fn agent_change(change: &Value) -> AgentChange {
         value.get(key)
     }
     AgentChange {
-        model: field(change, "model", |value| ModelRef {
-            provider: value["provider"].as_str().unwrap_or_default().to_owned(),
-            model_id: value["modelId"].as_str().unwrap_or_default().to_owned(),
+        // The program's object as it is, with its key order and other keys, as `{ ...change.model }` copies it.
+        model: field(change, "model", |value| {
+            serde_json::from_value::<ModelRef>(value.clone()).expect("a model reference")
         }),
         thinking_level: field(change, "thinkingLevel", |value| {
             serde_json::from_value(value.clone()).expect("a thinking level")
@@ -275,6 +356,7 @@ pub fn programs() -> Vec<Value> {
         agent_fields(),
         agent_add_tools(),
         agent_create(),
+        agent_copy(),
         usage(),
         entries(),
     ]
@@ -409,6 +491,43 @@ fn agent_create() -> Value {
             [{ "createAgent": { "owner": 0 }, "c": 1 }],
             [{ "createAgent": { "owner": 3 }, "c": 2 }],
             [{ "configure": { "thinkingLevel": "low" }, "c": 1 }],
+        ],
+    })
+}
+
+/// A `pi.agent` a host wrote with its members, and the members of its `model` and `compaction`, in orders other than
+/// the struct's, with keys the types do not name: read as `Conversation.agent()` and `Harness.snapshot()` read it,
+/// serialized, and copied with `configure()` to an empty conversation, to one that has some fields already, and from
+/// an empty one.
+fn agent_copy() -> Value {
+    json!({
+        "name": "agent copy",
+        "steps": [
+            [{ "conversation": {} }, { "conversation": {} }, { "conversation": {} }, { "conversation": {} }, { "conversation": {} }],
+            [{
+                "write": {
+                    "cwd": "/w",
+                    "tools": [],
+                    "model": { "modelId": "m", "provider": "p", "label": "Mine" },
+                    "maxTurns": 4,
+                    "cacheRetention": "long",
+                    "compaction": {
+                        "modelOverrides": { "p/m": { "keepRecentTokens": 5, "enabled": true, "note": 1 }, "10": {} },
+                        "reserveTokens": 100,
+                        "note": "x",
+                        "enabled": false,
+                    },
+                    "thinkingLevel": "high",
+                    "instructions": "Be brief.",
+                },
+                "c": 0,
+            }],
+            [{ "copyAgent": { "from": 0 }, "c": 1 }],
+            [{ "configure": { "cwd": "/v", "model": { "provider": "a", "modelId": "b" } }, "c": 2 }],
+            [{ "copyAgent": { "from": 0 }, "c": 2 }],
+            [{ "write": { "model": { "modelId": "m2", "provider": "p2" }, "cwd": "/x" }, "c": 3 }],
+            [{ "copyAgent": { "from": 3 }, "c": 0 }],
+            [{ "copyAgent": { "from": 4 }, "c": 3 }],
         ],
     })
 }
@@ -592,6 +711,11 @@ mod tests {
     #[tokio::test]
     async fn agent_create_agent() {
         check("agent createAgent").await;
+    }
+
+    #[tokio::test]
+    async fn agent_copy() {
+        check("agent copy").await;
     }
 
     #[tokio::test]

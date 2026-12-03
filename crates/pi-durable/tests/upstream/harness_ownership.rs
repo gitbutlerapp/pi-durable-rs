@@ -2260,10 +2260,7 @@ mod owned_conversations_from_tools_and_supervisors {
 
     fn faux_model() -> AgentChange {
         AgentChange {
-            model: Some(Some(ModelRef {
-                provider: MODEL.0.to_owned(),
-                model_id: MODEL.1.to_owned(),
-            })),
+            model: Some(Some(ModelRef::new(MODEL.0.to_owned(), MODEL.1.to_owned()))),
             ..AgentChange::default()
         }
     }

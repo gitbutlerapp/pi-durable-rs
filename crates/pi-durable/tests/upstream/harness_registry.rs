@@ -791,10 +791,7 @@ mod agent_resolution {
         assert_eq!(defaults.cwd, None);
         let configured = resolve(
             Some(&AgentState {
-                model: Some(ModelRef {
-                    provider: "p".to_owned(),
-                    model_id: "m".to_owned(),
-                }),
+                model: Some(ModelRef::new("p", "m")),
                 thinking_level: Some(pi_ai::types::ModelThinkingLevel::High),
                 cwd: Some("/w".to_owned()),
                 ..Default::default()
@@ -803,13 +800,7 @@ mod agent_resolution {
             None,
             None,
         );
-        assert_eq!(
-            configured.model,
-            Some(ModelRef {
-                provider: "p".to_owned(),
-                model_id: "m".to_owned()
-            })
-        );
+        assert_eq!(configured.model, Some(ModelRef::new("p", "m")));
         assert_eq!(
             configured.thinking_level,
             pi_ai::types::ModelThinkingLevel::High

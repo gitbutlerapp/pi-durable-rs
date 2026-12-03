@@ -228,10 +228,7 @@ async fn inbox_items(harness: &dyn Harness, root: &dyn Conversation) -> Option<V
 
 fn faux_model() -> AgentChange {
     AgentChange {
-        model: Some(Some(ModelRef {
-            provider: "faux".to_owned(),
-            model_id: "faux-1".to_owned(),
-        })),
+        model: Some(Some(ModelRef::new("faux", "faux-1"))),
         ..AgentChange::default()
     }
 }

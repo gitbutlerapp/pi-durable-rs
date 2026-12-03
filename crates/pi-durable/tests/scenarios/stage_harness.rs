@@ -1078,10 +1078,7 @@ impl Runner {
         }));
         let agent = match &self.spec["agent"] {
             Value::Null => AgentChange {
-                model: Some(Some(ModelRef {
-                    provider: "faux".to_owned(),
-                    model_id: "faux-1".to_owned(),
-                })),
+                model: Some(Some(ModelRef::new("faux", "faux-1"))),
                 ..AgentChange::default()
             },
             agent => agent_change(agent)?,
@@ -1567,10 +1564,11 @@ fn agent_change(value: &Value) -> Result<AgentChange, Problem> {
             "model" => {
                 change.model = Some(match field {
                     Value::Null => None,
-                    field => Some(ModelRef {
-                        provider: field["provider"].as_str().unwrap_or_default().to_owned(),
-                        model_id: field["modelId"].as_str().unwrap_or_default().to_owned(),
-                    }),
+                    // The scenario's object as it is, as `{ ...change.model }` copies it.
+                    field => Some(
+                        serde_json::from_value::<ModelRef>(field.clone())
+                            .map_err(|error| failed(format!("model {field}: {error}")))?,
+                    ),
                 })
             }
             "instructions" => change.instructions = Some(field.as_str().map(str::to_owned)),
