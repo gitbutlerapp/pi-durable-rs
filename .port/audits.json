@@ -763,10 +763,10 @@
   "result": "4 findings, fix task fix-fix-verify-skips-providers-1-1"
  },
  "fix-verify-skips-rest-1": {
-  "status": "running",
+  "status": "done",
   "commit": "fc5eb863dc51f02cc3090c22e61fc1d7c72d57ec",
-  "agent": 3141,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-fix-verify-skips-rest-1-1"
  }
 }

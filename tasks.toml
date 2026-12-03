@@ -11158,10 +11158,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_turn_limit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-hooks-2"
 notes = "Fix the findings of the audit of durable-harness-tests-hooks (.port/manual/flaky-turn-limit.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_turn_limit.rs:856 (turn_limit::is_resumed_by_a_continue_with_a_fresh_budget_on_the_round_s_results): flaky. Failed once in fix-verify-decisions-1's land run on 2026-12-03 (got Null, expected 0), then passed 5 of 5 alone. Find the root cause under load (8 parallel test binaries): a race in the code is a bug to fix there; a test body that depends on the caller's synchronous stretch moves to run_on_core under David's one-promise rule, with a note in the file header. No sleeps, no loosened assertions. Prove it with 200 runs under load, 0 failures, and report the failure rate before the fix."
-status = "running"
+status = "done"
 attempts = 1
-agent = 3133
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -11463,4 +11463,34 @@ agent = 3140
 slot = 1
 reason = ""
 minutes = 180
+
+[[task]]
+id = "fix-fix-verify-skips-rest-1-1"
+title = "Fix audit findings in fix-verify-skips-rest-1"
+phase = 5
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 240
+audit = false
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py fix-fix-verify-skips-rest-1-1"
+notes = "Fix the findings of the audit of fix-verify-skips-rest-1 (.port/audits/fix-verify-skips-rest-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_tasks.rs:1443: upstream asserts the exact message of the error the later `runtime.agent(ctx)` gets (`toMatchObject({ message: \"settings broke\" })`); Rust only asserts the message ends with \"(pi.agent) has newer version 2 than 1\", so the \"Document <id> \" start is never checked. Read the pi.agent document's id (for example from the storage) and assert_eq the full \"Document <id> (pi.agent) has newer version 2 than 1\"."
+status = "running"
+attempts = 1
+agent = 0
+slot = 2
+reason = ""
+minutes = 240
 

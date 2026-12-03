@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:38:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:40:47+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 256 done, 0 failed, 2 deferred, 4 running, 0 todo, of 262.
+Tasks: 257 done, 0 failed, 2 deferred, 3 running, 1 todo, of 263.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 93 of 94 done
-- Phase 5: 37 of 40 done
+- Phase 4: 94 of 94 done
+- Phase 5: 37 of 41 done
 
 ## Next
 
-Ready: none.
-Running: fix-diff-chord-delta-2 (agent 3134, slot 3), fix-durable-harness-tests-hooks-2 (agent 3133, slot 2), fix-verify-golden-write-1 (agent 3132, slot 4), fix-fix-verify-skips-providers-1-1 (agent 3140, slot 1).
+Ready: fix-fix-verify-skips-rest-1-1.
+Running: fix-diff-chord-delta-2 (agent 3134, slot 3), fix-verify-golden-write-1 (agent 3132, slot 4), fix-fix-verify-skips-providers-1-1 (agent 3140, slot 1).
 
 ## For David
 
@@ -660,7 +660,7 @@ After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
-| fix-verify-skips-rest-1 | running |  |  |
+| fix-verify-skips-rest-1 | done | 1 findings, fix task fix-fix-verify-skips-rest-1-1 | .port/audits/fix-verify-skips-rest-1.md |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
@@ -931,6 +931,7 @@ After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 | verify-golden-write | 2026-12-03T10:25 | 1 | 5ab2bcdd9 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
+| fix-durable-harness-tests-hooks-2 | 2026-12-04T00:39 | 1 | 83971deef |
 | fix-fix-verify-decisions-1-1 | 2026-12-03T10:54 | 1 | 7ee96612e |
 | fix-verify-case-map-1 | 2026-12-03T10:54 | 1 | 971db940b |
 | fix-verify-skips-resource-loader-1 | 2026-12-03T11:08 | 1 | 1a0f1d5f1 |
@@ -949,11 +950,6 @@ After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 
 ## Last events
 
-- 2026-12-03T23:40:22+01:00 claim task=fix-verify-skips-providers-1, slot=3, attempt=1
-- 2026-12-03T23:40:22+01:00 claim task=fix-fix-fix-verify-decisions-1-1-1, slot=4, attempt=1
-- 2026-12-03T23:40:23+01:00 started task=fix-verify-skips-rest-1, agent=3124
-- 2026-12-03T23:40:23+01:00 started task=fix-fix-verify-skips-settings-manager-1-1, agent=3125
-- 2026-12-03T23:40:23+01:00 started task=fix-verify-skips-providers-1, agent=3126
 - 2026-12-03T23:40:23+01:00 started task=fix-fix-fix-verify-decisions-1-1-1, agent=3127
 - 2026-12-04T00:00:59+01:00 done task=fix-fix-fix-verify-decisions-1-1-1, commit=7d1767dae355d2f00ce726e45ad32cf5b326b8bf
 - 2026-12-04T00:00:59+01:00 finished task=fix-fix-fix-verify-decisions-1-1-1, state=done, outcome=DONE
@@ -979,3 +975,8 @@ After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 - 2026-12-04T00:31:23+01:00 audit-claim task=fix-verify-skips-rest-1, attempt=1
 - 2026-12-04T00:38:49+01:00 started task=fix-fix-verify-skips-providers-1-1, agent=3140
 - 2026-12-04T00:38:49+01:00 started task=audit:fix-verify-skips-rest-1, agent=3141
+- 2026-12-04T00:39:07+01:00 done task=fix-durable-harness-tests-hooks-2, commit=83971deefd75232614f59226777210a0f08dd5c0
+- 2026-12-04T00:39:07+01:00 finished task=fix-durable-harness-tests-hooks-2, state=done, outcome=DONE
+- 2026-12-04T00:40:47+01:00 fix-added task=fix-fix-verify-skips-rest-1-1, source=fix-verify-skips-rest-1, findings=1
+- 2026-12-04T00:40:47+01:00 audit-done task=fix-verify-skips-rest-1, findings=1, fix=fix-fix-verify-skips-rest-1-1
+- 2026-12-04T00:40:47+01:00 finished task=audit:fix-verify-skips-rest-1, state=done, outcome=AUDITED
