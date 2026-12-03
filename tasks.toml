@@ -11114,3 +11114,53 @@ agent = 0
 slot = 0
 reason = ""
 
+[[task]]
+id = "fix-durable-harness-tests-hooks-2"
+title = "Fix audit findings in durable-harness-tests-hooks"
+phase = 4
+kind = "fix"
+crate = "pi-durable"
+depends_on = []
+upstream_src = []
+upstream_tests = [
+  "packages/durable/test/harness-tool-hooks.test.ts",
+  "packages/durable/test/harness-tools-recovery.test.ts",
+  "packages/durable/test/harness-hook-reads.test.ts",
+  "packages/durable/test/harness-hook-tasks.test.ts",
+  "packages/durable/test/harness-host-inputs.test.ts",
+  "packages/durable/test/harness-turn-limit.test.ts",
+]
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = [
+  "crates/pi-durable/tests/upstream/harness_tool_hooks.rs",
+  "crates/pi-durable/tests/upstream/harness_tools_recovery.rs",
+  "crates/pi-durable/tests/upstream/harness_hook_reads.rs",
+  "crates/pi-durable/tests/upstream/harness_hook_tasks.rs",
+  "crates/pi-durable/tests/upstream/harness_host_inputs.rs",
+  "crates/pi-durable/tests/upstream/harness_turn_limit.rs",
+]
+test_modules = [
+  "harness_tool_hooks",
+  "harness_tools_recovery",
+  "harness_hook_reads",
+  "harness_hook_tasks",
+  "harness_host_inputs",
+  "harness_turn_limit",
+]
+upstream_cases = 0
+src_lines = 0
+test_lines = 2258
+priority = 229
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_tool_hooks:: harness_tools_recovery:: harness_hook_reads:: harness_hook_tasks:: harness_host_inputs:: harness_turn_limit::"
+done = "python3 scripts/check-task.py fix-durable-harness-tests-hooks-2"
+notes = "Fix the findings of the audit of durable-harness-tests-hooks (.port/manual/flaky-turn-limit.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_turn_limit.rs:856 (turn_limit::is_resumed_by_a_continue_with_a_fresh_budget_on_the_round_s_results): flaky. Failed once in fix-verify-decisions-1's land run on 2026-12-03 (got Null, expected 0), then passed 5 of 5 alone. Find the root cause under load (8 parallel test binaries): a race in the code is a bug to fix there; a test body that depends on the caller's synchronous stretch moves to run_on_core under David's one-promise rule, with a note in the file header. No sleeps, no loosened assertions. Prove it with 200 runs under load, 0 failures, and report the failure rate before the fix."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
