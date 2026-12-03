@@ -10988,10 +10988,10 @@ skip_limit = 10
 check = "test -s docs/decisions-for-david.md"
 done = "python3 scripts/check-task.py verify-decisions"
 notes = "Verification after the port (David, 2026-12-03: verify first, then the daily upstream sync, which stays on hold until he says go). Step 3. Prepare every open item of PROGRESS.md \"For David\" (the standing items and \"Found during the port\"; leave out the ones under Decided) for David's decision, in one file: docs/decisions-for-david.md. Do not decide any item and change no code. First check each item against main: an item a later task already fixed goes into a short \"Already resolved\" list with the commit, not as an entry; merge items that are the same issue (an audit finding repeated by a task's own note). Each entry is short, about 10 lines: a sentence-case title; what differs from upstream; a concrete example (the input and both results, or the call and both outcomes); the options, each with its cost (work, risk, what changes for the app); and a recommendation with one line of why. Order the entries by how much they matter for the app's switch to Rust, and give each a short id (D1, D2, ...) so David can answer by id. Follow the writing rules in AGENTS.md (plain words, no em dashes)."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2910
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 minutes = 180
 

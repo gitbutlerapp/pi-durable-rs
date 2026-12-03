@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:43:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:54:36+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 240 done, 0 failed, 1 deferred, 4 running, 4 todo, of 249.
+Tasks: 241 done, 0 failed, 1 deferred, 3 running, 4 todo, of 249.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 93 done
-- Phase 5: 21 of 29 done
+- Phase 5: 22 of 29 done
 
 ## Next
 
 Ready: none.
-Running: verify-case-map (agent 2909, slot 1), verify-decisions (agent 2910, slot 2), verify-golden-write (agent 2911, slot 3), verify-linux (agent 2912, slot 4).
+Running: verify-case-map (agent 2909, slot 1), verify-golden-write (agent 2911, slot 3), verify-linux (agent 2912, slot 4).
 
 ## For David
 
@@ -100,6 +100,11 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 - 2026-12-02 fix-fix-durable-harness-tests-signals-1-1: audit finding [other] crates/pi-durable/src/harness/tool.rs:4834: for the nested-call tool-result stamp (189 where the oracle gives 170), the causes above account for +20 against an actual +19. The +1 in `root()` and the +5 before `pi.system` are exact. After `pi.system` there are 13 observe reads plus 1 context read against an actual +13, so Rust makes one fewer read somewhere in that window. I could not find it without a Rust clock trace of this test, since no cargo runs were allowed. The test fixtures match upstream's here: same `app.steps` phases, same tools, same counter clock. None of the gaps comes from a fixture difference.
 - 2026-12-03 guard: The port is complete at main c04e60df: all 240 tasks of phases 0 to 5 are done (1 deferred), cargo test --workspace passes (5,639 tests, 0 failed, 113 ignored) and scripts/golden-read.sh passes on a fresh copy of the app database. The daily upstream sync (PLAN.md section 8, RUNBOOK.md 'After the port') can start. The golden read's report-only lines: Rust's typed pi.agent shape writes cwd after tools and modelTools where stored values (built by JS mutation) have it before, pi.live tool entries write status before taskId, and fields newer than the pin (cacheRetention, durationMs) are not in the types. Rust never writes these documents back typed, so stored data stays identical.
+- 2026-12-03 verify-decisions: D1: the app's pi-durable patch. Upstream it first, carry it as patches/, or drop it. The app's DB already holds what the patch writes: 545 pi.agent values with a top-level cacheRetention and 314 pi.compaction entries with durationMs. Recommended: upstream first, with patches/ as the fallback.
+- 2026-12-03 verify-decisions: D2: when to start the daily upstream sync. Recommended: once the verify tasks have landed.
+- 2026-12-03 verify-decisions: D3: one supervised live session with real accounts: the 7 credential-ignored tests, OAuth logins, the app's MCP servers and recorded real streams. Recommended.
+- 2026-12-03 verify-decisions: D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app's Node server to createPiImages before the switch.
+- 2026-12-03 verify-decisions: D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are concurrent task order (D5), the depth limit of 1,000 (D6), an MCP scenario (D7, recommend adding one), incomplete auth.json oauth entries (D8), copies of unowned upstream code (D9, recommend mapping them in sync/paths.toml), Anthropic federation and options.client (D10), localeCompare for non-ASCII namespaces (D11), chord numbers of 2^64 or more (D12) and the GitHub remote (D13).
 
 Decided:
 
@@ -120,7 +125,7 @@ Decided:
 
 ## Score
 
-After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-12-03T01:20:33+01:00:
+After verify-decisions at 2026-12-03T09:54:24+01:00:
 
 - Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
 - Differential tests: 202 of 202 passing.
@@ -130,7 +135,7 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
-| 2026-12-03 | 3162 to 3162 | 202 to 202 | 132 to 132 | 6 |
+| 2026-12-03 | 3162 to 3162 | 202 to 202 | 132 to 132 | 7 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -665,6 +670,7 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
+| verify-decisions | todo |  |  |
 
 ## Done
 
@@ -910,6 +916,7 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1 | 2026-12-03T00:54 | 1 | de61a9b20 |
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | 2026-12-03T01:03 | 1 | 181a98822 |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | 2026-12-03T01:20 | 1 | 8570832e7 |
+| verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 
 ## Failed and deferred
 
@@ -919,13 +926,6 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 
 ## Last events
 
-- 2026-12-03T01:06:33+01:00 claim task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, slot=1, attempt=1
-- 2026-12-03T01:06:33+01:00 started task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, agent=2899
-- 2026-12-03T01:06:42+01:00 notes-added task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, text=tests per finding; watch state transition list; cancelled write never Ok; audited
-- 2026-12-03T01:20:48+01:00 done task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, commit=8570832e7c42fc129debd9e95d790c4572d48d97
-- 2026-12-03T01:20:48+01:00 finished task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, state=done, outcome=DONE
-- 2026-12-03T01:20:49+01:00 audit-claim task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, attempt=1
-- 2026-12-03T01:20:49+01:00 started task=audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, agent=2901
 - 2026-12-03T01:23:34+01:00 audit-done task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, findings=0, fix=
 - 2026-12-03T01:23:34+01:00 finished task=audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, state=done, outcome=AUDITED
 - 2026-12-03T01:23:34+01:00 all-done 
@@ -949,3 +949,10 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 - 2026-12-03T09:43:27+01:00 started task=verify-decisions, agent=2910
 - 2026-12-03T09:43:27+01:00 started task=verify-golden-write, agent=2911
 - 2026-12-03T09:43:27+01:00 started task=verify-linux, agent=2912
+- 2026-12-03T09:54:36+01:00 done task=verify-decisions, commit=f7dad5b173003850a5404793a9d9c091b60505e7
+- 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D1: the app's pi-durable patch. Upstream it first, carry it as patches/, or drop it. The app's DB already holds what the patch writes: 545 pi.agent values with a top-level cacheRetention and 314 pi.compaction entries with durationMs. Recommended: upstream first, with patches/ as the fallback.
+- 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D2: when to start the daily upstream sync. Recommended: once the verify tasks have landed.
+- 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D3: one supervised live session with real accounts: the 7 credential-ignored tests, OAuth logins, the app's MCP servers and recorded real streams. Recommended.
+- 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app's Node server to createPiImages before the switch.
+- 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are concurrent task order (D5), the depth limit of 1,000 (D6), an MCP scenario (D7, recommend adding one), incomplete auth.json oauth entries (D8), copies of unowned upstream code (D9, recommend mapping them in sync/paths.toml), Anthropic federation and options.client (D10), localeCompare for non-ASCII namespaces (D11), chord numbers of 2^64 or more (D12) and the GitHub remote (D13).
+- 2026-12-03T09:54:36+01:00 finished task=verify-decisions, state=done, outcome=DONE
