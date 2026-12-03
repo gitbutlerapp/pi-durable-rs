@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:54:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:54:38+01:00; do not edit.
 
 ## Status
 
@@ -659,7 +659,7 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
-| fix-verify-golden-write-1 | todo |  |  |
+| fix-verify-golden-write-1 | running |  |  |
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
 | fix-verify-skips-rest-1 | done | 1 findings, fix task fix-fix-verify-skips-rest-1-1 | .port/audits/fix-verify-skips-rest-1.md |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
@@ -953,8 +953,6 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 
 ## Last events
 
-- 2026-12-04T00:06:15+01:00 finished task=fix-fix-verify-skips-settings-manager-1-1, state=done, outcome=DONE
-- 2026-12-04T00:06:16+01:00 claim task=fix-durable-harness-tests-hooks-2, slot=2, attempt=1
 - 2026-12-04T00:13:12+01:00 started task=fix-durable-harness-tests-hooks-2, agent=3133
 - 2026-12-04T00:13:23+01:00 done task=fix-verify-skips-providers-1, commit=d9be4001b1b3a730f544e662e8393a7fcf7e5795
 - 2026-12-04T00:13:23+01:00 for-david task=fix-verify-skips-providers-1, item=The openrouter image and classifier cases stay ignored with "phase 7: openrouter provider; stays: the app has credentials for no image model", following the supervisor's steer that the running app has credentials for no image model. If David sets an image provider key for the app server, these cases need the openrouter provider ported.
@@ -983,3 +981,5 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 - 2026-12-04T00:54:26+01:00 finished task=fix-diff-chord-delta-2, state=done, outcome=DONE
 - 2026-12-04T00:54:37+01:00 done task=fix-verify-golden-write-1, commit=8413efe57852721591a33bacb8d6c24a6495c15e
 - 2026-12-04T00:54:37+01:00 finished task=fix-verify-golden-write-1, state=done, outcome=DONE
+- 2026-12-04T00:54:38+01:00 audit-claim task=fix-verify-golden-write-1, attempt=1
+- 2026-12-04T00:54:38+01:00 started task=audit:fix-verify-golden-write-1, agent=3147
