@@ -768,5 +768,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "1 findings, fix task fix-fix-verify-skips-rest-1-1"
+ },
+ "fix-verify-golden-write-1": {
+  "status": "todo",
+  "commit": "8413efe57852721591a33bacb8d6c24a6495c15e",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
