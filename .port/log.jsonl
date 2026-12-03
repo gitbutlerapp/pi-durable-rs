@@ -1964,3 +1964,7 @@
 {"time": "2026-12-04T00:16:32+01:00", "event": "fix-added", "task": "fix-fix-verify-skips-providers-1-1", "source": "fix-verify-skips-providers-1", "findings": 4}
 {"time": "2026-12-04T00:16:32+01:00", "event": "audit-done", "task": "fix-verify-skips-providers-1", "findings": 4, "fix": "fix-fix-verify-skips-providers-1-1"}
 {"time": "2026-12-04T00:16:32+01:00", "event": "finished", "task": "audit:fix-verify-skips-providers-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-04T00:31:22+01:00", "event": "done", "task": "fix-verify-skips-rest-1", "commit": "fc5eb863dc51f02cc3090c22e61fc1d7c72d57ec", "tests": ["packages/durable/test/harness-tasks.test.ts: \"observes a failed agent resolution whose only caller stopped waiting\" was skipped and is now ported and passing. The other 10 task-phases cases still pass.", "packages/schema/test/validator.test.ts: no count change. The NaN/Infinity case stays a js-only skip, and only its reason is reworded.", "workspace score at landing: upstream cases 3168 of 3388 passing (3253 ported, 135 skipped, 85 ignored).", "scenarios: 132/132 checks (main: 132/132); differential 207 of 207."]}
+{"time": "2026-12-04T00:31:22+01:00", "event": "finished", "task": "fix-verify-skips-rest-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-04T00:31:22+01:00", "event": "claim", "task": "fix-fix-verify-skips-providers-1-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-04T00:31:23+01:00", "event": "audit-claim", "task": "fix-verify-skips-rest-1", "attempt": 1}
