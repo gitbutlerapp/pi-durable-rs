@@ -2,8 +2,10 @@
 //!
 //! Deviations from upstream:
 //! - `setTimeout` is a task on the current tokio runtime that sleeps, then calls the callback; disarming aborts the
-//!   task; off a core, on a thread with no runtime, the timer sleeps on a thread of its own. A tokio timer never keeps a process alive, so every timer is what an unreferenced Node timer is, and the
-//!   native timer declines no background timer: Rust never runs in Cloudflare Workers.
+//!   task; off a core, on a thread with no runtime, the timer sleeps on a thread of its own, which disarming wakes, so
+//!   the thread ends and drops the callback at once, as `clearTimeout` releases it. A tokio timer never keeps a process
+//!   alive, so every timer is what an unreferenced Node timer is, and the native timer declines no background timer:
+//!   Rust never runs in Cloudflare Workers.
 //! - A host `setTimer` that throws returns `Err` with the thrown value.
 //! - `setTimeout`'s delay rules (1 ms for NaN or a delay below 1, whole fractional delays) are `set_timeout`.
 //! - A timer armed on a core thread (`session::core_thread`) calls back on it: the native timer sleeps on the core's own
@@ -42,17 +44,33 @@ pub fn native_timer(callback: TimerCallback, delay_ms: f64, _options: SetTimerOp
     };
     let handle = match runtime {
         Ok(runtime) => runtime.spawn(fire),
-        // Off a core, on a thread with no runtime (a Harness used without its core).
+        // Off a core, on a thread with no runtime (a Harness used without its core). The disarm wakes the thread,
+        // which then ends and drops the callback, as `clearTimeout` releases it at once; a disarm dropped uncalled
+        // leaves the timer armed.
         Err(_) => {
+            let (cancel, cancelled) = futures::channel::oneshot::channel::<()>();
             std::thread::spawn(move || {
                 if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
                     .enable_time()
                     .build()
                 {
-                    runtime.block_on(fire);
+                    runtime.block_on(async move {
+                        let cancelled = async move {
+                            if cancelled.await.is_err() {
+                                std::future::pending::<()>().await;
+                            }
+                        };
+                        tokio::select! {
+                            () = fire => {}
+                            () = cancelled => {}
+                        }
+                    });
                 }
             });
-            return Box::new(move || disarmed.store(true, Ordering::SeqCst));
+            return Box::new(move || {
+                disarmed.store(true, Ordering::SeqCst);
+                let _ = cancel.send(());
+            });
         }
     };
     Box::new(move || {
@@ -316,5 +334,53 @@ mod tests {
             *seen.lock(),
             vec!["host down".to_owned(), "host down".to_owned()]
         );
+    }
+
+    /// Sends on its channel when dropped.
+    struct DropSignal(std::sync::mpsc::Sender<()>);
+
+    impl Drop for DropSignal {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+        }
+    }
+
+    /// `clearTimeout` releases a timer and its callback at once: a disarmed native timer armed off a core on a thread
+    /// with no runtime ends its thread and drops its callback long before its delay of a minute.
+    #[test]
+    fn a_disarmed_native_timer_without_a_runtime_drops_its_callback_at_once() {
+        let (dropped, drops) = std::sync::mpsc::channel();
+        let captured = Arc::new(DropSignal(dropped));
+        let weak = Arc::downgrade(&captured);
+        let disarm = native_timer(
+            Box::new(move || {
+                let _captured = captured;
+                panic!("a disarmed timer does not fire");
+            }),
+            60_000.0,
+            SetTimerOptions { background: false },
+        );
+        disarm();
+        drops
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the disarmed timer dropped its callback");
+        assert!(weak.upgrade().is_none());
+    }
+
+    /// A native timer without a runtime fires, also when its disarm is dropped uncalled, as losing `clearTimeout`'s
+    /// handle does not clear the timer.
+    #[test]
+    fn a_native_timer_without_a_runtime_fires_when_its_disarm_is_dropped() {
+        let (fired, fires) = std::sync::mpsc::channel();
+        drop(native_timer(
+            Box::new(move || {
+                let _ = fired.send(());
+            }),
+            1.0,
+            SetTimerOptions { background: false },
+        ));
+        fires
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the timer fired");
     }
 }

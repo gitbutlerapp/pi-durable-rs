@@ -11,8 +11,12 @@
 //!   Session's core, as a promise's reaction runs on the event loop, else on the tokio runtime of the thread that marks.
 //!   A mark without either, on a thread with no runtime, starts no write: the change stays dirty and the next mark on
 //!   a runtime, or the final commit, takes it. `SYSTEM_CLOCK`'s timer sleeps on the current runtime, or on a thread
-//!   of its own without one. Its waiters are oneshot channels. `onError` returns a `Result`: its `Err` is upstream's throw, which rejects the
-//!   commit's promise and so the `stop()` that waits for it.
+//!   of its own without one, which a disarm wakes, so a cleared timer ends its thread and drops its callback at once,
+//!   as `clearTimeout` releases it. Its waiters are oneshot channels. A waiter or a write whose sender is dropped
+//!   unsettled (the spawner dropped the write as its event loop stopped, or the Progress was dropped with waiters
+//!   that no commit took) stays pending, as a promise nothing resolves; it never reports success for a commit that
+//!   did not run. `onError` returns a `Result`: its `Err` is upstream's throw, which rejects the commit's promise and
+//!   so the `stop()` that waits for it.
 
 use std::sync::Arc;
 
@@ -568,15 +572,29 @@ impl ProgressClock {
                     });
                     return Box::new(move || handle.abort());
                 }
-                let disarmed = Arc::new(std::sync::atomic::AtomicBool::new(false));
-                let fired = disarmed.clone();
+                // The disarm wakes the thread, which then ends and drops the callback, as `clearTimeout` releases
+                // it at once. A disarm dropped uncalled leaves the timer armed.
+                let (disarm, disarmed) = std::sync::mpsc::channel::<()>();
                 std::thread::spawn(move || {
-                    std::thread::sleep(delay);
-                    if !fired.load(std::sync::atomic::Ordering::SeqCst) {
-                        callback();
+                    let deadline = std::time::Instant::now() + delay;
+                    match disarmed.recv_timeout(delay) {
+                        Ok(()) => return,
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            std::thread::sleep(
+                                deadline.saturating_duration_since(std::time::Instant::now()),
+                            );
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            if disarmed.try_recv().is_ok() {
+                                return;
+                            }
+                        }
                     }
+                    callback();
                 });
-                Box::new(move || disarmed.store(true, std::sync::atomic::Ordering::SeqCst))
+                Box::new(move || {
+                    let _ = disarm.send(());
+                })
             }),
         }
     }
@@ -638,7 +656,8 @@ impl Progress {
 
     /// Rust only: a Progress whose writes `spawn` runs, such as on a Session's core, whatever thread marks. A spawner
     /// that drops a write (its event loop stopped) leaves it in flight for good, as a promise on a stopped event loop
-    /// never settles.
+    /// never settles: the waiters of that commit and a `stop()` that waits for it stay pending, and no later commit
+    /// starts.
     pub fn with_spawn(
         write: ProgressWrite,
         on_error: ProgressOnError,
@@ -680,12 +699,13 @@ impl Progress {
         self.schedule();
     }
 
-    /// Schedule a commit; the future settles with the commit that includes this change.
+    /// Schedule a commit; the future settles with the commit that includes this change. A waiter no commit settles
+    /// (its write was dropped unrun, or the Progress was dropped) stays pending, as upstream's unresolved promise.
     pub fn mark_and_wait(self: &Arc<Self>) -> BoxFuture<'static, Result<(), AbortReason>> {
         let (sender, receiver) = oneshot::channel();
         self.state.lock().waiters.push(sender);
         self.mark();
-        receiver.map(|settled| settled.unwrap_or(Ok(()))).boxed()
+        settled_or_pending(receiver)
     }
 
     /// Stop committing and wait for the commit in flight; returns the waiters the final commit must settle. Fails
@@ -773,10 +793,8 @@ impl Progress {
         state.dirty = false;
         let waiters = std::mem::take(&mut state.waiters);
         let (done, finished) = oneshot::channel::<Result<(), AbortReason>>();
-        let in_flight: InFlight = finished
-            .map(|settled| settled.unwrap_or(Ok(())))
-            .boxed()
-            .shared();
+        // A write its spawner dropped stays in flight for good.
+        let in_flight: InFlight = settled_or_pending(finished).shared();
         state.in_flight = Some(in_flight);
         drop(state);
         let started = (self.clock.now)();
@@ -815,6 +833,20 @@ impl Progress {
         .boxed();
         spawn(task);
     }
+}
+
+/// What `receiver` settles with; a dropped sender settled nothing, so the future stays pending, as a promise whose
+/// resolvers are gone.
+fn settled_or_pending(
+    receiver: oneshot::Receiver<Result<(), AbortReason>>,
+) -> BoxFuture<'static, Result<(), AbortReason>> {
+    async move {
+        match receiver.await {
+            Ok(settled) => settled,
+            Err(oneshot::Canceled) => std::future::pending().await,
+        }
+    }
+    .boxed()
 }
 
 #[cfg(test)]
@@ -931,6 +963,74 @@ mod tests {
             1.0,
         );
         fires.recv().expect("the timer fired");
+    }
+
+    /// Sends on its channel when dropped.
+    struct DropSignal(std::sync::mpsc::Sender<()>);
+
+    impl Drop for DropSignal {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+        }
+    }
+
+    /// `clearTimeout` releases a timer and its callback at once: a disarmed `SYSTEM_CLOCK` timer on a thread with no
+    /// runtime ends its thread and drops its callback long before its delay of a minute.
+    #[test]
+    fn a_disarmed_system_timer_without_a_runtime_drops_its_callback_at_once() {
+        let (dropped, drops) = std::sync::mpsc::channel();
+        let captured = Arc::new(DropSignal(dropped));
+        let weak = Arc::downgrade(&captured);
+        let disarm = (ProgressClock::system().set_timer)(
+            Box::new(move || {
+                let _captured = captured;
+                panic!("a disarmed timer does not fire");
+            }),
+            60_000.0,
+        );
+        disarm();
+        drops
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the disarmed timer dropped its callback");
+        assert!(weak.upgrade().is_none());
+    }
+
+    /// A disarm dropped uncalled leaves the timer armed, as losing `clearTimeout`'s handle does not clear the timer.
+    #[test]
+    fn a_system_timer_whose_disarm_is_dropped_still_fires_without_a_runtime() {
+        let (fired, fires) = std::sync::mpsc::channel();
+        drop((ProgressClock::system().set_timer)(
+            Box::new(move || {
+                let _ = fired.send(());
+            }),
+            1.0,
+        ));
+        fires.recv().expect("the timer fired");
+    }
+
+    /// A write its spawner drops (the spawner's event loop stopped) never ran: its waiter and the `stop()` that
+    /// waits for it stay pending, as promises of a stopped event loop, instead of reporting a commit that never ran.
+    #[tokio::test]
+    async fn a_write_its_spawner_drops_leaves_its_waiters_and_stop_pending() {
+        let writes = Arc::new(AtomicUsize::new(0));
+        let progress = Progress::with_spawn(
+            counting_write(&writes),
+            Box::new(|_| Ok(())),
+            0.0,
+            None,
+            Arc::new(drop),
+        );
+        let mut waiter = progress.mark_and_wait();
+        assert_eq!(writes.load(Ordering::SeqCst), 1);
+        assert!((&mut waiter).now_or_never().is_none());
+        let mut stopped = progress.stop();
+        assert!((&mut stopped).now_or_never().is_none());
+        let settled = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            futures::future::select(waiter, stopped),
+        )
+        .await;
+        assert!(settled.is_err(), "neither the waiter nor stop() settles");
     }
 
     fn limits(max_bytes: usize, max_lines: usize, retain: Retain) -> OutputLimits {

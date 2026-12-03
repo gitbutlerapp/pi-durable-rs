@@ -5347,6 +5347,90 @@ mod tests {
             assert!(opened.reports.lock().is_empty());
             opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
         }
+
+        /// Sends on its channel when dropped.
+        struct DropSignal(std::sync::mpsc::Sender<()>);
+
+        impl Drop for DropSignal {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+
+        /// PORTING.md, "Runtime": a call into a stopped core leaves its asynchronous result pending, as a promise of a
+        /// stopped event loop never settles. `details()` of a call whose core stopped marks a progress commit the core
+        /// drops unrun, so it stays pending instead of reporting a commit that never ran.
+        #[tokio::test]
+        async fn details_after_the_core_stopped_stay_pending() {
+            type KeptApi = std::sync::Arc<dyn crate::harness::types::ToolExecutionApi>;
+            let (keep, kept) = std::sync::mpsc::channel::<KeptApi>();
+            let (dropped, drops) = std::sync::mpsc::channel();
+            let keep = Mutex::new(keep);
+            let dropped = Mutex::new(dropped);
+            let keeper = tool(
+                "keeper",
+                std::sync::Arc::new(move |_args, api, _context| {
+                    let keep = keep.lock().clone();
+                    let signal = DropSignal(dropped.lock().clone());
+                    async move {
+                        let _signal = signal;
+                        let _ = keep.send(api);
+                        std::future::pending::<()>().await;
+                        Ok(result("never"))
+                    }
+                    .boxed()
+                }),
+            );
+            // The Harness opens on a runtime of its own; once it shuts down, the core stops with the call running.
+            let (opened, api) = tokio::task::spawn_blocking(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                let opened = runtime.block_on(async move {
+                    let opened = open_harness_with(vec![keeper]).await;
+                    opened
+                        .faux
+                        .set_responses(vec![call("keeper", "call-k").into()]);
+                    let harness = opened.harness.clone();
+                    opened
+                        .harness
+                        .run_on_core(move || async move {
+                            let root = harness
+                                .root(
+                                    &BACKGROUND_CONTEXT,
+                                    Some(RootOptions {
+                                        agent: Some(faux_agent()),
+                                        init: None,
+                                    }),
+                                )
+                                .await
+                                .unwrap();
+                            root.submit(input("go"), &BACKGROUND_CONTEXT).await.unwrap();
+                        })
+                        .await;
+                    opened
+                });
+                let api = kept
+                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .expect("the tool ran");
+                drop(runtime);
+                drops
+                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .expect("the stopped core dropped the call");
+                (opened, api)
+            })
+            .await
+            .unwrap();
+            let mut details = api.details(json!({ "step": 1 }), &BACKGROUND_CONTEXT);
+            assert!((&mut details).now_or_never().is_none());
+            let settled = tokio::time::timeout(std::time::Duration::from_millis(50), details).await;
+            assert!(
+                settled.is_err(),
+                "details() into a stopped core never settles"
+            );
+            drop(opened);
+        }
     }
 
     /// Values nested 100,000 levels deep, which upstream's `JSON.stringify`, `copyJson` and `structuredClone` cannot

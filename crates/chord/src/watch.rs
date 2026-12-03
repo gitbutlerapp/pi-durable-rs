@@ -14,9 +14,37 @@
 //!   watch without one delivers on the tokio runtime of the thread that starts or feeds it, never inline; from a
 //!   thread with no runtime it schedules nothing, and what is pending waits for the next `start` or feed from a
 //!   thread with one. A delivery task its runtime drops unrun or mid-call (the runtime shut down) gives back only the
-//!   flag it holds, so the next feed delivers and a delivery running meanwhile stays the only one.
-//!   `endAfterDelivery` schedules the delivery of what is pending itself, as no delivery may be scheduled then, and a
-//!   feed after it still schedules one without taking frames. Delivery state sits behind a mutex that is never held across an await, a callback or a spawn.
+//!   flag it holds, so the next feed delivers and a delivery running meanwhile stays the only one. Once the source
+//!   ended (`endAfterDelivery`) no feed comes, so a watch without a spawner that has no runtime to deliver the rest on
+//!   (none on the thread, or the one it was scheduled on dropped it) delivers it on a thread of its own, as upstream's
+//!   queued microtask always runs. A watch with a spawner that drops the delivery of the rest keeps it pending and
+//!   never settles `closed`, as a promise of a stopped event loop. Delivery state sits behind a mutex that is never
+//!   held across an await, a callback or a spawn.
+//!
+//! Delivery invariant: a started watch whose source ended (`ending`) delivers every pending frame and then ends
+//! `ended`, unless it ends otherwise first (`stop()`, an abort, `end()`, a throwing listener) or its spawner's event
+//! loop stopped. An open watch delivers a pending frame once it is started and fed or started from a thread with a
+//! runtime or a spawner. These are the transitions of `scheduled`, `running`, `ending` and the pending frames, and why
+//! each keeps the invariant (the next change to delivery checks against this list):
+//! - Feed: adds frames while open, then claims `scheduled` if the watch is started, nothing is scheduled or running,
+//!   and something can run the delivery. A scheduled or running delivery takes the new frames: a drain loops until
+//!   nothing is pending and checks for frames under the lock that clears `running`. Without a spawner and a runtime
+//!   the frames wait for the next feed or start, or for `endAfterDelivery`, which then delivers them.
+//! - Start: sets `started` and claims a delivery as a feed does, so frames fed before it are delivered.
+//! - `endAfterDelivery`: sets `ending`. With nothing pending and no call running it ends the watch at once. A running
+//!   drain delivers the rest and ends the watch when it finds nothing pending. A scheduled delivery does the same when
+//!   it runs, and if its runtime drops it, its claim's drop delivers the rest (below). Else it claims a delivery
+//!   itself, on a thread of its own when the watch has no spawner and the thread no runtime. Unstarted, `start`
+//!   claims it, the same way.
+//! - Drain start: the task gives back `scheduled`, then claims `running` unless a drain runs (that drain delivers
+//!   what is pending) or the watch ended.
+//! - Drain end: under one lock, finds nothing pending, clears `running`, and ends the watch if `ending` is set. A
+//!   listener's throw ends the watch.
+//! - Claim drop before the drain runs (`scheduled`) or during a call (`running`): clears only the flag the task
+//!   holds, so a drain that runs meanwhile stays the only one and delivers what is pending. With `ending` set, no call
+//!   running and nothing scheduled: nothing pending ends the watch; frames pending are delivered on a thread of its
+//!   own for a watch without a spawner, as no feed comes to claim them. A claim of that thread does not do this again: its
+//!   task drops early only if the thread or its runtime could not start, or the listener panicked. Without `ending`, the next feed or start claims a delivery.
 //! - `Watch` and `NativeWatch` are cheap handles to one shared watch (`Clone`); the abstract `WatchLifecycle` is a
 //!   struct generic over the pending frames of each kind ([`Frames`]).
 //! - `Watch<T>` needs `T: Into<Json>` for the root replacement `[["r", value]]`, where upstream casts the value.
@@ -359,10 +387,10 @@ where
         }
         state.started = true;
         state.listener = Some(listener);
-        let spawn = self.schedule(&mut state);
+        let runner = self.schedule(&mut state);
         drop(state);
-        if spawn {
-            self.spawn_drain();
+        if let Some(runner) = runner {
+            self.spawn_drain(runner);
         }
         Ok(())
     }
@@ -433,10 +461,10 @@ where
         // Upstream's feed always queued a delivery of what is pending. Here none may be: a feed from a thread with no
         // runtime schedules none, and a delivery its runtime dropped gave its claim back. So the rest is scheduled
         // here, and the drain that delivers it ends the watch.
-        let spawn = state.started && self.schedule(&mut state);
+        let runner = self.schedule(&mut state);
         drop(state);
-        if spawn {
-            self.spawn_drain();
+        if let Some(runner) = runner {
+            self.spawn_drain(runner);
         }
     }
 
@@ -451,33 +479,40 @@ where
         if state.open() {
             feed(&mut state.frames);
         }
-        let spawn = state.started && self.schedule(&mut state);
+        let runner = self.schedule(&mut state);
         drop(state);
-        if spawn {
-            self.spawn_drain();
+        if let Some(runner) = runner {
+            self.spawn_drain(runner);
         }
     }
 
-    /// Claim the next delivery under the lock: whether the caller spawns it ([`Self::spawn_drain`]) once it released
-    /// the lock, as a spawner may drop the task at once, which takes the lock.
-    fn schedule(&self, state: &mut LifecycleState<T, F>) -> bool {
-        if state.scheduled || state.running || state.end.is_some() {
-            return false;
+    /// Claim the next delivery of a started watch under the lock: where the caller spawns it ([`Self::spawn_drain`])
+    /// once it released the lock, as a spawner may drop the task at once, which takes the lock.
+    fn schedule(&self, state: &mut LifecycleState<T, F>) -> Option<Runner> {
+        if !state.started || state.scheduled || state.running || state.end.is_some() {
+            return None;
         }
-        // Without a spawner and a runtime nothing could run the delivery; the next start or feed on a runtime does.
-        if self.spawn.is_none() && tokio::runtime::Handle::try_current().is_err() {
-            return false;
-        }
+        let runner = if self.spawn.is_some() || tokio::runtime::Handle::try_current().is_ok() {
+            Runner::Spawn
+        } else if state.ending {
+            // No feed comes after the source ended, so nothing else would deliver the rest.
+            Runner::OwnThread
+        } else {
+            // Without a spawner and a runtime nothing could run the delivery; the next start or feed on a runtime
+            // does, or `end_after_delivery`.
+            return None;
+        };
         state.scheduled = true;
-        true
+        Some(runner)
     }
 
     /// Spawn the delivery [`Self::schedule`] claimed. A task dropped before it ends gives back the flag it holds: its
     /// `scheduled` until it runs, then the `running` its drain set, if it set it.
-    fn spawn_drain(self: &Arc<Self>) {
+    fn spawn_drain(self: &Arc<Self>, runner: Runner) {
         let claim = DrainClaim {
             watch: self.clone(),
             held: Held::Scheduled,
+            own_thread: matches!(runner, Runner::OwnThread),
         };
         let task = async move {
             let mut claim = claim;
@@ -497,6 +532,20 @@ where
             watch.drain(&mut claim.held).await;
         }
         .boxed();
+        if let Runner::OwnThread = runner {
+            // A thread or runtime that cannot start drops the task, which gives the claim back.
+            let _ = std::thread::Builder::new()
+                .name("watch-delivery".to_owned())
+                .spawn(move || {
+                    if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                    {
+                        runtime.block_on(task);
+                    }
+                });
+            return;
+        }
         match &self.spawn {
             Some(spawn) => spawn(task),
             None => match tokio::runtime::Handle::try_current() {
@@ -610,6 +659,15 @@ where
     }
 }
 
+/// Where a claimed delivery runs.
+enum Runner {
+    /// On the watch's spawner, else on the current runtime.
+    Spawn,
+    /// On a thread of its own, with a runtime of its own: the rest of a watch whose source ended, when nothing else
+    /// can run it.
+    OwnThread,
+}
+
 /// Which of its watch's flags a delivery task holds.
 enum Held {
     /// `scheduled`, from the claim until the task runs.
@@ -629,6 +687,8 @@ where
 {
     watch: Arc<WatchLifecycle<T, F>>,
     held: Held,
+    /// The task runs on a thread of its own ([`Runner::OwnThread`]); its drop starts no other.
+    own_thread: bool,
 }
 
 impl<T, F> Drop for DrainClaim<T, F>
@@ -650,17 +710,24 @@ where
                 state
             }
         };
+        if state.end.is_some() || !state.ending || state.running || state.scheduled {
+            return;
+        }
         // A watch whose source ended ends once nothing is pending and no call runs, as the drain that is gone would
         // have ended it after its last call.
-        if state.end.is_none()
-            && state.ending
-            && !state.running
-            && !state.scheduled
-            && state.frames.pending_context().is_none()
-        {
+        if state.frames.pending_context().is_none() {
             let terminated = self.watch.terminate_locked(&mut state, WatchEnd::Ended);
             drop(state);
             self.watch.finish(terminated, WatchEnd::Ended);
+            return;
+        }
+        // Frames are pending and no feed comes to claim their delivery. The runtime that dropped this task is shutting
+        // down, so the rest goes to a thread of its own. A spawner's event loop that dropped it stopped: the rest stays
+        // pending, as a promise of a stopped event loop.
+        if self.watch.spawn.is_none() && !self.own_thread && state.started {
+            state.scheduled = true;
+            drop(state);
+            self.watch.spawn_drain(Runner::OwnThread);
         }
     }
 }
@@ -1355,6 +1422,130 @@ mod tests {
             assert_eq!(values.recv().await, Some(Json::from(2.0)));
             assert_eq!(watch.closed().await, WatchEnd::Ended);
         }));
+    }
+
+    /// The reverse order: the watch ends while its delivery is scheduled on a runtime, and then that runtime drops the
+    /// delivery unrun. No feed comes after the end, so the claim's drop delivers the rest on a thread of its own.
+    #[test]
+    fn ending_after_delivery_then_dropping_the_scheduled_delivery_delivers_what_is_pending() {
+        let runtime = current_thread_runtime();
+        let (watch, mut values) = runtime.block_on(async {
+            let (watch, values) = sending();
+            advance(&watch, 2.0);
+            (watch, values)
+        });
+        assert!(watch.lifecycle.state.lock().scheduled);
+        watch.end_after_delivery();
+        drop(runtime);
+        current_thread_runtime().block_on(within_guard(async {
+            assert_eq!(values.recv().await, Some(Json::from(2.0)));
+            assert_eq!(watch.closed().await, WatchEnd::Ended);
+        }));
+    }
+
+    /// As above, for a delivery its runtime dropped in the middle of a listener call, with a frame fed during the
+    /// call: the frame is delivered and the watch ends.
+    #[test]
+    fn ending_after_delivery_then_dropping_the_running_delivery_delivers_what_is_pending() {
+        let watch = Watch::new(Json::from(1.0), || {}, |_| {});
+        let (sender, mut values) = tokio::sync::mpsc::unbounded_channel();
+        let runtime = current_thread_runtime();
+        runtime.block_on(async {
+            watch
+                .start(move |call, _context| {
+                    let mut stalls = false;
+                    if let WatchCall::Value { value, .. } = call {
+                        stalls = value == Json::from(2.0);
+                        let _ = sender.send(value);
+                    }
+                    async move {
+                        if stalls {
+                            std::future::pending::<()>().await;
+                        }
+                        Ok(())
+                    }
+                })
+                .unwrap();
+            advance(&watch, 2.0);
+            assert_eq!(values.recv().await, Some(Json::from(2.0)));
+        });
+        assert!(watch.lifecycle.state.lock().running);
+        advance(&watch, 3.0);
+        watch.end_after_delivery();
+        drop(runtime);
+        current_thread_runtime().block_on(within_guard(async {
+            assert_eq!(values.recv().await, Some(Json::from(3.0)));
+            assert_eq!(watch.closed().await, WatchEnd::Ended);
+        }));
+    }
+
+    /// Ending a watch whose frames a feed without a runtime left pending, also from a thread with no runtime,
+    /// delivers them on a thread of its own: no feed comes after the end.
+    #[test]
+    fn ending_after_delivery_without_a_runtime_delivers_what_is_pending() {
+        let (watch, mut values) = std::thread::spawn(|| {
+            let (watch, values) = sending();
+            advance(&watch, 2.0);
+            watch.end_after_delivery();
+            (watch, values)
+        })
+        .join()
+        .unwrap();
+        current_thread_runtime().block_on(within_guard(async {
+            assert_eq!(values.recv().await, Some(Json::from(2.0)));
+            assert_eq!(watch.closed().await, WatchEnd::Ended);
+        }));
+    }
+
+    /// A watch whose source ended before it was started, started from a thread with no runtime, delivers the rest.
+    #[test]
+    fn starting_without_a_runtime_after_the_source_ended_delivers_what_is_pending() {
+        let watch = Watch::new(Json::from(1.0), || {}, |_| {});
+        let (sender, mut values) = tokio::sync::mpsc::unbounded_channel();
+        let started = watch.clone();
+        std::thread::spawn(move || {
+            advance(&started, 2.0);
+            started.end_after_delivery();
+            started
+                .start(move |call, _context| {
+                    if let WatchCall::Value { value, .. } = call {
+                        let _ = sender.send(value);
+                    }
+                    async { Ok(()) }
+                })
+                .unwrap();
+        })
+        .join()
+        .unwrap();
+        current_thread_runtime().block_on(within_guard(async {
+            assert_eq!(values.recv().await, Some(Json::from(2.0)));
+            assert_eq!(watch.closed().await, WatchEnd::Ended);
+        }));
+    }
+
+    /// A watch whose spawner drops the delivery of the rest (its event loop stopped) keeps it pending and never ends,
+    /// as a promise of a stopped event loop, and the drop schedules nothing again.
+    #[test]
+    fn ending_after_delivery_with_a_spawner_that_drops_it_stays_pending() {
+        let watch = Watch::with_spawn(Json::from(1.0), || {}, |_| {}, Arc::new(drop));
+        let delivered = Arc::new(AtomicBool::new(false));
+        let seen = delivered.clone();
+        watch
+            .start(move |_call, _context| {
+                seen.store(true, Ordering::SeqCst);
+                async { Ok(()) }
+            })
+            .unwrap();
+        advance(&watch, 2.0);
+        watch.end_after_delivery();
+        let state = watch.lifecycle.state.lock();
+        assert!(!state.scheduled && !state.running && state.end.is_none());
+        drop(state);
+        let closed = current_thread_runtime().block_on(async {
+            tokio::time::timeout(std::time::Duration::from_millis(50), watch.closed()).await
+        });
+        assert!(closed.is_err());
+        assert!(!delivered.load(Ordering::SeqCst));
     }
 
     #[test]
