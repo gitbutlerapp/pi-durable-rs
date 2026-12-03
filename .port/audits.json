@@ -672,10 +672,10 @@
   "result": "3 findings, fix task fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1"
  },
  "fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1": {
-  "status": "todo",
+  "status": "running",
   "commit": "181a98822faef8795e611f23c87b3e03a3225aff",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
