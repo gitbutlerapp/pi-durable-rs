@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T01:29:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:43:22+01:00; do not edit.
 
 ## Status
 
 The port is nothing left to start since 2026-12-03T01:23:34+01:00.
 
-Tasks: 240 done, 0 failed, 1 deferred, 0 running, 0 todo, of 241.
+Tasks: 240 done, 0 failed, 1 deferred, 0 running, 8 todo, of 249.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 93 done
-- Phase 5: 21 of 21 done
+- Phase 5: 21 of 29 done
 
 ## Next
 
-Ready: none.
-All tasks of phases 0 to 5 are done or deferred: once `cargo test --workspace` and scripts/golden-read.sh pass on main, the daily upstream sync can start (RUNBOOK.md, 'After the port').
+Ready: verify-case-map, verify-decisions, verify-golden-write, verify-linux.
 
 ## For David
 
@@ -919,15 +918,6 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 
 ## Last events
 
-- 2026-12-03T00:38:16+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, state=done, outcome=DONE
-- 2026-12-03T00:38:16+01:00 audit-claim task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, attempt=1
-- 2026-12-03T00:38:16+01:00 started task=audit:fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, agent=2892
-- 2026-12-03T00:41:12+01:00 fix-added task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, source=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, findings=3
-- 2026-12-03T00:41:12+01:00 audit-done task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, findings=3, fix=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1
-- 2026-12-03T00:41:12+01:00 finished task=audit:fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, state=done, outcome=AUDITED
-- 2026-12-03T00:41:12+01:00 claim task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, slot=2, attempt=1
-- 2026-12-03T00:41:12+01:00 started task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, agent=2893
-- 2026-12-03T00:41:29+01:00 notes-added task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, text=tests per finding; Progress spawner; no-blocking rule in PORTING.md; audited
 - 2026-12-03T00:54:43+01:00 done task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, commit=de61a9b2034aea37b44de0d1a63c98e0ca321674
 - 2026-12-03T00:54:43+01:00 finished task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, state=done, outcome=DONE
 - 2026-12-03T01:03:50+01:00 done task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, commit=181a98822faef8795e611f23c87b3e03a3225aff
@@ -949,3 +939,12 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 - 2026-12-03T01:23:34+01:00 all-done 
 - 2026-12-03T01:29:40+01:00 port-checks task=guard, commit=c04e60df, text=On main c04e60df: cargo test --workspace passed (5,639 passed, 0 failed, 113 ignored); scripts/golden-read.sh PASSED on a fresh read-only copy of the app database (the TypeScript and Rust dumps match, every record reads, and every record Rust rewrites writes back as stored).
 - 2026-12-03T01:29:40+01:00 for-david task=guard, item=The port is complete at main c04e60df: all 240 tasks of phases 0 to 5 are done (1 deferred), cargo test --workspace passes (5,639 tests, 0 failed, 113 ignored) and scripts/golden-read.sh passes on a fresh copy of the app database. The daily upstream sync (PLAN.md section 8, RUNBOOK.md 'After the port') can start. The golden read's report-only lines: Rust's typed pi.agent shape writes cwd after tools and modelTools where stored values (built by JS mutation) have it before, pi.live tool entries write status before taskId, and fields newer than the pin (cacheRetention, durationMs) are not in the types. Rust never writes these documents back typed, so stored data stays identical.
+- 2026-12-03T09:43:22+01:00 task-added task=verify-case-map, text=Map every upstream case to one state: passing, skipped, ignored or unmapped
+- 2026-12-03T09:43:22+01:00 task-added task=verify-skips-resource-loader, text=Recheck the 46 skipped resource-loader cases; port what the app relies on
+- 2026-12-03T09:43:22+01:00 task-added task=verify-skips-settings-manager, text=Recheck the 38 skipped settings-manager cases; port what the app relies on
+- 2026-12-03T09:43:22+01:00 task-added task=verify-skips-providers, text=Recheck the phase 7 and credentials ignores in pi-ai and pi-coding-agent
+- 2026-12-03T09:43:22+01:00 task-added task=verify-skips-rest, text=Recheck the remaining skips: js-only, codemode portable, pi-durable ignores
+- 2026-12-03T09:43:22+01:00 task-added task=verify-decisions, text=Prepare the For David list for decision in one file
+- 2026-12-03T09:43:22+01:00 task-added task=verify-golden-write, text=Golden read: compare the bytes Rust and TypeScript write for every document and entry kind
+- 2026-12-03T09:43:22+01:00 task-added task=verify-linux, text=Run the workspace tests, differential tests and scenarios on Linux
+- 2026-12-03T09:43:22+01:00 decision task=guard, text=David, 2026-12-03: verify first (steps 1 to 5 of the verification plan, as tasks with audits), then the daily upstream sync, which stays on hold until he says go.
