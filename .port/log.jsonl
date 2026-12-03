@@ -1904,3 +1904,4 @@
 {"time": "2026-12-03T11:03:04+01:00", "event": "audit-claim", "task": "verify-skips-rest", "attempt": 1}
 {"time": "2026-12-03T11:08:20+01:00", "event": "started", "task": "fix-fix-fix-verify-decisions-1-1-1", "agent": 2934}
 {"time": "2026-12-03T11:08:20+01:00", "event": "started", "task": "audit:verify-skips-rest", "agent": 2935}
+{"time": "2026-12-03T11:08:40+01:00", "event": "notes-added", "task": "fix-diff-chord-delta-2", "text": "also the pi_yaml_diff lone-surrogate flake in pi-oracle's reply parsing"}

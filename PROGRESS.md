@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:08:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:08:40+01:00; do not edit.
 
 ## Status
 
@@ -937,7 +937,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T10:40:45+01:00 fix-added task=fix-verify-skips-settings-manager-1, source=verify-skips-settings-manager, findings=1
 - 2026-12-03T10:54:02+01:00 decision task=verify-skips-settings-manager, text=The settings.json read lock (proper-lockfile) is on the app's read path, so it is ported to match Node; writing, setters and other getters stay out. Supervisor's call under 'identical behaviour wins'; not a For David item.
 - 2026-12-03T10:54:10+01:00 done task=fix-fix-verify-decisions-1-1, commit=7ee96612eb04c6c3b2d2f76e36a7e8babefed3e0
 - 2026-12-03T10:54:10+01:00 finished task=fix-fix-verify-decisions-1-1, state=done, outcome=DONE
@@ -967,3 +966,4 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:03:04+01:00 audit-claim task=verify-skips-rest, attempt=1
 - 2026-12-03T11:08:20+01:00 started task=fix-fix-fix-verify-decisions-1-1-1, agent=2934
 - 2026-12-03T11:08:20+01:00 started task=audit:verify-skips-rest, agent=2935
+- 2026-12-03T11:08:40+01:00 notes-added task=fix-diff-chord-delta-2, text=also the pi_yaml_diff lone-surrogate flake in pi-oracle's reply parsing
