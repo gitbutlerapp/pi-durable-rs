@@ -1883,3 +1883,6 @@
 {"time": "2026-12-03T10:54:12+01:00", "event": "claim", "task": "fix-verify-skips-settings-manager-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-03T10:54:12+01:00", "event": "claim", "task": "fix-verify-skips-resource-loader-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-03T10:54:12+01:00", "event": "audit-claim", "task": "fix-fix-verify-decisions-1-1", "attempt": 1}
+{"time": "2026-12-03T10:57:12+01:00", "event": "started", "task": "fix-verify-skips-settings-manager-1", "agent": 2929}
+{"time": "2026-12-03T10:57:12+01:00", "event": "started", "task": "fix-verify-skips-resource-loader-1", "agent": 2930}
+{"time": "2026-12-03T10:57:12+01:00", "event": "started", "task": "audit:fix-fix-verify-decisions-1-1", "agent": 2931}
