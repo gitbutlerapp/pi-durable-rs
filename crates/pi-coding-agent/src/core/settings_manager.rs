@@ -11,9 +11,10 @@
 //! `cloneModifiedNestedFields`, `assertProjectTrustedForWrite`, the modified-field sets, `writeQueue`,
 //! `globalSettingsLoadError` and `projectSettingsLoadError` (only `save` reads them), and `getOrCreateDeviceId`:
 //! writing settings is out of scope.
-//! Not ported: `FileSettingsStorage.acquireLockSyncWithRetry` and the proper-lockfile lock `withLock` takes: locking
-//! is out of scope. [`FileSettingsStorage::with_lock`] reads the file without a lock, and fails with
-//! [`SettingsLoadError::WriteNotPorted`] when its callback asks it to write.
+//! [`FileSettingsStorage::with_lock`] reads an existing settings file under upstream's proper-lockfile lock (the
+//! `settings.json.lock` directory, auth_storage.rs's `lockfile` port, `realpath: false`), taken with
+//! `acquireLockSyncWithRetry`'s 10 attempts 20 ms apart, so a pi process that writes the file under the same lock is
+//! never read half way. It fails with [`SettingsLoadError::WriteNotPorted`] when its callback asks it to write.
 //! Not ported: the other getters (`getSessionDir`, `getShellPath`, `getRetrySettings`, `getHttpIdleTimeoutMs`,
 //! `getCacheWarmingMode`, `getExternalEditorCommand`, `getTuiMode`, `getTerminalCapabilityOverrides` and the rest),
 //! `parseTimeoutSetting`, `getToolListError`, `CACHE_WARMING_MODES` and `DEFAULT_COMPACTION_TOKEN_SETTINGS`: the app
@@ -51,7 +52,7 @@ use serde_json::{Map, Value};
 
 pub use super::settings_schema::{DefaultProjectTrust, PackageSource, Settings};
 
-use super::auth_storage::ErrnoException;
+use super::auth_storage::{ErrnoException, lockfile};
 use super::settings_defaults::SETTINGS_DEFAULTS;
 use crate::config::{CONFIG_DIR_NAME, get_agent_dir};
 use crate::utils::paths::{FileUrlToPathError, PathInputOptions, native, resolve_path};
@@ -197,7 +198,7 @@ pub struct SettingsManagerCreateOptions {
     pub project_trusted: Option<bool>,
 }
 
-/// Why a settings file did not load: what `readFileSync`, `JSON.parse` or `migrateSettings` throws.
+/// Why a settings file did not load: what the settings lock, `readFileSync`, `JSON.parse` or `migrateSettings` throws.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SettingsLoadError {
     #[error(transparent)]
@@ -314,6 +315,31 @@ impl FileSettingsStorage {
             project_settings_path: native::join(&[&resolved_cwd, CONFIG_DIR_NAME, "settings.json"]),
         })
     }
+
+    fn acquire_lock_sync_with_retry(path: &str) -> Result<lockfile::ReleaseSync, ErrnoException> {
+        let max_attempts = 10;
+        let delay = std::time::Duration::from_millis(20);
+        let mut attempt = 1;
+        loop {
+            match lockfile::lock_sync(
+                path,
+                lockfile::LockOptions {
+                    realpath: Some(false),
+                    ..lockfile::LockOptions::default()
+                },
+            ) {
+                Ok(release) => return Ok(release),
+                Err(error) => {
+                    if error.code.as_deref() != Some("ELOCKED") || attempt == max_attempts {
+                        return Err(error);
+                    }
+                    // Sleep synchronously to avoid changing callers to async.
+                    std::thread::sleep(delay);
+                }
+            }
+            attempt += 1;
+        }
+    }
 }
 
 impl SettingsStorage for FileSettingsStorage {
@@ -327,16 +353,29 @@ impl SettingsStorage for FileSettingsStorage {
             SettingsScope::Project => &self.project_settings_path,
         };
 
+        // Only create directory and lock if file exists or we need to write
         let file_exists = Path::new(path).exists();
-        let current = if file_exists {
-            Some(read_file_utf8(path)?)
+        let release = if file_exists {
+            Some(Self::acquire_lock_sync_with_retry(path)?)
         } else {
             None
         };
-        match f(current.as_deref()) {
-            None => Ok(()),
-            Some(_) => Err(SettingsLoadError::WriteNotPorted),
+        let result = (|| -> Result<(), SettingsLoadError> {
+            let current = if file_exists {
+                Some(read_file_utf8(path)?)
+            } else {
+                None
+            };
+            match f(current.as_deref()) {
+                None => Ok(()),
+                Some(_) => Err(SettingsLoadError::WriteNotPorted),
+            }
+        })();
+        // `finally`: an error releasing the lock replaces the result, as a throw in `finally` does.
+        if let Some(release) = release {
+            release()?;
         }
+        result
     }
 }
 

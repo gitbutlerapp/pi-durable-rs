@@ -27,7 +27,8 @@
 //!   TypeScript processes exclude each other. Not ported from it: `retries` (every caller passes 0), `unlock`,
 //!   `check`, custom `fs` and `lockfilePath`, and the exit hook that removes held locks; a [`lockfile::Release`]
 //!   that is dropped without being called removes its lock instead. The synchronous lock has no mtime updates:
-//!   upstream's never run either, since `withLock` releases the lock before the event loop runs again.
+//!   upstream's never run either, since `withLock` releases the lock before the event loop runs again. Every
+//!   synchronous lock probes the mtime precision, as upstream's does on the copy of `fs` it makes for each call.
 //! - `vi.spyOn(lockfile, "lock")` and `vi.spyOn(lockfile, "lockSync")` are [`lockfile::stub_lock`] and
 //!   [`lockfile::stub_lock_sync`], which hold for the calling thread only. They exist only with the `test-hooks`
 //!   feature, which pi-coding-agent's own tests turn on.
@@ -1561,8 +1562,21 @@ pub mod lockfile {
 
     static PRECISION: OnceLock<Precision> = OnceLock::new();
 
-    fn probe(file: &str) -> Result<(f64, Precision), ErrnoException> {
-        if let Some(precision) = PRECISION.get() {
+    /// Which `fs` a lock runs on, as far as `probe` tells them apart: `lock` uses the module's own `fs`, which keeps
+    /// the probed precision for the next lock, and `lockSync` a copy of `fs` made for that one call
+    /// (`createSyncFs`), so every synchronous lock probes again and keeps nothing.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Fs {
+        Shared,
+        SyncCopy,
+    }
+
+    fn probe(file: &str, fs: Fs) -> Result<(f64, Precision), ErrnoException> {
+        let cached = match fs {
+            Fs::Shared => PRECISION.get(),
+            Fs::SyncCopy => None,
+        };
+        if let Some(precision) = cached {
             let metadata = stat(file).map_err(|(_, error)| error)?;
             return Ok((mtime_ms(&metadata), *precision));
         }
@@ -1577,7 +1591,10 @@ pub mod lockfile {
         } else {
             Precision::Milliseconds
         };
-        let _ = PRECISION.set(precision);
+        // Cache the precision in a non-enumerable way
+        if fs == Fs::Shared {
+            let _ = PRECISION.set(precision);
+        }
         Ok((mtime, precision))
     }
 
@@ -1589,7 +1606,7 @@ pub mod lockfile {
         }
     }
 
-    fn acquire_lock(file: &str, stale: f64) -> Result<(f64, Precision), ErrnoException> {
+    fn acquire_lock(file: &str, stale: f64, fs: Fs) -> Result<(f64, Precision), ErrnoException> {
         let lockfile_path = get_lock_file(file);
 
         // Use mkdir to create the lockfile (atomic operation)
@@ -1597,7 +1614,7 @@ pub mod lockfile {
             Ok(()) => {
                 // At this point, we acquired the lock!
                 // Probe the mtime precision
-                return probe(&lockfile_path).inspect_err(|_| {
+                return probe(&lockfile_path, fs).inspect_err(|_| {
                     // If it failed, try to remove the lock..
                     let _ = std::fs::remove_dir(&lockfile_path);
                 });
@@ -1617,7 +1634,9 @@ pub mod lockfile {
         match stat(&lockfile_path) {
             // Retry if the lockfile has been removed (meanwhile)
             // Skip stale check to avoid recursiveness
-            Err((error, _)) if error.kind() == io::ErrorKind::NotFound => acquire_lock(file, 0.0),
+            Err((error, _)) if error.kind() == io::ErrorKind::NotFound => {
+                acquire_lock(file, 0.0, fs)
+            }
             Err((_, error)) => Err(error),
             Ok(metadata) => {
                 if !is_lock_stale(&metadata, stale) {
@@ -1626,7 +1645,7 @@ pub mod lockfile {
                 // If it's stale, remove it and try again!
                 // Skip stale check to avoid recursiveness
                 remove_lock(file)?;
-                acquire_lock(file, 0.0)
+                acquire_lock(file, 0.0, fs)
             }
         }
     }
@@ -1802,7 +1821,7 @@ pub mod lockfile {
             let resolved = resolve_options(&options);
             // Resolve to a canonical file path
             let file = resolve_canonical_path(&file, resolved.realpath)?;
-            let (mtime, _precision) = acquire_lock(&file, resolved.stale)?;
+            let (mtime, _precision) = acquire_lock(&file, resolved.stale, Fs::Shared)?;
 
             // We now own the lock
             let state = Arc::new(Mutex::new(LockState {
@@ -1837,7 +1856,7 @@ pub mod lockfile {
     ) -> Result<ReleaseSync, ErrnoException> {
         let resolved = resolve_options(&options);
         let file = resolve_canonical_path(file, resolved.realpath)?;
-        let (mtime, _precision) = acquire_lock(&file, resolved.stale)?;
+        let (mtime, _precision) = acquire_lock(&file, resolved.stale, Fs::SyncCopy)?;
         let held = HeldLock {
             file,
             state: Arc::new(Mutex::new(LockState {

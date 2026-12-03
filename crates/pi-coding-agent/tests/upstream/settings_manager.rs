@@ -2,7 +2,8 @@
 //!
 //! Partly ported: the cases that read settings (loading, migration, merging, project trust, reload and load errors).
 //! The cases that write settings or read through a getter other than the ported ones are out of scope
-//! (tasks.toml, ca-skills-context); each has a skip line below.
+//! (tasks.toml, ca-skills-context); each has a skip line below. The Rust-only `settings_lock` cases at the end check
+//! the settings.json lock against upstream run by the oracle; no upstream case covers it.
 //!
 //! Upstream's tests share `<process.cwd()>/test-settings-tmp`; each Rust test has a temp dir of its own, so they run
 //! in parallel.
@@ -529,5 +530,330 @@ mod settingsmanager {
         // skip: should return an absolute shellPath unchanged: out-of-scope: getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
         // skip: should expand ~ in shellPath: out-of-scope: getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
         // skip: should expand a bare ~ in shellPath: out-of-scope: getShellPath is not ported, and the app calls only SettingsManager.create(cwd, agentDir).getSkillPaths() in server/src/agent.ts
+    }
+}
+
+/// Rust-only cases: no upstream case covers the proper-lockfile lock `FileSettingsStorage.withLock` takes before it
+/// reads a settings file. Each compares Rust with upstream's `SettingsManager.create` run by the oracle on the same
+/// files, and the locks cross between the two processes as `settings.json.lock` directories.
+mod settings_lock {
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant, UNIX_EPOCH};
+
+    use pi_coding_agent::core::auth_storage::lockfile::{self, LockOptions, ReleaseSync};
+    use pi_coding_agent::core::settings_manager::{SettingsError, SettingsLoadError};
+
+    use super::settingsmanager::{Fixture, setup};
+    use super::*;
+
+    const SETTINGS_MANAGER: &str = "packages/coding-agent/src/core/settings-manager.ts";
+
+    fn no_realpath() -> LockOptions {
+        LockOptions {
+            realpath: Some(false),
+            ..LockOptions::default()
+        }
+    }
+
+    /// `lockfile.lockSync(path, { realpath: false })` in the oracle's Node process, which holds it until
+    /// [`node_unlock`].
+    fn node_lock(path: &str) {
+        pi_oracle::Oracle::shared()
+            .call(
+                "proper-lockfile",
+                "lockSync",
+                &[json!(path), json!({ "realpath": false })],
+            )
+            .unwrap();
+    }
+
+    fn node_unlock(path: &str) {
+        pi_oracle::Oracle::shared()
+            .call(
+                "proper-lockfile",
+                "unlockSync",
+                &[json!(path), json!({ "realpath": false })],
+            )
+            .unwrap();
+    }
+
+    /// Upstream's `SettingsManager.create(projectDir, agentDir)` in the oracle: its merged settings and the errors it
+    /// recorded, as [`rust_result`] gives Rust's.
+    fn node_result(f: &Fixture) -> Value {
+        let manager = pi_oracle::Oracle::shared()
+            .call(
+                SETTINGS_MANAGER,
+                "SettingsManager.create",
+                &[json!(f.project_dir), json!(f.agent_dir)],
+            )
+            .unwrap();
+        let errors: Vec<Value> = manager["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                let error = &entry["error"];
+                json!({
+                    "scope": entry["scope"],
+                    "path": entry["path"],
+                    "name": error["name"],
+                    "message": error["message"],
+                    "code": error["props"]["code"],
+                })
+            })
+            .collect();
+        json!({
+            "settings": manager["settings"],
+            "errors": errors,
+        })
+    }
+
+    fn rust_error(error: &SettingsError) -> Value {
+        let SettingsLoadError::Fs(errno) = &error.error else {
+            panic!("not a file system error: {:?}", error.error);
+        };
+        json!({
+            "scope": error.scope.as_str(),
+            "path": error.path,
+            "name": "Error",
+            "message": errno.message,
+            "code": errno.code,
+        })
+    }
+
+    fn rust_result(f: &Fixture) -> Value {
+        let mut manager = f.create();
+        let errors: Vec<Value> = manager.drain_errors().iter().map(rust_error).collect();
+        json!({ "settings": manager.get_settings().unwrap(), "errors": errors })
+    }
+
+    fn write_both(f: &Fixture) {
+        write(&f.global_settings_path(), &json!({ "theme": "global" }));
+        write(
+            &f.project_settings_path(),
+            &json!({ "skills": ["project"] }),
+        );
+    }
+
+    fn lock_dir(path: &str) -> String {
+        format!("{path}.lock")
+    }
+
+    #[test]
+    fn a_lock_held_by_node_makes_the_read_leave_out_that_file_with_upstreams_error() {
+        let f = setup();
+        write_both(&f);
+        let global = f.global_settings_path();
+        node_lock(&global);
+
+        let started = Instant::now();
+        let rust = rust_result(&f);
+        let waited = started.elapsed();
+        let node = node_result(&f);
+        node_unlock(&global);
+
+        assert_eq!(
+            rust,
+            json!({
+                "settings": { "skills": ["project"] },
+                "errors": [{
+                    "scope": "global",
+                    "path": global,
+                    "name": "Error",
+                    "message": "Lock file is already being held",
+                    "code": "ELOCKED",
+                }],
+            })
+        );
+        assert_eq!(rust, node);
+        // 10 attempts, 20 ms apart.
+        assert!(
+            waited >= Duration::from_millis(180),
+            "gave up after {waited:?}"
+        );
+        assert!(!fs::exists(lock_dir(&global)).unwrap());
+    }
+
+    #[test]
+    fn a_lock_held_by_rust_makes_node_leave_out_that_file() {
+        let f = setup();
+        write_both(&f);
+        let project = f.project_settings_path();
+        let release = lockfile::lock_sync(&project, no_realpath()).unwrap();
+
+        let node = node_result(&f);
+        let rust = rust_result(&f);
+        release().unwrap();
+
+        assert_eq!(
+            node,
+            json!({
+                "settings": { "theme": "global" },
+                "errors": [{
+                    "scope": "project",
+                    "path": project,
+                    "name": "Error",
+                    "message": "Lock file is already being held",
+                    "code": "ELOCKED",
+                }],
+            })
+        );
+        assert_eq!(rust, node);
+        assert!(!fs::exists(lock_dir(&project)).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unwritable_settings_folder_gives_upstreams_result() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let f = setup();
+        write_both(&f);
+        let global = f.global_settings_path();
+        fs::set_permissions(&f.agent_dir, fs::Permissions::from_mode(0o555)).unwrap();
+
+        let rust = rust_result(&f);
+        let node = node_result(&f);
+        fs::set_permissions(&f.agent_dir, fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(
+            rust,
+            json!({
+                "settings": { "skills": ["project"] },
+                "errors": [{
+                    "scope": "global",
+                    "path": global,
+                    "name": "Error",
+                    "message": format!("EACCES: permission denied, mkdir '{global}.lock'"),
+                    "code": "EACCES",
+                }],
+            })
+        );
+        assert_eq!(rust, node);
+    }
+
+    #[test]
+    fn the_lock_directory_is_gone_after_a_normal_read() {
+        let f = setup();
+        write_both(&f);
+
+        let rust = rust_result(&f);
+
+        assert_eq!(
+            rust,
+            json!({ "settings": { "theme": "global", "skills": ["project"] }, "errors": [] })
+        );
+        assert_eq!(rust, node_result(&f));
+        assert!(!fs::exists(lock_dir(&f.global_settings_path())).unwrap());
+        assert!(!fs::exists(lock_dir(&f.project_settings_path())).unwrap());
+    }
+
+    #[test]
+    fn a_missing_settings_file_takes_no_lock() {
+        let f = setup();
+        // Only create directory and lock if file exists: a lock held on a missing file is not waited for.
+        let global = f.global_settings_path();
+        fs::create_dir(lock_dir(&global)).unwrap();
+        let rust = rust_result(&f);
+        assert_eq!(rust, json!({ "settings": {}, "errors": [] }));
+        assert_eq!(rust, node_result(&f));
+        assert!(fs::exists(lock_dir(&global)).unwrap());
+    }
+
+    #[test]
+    fn the_read_waits_for_a_lock_released_during_its_retries() {
+        let f = setup();
+        write_both(&f);
+        let global = f.global_settings_path();
+        let release = lockfile::lock_sync(&global, no_realpath()).unwrap();
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(60));
+            release().unwrap();
+        });
+
+        let rust = rust_result(&f);
+        releaser.join().unwrap();
+
+        assert_eq!(
+            rust,
+            json!({ "settings": { "theme": "global", "skills": ["project"] }, "errors": [] })
+        );
+    }
+
+    #[test]
+    fn a_stale_lock_is_taken_over() {
+        let f = setup();
+        write_both(&f);
+        let global = f.global_settings_path();
+        // A lock not updated for more than proper-lockfile's default 10 seconds, as a crashed process leaves it.
+        let make_stale_lock = || {
+            fs::create_dir(lock_dir(&global)).unwrap();
+            let old = std::time::SystemTime::now() - Duration::from_secs(20);
+            fs::File::open(lock_dir(&global))
+                .unwrap()
+                .set_modified(old)
+                .unwrap();
+        };
+
+        make_stale_lock();
+        let rust = rust_result(&f);
+        assert!(!fs::exists(lock_dir(&global)).unwrap());
+        make_stale_lock();
+        let node = node_result(&f);
+        assert!(!fs::exists(lock_dir(&global)).unwrap());
+
+        assert_eq!(
+            rust,
+            json!({ "settings": { "theme": "global", "skills": ["project"] }, "errors": [] })
+        );
+        assert_eq!(rust, node);
+    }
+
+    #[test]
+    fn the_read_holds_the_lock_with_the_probed_mtime_until_it_has_read() {
+        let f = setup();
+        write_both(&f);
+        // What the stub saw of each lock: the file, `realpath`, and the milliseconds of the lock directory's mtime
+        // when the read released it.
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let record = seen.clone();
+        lockfile::stub_lock_sync(Some(Arc::new(move |file: &str, options: LockOptions| {
+            let realpath = options.realpath;
+            let release = lockfile::original_lock_sync(file, options)?;
+            let file = file.to_owned();
+            let record = record.clone();
+            let wrapped: ReleaseSync = Box::new(move || {
+                let mtime = fs::metadata(lock_dir(&file))
+                    .unwrap()
+                    .modified()
+                    .unwrap()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_millis();
+                record.lock().unwrap().push(json!({
+                    "file": file,
+                    "realpath": realpath,
+                    "mtimeMs": (mtime % 1000) as u64,
+                }));
+                release()
+            });
+            Ok(wrapped)
+        })));
+
+        let rust = rust_result(&f);
+        lockfile::stub_lock_sync(None);
+
+        assert_eq!(
+            rust,
+            json!({ "settings": { "theme": "global", "skills": ["project"] }, "errors": [] })
+        );
+        // `lockSync` probes the mtime precision on every lock: it sets the mtime to the next second plus 5 ms.
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                json!({ "file": f.global_settings_path(), "realpath": false, "mtimeMs": 5 }),
+                json!({ "file": f.project_settings_path(), "realpath": false, "mtimeMs": 5 }),
+            ]
+        );
     }
 }
