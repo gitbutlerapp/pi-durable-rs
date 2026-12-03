@@ -1856,3 +1856,5 @@
 {"time": "2026-12-03T10:36:53+01:00", "event": "fix-added", "task": "fix-verify-case-map-1", "source": "verify-case-map", "findings": 2}
 {"time": "2026-12-03T10:36:53+01:00", "event": "audit-done", "task": "verify-case-map", "findings": 2, "fix": "fix-verify-case-map-1"}
 {"time": "2026-12-03T10:36:53+01:00", "event": "finished", "task": "audit:verify-case-map", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-03T10:36:54+01:00", "event": "audit-done", "task": "verify-golden-write", "findings": 0, "fix": ""}
+{"time": "2026-12-03T10:36:54+01:00", "event": "finished", "task": "audit:verify-golden-write", "state": "done", "outcome": "AUDITED"}

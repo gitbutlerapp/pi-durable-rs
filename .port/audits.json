@@ -707,11 +707,11 @@
   "result": "2 findings, fix task fix-verify-case-map-1"
  },
  "verify-golden-write": {
-  "status": "running",
+  "status": "done",
   "commit": "5ab2bcdd962209ae1561cfff1183b48119878b82",
-  "agent": 2922,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  },
  "verify-skips-resource-loader": {
   "status": "todo",

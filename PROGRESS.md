@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:36:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:36:54+01:00; do not edit.
 
 ## Status
 
@@ -664,7 +664,7 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
-| verify-golden-write | running |  |  |
+| verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
 | verify-skips-resource-loader | todo |  |  |
 | verify-skips-settings-manager | todo |  |  |
 
@@ -928,8 +928,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
 ## Last events
 
-- 2026-12-03T10:24:50+01:00 started task=audit:verify-case-map, agent=2919
-- 2026-12-03T10:25:02+01:00 done task=verify-golden-write, commit=5ab2bcdd962209ae1561cfff1183b48119878b82
 - 2026-12-03T10:25:02+01:00 finished task=verify-golden-write, state=done, outcome=DONE
 - 2026-12-03T10:25:03+01:00 claim task=verify-skips-rest, slot=3, attempt=1
 - 2026-12-03T10:25:03+01:00 started task=verify-skips-rest, agent=2920
@@ -958,3 +956,5 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 - 2026-12-03T10:36:53+01:00 fix-added task=fix-verify-case-map-1, source=verify-case-map, findings=2
 - 2026-12-03T10:36:53+01:00 audit-done task=verify-case-map, findings=2, fix=fix-verify-case-map-1
 - 2026-12-03T10:36:53+01:00 finished task=audit:verify-case-map, state=done, outcome=AUDITED
+- 2026-12-03T10:36:54+01:00 audit-done task=verify-golden-write, findings=0, fix=
+- 2026-12-03T10:36:54+01:00 finished task=audit:verify-golden-write, state=done, outcome=AUDITED
