@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:24:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:24:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 243 done, 0 failed, 2 deferred, 1 running, 4 todo, of 250.
+Tasks: 243 done, 0 failed, 2 deferred, 4 running, 1 todo, of 250.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 243 done, 0 failed, 2 deferred, 1 running, 4 todo, of 250.
 
 ## Next
 
-Ready: verify-skips-resource-loader, verify-skips-settings-manager, verify-skips-providers, verify-skips-rest.
-Running: verify-golden-write (agent 2911, slot 3).
+Ready: verify-skips-rest.
+Running: verify-skips-resource-loader (agent 2916, slot 1), verify-skips-settings-manager (agent 2917, slot 2), verify-skips-providers (agent 2918, slot 4), verify-golden-write (agent 2911, slot 3).
 
 ## For David
 
@@ -671,7 +671,7 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| verify-case-map | todo |  |  |
+| verify-case-map | running |  |  |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 
 ## Done
@@ -931,14 +931,6 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 
 ## Last events
 
-- 2026-12-03T09:43:26+01:00 go project=pi-durable-rust
-- 2026-12-03T09:43:26+01:00 claim task=verify-case-map, slot=1, attempt=1
-- 2026-12-03T09:43:26+01:00 claim task=verify-decisions, slot=2, attempt=1
-- 2026-12-03T09:43:26+01:00 claim task=verify-golden-write, slot=3, attempt=1
-- 2026-12-03T09:43:26+01:00 claim task=verify-linux, slot=4, attempt=1
-- 2026-12-03T09:43:27+01:00 started task=verify-case-map, agent=2909
-- 2026-12-03T09:43:27+01:00 started task=verify-decisions, agent=2910
-- 2026-12-03T09:43:27+01:00 started task=verify-golden-write, agent=2911
 - 2026-12-03T09:43:27+01:00 started task=verify-linux, agent=2912
 - 2026-12-03T09:54:36+01:00 done task=verify-decisions, commit=f7dad5b173003850a5404793a9d9c091b60505e7
 - 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D1: the app's pi-durable patch. Upstream it first, carry it as patches/, or drop it. The app's DB already holds what the patch writes: 545 pi.agent values with a top-level cacheRetention and 314 pi.compaction entries with durationMs. Recommended: upstream first, with patches/ as the fallback.
@@ -961,3 +953,11 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 - 2026-12-03T10:20:40+01:00 decision task=verify-linux, text=David, 2026-12-03: stop running stuff on butbox. verify-linux is deferred and its agent cancelled; nothing of the port runs on butbox.
 - 2026-12-03T10:24:48+01:00 done task=verify-case-map, commit=eb6b7c531895cfa88fad6c8084dee4ec3f11a46c
 - 2026-12-03T10:24:48+01:00 finished task=verify-case-map, state=done, outcome=DONE
+- 2026-12-03T10:24:49+01:00 claim task=verify-skips-resource-loader, slot=1, attempt=1
+- 2026-12-03T10:24:49+01:00 claim task=verify-skips-settings-manager, slot=2, attempt=1
+- 2026-12-03T10:24:49+01:00 claim task=verify-skips-providers, slot=4, attempt=1
+- 2026-12-03T10:24:49+01:00 audit-claim task=verify-case-map, attempt=1
+- 2026-12-03T10:24:49+01:00 started task=verify-skips-resource-loader, agent=2916
+- 2026-12-03T10:24:49+01:00 started task=verify-skips-settings-manager, agent=2917
+- 2026-12-03T10:24:50+01:00 started task=verify-skips-providers, agent=2918
+- 2026-12-03T10:24:50+01:00 started task=audit:verify-case-map, agent=2919

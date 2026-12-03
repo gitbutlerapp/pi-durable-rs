@@ -1823,3 +1823,7 @@
 {"time": "2026-12-03T10:24:49+01:00", "event": "claim", "task": "verify-skips-settings-manager", "slot": 2, "attempt": 1}
 {"time": "2026-12-03T10:24:49+01:00", "event": "claim", "task": "verify-skips-providers", "slot": 4, "attempt": 1}
 {"time": "2026-12-03T10:24:49+01:00", "event": "audit-claim", "task": "verify-case-map", "attempt": 1}
+{"time": "2026-12-03T10:24:49+01:00", "event": "started", "task": "verify-skips-resource-loader", "agent": 2916}
+{"time": "2026-12-03T10:24:49+01:00", "event": "started", "task": "verify-skips-settings-manager", "agent": 2917}
+{"time": "2026-12-03T10:24:50+01:00", "event": "started", "task": "verify-skips-providers", "agent": 2918}
+{"time": "2026-12-03T10:24:50+01:00", "event": "started", "task": "audit:verify-case-map", "agent": 2919}
