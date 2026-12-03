@@ -1837,3 +1837,4 @@
 {"time": "2026-12-03T10:26:07+01:00", "event": "audit-reset", "task": "fix-verify-decisions-1", "text": "claimed by a loop run that was aborted before start_agent; no agent existed"}
 {"time": "2026-12-03T10:26:08+01:00", "event": "audit-claim", "task": "fix-verify-decisions-1", "attempt": 1}
 {"time": "2026-12-03T10:26:08+01:00", "event": "started", "task": "audit:fix-verify-decisions-1", "agent": 2921}
+{"time": "2026-12-03T10:26:24+01:00", "event": "decision", "task": "verify-linux", "text": "Never run builds or tests on butbox (a t3.medium: 2 vCPUs, 3.8 GB RAM) without David's say-so. verify-linux's workspace build there ran it out of memory, and it had to be rebooted from the AWS console (chat 542259). ~/pdr-linux may still be on butbox."}

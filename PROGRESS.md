@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:26:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:26:24+01:00; do not edit.
 
 ## Status
 
@@ -933,7 +933,6 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 
 ## Last events
 
-- 2026-12-03T09:58:34+01:00 fix-added task=fix-verify-decisions-1, source=verify-decisions, findings=5
 - 2026-12-03T09:58:34+01:00 audit-done task=verify-decisions, findings=5, fix=fix-verify-decisions-1
 - 2026-12-03T09:58:34+01:00 finished task=audit:verify-decisions, state=done, outcome=AUDITED
 - 2026-12-03T09:58:35+01:00 claim task=fix-verify-decisions-1, slot=2, attempt=1
@@ -963,3 +962,4 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 - 2026-12-03T10:26:07+01:00 audit-reset task=fix-verify-decisions-1, text=claimed by a loop run that was aborted before start_agent; no agent existed
 - 2026-12-03T10:26:08+01:00 audit-claim task=fix-verify-decisions-1, attempt=1
 - 2026-12-03T10:26:08+01:00 started task=audit:fix-verify-decisions-1, agent=2921
+- 2026-12-03T10:26:24+01:00 decision task=verify-linux, text=Never run builds or tests on butbox (a t3.medium: 2 vCPUs, 3.8 GB RAM) without David's say-so. verify-linux's workspace build there ran it out of memory, and it had to be rebooted from the AWS console (chat 542259). ~/pdr-linux may still be on butbox.
