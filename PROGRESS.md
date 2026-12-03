@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T23:40:11+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T23:40:21+01:00; do not edit.
 
 ## Status
 
-The port is stopped since 2026-12-03T11:17:30+01:00.
+The port is running since 2026-12-03T23:40:21+01:00.
 
 Tasks: 252 done, 0 failed, 2 deferred, 0 running, 7 todo, of 261.
 - Phase 0: 11 of 11 done
@@ -28,7 +28,7 @@ Standing items (RUNBOOK.md, 'Nothing waits on David'):
 - Live smoke tests with your Anthropic and Codex subscriptions, real OAuth logins, and recording real provider traffic for fixtures.
 - Connecting the app's configured MCP servers (phase 5's live check).
 - Storage format surprises and unmapped upstream files, listed under 'Found during the port' when they happen.
-- Starting the daily upstream sync (RUNBOOK.md, 'After the port').
+- The daily upstream sync is disabled until you turn it on (your decision of 2026-12-03).
 
 Found during the port:
 
@@ -944,7 +944,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T11:08:51+01:00 done task=fix-verify-skips-settings-manager-1, commit=3b558141a0d6ea6fde7caad5f997eaa902dfa8d2
 - 2026-12-03T11:08:51+01:00 finished task=fix-verify-skips-settings-manager-1, state=done, outcome=DONE
 - 2026-12-03T11:08:51+01:00 for-david task=verify-skips-providers, item=audit finding [other] Many skip reasons say "port with a provider task" or "port with an OAuth flows task" for providers and flows the app never uses. Their reason should say the skip stays, for example "stays: phase 7, the app uses only anthropic and openai-codex". The files are anthropic_strict_tool_fallback.rs:736, cache_retention.rs (the 17 openai-responses and openai-completions ignores), fetch_option.rs:163/184/224/264/284, identity.rs:421/449/475/553, oauth_auth.rs (8 ignores), pre_generation_error.rs:73, provider_error_body_passthrough.rs:25, provider_error_body_regression.rs:172/193/226/249/287, provider_error_response.rs:200/210/220/240, sampling_options.rs (15 ignores), streaming_tool_arguments.rs:524-596 (9 ignores) and transcript_tool_changes.rs (17 ignores), all under crates/pi-ai/tests/upstream/. In crates/pi-coding-agent/tests/upstream/ they are model_runtime_auth_options.rs:262/337, model_runtime_classifiers.rs:230 and model_runtime_images.rs:178/515. Their 96 rows in sync/case-map.toml say the same. I checked the claims these reasons make, and they hold. The app's ACCOUNT_PROVIDERS are ["anthropic", "openai-codex"] (protocol.generated.ts:12). Sign-in uses catalog.getProvider(p).auth.oauth (accounts/setup.ts:19). Neither the app nor pi-durable calls getAuthOptions or isUsingSubscription. Codex sends no prompt_cache_retention and no samplingParams.
 - 2026-12-03T11:08:51+01:00 for-david task=verify-skips-providers, item=audit finding [other] crates/pi-ai/tests/upstream/fetch_option.rs:284, provider_error_body_passthrough.rs:25, crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:230, model_runtime_images.rs:178/515: these openrouter image reasons say "the app's providers have no image models". The catalog behind codemode `models.generateImages` holds every built-in image provider (openrouter, openai, github-copilot, opencode, vercel-ai-gateway, cloudflare-workers-ai), and they authenticate with env keys. Whether any of those keys is set for the app server is for David to say. I did not read credentials. Until he does, the reason should not claim the app has no image models.
@@ -974,3 +973,4 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:18:12+01:00 for-david task=guard, item=The port is paused (2026-12-03 11:17) at your request. Nothing runs until you say go. 7 tasks wait as todo; 4 task branches hold unfinished work (see the port log).
 - 2026-12-03T23:40:10+01:00 decided task=guard, ref_time=2026-12-03T11:18:12+01:00, ref_item=The port is paused (2026-12-03 11:17) at your request. Nothing runs until you sa, decision=David, 2026-12-03 23:40: resume. Slots recreated, loop go.
 - 2026-12-03T23:40:10+01:00 decision task=guard, text=David, 2026-12-03 23:40: disable the daily upstream sync for now; it stays off until he turns it on. Resume the port's open tasks; David is away overnight, the supervisor decides alone (app data in the read-only golden copy may be used).
+- 2026-12-03T23:40:21+01:00 go project=pi-durable-rust
