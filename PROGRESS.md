@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:08:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:09:14+01:00; do not edit.
 
 ## Status
 
@@ -942,7 +942,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T10:58:07+01:00 audit-claim task=verify-skips-providers, attempt=1
 - 2026-12-03T11:01:57+01:00 started task=fix-verify-golden-write-1, agent=2932
 - 2026-12-03T11:01:57+01:00 started task=audit:verify-skips-providers, agent=2933
 - 2026-12-03T11:02:13+01:00 fix-added task=fix-fix-fix-verify-decisions-1-1-1, source=fix-fix-verify-decisions-1-1, findings=1
@@ -972,3 +971,4 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:08:51+01:00 started task=fix-verify-skips-providers-1, agent=2936
 - 2026-12-03T11:08:51+01:00 started task=fix-durable-harness-tests-hooks-2, agent=2937
 - 2026-12-03T11:08:51+01:00 started task=audit:fix-verify-skips-settings-manager-1, agent=2938
+- 2026-12-03T11:09:14+01:00 decision task=verify-skips-providers, text=The app reaches typesafe/jev-latest through codemode models.classify (the running app's available classifier models), so the typesafe classifier provider is ported now. Image providers have no credentials in the app, so their cases stay ignored. Other phase 7 providers stay out; no provider tasks.
