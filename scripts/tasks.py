@@ -967,8 +967,9 @@ that prints nothing for 5 minutes, and a pipe holds back the progress lines they
    `scripts/upstream.sh grep <pattern> [path]`. Never open, edit, check out or build anything in ~/code/pi.
 3. Port every file in rust_src and rust_tests, replacing the stub. Keep upstream's names, order and structure so the
    sync agents can follow diffs file by file. One Rust test per upstream case, named as
-   `python3 scripts/check-task.py {t['id']} --names` lists them; check-task fails on a missing name. Skip a case only
-   as PORTING.md, "Skips", allows, with the exact upstream title.
+   `python3 scripts/check-task.py {t['id']} --names` lists them, and give each case its row in sync/case-map.toml
+   (`python3 scripts/case-map.py --write`, PORTING.md, "Tests"); check-task fails on a case without one. Skip a case
+   only as PORTING.md, "Skips", allows, with the exact upstream title.
 4. Commit often on your branch: `git add -A && git commit -qm "wip({t['id']}): <what>"`. A crash or a stop then
    loses nothing.
 5. Run `python3 scripts/check-task.py {t['id']}` until it passes. It runs: {t['check']}

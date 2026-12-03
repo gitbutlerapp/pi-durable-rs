@@ -125,7 +125,21 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   `it("keeps order on retry")` in `describe("Session", ...)` is `session::keeps_order_on_retry`.
 - Cases with a computed title (`it.each`, a title built in a loop or a template with `${...}`) and computed describe
   titles have no fixed name: port each case the source produces as its own test, with a name that says which input it
-  covers. check-task counts them: the tests that match no name must be at least as many as such cases in the source.
+  covers.
+- `sync/case-map.toml` maps every upstream case of `sync/cases.json` to one state, one row per case keyed by upstream
+  file, describe scope (`<computed>` for a computed describe title), title and line: `passing` with its Rust test
+  (crate, test target, and the test's path in the target), `ignored` with its Rust test and the class and reason of
+  its `#[ignore]`, `skipped` with the class and reason of its `// skip:` line, or `unmapped`. A case with a computed
+  title or in a computed describe has one row per Rust test, one for each case its source makes. A task that adds,
+  ports, renames, ignores or skips a case updates its row in the same commit: `python3 scripts/case-map.py` prints the
+  rows it proposes from the sources (the expected name for a fixed title, the tests that match a computed title's
+  template) and `--write` writes them; check the rows it proposes for computed titles, and edit a row by hand where
+  the template matches the wrong tests. The workspace test `crates/port-check` (`cargo test -p port-check` after
+  `cargo test --workspace` built every test target) fails on a case with no row, two rows for a case with a fixed
+  title, a row for a case not in `sync/cases.json`, two rows naming one test, a row whose test does not exist, a
+  passing row whose test is ignored, an ignored row whose test is not or whose reason differs, a skipped row with no
+  skip line or a skip line with no row, and any unmapped row. check-task.py and score.py count the cases from the
+  table: a case is passing when every Rust test of its rows passed.
 - Keep the assertions upstream makes. Where upstream checks a JavaScript object with `toEqual`, compare the
   `serde_json::Value` or the struct. Where it checks identity (`toBe` on objects), compare `Arc::ptr_eq`.
 - Test helpers from upstream support files (`session-support.ts`) live in their own module

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-# The port's score, from the output of `cargo test --workspace` at a landing: upstream cases ported and passing,
-# differential tests passing, and scenario checks matching TypeScript, overall and per crate (RUNBOOK.md, "Score").
+# The port's score, from the output of `cargo test --workspace` at a landing and sync/case-map.toml: upstream cases
+# ported (passing or ignored in the table), skipped and ignored as the table says, and passing when every Rust test of
+# the case passed in the run; differential tests passing; and scenario checks matching TypeScript; overall and per
+# crate (RUNBOOK.md, "Score").
 # land.sh runs it in the slot after the workspace passed:
 #   score.py protect <log>   adds every scenario check that matched to fixtures/scenarios/protected.txt, so the
 #                            scoreboard target fails if it stops matching later
@@ -57,18 +59,17 @@ def compute(results):
     skip_limit = {u: t["skip_limit"] for t in data["task"] for u in t["upstream_tests"]}
     partial = {p.split(":")[0] for t in data["task"] for p in t["partial"]}
     crates = {}
+    rows = C.rows_by_file(ROOT)
     for upstream, rust in sorted(C.upstream_test_files(data).items()):
-        crate, target, module = C.target_of(rust)
-        tests = results.get(target, {})
-        names = [n[len(module) + 2 :] for n in tests if n.startswith(module + "::")]
+        crate, _, _ = C.target_of(rust)
         text = (ROOT / rust).read_text() if (ROOT / rust).exists() else ""
-        status = C.file_status(all_cases[upstream], names, text, upstream in partial, skip_limit[upstream])
+        status = C.file_status(upstream, all_cases[upstream], rows.get(upstream, []), text, upstream in partial, skip_limit[upstream])
         c = crates.setdefault(crate, empty())
         c["cases"] += status["cases"]
         c["ported"] += status["ported"]
         c["skipped"] += status["skipped"]
-        c["ignored"] += sum(1 for name in status["tests"] if tests.get(f"{module}::{name}", ("",))[0] == "ignored")
-        c["passing"] += C.passing(status, tests, module)
+        c["ignored"] += status["ignored"]
+        c["passing"] += C.passing(status, results)
     for target, (ok, total) in C.diff_counts(results).items():
         crate = next((name for name in crates if target.startswith(name.replace("-", "_") + "_")), target.rsplit("_", 1)[0])
         c = crates.setdefault(crate, empty())

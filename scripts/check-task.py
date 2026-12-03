@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # The definition of done for one task, run in a slot: every file of the task is ported (no stub, no todo!), every
-# upstream test case has a Rust test of the expected name or a skip with an allowed reason, the workspace builds,
+# upstream test case has a row in sync/case-map.toml naming its Rust test or skip line (crates/port-check checks the
+# rows against the sources) and skips and ignores have allowed reasons, the workspace builds,
 # clippy is clean on the crate, and the task's check command passes with at least one test run. It always prints how
 # far the task is (PROGRESS), passing or not, then what is missing, and exits non-zero until it is done.
 # Usage: check-task.py <task id> [--names] [--no-progress]
@@ -59,7 +60,10 @@ def main():
         problems += [f"{rust}: {p}" for p in f["status"]["problems"]]
         missing = f["status"]["missing"]
         if missing:
-            problems.append(f"{rust}: {len(missing)} upstream cases have no Rust test of the expected name or skip line:")
+            problems.append(
+                f"{rust}: {len(missing)} upstream cases have no row in sync/case-map.toml or an unmapped one; port each as the "
+                "Rust test below (or skip it), then `python3 scripts/case-map.py --write` proposes its row:"
+            )
             problems += [f"  {f['module']}::{shown} (upstream line {case['line']}: {case['title']!r})" for case, shown in missing[:15]]
             if len(missing) > 15:
                 problems.append(f"  ... and {len(missing) - 15} more")
@@ -131,19 +135,17 @@ def test_files(data, task):
 
 def test_file_status(data, task, check_output):
     all_cases = C.load_cases(ROOT)
+    rows = C.rows_by_file(ROOT)
     results = C.test_results(check_output)
     listed = {}
     out = []
     for upstream, rust, note in test_files(data, task):
         crate, target, module = C.target_of(rust)
         if target not in listed:
-            listed[target] = listed_tests(crate, target)
-        names = [n[len(module) + 2 :] for n in listed[target] if n.startswith(module + "::")]
+            listed[target] = set(listed_tests(crate, target))
         text = (ROOT / rust).read_text() if (ROOT / rust).exists() else ""
-        status = C.file_status(all_cases[upstream], names, text, note is not None, task["skip_limit"])
-        out.append(
-            {"upstream": upstream, "rust": rust, "module": module, "status": status, "passing": C.passing(status, results.get(target, {}), module)}
-        )
+        status = C.file_status(upstream, all_cases[upstream], rows.get(upstream, []), text, note is not None, task["skip_limit"], listed[target])
+        out.append({"upstream": upstream, "rust": rust, "module": module, "status": status, "passing": C.passing(status, results)})
     return out
 
 
@@ -185,19 +187,29 @@ def last_main_score():
 
 
 def print_names(data, task):
-    # What test_file_status expects, for the agent to port against.
+    # The Rust test path each case should have, and its row in sync/case-map.toml.
     all_cases = C.load_cases(ROOT)
+    rows = C.rows_by_file(ROOT)
     for upstream, rust, note in test_files(data, task):
         _, target, module = C.target_of(rust)
+        by_key = {}
+        for row in rows.get(upstream, []):
+            by_key.setdefault(C.row_key(row), []).append(row)
         print(f"{upstream} -> {rust} (test target {target}){' partial: ' + note if note else ''}")
         for case, shown, _ in C.expected(all_cases[upstream]):
-            if case["dynamic"]:
-                # One source line, several cases: one Rust test each, any names, counted against the other tests.
+            case_rows = by_key.get(C.case_key(upstream, case), [])
+            state = C.case_state(case_rows) if case_rows else "no row"
+            if C.computed(case):
+                # One source line, several cases: one Rust test each, named for its input, one row each.
                 scope = shown.rsplit("::", 1)[0] + "::" if "::" in shown else ""
-                line = f"  {module}::{scope}<one test per case of: {case['title']}>  [line {case['line']}, matched by count"
+                line = f"  {module}::{scope}<one test per case of: {case['title']}>  [line {case['line']}, {state}"
             else:
-                line = f"  {module}::{shown}  [line {case['line']}"
+                line = f"  {module}::{shown}  [line {case['line']}, {state}"
             print(line + (", upstream skips it]" if case["upstream_skip"] else "]"))
+            if C.computed(case):
+                for row in case_rows:
+                    if "test" in row:
+                        print(f"      {row['test']}  [{row['state']}]")
 
 
 def rust_path(data, upstream):

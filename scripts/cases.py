@@ -1,6 +1,7 @@
-# Upstream test cases and their Rust tests, shared by check-task.py and score.py: the Rust test path each case must
-# have (PORTING.md, "Tests"), skip lines and ignored tests (PORTING.md, "Skips"), libtest output, and the scenario
-# checks. One place, so the agent's progress lines and the score count the same way.
+# Upstream test cases and their Rust tests, shared by check-task.py, score.py and case-map.py: the Rust test path each
+# case should have (PORTING.md, "Tests"), the table sync/case-map.toml that maps every case to its state, skip lines and
+# ignored tests (PORTING.md, "Skips"), libtest output, and the scenario checks. One place, so the agent's progress
+# lines, the score and the table count the same way.
 import json
 import re
 import tomllib
@@ -8,7 +9,7 @@ from pathlib import Path
 
 SKIP_CLASSES = {"js-only", "out-of-scope"}
 IGNORE_CLASSES = {"credentials", "phase 7", "deferred", "upstream-skips"}
-# Classes that count against a task's skip_limit (percent of a file's cases).
+# Classes that count against a task's skip_limit (percent of a file's cases with such a skip or ignore).
 LIMITED = {"js-only", "deferred"}
 RUST_KEYWORDS = set(
     "as break const continue crate else enum extern false fn for if impl in let loop match mod move mut pub ref return "
@@ -30,6 +31,88 @@ def load_cases(root):
 def upstream_test_files(data):
     # Every upstream test file a task ports, with its Rust file: {upstream: rust}.
     return {u: r for t in data["task"] for u, r in zip(t["upstream_tests"], t["rust_tests"]) if u.endswith(".test.ts")}
+
+
+def upstream_targets(data):
+    # {(crate, test target)} of every upstream test file.
+    return {target_of(r)[:2] for r in upstream_test_files(data).values()}
+
+
+# sync/case-map.toml: one row per upstream case of sync/cases.json, keyed by file, describe scope (a computed describe
+# title is COMPUTED), title and line, in one state. passing and ignored rows name their Rust test (crate, target, and
+# the test path in that target); ignored and skipped rows give the class and reason of the #[ignore] or the `// skip:`
+# line. A computed title (.each, loops, templates) makes several cases from one source line: it has one row per Rust
+# test, one for each case its source makes, all with its key. scripts/case-map.py proposes rows, crates/port-check
+# checks them against the sources, and check-task.py and score.py count them.
+CASE_MAP = Path(__file__).resolve().parent.parent / "sync" / "case-map.toml"
+STATES = ["passing", "ignored", "skipped", "unmapped"]
+COMPUTED = "<computed>"
+ROW_FIELDS = ["file", "scope", "title", "line", "state", "crate", "target", "test", "class", "reason"]
+
+
+def case_key(upstream, case):
+    return (upstream, tuple(COMPUTED if s is None else s for s in case["scope"]), case["title"], case["line"])
+
+
+def row_key(row):
+    return (row["file"], tuple(row["scope"]), row["title"], row["line"])
+
+
+def make_row(key, state, crate=None, target=None, test=None, cls=None, reason=None):
+    row = {"file": key[0], "scope": list(key[1]), "title": key[2], "line": key[3], "state": state}
+    for field, value in (("crate", crate), ("target", target), ("test", test), ("class", cls), ("reason", reason)):
+        if value is not None:
+            row[field] = value
+    return row
+
+
+def computed(case):
+    # One source line that makes several cases: a computed title (.each, a loop, a template) or a case in a describe
+    # with a computed title (describe.each). Such a case has one row per Rust test.
+    return case["dynamic"] or None in case["scope"]
+
+
+def case_state(rows):
+    # The state of one case from its rows: a computed title whose cases are partly ignored counts as ignored.
+    states = {r["state"] for r in rows}
+    for state in ("unmapped", "skipped", "ignored"):
+        if state in states:
+            return state
+    return "passing"
+
+
+def load_case_map(root):
+    path = root / "sync" / "case-map.toml"
+    return tomllib.loads(path.read_text())["case"] if path.exists() else []
+
+
+def rows_by_file(root):
+    out = {}
+    for row in load_case_map(root):
+        out.setdefault(row["file"], []).append(row)
+    return out
+
+
+def write_case_map(root, rows):
+    # TOML by hand (tomllib only reads); JSON string escapes are valid TOML basic strings.
+    def value(v):
+        if isinstance(v, list):
+            return "[" + ", ".join(value(x) for x in v) + "]"
+        if isinstance(v, int):
+            return str(v)
+        return json.dumps(v, ensure_ascii=False)
+
+    out = [
+        "# Every upstream test case of sync/cases.json in one state: passing, ignored, skipped or unmapped (PORTING.md,",
+        "# \"Tests\"). Keyed by file, scope (\"<computed>\" for a computed describe title), title and line. A task that adds,",
+        "# ports or skips a case updates its row; scripts/case-map.py proposes rows from the sources, and the workspace test",
+        "# crates/port-check checks every row against them.",
+    ]
+    for row in rows:
+        out.append("")
+        out.append("[[case]]")
+        out += [f"{field} = {value(row[field])}" for field in ROW_FIELDS if field in row]
+    (root / "sync" / "case-map.toml").write_text("\n".join(out) + "\n")
 
 
 def target_of(rust):
@@ -69,59 +152,48 @@ SKIP_LINE = re.compile(r"^\s*// skip: (.+): (js-only|out-of-scope|[a-z][a-z0-9 -
 IGNORE_ATTR = re.compile(r"#\[ignore(?:\s*=\s*\"([^\"]*)\")?\]((?:\s*#\[[^\]]*\])*)\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)")
 
 
-def file_status(cases, names, text, partial, skip_limit):
-    # How far one Rust test file covers its upstream file. names: the Rust tests under the file's module, without the
-    # module prefix. Returns counts, the cases with no test or skip, and rule problems.
-    skips = SKIP_LINE.findall(text)
-    ignores = {fn: reason for reason, _, fn in IGNORE_ATTR.findall(text)}
+def file_status(upstream, cases, rows, text, partial, skip_limit, tests=None):
+    # How far one Rust test file covers its upstream file, from the table's rows for it (sync/case-map.toml). text: the
+    # Rust test file, whose skip lines and #[ignore] reasons must have an allowed class. tests: the names of the file's
+    # test target, when listed, to report rows that name a test that does not exist (crates/port-check checks every
+    # row on each `cargo test --workspace`). Returns counts of cases per state, the cases with no row or an unmapped
+    # one, rule problems, and the rows naming a Rust test.
     problems = []
-    limited = 0
-    for title, cls, _ in skips:
+    for title, cls, _ in SKIP_LINE.findall(text):
         if cls not in SKIP_CLASSES:
             problems.append(f"skip of {title!r} has class {cls!r}; allowed: {', '.join(sorted(SKIP_CLASSES))}")
         if cls == "out-of-scope" and not partial:
             problems.append(f"out-of-scope skip of {title!r} in a file this task ports in full")
-        limited += cls in LIMITED
-    for fn, reason in ignores.items():
+    for reason, _, fn in IGNORE_ATTR.findall(text):
         cls = reason.split(":")[0].strip() if ":" in reason else ""
         if cls not in IGNORE_CLASSES:
             problems.append(f"#[ignore] on {fn} needs a reason \"<class>: <why>\" with class one of {', '.join(sorted(IGNORE_CLASSES))}")
-        limited += cls in LIMITED
-    skipped_titles = [title for title, _, _ in skips]
-    unmatched = set(names)
-    matched = set()
+    by_key = {}
+    for row in rows:
+        by_key.setdefault(row_key(row), []).append(row)
+    counts = {state: 0 for state in STATES}
     missing = []
-    dynamic = 0
-    skipped = 0
-    for case, shown, pattern in expected(cases):
-        if case["dynamic"]:
-            dynamic += 1
-            continue
-        hit = next((n for n in sorted(unmatched) if pattern.fullmatch(n)), None)
-        if hit is not None:
-            unmatched.discard(hit)
-            matched.add(hit)
-        elif case["title"] in skipped_titles:
-            skipped_titles.remove(case["title"])
-            skipped += 1
-        else:
+    limited = 0
+    for case, shown, _ in expected(cases):
+        case_rows = by_key.get(case_key(upstream, case), [])
+        state = case_state(case_rows) if case_rows else "unmapped"
+        counts[state] += 1
+        if state == "unmapped":
             missing.append((case, shown))
-    # Computed titles (.each, loops, templates) are matched by count: the remaining tests, then the remaining skips.
-    dynamic_tests = min(dynamic, len(unmatched))
-    dynamic_skips = min(dynamic - dynamic_tests, len(skipped_titles))
-    if dynamic_tests + dynamic_skips < dynamic:
-        problems.append(f"{dynamic} upstream cases with computed titles, but only {dynamic_tests + dynamic_skips} other Rust tests or skips")
+        limited += any(r["state"] in ("skipped", "ignored") and r.get("class") in LIMITED for r in case_rows)
+        if tests is not None:
+            problems += [f"the row of {shown} names {r['test']}, which does not exist" for r in case_rows if "test" in r and r["test"] not in tests]
     allowed = max(1, len(cases) * skip_limit // 100)
     if limited > allowed:
-        problems.append(f"{limited} js-only skips and deferred ignores for {len(cases)} cases; at most {allowed} ({skip_limit}%)")
+        problems.append(f"{limited} cases with js-only skips or deferred ignores of {len(cases)}; at most {allowed} ({skip_limit}%)")
     return {
         "cases": len(cases),
-        "ported": len(matched) + dynamic_tests,
-        "skipped": skipped + dynamic_skips,
-        "ignored": len(ignores),
+        "ported": counts["passing"] + counts["ignored"],
+        "skipped": counts["skipped"],
+        "ignored": counts["ignored"],
         "missing": missing,
         "problems": problems,
-        "tests": matched | set(sorted(unmatched)[:dynamic_tests]),
+        "rows": [r for r in rows if "test" in r],
     }
 
 
@@ -145,10 +217,17 @@ def test_results(output):
     return out
 
 
-def passing(status, results, module):
-    # Ported cases whose Rust test passed, at most the ported count.
-    ok = sum(1 for name in status["tests"] if results.get(f"{module}::{name}", ("",))[0] == "ok")
-    return min(ok, status["ported"])
+def passing(status, results):
+    # Cases whose rows are all passing and whose Rust tests all passed in this run. results: {target: {test: (status,
+    # reason)}} from test_results.
+    by_key = {}
+    for row in status["rows"]:
+        by_key.setdefault(row_key(row), []).append(row)
+    return sum(
+        1
+        for rows in by_key.values()
+        if all(r["state"] == "passing" and results.get(r["target"], {}).get(r["test"], ("",))[0] == "ok" for r in rows)
+    )
 
 
 def scenario_counts(results):
