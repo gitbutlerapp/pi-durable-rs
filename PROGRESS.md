@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:57:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:58:06+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 248 done, 0 failed, 2 deferred, 4 running, 3 todo, of 257.
+Tasks: 249 done, 0 failed, 2 deferred, 3 running, 3 todo, of 257.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 29 of 35 done
+- Phase 5: 30 of 35 done
 
 ## Next
 
 Ready: fix-verify-golden-write-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1).
+Running: verify-skips-rest (agent 2920, slot 3), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1).
 
 ## For David
 
@@ -102,6 +102,7 @@ Found during the port:
 - 2026-12-03 guard: The port is complete at main c04e60df: all 240 tasks of phases 0 to 5 are done (1 deferred), cargo test --workspace passes (5,639 tests, 0 failed, 113 ignored) and scripts/golden-read.sh passes on a fresh copy of the app database. The daily upstream sync (PLAN.md section 8, RUNBOOK.md 'After the port') can start. The golden read's report-only lines: Rust's typed pi.agent shape writes cwd after tools and modelTools where stored values (built by JS mutation) have it before, pi.live tool entries write status before taskId, and fields newer than the pin (cacheRetention, durationMs) are not in the types. Rust never writes these documents back typed, so stored data stays identical.
 - 2026-12-03 verify-decisions: Every open decision is in docs/decisions-for-david.md (D1 to D13, each with what differs, an example, options with cost and a recommendation). Answer by id.
 - 2026-12-03 verify-skips-settings-manager: audit finding [other] crates/pi-coding-agent/src/core/settings_manager.rs:330: on the app's own call (create, then loadFromStorage, then withLock), upstream calls lockfile.lockSync(path, { realpath: false }) before reading any settings file that exists. It retries 10 times, 20 ms apart, on ELOCKED, and fails on other errors such as EACCES when the folder can't hold the settings.json.lock directory. Either failure makes tryLoadFromStorage return {} for that scope and record an error, so getSkillPaths leaves out that file's skill paths. Rust FileSettingsStorage::with_lock reads the file with no lock, so it returns the paths where upstream returns none. Whether to port locking needs David: the partial note in tasks.toml ("no writing, locking or other getters") excludes it, but the verify task says to port what the app relies on, and the app's read path reaches the lock.
+- 2026-12-03 verify-skips-providers: 7 credentials cases need ANTHROPIC_API_KEY or ANTHROPIC_OAUTH_TOKEN to run live. 6 of them now have tests that check the same behaviour without a key. The 7th, the thinking-disable end-to-end case, checks how Anthropic's server behaves, which a fixture cannot reproduce.
 
 Decided:
 
@@ -667,6 +668,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
+| verify-skips-providers | todo |  |  |
 | verify-skips-resource-loader | done | 1 findings, fix task fix-verify-skips-resource-loader-1 | .port/audits/verify-skips-resource-loader.md |
 | verify-skips-settings-manager | done | 1 findings | .port/audits/verify-skips-settings-manager.md |
 
@@ -917,6 +919,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | verify-case-map | 2026-12-03T10:24 | 1 | eb6b7c531 |
 | verify-skips-resource-loader | 2026-12-03T10:36 | 1 | 05179952a |
 | verify-skips-settings-manager | 2026-12-03T10:36 | 1 | ca6364c53 |
+| verify-skips-providers | 2026-12-03T10:58 | 1 | 9f58395f5 |
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 | verify-golden-write | 2026-12-03T10:25 | 1 | 5ab2bcdd9 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
@@ -932,9 +935,6 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 
 ## Last events
 
-- 2026-12-03T10:36:54+01:00 audit-done task=verify-golden-write, findings=0, fix=
-- 2026-12-03T10:36:54+01:00 finished task=audit:verify-golden-write, state=done, outcome=AUDITED
-- 2026-12-03T10:36:54+01:00 claim task=fix-verify-case-map-1, slot=1, attempt=1
 - 2026-12-03T10:36:54+01:00 claim task=fix-fix-verify-decisions-1-1, slot=2, attempt=1
 - 2026-12-03T10:36:54+01:00 audit-claim task=verify-skips-resource-loader, attempt=1
 - 2026-12-03T10:36:54+01:00 audit-claim task=verify-skips-settings-manager, attempt=1
@@ -962,3 +962,6 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 - 2026-12-03T10:57:12+01:00 started task=fix-verify-skips-settings-manager-1, agent=2929
 - 2026-12-03T10:57:12+01:00 started task=fix-verify-skips-resource-loader-1, agent=2930
 - 2026-12-03T10:57:12+01:00 started task=audit:fix-fix-verify-decisions-1-1, agent=2931
+- 2026-12-03T10:58:06+01:00 done task=verify-skips-providers, commit=9f58395f5d69015701bdf730ecdfbac03f2a69f9
+- 2026-12-03T10:58:06+01:00 for-david task=verify-skips-providers, item=7 credentials cases need ANTHROPIC_API_KEY or ANTHROPIC_OAUTH_TOKEN to run live. 6 of them now have tests that check the same behaviour without a key. The 7th, the thinking-disable end-to-end case, checks how Anthropic's server behaves, which a fixture cannot reproduce.
+- 2026-12-03T10:58:06+01:00 finished task=verify-skips-providers, state=done, outcome=DONE

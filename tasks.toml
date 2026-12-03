@@ -10926,10 +10926,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai -p pi-coding-agent --quiet"
 done = "python3 scripts/check-task.py verify-skips-providers"
 notes = "Verification after the port (David, 2026-12-03: verify first, then the daily upstream sync, which stays on hold until he says go). Step 2, files: every pi-ai and pi-coding-agent upstream test file with an `#[ignore = \"phase 7: ...\"]` or `#[ignore = \"credentials: ...\"]` (about 80 cases: cache_retention, sampling_options, transcript_tool_changes, streaming_tool_arguments, oauth_auth, identity, fetch_option, provider_error_*, anthropic_*, model_runtime_*, ...). Phase 7 is the providers outside the port. Find which providers, APIs and login flows the app really uses (its settings and code in ~/code/agent; PROGRESS.md names an Anthropic subscription and OpenAI Codex), and which ignored cases exercise code those paths reach. A case that needs a whole provider not yet ported (a large job): don't start it; give the verdict \"port, needs a provider task\" with the upstream files and their size, and list it in NOTES so the supervisor makes the task. A credentials case can't run without a key: its verdict says what it covers and whether a fixture-based test could cover the same behaviour without the key; write such a test where it can. Recheck every upstream case of these files that does not pass (a `// skip:` line or an `#[ignore]`) against PORTING.md \"Skips\". Each case gets a verdict: port it now, or the skip stays, with a reason David can read in one line. \"Not used by the app\" or \"out of scope\" counts only if you show that the app has no call path to the behaviour: trace it from the agent app's code (~/code/agent, read only: find where its server calls pi packages) and from pi-durable's own code, through upstream at the pin, and name the entry points you checked in the reason or in NOTES. Port every case whose behaviour pi-durable or the app relies on, together with the upstream source it needs (a partial file may become a full port; list such files under CHANGED OUTSIDE TASK FILES). Record each verdict in the case's row of sync/case-map.toml (state and one-line reason; this task may edit that file), which verify-case-map added; the workspace check fails when a row and the Rust source disagree. End NOTES with the counts: cases ported now, skips that stay, grouped by reason. "
-status = "running"
+status = "done"
 attempts = 1
-agent = 2918
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 minutes = 240
 
@@ -11247,10 +11247,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --quiet"
 done = "python3 scripts/check-task.py fix-verify-golden-write-1"
 notes = "Fix the findings of the audit of verify-golden-write (.port/manual/golden-write-typed.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/harness/harness.rs:628 (`agent_state`): upstream returns the committed pi.agent object as stored, so its keys keep the order they were set in (both {..., cwd, tools} and {..., tools, cwd} occur in the app's database). Rust returns the typed `AgentState`, whose serde order is fixed. A host that serializes the result, or passes it back into a write (for example `configure(agentState)` to copy one conversation's settings to another, or a fork), gets different bytes than TypeScript. Check every public API of pi-durable that hands a typed document struct to a host (AgentState, ToolSlot, live/inbox/provider documents, task records), and trace the app's use of each (~/code/agent, read only: its server's calls to agentState and similar). Then make what Rust hands out keep TypeScript's key order, for example by keeping the stored JSON alongside the typed view or returning the stored value, and add a compat test through the oracle: a pi.agent whose fields were set in a non-struct order, read through the public API, serialized and written back through configure(), must give TypeScript's bytes. Run scripts/golden-read.sh at the end and report its result."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 4
 reason = ""
 minutes = 240
 
