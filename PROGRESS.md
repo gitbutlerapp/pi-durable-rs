@@ -6,17 +6,17 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 246 done, 0 failed, 2 deferred, 2 running, 3 todo, of 253.
+Tasks: 246 done, 0 failed, 2 deferred, 2 running, 4 todo, of 254.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 27 of 31 done
+- Phase 5: 27 of 32 done
 
 ## Next
 
-Ready: fix-fix-verify-decisions-1-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Ready: fix-verify-case-map-1, fix-fix-verify-decisions-1-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
 Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
 
 ## For David
@@ -662,7 +662,7 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| verify-case-map | running |  |  |
+| verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | running |  |  |
 | verify-skips-resource-loader | todo |  |  |
@@ -928,9 +928,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
 ## Last events
 
-- 2026-12-03T10:24:49+01:00 started task=verify-skips-resource-loader, agent=2916
-- 2026-12-03T10:24:49+01:00 started task=verify-skips-settings-manager, agent=2917
-- 2026-12-03T10:24:50+01:00 started task=verify-skips-providers, agent=2918
 - 2026-12-03T10:24:50+01:00 started task=audit:verify-case-map, agent=2919
 - 2026-12-03T10:25:02+01:00 done task=verify-golden-write, commit=5ab2bcdd962209ae1561cfff1183b48119878b82
 - 2026-12-03T10:25:02+01:00 finished task=verify-golden-write, state=done, outcome=DONE
@@ -958,3 +955,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 - 2026-12-03T10:36:52+01:00 finished task=verify-skips-resource-loader, state=done, outcome=DONE
 - 2026-12-03T10:36:53+01:00 done task=verify-skips-settings-manager, commit=ca6364c5305997c7c2dccdfabe2440c16da527b2
 - 2026-12-03T10:36:53+01:00 finished task=verify-skips-settings-manager, state=done, outcome=DONE
+- 2026-12-03T10:36:53+01:00 fix-added task=fix-verify-case-map-1, source=verify-case-map, findings=2
+- 2026-12-03T10:36:53+01:00 audit-done task=verify-case-map, findings=2, fix=fix-verify-case-map-1
+- 2026-12-03T10:36:53+01:00 finished task=audit:verify-case-map, state=done, outcome=AUDITED

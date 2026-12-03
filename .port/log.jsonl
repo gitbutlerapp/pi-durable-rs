@@ -1853,3 +1853,6 @@
 {"time": "2026-12-03T10:36:52+01:00", "event": "finished", "task": "verify-skips-resource-loader", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-03T10:36:53+01:00", "event": "done", "task": "verify-skips-settings-manager", "commit": "ca6364c5305997c7c2dccdfabe2440c16da527b2", "tests": ["packages/coding-agent/test/settings-manager.test.ts: 17 of 55 cases ported, 17 passing, 38 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi-coding-agent: workspace differential 207 of 207"]}
 {"time": "2026-12-03T10:36:53+01:00", "event": "finished", "task": "verify-skips-settings-manager", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-03T10:36:53+01:00", "event": "fix-added", "task": "fix-verify-case-map-1", "source": "verify-case-map", "findings": 2}
+{"time": "2026-12-03T10:36:53+01:00", "event": "audit-done", "task": "verify-case-map", "findings": 2, "fix": "fix-verify-case-map-1"}
+{"time": "2026-12-03T10:36:53+01:00", "event": "finished", "task": "audit:verify-case-map", "state": "done", "outcome": "AUDITED"}
