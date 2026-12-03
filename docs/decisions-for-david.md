@@ -352,7 +352,18 @@ one item says how many:
 
 ## Nothing to decide
 
+- Standing item "Storage format surprises and unmapped upstream files, listed under 'Found during the port' when
+  they happen": a pointer to that list, not a decision. Its instances so far are D1 (the stored `cacheRetention` and
+  `durationMs` that compat-golden-read found) and D9 (copies of upstream files that no task ports).
 - durable-harness-scheduler-2, durable-session-tests-4, ai-provider-tests: notes that said "none".
+- verify-skips-rest, decided by David on 2026-12-03: the sqlite-storage case "scans of another limit compile nothing
+  once their statements are prepared" stays ignored as deferred. Under SQLite 3.54 it counts [1, 4] compiles where it
+  expects [1, 0], and upstream's own test fails the same way under the dev shell's Node 24.22.3. Only the compile
+  cost differs, not the results. David: leave it, because upstream fails the same way.
+- verify-skips-rest, decided by David on 2026-12-03: `pi_js::json_parse` rejects a number such as `1e400` with
+  "number out of range", where `JSON.parse` returns `Infinity`. A tool call with such an argument gets an
+  `argumentsError` in Rust, while upstream's validator sees `Infinity`. David: accept it. PORTING.md "Deviations"
+  lists it.
 - Phase 7 ignores (JSONL storage, the other providers and OAuth flows, the 4 identity cases that need
   openai-completions): planned work in PLAN.md section 7, not a decision.
 - guard, 2026-12-03: the golden read reports that Rust's typed `pi.agent` writes `cwd` after `tools` and `modelTools`,

@@ -8,9 +8,11 @@
 //! [`crate::StackOverflow`] (`depth.rs`). A value that may nest that deeply is dropped with [`crate::drop_deep`],
 //! since `Value`'s own drop recurses.
 //!
-//! One difference remains. V8 accepts unpaired surrogate escapes (`"\ud800"`), serde_json rejects them and its own
+//! Two differences remain. V8 accepts unpaired surrogate escapes (`"\ud800"`), serde_json rejects them and its own
 //! message is used. An unexpected character that is half of a surrogate pair, or a context excerpt that cuts one,
-//! shows U+FFFD where V8 shows the lone half.
+//! shows U+FFFD where V8 shows the lone half. And a number beyond f64's range, such as `1e400`, fails with serde_json's
+//! "number out of range at line 1 column 5", where V8 reads it as `Infinity`, which a `Value` cannot hold (David's
+//! decision of 2026-12-03, PORTING.md "Deviations").
 
 use std::fmt;
 
