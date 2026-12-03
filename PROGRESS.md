@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:54:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:54:37+01:00; do not edit.
 
 ## Status
 
@@ -670,7 +670,7 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| verify-decisions | todo |  |  |
+| verify-decisions | running |  |  |
 
 ## Done
 
@@ -926,8 +926,6 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 
 ## Last events
 
-- 2026-12-03T01:23:34+01:00 audit-done task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, findings=0, fix=
-- 2026-12-03T01:23:34+01:00 finished task=audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, state=done, outcome=AUDITED
 - 2026-12-03T01:23:34+01:00 all-done 
 - 2026-12-03T01:29:40+01:00 port-checks task=guard, commit=c04e60df, text=On main c04e60df: cargo test --workspace passed (5,639 passed, 0 failed, 113 ignored); scripts/golden-read.sh PASSED on a fresh read-only copy of the app database (the TypeScript and Rust dumps match, every record reads, and every record Rust rewrites writes back as stored).
 - 2026-12-03T01:29:40+01:00 for-david task=guard, item=The port is complete at main c04e60df: all 240 tasks of phases 0 to 5 are done (1 deferred), cargo test --workspace passes (5,639 tests, 0 failed, 113 ignored) and scripts/golden-read.sh passes on a fresh copy of the app database. The daily upstream sync (PLAN.md section 8, RUNBOOK.md 'After the port') can start. The golden read's report-only lines: Rust's typed pi.agent shape writes cwd after tools and modelTools where stored values (built by JS mutation) have it before, pi.live tool entries write status before taskId, and fields newer than the pin (cacheRetention, durationMs) are not in the types. Rust never writes these documents back typed, so stored data stays identical.
@@ -956,3 +954,5 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 - 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app's Node server to createPiImages before the switch.
 - 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are concurrent task order (D5), the depth limit of 1,000 (D6), an MCP scenario (D7, recommend adding one), incomplete auth.json oauth entries (D8), copies of unowned upstream code (D9, recommend mapping them in sync/paths.toml), Anthropic federation and options.client (D10), localeCompare for non-ASCII namespaces (D11), chord numbers of 2^64 or more (D12) and the GitHub remote (D13).
 - 2026-12-03T09:54:36+01:00 finished task=verify-decisions, state=done, outcome=DONE
+- 2026-12-03T09:54:37+01:00 audit-claim task=verify-decisions, attempt=1
+- 2026-12-03T09:54:37+01:00 started task=audit:verify-decisions, agent=2914
