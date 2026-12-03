@@ -1866,3 +1866,4 @@
 {"time": "2026-12-03T10:36:55+01:00", "event": "started", "task": "fix-fix-verify-decisions-1-1", "agent": 2925}
 {"time": "2026-12-03T10:36:55+01:00", "event": "started", "task": "audit:verify-skips-resource-loader", "agent": 2926}
 {"time": "2026-12-03T10:36:55+01:00", "event": "started", "task": "audit:verify-skips-settings-manager", "agent": 2927}
+{"time": "2026-12-03T10:37:15+01:00", "event": "fix-added", "task": "fix-verify-golden-write-1", "source": "verify-golden-write", "findings": 1}

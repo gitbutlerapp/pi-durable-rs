@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:36:55+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:37:15+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 246 done, 0 failed, 2 deferred, 4 running, 2 todo, of 254.
+Tasks: 246 done, 0 failed, 2 deferred, 4 running, 3 todo, of 255.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 27 of 32 done
+- Phase 5: 27 of 33 done
 
 ## Next
 
-Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Ready: fix-verify-golden-write-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
 Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3), fix-fix-verify-decisions-1-1 (agent 2925, slot 2), fix-verify-case-map-1 (agent 2924, slot 1).
 
 ## For David
@@ -928,7 +928,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
 ## Last events
 
-- 2026-12-03T10:26:08+01:00 started task=audit:fix-verify-decisions-1, agent=2921
 - 2026-12-03T10:26:24+01:00 decision task=verify-linux, text=Never run builds or tests on butbox (a t3.medium: 2 vCPUs, 3.8 GB RAM) without David's say-so. verify-linux's workspace build there ran it out of memory, and it had to be rebooted from the AWS console (chat 542259). ~/pdr-linux may still be on butbox.
 - 2026-12-03T10:28:05+01:00 fix-added task=fix-fix-verify-decisions-1-1, source=fix-verify-decisions-1, findings=4
 - 2026-12-03T10:28:05+01:00 audit-done task=fix-verify-decisions-1, findings=4, fix=fix-fix-verify-decisions-1-1
@@ -958,3 +957,4 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 - 2026-12-03T10:36:55+01:00 started task=fix-fix-verify-decisions-1-1, agent=2925
 - 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-resource-loader, agent=2926
 - 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-settings-manager, agent=2927
+- 2026-12-03T10:37:15+01:00 fix-added task=fix-verify-golden-write-1, source=verify-golden-write, findings=1

@@ -11224,3 +11224,33 @@ slot = 1
 reason = ""
 minutes = 240
 
+[[task]]
+id = "fix-verify-golden-write-1"
+title = "Fix audit findings in verify-golden-write"
+phase = 5
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 232
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --quiet"
+done = "python3 scripts/check-task.py fix-verify-golden-write-1"
+notes = "Fix the findings of the audit of verify-golden-write (.port/manual/golden-write-typed.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/harness/harness.rs:628 (`agent_state`): upstream returns the committed pi.agent object as stored, so its keys keep the order they were set in (both {..., cwd, tools} and {..., tools, cwd} occur in the app's database). Rust returns the typed `AgentState`, whose serde order is fixed. A host that serializes the result, or passes it back into a write (for example `configure(agentState)` to copy one conversation's settings to another, or a fork), gets different bytes than TypeScript. Check every public API of pi-durable that hands a typed document struct to a host (AgentState, ToolSlot, live/inbox/provider documents, task records), and trace the app's use of each (~/code/agent, read only: its server's calls to agentState and similar). Then make what Rust hands out keep TypeScript's key order, for example by keeping the stored JSON alongside the typed view or returning the stored value, and add a compat test through the oracle: a pi.agent whose fields were set in a non-struct order, read through the public API, serialized and written back through configure(), must give TypeScript's bytes. Run scripts/golden-read.sh at the end and report its result."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 240
+
