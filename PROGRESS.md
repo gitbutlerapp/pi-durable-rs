@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:37:15+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:37:28+01:00; do not edit.
 
 ## Status
 
@@ -928,7 +928,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
 ## Last events
 
-- 2026-12-03T10:26:24+01:00 decision task=verify-linux, text=Never run builds or tests on butbox (a t3.medium: 2 vCPUs, 3.8 GB RAM) without David's say-so. verify-linux's workspace build there ran it out of memory, and it had to be rebooted from the AWS console (chat 542259). ~/pdr-linux may still be on butbox.
 - 2026-12-03T10:28:05+01:00 fix-added task=fix-fix-verify-decisions-1-1, source=fix-verify-decisions-1, findings=4
 - 2026-12-03T10:28:05+01:00 audit-done task=fix-verify-decisions-1, findings=4, fix=fix-fix-verify-decisions-1-1
 - 2026-12-03T10:28:05+01:00 finished task=audit:fix-verify-decisions-1, state=done, outcome=AUDITED
@@ -958,3 +957,4 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 - 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-resource-loader, agent=2926
 - 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-settings-manager, agent=2927
 - 2026-12-03T10:37:15+01:00 fix-added task=fix-verify-golden-write-1, source=verify-golden-write, findings=1
+- 2026-12-03T10:37:28+01:00 decision task=verify-linux, text=David, 2026-12-03: remove what the port copied to butbox. Removed ~/pdr-linux (5.9 GB), the 209 crates and 209 source dirs cargo fetched into ~/.cargo/registry between 09:43 and 10:30, 4 npm cache files and 9 npm logs from that run. Left /tmp/nix-develop-* and /tmp/nix-shell.* (mixed with David's own) and the nix store.

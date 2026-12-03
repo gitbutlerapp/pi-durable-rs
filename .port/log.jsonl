@@ -1867,3 +1867,4 @@
 {"time": "2026-12-03T10:36:55+01:00", "event": "started", "task": "audit:verify-skips-resource-loader", "agent": 2926}
 {"time": "2026-12-03T10:36:55+01:00", "event": "started", "task": "audit:verify-skips-settings-manager", "agent": 2927}
 {"time": "2026-12-03T10:37:15+01:00", "event": "fix-added", "task": "fix-verify-golden-write-1", "source": "verify-golden-write", "findings": 1}
+{"time": "2026-12-03T10:37:28+01:00", "event": "decision", "task": "verify-linux", "text": "David, 2026-12-03: remove what the port copied to butbox. Removed ~/pdr-linux (5.9 GB), the 209 crates and 209 source dirs cargo fetched into ~/.cargo/registry between 09:43 and 10:30, 4 npm cache files and 9 npm logs from that run. Left /tmp/nix-develop-* and /tmp/nix-shell.* (mixed with David's own) and the nix store."}
