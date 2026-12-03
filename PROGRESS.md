@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:25:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:25:18+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 244 done, 0 failed, 2 deferred, 4 running, 0 todo, of 250.
+Tasks: 244 done, 0 failed, 2 deferred, 4 running, 1 todo, of 251.
 - Phase 0: 11 of 11 done
-- Phase 1: 39 of 39 done
+- Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 93 done
@@ -16,7 +16,7 @@ Tasks: 244 done, 0 failed, 2 deferred, 4 running, 0 todo, of 250.
 
 ## Next
 
-Ready: none.
+Ready: fix-diff-chord-delta-2.
 Running: verify-skips-resource-loader (agent 2916, slot 1), verify-skips-settings-manager (agent 2917, slot 2), verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
 
 ## For David
@@ -933,7 +933,6 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 
 ## Last events
 
-- 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D3: one supervised live session with real accounts: the 7 credential-ignored tests, OAuth logins, the app's MCP servers and recorded real streams. Recommended.
 - 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app's Node server to createPiImages before the switch.
 - 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are concurrent task order (D5), the depth limit of 1,000 (D6), an MCP scenario (D7, recommend adding one), incomplete auth.json oauth entries (D8), copies of unowned upstream code (D9, recommend mapping them in sync/paths.toml), Anthropic federation and options.client (D10), localeCompare for non-ASCII namespaces (D11), chord numbers of 2^64 or more (D12) and the GitHub remote (D13).
 - 2026-12-03T09:54:36+01:00 finished task=verify-decisions, state=done, outcome=DONE
@@ -963,3 +962,4 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 - 2026-12-03T10:25:02+01:00 finished task=verify-golden-write, state=done, outcome=DONE
 - 2026-12-03T10:25:03+01:00 claim task=verify-skips-rest, slot=3, attempt=1
 - 2026-12-03T10:25:03+01:00 started task=verify-skips-rest, agent=2920
+- 2026-12-03T10:25:18+01:00 fix-added task=fix-diff-chord-delta-2, source=diff-chord-delta, findings=1

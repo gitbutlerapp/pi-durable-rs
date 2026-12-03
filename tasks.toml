@@ -11085,3 +11085,32 @@ slot = 0
 reason = ""
 minutes = 180
 
+[[task]]
+id = "fix-diff-chord-delta-2"
+title = "Fix audit findings in diff-chord-delta"
+phase = 1
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 228
+audit = false
+skip_limit = 10
+check = "cargo test -p chord --test chord_diff"
+done = "python3 scripts/check-task.py fix-diff-chord-delta-2"
+notes = "Fix the findings of the audit of diff-chord-delta (.port/manual/flaky-chord-diff.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/chord/tests/diff (apply_checks_raw_ops_as_typescript): flaky. Seen by fix-verify-decisions-1's land run on 2026-12-03: a random \"t\" op cut at 15 UTF-16 units split a surrogate pair; Rust wrote U+FFFD where TypeScript wrote \"\\ude00\" (the documented lone-surrogate gap). The generator must not produce cuts that split a surrogate pair (or the test must compare such cases under the documented rule), so the test only fails on real differences. Find every other generator in the diff targets (chord_diff, pi_durable_diff, pi-ai diff) that can produce a lone surrogate the same way and fix those too. Prove it: run the target with many seeds (at least 200 runs, or a seed sweep if the generator takes one) with 0 failures, and name the seed that failed before if you can reproduce it."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
