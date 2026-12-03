@@ -1834,3 +1834,4 @@
 {"time": "2026-12-03T10:25:18+01:00", "event": "fix-added", "task": "fix-diff-chord-delta-2", "source": "diff-chord-delta", "findings": 1}
 {"time": "2026-12-03T10:25:18+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-hooks-2", "source": "durable-harness-tests-hooks", "findings": 1}
 {"time": "2026-12-03T10:25:53+01:00", "event": "decision", "task": "verify-linux", "text": "David, 2026-12-03: ignore Linux. verify-linux stays deferred; step 5 of the verification is dropped."}
+{"time": "2026-12-03T10:26:07+01:00", "event": "audit-reset", "task": "fix-verify-decisions-1", "text": "claimed by a loop run that was aborted before start_agent; no agent existed"}

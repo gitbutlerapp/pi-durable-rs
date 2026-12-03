@@ -693,10 +693,10 @@
   "result": "5 findings, fix task fix-verify-decisions-1"
  },
  "fix-verify-decisions-1": {
-  "status": "running",
+  "status": "todo",
   "commit": "9fbf68757ef6ecfd8bc3309a97ce13b0f048b6f2",
   "agent": 0,
-  "attempts": 1,
+  "attempts": 0,
   "result": ""
  },
  "verify-case-map": {
