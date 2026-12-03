@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:13:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:16:41+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 255 done, 0 failed, 2 deferred, 4 running, 0 todo, of 261.
+Tasks: 255 done, 0 failed, 2 deferred, 4 running, 1 todo, of 262.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 36 of 39 done
+- Phase 5: 36 of 40 done
 
 ## Next
 
-Ready: none.
+Ready: fix-fix-verify-skips-providers-1-1.
 Running: fix-diff-chord-delta-2 (agent 3134, slot 3), fix-durable-harness-tests-hooks-2 (agent 3133, slot 2), fix-verify-golden-write-1 (agent 3132, slot 4), fix-verify-skips-rest-1 (agent 3124, slot 1).
 
 ## For David
@@ -661,7 +661,7 @@ After fix-verify-skips-providers-1 at 2026-12-04T00:13:09+01:00:
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
-| fix-verify-skips-providers-1 | running |  |  |
+| fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
@@ -949,9 +949,6 @@ After fix-verify-skips-providers-1 at 2026-12-04T00:13:09+01:00:
 
 ## Last events
 
-- 2026-12-03T11:12:19+01:00 finished task=audit:verify-skips-rest, state=done, outcome=AUDITED
-- 2026-12-03T11:17:30+01:00 stop agents=4
-- 2026-12-03T11:18:12+01:00 decision task=guard, text=David, 2026-12-03 11:17: pause all port work until he says go. All agents cancelled, the loop's watches 269-272 cancelled, the 7 open tasks left as todo. Work in progress is committed on task/fix-verify-skips-providers-1, task/fix-verify-golden-write-1, task/fix-durable-harness-tests-hooks-2 and task/fix-fix-fix-verify-decisions-1-1-1. Slot worktrees slot-1..4 and their target dirs removed, git worktree prune run. To resume: recreate the slots (git worktree add ~/code/pi-durable-rust-slots/slot-N --detach main), then loop go.
 - 2026-12-03T11:18:12+01:00 for-david task=guard, item=The port is paused (2026-12-03 11:17) at your request. Nothing runs until you say go. 7 tasks wait as todo; 4 task branches hold unfinished work (see the port log).
 - 2026-12-03T23:40:10+01:00 decided task=guard, ref_time=2026-12-03T11:18:12+01:00, ref_item=The port is paused (2026-12-03 11:17) at your request. Nothing runs until you sa, decision=David, 2026-12-03 23:40: resume. Slots recreated, loop go.
 - 2026-12-03T23:40:10+01:00 decision task=guard, text=David, 2026-12-03 23:40: disable the daily upstream sync for now; it stays off until he turns it on. Resume the port's open tasks; David is away overnight, the supervisor decides alone (app data in the read-only golden copy may be used).
@@ -979,3 +976,6 @@ After fix-verify-skips-providers-1 at 2026-12-04T00:13:09+01:00:
 - 2026-12-04T00:13:24+01:00 audit-claim task=fix-verify-skips-providers-1, attempt=1
 - 2026-12-04T00:13:24+01:00 started task=fix-diff-chord-delta-2, agent=3134
 - 2026-12-04T00:13:24+01:00 started task=audit:fix-verify-skips-providers-1, agent=3135
+- 2026-12-04T00:16:32+01:00 fix-added task=fix-fix-verify-skips-providers-1-1, source=fix-verify-skips-providers-1, findings=4
+- 2026-12-04T00:16:32+01:00 audit-done task=fix-verify-skips-providers-1, findings=4, fix=fix-fix-verify-skips-providers-1-1
+- 2026-12-04T00:16:32+01:00 finished task=audit:fix-verify-skips-providers-1, state=done, outcome=AUDITED

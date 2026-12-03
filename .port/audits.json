@@ -756,10 +756,10 @@
   "result": "2 findings, fix task fix-fix-verify-skips-settings-manager-1-1"
  },
  "fix-verify-skips-providers-1": {
-  "status": "running",
+  "status": "done",
   "commit": "d9be4001b1b3a730f544e662e8393a7fcf7e5795",
-  "agent": 3135,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "4 findings, fix task fix-fix-verify-skips-providers-1-1"
  }
 }
