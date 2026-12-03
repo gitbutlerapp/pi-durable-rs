@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:18:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T23:40:11+01:00; do not edit.
 
 ## Status
 
@@ -108,7 +108,6 @@ Found during the port:
 - 2026-12-03 verify-skips-providers: audit finding [other] crates/pi-ai/tests/upstream/fetch_option.rs:284, provider_error_body_passthrough.rs:25, crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:230, model_runtime_images.rs:178/515: these openrouter image reasons say "the app's providers have no image models". The catalog behind codemode `models.generateImages` holds every built-in image provider (openrouter, openai, github-copilot, opencode, vercel-ai-gateway, cloudflare-workers-ai), and they authenticate with env keys. Whether any of those keys is set for the app server is for David to say. I did not read credentials. Until he does, the reason should not claim the app has no image models.
 - 2026-12-03 fix-verify-skips-settings-manager-1: audit finding [other] tasks.toml:5368, tasks.toml:9962 and sync/paths.toml:2723: the settings-manager partial note still reads "no writing, locking or other getters", but the read path now takes the lock. The task asked for this note to be updated, but only the supervisor may edit these files, and the agent asked for the change in its NOTES ("no writing or other getters; the read path takes the settings.json lock"). This is the supervisor's edit, not a decision for David and not a fix task.
 - 2026-12-03 verify-skips-rest: audit finding [other] crates/pi-js/src/json_parse.rs:36: V8's `JSON.parse` accepts numbers outside the f64 range, such as `1e400` and `-1e400`, and reads them as ±Infinity. `json_parse` rejects them with serde_json's own message, because `v8_json_parse_error` finds no V8 error and falls back to serde's. The module doc lists only lone surrogates as a remaining difference. Matching upstream needs a decision on how a `serde_json::Value` carries a non-finite number, so the Infinity validation path and its error text can be reached.
-- 2026-12-03 guard: The port is paused (2026-12-03 11:17) at your request. Nothing runs until you say go. 7 tasks wait as todo; 4 task branches hold unfinished work (see the port log).
 
 Decided:
 
@@ -131,6 +130,7 @@ Decided:
 - 2026-12-03 verify-decisions: D3: one supervised live session with real accounts: the 7 credential-ignored tests, OAuth logins, the app's MCP servers and recorded real streams. Recommended. Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03 verify-decisions: D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app's Node server to createPiImages before the switch. Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03 verify-decisions: D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are concurrent task order (D5), the depth limit of 1,000 (D6), an MCP scenario (D7, recommend adding one), incomplete auth.json oauth entries (D8), copies of unowned upstream code (D9, recommend mapping them in sync/paths.toml), Anthropic federation and options.client (D10), localeCompare for non-ASCII namespaces (D11), chord numbers of 2^64 or more (D12) and the GitHub remote (D13). Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
+- 2026-12-03 guard: The port is paused (2026-12-03 11:17) at your request. Nothing runs until you say go. 7 tasks wait as todo; 4 task branches hold unfinished work (see the port log). David, 2026-12-03 23:40: resume. Slots recreated, loop go.
 
 ## Score
 
@@ -944,8 +944,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T11:08:50+01:00 done task=fix-verify-skips-resource-loader-1, commit=1a0f1d5f120b68321827696e0b57507683542ea2
-- 2026-12-03T11:08:50+01:00 finished task=fix-verify-skips-resource-loader-1, state=done, outcome=DONE
 - 2026-12-03T11:08:51+01:00 done task=fix-verify-skips-settings-manager-1, commit=3b558141a0d6ea6fde7caad5f997eaa902dfa8d2
 - 2026-12-03T11:08:51+01:00 finished task=fix-verify-skips-settings-manager-1, state=done, outcome=DONE
 - 2026-12-03T11:08:51+01:00 for-david task=verify-skips-providers, item=audit finding [other] Many skip reasons say "port with a provider task" or "port with an OAuth flows task" for providers and flows the app never uses. Their reason should say the skip stays, for example "stays: phase 7, the app uses only anthropic and openai-codex". The files are anthropic_strict_tool_fallback.rs:736, cache_retention.rs (the 17 openai-responses and openai-completions ignores), fetch_option.rs:163/184/224/264/284, identity.rs:421/449/475/553, oauth_auth.rs (8 ignores), pre_generation_error.rs:73, provider_error_body_passthrough.rs:25, provider_error_body_regression.rs:172/193/226/249/287, provider_error_response.rs:200/210/220/240, sampling_options.rs (15 ignores), streaming_tool_arguments.rs:524-596 (9 ignores) and transcript_tool_changes.rs (17 ignores), all under crates/pi-ai/tests/upstream/. In crates/pi-coding-agent/tests/upstream/ they are model_runtime_auth_options.rs:262/337, model_runtime_classifiers.rs:230 and model_runtime_images.rs:178/515. Their 96 rows in sync/case-map.toml say the same. I checked the claims these reasons make, and they hold. The app's ACCOUNT_PROVIDERS are ["anthropic", "openai-codex"] (protocol.generated.ts:12). Sign-in uses catalog.getProvider(p).auth.oauth (accounts/setup.ts:19). Neither the app nor pi-durable calls getAuthOptions or isUsingSubscription. Codex sends no prompt_cache_retention and no samplingParams.
@@ -974,3 +972,5 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:17:30+01:00 stop agents=4
 - 2026-12-03T11:18:12+01:00 decision task=guard, text=David, 2026-12-03 11:17: pause all port work until he says go. All agents cancelled, the loop's watches 269-272 cancelled, the 7 open tasks left as todo. Work in progress is committed on task/fix-verify-skips-providers-1, task/fix-verify-golden-write-1, task/fix-durable-harness-tests-hooks-2 and task/fix-fix-fix-verify-decisions-1-1-1. Slot worktrees slot-1..4 and their target dirs removed, git worktree prune run. To resume: recreate the slots (git worktree add ~/code/pi-durable-rust-slots/slot-N --detach main), then loop go.
 - 2026-12-03T11:18:12+01:00 for-david task=guard, item=The port is paused (2026-12-03 11:17) at your request. Nothing runs until you say go. 7 tasks wait as todo; 4 task branches hold unfinished work (see the port log).
+- 2026-12-03T23:40:10+01:00 decided task=guard, ref_time=2026-12-03T11:18:12+01:00, ref_item=The port is paused (2026-12-03 11:17) at your request. Nothing runs until you sa, decision=David, 2026-12-03 23:40: resume. Slots recreated, loop go.
+- 2026-12-03T23:40:10+01:00 decision task=guard, text=David, 2026-12-03 23:40: disable the daily upstream sync for now; it stays off until he turns it on. Resume the port's open tasks; David is away overnight, the supervisor decides alone (app data in the read-only golden copy may be used).
