@@ -521,20 +521,20 @@ mod openai_completions_tool_call_argument_streaming {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the anthropic and openai-codex rows run"]
     async fn shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments()
      {
         shows_growing_partial_arguments(Path::OpenAICompletions).await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the anthropic and openai-codex rows run"]
     async fn allocates_linearly_in_the_argument_text() {
         super::allocates_linearly_in_the_argument_text(Path::OpenAICompletions).await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the anthropic and openai-codex rows run"]
     async fn releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them()
      {
         releases_the_stream_its_partial_messages_and_argument_snapshots(Path::OpenAICompletions)
@@ -568,20 +568,20 @@ mod mistral_conversations_tool_call_argument_streaming {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: mistral-conversations"]
+    #[ignore = "phase 7: mistral-conversations; port with a provider task: api/mistral-conversations.ts, 904 lines; the anthropic and openai-codex rows run"]
     async fn shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments()
      {
         shows_growing_partial_arguments(Path::MistralConversations).await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: mistral-conversations"]
+    #[ignore = "phase 7: mistral-conversations; port with a provider task: api/mistral-conversations.ts, 904 lines; the anthropic and openai-codex rows run"]
     async fn allocates_linearly_in_the_argument_text() {
         super::allocates_linearly_in_the_argument_text(Path::MistralConversations).await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: mistral-conversations"]
+    #[ignore = "phase 7: mistral-conversations; port with a provider task: api/mistral-conversations.ts, 904 lines; the anthropic and openai-codex rows run"]
     async fn releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them()
      {
         releases_the_stream_its_partial_messages_and_argument_snapshots(Path::MistralConversations)
@@ -593,20 +593,20 @@ mod pi_messages_tool_call_argument_streaming {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: pi-messages"]
+    #[ignore = "phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run"]
     async fn shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments()
      {
         shows_growing_partial_arguments(Path::PiMessages).await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: pi-messages"]
+    #[ignore = "phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run"]
     async fn allocates_linearly_in_the_argument_text() {
         super::allocates_linearly_in_the_argument_text(Path::PiMessages).await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: pi-messages"]
+    #[ignore = "phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run"]
     async fn releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them()
      {
         releases_the_stream_its_partial_messages_and_argument_snapshots(Path::PiMessages).await;

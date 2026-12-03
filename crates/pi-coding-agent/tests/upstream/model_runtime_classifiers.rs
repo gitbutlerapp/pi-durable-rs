@@ -162,7 +162,7 @@ mod modelruntime_classifiers {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: typesafe provider"]
+    #[ignore = "phase 7: typesafe provider; port with a provider task: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, 341 lines; the app's providers have no classifier models"]
     async fn lists_jev_separately_and_classifies_with_runtime_resolved_auth() {
         let runtime = create_runtime(None).await;
         let jev = classifier(&runtime, "typesafe", "jev-latest");
@@ -227,7 +227,7 @@ mod modelruntime_classifiers {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter provider"]
+    #[ignore = "phase 7: openrouter provider; port with its provider task; the app's providers have no classifier or image models"]
     async fn keeps_openrouter_s_image_form_when_models_json_routes_openrouter_through_a_proxy() {
         let runtime = create_runtime(Some(json!({
             "providers": { "openrouter": { "baseUrl": "https://proxy.example.com/v1" } },
@@ -250,7 +250,7 @@ mod modelruntime_classifiers {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: typesafe provider"]
+    #[ignore = "phase 7: typesafe provider; port with a provider task: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, 341 lines; the app's providers have no classifier models"]
     async fn applies_provider_compat_from_models_json_to_classifier_models() {
         let runtime = create_runtime(Some(json!({
             "providers": {

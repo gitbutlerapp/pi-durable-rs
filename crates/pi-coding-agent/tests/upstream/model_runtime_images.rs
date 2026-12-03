@@ -175,7 +175,7 @@ mod modelruntime_image_generation {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter provider"]
+    #[ignore = "phase 7: openrouter provider; port with its provider task; the app's providers have no image models"]
     async fn lists_built_in_openrouter_image_models_separately_from_chat_models() {
         let runtime = create_runtime(None).await;
         let images = runtime.get_models_of_type(ModelType::Image, Some("openrouter"));
@@ -512,7 +512,7 @@ mod modelruntime_image_generation {
     // skip: rejects image models at every chat entry point before provider dispatch: js-only: the chat entry points take a `Model`, whose `type` can only be "chat", so an image model cannot reach them; upstream casts one with `as unknown as Model<Api>`
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter provider"]
+    #[ignore = "phase 7: openrouter provider; port with its provider task; the app's providers have no image models"]
     async fn keeps_image_generation_on_a_built_in_provider_composed_with_models_json_overrides() {
         let runtime = create_runtime(Some(json!({
             "providers": {
@@ -580,7 +580,7 @@ mod modelruntime_image_generation {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter and typesafe providers"]
+    #[ignore = "phase 7: openrouter and typesafe providers; port with their provider tasks; the app's providers have no image or classifier models"]
     async fn does_not_add_image_generation_or_classification_to_composed_chat_only_providers() {
         let runtime = create_runtime(Some(json!({
             "providers": { "anthropic": { "headers": { "X-Title": "pi" } } },

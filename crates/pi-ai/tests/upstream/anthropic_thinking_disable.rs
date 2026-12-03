@@ -257,7 +257,7 @@ mod anthropic_thinking_disable_e2e {
 
     // Upstream: `{ retry: 2, timeout: 30000 }`.
     #[tokio::test]
-    #[ignore = "credentials: ANTHROPIC_API_KEY"]
+    #[ignore = "credentials: ANTHROPIC_API_KEY; checks the live API sends no thinking, which no fixture can; the payload cases cover the request"]
     async fn disables_thinking_for_claude_reasoning_models() {
         let _env = lock_env_async().await;
         let result = run_without_reasoning(&get_model("anthropic", "claude-haiku-4-5")).await;

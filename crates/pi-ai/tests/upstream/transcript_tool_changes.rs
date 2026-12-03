@@ -5,7 +5,9 @@
 //! `compat.ts`, which the port leaves out; [`capture_payload`] calls the API module of `model.api` directly. The
 //! Anthropic Messages cases run; OpenAI Responses and OpenAI Completions with the kimi-coding catalog come in phase 7,
 //! so their cases are ported with their assertions on the payload JSON and ignored. [`capture_payload`] and
-//! [`get_model`] are the only code that changes once those providers exist.
+//! [`get_model`] are the only code that changes once those providers exist. Each OpenAI Responses case also runs on
+//! the OpenAI Codex Responses API as `<case>_openai_codex_responses` ([`ResponsesApi`]), since Codex builds its
+//! request with the same code.
 
 use std::sync::Arc;
 
@@ -39,10 +41,17 @@ async fn capture_payload(model: &Value, context: &Context) -> Value {
         *on_capture.lock() = Some(payload);
         Box::pin(async { Err("payload captured".into()) })
     });
+    // The Codex API reads the ChatGPT account from the token before it builds the payload, so "test-key" would
+    // end the stream first.
+    let api_key = if model.api == "openai-codex-responses" {
+        codex_token()
+    } else {
+        "test-key".to_owned()
+    };
     let options = SimpleStreamOptions {
         base: StreamOptions {
             base: ProviderRequestOptions {
-                api_key: Some("test-key".to_owned()),
+                api_key: Some(api_key),
                 on_payload: Some(on_payload),
                 ..ProviderRequestOptions::default()
             },
@@ -55,10 +64,52 @@ async fn capture_payload(model: &Value, context: &Context) -> Value {
         "anthropic-messages" => {
             pi_ai::api::anthropic_messages::stream_simple(&model, &context, Some(options))
         }
+        "openai-codex-responses" => {
+            pi_ai::api::openai_codex_responses::stream_simple(&model, &context, Some(options))
+        }
         api => panic!("capturePayload needs the {api} API, which is not ported yet"),
     };
     stream.result().await;
     captured.lock().take().expect("Expected payload capture")
+}
+
+/// A Codex access token: a JWT whose payload names the ChatGPT account, as fetch-option.test.ts builds one.
+fn codex_token() -> String {
+    use base64::Engine as _;
+    let payload = json!({ "https://api.openai.com/auth": { "chatgpt_account_id": "account" } });
+    let payload =
+        base64::engine::general_purpose::STANDARD.encode(pi_js::stringify(&payload).as_bytes());
+    format!("header.{payload}.signature")
+}
+
+/// The Responses API an OpenAI case runs on. Upstream runs these cases on the OpenAI Responses API, which comes in
+/// phase 7. The OpenAI Codex Responses API, which the app streams with, builds `input` and `tools` with the same
+/// `prepareResponsesPrompt` of openai-responses-shared.ts, and its payloads for these contexts differ only in
+/// `strict: null` on each tool (checked against upstream at the pin), so each case also runs on Codex as
+/// `<case>_openai_codex_responses`.
+#[derive(Clone, Copy)]
+enum ResponsesApi {
+    OpenAI,
+    Codex,
+}
+
+/// `model` on `api`: the Codex twin keeps every field but the API and the provider.
+fn on(api: ResponsesApi, model: &Value) -> Value {
+    match api {
+        ResponsesApi::OpenAI => model.clone(),
+        ResponsesApi::Codex => merge(
+            model.clone(),
+            json!({ "api": "openai-codex-responses", "provider": "openai-codex" }),
+        ),
+    }
+}
+
+async fn capture_payload_on(api: ResponsesApi, model: &Value, context: &Context) -> Value {
+    capture_payload(&on(api, model), context).await
+}
+
+async fn capture_tool_history_on(api: ResponsesApi, model: &Value) -> Vec<Value> {
+    capture_tool_history(&on(api, model)).await
 }
 
 /// Upstream's `getModel(provider, id)` from the generated catalog.
@@ -540,10 +591,32 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn declares_every_openai_tool_in_additional_tools_at_its_developer_message() {
-        let payload =
-            capture_payload(&responses_additional_tools_model(), &addition_context()).await;
+        declares_every_openai_tool_in_additional_tools_at_its_developer_message_on(
+            ResponsesApi::OpenAI,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn declares_every_openai_tool_in_additional_tools_at_its_developer_message_openai_codex_responses()
+     {
+        declares_every_openai_tool_in_additional_tools_at_its_developer_message_on(
+            ResponsesApi::Codex,
+        )
+        .await;
+    }
+
+    async fn declares_every_openai_tool_in_additional_tools_at_its_developer_message_on(
+        api: ResponsesApi,
+    ) {
+        let payload = capture_payload_on(
+            api,
+            &responses_additional_tools_model(),
+            &addition_context(),
+        )
+        .await;
 
         // A later additional_tools item cannot replace a top-level tool, so no tool is declared there.
         assert!(payload.get("tools").is_none());
@@ -566,8 +639,17 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn maps_system_message_additions_into_synthetic_tool_search() {
+        maps_system_message_additions_into_synthetic_tool_search_on(ResponsesApi::OpenAI).await;
+    }
+
+    #[tokio::test]
+    async fn maps_system_message_additions_into_synthetic_tool_search_openai_codex_responses() {
+        maps_system_message_additions_into_synthetic_tool_search_on(ResponsesApi::Codex).await;
+    }
+
+    async fn maps_system_message_additions_into_synthetic_tool_search_on(api: ResponsesApi) {
         let model = model(json!({
             "id": "gpt-5.4",
             "name": "GPT-5.4",
@@ -575,7 +657,7 @@ mod transcript_system_messages {
             "provider": "openai",
             "compat": { "supportsMidConvoSystemMessages": true, "supportsToolSearch": true },
         }));
-        let payload = capture_payload(&model, &addition_context()).await;
+        let payload = capture_payload_on(api, &model, &addition_context()).await;
 
         assert_eq!(
             pluck(&payload["tools"], "name"),
@@ -594,8 +676,26 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn folds_openai_updates_into_the_leading_developer_message_without_native_support() {
+        folds_openai_updates_into_the_leading_developer_message_without_native_support_on(
+            ResponsesApi::OpenAI,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn folds_openai_updates_into_the_leading_developer_message_without_native_support_openai_codex_responses()
+     {
+        folds_openai_updates_into_the_leading_developer_message_without_native_support_on(
+            ResponsesApi::Codex,
+        )
+        .await;
+    }
+
+    async fn folds_openai_updates_into_the_leading_developer_message_without_native_support_on(
+        api: ResponsesApi,
+    ) {
         let model = model(json!({
             "id": "gpt-4.1",
             "name": "GPT-4.1",
@@ -603,7 +703,7 @@ mod transcript_system_messages {
             "provider": "openai",
             "compat": { "supportsAdditionalTools": true },
         }));
-        let payload = capture_payload(&model, &context()).await;
+        let payload = capture_payload_on(api, &model, &context()).await;
 
         assert_eq!(
             pluck(&payload["tools"], "name"),
@@ -621,9 +721,19 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn announces_openai_removals_as_text() {
-        let payload = capture_payload(&responses_additional_tools_model(), &context()).await;
+        announces_openai_removals_as_text_on(ResponsesApi::OpenAI).await;
+    }
+
+    #[tokio::test]
+    async fn announces_openai_removals_as_text_openai_codex_responses() {
+        announces_openai_removals_as_text_on(ResponsesApi::Codex).await;
+    }
+
+    async fn announces_openai_removals_as_text_on(api: ResponsesApi) {
+        let payload =
+            capture_payload_on(api, &responses_additional_tools_model(), &context()).await;
 
         assert!(payload.get("tools").is_none());
         assert_eq!(
@@ -639,9 +749,28 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn redefines_an_openai_tool_with_additional_tools_instead_of_announcing_a_removal() {
-        let payload = capture_payload(
+        redefines_an_openai_tool_with_additional_tools_instead_of_announcing_a_removal_on(
+            ResponsesApi::OpenAI,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn redefines_an_openai_tool_with_additional_tools_instead_of_announcing_a_removal_openai_codex_responses()
+     {
+        redefines_an_openai_tool_with_additional_tools_instead_of_announcing_a_removal_on(
+            ResponsesApi::Codex,
+        )
+        .await;
+    }
+
+    async fn redefines_an_openai_tool_with_additional_tools_instead_of_announcing_a_removal_on(
+        api: ResponsesApi,
+    ) {
+        let payload = capture_payload_on(
+            api,
             &responses_additional_tools_model(),
             &context_of(json!([
                 { "role": "system", "content": "base prompt", "toolsAdded": [to_json(&base_tool())], "timestamp": 0 },
@@ -683,9 +812,23 @@ mod transcript_system_messages {
 
     // #10940: deferred loads after a removal must not rewrite the cached prefix.
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn keeps_the_openai_request_prefix_across_a_removal_and_later_loads() {
-        let payloads = capture_tool_history(&responses_additional_tools_model()).await;
+        keeps_the_openai_request_prefix_across_a_removal_and_later_loads_on(ResponsesApi::OpenAI)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn keeps_the_openai_request_prefix_across_a_removal_and_later_loads_openai_codex_responses()
+     {
+        keeps_the_openai_request_prefix_across_a_removal_and_later_loads_on(ResponsesApi::Codex)
+            .await;
+    }
+
+    async fn keeps_the_openai_request_prefix_across_a_removal_and_later_loads_on(
+        api: ResponsesApi,
+    ) {
+        let payloads = capture_tool_history_on(api, &responses_additional_tools_model()).await;
 
         for payload in &payloads {
             assert!(payload.get("tools").is_none());
@@ -726,9 +869,21 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn stops_listing_a_tool_as_unavailable_once_it_is_declared_again() {
-        let payload = capture_payload(
+        stops_listing_a_tool_as_unavailable_once_it_is_declared_again_on(ResponsesApi::OpenAI)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn stops_listing_a_tool_as_unavailable_once_it_is_declared_again_openai_codex_responses()
+    {
+        stops_listing_a_tool_as_unavailable_once_it_is_declared_again_on(ResponsesApi::Codex).await;
+    }
+
+    async fn stops_listing_a_tool_as_unavailable_once_it_is_declared_again_on(api: ResponsesApi) {
+        let payload = capture_payload_on(
+            api,
             &responses_additional_tools_model(),
             &context_of(json!([
                 {
@@ -758,9 +913,28 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn does_not_list_a_tool_as_still_unavailable_before_its_removal_is_announced() {
-        let payload = capture_payload(
+        does_not_list_a_tool_as_still_unavailable_before_its_removal_is_announced_on(
+            ResponsesApi::OpenAI,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn does_not_list_a_tool_as_still_unavailable_before_its_removal_is_announced_openai_codex_responses()
+     {
+        does_not_list_a_tool_as_still_unavailable_before_its_removal_is_announced_on(
+            ResponsesApi::Codex,
+        )
+        .await;
+    }
+
+    async fn does_not_list_a_tool_as_still_unavailable_before_its_removal_is_announced_on(
+        api: ResponsesApi,
+    ) {
+        let payload = capture_payload_on(
+            api,
             &responses_additional_tools_model(),
             &context_of(json!([
                 {
@@ -803,13 +977,27 @@ mod transcript_system_messages {
 
     // #10940: synthetic tool search cannot remove tools, so a removal rewrites the prefix once.
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; the shared code Codex uses runs in the _openai_codex_responses twin"]
     async fn keeps_the_openai_tool_search_prefix_across_loads_after_a_removal() {
+        keeps_the_openai_tool_search_prefix_across_loads_after_a_removal_on(ResponsesApi::OpenAI)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn keeps_the_openai_tool_search_prefix_across_loads_after_a_removal_openai_codex_responses()
+     {
+        keeps_the_openai_tool_search_prefix_across_loads_after_a_removal_on(ResponsesApi::Codex)
+            .await;
+    }
+
+    async fn keeps_the_openai_tool_search_prefix_across_loads_after_a_removal_on(
+        api: ResponsesApi,
+    ) {
         let model = merge(
             responses_additional_tools_model(),
             json!({ "compat": { "supportsMidConvoSystemMessages": true, "supportsToolSearch": true } }),
         );
-        let payloads = capture_tool_history(&model).await;
+        let payloads = capture_tool_history_on(api, &model).await;
         let (before_removal, after_removal) = payloads.split_first().expect("payloads");
 
         assert_eq!(
@@ -952,7 +1140,7 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
     async fn anchors_kimi_additions_in_tool_bearing_system_messages() {
         let model = model(json!({
             "id": "kimi-k3",
@@ -979,7 +1167,7 @@ mod transcript_system_messages {
 
     // #10940: Kimi tool messages cannot remove tools, so a removal rewrites the prefix once.
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions and the kimi-coding catalog"]
+    #[ignore = "phase 7: openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
     async fn keeps_the_kimi_prefix_across_loads_after_a_removal() {
         let payloads = capture_tool_history(&get_model("kimi-coding", "k3")).await;
         let (before_removal, after_removal) = payloads.split_first().expect("payloads");
@@ -1027,26 +1215,26 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions and the kimi-coding catalog"]
+    #[ignore = "phase 7: openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
     async fn anchors_additions_for_kimi_coding_k3() {
         anchors_additions_for_kimi_coding("k3").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions and the kimi-coding catalog"]
+    #[ignore = "phase 7: openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
     async fn anchors_additions_for_kimi_coding_k3_256k() {
         anchors_additions_for_kimi_coding("k3-256k").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions and the kimi-coding catalog"]
+    #[ignore = "phase 7: openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
     async fn anchors_additions_for_kimi_coding_kimi_for_coding() {
         anchors_additions_for_kimi_coding("kimi-for-coding").await;
     }
 
     // #10720: Kimi Code Highspeed rejects tool-bearing system messages.
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions and the kimi-coding catalog"]
+    #[ignore = "phase 7: openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
     async fn keeps_kimi_coding_highspeed_additions_in_top_level_tools() {
         let payload = capture_payload(
             &get_model("kimi-coding", "kimi-for-coding-highspeed"),
@@ -1066,7 +1254,7 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
     async fn keeps_kimi_k2_system_text_inline_without_dynamic_tool_messages() {
         let model = model(json!({
             "id": "kimi-k2.7-code",
@@ -1093,7 +1281,7 @@ mod transcript_system_messages {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex"]
     async fn folds_openai_compatible_updates_into_the_system_prompt_without_native_support() {
         let model = model(json!({
             "id": "custom-model",

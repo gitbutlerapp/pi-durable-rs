@@ -149,7 +149,7 @@ mod sampling_params {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn merges_request_sampling_params_into_the_request_body() {
         let payload = capture_payload(
             &make_model("openai-completions", None, json!({})),
@@ -166,7 +166,7 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn omits_sampling_params_when_neither_options_nor_model_set_them() {
         let payload = capture_payload(
             &make_model("openai-completions", None, json!({})),
@@ -195,7 +195,7 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_completions()
      {
         applies_model_level_sampling_params_with_request_keys_taking_precedence(
@@ -205,7 +205,7 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Anthropic and Codex send no sampling params"]
     async fn applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_responses()
      {
         applies_model_level_sampling_params_with_request_keys_taking_precedence("openai-responses")
@@ -213,7 +213,7 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: azure-openai-responses"]
+    #[ignore = "phase 7: azure-openai-responses; port with a provider task: api/azure-openai-responses.ts, 239 lines, with azure-openai-config.ts, 107; Anthropic and Codex send no sampling params"]
     async fn applies_model_level_sampling_params_with_request_keys_taking_precedence_for_azure_openai_responses()
      {
         applies_model_level_sampling_params_with_request_keys_taking_precedence(
@@ -223,7 +223,7 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn passes_request_sampling_params_through_streamsimple() {
         let payload = capture_simple_payload(
             &make_model("openai-completions", None, json!({})),
@@ -235,7 +235,7 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn applies_sampling_params_for_the_effective_thinking_level_over_model_defaults() {
         let payload = capture_simple_payload(
             &make_model(
@@ -257,7 +257,7 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn applies_off_sampling_params_when_reasoning_is_disabled() {
         let payload = capture_simple_payload(
             &make_model(
@@ -273,7 +273,7 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn merges_stream_option_keys_over_thinking_level_keys() {
         let payload = capture_simple_payload(
             &make_model(
@@ -315,20 +315,20 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn applies_thinking_level_params_between_model_and_request_params_for_openai_completions()
     {
         applies_thinking_level_params_between_model_and_request_params("openai-completions").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Anthropic and Codex send no sampling params"]
     async fn applies_thinking_level_params_between_model_and_request_params_for_openai_responses() {
         applies_thinking_level_params_between_model_and_request_params("openai-responses").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: azure-openai-responses"]
+    #[ignore = "phase 7: azure-openai-responses; port with a provider task: api/azure-openai-responses.ts, 239 lines, with azure-openai-config.ts, 107; Anthropic and Codex send no sampling params"]
     async fn applies_thinking_level_params_between_model_and_request_params_for_azure_openai_responses()
      {
         applies_thinking_level_params_between_model_and_request_params("azure-openai-responses")
@@ -357,19 +357,19 @@ mod sampling_params {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-responses"]
+    #[ignore = "phase 7: openai-responses; port with a provider task: api/openai-responses.ts, 445 lines, with providers/openai.ts, 35; Anthropic and Codex send no sampling params"]
     async fn uses_medium_sampling_params_for_summary_only_openai_responses_requests() {
         uses_medium_sampling_params_for_summary_only_requests("openai-responses").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: azure-openai-responses"]
+    #[ignore = "phase 7: azure-openai-responses; port with a provider task: api/azure-openai-responses.ts, 239 lines, with azure-openai-config.ts, 107; Anthropic and Codex send no sampling params"]
     async fn uses_medium_sampling_params_for_summary_only_azure_openai_responses_requests() {
         uses_medium_sampling_params_for_summary_only_requests("azure-openai-responses").await;
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-completions"]
+    #[ignore = "phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params"]
     async fn overrides_named_request_fields() {
         let mut options = direct(Some(json!({ "temperature": 1 })), json!({}));
         options.temperature = Some(0.0);

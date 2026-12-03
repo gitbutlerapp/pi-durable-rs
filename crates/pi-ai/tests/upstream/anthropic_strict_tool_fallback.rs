@@ -733,7 +733,7 @@ mod anthropic_preferred_strict_tool_fallback {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: pi-messages"]
+    #[ignore = "phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the app streams only anthropic and openai-codex"]
     async fn preserves_prefer_through_pi_messages_so_the_gateway_s_anthropic_adapter_can_fall_back()
     {
         let _env = lock_env_async().await;

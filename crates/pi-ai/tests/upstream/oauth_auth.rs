@@ -71,10 +71,20 @@ mod oauthauth_adapters {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows"]
+    #[ignore = "phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows; port with an OAuth flows task; the anthropic and openai-codex rows run as _anthropic_and_openai_codex"]
     async fn identifies_only_subscription_backed_oauth_flows_as_subscriptions() {
         // Phase 7 adds openaiChatGPTOAuth, githubCopilotOAuth, kimiCodingOAuth and xaiOAuth to this list and checks
-        // that openRouterOAuth.isSubscription is not true.
+        // that openRouterOAuth.isSubscription is not true. The Anthropic and OpenAI Codex rows run in
+        // identifies_only_subscription_backed_oauth_flows_as_subscriptions_anthropic_and_openai_codex.
+        for oauth in [anthropic_oauth(), openai_codex_oauth()] {
+            assert_eq!(oauth.is_subscription, Some(true));
+        }
+    }
+
+    /// The rows of the case above whose flows are ported: the two the app signs in with.
+    #[tokio::test]
+    async fn identifies_only_subscription_backed_oauth_flows_as_subscriptions_anthropic_and_openai_codex()
+     {
         for oauth in [anthropic_oauth(), openai_codex_oauth()] {
             assert_eq!(oauth.is_subscription, Some(true));
         }
@@ -90,7 +100,7 @@ mod oauthauth_adapters {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: providers/openai.ts and the openai-chatgpt OAuth flow"]
+    #[ignore = "phase 7: providers/openai.ts and the openai-chatgpt OAuth flow; port with an OAuth flows task (auth/oauth/openai-chatgpt.ts, 309 lines); the app signs in only to anthropic and openai-codex"]
     async fn openai_exposes_chatgpt_oauth_alongside_api_key_auth() {
         // Upstream: openaiProvider().auth has apiKey, and its oauth matches { name: "OpenAI (ChatGPT subscription)",
         // isSubscription: true, loginLabel: "Sign in with ChatGPT" }.
@@ -106,27 +116,27 @@ mod oauthauth_adapters {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: openrouter OAuth flow"]
+    #[ignore = "phase 7: openrouter OAuth flow; port with an OAuth flows task (auth/oauth/openrouter.ts, 169 lines); the app signs in only to anthropic and openai-codex"]
     async fn openrouter_derives_the_api_key_and_keeps_the_permanent_credential_on_refresh() {
         // Upstream: openRouterOAuth.toAuth({ access: "token", refresh: "", expires: MAX_SAFE_INTEGER }) is
         // { apiKey: "token" }, and refresh returns the same credential.
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: xai OAuth flow"]
+    #[ignore = "phase 7: xai OAuth flow; port with an OAuth flows task (auth/oauth/xai.ts, 239 lines); the app signs in only to anthropic and openai-codex"]
     async fn xai_toauth_derives_the_api_key_from_the_access_token() {
         // Upstream: xaiOAuth.toAuth({ access: "token", refresh: "r", expires: 0 }) is { apiKey: "token" }.
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: github-copilot OAuth flow"]
+    #[ignore = "phase 7: github-copilot OAuth flow; port with an OAuth flows task (auth/oauth/github-copilot.ts, 510 lines); the app signs in only to anthropic and openai-codex"]
     async fn github_copilot_toauth_derives_baseurl_from_the_token_proxy_endpoint() {
         // Upstream: access "tid=abc;exp=123;proxy-ep=proxy.enterprise.example;rest" gives
         // { apiKey: access, baseUrl: "https://api.enterprise.example" }.
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: github-copilot OAuth flow"]
+    #[ignore = "phase 7: github-copilot OAuth flow; port with an OAuth flows task (auth/oauth/github-copilot.ts, 510 lines); the app signs in only to anthropic and openai-codex"]
     async fn github_copilot_toauth_falls_back_to_the_enterprise_domain_then_the_individual_endpoint()
      {
         // Upstream: enterpriseUrl "https://company.ghe.com" gives baseUrl "https://copilot-api.company.ghe.com";
@@ -157,7 +167,7 @@ mod oauthauth_adapters {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: github-copilot OAuth flow"]
+    #[ignore = "phase 7: github-copilot OAuth flow; port with an OAuth flows task (auth/oauth/github-copilot.ts, 510 lines); the app signs in only to anthropic and openai-codex"]
     async fn github_copilot_refresh_preserves_the_enterprise_domain() {
         // Upstream: refreshing { refresh: "gh-token", enterpriseUrl: "company.ghe.com" } against a stubbed fetch
         // returns access "new-token", keeps enterpriseUrl, and first fetches from api.company.ghe.com.
@@ -214,7 +224,7 @@ mod oauth_through_models_getauth_lazy_load_chain {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: providers/github-copilot.ts and the github-copilot OAuth flow"]
+    #[ignore = "phase 7: providers/github-copilot.ts and the github-copilot OAuth flow; port with an OAuth flows task; the app signs in only to anthropic and openai-codex"]
     async fn resolves_stored_github_copilot_oauth_credentials_including_per_credential_baseurl() {
         // Upstream: a stored credential with access "tid=abc;exp=123;proxy-ep=proxy.business.githubcopilot.com;rest"
         // resolves to apiKey access and baseUrl "https://api.business.githubcopilot.com".
