@@ -1917,3 +1917,6 @@
 {"time": "2026-12-03T11:08:51+01:00", "event": "claim", "task": "fix-verify-skips-providers-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-03T11:08:51+01:00", "event": "claim", "task": "fix-durable-harness-tests-hooks-2", "slot": 2, "attempt": 1}
 {"time": "2026-12-03T11:08:51+01:00", "event": "audit-claim", "task": "fix-verify-skips-settings-manager-1", "attempt": 1}
+{"time": "2026-12-03T11:08:51+01:00", "event": "started", "task": "fix-verify-skips-providers-1", "agent": 2936}
+{"time": "2026-12-03T11:08:51+01:00", "event": "started", "task": "fix-durable-harness-tests-hooks-2", "agent": 2937}
+{"time": "2026-12-03T11:08:51+01:00", "event": "started", "task": "audit:fix-verify-skips-settings-manager-1", "agent": 2938}

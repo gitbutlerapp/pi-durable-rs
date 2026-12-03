@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 252 done, 0 failed, 2 deferred, 2 running, 3 todo, of 259.
+Tasks: 252 done, 0 failed, 2 deferred, 4 running, 1 todo, of 259.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 252 done, 0 failed, 2 deferred, 2 running, 3 todo, of 259.
 
 ## Next
 
-Ready: fix-verify-skips-providers-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: fix-verify-golden-write-1 (agent 2932, slot 4), fix-fix-fix-verify-decisions-1-1-1 (agent 2934, slot 3).
+Ready: fix-diff-chord-delta-2.
+Running: fix-durable-harness-tests-hooks-2 (agent 2937, slot 2), fix-verify-golden-write-1 (agent 2932, slot 4), fix-fix-fix-verify-decisions-1-1-1 (agent 2934, slot 3), fix-verify-skips-providers-1 (agent 2936, slot 1).
 
 ## For David
 
@@ -658,7 +658,7 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
-| fix-verify-skips-settings-manager-1 | todo |  |  |
+| fix-verify-skips-settings-manager-1 | running |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -942,12 +942,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T10:57:12+01:00 started task=fix-verify-skips-resource-loader-1, agent=2930
-- 2026-12-03T10:57:12+01:00 started task=audit:fix-fix-verify-decisions-1-1, agent=2931
-- 2026-12-03T10:58:06+01:00 done task=verify-skips-providers, commit=9f58395f5d69015701bdf730ecdfbac03f2a69f9
-- 2026-12-03T10:58:06+01:00 for-david task=verify-skips-providers, item=7 credentials cases need ANTHROPIC_API_KEY or ANTHROPIC_OAUTH_TOKEN to run live. 6 of them now have tests that check the same behaviour without a key. The 7th, the thinking-disable end-to-end case, checks how Anthropic's server behaves, which a fixture cannot reproduce.
-- 2026-12-03T10:58:06+01:00 finished task=verify-skips-providers, state=done, outcome=DONE
-- 2026-12-03T10:58:07+01:00 claim task=fix-verify-golden-write-1, slot=4, attempt=1
 - 2026-12-03T10:58:07+01:00 audit-claim task=verify-skips-providers, attempt=1
 - 2026-12-03T11:01:57+01:00 started task=fix-verify-golden-write-1, agent=2932
 - 2026-12-03T11:01:57+01:00 started task=audit:verify-skips-providers, agent=2933
@@ -972,3 +966,9 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:08:51+01:00 fix-added task=fix-verify-skips-providers-1, source=verify-skips-providers, findings=3
 - 2026-12-03T11:08:51+01:00 audit-done task=verify-skips-providers, findings=5, fix=fix-verify-skips-providers-1
 - 2026-12-03T11:08:51+01:00 finished task=audit:verify-skips-providers, state=done, outcome=AUDITED
+- 2026-12-03T11:08:51+01:00 claim task=fix-verify-skips-providers-1, slot=1, attempt=1
+- 2026-12-03T11:08:51+01:00 claim task=fix-durable-harness-tests-hooks-2, slot=2, attempt=1
+- 2026-12-03T11:08:51+01:00 audit-claim task=fix-verify-skips-settings-manager-1, attempt=1
+- 2026-12-03T11:08:51+01:00 started task=fix-verify-skips-providers-1, agent=2936
+- 2026-12-03T11:08:51+01:00 started task=fix-durable-harness-tests-hooks-2, agent=2937
+- 2026-12-03T11:08:51+01:00 started task=audit:fix-verify-skips-settings-manager-1, agent=2938
