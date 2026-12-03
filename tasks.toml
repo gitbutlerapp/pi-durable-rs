@@ -10958,10 +10958,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py verify-skips-rest"
 notes = "Verification after the port (David, 2026-12-03: verify first, then the daily upstream sync, which stays on hold until he says go). Step 2, files: every other upstream test file with a skip or ignore: the 51 js-only skips (pi-schema coerce_typebox 33, coerce 4, validator 3, typebox_static 1; chord delta_tracker 4, delta_pending 1; pi-ai message_types 1, validation_probes 1; pi-durable env_truncate 1, harness_tasks 1; pi-coding-agent model_runtime_images 1), pi-codemode portable.rs (7 out-of-scope), and pi-durable's ignores (harness_read_only and session_adoption phase 7, sqlite_storage deferred, tools upstream-skips), plus the 2 pi-schema upstream-skips. A js-only verdict holds only if the case's input can't occur in Rust at all (for example a bigint or undefined value that serde_json::Value cannot hold) and no wire or stored input can produce it; say which. Recheck every upstream case of these files that does not pass (a `// skip:` line or an `#[ignore]`) against PORTING.md \"Skips\". Each case gets a verdict: port it now, or the skip stays, with a reason David can read in one line. \"Not used by the app\" or \"out of scope\" counts only if you show that the app has no call path to the behaviour: trace it from the agent app's code (~/code/agent, read only: find where its server calls pi packages) and from pi-durable's own code, through upstream at the pin, and name the entry points you checked in the reason or in NOTES. Port every case whose behaviour pi-durable or the app relies on, together with the upstream source it needs (a partial file may become a full port; list such files under CHANGED OUTSIDE TASK FILES). Record each verdict in the case's row of sync/case-map.toml (state and one-line reason; this task may edit that file), which verify-case-map added; the workspace check fails when a row and the Rust source disagree. End NOTES with the counts: cases ported now, skips that stay, grouped by reason. "
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 minutes = 240
 
