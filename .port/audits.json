@@ -719,5 +719,12 @@
   "agent": 0,
   "attempts": 0,
   "result": ""
+ },
+ "verify-skips-settings-manager": {
+  "status": "todo",
+  "commit": "ca6364c5305997c7c2dccdfabe2440c16da527b2",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }

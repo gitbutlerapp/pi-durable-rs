@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:36:52+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:36:53+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 245 done, 0 failed, 2 deferred, 3 running, 3 todo, of 253.
+Tasks: 246 done, 0 failed, 2 deferred, 2 running, 3 todo, of 253.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 26 of 31 done
+- Phase 5: 27 of 31 done
 
 ## Next
 
 Ready: fix-fix-verify-decisions-1-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: verify-skips-settings-manager (agent 2917, slot 2), verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
+Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
 
 ## For David
 
@@ -666,6 +666,7 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | running |  |  |
 | verify-skips-resource-loader | todo |  |  |
+| verify-skips-settings-manager | todo |  |  |
 
 ## Done
 
@@ -913,6 +914,7 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | 2026-12-03T01:20 | 1 | 8570832e7 |
 | verify-case-map | 2026-12-03T10:24 | 1 | eb6b7c531 |
 | verify-skips-resource-loader | 2026-12-03T10:36 | 1 | 05179952a |
+| verify-skips-settings-manager | 2026-12-03T10:36 | 1 | ca6364c53 |
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 | verify-golden-write | 2026-12-03T10:25 | 1 | 5ab2bcdd9 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
@@ -926,8 +928,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
 ## Last events
 
-- 2026-12-03T10:24:49+01:00 claim task=verify-skips-providers, slot=4, attempt=1
-- 2026-12-03T10:24:49+01:00 audit-claim task=verify-case-map, attempt=1
 - 2026-12-03T10:24:49+01:00 started task=verify-skips-resource-loader, agent=2916
 - 2026-12-03T10:24:49+01:00 started task=verify-skips-settings-manager, agent=2917
 - 2026-12-03T10:24:50+01:00 started task=verify-skips-providers, agent=2918
@@ -956,3 +956,5 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 - 2026-12-03T10:31:28+01:00 for-david task=verify-decisions, item=Every open decision is in docs/decisions-for-david.md (D1 to D13, each with what differs, an example, options with cost and a recommendation). Answer by id.
 - 2026-12-03T10:36:52+01:00 done task=verify-skips-resource-loader, commit=05179952a451628c978e2006fb19c15cc919801d
 - 2026-12-03T10:36:52+01:00 finished task=verify-skips-resource-loader, state=done, outcome=DONE
+- 2026-12-03T10:36:53+01:00 done task=verify-skips-settings-manager, commit=ca6364c5305997c7c2dccdfabe2440c16da527b2
+- 2026-12-03T10:36:53+01:00 finished task=verify-skips-settings-manager, state=done, outcome=DONE
