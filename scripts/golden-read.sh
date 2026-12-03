@@ -15,7 +15,15 @@
 #    from a base and its deltas), into its typed Rust shape, writes it back and checks it gives the same text byte for
 #    byte.
 #    It prints every failure grouped by record type, kind and cause; a document value or entry datum that reads but
-#    would write back differently is only reported, since Rust never writes those back typed.
+#    would write back differently is only reported, since Rust never writes those back typed. Step 5 checks the bytes
+#    Rust writes for those.
+# 5. The golden write: scripts/golden-write.py builds write programs from the copy (each pi.agent life as the
+#    `configure()` calls that set its fields in the app's order, each stored usage through `recordUsage()`, and the
+#    app's entries of every kind and key layout through `tx.appendEntry()`), and TypeScript
+#    (oracle/golden-write.mjs) and Rust (golden_read.rs `write`) run them through their Session and Harness functions on
+#    fresh files. The rows they store must be the same bytes. Then it lists the key layouts of the copy's built-in
+#    documents and entries that neither the golden write nor a scenario (fixtures/scenarios, whose `harness` check
+#    compares Rust's run with TypeScript's byte for byte) compares; that list does not fail the check.
 #
 # TypeScript also prints to stderr what the port would not expect (lone surrogates, record kinds outside pi's
 # built-ins and the app's `app.` namespace) as "surprise" lines.
@@ -124,6 +132,34 @@ fi
 
 echo "golden-read: Rust reads every stored record into its typed shape"
 "$reader" typed "$work/rust.sqlite" "$work/plan.json" || status=1
+
+echo "golden-read: the golden write"
+python3 "$root/scripts/golden-write.py" programs "$copy" "$work/programs.json"
+node "$root/oracle/golden-write.mjs" "$cache" "$work/programs.json" "$work/write-typescript.sqlite" \
+  "$work/write-typescript.jsonl" &
+typescript=$!
+"$reader" write "$work/programs.json" "$work/write-rust.sqlite" "$work/write-rust.jsonl" &
+rust=$!
+written=0
+wait "$typescript" || { echo "golden-read: TypeScript failed to write"; written=1; }
+wait "$rust" || { echo "golden-read: Rust failed to write"; written=1; }
+if [[ $written == 0 ]]; then
+  if cmp -s "$work/write-typescript.jsonl" "$work/write-rust.jsonl"; then
+    echo "golden-read: Rust and TypeScript wrote the same bytes ($(wc -l < "$work/write-rust.jsonl") rows)"
+    python3 "$root/scripts/golden-write.py" coverage "$copy" "$root/fixtures/scenarios/expected" \
+      "$work/write-typescript.jsonl"
+  else
+    written=1
+    line="$(cmp "$work/write-typescript.jsonl" "$work/write-rust.jsonl" | sed -n 's/.* line \([0-9]*\).*/\1/p')"
+    line="${line:-1}"
+    echo "golden-read: the written rows differ from line $line on (cut at 3000 characters)"
+    echo "TypeScript:"
+    sed -n "${line},$((line + 2))p" "$work/write-typescript.jsonl" | cut -c1-3000
+    echo "Rust:"
+    sed -n "${line},$((line + 2))p" "$work/write-rust.jsonl" | cut -c1-3000
+  fi
+fi
+[[ $written == 0 ]] || status=1
 
 if [[ $status == 0 ]]; then
   echo "golden-read: PASSED"

@@ -3,3 +3,4 @@
 
 mod cross_writer;
 mod fixture_dbs;
+mod golden_write;

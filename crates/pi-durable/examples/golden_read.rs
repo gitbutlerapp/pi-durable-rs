@@ -16,6 +16,14 @@
 //! base, or the `JSON.stringify` text of a replayed value) is reported without failing: Rust never writes those back
 //! from their typed shape. An older document value is migrated by its definition first and only has to read. It prints the failures grouped by record type, kind and
 //! cause, and the content blocks pi-ai has no type for, which read as `Unknown` and are kept as stored.
+//!
+//! `golden_read write <programs.json> <database> <out.jsonl>` is Rust's side of the golden write: it runs the write
+//! programs `scripts/golden-write.py` builds from the copy through Rust's Session and Harness functions, each on a
+//! fresh file at `<database>`, and writes the stored rows as `oracle/golden-write.mjs` writes TypeScript's
+//! (`tests/compat/golden_write.rs`, which also holds the constructed programs the compat tests run). The typed check
+//! above cannot show the bytes Rust writes for a document value or an entry: a typed shape has one key order, and a
+//! stored `pi.agent` has the order its fields were set in over its life. The Harness writes them field by field, and
+//! the golden write compares those bytes.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
@@ -49,6 +57,11 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+// The constructed programs in it are the compat tests'; this example runs only `run_program`.
+#[allow(dead_code)]
+#[path = "../tests/compat/golden_write.rs"]
+mod golden_write;
+
 /// Page size of every scan, as in `oracle/golden-read.mjs`.
 const PAGE: usize = 100;
 
@@ -60,6 +73,9 @@ async fn main() {
         ["dump", database, plan, out] => {
             dump(Path::new(database), Path::new(plan), Path::new(out)).await
         }
+        ["write", programs, database, out] => {
+            write(Path::new(programs), Path::new(database), Path::new(out)).await
+        }
         ["typed", database, plan] => {
             if !typed(Path::new(database), Path::new(plan)).await {
                 std::process::exit(1);
@@ -67,11 +83,27 @@ async fn main() {
         }
         _ => {
             eprintln!(
-                "usage: golden_read dump <database> <plan.json> <out.jsonl> | golden_read typed <database> <plan.json>"
+                "usage: golden_read dump <database> <plan.json> <out.jsonl> | golden_read typed <database> <plan.json> \
+                 | golden_read write <programs.json> <database> <out.jsonl>"
             );
             std::process::exit(2);
         }
     }
+}
+
+/// Runs the write programs of `programs` through Rust, each on a fresh file at `database`, and writes the stored rows
+/// as `oracle/golden-write.mjs` writes TypeScript's (`tests/compat/golden_write.rs` says what they hold).
+async fn write(programs: &Path, database: &Path, out: &Path) {
+    let programs: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(programs).expect("read the programs"))
+            .expect("parse the programs");
+    let mut out = BufWriter::new(File::create(out).expect("create the output"));
+    for program in &programs {
+        for line in golden_write::run_program(database, program).await {
+            writeln!(out, "{line}").expect("write the output");
+        }
+    }
+    out.flush().expect("write the output");
 }
 
 /// The plan of reads at earlier points that `scripts/golden-read.sh` writes.
@@ -876,7 +908,7 @@ async fn typed(database: &Path, plan: &Path) -> bool {
         let total: usize = reported.iter().map(|(_, (count, _))| count).sum();
         println!(
             "golden-read: typed: {total} document values and entry data read but would write back differently \
-             (not a failure: Rust never writes them back typed):"
+             (not a failure: Rust never writes them back typed; the golden write compares the bytes it writes):"
         );
         print(&reported);
     }
