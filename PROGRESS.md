@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T01:21:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T01:23:34+01:00; do not edit.
 
 ## Status
 
@@ -651,7 +651,7 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 | fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1 | done | 3 findings, fix task fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1.md |
 | fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1 | done | 2 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1.md |
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | done | 3 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1.md |
-| fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | running |  |  |
+| fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
@@ -918,8 +918,6 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 
 ## Last events
 
-- 2026-12-03T00:36:01+01:00 audit-done task=fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, findings=2, fix=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1
-- 2026-12-03T00:36:01+01:00 finished task=audit:fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1, state=done, outcome=AUDITED
 - 2026-12-03T00:36:01+01:00 claim task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, slot=1, attempt=1
 - 2026-12-03T00:38:02+01:00 started task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, agent=2891
 - 2026-12-03T00:38:16+01:00 done task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, commit=09648212ae51ecc7f9ee6c0e492f0f99f67966a1
@@ -948,3 +946,5 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 - 2026-12-03T01:20:48+01:00 finished task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, state=done, outcome=DONE
 - 2026-12-03T01:20:49+01:00 audit-claim task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, attempt=1
 - 2026-12-03T01:20:49+01:00 started task=audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, agent=2901
+- 2026-12-03T01:23:34+01:00 audit-done task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, findings=0, fix=
+- 2026-12-03T01:23:34+01:00 finished task=audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, state=done, outcome=AUDITED
