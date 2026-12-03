@@ -11367,10 +11367,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai -p pi-coding-agent --quiet"
 done = "python3 scripts/check-task.py fix-verify-skips-providers-1"
 notes = "Fix the findings of the audit of verify-skips-providers (.port/audits/verify-skips-providers.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:165: the app does reach the typesafe classifier. ~/code/agent/server/src/catalog.ts builds the catalog as a pi-coding-agent ModelRuntime, which holds every built-in provider and resolves env API keys. The AccountRouter proxy in accounts/router.ts overrides only getModel, getModels, streamSimple and completeSimple, so `classify` and `generateImages` go straight to that catalog. pi-durable's codemode `models.classify` (crates/pi-durable/src/codemode/models.rs) calls them. The jev skill tells agents to call `typesafe/jev-latest` through codemode and says that route has credentials (TYPESAFE_API_KEY, providers/typesafe.ts). The case stays ignored with the reason \"the app's providers have no classifier models\", which is false. It needs the typesafe provider ported: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, providers/typesafe.ts and typesafe.models.ts.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:253: the same false reason (\"the app's providers have no classifier models\") on applies_provider_compat_from_models_json_to_classifier_models, a typesafe classifier path the app reaches through codemode. The case-map row says the same.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_images.rs:583: the reason for does_not_add_image_generation_or_classification_to_composed_chat_only_providers says \"the app's providers have no image or classifier models\". That is false for typesafe, which the app reaches as shown above. The case-map row says the same.\nSupervisor (steer): the running app's codemode has credentials for chat anthropic and openai-codex, classifier typesafe/jev-latest, and no image model. Port the typesafe classifier provider (typesafe-system-one, system-one-shared, classifier-shared, providers/typesafe) with its upstream cases; image cases stay ignored with that reason; reword every 'port with a provider task' reason to 'stays: phase 7, ...'. Audited.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 3126
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 minutes = 240
 

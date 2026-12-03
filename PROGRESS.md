@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:13:12+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:13:23+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 254 done, 0 failed, 2 deferred, 4 running, 1 todo, of 261.
+Tasks: 255 done, 0 failed, 2 deferred, 3 running, 1 todo, of 261.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 35 of 39 done
+- Phase 5: 36 of 39 done
 
 ## Next
 
 Ready: fix-diff-chord-delta-2.
-Running: fix-durable-harness-tests-hooks-2 (agent 3133, slot 2), fix-verify-golden-write-1 (agent 3132, slot 4), fix-verify-skips-providers-1 (agent 3126, slot 3), fix-verify-skips-rest-1 (agent 3124, slot 1).
+Running: fix-durable-harness-tests-hooks-2 (agent 3133, slot 2), fix-verify-golden-write-1 (agent 3132, slot 4), fix-verify-skips-rest-1 (agent 3124, slot 1).
 
 ## For David
 
@@ -109,6 +109,7 @@ Found during the port:
 - 2026-12-03 verify-skips-providers: audit finding [other] crates/pi-ai/tests/upstream/fetch_option.rs:284, provider_error_body_passthrough.rs:25, crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:230, model_runtime_images.rs:178/515: these openrouter image reasons say "the app's providers have no image models". The catalog behind codemode `models.generateImages` holds every built-in image provider (openrouter, openai, github-copilot, opencode, vercel-ai-gateway, cloudflare-workers-ai), and they authenticate with env keys. Whether any of those keys is set for the app server is for David to say. I did not read credentials. Until he does, the reason should not claim the app has no image models.
 - 2026-12-03 fix-verify-skips-settings-manager-1: audit finding [other] tasks.toml:5368, tasks.toml:9962 and sync/paths.toml:2723: the settings-manager partial note still reads "no writing, locking or other getters", but the read path now takes the lock. The task asked for this note to be updated, but only the supervisor may edit these files, and the agent asked for the change in its NOTES ("no writing or other getters; the read path takes the settings.json lock"). This is the supervisor's edit, not a decision for David and not a fix task.
 - 2026-12-03 verify-skips-rest: audit finding [other] crates/pi-js/src/json_parse.rs:36: V8's `JSON.parse` accepts numbers outside the f64 range, such as `1e400` and `-1e400`, and reads them as ±Infinity. `json_parse` rejects them with serde_json's own message, because `v8_json_parse_error` finds no V8 error and falls back to serde's. The module doc lists only lone surrogates as a remaining difference. Matching upstream needs a decision on how a `serde_json::Value` carries a non-finite number, so the Infinity validation path and its error text can be reached.
+- 2026-12-04 fix-verify-skips-providers-1: The openrouter image and classifier cases stay ignored with "phase 7: openrouter provider; stays: the app has credentials for no image model", following the supervisor's steer that the running app has credentials for no image model. If David sets an image provider key for the app server, these cases need the openrouter provider ported.
 
 Decided:
 
@@ -660,6 +661,7 @@ After fix-verify-skips-providers-1 at 2026-12-04T00:13:09+01:00:
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
+| fix-verify-skips-providers-1 | todo |  |  |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
@@ -935,6 +937,7 @@ After fix-verify-skips-providers-1 at 2026-12-04T00:13:09+01:00:
 | fix-verify-skips-resource-loader-1 | 2026-12-03T11:08 | 1 | 1a0f1d5f1 |
 | fix-verify-skips-settings-manager-1 | 2026-12-03T11:08 | 1 | 3b558141a |
 | fix-fix-fix-verify-decisions-1-1-1 | 2026-12-04T00:00 | 1 | 7d1767dae |
+| fix-verify-skips-providers-1 | 2026-12-04T00:13 | 1 | d9be4001b |
 | fix-fix-verify-skips-settings-manager-1-1 | 2026-12-04T00:06 | 1 | 80d22adcb |
 
 ## Failed and deferred
@@ -946,9 +949,6 @@ After fix-verify-skips-providers-1 at 2026-12-04T00:13:09+01:00:
 
 ## Last events
 
-- 2026-12-03T11:11:19+01:00 for-david task=fix-verify-skips-settings-manager-1, item=audit finding [other] tasks.toml:5368, tasks.toml:9962 and sync/paths.toml:2723: the settings-manager partial note still reads "no writing, locking or other getters", but the read path now takes the lock. The task asked for this note to be updated, but only the supervisor may edit these files, and the agent asked for the change in its NOTES ("no writing or other getters; the read path takes the settings.json lock"). This is the supervisor's edit, not a decision for David and not a fix task.
-- 2026-12-03T11:11:20+01:00 fix-added task=fix-fix-verify-skips-settings-manager-1-1, source=fix-verify-skips-settings-manager-1, findings=1
-- 2026-12-03T11:11:20+01:00 audit-done task=fix-verify-skips-settings-manager-1, findings=2, fix=fix-fix-verify-skips-settings-manager-1-1
 - 2026-12-03T11:11:20+01:00 finished task=audit:fix-verify-skips-settings-manager-1, state=done, outcome=AUDITED
 - 2026-12-03T11:12:18+01:00 for-david task=verify-skips-rest, item=audit finding [other] crates/pi-js/src/json_parse.rs:36: V8's `JSON.parse` accepts numbers outside the f64 range, such as `1e400` and `-1e400`, and reads them as ±Infinity. `json_parse` rejects them with serde_json's own message, because `v8_json_parse_error` finds no V8 error and falls back to serde's. The module doc lists only lone surrogates as a remaining difference. Matching upstream needs a decision on how a `serde_json::Value` carries a non-finite number, so the Infinity validation path and its error text can be reached.
 - 2026-12-03T11:12:19+01:00 fix-added task=fix-verify-skips-rest-1, source=verify-skips-rest, findings=2
@@ -976,3 +976,6 @@ After fix-verify-skips-providers-1 at 2026-12-04T00:13:09+01:00:
 - 2026-12-04T00:06:15+01:00 finished task=fix-fix-verify-skips-settings-manager-1-1, state=done, outcome=DONE
 - 2026-12-04T00:06:16+01:00 claim task=fix-durable-harness-tests-hooks-2, slot=2, attempt=1
 - 2026-12-04T00:13:12+01:00 started task=fix-durable-harness-tests-hooks-2, agent=3133
+- 2026-12-04T00:13:23+01:00 done task=fix-verify-skips-providers-1, commit=d9be4001b1b3a730f544e662e8393a7fcf7e5795
+- 2026-12-04T00:13:23+01:00 for-david task=fix-verify-skips-providers-1, item=The openrouter image and classifier cases stay ignored with "phase 7: openrouter provider; stays: the app has credentials for no image model", following the supervisor's steer that the running app has credentials for no image model. If David sets an image provider key for the app server, these cases need the openrouter provider ported.
+- 2026-12-04T00:13:23+01:00 finished task=fix-verify-skips-providers-1, state=done, outcome=DONE
