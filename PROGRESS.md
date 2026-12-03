@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:43:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:43:26+01:00; do not edit.
 
 ## Status
 
-The port is nothing left to start since 2026-12-03T01:23:34+01:00.
+The port is running since 2026-12-03T09:43:26+01:00.
 
 Tasks: 240 done, 0 failed, 1 deferred, 0 running, 8 todo, of 249.
 - Phase 0: 11 of 11 done
@@ -918,7 +918,6 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 
 ## Last events
 
-- 2026-12-03T00:54:43+01:00 done task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, commit=de61a9b2034aea37b44de0d1a63c98e0ca321674
 - 2026-12-03T00:54:43+01:00 finished task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, state=done, outcome=DONE
 - 2026-12-03T01:03:50+01:00 done task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, commit=181a98822faef8795e611f23c87b3e03a3225aff
 - 2026-12-03T01:03:50+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, state=done, outcome=DONE
@@ -948,3 +947,4 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 - 2026-12-03T09:43:22+01:00 task-added task=verify-golden-write, text=Golden read: compare the bytes Rust and TypeScript write for every document and entry kind
 - 2026-12-03T09:43:22+01:00 task-added task=verify-linux, text=Run the workspace tests, differential tests and scenarios on Linux
 - 2026-12-03T09:43:22+01:00 decision task=guard, text=David, 2026-12-03: verify first (steps 1 to 5 of the verification plan, as tasks with audits), then the daily upstream sync, which stays on hold until he says go.
+- 2026-12-03T09:43:26+01:00 go project=pi-durable-rust

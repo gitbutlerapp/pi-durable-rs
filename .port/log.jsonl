@@ -1789,3 +1789,4 @@
 {"time": "2026-12-03T09:43:22+01:00", "event": "task-added", "task": "verify-golden-write", "text": "Golden read: compare the bytes Rust and TypeScript write for every document and entry kind"}
 {"time": "2026-12-03T09:43:22+01:00", "event": "task-added", "task": "verify-linux", "text": "Run the workspace tests, differential tests and scenarios on Linux"}
 {"time": "2026-12-03T09:43:22+01:00", "event": "decision", "task": "guard", "text": "David, 2026-12-03: verify first (steps 1 to 5 of the verification plan, as tasks with audits), then the daily upstream sync, which stays on hold until he says go."}
+{"time": "2026-12-03T09:43:26+01:00", "event": "go", "project": "pi-durable-rust"}
