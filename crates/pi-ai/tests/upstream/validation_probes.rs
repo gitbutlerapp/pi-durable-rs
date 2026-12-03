@@ -1394,7 +1394,7 @@ mod reviewer_probes_sol {
         );
     }
 
-    // skip: keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text
+    // skip: keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text; neither pi-durable nor the app changes a tool's schema after creating it
 }
 
 mod reviewer_probes_round_2 {

@@ -893,7 +893,7 @@ mod publication_after_storage {
     }
 
     #[tokio::test]
-    #[ignore = "phase 7: JSONL storage"]
+    #[ignore = "phase 7: JSONL storage (storage/jsonl/); the app opens only SQLite storage (server/src/agent.ts, openNodeSqliteStorage)"]
     async fn publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved() {
         // Upstream: a Session over `JsonlStorage.open(directory, env)`, whose Node environment logs each sidecar rename.
         // A document whose `checkpointWhen` is `count === 2` makes JSONL rewrite its sidecar after adopting the second

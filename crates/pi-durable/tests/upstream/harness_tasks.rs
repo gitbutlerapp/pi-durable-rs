@@ -1379,7 +1379,7 @@ mod task_phases {
         harness.close(&context()).await.unwrap();
     }
 
-    // skip: observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a property getter that throws; Rust settings are a value or a closure returning one, so resolving them cannot fail
+    // skip: observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a getter that throws; a Rust settings source returns a value and cannot fail, and the app passes plain settings (server/src/agent.ts, openHarness)
 }
 
 mod task_runtime {

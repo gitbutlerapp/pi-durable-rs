@@ -212,7 +212,7 @@ mod read_only_harness {
 
     // #11939: JSONL storage opened with its own `readOnly` writes nothing, not even recovery repairs.
     #[tokio::test]
-    #[ignore = "phase 7: JSONL storage"]
+    #[ignore = "phase 7: JSONL storage (storage/jsonl/); the app opens only SQLite storage (server/src/agent.ts, openNodeSqliteStorage)"]
     async fn opens_a_jsonl_session_with_work_running_elsewhere_without_writing() {
         // Upstream opens a JSONL session driven by another Harness, appends a torn line to `main.jsonl`, opens a
         // read-only viewer over JSONL storage opened with `readOnly`, reads the root's entries and its running run

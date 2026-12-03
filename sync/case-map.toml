@@ -728,7 +728,7 @@ title = "rejects NaN and Infinity as a number or an integer, with or without bou
 line = 113
 state = "skipped"
 class = "js-only"
-reason = "a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check"
+reason = "a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check; the one wire source, a tool argument such as 1e400 that JSON.parse reads as Infinity, already fails Rust's json_parse"
 
 [[case]]
 file = "packages/schema/test/validator.test.ts"
@@ -2586,7 +2586,7 @@ title = "fails a script that computes past its interrupt budget as a timeout"
 line = 37
 state = "skipped"
 class = "out-of-scope"
-reason = "InlineCodemodeSandbox (runtime/inline.ts) is not ported"
+reason = "InlineCodemodeSandbox (runtime/inline.ts) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable"
 
 [[case]]
 file = "packages/codemode/test/portable.test.ts"
@@ -2595,7 +2595,7 @@ title = "counts the budget across waits on tools"
 line = 48
 state = "skipped"
 class = "out-of-scope"
-reason = "InlineCodemodeSandbox (runtime/inline.ts) is not ported"
+reason = "InlineCodemodeSandbox (runtime/inline.ts) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable"
 
 [[case]]
 file = "packages/codemode/test/portable.test.ts"
@@ -2604,7 +2604,7 @@ title = "runs tools in the caller and the script on the remote"
 line = 61
 state = "skipped"
 class = "out-of-scope"
-reason = "RemoteCodemodeSandbox (runtime/remote.ts) is not ported"
+reason = "RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable"
 
 [[case]]
 file = "packages/codemode/test/portable.test.ts"
@@ -2613,7 +2613,7 @@ title = "batches output instead of making one exchange per line"
 line = 83
 state = "skipped"
 class = "out-of-scope"
-reason = "RemoteCodemodeSandbox (runtime/remote.ts) is not ported"
+reason = "RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable"
 
 [[case]]
 file = "packages/codemode/test/portable.test.ts"
@@ -2622,7 +2622,7 @@ title = "caps the interrupt budget and memory at the remote's limits"
 line = 93
 state = "skipped"
 class = "out-of-scope"
-reason = "RemoteCodemodeSandbox (runtime/remote.ts) is not ported"
+reason = "RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable"
 
 [[case]]
 file = "packages/codemode/test/portable.test.ts"
@@ -2631,7 +2631,7 @@ title = "tells the remote to stop when the caller aborts"
 line = 107
 state = "skipped"
 class = "out-of-scope"
-reason = "RemoteCodemodeSandbox (runtime/remote.ts) is not ported"
+reason = "RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable"
 
 [[case]]
 file = "packages/codemode/test/portable.test.ts"
@@ -2640,7 +2640,7 @@ title = "reports a failing or vanishing remote as a sandbox error"
 line = 134
 state = "skipped"
 class = "out-of-scope"
-reason = "RemoteCodemodeSandbox (runtime/remote.ts) is not ported"
+reason = "RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable"
 
 [[case]]
 file = "packages/codemode/test/deterministic.test.ts"
@@ -12366,7 +12366,7 @@ crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "session_adoption::publication_after_storage::publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved"
 class = "phase 7"
-reason = "JSONL storage"
+reason = "JSONL storage (storage/jsonl/); the app opens only SQLite storage (server/src/agent.ts, openNodeSqliteStorage)"
 
 [[case]]
 file = "packages/durable/test/session-adoption.test.ts"
@@ -17144,7 +17144,7 @@ title = "keeps the validator of a schema object, as before, also when the schema
 line = 717
 state = "skipped"
 class = "js-only"
-reason = "upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text"
+reason = "upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text; neither pi-durable nor the app changes a tool's schema after creating it"
 
 [[case]]
 file = "packages/ai/test/validation-probes.test.ts"
@@ -23824,7 +23824,7 @@ crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_read_only::read_only_harness::opens_a_jsonl_session_with_work_running_elsewhere_without_writing"
 class = "phase 7"
-reason = "JSONL storage"
+reason = "JSONL storage (storage/jsonl/); the app opens only SQLite storage (server/src/agent.ts, openNodeSqliteStorage)"
 
 [[case]]
 file = "packages/durable/test/harness-read-only.test.ts"
@@ -26845,9 +26845,10 @@ file = "packages/durable/test/env-truncate.test.ts"
 scope = ["truncate utilities"]
 title = "counts UTF-8 bytes and truncates correctly in a runtime without Buffer"
 line = 23
-state = "skipped"
-class = "js-only"
-reason = "it runs Node with the global Buffer deleted (fixtures/delete-buffer.ts, utf8-byte-length-without-buffer.ts); Rust has no Buffer global"
+state = "passing"
+crate = "pi-durable"
+target = "pi_durable_upstream"
+test = "env_truncate::truncate_utilities::counts_utf_8_bytes_and_truncates_correctly_in_a_runtime_without_buffer"
 
 [[case]]
 file = "packages/durable/test/env-truncate.test.ts"
@@ -34726,7 +34727,7 @@ title = "observes a failed agent resolution whose only caller stopped waiting"
 line = 527
 state = "skipped"
 class = "js-only"
-reason = "the host's settings are a property getter that throws; Rust settings are a value or a closure returning one, so resolving them cannot fail"
+reason = "the host's settings are a getter that throws; a Rust settings source returns a value and cannot fail, and the app passes plain settings (server/src/agent.ts, openHarness)"
 
 [[case]]
 file = "packages/durable/test/harness-tasks.test.ts"
