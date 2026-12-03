@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:36:54+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:36:55+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 246 done, 0 failed, 2 deferred, 2 running, 4 todo, of 254.
+Tasks: 246 done, 0 failed, 2 deferred, 4 running, 2 todo, of 254.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 246 done, 0 failed, 2 deferred, 2 running, 4 todo, of 254.
 
 ## Next
 
-Ready: fix-verify-case-map-1, fix-fix-verify-decisions-1-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
+Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3), fix-fix-verify-decisions-1-1 (agent 2925, slot 2), fix-verify-case-map-1 (agent 2924, slot 1).
 
 ## For David
 
@@ -665,8 +665,8 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
-| verify-skips-resource-loader | todo |  |  |
-| verify-skips-settings-manager | todo |  |  |
+| verify-skips-resource-loader | running |  |  |
+| verify-skips-settings-manager | running |  |  |
 
 ## Done
 
@@ -928,14 +928,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
 ## Last events
 
-- 2026-12-03T10:25:02+01:00 finished task=verify-golden-write, state=done, outcome=DONE
-- 2026-12-03T10:25:03+01:00 claim task=verify-skips-rest, slot=3, attempt=1
-- 2026-12-03T10:25:03+01:00 started task=verify-skips-rest, agent=2920
-- 2026-12-03T10:25:18+01:00 fix-added task=fix-diff-chord-delta-2, source=diff-chord-delta, findings=1
-- 2026-12-03T10:25:18+01:00 fix-added task=fix-durable-harness-tests-hooks-2, source=durable-harness-tests-hooks, findings=1
-- 2026-12-03T10:25:53+01:00 decision task=verify-linux, text=David, 2026-12-03: ignore Linux. verify-linux stays deferred; step 5 of the verification is dropped.
-- 2026-12-03T10:26:07+01:00 audit-reset task=fix-verify-decisions-1, text=claimed by a loop run that was aborted before start_agent; no agent existed
-- 2026-12-03T10:26:08+01:00 audit-claim task=fix-verify-decisions-1, attempt=1
 - 2026-12-03T10:26:08+01:00 started task=audit:fix-verify-decisions-1, agent=2921
 - 2026-12-03T10:26:24+01:00 decision task=verify-linux, text=Never run builds or tests on butbox (a t3.medium: 2 vCPUs, 3.8 GB RAM) without David's say-so. verify-linux's workspace build there ran it out of memory, and it had to be rebooted from the AWS console (chat 542259). ~/pdr-linux may still be on butbox.
 - 2026-12-03T10:28:05+01:00 fix-added task=fix-fix-verify-decisions-1-1, source=fix-verify-decisions-1, findings=4
@@ -958,3 +950,11 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 - 2026-12-03T10:36:53+01:00 finished task=audit:verify-case-map, state=done, outcome=AUDITED
 - 2026-12-03T10:36:54+01:00 audit-done task=verify-golden-write, findings=0, fix=
 - 2026-12-03T10:36:54+01:00 finished task=audit:verify-golden-write, state=done, outcome=AUDITED
+- 2026-12-03T10:36:54+01:00 claim task=fix-verify-case-map-1, slot=1, attempt=1
+- 2026-12-03T10:36:54+01:00 claim task=fix-fix-verify-decisions-1-1, slot=2, attempt=1
+- 2026-12-03T10:36:54+01:00 audit-claim task=verify-skips-resource-loader, attempt=1
+- 2026-12-03T10:36:54+01:00 audit-claim task=verify-skips-settings-manager, attempt=1
+- 2026-12-03T10:36:55+01:00 started task=fix-verify-case-map-1, agent=2924
+- 2026-12-03T10:36:55+01:00 started task=fix-fix-verify-decisions-1-1, agent=2925
+- 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-resource-loader, agent=2926
+- 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-settings-manager, agent=2927
