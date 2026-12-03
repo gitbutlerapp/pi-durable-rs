@@ -1110,7 +1110,7 @@ def report():
         if blocks:
             out.append(f"{t['id']} ({t['status']}) blocks {len(blocks)} tasks: {', '.join(blocks[:6])}{' ...' if len(blocks) > 6 else ''}.")
     if all(t["status"] in ("done", "deferred") for t in tasks):
-        out.append("All tasks of phases 0 to 5 are done or deferred: once `cargo test --workspace` and scripts/golden-read.sh pass on main, the daily upstream sync can start (RUNBOOK.md, 'After the port').")
+        out.append("All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).")
     out += ["", "## For David", "", "Standing items (RUNBOOK.md, 'Nothing waits on David'):", ""]
     out += [f"- {s}" for s in STANDING]
     # A "decided" event names a for-david item by its time, task and the start of its text, and moves it to the
@@ -1221,7 +1221,7 @@ STANDING = [
     "Live smoke tests with your Anthropic and Codex subscriptions, real OAuth logins, and recording real provider traffic for fixtures.",
     "Connecting the app's configured MCP servers (phase 5's live check).",
     "Storage format surprises and unmapped upstream files, listed under 'Found during the port' when they happen.",
-    "Starting the daily upstream sync (RUNBOOK.md, 'After the port').",
+    "The daily upstream sync is disabled until you turn it on (your decision of 2026-12-03).",
 ]
 
 
