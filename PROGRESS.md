@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:43:26+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:43:27+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 240 done, 0 failed, 1 deferred, 0 running, 8 todo, of 249.
+Tasks: 240 done, 0 failed, 1 deferred, 4 running, 4 todo, of 249.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 240 done, 0 failed, 1 deferred, 0 running, 8 todo, of 249.
 
 ## Next
 
-Ready: verify-case-map, verify-decisions, verify-golden-write, verify-linux.
+Ready: none.
+Running: verify-case-map (agent 2909, slot 1), verify-decisions (agent 2910, slot 2), verify-golden-write (agent 2911, slot 3), verify-linux (agent 2912, slot 4).
 
 ## For David
 
@@ -918,14 +919,6 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 
 ## Last events
 
-- 2026-12-03T00:54:43+01:00 finished task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, state=done, outcome=DONE
-- 2026-12-03T01:03:50+01:00 done task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, commit=181a98822faef8795e611f23c87b3e03a3225aff
-- 2026-12-03T01:03:50+01:00 finished task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, state=done, outcome=DONE
-- 2026-12-03T01:03:51+01:00 audit-claim task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, attempt=1
-- 2026-12-03T01:03:51+01:00 started task=audit:fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, agent=2898
-- 2026-12-03T01:06:33+01:00 fix-added task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, source=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, findings=3
-- 2026-12-03T01:06:33+01:00 audit-done task=fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, findings=3, fix=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1
-- 2026-12-03T01:06:33+01:00 finished task=audit:fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1, state=done, outcome=AUDITED
 - 2026-12-03T01:06:33+01:00 claim task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, slot=1, attempt=1
 - 2026-12-03T01:06:33+01:00 started task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, agent=2899
 - 2026-12-03T01:06:42+01:00 notes-added task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, text=tests per finding; watch state transition list; cancelled write never Ok; audited
@@ -948,3 +941,11 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 - 2026-12-03T09:43:22+01:00 task-added task=verify-linux, text=Run the workspace tests, differential tests and scenarios on Linux
 - 2026-12-03T09:43:22+01:00 decision task=guard, text=David, 2026-12-03: verify first (steps 1 to 5 of the verification plan, as tasks with audits), then the daily upstream sync, which stays on hold until he says go.
 - 2026-12-03T09:43:26+01:00 go project=pi-durable-rust
+- 2026-12-03T09:43:26+01:00 claim task=verify-case-map, slot=1, attempt=1
+- 2026-12-03T09:43:26+01:00 claim task=verify-decisions, slot=2, attempt=1
+- 2026-12-03T09:43:26+01:00 claim task=verify-golden-write, slot=3, attempt=1
+- 2026-12-03T09:43:26+01:00 claim task=verify-linux, slot=4, attempt=1
+- 2026-12-03T09:43:27+01:00 started task=verify-case-map, agent=2909
+- 2026-12-03T09:43:27+01:00 started task=verify-decisions, agent=2910
+- 2026-12-03T09:43:27+01:00 started task=verify-golden-write, agent=2911
+- 2026-12-03T09:43:27+01:00 started task=verify-linux, agent=2912

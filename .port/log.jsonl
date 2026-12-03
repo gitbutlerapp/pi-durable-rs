@@ -1794,3 +1794,7 @@
 {"time": "2026-12-03T09:43:26+01:00", "event": "claim", "task": "verify-decisions", "slot": 2, "attempt": 1}
 {"time": "2026-12-03T09:43:26+01:00", "event": "claim", "task": "verify-golden-write", "slot": 3, "attempt": 1}
 {"time": "2026-12-03T09:43:26+01:00", "event": "claim", "task": "verify-linux", "slot": 4, "attempt": 1}
+{"time": "2026-12-03T09:43:27+01:00", "event": "started", "task": "verify-case-map", "agent": 2909}
+{"time": "2026-12-03T09:43:27+01:00", "event": "started", "task": "verify-decisions", "agent": 2910}
+{"time": "2026-12-03T09:43:27+01:00", "event": "started", "task": "verify-golden-write", "agent": 2911}
+{"time": "2026-12-03T09:43:27+01:00", "event": "started", "task": "verify-linux", "agent": 2912}
