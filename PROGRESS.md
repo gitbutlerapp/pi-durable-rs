@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:26:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:26:08+01:00; do not edit.
 
 ## Status
 
@@ -661,7 +661,7 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
-| fix-verify-decisions-1 | todo |  |  |
+| fix-verify-decisions-1 | running |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -933,8 +933,6 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 
 ## Last events
 
-- 2026-12-03T09:54:37+01:00 audit-claim task=verify-decisions, attempt=1
-- 2026-12-03T09:54:37+01:00 started task=audit:verify-decisions, agent=2914
 - 2026-12-03T09:58:34+01:00 fix-added task=fix-verify-decisions-1, source=verify-decisions, findings=5
 - 2026-12-03T09:58:34+01:00 audit-done task=verify-decisions, findings=5, fix=fix-verify-decisions-1
 - 2026-12-03T09:58:34+01:00 finished task=audit:verify-decisions, state=done, outcome=AUDITED
@@ -963,3 +961,5 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 - 2026-12-03T10:25:18+01:00 fix-added task=fix-durable-harness-tests-hooks-2, source=durable-harness-tests-hooks, findings=1
 - 2026-12-03T10:25:53+01:00 decision task=verify-linux, text=David, 2026-12-03: ignore Linux. verify-linux stays deferred; step 5 of the verification is dropped.
 - 2026-12-03T10:26:07+01:00 audit-reset task=fix-verify-decisions-1, text=claimed by a loop run that was aborted before start_agent; no agent existed
+- 2026-12-03T10:26:08+01:00 audit-claim task=fix-verify-decisions-1, attempt=1
+- 2026-12-03T10:26:08+01:00 started task=audit:fix-verify-decisions-1, agent=2921
