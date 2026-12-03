@@ -11158,10 +11158,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_turn_limit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-hooks-2"
 notes = "Fix the findings of the audit of durable-harness-tests-hooks (.port/manual/flaky-turn-limit.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_turn_limit.rs:856 (turn_limit::is_resumed_by_a_continue_with_a_fresh_budget_on_the_round_s_results): flaky. Failed once in fix-verify-decisions-1's land run on 2026-12-03 (got Null, expected 0), then passed 5 of 5 alone. Find the root cause under load (8 parallel test binaries): a race in the code is a bug to fix there; a test body that depends on the caller's synchronous stretch moves to run_on_core under David's one-promise rule, with a note in the file header. No sleeps, no loosened assertions. Prove it with 200 runs under load, 0 failures, and report the failure rate before the fix."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 
 [[task]]
@@ -11367,10 +11367,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai -p pi-coding-agent --quiet"
 done = "python3 scripts/check-task.py fix-verify-skips-providers-1"
 notes = "Fix the findings of the audit of verify-skips-providers (.port/audits/verify-skips-providers.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:165: the app does reach the typesafe classifier. ~/code/agent/server/src/catalog.ts builds the catalog as a pi-coding-agent ModelRuntime, which holds every built-in provider and resolves env API keys. The AccountRouter proxy in accounts/router.ts overrides only getModel, getModels, streamSimple and completeSimple, so `classify` and `generateImages` go straight to that catalog. pi-durable's codemode `models.classify` (crates/pi-durable/src/codemode/models.rs) calls them. The jev skill tells agents to call `typesafe/jev-latest` through codemode and says that route has credentials (TYPESAFE_API_KEY, providers/typesafe.ts). The case stays ignored with the reason \"the app's providers have no classifier models\", which is false. It needs the typesafe provider ported: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, providers/typesafe.ts and typesafe.models.ts.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:253: the same false reason (\"the app's providers have no classifier models\") on applies_provider_compat_from_models_json_to_classifier_models, a typesafe classifier path the app reaches through codemode. The case-map row says the same.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_images.rs:583: the reason for does_not_add_image_generation_or_classification_to_composed_chat_only_providers says \"the app's providers have no image or classifier models\". That is false for typesafe, which the app reaches as shown above. The case-map row says the same."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 minutes = 240
 

@@ -1914,3 +1914,6 @@
 {"time": "2026-12-03T11:08:51+01:00", "event": "fix-added", "task": "fix-verify-skips-providers-1", "source": "verify-skips-providers", "findings": 3}
 {"time": "2026-12-03T11:08:51+01:00", "event": "audit-done", "task": "verify-skips-providers", "findings": 5, "fix": "fix-verify-skips-providers-1"}
 {"time": "2026-12-03T11:08:51+01:00", "event": "finished", "task": "audit:verify-skips-providers", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-03T11:08:51+01:00", "event": "claim", "task": "fix-verify-skips-providers-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-03T11:08:51+01:00", "event": "claim", "task": "fix-durable-harness-tests-hooks-2", "slot": 2, "attempt": 1}
+{"time": "2026-12-03T11:08:51+01:00", "event": "audit-claim", "task": "fix-verify-skips-settings-manager-1", "attempt": 1}
