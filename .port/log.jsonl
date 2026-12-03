@@ -1891,3 +1891,5 @@
 {"time": "2026-12-03T10:58:06+01:00", "event": "finished", "task": "verify-skips-providers", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-03T10:58:07+01:00", "event": "claim", "task": "fix-verify-golden-write-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-03T10:58:07+01:00", "event": "audit-claim", "task": "verify-skips-providers", "attempt": 1}
+{"time": "2026-12-03T11:01:57+01:00", "event": "started", "task": "fix-verify-golden-write-1", "agent": 2932}
+{"time": "2026-12-03T11:01:57+01:00", "event": "started", "task": "audit:verify-skips-providers", "agent": 2933}

@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:58:06+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:01:57+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 249 done, 0 failed, 2 deferred, 3 running, 3 todo, of 257.
+Tasks: 249 done, 0 failed, 2 deferred, 4 running, 2 todo, of 257.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 249 done, 0 failed, 2 deferred, 3 running, 3 todo, of 257.
 
 ## Next
 
-Ready: fix-verify-golden-write-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: verify-skips-rest (agent 2920, slot 3), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1).
+Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Running: verify-skips-rest (agent 2920, slot 3), fix-verify-golden-write-1 (agent 2932, slot 4), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1).
 
 ## For David
 
@@ -128,9 +128,9 @@ Decided:
 
 ## Score
 
-After verify-skips-providers at 2026-12-03T10:57:11+01:00:
+After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 
-- Upstream cases: 3164 of 3388 passing; 3251 ported, 137 skipped, 87 ignored.
+- Upstream cases: 3165 of 3388 passing; 3252 ported, 136 skipped, 87 ignored.
 - Differential tests: 207 of 207 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
@@ -138,7 +138,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
-| 2026-12-03 | 3162 to 3164 | 202 to 207 | 132 to 132 | 15 |
+| 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 16 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -151,7 +151,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | pi-ai | 649 | 647 | 575 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 189 | 181 | 80 | 8 | 0/0 |
-| pi-durable | 1523 | 1521 | 1516 | 2 | 5 | 127/127 |
+| pi-durable | 1523 | 1522 | 1517 | 1 | 5 | 127/127 |
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -165,7 +165,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | pi-ai | 649 | 805 | 2 | 987 | 0 | 94 | 269 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 191 | 80 | 183 | 0 | 8 | 124 |
-| pi-durable | 1523 | 1645 | 2 | 1781 | 0 | 5 | 573 |
+| pi-durable | 1523 | 1646 | 1 | 1782 | 0 | 5 | 573 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -176,15 +176,15 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | --- | --- | --- | --- |
 | schema-core | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
-| schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
+| schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check; the one wire source, a tool argument such as 1e400 that JSON.parse reads as Infinity, already fails Rust's json_parse |
 | schema-compiler | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
-| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | fails a script that computes past its interrupt budget as a timeout: out-of-scope: InlineCodemodeSandbox (runtime/inline.ts) is not ported |
-| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | counts the budget across waits on tools: out-of-scope: InlineCodemodeSandbox (runtime/inline.ts) is not ported |
-| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | runs tools in the caller and the script on the remote: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
-| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | batches output instead of making one exchange per line: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
-| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | caps the interrupt budget and memory at the remote's limits: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
-| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | tells the remote to stop when the caller aborts: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
-| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | reports a failing or vanishing remote as a sandbox error: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts) is not ported |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | fails a script that computes past its interrupt budget as a timeout: out-of-scope: InlineCodemodeSandbox (runtime/inline.ts) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | counts the budget across waits on tools: out-of-scope: InlineCodemodeSandbox (runtime/inline.ts) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | runs tools in the caller and the script on the remote: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | batches output instead of making one exchange per line: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | caps the interrupt budget and memory at the remote's limits: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | tells the remote to stop when the caller aborts: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable |
+| codemode-declarations | crates/pi-codemode/tests/upstream/portable.rs | skip | reports a failing or vanishing remote as a sandbox error: out-of-scope: RemoteCodemodeSandbox (runtime/remote.ts, Cloudflare) is not ported; the app runs scripts in the Node CodemodeSandbox (server/src/app.ts) and pi-durable imports only types from /portable |
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | still coerces when the Function constructor is unavailable: js-only: it replaces globalThis.Function, which has no Rust counterpart (the Rust port never generates code) |
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to a bigint like TypeBox's TryBigInt: js-only: no serde_json::Value is a bigint, so a bigint schema has no value to convert to |
 | schema-coerce | crates/pi-schema/tests/upstream/coerce.rs | skip | converts to undefined like TypeBox's TryUndefined: js-only: no serde_json::Value is undefined, so an undefined schema has no value to convert to |
@@ -230,7 +230,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | ignore `should_convert_8` | upstream-skips: the schema or the value has no JSON form (a symbol) |
 | schema-coerce-typebox | crates/pi-schema/tests/upstream/coerce_typebox.rs | ignore `should_convert_18` | upstream-skips: the schema or the value has no JSON form (a symbol) |
 | durable-sqlite-storage | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
-| durable-session-tests-4 | crates/pi-durable/tests/upstream/session_adoption.rs | ignore `publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved` | phase 7: JSONL storage |
+| durable-session-tests-4 | crates/pi-durable/tests/upstream/session_adoption.rs | ignore `publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved` | phase 7: JSONL storage (storage/jsonl/); the app opens only SQLite storage (server/src/agent.ts, openNodeSqliteStorage) |
 | ai-types | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `identifies_only_subscription_backed_oauth_flows_as_subscriptions` | phase 7: openai-chatgpt, github-copilot, kimi-coding, xai and openrouter OAuth flows; port with an OAuth flows task; the anthropic and openai-codex rows run as _anthropic_and_openai_codex |
 | ai-auth | crates/pi-ai/tests/upstream/oauth_auth.rs | ignore `openai_exposes_chatgpt_oauth_alongside_api_key_auth` | phase 7: providers/openai.ts and the openai-chatgpt OAuth flow; port with an OAuth flows task (auth/oauth/openai-chatgpt.ts, 309 lines); the app signs in only to anthropic and openai-codex |
@@ -257,7 +257,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `keeps_kimi_coding_highspeed_additions_in_top_level_tools` | phase 7: openai-completions and the kimi-coding catalog; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `keeps_kimi_k2_system_text_inline_without_dynamic_tool_messages` | phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex |
 | ai-transcript | crates/pi-ai/tests/upstream/transcript_tool_changes.rs | ignore `folds_openai_compatible_updates_into_the_system_prompt_without_native_support` | phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; the app streams only anthropic and openai-codex |
-| ai-retry-http | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
+| ai-retry-http | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text; neither pi-durable nor the app changes a tool's schema after creating it |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `merges_request_sampling_params_into_the_request_body` | phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `omits_sampling_params_when_neither_options_nor_model_set_them` | phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params |
 | ai-api-shared | crates/pi-ai/tests/upstream/sampling_options.rs | ignore `applies_model_level_sampling_params_with_request_keys_taking_precedence_for_openai_completions` | phase 7: openai-completions; port with a provider task: api/openai-completions.ts, 1,687 lines, with openai-completions-reasoning.ts, 206; Anthropic and Codex send no sampling params |
@@ -327,10 +327,9 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run |
 | ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run |
 | ai-provider-tests | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run |
-| durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
+| durable-harness-tests-lifecycle | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage (storage/jsonl/); the app opens only SQLite storage (server/src/agent.ts, openNodeSqliteStorage) |
 | durable-tools-2 | crates/pi-durable/tests/upstream/tools.rs | ignore `runs_real_powershell_with_utf_8_output` | upstream-skips: runs only on Windows |
-| durable-env-node-tests | crates/pi-durable/tests/upstream/env_truncate.rs | skip | counts UTF-8 bytes and truncates correctly in a runtime without Buffer: js-only: it runs Node with the global Buffer deleted (fixtures/delete-buffer.ts, utf8-byte-length-without-buffer.ts); Rust has no Buffer global |
-| durable-harness-tests-tasks | crates/pi-durable/tests/upstream/harness_tasks.rs | skip | observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a property getter that throws; Rust settings are a value or a closure returning one, so resolving them cannot fail |
+| durable-harness-tests-tasks | crates/pi-durable/tests/upstream/harness_tasks.rs | skip | observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a getter that throws; a Rust settings source returns a value and cannot fail, and the app passes plain settings (server/src/agent.ts, openHarness) |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `projects_provider_owned_methods_names_and_status` | phase 7: amazon-bedrock, google-vertex, cloudflare-ai-gateway and cloudflare-workers-ai providers; port with their provider tasks; the app never lists auth options |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_auth_options.rs | ignore `distinguishes_subscription_oauth_from_generic_oauth_sign_in` | phase 7: openrouter and radius providers; port with their provider and OAuth flow tasks; the app never asks isUsingSubscription |
 | ca-model-runtime-tests-1 | crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs | ignore `lists_jev_separately_and_classifies_with_runtime_resolved_auth` | phase 7: typesafe provider; port with a provider task: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, 341 lines; the app's providers have no classifier models |
@@ -422,22 +421,22 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | fix-schema-core-1 | crates/pi-schema/tests/upstream/typebox_static.rs | skip | types compile() and parse() for TypeBox schemas: js-only: it checks only the TypeScript type of parse()'s value, which has no Rust counterpart (a parsed value is a serde_json::Value) |
 | fix-ai-types-1 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
 | fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
-| fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
+| fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check; the one wire source, a tool argument such as 1e400 that JSON.parse reads as Infinity, already fails Rust's json_parse |
 | fix-schema-compiler-1 | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
-| fix-ai-retry-http-1 | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text |
+| fix-ai-retry-http-1 | crates/pi-ai/tests/upstream/validation_probes.rs | skip | keeps the validator of a schema object, as before, also when the schema is changed later: js-only: upstream caches validators by schema object identity (a WeakMap), so changing the object in place keeps the old validator; a Rust tool's schema is a value with no identity, and validation.rs caches by its JSON text; neither pi-durable nor the app changes a tool's schema after creating it |
 | fix-durable-sqlite-storage-1 | crates/pi-durable/tests/upstream/sqlite_storage.rs | ignore `scans_of_another_limit_compile_nothing_once_their_statements_are_prepared_skipped_where_node_sqlite_has_no_setauthorizer` | deferred: SQLite 3.54 compiles a statement with an equality on a bound parameter (`conversation_id = ?`, `status = ?`, `scope_kind = ?`) again at every run; upstream fails the same way under the dev shell's Node 24.22.3 (SQLite 3.54.0) with [1, 4] |
 | fix-ai-types-2 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
-| fix-durable-harness-tests-lifecycle-1 | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage |
+| fix-durable-harness-tests-lifecycle-1 | crates/pi-durable/tests/upstream/harness_read_only.rs | ignore `opens_a_jsonl_session_with_work_running_elsewhere_without_writing` | phase 7: JSONL storage (storage/jsonl/); the app opens only SQLite storage (server/src/agent.ts, openNodeSqliteStorage) |
 | fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_strict_tool_fallback.rs | ignore `preserves_prefer_through_pi_messages_so_the_gateway_s_anthropic_adapter_can_fall_back` | phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the app streams only anthropic and openai-codex |
 | fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_normalize_user_defined_tool_matching_cc_name_todowrite_todowrite_todowrite` | credentials: ANTHROPIC_OAUTH_TOKEN; live round trip; the fixture module runs the same name mapping against a fake server |
 | fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_pi_s_built_in_tools_read_write_edit_bash` | credentials: ANTHROPIC_OAUTH_TOKEN; live round trip; the fixture module runs the same name mapping against a fake server |
 | fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_not_map_find_to_glob_find_is_not_a_cc_tool_name` | credentials: ANTHROPIC_OAUTH_TOKEN; live round trip; the fixture module runs the same name mapping against a fake server |
 | fix-ai-anthropic-tests-1-1 | crates/pi-ai/tests/upstream/anthropic_tool_name_normalization.rs | ignore `should_handle_custom_tools_that_don_t_match_any_cc_tool_names` | credentials: ANTHROPIC_OAUTH_TOKEN; live round trip; the fixture module runs the same name mapping against a fake server |
 | fix-schema-compiler-2 | crates/pi-schema/tests/upstream/validator.rs | skip | does not treat bytes as an object: js-only: a Uint8Array has no serde_json::Value, so no value can be both bytes and an object |
-| fix-schema-compiler-2 | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check |
+| fix-schema-compiler-2 | crates/pi-schema/tests/upstream/validator.rs | skip | rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check; the one wire source, a tool argument such as 1e400 that JSON.parse reads as Infinity, already fails Rust's json_parse |
 | fix-schema-compiler-2 | crates/pi-schema/tests/upstream/validator.rs | skip | check multipleOf of bigints exactly, however large: js-only: no serde_json::Value is a bigint, so a bigint multipleOf has no value to check |
 | fix-ai-types-3 | crates/pi-ai/tests/upstream/message_types.rs | skip | rejects non-JSON detail types: js-only: checks TypeScript types with expectTypeOf; Rust has no type-level JSON check |
-| fix-durable-session-tests-4-1 | crates/pi-durable/tests/upstream/session_adoption.rs | ignore `publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved` | phase 7: JSONL storage |
+| fix-durable-session-tests-4-1 | crates/pi-durable/tests/upstream/session_adoption.rs | ignore `publishes_a_jsonl_commit_once_the_storage_reclaimed_its_sidecar_and_resolved` | phase 7: JSONL storage (storage/jsonl/); the app opens only SQLite storage (server/src/agent.ts, openNodeSqliteStorage) |
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `passes_fetch_through_streamsimple_to_openai_sdk_adapters` | phase 7: openai-completions, openai-responses, azure-openai-responses; port with their provider tasks; the app streams only anthropic and openai-codex |
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `uses_fetch_for_mistral_codex_sse_and_pi_messages_http_requests` | phase 7: mistral-conversations, pi-messages; port with their provider tasks; the Codex row runs as _openai_codex_responses |
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/fetch_option.rs | ignore `passes_fetch_through_streamsimple_to_the_google_genai_sdk_adapters` | phase 7: google-generative-ai, google-vertex; port with a provider task: api/google-generative-ai.ts, 441 lines, google-vertex.ts, 551, google-shared.ts, 644; the app streams only anthropic and openai-codex |
@@ -463,8 +462,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `shows_growing_partial_arguments_keeps_stream_state_off_every_partial_and_finishes_with_the_exact_arguments` | phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run |
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `allocates_linearly_in_the_argument_text` | phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run |
 | fix-ai-provider-tests-1 | crates/pi-ai/tests/upstream/streaming_tool_arguments.rs | ignore `releases_the_stream_its_partial_messages_and_argument_snapshots_once_the_caller_drops_them` | phase 7: pi-messages; port with a provider task: api/pi-messages.ts, 445 lines; the anthropic and openai-codex rows run |
-| fix-durable-env-node-tests-1 | crates/pi-durable/tests/upstream/env_truncate.rs | skip | counts UTF-8 bytes and truncates correctly in a runtime without Buffer: js-only: it runs Node with the global Buffer deleted (fixtures/delete-buffer.ts, utf8-byte-length-without-buffer.ts); Rust has no Buffer global |
-| fix-durable-harness-tests-tasks-1 | crates/pi-durable/tests/upstream/harness_tasks.rs | skip | observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a property getter that throws; Rust settings are a value or a closure returning one, so resolving them cannot fail |
+| fix-durable-harness-tests-tasks-1 | crates/pi-durable/tests/upstream/harness_tasks.rs | skip | observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a getter that throws; a Rust settings source returns a value and cannot fail, and the app passes plain settings (server/src/agent.ts, openHarness) |
 | fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should initialize with empty results before reload: out-of-scope: DefaultResourceLoader getters; the app never constructs a DefaultResourceLoader |
 | fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should not treat a project manifest as the owner of a project extension: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
 | fix-ca-skills-context-1 | crates/pi-coding-agent/tests/upstream/resource_loader.rs | skip | should warn about host dependencies in an extension package manifest: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader |
@@ -668,7 +666,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
-| verify-skips-providers | todo |  |  |
+| verify-skips-providers | running |  |  |
 | verify-skips-resource-loader | done | 1 findings, fix task fix-verify-skips-resource-loader-1 | .port/audits/verify-skips-resource-loader.md |
 | verify-skips-settings-manager | done | 1 findings | .port/audits/verify-skips-settings-manager.md |
 
@@ -935,10 +933,6 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 
 ## Last events
 
-- 2026-12-03T10:36:54+01:00 claim task=fix-fix-verify-decisions-1-1, slot=2, attempt=1
-- 2026-12-03T10:36:54+01:00 audit-claim task=verify-skips-resource-loader, attempt=1
-- 2026-12-03T10:36:54+01:00 audit-claim task=verify-skips-settings-manager, attempt=1
-- 2026-12-03T10:36:55+01:00 started task=fix-verify-case-map-1, agent=2924
 - 2026-12-03T10:36:55+01:00 started task=fix-fix-verify-decisions-1-1, agent=2925
 - 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-resource-loader, agent=2926
 - 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-settings-manager, agent=2927
@@ -965,3 +959,7 @@ After verify-skips-providers at 2026-12-03T10:57:11+01:00:
 - 2026-12-03T10:58:06+01:00 done task=verify-skips-providers, commit=9f58395f5d69015701bdf730ecdfbac03f2a69f9
 - 2026-12-03T10:58:06+01:00 for-david task=verify-skips-providers, item=7 credentials cases need ANTHROPIC_API_KEY or ANTHROPIC_OAUTH_TOKEN to run live. 6 of them now have tests that check the same behaviour without a key. The 7th, the thinking-disable end-to-end case, checks how Anthropic's server behaves, which a fixture cannot reproduce.
 - 2026-12-03T10:58:06+01:00 finished task=verify-skips-providers, state=done, outcome=DONE
+- 2026-12-03T10:58:07+01:00 claim task=fix-verify-golden-write-1, slot=4, attempt=1
+- 2026-12-03T10:58:07+01:00 audit-claim task=verify-skips-providers, attempt=1
+- 2026-12-03T11:01:57+01:00 started task=fix-verify-golden-write-1, agent=2932
+- 2026-12-03T11:01:57+01:00 started task=audit:verify-skips-providers, agent=2933
