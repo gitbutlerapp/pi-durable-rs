@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:54:02+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:54:11+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 246 done, 0 failed, 2 deferred, 4 running, 5 todo, of 257.
+Tasks: 248 done, 0 failed, 2 deferred, 2 running, 5 todo, of 257.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 27 of 35 done
+- Phase 5: 29 of 35 done
 
 ## Next
 
 Ready: fix-verify-skips-settings-manager-1, fix-verify-skips-resource-loader-1, fix-verify-golden-write-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3), fix-fix-verify-decisions-1-1 (agent 2925, slot 2), fix-verify-case-map-1 (agent 2924, slot 1).
+Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
 
 ## For David
 
@@ -651,6 +651,7 @@ After fix-verify-case-map-1 at 2026-12-03T10:51:05+01:00:
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | done | 3 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1.md |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
+| fix-fix-verify-decisions-1-1 | todo |  |  |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
@@ -919,6 +920,8 @@ After fix-verify-case-map-1 at 2026-12-03T10:51:05+01:00:
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 | verify-golden-write | 2026-12-03T10:25 | 1 | 5ab2bcdd9 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
+| fix-fix-verify-decisions-1-1 | 2026-12-03T10:54 | 1 | 7ee96612e |
+| fix-verify-case-map-1 | 2026-12-03T10:54 | 1 | 971db940b |
 
 ## Failed and deferred
 
@@ -929,10 +932,6 @@ After fix-verify-case-map-1 at 2026-12-03T10:51:05+01:00:
 
 ## Last events
 
-- 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app, decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
-- 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are , decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
-- 2026-12-03T10:31:28+01:00 for-david task=verify-decisions, item=Every open decision is in docs/decisions-for-david.md (D1 to D13, each with what differs, an example, options with cost and a recommendation). Answer by id.
-- 2026-12-03T10:36:52+01:00 done task=verify-skips-resource-loader, commit=05179952a451628c978e2006fb19c15cc919801d
 - 2026-12-03T10:36:52+01:00 finished task=verify-skips-resource-loader, state=done, outcome=DONE
 - 2026-12-03T10:36:53+01:00 done task=verify-skips-settings-manager, commit=ca6364c5305997c7c2dccdfabe2440c16da527b2
 - 2026-12-03T10:36:53+01:00 finished task=verify-skips-settings-manager, state=done, outcome=DONE
@@ -959,3 +958,7 @@ After fix-verify-case-map-1 at 2026-12-03T10:51:05+01:00:
 - 2026-12-03T10:40:27+01:00 finished task=audit:verify-skips-settings-manager, state=done, outcome=AUDITED
 - 2026-12-03T10:40:45+01:00 fix-added task=fix-verify-skips-settings-manager-1, source=verify-skips-settings-manager, findings=1
 - 2026-12-03T10:54:02+01:00 decision task=verify-skips-settings-manager, text=The settings.json read lock (proper-lockfile) is on the app's read path, so it is ported to match Node; writing, setters and other getters stay out. Supervisor's call under 'identical behaviour wins'; not a For David item.
+- 2026-12-03T10:54:10+01:00 done task=fix-fix-verify-decisions-1-1, commit=7ee96612eb04c6c3b2d2f76e36a7e8babefed3e0
+- 2026-12-03T10:54:10+01:00 finished task=fix-fix-verify-decisions-1-1, state=done, outcome=DONE
+- 2026-12-03T10:54:11+01:00 done task=fix-verify-case-map-1, commit=971db940b16823771718509b8a9411c92bdc99d1
+- 2026-12-03T10:54:11+01:00 finished task=fix-verify-case-map-1, state=done, outcome=DONE

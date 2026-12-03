@@ -1876,3 +1876,10 @@
 {"time": "2026-12-03T10:40:27+01:00", "event": "finished", "task": "audit:verify-skips-settings-manager", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-03T10:40:45+01:00", "event": "fix-added", "task": "fix-verify-skips-settings-manager-1", "source": "verify-skips-settings-manager", "findings": 1}
 {"time": "2026-12-03T10:54:02+01:00", "event": "decision", "task": "verify-skips-settings-manager", "text": "The settings.json read lock (proper-lockfile) is on the app's read path, so it is ported to match Node; writing, setters and other getters stay out. Supervisor's call under 'identical behaviour wins'; not a For David item."}
+{"time": "2026-12-03T10:54:10+01:00", "event": "done", "task": "fix-fix-verify-decisions-1-1", "commit": "7ee96612eb04c6c3b2d2f76e36a7e8babefed3e0", "tests": ["(no upstream test files): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); no differential target for this task"]}
+{"time": "2026-12-03T10:54:10+01:00", "event": "finished", "task": "fix-fix-verify-decisions-1-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-03T10:54:11+01:00", "event": "done", "task": "fix-verify-case-map-1", "commit": "971db940b16823771718509b8a9411c92bdc99d1", "tests": ["(no upstream test files in this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored; port-check unit tests 22 of 22 passing (7 new), case_map integration test passing on the real table", "scenarios: 132/132 checks (main: 132/132); score at landing: upstream cases 3164 of 3388 passing, differential 207 of 207"]}
+{"time": "2026-12-03T10:54:11+01:00", "event": "finished", "task": "fix-verify-case-map-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-03T10:54:12+01:00", "event": "claim", "task": "fix-verify-skips-settings-manager-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-03T10:54:12+01:00", "event": "claim", "task": "fix-verify-skips-resource-loader-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-03T10:54:12+01:00", "event": "audit-claim", "task": "fix-fix-verify-decisions-1-1", "attempt": 1}
