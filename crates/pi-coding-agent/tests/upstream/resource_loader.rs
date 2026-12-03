@@ -15,6 +15,9 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 
+use pi_coding_agent::core::diagnostics::{
+    ResourceCollision, ResourceDiagnostic, ResourceDiagnosticType, ResourceType,
+};
 use pi_coding_agent::core::resource_loader::{
     ContextFile, LoadProjectContextFilesOptions, load_project_context_files, take_console_errors,
 };
@@ -151,6 +154,65 @@ Skill content here.",
         // skip: should discover prompts from agentDir: out-of-scope: prompt templates; the app loads none
         // skip: should report invalid prompt frontmatter while loading valid siblings: out-of-scope: prompt templates; the app loads none
         // skip: should prefer project resources over user on name collisions: out-of-scope: DefaultResourceLoader precedence; the app's loadSkills with includeDefaults keeps the user skill, and the app loads no prompts or themes
+        /// Rust-only, for the skip above: the app's `loadSkills` with `includeDefaults: true` loads `<agentDir>/skills`
+        /// before `<cwd>/.pi/skills`, so on a name collision it keeps the user skill, where `reload()` keeps the
+        /// project one. Uses the skill files of the skipped case.
+        #[test]
+        fn app_load_skills_keeps_user_skill_on_name_collision() {
+            let f = setup();
+            let user_skill_dir = join(&join(&f.agent_dir, "skills"), "collision-skill");
+            let project_skill_dir = join(&join(&join(&f.cwd, ".pi"), "skills"), "collision-skill");
+            fs::create_dir_all(&user_skill_dir).unwrap();
+            fs::create_dir_all(&project_skill_dir).unwrap();
+            let user_skill_path = join(&user_skill_dir, "SKILL.md");
+            let project_skill_path = join(&project_skill_dir, "SKILL.md");
+            write(
+                &user_skill_path,
+                "---
+name: collision-skill
+description: user
+---
+User skill",
+            );
+            write(
+                &project_skill_path,
+                "---
+name: collision-skill
+description: project
+---
+Project skill",
+            );
+
+            let LoadSkillsResult {
+                skills,
+                diagnostics,
+            } = app_skills(&f);
+
+            let collision_skills: Vec<_> = skills
+                .iter()
+                .filter(|s| s.name == "collision-skill")
+                .collect();
+            assert_eq!(collision_skills.len(), 1);
+            assert_eq!(collision_skills[0].file_path, user_skill_path);
+            assert_eq!(collision_skills[0].description, "user");
+            assert_eq!(
+                diagnostics,
+                [ResourceDiagnostic {
+                    r#type: ResourceDiagnosticType::Collision,
+                    message: "name \"collision-skill\" collision".to_owned(),
+                    path: Some(project_skill_path.clone()),
+                    collision: Some(ResourceCollision {
+                        resource_type: ResourceType::Skill,
+                        name: "collision-skill".to_owned(),
+                        winner_path: user_skill_path.clone(),
+                        loser_path: project_skill_path.clone(),
+                        winner_source: None,
+                        loser_source: None,
+                    }),
+                }]
+            );
+        }
+
         // skip: should load symlinked user and project extensions once: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
         // skip: should load user extensions before trust and reuse them after trust resolves: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
         // skip: should keep both extensions loaded when command names collide: out-of-scope: extension and package loading; the app loads pi-durable extensions and never constructs a DefaultResourceLoader
