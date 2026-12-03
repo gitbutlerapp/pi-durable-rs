@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:01:57+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:03:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 249 done, 0 failed, 2 deferred, 4 running, 2 todo, of 257.
+Tasks: 250 done, 0 failed, 2 deferred, 3 running, 3 todo, of 258.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 30 of 35 done
+- Phase 5: 31 of 36 done
 
 ## Next
 
-Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: verify-skips-rest (agent 2920, slot 3), fix-verify-golden-write-1 (agent 2932, slot 4), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1).
+Ready: fix-fix-fix-verify-decisions-1-1-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Running: fix-verify-golden-write-1 (agent 2932, slot 4), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1).
 
 ## For David
 
@@ -103,6 +103,8 @@ Found during the port:
 - 2026-12-03 verify-decisions: Every open decision is in docs/decisions-for-david.md (D1 to D13, each with what differs, an example, options with cost and a recommendation). Answer by id.
 - 2026-12-03 verify-skips-settings-manager: audit finding [other] crates/pi-coding-agent/src/core/settings_manager.rs:330: on the app's own call (create, then loadFromStorage, then withLock), upstream calls lockfile.lockSync(path, { realpath: false }) before reading any settings file that exists. It retries 10 times, 20 ms apart, on ELOCKED, and fails on other errors such as EACCES when the folder can't hold the settings.json.lock directory. Either failure makes tryLoadFromStorage return {} for that scope and record an error, so getSkillPaths leaves out that file's skill paths. Rust FileSettingsStorage::with_lock reads the file with no lock, so it returns the paths where upstream returns none. Whether to port locking needs David: the partial note in tasks.toml ("no writing, locking or other getters") excludes it, but the verify task says to port what the app relies on, and the app's read path reaches the lock.
 - 2026-12-03 verify-skips-providers: 7 credentials cases need ANTHROPIC_API_KEY or ANTHROPIC_OAUTH_TOKEN to run live. 6 of them now have tests that check the same behaviour without a key. The 7th, the thinking-disable end-to-end case, checks how Anthropic's server behaves, which a fixture cannot reproduce.
+- 2026-12-03 verify-skips-rest: sqlite-storage "scans of another limit compile nothing once their statements are prepared": I ran it again and it still fails with [1, 4] under SQLite 3.54. Upstream fails the same way under the dev shell's Node. Only the cost of recompiling statements differs, not the results. David decides whether to accept this or report it upstream.
+- 2026-12-03 verify-skips-rest: pi-js json_parse rejects an out-of-range number such as `1e400` ("number out of range"), where JSON.parse returns Infinity. A tool call with such an argument therefore gets an argumentsError in Rust, while upstream's validator sees Infinity. A number schema fails in both, with different text. A schema that doesn't constrain the type runs the tool upstream and fails in Rust. A serde_json::Value can't hold Infinity, so matching upstream needs David's decision.
 
 Decided:
 
@@ -650,7 +652,7 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | done | 3 findings, fix task fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | .port/audits/fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1.md |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
-| fix-fix-verify-decisions-1-1 | running |  |  |
+| fix-fix-verify-decisions-1-1 | done | 1 findings, fix task fix-fix-fix-verify-decisions-1-1-1 | .port/audits/fix-fix-verify-decisions-1-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
@@ -668,6 +670,7 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
 | verify-skips-providers | running |  |  |
 | verify-skips-resource-loader | done | 1 findings, fix task fix-verify-skips-resource-loader-1 | .port/audits/verify-skips-resource-loader.md |
+| verify-skips-rest | todo |  |  |
 | verify-skips-settings-manager | done | 1 findings | .port/audits/verify-skips-settings-manager.md |
 
 ## Done
@@ -918,6 +921,7 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 | verify-skips-resource-loader | 2026-12-03T10:36 | 1 | 05179952a |
 | verify-skips-settings-manager | 2026-12-03T10:36 | 1 | ca6364c53 |
 | verify-skips-providers | 2026-12-03T10:58 | 1 | 9f58395f5 |
+| verify-skips-rest | 2026-12-03T11:03 | 1 | 8699404e7 |
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 | verify-golden-write | 2026-12-03T10:25 | 1 | 5ab2bcdd9 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
@@ -933,13 +937,6 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 
 ## Last events
 
-- 2026-12-03T10:36:55+01:00 started task=fix-fix-verify-decisions-1-1, agent=2925
-- 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-resource-loader, agent=2926
-- 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-settings-manager, agent=2927
-- 2026-12-03T10:37:15+01:00 fix-added task=fix-verify-golden-write-1, source=verify-golden-write, findings=1
-- 2026-12-03T10:37:28+01:00 decision task=verify-linux, text=David, 2026-12-03: remove what the port copied to butbox. Removed ~/pdr-linux (5.9 GB), the 209 crates and 209 source dirs cargo fetched into ~/.cargo/registry between 09:43 and 10:30, 4 npm cache files and 9 npm logs from that run. Left /tmp/nix-develop-* and /tmp/nix-shell.* (mixed with David's own) and the nix store.
-- 2026-12-03T10:39:52+01:00 fix-added task=fix-verify-skips-resource-loader-1, source=verify-skips-resource-loader, findings=1
-- 2026-12-03T10:39:52+01:00 audit-done task=verify-skips-resource-loader, findings=1, fix=fix-verify-skips-resource-loader-1
 - 2026-12-03T10:39:52+01:00 finished task=audit:verify-skips-resource-loader, state=done, outcome=AUDITED
 - 2026-12-03T10:40:27+01:00 for-david task=verify-skips-settings-manager, item=audit finding [other] crates/pi-coding-agent/src/core/settings_manager.rs:330: on the app's own call (create, then loadFromStorage, then withLock), upstream calls lockfile.lockSync(path, { realpath: false }) before reading any settings file that exists. It retries 10 times, 20 ms apart, on ELOCKED, and fails on other errors such as EACCES when the folder can't hold the settings.json.lock directory. Either failure makes tryLoadFromStorage return {} for that scope and record an error, so getSkillPaths leaves out that file's skill paths. Rust FileSettingsStorage::with_lock reads the file with no lock, so it returns the paths where upstream returns none. Whether to port locking needs David: the partial note in tasks.toml ("no writing, locking or other getters") excludes it, but the verify task says to port what the app relies on, and the app's read path reaches the lock.
 - 2026-12-03T10:40:27+01:00 audit-done task=verify-skips-settings-manager, findings=1, fix=
@@ -963,3 +960,10 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 - 2026-12-03T10:58:07+01:00 audit-claim task=verify-skips-providers, attempt=1
 - 2026-12-03T11:01:57+01:00 started task=fix-verify-golden-write-1, agent=2932
 - 2026-12-03T11:01:57+01:00 started task=audit:verify-skips-providers, agent=2933
+- 2026-12-03T11:02:13+01:00 fix-added task=fix-fix-fix-verify-decisions-1-1-1, source=fix-fix-verify-decisions-1-1, findings=1
+- 2026-12-03T11:02:13+01:00 audit-done task=fix-fix-verify-decisions-1-1, findings=1, fix=fix-fix-fix-verify-decisions-1-1-1
+- 2026-12-03T11:02:13+01:00 finished task=audit:fix-fix-verify-decisions-1-1, state=done, outcome=AUDITED
+- 2026-12-03T11:03:03+01:00 done task=verify-skips-rest, commit=8699404e712fdb520dc8a4581d7df386188ce5ff
+- 2026-12-03T11:03:03+01:00 for-david task=verify-skips-rest, item=sqlite-storage "scans of another limit compile nothing once their statements are prepared": I ran it again and it still fails with [1, 4] under SQLite 3.54. Upstream fails the same way under the dev shell's Node. Only the cost of recompiling statements differs, not the results. David decides whether to accept this or report it upstream.
+- 2026-12-03T11:03:03+01:00 for-david task=verify-skips-rest, item=pi-js json_parse rejects an out-of-range number such as `1e400` ("number out of range"), where JSON.parse returns Infinity. A tool call with such an argument therefore gets an argumentsError in Rust, while upstream's validator sees Infinity. A number schema fails in both, with different text. A schema that doesn't constrain the type runs the tool upstream and fails in Rust. A serde_json::Value can't hold Infinity, so matching upstream needs David's decision.
+- 2026-12-03T11:03:03+01:00 finished task=verify-skips-rest, state=done, outcome=DONE

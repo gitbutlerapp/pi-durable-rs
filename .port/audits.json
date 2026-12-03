@@ -728,16 +728,23 @@
   "result": "1 findings"
  },
  "fix-fix-verify-decisions-1-1": {
-  "status": "running",
+  "status": "done",
   "commit": "7ee96612eb04c6c3b2d2f76e36a7e8babefed3e0",
-  "agent": 2931,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-fix-fix-verify-decisions-1-1-1"
  },
  "verify-skips-providers": {
   "status": "running",
   "commit": "9f58395f5d69015701bdf730ecdfbac03f2a69f9",
   "agent": 2933,
+  "attempts": 1,
+  "result": ""
+ },
+ "verify-skips-rest": {
+  "status": "running",
+  "commit": "8699404e712fdb520dc8a4581d7df386188ce5ff",
+  "agent": 0,
   "attempts": 1,
   "result": ""
  }
