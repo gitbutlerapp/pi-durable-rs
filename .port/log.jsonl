@@ -1827,3 +1827,5 @@
 {"time": "2026-12-03T10:24:49+01:00", "event": "started", "task": "verify-skips-settings-manager", "agent": 2917}
 {"time": "2026-12-03T10:24:50+01:00", "event": "started", "task": "verify-skips-providers", "agent": 2918}
 {"time": "2026-12-03T10:24:50+01:00", "event": "started", "task": "audit:verify-case-map", "agent": 2919}
+{"time": "2026-12-03T10:25:02+01:00", "event": "done", "task": "verify-golden-write", "commit": "5ab2bcdd962209ae1561cfff1183b48119878b82", "tests": ["(no upstream test files for this task): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored. I added 5 compat tests in `pi_durable_compat golden_write::tests`, which compare Rust against TypeScript through the oracle. All 5 pass. I made one change in Rust's `configure()` field order on purpose, and the `agent_fields` test failed on it.", "scenarios: 132/132 checks (main: 132/132); pi_durable_compat: 81 of 81 differential, pi_durable_diff: 46 of 46. The landing score shows differential at 207 of 207."]}
+{"time": "2026-12-03T10:25:02+01:00", "event": "finished", "task": "verify-golden-write", "state": "done", "outcome": "DONE"}

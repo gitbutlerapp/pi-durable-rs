@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:24:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:25:02+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 243 done, 0 failed, 2 deferred, 4 running, 1 todo, of 250.
+Tasks: 244 done, 0 failed, 2 deferred, 3 running, 1 todo, of 250.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 93 done
-- Phase 5: 24 of 30 done
+- Phase 5: 25 of 30 done
 
 ## Next
 
 Ready: verify-skips-rest.
-Running: verify-skips-resource-loader (agent 2916, slot 1), verify-skips-settings-manager (agent 2917, slot 2), verify-skips-providers (agent 2918, slot 4), verify-golden-write (agent 2911, slot 3).
+Running: verify-skips-resource-loader (agent 2916, slot 1), verify-skips-settings-manager (agent 2917, slot 2), verify-skips-providers (agent 2918, slot 4).
 
 ## For David
 
@@ -673,6 +673,7 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
 | verify-case-map | running |  |  |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
+| verify-golden-write | todo |  |  |
 
 ## Done
 
@@ -920,6 +921,7 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | 2026-12-03T01:20 | 1 | 8570832e7 |
 | verify-case-map | 2026-12-03T10:24 | 1 | eb6b7c531 |
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
+| verify-golden-write | 2026-12-03T10:25 | 1 | 5ab2bcdd9 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
 
 ## Failed and deferred
@@ -931,8 +933,6 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 
 ## Last events
 
-- 2026-12-03T09:43:27+01:00 started task=verify-linux, agent=2912
-- 2026-12-03T09:54:36+01:00 done task=verify-decisions, commit=f7dad5b173003850a5404793a9d9c091b60505e7
 - 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D1: the app's pi-durable patch. Upstream it first, carry it as patches/, or drop it. The app's DB already holds what the patch writes: 545 pi.agent values with a top-level cacheRetention and 314 pi.compaction entries with durationMs. Recommended: upstream first, with patches/ as the fallback.
 - 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D2: when to start the daily upstream sync. Recommended: once the verify tasks have landed.
 - 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D3: one supervised live session with real accounts: the 7 credential-ignored tests, OAuth logins, the app's MCP servers and recorded real streams. Recommended.
@@ -961,3 +961,5 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 - 2026-12-03T10:24:49+01:00 started task=verify-skips-settings-manager, agent=2917
 - 2026-12-03T10:24:50+01:00 started task=verify-skips-providers, agent=2918
 - 2026-12-03T10:24:50+01:00 started task=audit:verify-case-map, agent=2919
+- 2026-12-03T10:25:02+01:00 done task=verify-golden-write, commit=5ab2bcdd962209ae1561cfff1183b48119878b82
+- 2026-12-03T10:25:02+01:00 finished task=verify-golden-write, state=done, outcome=DONE

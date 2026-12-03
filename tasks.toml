@@ -11018,10 +11018,10 @@ skip_limit = 10
 check = "cargo test -p pi-durable --quiet"
 done = "python3 scripts/check-task.py verify-golden-write"
 notes = "Verification after the port (David, 2026-12-03: verify first, then the daily upstream sync, which stays on hold until he says go). Step 4. scripts/golden-read.sh checks that Rust reads every stored record and that a typed round trip writes it back, but it only reports a document value or entry datum that would write back differently. Today Rust's typed pi.agent writes `cwd` after `tools` and `modelTools` where JS wrote it before them, and pi.live tool entries write `status` before `taskId`. Harmless while the app writes through TypeScript, but once it writes through Rust the stored JSON of new records changes byte for byte. Add a write check to the golden read: for every document kind and entry kind pi-durable writes, have Rust write a value through the same code path the Harness and Session use to write it, and TypeScript write the same value through its own path, and compare the bytes. Use values from the app copy and constructed ones that cover every optional field and the order in which the fields get set over a document's life. Treat every key-order or formatting difference as a bug and make Rust write TypeScript's bytes, unless you show that no reader compares bytes (pi-durable, Chord's delta replay, any hash or dedupe, the app in ~/code/agent); even then list it in NOTES rather than leaving it. Also add `cacheRetention` (pi.agent) and `durationMs` (pi.compaction entry data), fields newer than the pin that the types don't hold, to the next sync's checklist: sync/checklist.md (create it if missing; this task may write it). The golden read takes a fresh read-only copy of the app database itself; never open the database any other way."
-status = "running"
+status = "done"
 attempts = 1
-agent = 2911
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 minutes = 240
 
