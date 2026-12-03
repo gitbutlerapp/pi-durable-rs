@@ -1938,3 +1938,7 @@
 {"time": "2026-12-03T23:40:10+01:00", "event": "decided", "task": "guard", "ref_time": "2026-12-03T11:18:12+01:00", "ref_item": "The port is paused (2026-12-03 11:17) at your request. Nothing runs until you sa", "decision": "David, 2026-12-03 23:40: resume. Slots recreated, loop go."}
 {"time": "2026-12-03T23:40:10+01:00", "event": "decision", "task": "guard", "text": "David, 2026-12-03 23:40: disable the daily upstream sync for now; it stays off until he turns it on. Resume the port's open tasks; David is away overnight, the supervisor decides alone (app data in the read-only golden copy may be used)."}
 {"time": "2026-12-03T23:40:21+01:00", "event": "go", "project": "pi-durable-rust"}
+{"time": "2026-12-03T23:40:22+01:00", "event": "claim", "task": "fix-verify-skips-rest-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-03T23:40:22+01:00", "event": "claim", "task": "fix-fix-verify-skips-settings-manager-1-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-03T23:40:22+01:00", "event": "claim", "task": "fix-verify-skips-providers-1", "slot": 3, "attempt": 1}
+{"time": "2026-12-03T23:40:22+01:00", "event": "claim", "task": "fix-fix-fix-verify-decisions-1-1-1", "slot": 4, "attempt": 1}

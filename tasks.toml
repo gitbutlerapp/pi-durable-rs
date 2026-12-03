@@ -11337,11 +11337,11 @@ skip_limit = 10
 check = "test -s docs/decisions-for-david.md"
 done = "python3 scripts/check-task.py fix-fix-fix-verify-decisions-1-1-1"
 notes = "Fix the findings of the audit of fix-fix-verify-decisions-1-1 (.port/audits/fix-fix-verify-decisions-1-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] docs/decisions-for-david.md:3: PROGRESS.md \"For David\" has 7 standing items (lines 5-11), and the document says it covers the standing items. Six of them appear in D1, D2, D3 or D13. The seventh, \"Storage format surprises and unmapped upstream files, listed under 'Found during the port' when they happen\" (PROGRESS.md:10), is in no entry and not under \"Nothing to decide\". Its instances are D1 (compat-golden-read) and D9 (unowned upstream copies). A line under \"Nothing to decide\" saying so would cover it."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
-reason = "stopped"
+slot = 4
+reason = ""
 minutes = 180
 
 [[task]]
@@ -11367,11 +11367,11 @@ skip_limit = 10
 check = "cargo test -p pi-ai -p pi-coding-agent --quiet"
 done = "python3 scripts/check-task.py fix-verify-skips-providers-1"
 notes = "Fix the findings of the audit of verify-skips-providers (.port/audits/verify-skips-providers.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:165: the app does reach the typesafe classifier. ~/code/agent/server/src/catalog.ts builds the catalog as a pi-coding-agent ModelRuntime, which holds every built-in provider and resolves env API keys. The AccountRouter proxy in accounts/router.ts overrides only getModel, getModels, streamSimple and completeSimple, so `classify` and `generateImages` go straight to that catalog. pi-durable's codemode `models.classify` (crates/pi-durable/src/codemode/models.rs) calls them. The jev skill tells agents to call `typesafe/jev-latest` through codemode and says that route has credentials (TYPESAFE_API_KEY, providers/typesafe.ts). The case stays ignored with the reason \"the app's providers have no classifier models\", which is false. It needs the typesafe provider ported: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, providers/typesafe.ts and typesafe.models.ts.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:253: the same false reason (\"the app's providers have no classifier models\") on applies_provider_compat_from_models_json_to_classifier_models, a typesafe classifier path the app reaches through codemode. The case-map row says the same.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_images.rs:583: the reason for does_not_add_image_generation_or_classification_to_composed_chat_only_providers says \"the app's providers have no image or classifier models\". That is false for typesafe, which the app reaches as shown above. The case-map row says the same.\nSupervisor (steer): the running app's codemode has credentials for chat anthropic and openai-codex, classifier typesafe/jev-latest, and no image model. Port the typesafe classifier provider (typesafe-system-one, system-one-shared, classifier-shared, providers/typesafe) with its upstream cases; image cases stay ignored with that reason; reword every 'port with a provider task' reason to 'stays: phase 7, ...'. Audited.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
-reason = "stopped"
+slot = 3
+reason = ""
 minutes = 240
 
 [[task]]
@@ -11397,10 +11397,10 @@ skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- settings_manager::"
 done = "python3 scripts/check-task.py fix-fix-verify-skips-settings-manager-1-1"
 notes = "Fix the findings of the audit of fix-verify-skips-settings-manager-1 (.port/audits/fix-verify-skips-settings-manager-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/src/core/settings_manager.rs:319 (acquire_lock_sync_with_retry, used by with_lock at 358): upstream's app process is single-threaded, so its own settings reads never compete for `settings.json.lock`; only another process can make a read return ELOCKED. In Rust, two threads in one process that read the same settings file at once (several `SettingsManager::create(...).get_skill_paths()` calls running in parallel on the server) compete for the same lock directory. The losing thread sleeps 20 ms and retries, and if other readers in the same process keep the lock taken through all 10 attempts, it records ELOCKED and leaves out that file's settings and skill paths. Node cannot fail this way within one process. Serialize lock acquisition within the process, for example with a mutex per lock path held around `lock_sync`, the read and the release, and add a test with many threads reading the same settings file at once and no errors.\nSupervisor: also change the settings-manager partial note in sync/paths.toml (about line 2723) from \"no writing, locking or other getters\" to \"no writing or other getters; the read path takes the settings.json lock\" (this task may edit that line; tasks.toml is already changed). Check whether auth_storage's lock use has the same in-process contention and fix it the same way if so.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 minutes = 240
 
@@ -11427,10 +11427,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py fix-verify-skips-rest-1"
 notes = "Fix the findings of the audit of verify-skips-rest (.port/audits/verify-skips-rest.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [skip-unjustified] crates/pi-durable/tests/upstream/harness_tasks.rs:1382: Upstream has more ways to fail an agent resolution than the throwing settings getter. `HarnessImpl.resolveAgent` (harness/harness.ts:284) awaits `this.snapshot(AgentDoc, id, context)`. Once the 10-minute document retention evicts pi.agent, which the app keeps at its default, that snapshot reloads the document from storage. It rejects on a storage read error, on a session that already failed (`#assertHealthy`), after close (`assertUsable`), or when the stored version is newer (`checkRecordVersion`). The scheduler then shares that failed resolution across the phase (scheduler.ts `#runtime`, `phase.agent.catch(() => {})`). Rust fails the same way: `resolve_agent` returns `Result<Agent, AbortReason>` and does `state.await?` on `DocumentReader::snapshot` (harness.rs:590-646), and `shared_agent` shares the future (scheduler.rs:5099). So \"a Rust settings source ... cannot fail\" does not cover the case. Port it with the agent-state read failing, for example through failing storage or a newer stored pi.agent version, and assert that the later `runtime.agent(ctx)` gets the same error.\n- [skip-unjustified] crates/pi-schema/tests/upstream/validator.rs:194: Wire input does reach this case upstream. A model's tool call `{\"x\":1e400}` goes through `parseToolCallArguments`, where `JSON.parse` reads it as `{x: Infinity}`. The validator then rejects it with \"expected number, got Infinity\", and that message goes back to the model. The skip reason says this input \"already fails Rust's json_parse\", which admits that Rust takes a different path on the same wire input, so the input is not one that \"can't occur in Rust\". Rust's `parse_tool_call_arguments` (crates/pi-ai/src/utils/json_parse.rs) returns `arguments: {}` with an argumentsError holding serde's \"number out of range at line 1 column N\" text.\nSupervisor: findings 2 and 3 (1e400 and Infinity) are decided by David on 2026-12-03: accept it, Rust rejects the number where JSON.parse gives Infinity. Do not change json_parse. Only reword the validator.rs:194 skip reason (and its case-map row) to say so, and add the difference to json_parse.rs's module doc list of remaining differences. Finding 1 (failed agent resolution) must be ported as the audit says. Audited.\n"
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 minutes = 240
 
