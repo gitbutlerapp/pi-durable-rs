@@ -1977,3 +1977,5 @@
 {"time": "2026-12-04T00:40:47+01:00", "event": "finished", "task": "audit:fix-verify-skips-rest-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-04T00:40:48+01:00", "event": "claim", "task": "fix-fix-verify-skips-rest-1-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-04T00:54:19+01:00", "event": "started", "task": "fix-fix-verify-skips-rest-1-1", "agent": 3146}
+{"time": "2026-12-04T00:54:26+01:00", "event": "done", "task": "fix-diff-chord-delta-2", "commit": "0e7dd10c2faefe79fd31d4b981690258b38a3d76", "tests": ["chord diff (no upstream test file): 12 of 12 differential tests passing, including the new raw_trims_keep_surrogate_pairs.", "scenarios: 132/132 checks (main: 132/132); chord_diff: 12 of 12 differential. Workspace score at landing: differential 209 of 209."]}
+{"time": "2026-12-04T00:54:26+01:00", "event": "finished", "task": "fix-diff-chord-delta-2", "state": "done", "outcome": "DONE"}

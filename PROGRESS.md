@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:54:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:54:26+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 257 done, 0 failed, 2 deferred, 4 running, 0 todo, of 263.
+Tasks: 258 done, 0 failed, 2 deferred, 3 running, 0 todo, of 263.
 - Phase 0: 11 of 11 done
-- Phase 1: 39 of 40 done
+- Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 94 of 94 done
@@ -17,7 +17,7 @@ Tasks: 257 done, 0 failed, 2 deferred, 4 running, 0 todo, of 263.
 ## Next
 
 Ready: none.
-Running: fix-diff-chord-delta-2 (agent 3134, slot 3), fix-verify-golden-write-1 (agent 3132, slot 4), fix-fix-verify-skips-providers-1-1 (agent 3140, slot 1), fix-fix-verify-skips-rest-1-1 (agent 3146, slot 2).
+Running: fix-verify-golden-write-1 (agent 3132, slot 4), fix-fix-verify-skips-providers-1-1 (agent 3140, slot 1), fix-fix-verify-skips-rest-1-1 (agent 3146, slot 2).
 
 ## For David
 
@@ -931,6 +931,7 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 | verify-golden-write | 2026-12-03T10:25 | 1 | 5ab2bcdd9 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
+| fix-diff-chord-delta-2 | 2026-12-04T00:54 | 1 | 0e7dd10c2 |
 | fix-durable-harness-tests-hooks-2 | 2026-12-04T00:39 | 1 | 83971deef |
 | fix-fix-verify-decisions-1-1 | 2026-12-03T10:54 | 1 | 7ee96612e |
 | fix-verify-case-map-1 | 2026-12-03T10:54 | 1 | 971db940b |
@@ -950,8 +951,6 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 
 ## Last events
 
-- 2026-12-04T00:00:59+01:00 finished task=fix-fix-fix-verify-decisions-1-1-1, state=done, outcome=DONE
-- 2026-12-04T00:00:59+01:00 claim task=fix-verify-golden-write-1, slot=4, attempt=1
 - 2026-12-04T00:06:05+01:00 started task=fix-verify-golden-write-1, agent=3132
 - 2026-12-04T00:06:15+01:00 done task=fix-fix-verify-skips-settings-manager-1-1, commit=80d22adcb689bbf9278a60bfc4a6bbb0d500d303
 - 2026-12-04T00:06:15+01:00 finished task=fix-fix-verify-skips-settings-manager-1-1, state=done, outcome=DONE
@@ -980,3 +979,5 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 - 2026-12-04T00:40:47+01:00 finished task=audit:fix-verify-skips-rest-1, state=done, outcome=AUDITED
 - 2026-12-04T00:40:48+01:00 claim task=fix-fix-verify-skips-rest-1-1, slot=2, attempt=1
 - 2026-12-04T00:54:19+01:00 started task=fix-fix-verify-skips-rest-1-1, agent=3146
+- 2026-12-04T00:54:26+01:00 done task=fix-diff-chord-delta-2, commit=0e7dd10c2faefe79fd31d4b981690258b38a3d76
+- 2026-12-04T00:54:26+01:00 finished task=fix-diff-chord-delta-2, state=done, outcome=DONE
