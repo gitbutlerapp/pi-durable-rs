@@ -686,10 +686,10 @@
   "result": "0 findings"
  },
  "verify-decisions": {
-  "status": "todo",
+  "status": "running",
   "commit": "f7dad5b173003850a5404793a9d9c091b60505e7",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
