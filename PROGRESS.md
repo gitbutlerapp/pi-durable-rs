@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T01:23:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T01:29:40+01:00; do not edit.
 
 ## Status
 
@@ -99,6 +99,7 @@ Found during the port:
 - 2026-12-02 ca-model-runtime-tests-2: virtual_models.rs carries a small stand-in for SessionManager (session-manager.ts), createAgentSession (sdk.ts) and AgentSession (agent-session.ts), all out of scope. It covers the model restore, `_recordModelSelection`, `_installAgentRequestProjection`, setModel, navigateTree and a one-response prompt. If those files are ever ported, these cases should switch to the real code.
 - 2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to.
 - 2026-12-02 fix-fix-durable-harness-tests-signals-1-1: audit finding [other] crates/pi-durable/src/harness/tool.rs:4834: for the nested-call tool-result stamp (189 where the oracle gives 170), the causes above account for +20 against an actual +19. The +1 in `root()` and the +5 before `pi.system` are exact. After `pi.system` there are 13 observe reads plus 1 context read against an actual +13, so Rust makes one fewer read somewhere in that window. I could not find it without a Rust clock trace of this test, since no cargo runs were allowed. The test fixtures match upstream's here: same `app.steps` phases, same tools, same counter clock. None of the gaps comes from a fixture difference.
+- 2026-12-03 guard: The port is complete at main c04e60df: all 240 tasks of phases 0 to 5 are done (1 deferred), cargo test --workspace passes (5,639 tests, 0 failed, 113 ignored) and scripts/golden-read.sh passes on a fresh copy of the app database. The daily upstream sync (PLAN.md section 8, RUNBOOK.md 'After the port') can start. The golden read's report-only lines: Rust's typed pi.agent shape writes cwd after tools and modelTools where stored values (built by JS mutation) have it before, pi.live tool entries write status before taskId, and fields newer than the pin (cacheRetention, durationMs) are not in the types. Rust never writes these documents back typed, so stored data stays identical.
 
 Decided:
 
@@ -918,8 +919,6 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 
 ## Last events
 
-- 2026-12-03T00:38:02+01:00 started task=fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1, agent=2891
-- 2026-12-03T00:38:16+01:00 done task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, commit=09648212ae51ecc7f9ee6c0e492f0f99f67966a1
 - 2026-12-03T00:38:16+01:00 finished task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, state=done, outcome=DONE
 - 2026-12-03T00:38:16+01:00 audit-claim task=fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, attempt=1
 - 2026-12-03T00:38:16+01:00 started task=audit:fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1, agent=2892
@@ -948,3 +947,5 @@ After fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 at 2026-
 - 2026-12-03T01:23:34+01:00 audit-done task=fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, findings=0, fix=
 - 2026-12-03T01:23:34+01:00 finished task=audit:fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1, state=done, outcome=AUDITED
 - 2026-12-03T01:23:34+01:00 all-done 
+- 2026-12-03T01:29:40+01:00 port-checks task=guard, commit=c04e60df, text=On main c04e60df: cargo test --workspace passed (5,639 passed, 0 failed, 113 ignored); scripts/golden-read.sh PASSED on a fresh read-only copy of the app database (the TypeScript and Rust dumps match, every record reads, and every record Rust rewrites writes back as stored).
+- 2026-12-03T01:29:40+01:00 for-david task=guard, item=The port is complete at main c04e60df: all 240 tasks of phases 0 to 5 are done (1 deferred), cargo test --workspace passes (5,639 tests, 0 failed, 113 ignored) and scripts/golden-read.sh passes on a fresh copy of the app database. The daily upstream sync (PLAN.md section 8, RUNBOOK.md 'After the port') can start. The golden read's report-only lines: Rust's typed pi.agent shape writes cwd after tools and modelTools where stored values (built by JS mutation) have it before, pi.live tool entries write status before taskId, and fields newer than the pin (cacheRetention, durationMs) are not in the types. Rust never writes these documents back typed, so stored data stays identical.
