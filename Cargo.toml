@@ -18,6 +18,7 @@ pi-schema = { path = "crates/pi-schema" }
 chord = { path = "crates/chord" }
 pi-codemode = { path = "crates/pi-codemode" }
 pi-ai = { path = "crates/pi-ai" }
+pi-coding-agent = { path = "crates/pi-coding-agent" }
 pi-oracle = { path = "crates/pi-oracle" }
 pi-yaml = { path = "crates/pi-yaml" }
 

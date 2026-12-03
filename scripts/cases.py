@@ -29,8 +29,17 @@ def load_cases(root):
 
 
 def upstream_test_files(data):
-    # Every upstream test file a task ports, with its Rust file: {upstream: rust}.
-    return {u: r for t in data["task"] for u, r in zip(t["upstream_tests"], t["rust_tests"]) if u.endswith(".test.ts")}
+    # Every upstream test file a task ports, with its Rust file: {upstream: rust}. A test file a fix task ported after
+    # the scaffold has no row in tasks.toml; its [[file]] row in sync/paths.toml and its cases in sync/cases.json
+    # count it, as crates/port-check counts it.
+    files = {u: r for t in data["task"] for u, r in zip(t["upstream_tests"], t["rust_tests"]) if u.endswith(".test.ts")}
+    root = CASE_MAP.parent.parent
+    cases = load_cases(root)
+    for entry in tomllib.loads((root / "sync" / "paths.toml").read_text()).get("file", []):
+        upstream, rust = entry["upstream"], entry.get("rust")
+        if upstream.endswith(".test.ts") and upstream in cases and rust and "/tests/upstream/" in rust:
+            files.setdefault(upstream, rust)
+    return files
 
 
 def upstream_targets(data):

@@ -8,6 +8,10 @@
 //!   `{ type: "bool", probability: 1 }`, where upstream casts `{ value: true }` to an answer; the script checks
 //!   `probability === 1` where upstream reads `value`.
 //! - The gate's deferred is a shared cell, so a test replaces it before the run as upstream assigns `gate.open`.
+//!
+//! Rust only: `rust_port` runs `models.classify()` against the built-in typesafe provider of a coding agent
+//! `ModelRuntime`, as the agent app does: TYPESAFE_API_KEY comes from the process environment, and models.json routes
+//! the provider to a fake System One service on `127.0.0.1:0`, which records the request and approves.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -29,14 +33,14 @@ use pi_ai::types::{
 use pi_codemode::CodemodeSandbox;
 use pi_durable::codemode::codemode::{CodemodeToolOptions, create_codemode_extension};
 use pi_durable::env::ExecutionEnv;
-use pi_durable::harness::types::SubmissionDraft;
+use pi_durable::harness::types::{HarnessModels, SubmissionDraft};
 use pi_durable::harness::usage::USAGE_DOC;
 use pi_durable::storage::memory::MemoryStorage;
 use pi_durable::types::DocArgs;
 use serde_json::{Map, Value, json};
 
 use crate::chat_support::{
-    ChatEnv, ChatSetup, OpenChatOptions, all_entries, chat_setup, open_chat,
+    ChatEnv, ChatSetup, OpenChatOptions, all_entries, chat_setup, open_chat_with_models,
 };
 use crate::codemode::HookedEnv;
 use crate::session_support::context;
@@ -224,6 +228,22 @@ static HEADER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
 });
 
 async fn run(chat: &ModelsChat, code: &str, env: Option<Arc<dyn ExecutionEnv>>) -> Ran {
+    run_with_models(
+        chat,
+        code,
+        env,
+        HarnessModels::Models(chat.setup.models.clone()),
+    )
+    .await
+}
+
+/// [`run`] with the Harness reading `models`.
+async fn run_with_models(
+    chat: &ModelsChat,
+    code: &str,
+    env: Option<Arc<dyn ExecutionEnv>>,
+    models: HarnessModels,
+) -> Ran {
     let mut args = Map::new();
     args.insert("code".to_owned(), json!(code));
     chat.setup.faux.set_responses(vec![
@@ -243,12 +263,13 @@ async fn run(chat: &ModelsChat, code: &str, env: Option<Arc<dyn ExecutionEnv>>) 
         .into(),
         faux_assistant_message(faux_text("done"), FauxAssistantMessageOptions::default()).into(),
     ]);
-    let opened = open_chat(
+    let opened = open_chat_with_models(
         Arc::new(MemoryStorage::new()),
         &chat.setup,
         OpenChatOptions {
             env: env.map(ChatEnv::Env),
         },
+        models,
     )
     .await
     .unwrap();
@@ -485,5 +506,206 @@ mod code_mode_models {
                 .iter()
                 .any(|item| item["type"] == "image")
         );
+    }
+}
+
+/// Rust only: `models.classify()` of a script reaches the built-in TypeSafe provider as it does in the agent app,
+/// which runs code mode over a coding agent `ModelRuntime` with TYPESAFE_API_KEY in its environment.
+mod rust_port {
+    use std::convert::Infallible;
+
+    use http_body_util::{BodyExt, Full};
+    use hyper::server::conn::http1;
+    use hyper::service::service_fn;
+    use hyper_util::rt::TokioIo;
+    use pi_ai::models_store::InMemoryModelsStore;
+    use pi_coding_agent::core::auth_storage::AuthStorage;
+    use pi_coding_agent::core::model_runtime::{CreateModelRuntimeOptions, ModelRuntime};
+
+    use super::*;
+
+    /// The key the runtime reads from its environment. Not a real key: every request goes to [`TypeSafeServer`].
+    const TYPESAFE_API_KEY: &str = "sk-typesafe-test";
+
+    /// What the fake TypeSafe service received.
+    #[derive(Clone, Debug)]
+    struct Received {
+        method: String,
+        path: String,
+        headers: hyper::HeaderMap,
+        body: Value,
+    }
+
+    /// A fake TypeSafe System One service on `127.0.0.1:0` that records each request and approves.
+    struct TypeSafeServer {
+        base_url: String,
+        requests: Arc<Mutex<Vec<Received>>>,
+        task: tokio::task::JoinHandle<()>,
+    }
+
+    impl Drop for TypeSafeServer {
+        fn drop(&mut self) {
+            self.task.abort();
+        }
+    }
+
+    async fn start_typesafe_server() -> TypeSafeServer {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let requests: Arc<Mutex<Vec<Received>>> = Arc::default();
+        let recorded = requests.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    return;
+                };
+                let recorded = recorded.clone();
+                tokio::spawn(async move {
+                    let service =
+                        service_fn(move |request: hyper::Request<hyper::body::Incoming>| {
+                            let recorded = recorded.clone();
+                            async move {
+                                let (parts, body) = request.into_parts();
+                                let body = body.collect().await.unwrap().to_bytes();
+                                recorded.lock().push(Received {
+                                    method: parts.method.to_string(),
+                                    path: parts.uri.path().to_owned(),
+                                    headers: parts.headers,
+                                    body: serde_json::from_slice(&body).unwrap_or(Value::Null),
+                                });
+                                let answer = pi_js::stringify(&json!({
+                                    "answers": { "good": { "type": "noul", "noul": 0.8 } },
+                                    "usage": { "input_tokens": 300, "output_tokens": 20 },
+                                }));
+                                Ok::<_, Infallible>(
+                                    hyper::Response::builder()
+                                        .status(200)
+                                        .header("content-type", "application/json")
+                                        .body(Full::new(bytes::Bytes::from(answer)))
+                                        .unwrap(),
+                                )
+                            }
+                        });
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), service)
+                        .await;
+                });
+            }
+        });
+        TypeSafeServer {
+            base_url: format!("http://127.0.0.1:{}/v1", address.port()),
+            requests,
+            task,
+        }
+    }
+
+    /// Sets TYPESAFE_API_KEY for the process, once, as the app's environment has it. It replaces a real key a shell
+    /// may export, so no request of this test binary can authenticate with the real service.
+    fn set_typesafe_env_key() {
+        static SET: std::sync::Once = std::sync::Once::new();
+        // SAFETY: no other test of this target reads or writes TYPESAFE_API_KEY, and the runtime reads it only
+        // through `std::env::var`, which takes the same lock of std's as `set_var`.
+        SET.call_once(|| unsafe { std::env::set_var("TYPESAFE_API_KEY", TYPESAFE_API_KEY) });
+    }
+
+    /// A runtime with the built-in providers, whose models.json routes the typesafe provider to `base_url`, and the
+    /// chat's faux provider for the conversation's own model.
+    async fn create_runtime(
+        chat: &ModelsChat,
+        base_url: &str,
+    ) -> (Arc<ModelRuntime>, tempfile::TempDir) {
+        let dir = tempfile::Builder::new()
+            .prefix("pi-codemode-typesafe-")
+            .tempdir()
+            .unwrap();
+        let models_path = dir.path().join("models.json");
+        std::fs::write(
+            &models_path,
+            pi_js::stringify(&json!({ "providers": { "typesafe": { "baseUrl": base_url } } })),
+        )
+        .unwrap();
+        let runtime = ModelRuntime::create(CreateModelRuntimeOptions {
+            credentials: Some(Arc::new(AuthStorage::in_memory(None))),
+            models_store: Some(Arc::new(InMemoryModelsStore::new())),
+            models_path: Some(Some(models_path.to_string_lossy().into_owned())),
+            allow_model_network: Some(false),
+            ..CreateModelRuntimeOptions::default()
+        })
+        .await
+        .unwrap();
+        runtime
+            .register_native_provider(chat.setup.faux.provider.clone())
+            .unwrap();
+        (Arc::new(runtime), dir)
+    }
+
+    #[tokio::test]
+    async fn classifies_with_the_built_in_typesafe_provider_of_a_model_runtime_configured_from_its_environment()
+     {
+        set_typesafe_env_key();
+        let server = start_typesafe_server().await;
+        let chat = models_chat();
+        let (runtime, _dir) = create_runtime(&chat, &server.base_url).await;
+
+        let ran = run_with_models(
+            &chat,
+            r#"const model = await models.getModelOfType("classifier", "typesafe", "jev-latest");
+			const available = await models.getAvailableOfType("classifier", "typesafe");
+			const result = await models.classify(model, {
+				state: { text: "hi" },
+				questions: { good: { type: "bool", instructions: "Is it good?", criteria: { true: "yes", false: "no" } } },
+			});
+			return [model.api, available.map((m) => m.id).includes("jev-latest"), result.stopReason, result.answers, result.errorMessage ?? null];"#,
+            None,
+            HarnessModels::Models(runtime),
+        )
+        .await;
+
+        assert_eq!(
+            parse(&ran.text),
+            json!([
+                "typesafe-system-one",
+                true,
+                "stop",
+                { "good": { "type": "bool", "probability": 0.8 } },
+                null,
+            ])
+        );
+        let requests = server.requests.lock().clone();
+        assert_eq!(requests.len(), 1);
+        let request = &requests[0];
+        assert_eq!(request.method, "POST");
+        assert_eq!(request.path, "/v1/systemone");
+        assert_eq!(
+            request.headers.get("authorization").unwrap(),
+            &format!("Bearer {TYPESAFE_API_KEY}")
+        );
+        assert_eq!(
+            request.headers.get("content-type").unwrap(),
+            "application/json"
+        );
+        // The request TypeSafe's System One API gets: the bool question goes out as `noul`.
+        assert_eq!(
+            request.body,
+            json!({
+                "model": "jev-latest",
+                "state": { "text": "hi" },
+                "questions": {
+                    "good": {
+                        "type": "noul",
+                        "instructions": "Is it good?",
+                        "criteria": { "true": "yes", "false": "no" },
+                    },
+                },
+            })
+        );
+        assert_calls(
+            &ran.message,
+            json!([{ "name": "models.classify", "status": "ok" }]),
+        );
+        // The Harness counts the usage the service reported under the internal tool.
+        let tool_usage = &ran.usage.unwrap()["tools"]["pi.codemode.models.classify"];
+        assert_eq!(tool_usage["input"], json!(300));
+        assert_eq!(tool_usage["output"], json!(20));
     }
 }

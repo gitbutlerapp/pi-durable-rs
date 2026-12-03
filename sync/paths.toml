@@ -1651,6 +1651,46 @@ rust = "crates/pi-ai/tests/upstream/system_message_replay.rs"
 task = "ai-provider-tests"
 
 [[file]]
+upstream = "packages/ai/src/api/classifier-shared.ts"
+rust = "crates/pi-ai/src/api/classifier_shared.rs"
+task = "fix-verify-skips-providers-1"
+
+[[file]]
+upstream = "packages/ai/src/api/system-one-shared.ts"
+rust = "crates/pi-ai/src/api/system_one_shared.rs"
+task = "fix-verify-skips-providers-1"
+
+[[file]]
+upstream = "packages/ai/src/api/typesafe-system-one.ts"
+rust = "crates/pi-ai/src/api/typesafe_system_one.rs"
+task = "fix-verify-skips-providers-1"
+
+[[file]]
+upstream = "packages/ai/src/providers/typesafe.ts"
+rust = "crates/pi-ai/src/providers/typesafe.rs"
+task = "fix-verify-skips-providers-1"
+
+[[file]]
+upstream = "packages/ai/src/providers/typesafe.models.ts"
+rust = "crates/pi-ai/src/providers/typesafe_models.rs"
+task = "fix-verify-skips-providers-1"
+
+[[file]]
+upstream = "packages/ai/src/utils/openrouter-cost.ts"
+rust = "crates/pi-ai/src/utils/openrouter_cost.rs"
+task = "fix-verify-skips-providers-1"
+
+[[file]]
+upstream = "packages/ai/test/typesafe-system-one.test.ts"
+rust = "crates/pi-ai/tests/upstream/typesafe_system_one.rs"
+task = "fix-fix-verify-skips-providers-1-1"
+
+[[file]]
+upstream = "packages/ai/test/openrouter-cost.test.ts"
+rust = "crates/pi-ai/tests/upstream/openrouter_cost.rs"
+task = "fix-fix-verify-skips-providers-1-1"
+
+[[file]]
 upstream = "packages/durable/src/harness/context.ts"
 rust = "crates/pi-durable/src/harness/context.rs"
 task = "durable-harness-context"
@@ -3002,7 +3042,7 @@ files = 25
 match = "^packages/ai/(src|test)/"
 class = "later"
 reason = "phase 7: other providers and OAuth flows"
-files = 237
+files = 229
 
 [[rule]]
 match = "^packages/schema/test/bench/"

@@ -63,7 +63,7 @@ def compute(results):
     for upstream, rust in sorted(C.upstream_test_files(data).items()):
         crate, _, _ = C.target_of(rust)
         text = (ROOT / rust).read_text() if (ROOT / rust).exists() else ""
-        status = C.file_status(upstream, all_cases[upstream], rows.get(upstream, []), text, upstream in partial, skip_limit[upstream])
+        status = C.file_status(upstream, all_cases[upstream], rows.get(upstream, []), text, upstream in partial, skip_limit.get(upstream, 10))
         c = crates.setdefault(crate, empty())
         c["cases"] += status["cases"]
         c["ported"] += status["ported"]

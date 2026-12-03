@@ -116,6 +116,22 @@ pub async fn open_chat(
     setup: &ChatSetup,
     options: OpenChatOptions,
 ) -> Result<OpenedChat, AbortReason> {
+    open_chat_with_models(
+        storage,
+        setup,
+        options,
+        HarnessModels::Models(setup.models.clone()),
+    )
+    .await
+}
+
+/// [`open_chat`] with the Harness reading `models` in place of the setup's, such as a coding agent `ModelRuntime`.
+pub async fn open_chat_with_models(
+    storage: Arc<dyn Storage>,
+    setup: &ChatSetup,
+    options: OpenChatOptions,
+    models: HarnessModels,
+) -> Result<OpenedChat, AbortReason> {
     let settings = setup.settings.clone();
     let now = setup.now.clone();
     let (reports, infos) = (setup.reports.clone(), setup.infos.clone());
@@ -130,7 +146,7 @@ pub async fn open_chat(
         storage,
         HarnessOptions {
             telemetry: None,
-            models: HarnessModels::Models(setup.models.clone()),
+            models,
             identity: setup.identity.clone(),
             registry: setup.registry.clone(),
             settings: Some(HarnessSettingsSource::Current(Arc::new(move || {

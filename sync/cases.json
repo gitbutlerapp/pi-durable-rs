@@ -31204,6 +31204,199 @@
     "line": 114,
     "upstream_skip": false
    }
+  ],
+  "packages/ai/test/typesafe-system-one.test.ts": [
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "maps public bool questions and answers to TypeSafe noul values",
+    "dynamic": false,
+    "line": 50,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "posts OpenRouter System One requests to its TypeSafe-compatible endpoint",
+    "dynamic": false,
+    "line": 83,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "trusts OpenRouter's System One cost only with its BYOK accounting, like chat usage",
+    "dynamic": false,
+    "line": 123,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "rejects models for other classifier APIs",
+    "dynamic": false,
+    "line": 173,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "rejects image input for text-only models before sending",
+    "dynamic": false,
+    "line": 185,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "sends images to TypeSafe as assets with the opt-in header",
+    "dynamic": false,
+    "line": 198,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "rejects image formats TypeSafe does not accept before sending",
+    "dynamic": false,
+    "line": 238,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "sends images to OpenRouter as image_url parts in the state",
+    "dynamic": false,
+    "line": 251,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "sends OpenRouter's image form to %s",
+    "dynamic": true,
+    "line": 284,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "lets compat override detected image settings per field",
+    "dynamic": false,
+    "line": 320,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "merges headers case-insensitively and supports null suppression",
+    "dynamic": false,
+    "line": 341,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "preserves prototype-sensitive question IDs in answers",
+    "dynamic": false,
+    "line": 368,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "reports request timeouts separately from caller cancellation",
+    "dynamic": false,
+    "line": 388,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "creates a fresh timeout for every retry attempt",
+    "dynamic": false,
+    "line": 406,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "returns malformed responses as classifier errors",
+    "dynamic": false,
+    "line": 428,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "TypeSafe System One"
+    ],
+    "title": "ignores malformed usage",
+    "dynamic": false,
+    "line": 441,
+    "upstream_skip": false
+   }
+  ],
+  "packages/ai/test/openrouter-cost.test.ts": [
+   {
+    "scope": [
+     "isOpenRouterModel"
+    ],
+    "title": "recognizes both the built-in provider and custom providers using OpenRouter's endpoint",
+    "dynamic": false,
+    "line": 17,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "applyOpenRouterReportedCost"
+    ],
+    "title": "uses OpenRouter's reported cost for non-BYOK requests",
+    "dynamic": false,
+    "line": 25,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "applyOpenRouterReportedCost"
+    ],
+    "title": "adds the upstream inference cost for BYOK requests",
+    "dynamic": false,
+    "line": 40,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "applyOpenRouterReportedCost"
+    ],
+    "title": "uses upstream cost components when OpenRouter omits their total",
+    "dynamic": false,
+    "line": 55,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "applyOpenRouterReportedCost"
+    ],
+    "title": "keeps the catalog total when OpenRouter's accounting is incomplete",
+    "dynamic": false,
+    "line": 70,
+    "upstream_skip": false
+   }
   ]
  }
 }
