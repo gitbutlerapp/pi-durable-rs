@@ -1981,3 +1981,4 @@
 {"time": "2026-12-04T00:54:26+01:00", "event": "finished", "task": "fix-diff-chord-delta-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T00:54:37+01:00", "event": "done", "task": "fix-verify-golden-write-1", "commit": "8413efe57852721591a33bacb8d6c24a6495c15e", "tests": ["no upstream test files (fix task): pi_durable_compat 82 of 82 differential passing, including the new golden_write::tests::agent_copy", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential, pi_durable_compat: 82 of 82 differential"]}
 {"time": "2026-12-04T00:54:37+01:00", "event": "finished", "task": "fix-verify-golden-write-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-04T00:54:38+01:00", "event": "audit-claim", "task": "fix-verify-golden-write-1", "attempt": 1}
