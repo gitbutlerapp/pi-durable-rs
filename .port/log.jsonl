@@ -1968,3 +1968,5 @@
 {"time": "2026-12-04T00:31:22+01:00", "event": "finished", "task": "fix-verify-skips-rest-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T00:31:22+01:00", "event": "claim", "task": "fix-fix-verify-skips-providers-1-1", "slot": 1, "attempt": 1}
 {"time": "2026-12-04T00:31:23+01:00", "event": "audit-claim", "task": "fix-verify-skips-rest-1", "attempt": 1}
+{"time": "2026-12-04T00:38:49+01:00", "event": "started", "task": "fix-fix-verify-skips-providers-1-1", "agent": 3140}
+{"time": "2026-12-04T00:38:49+01:00", "event": "started", "task": "audit:fix-verify-skips-rest-1", "agent": 3141}

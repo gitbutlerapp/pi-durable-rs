@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:31:22+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:38:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 256 done, 0 failed, 2 deferred, 3 running, 1 todo, of 262.
+Tasks: 256 done, 0 failed, 2 deferred, 4 running, 0 todo, of 262.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 256 done, 0 failed, 2 deferred, 3 running, 1 todo, of 262.
 
 ## Next
 
-Ready: fix-fix-verify-skips-providers-1-1.
-Running: fix-diff-chord-delta-2 (agent 3134, slot 3), fix-durable-harness-tests-hooks-2 (agent 3133, slot 2), fix-verify-golden-write-1 (agent 3132, slot 4).
+Ready: none.
+Running: fix-diff-chord-delta-2 (agent 3134, slot 3), fix-durable-harness-tests-hooks-2 (agent 3133, slot 2), fix-verify-golden-write-1 (agent 3132, slot 4), fix-fix-verify-skips-providers-1-1 (agent 3140, slot 1).
 
 ## For David
 
@@ -136,7 +136,7 @@ Decided:
 
 ## Score
 
-After fix-verify-skips-rest-1 at 2026-12-04T00:31:12+01:00:
+After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 
 - Upstream cases: 3168 of 3388 passing; 3253 ported, 135 skipped, 85 ignored.
 - Differential tests: 207 of 207 passing.
@@ -147,7 +147,7 @@ After fix-verify-skips-rest-1 at 2026-12-04T00:31:12+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3168 | 207 to 207 | 132 to 132 | 4 |
+| 2026-12-04 | 3165 to 3168 | 207 to 207 | 132 to 132 | 5 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -660,7 +660,7 @@ After fix-verify-skips-rest-1 at 2026-12-04T00:31:12+01:00:
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
-| fix-verify-skips-rest-1 | todo |  |  |
+| fix-verify-skips-rest-1 | running |  |  |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
@@ -949,10 +949,6 @@ After fix-verify-skips-rest-1 at 2026-12-04T00:31:12+01:00:
 
 ## Last events
 
-- 2026-12-03T23:40:10+01:00 decision task=guard, text=David, 2026-12-03 23:40: disable the daily upstream sync for now; it stays off until he turns it on. Resume the port's open tasks; David is away overnight, the supervisor decides alone (app data in the read-only golden copy may be used).
-- 2026-12-03T23:40:21+01:00 go project=pi-durable-rust
-- 2026-12-03T23:40:22+01:00 claim task=fix-verify-skips-rest-1, slot=1, attempt=1
-- 2026-12-03T23:40:22+01:00 claim task=fix-fix-verify-skips-settings-manager-1-1, slot=2, attempt=1
 - 2026-12-03T23:40:22+01:00 claim task=fix-verify-skips-providers-1, slot=3, attempt=1
 - 2026-12-03T23:40:22+01:00 claim task=fix-fix-fix-verify-decisions-1-1-1, slot=4, attempt=1
 - 2026-12-03T23:40:23+01:00 started task=fix-verify-skips-rest-1, agent=3124
@@ -979,3 +975,7 @@ After fix-verify-skips-rest-1 at 2026-12-04T00:31:12+01:00:
 - 2026-12-04T00:16:32+01:00 finished task=audit:fix-verify-skips-providers-1, state=done, outcome=AUDITED
 - 2026-12-04T00:31:22+01:00 done task=fix-verify-skips-rest-1, commit=fc5eb863dc51f02cc3090c22e61fc1d7c72d57ec
 - 2026-12-04T00:31:22+01:00 finished task=fix-verify-skips-rest-1, state=done, outcome=DONE
+- 2026-12-04T00:31:22+01:00 claim task=fix-fix-verify-skips-providers-1-1, slot=1, attempt=1
+- 2026-12-04T00:31:23+01:00 audit-claim task=fix-verify-skips-rest-1, attempt=1
+- 2026-12-04T00:38:49+01:00 started task=fix-fix-verify-skips-providers-1-1, agent=3140
+- 2026-12-04T00:38:49+01:00 started task=audit:fix-verify-skips-rest-1, agent=3141
