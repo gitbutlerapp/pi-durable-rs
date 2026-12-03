@@ -1902,3 +1902,5 @@
 {"time": "2026-12-03T11:03:03+01:00", "event": "finished", "task": "verify-skips-rest", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-03T11:03:04+01:00", "event": "claim", "task": "fix-fix-fix-verify-decisions-1-1-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-03T11:03:04+01:00", "event": "audit-claim", "task": "verify-skips-rest", "attempt": 1}
+{"time": "2026-12-03T11:08:20+01:00", "event": "started", "task": "fix-fix-fix-verify-decisions-1-1-1", "agent": 2934}
+{"time": "2026-12-03T11:08:20+01:00", "event": "started", "task": "audit:verify-skips-rest", "agent": 2935}

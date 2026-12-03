@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:03:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:08:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 250 done, 0 failed, 2 deferred, 3 running, 3 todo, of 258.
+Tasks: 250 done, 0 failed, 2 deferred, 4 running, 2 todo, of 258.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 250 done, 0 failed, 2 deferred, 3 running, 3 todo, of 258.
 
 ## Next
 
-Ready: fix-fix-fix-verify-decisions-1-1-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: fix-verify-golden-write-1 (agent 2932, slot 4), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1).
+Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Running: fix-verify-golden-write-1 (agent 2932, slot 4), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1), fix-fix-fix-verify-decisions-1-1-1 (agent 2934, slot 3).
 
 ## For David
 
@@ -130,7 +130,7 @@ Decided:
 
 ## Score
 
-After verify-skips-rest at 2026-12-03T11:01:55+01:00:
+After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 - Upstream cases: 3165 of 3388 passing; 3252 ported, 136 skipped, 87 ignored.
 - Differential tests: 207 of 207 passing.
@@ -140,7 +140,7 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
-| 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 16 |
+| 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -166,7 +166,7 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 67 |
 | pi-ai | 649 | 805 | 2 | 987 | 0 | 94 | 269 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
-| pi-coding-agent | 269 | 191 | 80 | 183 | 0 | 8 | 124 |
+| pi-coding-agent | 269 | 200 | 80 | 192 | 0 | 8 | 124 |
 | pi-durable | 1523 | 1646 | 1 | 1782 | 0 | 5 | 573 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
@@ -670,7 +670,7 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
 | verify-skips-providers | running |  |  |
 | verify-skips-resource-loader | done | 1 findings, fix task fix-verify-skips-resource-loader-1 | .port/audits/verify-skips-resource-loader.md |
-| verify-skips-rest | todo |  |  |
+| verify-skips-rest | running |  |  |
 | verify-skips-settings-manager | done | 1 findings | .port/audits/verify-skips-settings-manager.md |
 
 ## Done
@@ -937,10 +937,6 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 
 ## Last events
 
-- 2026-12-03T10:39:52+01:00 finished task=audit:verify-skips-resource-loader, state=done, outcome=AUDITED
-- 2026-12-03T10:40:27+01:00 for-david task=verify-skips-settings-manager, item=audit finding [other] crates/pi-coding-agent/src/core/settings_manager.rs:330: on the app's own call (create, then loadFromStorage, then withLock), upstream calls lockfile.lockSync(path, { realpath: false }) before reading any settings file that exists. It retries 10 times, 20 ms apart, on ELOCKED, and fails on other errors such as EACCES when the folder can't hold the settings.json.lock directory. Either failure makes tryLoadFromStorage return {} for that scope and record an error, so getSkillPaths leaves out that file's skill paths. Rust FileSettingsStorage::with_lock reads the file with no lock, so it returns the paths where upstream returns none. Whether to port locking needs David: the partial note in tasks.toml ("no writing, locking or other getters") excludes it, but the verify task says to port what the app relies on, and the app's read path reaches the lock.
-- 2026-12-03T10:40:27+01:00 audit-done task=verify-skips-settings-manager, findings=1, fix=
-- 2026-12-03T10:40:27+01:00 finished task=audit:verify-skips-settings-manager, state=done, outcome=AUDITED
 - 2026-12-03T10:40:45+01:00 fix-added task=fix-verify-skips-settings-manager-1, source=verify-skips-settings-manager, findings=1
 - 2026-12-03T10:54:02+01:00 decision task=verify-skips-settings-manager, text=The settings.json read lock (proper-lockfile) is on the app's read path, so it is ported to match Node; writing, setters and other getters stay out. Supervisor's call under 'identical behaviour wins'; not a For David item.
 - 2026-12-03T10:54:10+01:00 done task=fix-fix-verify-decisions-1-1, commit=7ee96612eb04c6c3b2d2f76e36a7e8babefed3e0
@@ -967,3 +963,7 @@ After verify-skips-rest at 2026-12-03T11:01:55+01:00:
 - 2026-12-03T11:03:03+01:00 for-david task=verify-skips-rest, item=sqlite-storage "scans of another limit compile nothing once their statements are prepared": I ran it again and it still fails with [1, 4] under SQLite 3.54. Upstream fails the same way under the dev shell's Node. Only the cost of recompiling statements differs, not the results. David decides whether to accept this or report it upstream.
 - 2026-12-03T11:03:03+01:00 for-david task=verify-skips-rest, item=pi-js json_parse rejects an out-of-range number such as `1e400` ("number out of range"), where JSON.parse returns Infinity. A tool call with such an argument therefore gets an argumentsError in Rust, while upstream's validator sees Infinity. A number schema fails in both, with different text. A schema that doesn't constrain the type runs the tool upstream and fails in Rust. A serde_json::Value can't hold Infinity, so matching upstream needs David's decision.
 - 2026-12-03T11:03:03+01:00 finished task=verify-skips-rest, state=done, outcome=DONE
+- 2026-12-03T11:03:04+01:00 claim task=fix-fix-fix-verify-decisions-1-1-1, slot=3, attempt=1
+- 2026-12-03T11:03:04+01:00 audit-claim task=verify-skips-rest, attempt=1
+- 2026-12-03T11:08:20+01:00 started task=fix-fix-fix-verify-decisions-1-1-1, agent=2934
+- 2026-12-03T11:08:20+01:00 started task=audit:verify-skips-rest, agent=2935
