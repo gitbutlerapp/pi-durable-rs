@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:25:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:25:53+01:00; do not edit.
 
 ## Status
 
@@ -929,11 +929,10 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 | task | status | reason | branch |
 | --- | --- | --- | --- |
 | fix-durable-sqlite-storage-2 | deferred | supervisor: not pursued. Matching upstream's microtask counts is not the contract and costs 7x per commit; the SQLite thread stays. The ordering checks moved to fix-diff-harness-crash-1 (gated scenarios). | task/fix-durable-sqlite-storage-2 |
-| verify-linux | deferred | David, 2026-12-03: stop running anything on butbox. | task/verify-linux |
+| verify-linux | deferred | David, 2026-12-03: ignore Linux. Step 5 is dropped. | task/verify-linux |
 
 ## Last events
 
-- 2026-12-03T09:54:36+01:00 for-david task=verify-decisions, item=D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are concurrent task order (D5), the depth limit of 1,000 (D6), an MCP scenario (D7, recommend adding one), incomplete auth.json oauth entries (D8), copies of unowned upstream code (D9, recommend mapping them in sync/paths.toml), Anthropic federation and options.client (D10), localeCompare for non-ASCII namespaces (D11), chord numbers of 2^64 or more (D12) and the GitHub remote (D13).
 - 2026-12-03T09:54:36+01:00 finished task=verify-decisions, state=done, outcome=DONE
 - 2026-12-03T09:54:37+01:00 audit-claim task=verify-decisions, attempt=1
 - 2026-12-03T09:54:37+01:00 started task=audit:verify-decisions, agent=2914
@@ -963,3 +962,4 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 - 2026-12-03T10:25:03+01:00 started task=verify-skips-rest, agent=2920
 - 2026-12-03T10:25:18+01:00 fix-added task=fix-diff-chord-delta-2, source=diff-chord-delta, findings=1
 - 2026-12-03T10:25:18+01:00 fix-added task=fix-durable-harness-tests-hooks-2, source=durable-harness-tests-hooks, findings=1
+- 2026-12-03T10:25:53+01:00 decision task=verify-linux, text=David, 2026-12-03: ignore Linux. verify-linux stays deferred; step 5 of the verification is dropped.

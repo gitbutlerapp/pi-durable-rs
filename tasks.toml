@@ -11052,7 +11052,7 @@ status = "deferred"
 attempts = 1
 agent = 2912
 slot = 4
-reason = "David, 2026-12-03: stop running anything on butbox."
+reason = "David, 2026-12-03: ignore Linux. Step 5 is dropped."
 minutes = 300
 
 [[task]]

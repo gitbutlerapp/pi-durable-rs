@@ -1833,3 +1833,4 @@
 {"time": "2026-12-03T10:25:03+01:00", "event": "started", "task": "verify-skips-rest", "agent": 2920}
 {"time": "2026-12-03T10:25:18+01:00", "event": "fix-added", "task": "fix-diff-chord-delta-2", "source": "diff-chord-delta", "findings": 1}
 {"time": "2026-12-03T10:25:18+01:00", "event": "fix-added", "task": "fix-durable-harness-tests-hooks-2", "source": "durable-harness-tests-hooks", "findings": 1}
+{"time": "2026-12-03T10:25:53+01:00", "event": "decision", "task": "verify-linux", "text": "David, 2026-12-03: ignore Linux. verify-linux stays deferred; step 5 of the verification is dropped."}
