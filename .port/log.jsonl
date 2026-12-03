@@ -1953,3 +1953,4 @@
 {"time": "2026-12-04T00:06:15+01:00", "event": "done", "task": "fix-fix-verify-skips-settings-manager-1-1", "commit": "80d22adcb689bbf9278a60bfc4a6bbb0d500d303", "tests": ["packages/coding-agent/test/settings-manager.test.ts: this fix task has no upstream cases of its own. The check `settings_manager::` passes, and the whole workspace (3165 of 3388 upstream cases passing, 3252 ported, 136 skipped, 87 ignored) passed in land.sh.", "scenarios: 132/132 checks (main: 132/132); differential: 207 of 207 across the workspace"]}
 {"time": "2026-12-04T00:06:15+01:00", "event": "finished", "task": "fix-fix-verify-skips-settings-manager-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T00:06:16+01:00", "event": "claim", "task": "fix-durable-harness-tests-hooks-2", "slot": 2, "attempt": 1}
+{"time": "2026-12-04T00:13:12+01:00", "event": "started", "task": "fix-durable-harness-tests-hooks-2", "agent": 3133}
