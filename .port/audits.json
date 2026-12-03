@@ -714,17 +714,17 @@
   "result": "0 findings"
  },
  "verify-skips-resource-loader": {
-  "status": "running",
+  "status": "done",
   "commit": "05179952a451628c978e2006fb19c15cc919801d",
-  "agent": 2926,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings, fix task fix-verify-skips-resource-loader-1"
  },
  "verify-skips-settings-manager": {
-  "status": "running",
+  "status": "done",
   "commit": "ca6364c5305997c7c2dccdfabe2440c16da527b2",
-  "agent": 2927,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "1 findings"
  }
 }

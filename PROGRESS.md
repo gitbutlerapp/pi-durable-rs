@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:38:00+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:40:45+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 246 done, 0 failed, 2 deferred, 4 running, 3 todo, of 255.
+Tasks: 246 done, 0 failed, 2 deferred, 4 running, 5 todo, of 257.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 27 of 33 done
+- Phase 5: 27 of 35 done
 
 ## Next
 
-Ready: fix-verify-golden-write-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Ready: fix-verify-skips-settings-manager-1, fix-verify-skips-resource-loader-1, fix-verify-golden-write-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
 Running: verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3), fix-fix-verify-decisions-1-1 (agent 2925, slot 2), fix-verify-case-map-1 (agent 2924, slot 1).
 
 ## For David
@@ -101,6 +101,7 @@ Found during the port:
 - 2026-12-02 fix-fix-durable-harness-tests-signals-1-1: audit finding [other] crates/pi-durable/src/harness/tool.rs:4834: for the nested-call tool-result stamp (189 where the oracle gives 170), the causes above account for +20 against an actual +19. The +1 in `root()` and the +5 before `pi.system` are exact. After `pi.system` there are 13 observe reads plus 1 context read against an actual +13, so Rust makes one fewer read somewhere in that window. I could not find it without a Rust clock trace of this test, since no cargo runs were allowed. The test fixtures match upstream's here: same `app.steps` phases, same tools, same counter clock. None of the gaps comes from a fixture difference.
 - 2026-12-03 guard: The port is complete at main c04e60df: all 240 tasks of phases 0 to 5 are done (1 deferred), cargo test --workspace passes (5,639 tests, 0 failed, 113 ignored) and scripts/golden-read.sh passes on a fresh copy of the app database. The daily upstream sync (PLAN.md section 8, RUNBOOK.md 'After the port') can start. The golden read's report-only lines: Rust's typed pi.agent shape writes cwd after tools and modelTools where stored values (built by JS mutation) have it before, pi.live tool entries write status before taskId, and fields newer than the pin (cacheRetention, durationMs) are not in the types. Rust never writes these documents back typed, so stored data stays identical.
 - 2026-12-03 verify-decisions: Every open decision is in docs/decisions-for-david.md (D1 to D13, each with what differs, an example, options with cost and a recommendation). Answer by id.
+- 2026-12-03 verify-skips-settings-manager: audit finding [other] crates/pi-coding-agent/src/core/settings_manager.rs:330: on the app's own call (create, then loadFromStorage, then withLock), upstream calls lockfile.lockSync(path, { realpath: false }) before reading any settings file that exists. It retries 10 times, 20 ms apart, on ELOCKED, and fails on other errors such as EACCES when the folder can't hold the settings.json.lock directory. Either failure makes tryLoadFromStorage return {} for that scope and record an error, so getSkillPaths leaves out that file's skill paths. Rust FileSettingsStorage::with_lock reads the file with no lock, so it returns the paths where upstream returns none. Whether to port locking needs David: the partial note in tasks.toml ("no writing, locking or other getters") excludes it, but the verify task says to port what the app relies on, and the app's read path reaches the lock.
 
 Decided:
 
@@ -665,8 +666,8 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
-| verify-skips-resource-loader | running |  |  |
-| verify-skips-settings-manager | running |  |  |
+| verify-skips-resource-loader | done | 1 findings, fix task fix-verify-skips-resource-loader-1 | .port/audits/verify-skips-resource-loader.md |
+| verify-skips-settings-manager | done | 1 findings | .port/audits/verify-skips-settings-manager.md |
 
 ## Done
 
@@ -928,13 +929,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
 ## Last events
 
-- 2026-12-03T10:28:05+01:00 fix-added task=fix-fix-verify-decisions-1-1, source=fix-verify-decisions-1, findings=4
-- 2026-12-03T10:28:05+01:00 audit-done task=fix-verify-decisions-1, findings=4, fix=fix-fix-verify-decisions-1-1
-- 2026-12-03T10:28:05+01:00 finished task=audit:fix-verify-decisions-1, state=done, outcome=AUDITED
-- 2026-12-03T10:28:05+01:00 audit-claim task=verify-golden-write, attempt=1
-- 2026-12-03T10:31:15+01:00 started task=audit:verify-golden-write, agent=2922
-- 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D1: the app's pi-durable patch. Upstream it first, carry it as patches/, or drop, decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
-- 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D2: when to start the daily upstream sync. Recommended: once the verify tasks ha, decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D3: one supervised live session with real accounts: the 7 credential-ignored tes, decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app, decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are , decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
@@ -958,3 +952,10 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 - 2026-12-03T10:36:55+01:00 started task=audit:verify-skips-settings-manager, agent=2927
 - 2026-12-03T10:37:15+01:00 fix-added task=fix-verify-golden-write-1, source=verify-golden-write, findings=1
 - 2026-12-03T10:37:28+01:00 decision task=verify-linux, text=David, 2026-12-03: remove what the port copied to butbox. Removed ~/pdr-linux (5.9 GB), the 209 crates and 209 source dirs cargo fetched into ~/.cargo/registry between 09:43 and 10:30, 4 npm cache files and 9 npm logs from that run. Left /tmp/nix-develop-* and /tmp/nix-shell.* (mixed with David's own) and the nix store.
+- 2026-12-03T10:39:52+01:00 fix-added task=fix-verify-skips-resource-loader-1, source=verify-skips-resource-loader, findings=1
+- 2026-12-03T10:39:52+01:00 audit-done task=verify-skips-resource-loader, findings=1, fix=fix-verify-skips-resource-loader-1
+- 2026-12-03T10:39:52+01:00 finished task=audit:verify-skips-resource-loader, state=done, outcome=AUDITED
+- 2026-12-03T10:40:27+01:00 for-david task=verify-skips-settings-manager, item=audit finding [other] crates/pi-coding-agent/src/core/settings_manager.rs:330: on the app's own call (create, then loadFromStorage, then withLock), upstream calls lockfile.lockSync(path, { realpath: false }) before reading any settings file that exists. It retries 10 times, 20 ms apart, on ELOCKED, and fails on other errors such as EACCES when the folder can't hold the settings.json.lock directory. Either failure makes tryLoadFromStorage return {} for that scope and record an error, so getSkillPaths leaves out that file's skill paths. Rust FileSettingsStorage::with_lock reads the file with no lock, so it returns the paths where upstream returns none. Whether to port locking needs David: the partial note in tasks.toml ("no writing, locking or other getters") excludes it, but the verify task says to port what the app relies on, and the app's read path reaches the lock.
+- 2026-12-03T10:40:27+01:00 audit-done task=verify-skips-settings-manager, findings=1, fix=
+- 2026-12-03T10:40:27+01:00 finished task=audit:verify-skips-settings-manager, state=done, outcome=AUDITED
+- 2026-12-03T10:40:45+01:00 fix-added task=fix-verify-skips-settings-manager-1, source=verify-skips-settings-manager, findings=1
