@@ -693,11 +693,11 @@
   "result": "5 findings, fix task fix-verify-decisions-1"
  },
  "fix-verify-decisions-1": {
-  "status": "running",
+  "status": "done",
   "commit": "9fbf68757ef6ecfd8bc3309a97ce13b0f048b6f2",
-  "agent": 2921,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "4 findings, fix task fix-fix-verify-decisions-1-1"
  },
  "verify-case-map": {
   "status": "running",
@@ -707,10 +707,10 @@
   "result": ""
  },
  "verify-golden-write": {
-  "status": "todo",
+  "status": "running",
   "commit": "5ab2bcdd962209ae1561cfff1183b48119878b82",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

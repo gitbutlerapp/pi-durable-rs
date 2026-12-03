@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:26:24+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:28:05+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 244 done, 0 failed, 2 deferred, 4 running, 2 todo, of 252.
+Tasks: 244 done, 0 failed, 2 deferred, 4 running, 3 todo, of 253.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 25 of 30 done
+- Phase 5: 25 of 31 done
 
 ## Next
 
-Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Ready: fix-fix-verify-decisions-1-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
 Running: verify-skips-resource-loader (agent 2916, slot 1), verify-skips-settings-manager (agent 2917, slot 2), verify-skips-providers (agent 2918, slot 4), verify-skips-rest (agent 2920, slot 3).
 
 ## For David
@@ -661,7 +661,7 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
-| fix-verify-decisions-1 | running |  |  |
+| fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -933,9 +933,6 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 
 ## Last events
 
-- 2026-12-03T09:58:34+01:00 audit-done task=verify-decisions, findings=5, fix=fix-verify-decisions-1
-- 2026-12-03T09:58:34+01:00 finished task=audit:verify-decisions, state=done, outcome=AUDITED
-- 2026-12-03T09:58:35+01:00 claim task=fix-verify-decisions-1, slot=2, attempt=1
 - 2026-12-03T09:58:35+01:00 started task=fix-verify-decisions-1, agent=2915
 - 2026-12-03T09:58:42+01:00 notes-added task=fix-verify-decisions-1, text=David's decisions in D1/D2; D9 classes; D3 deferred files; ModelRegistry; audited
 - 2026-12-03T10:13:37+01:00 done task=fix-verify-decisions-1, commit=9fbf68757ef6ecfd8bc3309a97ce13b0f048b6f2
@@ -963,3 +960,6 @@ After verify-golden-write at 2026-12-03T10:24:33+01:00:
 - 2026-12-03T10:26:08+01:00 audit-claim task=fix-verify-decisions-1, attempt=1
 - 2026-12-03T10:26:08+01:00 started task=audit:fix-verify-decisions-1, agent=2921
 - 2026-12-03T10:26:24+01:00 decision task=verify-linux, text=Never run builds or tests on butbox (a t3.medium: 2 vCPUs, 3.8 GB RAM) without David's say-so. verify-linux's workspace build there ran it out of memory, and it had to be rebooted from the AWS console (chat 542259). ~/pdr-linux may still be on butbox.
+- 2026-12-03T10:28:05+01:00 fix-added task=fix-fix-verify-decisions-1-1, source=fix-verify-decisions-1, findings=4
+- 2026-12-03T10:28:05+01:00 audit-done task=fix-verify-decisions-1, findings=4, fix=fix-fix-verify-decisions-1-1
+- 2026-12-03T10:28:05+01:00 finished task=audit:fix-verify-decisions-1, state=done, outcome=AUDITED

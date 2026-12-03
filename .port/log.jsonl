@@ -1838,3 +1838,7 @@
 {"time": "2026-12-03T10:26:08+01:00", "event": "audit-claim", "task": "fix-verify-decisions-1", "attempt": 1}
 {"time": "2026-12-03T10:26:08+01:00", "event": "started", "task": "audit:fix-verify-decisions-1", "agent": 2921}
 {"time": "2026-12-03T10:26:24+01:00", "event": "decision", "task": "verify-linux", "text": "Never run builds or tests on butbox (a t3.medium: 2 vCPUs, 3.8 GB RAM) without David's say-so. verify-linux's workspace build there ran it out of memory, and it had to be rebooted from the AWS console (chat 542259). ~/pdr-linux may still be on butbox."}
+{"time": "2026-12-03T10:28:05+01:00", "event": "fix-added", "task": "fix-fix-verify-decisions-1-1", "source": "fix-verify-decisions-1", "findings": 4}
+{"time": "2026-12-03T10:28:05+01:00", "event": "audit-done", "task": "fix-verify-decisions-1", "findings": 4, "fix": "fix-fix-verify-decisions-1-1"}
+{"time": "2026-12-03T10:28:05+01:00", "event": "finished", "task": "audit:fix-verify-decisions-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-03T10:28:05+01:00", "event": "audit-claim", "task": "verify-golden-write", "attempt": 1}
