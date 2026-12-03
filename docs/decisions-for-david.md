@@ -21,16 +21,20 @@ Example: a conversation whose `pi.agent` has `"cacheRetention": "long"`. Node wi
 long retention. Rust reads and keeps the field but sends the default. Compaction, the codemode section text and the
 declared tools also differ (patch items 1 to 3), so the cached prompt prefix differs.
 
-Options:
-- a. Upstream the six changes first. Work: PRs to pi, which auto-closes PRs from new contributors until a maintainer
-  replies `lgtm`. Risk: they may wait or be refused. Then the sync brings them in and nothing extra is carried.
-- b. Carry them in the Rust repo as `patches/`, one commit per change, re-applied by the sync. Work: port about 728
-  lines once, then a manual rebase whenever compaction.ts, scheduler.ts or generation.ts change upstream.
-- c. Drop the patch in the app before the switch. Work: small. The app loses compaction continuation, the context
-  retention cap and per-conversation cache retention.
+David decided this on 2026-12-01 (PLAN.md section 11, decision 1): try upstream first, and carry a change in `patches/`
+if upstream hasn't accepted it by the time porting reaches its file. Porting has reached every file the patch changes
+(harness agent.ts, compaction.ts, generation.ts, prompt.ts, scheduler.ts and codemode describe.ts are all ported), and
+the repository has no `patches/` directory. So the port has not yet done what the decision asks.
 
-Recommendation: a, with b as the fallback if there is no answer by the time the switch starts, because PLAN.md section
-1 shows that a carried patch costs a manual rebase on both sides at every sync of those files.
+Options:
+- a. Follow the decision now. Carry the six changes in `patches/`, one commit per change, re-applied by the sync. Offer
+  them upstream at the same time; each patch goes once upstream accepts its change. Work: port about 728 lines once,
+  then a manual rebase whenever compaction.ts, scheduler.ts or generation.ts change upstream. PRs need David, since
+  agents never push, and pi auto-closes PRs from new contributors until a maintainer replies `lgtm`.
+- b. Change the decision. Wait for upstream until the switch starts, and carry only what is still not accepted then.
+  Work: the same PRs. Risk: the first switch waits on the patches if upstream is slow or refuses.
+
+Recommendation: a, because it is the decision as written and porting has already reached the files.
 
 ## D2. Start the daily upstream sync
 
@@ -41,17 +45,18 @@ still at the pin. The sync is on hold until David says go. PLAN.md section 9 nee
 crates at the same upstream release before an instance switches; the app's server is pinned at 1.6.1, older than the
 pin.
 
+David's order of 2026-12-03: verify first, then the daily sync, which stays on hold until he says go. This entry
+asks only when he says go after the verify tasks.
+
 Example: upstream's MVP paths got 121 commits in November, about 4 a day. Each day on hold adds about 4 commits the
 first sync run has to port, and each needs the oracle at its own commit.
 
 Options:
-- a. Go now, while the verify tasks run. Work: 4 to 7 porter tasks per working day. Risk: the verify tasks and the
-  porters edit the same files and conflict at landing.
-- b. Go once the verify tasks have landed. Work: the same, plus a backlog of a few days.
-- c. Hold until D1 is settled, so the patch question is answered before the sync touches compaction.ts and
+- a. Go once the verify tasks have landed. Work: 4 to 7 porter tasks per working day, plus a backlog of a few days.
+- b. Hold until D1 is settled, so the patch question is answered before the sync touches compaction.ts and
   scheduler.ts. Work: a larger backlog, which grows by about 4 commits a day.
 
-Recommendation: b, because the verify tasks change the same files and the backlog of a few days is small.
+Recommendation: a, because it follows his order and the backlog of a few days is small.
 
 ## D3. Live checks with real accounts
 
@@ -64,13 +69,20 @@ the `anthropic_thinking_disable` E2E case and two `cache_retention` cases need `
 fixture is synthetic. Phase 5's done check, "the app's configured MCP servers (stdio and HTTP with OAuth) connect and
 list tools", was not run.
 
+Besides those 7, `sync/paths.toml` marks 27 upstream test files as class "deferred" because they need credentials,
+and none of them is ported: provider-session-cache-e2e and system-order-cache-e2e in packages/durable/test, and 25
+pi-ai live, e2e and smoke files such as stream.test.ts and anthropic-long-cache-retention-e2e.test.ts. Together they
+have about 9,500 lines, and many cover providers the app doesn't use.
+
 Example: `cargo test -p pi-ai --test pi_ai_upstream -- --ignored anthropic_tool_name_normalization` with
 `ANTHROPIC_OAUTH_TOKEN` set runs 4 cases against the live API. Without it they are skipped.
 
 Options:
-- a. One supervised session before the first instance switches. David sets the two variables for one run, logs in to
-  Anthropic and Codex once through the Rust OAuth flows, connects the app's MCP servers, and records a few real
-  streams as fixtures. Work: about an hour of David's time. Risk: tokens in a shell environment for that run.
+- a. One supervised session before the first instance switches. First a task ports the Anthropic and Codex cases of
+  the 27 deferred files, ignored for credentials, since a live run cannot run files that aren't ported. Then David
+  sets the credential variables for one run, logs in to Anthropic and Codex once through the Rust OAuth flows, connects the
+  app's MCP servers, and records a few real streams as fixtures. Work: one or two porting tasks, then about an hour
+  of David's time. Risk: tokens in a shell environment for that run.
 - b. Skip it and let the first switched instance (a dev instance, PLAN.md section 9) be the live check. Work: none now.
   Risk: the first real request fails on that instance.
 - c. Keep the tests ignored for good. Work: none. Risk: provider and OAuth changes are seen only in the app.
@@ -181,28 +193,44 @@ the token.
 From: chord-context-json, durable-harness-skeleton, ai-events-validation, ai-anthropic-src, ca-model-runtime-src,
 ai-models-tests, ca-model-runtime-tests-2.
 
-Where a task needed an upstream file that is out of scope or phase 7, it wrote the minimum into its own files with a
-comment naming the source. These are:
-- source: `isOpenRouterModel`, `applyOpenRouterReportedCost`, `hasCopilotVisionInput`, `buildCopilotDynamicHeaders` in
-  pi-ai `api/anthropic_messages.rs`; `stripJsonComments` in pi-coding-agent `model_config.rs`; `getPiUserAgent` in
-  `remote_catalog_provider.rs`; `getApiProvider` and the extension OAuth types in `provider_composer.rs`;
-  `SessionEntry` in `virtual_models.rs`; Chord's `RegistryValue` and native source observer in pi-durable
-  `harness/registry_reader.rs`.
-- tests: `withLinkedAbortSignal` in chord `context/abort_origin.rs`; `openRouterCost`, `buildOpenRouterCatalog` and
-  `getAiGatewayCost` in pi-ai `model_cost_tiers.rs`; `SessionManager`, `createAgentSession` and `AgentSession`
-  stand-ins in pi-coding-agent `virtual_models.rs`.
-- not ported: `radiusProvider` and `personalizeOpenRouterCatalog`, so a models.json provider with `oauth: "radius"`
-  keeps the provider models.json defines, and every builtin provider gets the pi.dev catalog overlay.
+Where a task needed an upstream file that no task ports, it wrote the minimum into its own files with a comment naming
+the source. The source file's class in `sync/paths.toml` decides what happens to each copy.
+
+Class "later" (phase 7 ports the file, and the copy goes then):
+- source: `isOpenRouterModel` and `applyOpenRouterReportedCost` (ai utils/openrouter-cost.ts), `hasCopilotVisionInput`
+  and `buildCopilotDynamicHeaders` (ai api/github-copilot-headers.ts) in pi-ai `api/anthropic_messages.rs`; the
+  extension OAuth types (ai compat/extension-oauth-types.ts) in pi-coding-agent `provider_composer.rs`.
+- tests: `openRouterCost` (ai providers/openrouter-api.ts) in pi-ai `model_cost_tiers.rs`.
+- not ported: `radiusProvider` (ai providers/radius.ts) and `personalizeOpenRouterCatalog` (ai providers/openrouter.ts),
+  so a models.json provider with `oauth: "radius"` keeps the provider models.json defines, and every builtin provider
+  gets the pi.dev catalog overlay.
+
+Class "out" (never ported, PLAN.md section 11 decision 9, so the copy stays for good unless David widens the scope):
+- source: `stripJsonComments` (coding-agent utils/json.ts) in `model_config.rs`; `getPiUserAgent` (coding-agent
+  utils/pi-user-agent.ts) in `remote_catalog_provider.rs`; `getApiProvider` (ai compat.ts) in `provider_composer.rs`;
+  `SessionEntry` (coding-agent session-manager.ts) in `virtual_models.rs`; Chord's `RegistryValue` and native source
+  observer (chord registries/registry.ts, state/native-source.ts) in pi-durable `harness/registry_reader.rs`.
+- tests: `withLinkedAbortSignal` (chord host/ctx.ts) in chord `context/abort_origin.rs`; `buildOpenRouterCatalog` and
+  `getAiGatewayCost` (ai catalog/sources/, the catalog generator) in pi-ai `model_cost_tiers.rs`; `SessionManager`,
+  `createAgentSession` and `AgentSession` stand-ins (coding-agent session-manager.ts, sdk.ts, agent-session.ts) in
+  pi-coding-agent `virtual_models.rs`.
+- tests without a copy: `ModelRegistry` (coding-agent model-registry.ts). `model_runtime_modify_models_compat.rs` and
+  `model_runtime_test_utils.rs` call the `ModelRuntime` methods that `ModelRegistry` forwards to. The app calls
+  `ModelRuntime`, not `ModelRegistry` (PLAN.md section 2).
 
 Example: upstream changes `stripJsonComments` in `utils/json.ts`. `sync/paths.toml` maps that file to no Rust path, so
-the sync skips the commit and the copy in `model_config.rs` keeps the old code.
+the sync skips the commit and the copy in `model_config.rs` keeps the old code for good.
 
 Options:
-- a. Leave them until phase 7 ports the files. Work: none. Risk: the sync misses upstream changes to the copied code.
-- b. List each copy in `sync/paths.toml` as a partial mapping, so the sync ports changes to it. Work: small.
-- c. Port the source files now as tasks. Work: several tasks, most of it code the app never calls.
+- a. Keep the copies as they are. Work: none. Phase 7 replaces the "later" copies. Risk: the sync skips upstream
+  changes to the "out" copies for good, and to the "later" copies until phase 7.
+- b. List each copy in `sync/paths.toml` as a partial mapping to its Rust file, so the sync ports upstream changes to
+  the copied functions. Work: small. For an "out" file the mapping covers only the copied functions, and the rest of
+  the file stays out.
 
-Recommendation: b, because it keeps the copies current at little cost and leaves phase 7 as planned.
+Porting the "out" files whole would widen the scope that decision 9 sets, so it is not an option here.
+
+Recommendation: b, because for the "out" copies it is the only way they follow upstream, at little cost.
 
 ## D10. Anthropic features that need the SDK
 
@@ -270,7 +298,7 @@ Recommendation: a, because the repository has no other copy.
 
 ## Already resolved
 
-Fixed on main by a later task, so no entry:
+Fixed on main by a later task, so no entry (25 items):
 
 - schema-core audit: the tuple test added `maxItems` that TypeBox does not emit. Fixed in 0e3d32f4 (fix-schema-core-1).
 - schema-core audit: `Drop for SharedRegex` could deadlock. Fixed in 0e3d32f4.
