@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:58:34+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:58:35+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 241 done, 0 failed, 1 deferred, 3 running, 5 todo, of 250.
+Tasks: 241 done, 0 failed, 1 deferred, 4 running, 4 todo, of 250.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 241 done, 0 failed, 1 deferred, 3 running, 5 todo, of 250.
 
 ## Next
 
-Ready: fix-verify-decisions-1.
-Running: verify-case-map (agent 2909, slot 1), verify-golden-write (agent 2911, slot 3), verify-linux (agent 2912, slot 4).
+Ready: none.
+Running: verify-case-map (agent 2909, slot 1), verify-golden-write (agent 2911, slot 3), verify-linux (agent 2912, slot 4), fix-verify-decisions-1 (agent 2915, slot 2).
 
 ## For David
 
@@ -926,8 +926,6 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 
 ## Last events
 
-- 2026-12-03T09:43:22+01:00 task-added task=verify-case-map, text=Map every upstream case to one state: passing, skipped, ignored or unmapped
-- 2026-12-03T09:43:22+01:00 task-added task=verify-skips-resource-loader, text=Recheck the 46 skipped resource-loader cases; port what the app relies on
 - 2026-12-03T09:43:22+01:00 task-added task=verify-skips-settings-manager, text=Recheck the 38 skipped settings-manager cases; port what the app relies on
 - 2026-12-03T09:43:22+01:00 task-added task=verify-skips-providers, text=Recheck the phase 7 and credentials ignores in pi-ai and pi-coding-agent
 - 2026-12-03T09:43:22+01:00 task-added task=verify-skips-rest, text=Recheck the remaining skips: js-only, codemode portable, pi-durable ignores
@@ -956,3 +954,5 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 - 2026-12-03T09:58:34+01:00 fix-added task=fix-verify-decisions-1, source=verify-decisions, findings=5
 - 2026-12-03T09:58:34+01:00 audit-done task=verify-decisions, findings=5, fix=fix-verify-decisions-1
 - 2026-12-03T09:58:34+01:00 finished task=audit:verify-decisions, state=done, outcome=AUDITED
+- 2026-12-03T09:58:35+01:00 claim task=fix-verify-decisions-1, slot=2, attempt=1
+- 2026-12-03T09:58:35+01:00 started task=fix-verify-decisions-1, agent=2915

@@ -1811,3 +1811,4 @@
 {"time": "2026-12-03T09:58:34+01:00", "event": "audit-done", "task": "verify-decisions", "findings": 5, "fix": "fix-verify-decisions-1"}
 {"time": "2026-12-03T09:58:34+01:00", "event": "finished", "task": "audit:verify-decisions", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-03T09:58:35+01:00", "event": "claim", "task": "fix-verify-decisions-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-03T09:58:35+01:00", "event": "started", "task": "fix-verify-decisions-1", "agent": 2915}
