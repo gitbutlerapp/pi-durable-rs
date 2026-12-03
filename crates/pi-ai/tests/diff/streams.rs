@@ -110,51 +110,12 @@ fn upstream(run: &Run) -> Value {
     let text = pi_js::stringify(&run.to_wire());
     match Oracle::shared().call("./adapters/ai-streams.mjs", "run", &[json!(text)]) {
         Ok(Value::String(text)) => {
-            serde_json::from_str(&lone_surrogates_replaced(&text)).expect("the adapter writes JSON")
+            serde_json::from_str(&pi_oracle::lone_surrogates_replaced(&text))
+                .expect("the adapter writes JSON")
         }
         Ok(other) => panic!("the adapter returned {other}"),
         Err(error) => panic!("oracle failed: {error}"),
     }
-}
-
-/// JSON text with every escaped lone surrogate (`"\ud83d"`, which `JSON.stringify` writes for a string that ends in
-/// the middle of a pair) as `\ufffd`, as a Rust string holds it (PORTING.md, "Deviations from upstream").
-fn lone_surrogates_replaced(text: &str) -> String {
-    let unit = |s: &str, at: usize| -> Option<u16> {
-        let hex = s.get(at..at + 6)?;
-        hex.strip_prefix("\\u")
-            .and_then(|hex| u16::from_str_radix(hex, 16).ok())
-    };
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('\\') {
-        out.push_str(&rest[..at]);
-        let escape = &rest[at..];
-        match unit(escape, 0) {
-            Some(0xd800..=0xdbff) => match unit(escape, 6) {
-                Some(0xdc00..=0xdfff) => {
-                    out.push_str(&escape[..12]);
-                    rest = &escape[12..];
-                }
-                _ => {
-                    out.push_str("\\ufffd");
-                    rest = &escape[6..];
-                }
-            },
-            Some(0xdc00..=0xdfff) => {
-                out.push_str("\\ufffd");
-                rest = &escape[6..];
-            }
-            _ => {
-                // Any other escape is two characters, or six for \uXXXX.
-                let len = if escape[1..].starts_with('u') { 6 } else { 2 };
-                out.push_str(&escape[..len]);
-                rest = &escape[len..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// A request body as `{json, text}`, or `{text}` when it is not JSON; a zstd body is decompressed first. The text

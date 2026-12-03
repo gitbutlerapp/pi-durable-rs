@@ -397,7 +397,7 @@ fn read_replies(stdout: impl BufRead, pending: &Mutex<Pending>) {
             eprintln!("{line}");
             continue;
         };
-        let reply: Value = match serde_json::from_str(reply) {
+        let reply: Value = match serde_json::from_str(&lone_surrogates_replaced(reply)) {
             Ok(reply) => reply,
             Err(e) => {
                 ended = format!("sent a reply that is not JSON ({e}): {reply}");
@@ -431,6 +431,58 @@ fn read_replies(stdout: impl BufRead, pending: &Mutex<Pending>) {
     pending.ended = Some(ended);
     // Dropping the senders wakes every waiting call with the reason above.
     pending.waiting.clear();
+}
+
+/// JSON text with every escaped lone surrogate as `\ufffd`, the rule for comparing JavaScript strings with Rust ones
+/// (PORTING.md, "Deviations from upstream"). `JSON.stringify` writes a string that holds a lone surrogate, such as
+/// `"a😀".slice(0, 2)`, with the escape `"a\ud83d"`. serde_json rejects that escape, and a Rust string could not hold
+/// it anyway; this gives `"a\ufffd"`, as the Rust code that cuts the same string gives `"a\u{FFFD}"`. Escaped pairs,
+/// escaped backslashes and the rest of the text stay as they are.
+///
+/// The oracle's reply reader applies it to every reply. A test applies it to JSON text an adapter returns as a string,
+/// before it parses that text.
+pub fn lone_surrogates_replaced(text: &str) -> String {
+    let unit = |s: &str, at: usize| -> Option<u16> {
+        let hex = s.get(at..at + 6)?;
+        hex.strip_prefix("\\u")
+            .and_then(|hex| u16::from_str_radix(hex, 16).ok())
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('\\') {
+        out.push_str(&rest[..at]);
+        let escape = &rest[at..];
+        match unit(escape, 0) {
+            Some(0xd800..=0xdbff) => match unit(escape, 6) {
+                Some(0xdc00..=0xdfff) => {
+                    out.push_str(&escape[..12]);
+                    rest = &escape[12..];
+                }
+                _ => {
+                    out.push_str("\\ufffd");
+                    rest = &escape[6..];
+                }
+            },
+            Some(0xdc00..=0xdfff) => {
+                out.push_str("\\ufffd");
+                rest = &escape[6..];
+            }
+            _ => {
+                // Any other escape is two characters, or six for \uXXXX. One that is not JSON, such as a backslash
+                // that ends the text, stays as it is for serde_json to reject.
+                let len = match escape[1..].chars().next() {
+                    Some('u') => 6,
+                    Some(next) => 1 + next.len_utf8(),
+                    None => 1,
+                };
+                let kept = escape.get(..len).unwrap_or(escape);
+                out.push_str(kept);
+                rest = &escape[kept.len()..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The workspace this crate is built in: the main checkout or a slot.
@@ -517,6 +569,48 @@ mod tests {
         let value = json!({ "u": undefined(), "n": number(f64::NAN), "z": number(-0.0), "i": [number(f64::INFINITY), undefined()] });
         let text = oracle().call("", "JSON.stringify", &[value]).unwrap();
         assert_eq!(text, json!("{\"n\":null,\"z\":0,\"i\":[null,null]}"));
+    }
+
+    #[test]
+    fn a_lone_surrogate_in_a_reply_reads_as_u_fffd() {
+        // "\ud83d" alone, "\ude00" alone, a pair, and a pair cut between two strings.
+        let value = oracle()
+            .call("", "String.fromCharCode", &[json!(0xd83d), json!(0x61)])
+            .unwrap();
+        assert_eq!(value, json!("\u{fffd}a"));
+        let value = oracle()
+            .call(
+                "",
+                "Array.of",
+                &[
+                    json!("a😀b"),
+                    oracle()
+                        .call("", "String.fromCharCode", &[json!(0xde00)])
+                        .unwrap(),
+                ],
+            )
+            .unwrap();
+        assert_eq!(value, json!(["a😀b", "\u{fffd}"]));
+        // The runner still answers after such a reply.
+        let text = oracle().call("", "JSON.stringify", &[json!(1)]).unwrap();
+        assert_eq!(text, json!("1"));
+    }
+
+    #[test]
+    fn lone_surrogates_replaced_keeps_pairs_and_other_escapes() {
+        let cases = [
+            (r#""a\ud83d""#, r#""a\ufffd""#),
+            (r#""\ude00b""#, r#""\ufffdb""#),
+            (r#""\ud83d\ude00""#, r#""\ud83d\ude00""#),
+            (r#""\ud83d\ud83d\ude00""#, r#""\ufffd\ud83d\ude00""#),
+            (r#""\\ud83d""#, r#""\\ud83d""#),
+            (r#""\\\ud83d""#, r#""\\\ufffd""#),
+            (r#""\ud83d\n\u0041""#, r#""\ufffd\n\u0041""#),
+            (r#"{"\udfff":1}"#, r#"{"\ufffd":1}"#),
+        ];
+        for (text, replaced) in cases {
+            assert_eq!(lone_surrogates_replaced(text), replaced, "{text}");
+        }
     }
 
     #[test]

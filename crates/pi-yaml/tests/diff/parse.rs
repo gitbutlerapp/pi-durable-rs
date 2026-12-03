@@ -23,7 +23,9 @@ fn rust_result(src: &str) -> String {
 fn upstream_result(src: &str) -> String {
     match Oracle::shared().call("./adapters/yaml.mjs", "parse", &[json!(src)]) {
         Ok(Json::String(text)) => {
-            let value: Json = serde_json::from_str(&text).expect("the adapter writes JSON");
+            // A lone surrogate, as a `"\ud83d"` escape in a double-quoted scalar leaves, is U+FFFD on both sides.
+            let value: Json = serde_json::from_str(&pi_oracle::lone_surrogates_replaced(&text))
+                .expect("the adapter writes JSON");
             serde_json::to_string(&normalize_numbers(&value)).expect("wire form")
         }
         Ok(other) => panic!("the adapter returned {other}"),
@@ -101,18 +103,7 @@ fn to_wire(heap: &Heap, value: &Value, path: &mut Vec<ObjectId>) -> Json {
     wire
 }
 
-/// Whether upstream's error excerpt may cut a surrogate pair: it cuts lines at 80 UTF-16 units, and the oracle's
-/// JSON reader rejects the lone surrogate that leaves (and the runner stops answering after it). Such inputs are
-/// not sent.
-fn may_cut_surrogate_pair(src: &str) -> bool {
-    src.lines()
-        .any(|line| line.encode_utf16().count() > 78 && line.chars().any(|c| c as u32 > 0xFFFF))
-}
-
 fn check(src: &str) -> Result<String, String> {
-    if may_cut_surrogate_pair(src) {
-        return Ok(String::new());
-    }
     let rust = rust_result(src);
     let upstream = upstream_result(src);
     if rust == upstream {
@@ -884,4 +875,30 @@ proptest! {
             prop_assert!(false, "{}", failure);
         }
     }
+}
+
+/// Error excerpts that cut a surrogate pair: upstream cuts an excerpt's line at 80 UTF-16 units, and the lone half it
+/// leaves reaches Rust as U+FFFD on both sides (PORTING.md, "Deviations from upstream").
+#[test]
+fn error_excerpts_that_cut_a_surrogate_pair_match_upstream() {
+    let emoji = "😀".repeat(45);
+    let inputs = vec![
+        format!("a: b: {emoji}"),
+        format!("a: \"{emoji}"),
+        format!("{emoji} a: b: c"),
+        format!("- 😀\n- a: b: c {emoji}"),
+    ];
+    for input in &inputs {
+        assert!(
+            rust_result(input).contains(char::REPLACEMENT_CHARACTER),
+            "the excerpt of {input:?} keeps every pair"
+        );
+    }
+    let failures = check_all(&inputs);
+    assert!(
+        failures.is_empty(),
+        "{} mismatches:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

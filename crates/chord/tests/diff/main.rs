@@ -8,9 +8,10 @@
 //! The generators keep to what both sides can hold. Paths that valid ops take put integer segments on objects as well
 //! as on arrays (`["s", ["o", 1], v]`), so [`Seg::key`] runs in `apply`, `applyImmutable`, the pending queue and the
 //! encoder; both sides key paths so that `1` and `"1"` differ (`JSON.stringify(path)` upstream, `Vec<Seg>` in Rust).
-//! A trim never splits a surrogate pair, which would leave a lone surrogate that a Rust string cannot hold (PLAN.md, section 3). A raw path
-//! segment or path id stays below 2^64 (see `delta`'s header). Every random choice comes from a seed proptest
-//! generates, so a failing case prints its seeds and its inputs.
+//! A trim never splits a surrogate pair, which would leave a lone surrogate that a Rust string cannot hold (PLAN.md,
+//! section 3): `gen_op` cuts strings only between characters, and [`keep_pairs`] moves the cut of a raw op that turned
+//! into a trim of a string it was not made for. A raw path segment or path id stays below 2^64 (see `delta`'s header).
+//! Every random choice comes from a seed proptest generates, so a failing case prints its seeds and its inputs.
 //!
 //! `PROPTEST_CASES` sets the cases per property: 2000 by default, 100,000 in `scripts/deep-diff.sh`.
 #![allow(dead_code)]
@@ -994,6 +995,25 @@ fn below_2_64(value: &Json) -> Json {
     }
 }
 
+/// `raw_op` with the count of a trim that would split a surrogate pair of its string moved one code unit on, past the
+/// pair. A broken tuple may turn into a valid trim whose count was meant for something else: a number from `gen_odd`
+/// or a set's value, or another string's path. The lone surrogate such a cut leaves is the documented gap (PLAN.md,
+/// section 3, item 6): TypeScript writes `"\ude00"` where Rust writes U+FFFD, and the texts would differ.
+fn keep_pairs(raw_op: Json, value: &Json) -> Json {
+    let Ok(Op::Trim(path, count)) = delta::assert_valid_op(&raw_op) else {
+        return raw_op;
+    };
+    let Some(text) = value.at_path(&path).and_then(Json::as_str) else {
+        return raw_op;
+    };
+    if count >= pi_js::utf16_len(text) || boundaries(text).contains(&count) {
+        return raw_op;
+    }
+    let mut tuple = raw_op.as_array().expect("a trim is a tuple").clone();
+    tuple[2] = Json::from(count + 1);
+    Json::array(tuple)
+}
+
 /// `apply` on ops as JSON that may break the grammar: `assertValidOp` checks each before it applies.
 fn raw_apply_case(seed: u64, op_seeds: &[u64]) -> Result<(), TestCaseError> {
     let mut rng = Rng::new(seed);
@@ -1004,7 +1024,7 @@ fn raw_apply_case(seed: u64, op_seeds: &[u64]) -> Result<(), TestCaseError> {
         let mut op_rng = Rng::new(*op_seed);
         let op = gen_op(&mut op_rng, &current, Ops::Invalid);
         let raw_op = if op_rng.chance(30) {
-            gen_raw(&mut op_rng, op.to_json(), &current)
+            keep_pairs(gen_raw(&mut op_rng, op.to_json(), &current), &current)
         } else {
             op.to_json()
         };
@@ -1119,6 +1139,39 @@ proptest! {
     #[test]
     fn decode_checks_raw_wire_ops_as_typescript((seed, op_seeds) in seeds()) {
         raw_wire_case(seed, &op_seeds)?;
+    }
+}
+
+/// Seeds whose raw ops cut a surrogate pair before [`keep_pairs`]: an invalid trim of a non-string (`["t", path, 1]`)
+/// whose path `gen_raw` replaced with the path of a string that starts with "😀".
+#[test]
+fn raw_trims_keep_surrogate_pairs() {
+    let cases: [(u64, &[u64]); 2] = [
+        (
+            3_264_974_100_824_061_351,
+            &[
+                1_679_268_178_358_807_685,
+                3_318_621_910_736_106_896,
+                4_982_739_069_882_332_528,
+                14_467_251_395_789_159_008,
+            ],
+        ),
+        (
+            3_914_182_821_367_104_203,
+            &[
+                7_294_078_315_203_521_758,
+                7_117_368_010_457_049_264,
+                15_303_074_082_418_224,
+                13_656_122_447_201_560_791,
+                12_328_138_387_310_410_541,
+                6_957_341_667_520_812_278,
+                10_363_381_362_195_409_703,
+                4_789_166_071_098_262_860,
+            ],
+        ),
+    ];
+    for (seed, op_seeds) in cases {
+        raw_apply_case(seed, op_seeds).unwrap();
     }
 }
 
