@@ -11158,11 +11158,11 @@ skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_upstream -- harness_turn_limit::"
 done = "python3 scripts/check-task.py fix-durable-harness-tests-hooks-2"
 notes = "Fix the findings of the audit of durable-harness-tests-hooks (.port/manual/flaky-turn-limit.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/harness_turn_limit.rs:856 (turn_limit::is_resumed_by_a_continue_with_a_fresh_budget_on_the_round_s_results): flaky. Failed once in fix-verify-decisions-1's land run on 2026-12-03 (got Null, expected 0), then passed 5 of 5 alone. Find the root cause under load (8 parallel test binaries): a race in the code is a bug to fix there; a test body that depends on the caller's synchronous stretch moves to run_on_core under David's one-promise rule, with a note in the file header. No sleeps, no loosened assertions. Prove it with 200 runs under load, 0 failures, and report the failure rate before the fix."
-status = "running"
-attempts = 1
-agent = 2937
-slot = 2
-reason = ""
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = "stopped"
 
 [[task]]
 id = "fix-fix-verify-decisions-1-1"
@@ -11247,11 +11247,11 @@ skip_limit = 10
 check = "cargo test -p pi-durable --quiet"
 done = "python3 scripts/check-task.py fix-verify-golden-write-1"
 notes = "Fix the findings of the audit of verify-golden-write (.port/manual/golden-write-typed.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/harness/harness.rs:628 (`agent_state`): upstream returns the committed pi.agent object as stored, so its keys keep the order they were set in (both {..., cwd, tools} and {..., tools, cwd} occur in the app's database). Rust returns the typed `AgentState`, whose serde order is fixed. A host that serializes the result, or passes it back into a write (for example `configure(agentState)` to copy one conversation's settings to another, or a fork), gets different bytes than TypeScript. Check every public API of pi-durable that hands a typed document struct to a host (AgentState, ToolSlot, live/inbox/provider documents, task records), and trace the app's use of each (~/code/agent, read only: its server's calls to agentState and similar). Then make what Rust hands out keep TypeScript's key order, for example by keeping the stored JSON alongside the typed view or returning the stored value, and add a compat test through the oracle: a pi.agent whose fields were set in a non-struct order, read through the public API, serialized and written back through configure(), must give TypeScript's bytes. Run scripts/golden-read.sh at the end and report its result."
-status = "running"
-attempts = 1
-agent = 2932
-slot = 4
-reason = ""
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = "stopped"
 minutes = 240
 
 [[task]]
@@ -11337,11 +11337,11 @@ skip_limit = 10
 check = "test -s docs/decisions-for-david.md"
 done = "python3 scripts/check-task.py fix-fix-fix-verify-decisions-1-1-1"
 notes = "Fix the findings of the audit of fix-fix-verify-decisions-1-1 (.port/audits/fix-fix-verify-decisions-1-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] docs/decisions-for-david.md:3: PROGRESS.md \"For David\" has 7 standing items (lines 5-11), and the document says it covers the standing items. Six of them appear in D1, D2, D3 or D13. The seventh, \"Storage format surprises and unmapped upstream files, listed under 'Found during the port' when they happen\" (PROGRESS.md:10), is in no entry and not under \"Nothing to decide\". Its instances are D1 (compat-golden-read) and D9 (unowned upstream copies). A line under \"Nothing to decide\" saying so would cover it."
-status = "running"
-attempts = 1
-agent = 2934
-slot = 3
-reason = ""
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = "stopped"
 minutes = 180
 
 [[task]]
@@ -11367,11 +11367,11 @@ skip_limit = 10
 check = "cargo test -p pi-ai -p pi-coding-agent --quiet"
 done = "python3 scripts/check-task.py fix-verify-skips-providers-1"
 notes = "Fix the findings of the audit of verify-skips-providers (.port/audits/verify-skips-providers.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:165: the app does reach the typesafe classifier. ~/code/agent/server/src/catalog.ts builds the catalog as a pi-coding-agent ModelRuntime, which holds every built-in provider and resolves env API keys. The AccountRouter proxy in accounts/router.ts overrides only getModel, getModels, streamSimple and completeSimple, so `classify` and `generateImages` go straight to that catalog. pi-durable's codemode `models.classify` (crates/pi-durable/src/codemode/models.rs) calls them. The jev skill tells agents to call `typesafe/jev-latest` through codemode and says that route has credentials (TYPESAFE_API_KEY, providers/typesafe.ts). The case stays ignored with the reason \"the app's providers have no classifier models\", which is false. It needs the typesafe provider ported: api/typesafe-system-one.ts, system-one-shared.ts, classifier-shared.ts, providers/typesafe.ts and typesafe.models.ts.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:253: the same false reason (\"the app's providers have no classifier models\") on applies_provider_compat_from_models_json_to_classifier_models, a typesafe classifier path the app reaches through codemode. The case-map row says the same.\n- [bug] crates/pi-coding-agent/tests/upstream/model_runtime_images.rs:583: the reason for does_not_add_image_generation_or_classification_to_composed_chat_only_providers says \"the app's providers have no image or classifier models\". That is false for typesafe, which the app reaches as shown above. The case-map row says the same.\nSupervisor (steer): the running app's codemode has credentials for chat anthropic and openai-codex, classifier typesafe/jev-latest, and no image model. Port the typesafe classifier provider (typesafe-system-one, system-one-shared, classifier-shared, providers/typesafe) with its upstream cases; image cases stay ignored with that reason; reword every 'port with a provider task' reason to 'stays: phase 7, ...'. Audited.\n"
-status = "running"
-attempts = 1
-agent = 2936
-slot = 1
-reason = ""
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = "stopped"
 minutes = 240
 
 [[task]]

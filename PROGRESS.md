@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:13:35+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:17:32+01:00; do not edit.
 
 ## Status
 
-The port is running since 2026-12-03T09:43:26+01:00.
+The port is stopped since 2026-12-03T11:17:30+01:00.
 
-Tasks: 252 done, 0 failed, 2 deferred, 4 running, 3 todo, of 261.
+Tasks: 252 done, 0 failed, 2 deferred, 0 running, 7 todo, of 261.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,7 @@ Tasks: 252 done, 0 failed, 2 deferred, 4 running, 3 todo, of 261.
 
 ## Next
 
-Ready: fix-verify-skips-rest-1, fix-fix-verify-skips-settings-manager-1-1, fix-diff-chord-delta-2.
-Running: fix-durable-harness-tests-hooks-2 (agent 2937, slot 2), fix-verify-golden-write-1 (agent 2932, slot 4), fix-fix-fix-verify-decisions-1-1-1 (agent 2934, slot 3), fix-verify-skips-providers-1 (agent 2936, slot 1).
+Ready: fix-verify-skips-rest-1, fix-fix-verify-skips-settings-manager-1-1, fix-verify-skips-providers-1, fix-fix-fix-verify-decisions-1-1-1, fix-verify-golden-write-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
 
 ## For David
 
@@ -944,7 +943,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T11:08:20+01:00 started task=fix-fix-fix-verify-decisions-1-1-1, agent=2934
 - 2026-12-03T11:08:20+01:00 started task=audit:verify-skips-rest, agent=2935
 - 2026-12-03T11:08:40+01:00 notes-added task=fix-diff-chord-delta-2, text=also the pi_yaml_diff lone-surrogate flake in pi-oracle's reply parsing
 - 2026-12-03T11:08:50+01:00 done task=fix-verify-skips-resource-loader-1, commit=1a0f1d5f120b68321827696e0b57507683542ea2
@@ -974,3 +972,4 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:12:19+01:00 fix-added task=fix-verify-skips-rest-1, source=verify-skips-rest, findings=2
 - 2026-12-03T11:12:19+01:00 audit-done task=verify-skips-rest, findings=3, fix=fix-verify-skips-rest-1
 - 2026-12-03T11:12:19+01:00 finished task=audit:verify-skips-rest, state=done, outcome=AUDITED
+- 2026-12-03T11:17:30+01:00 stop agents=4

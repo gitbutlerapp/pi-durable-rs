@@ -1932,3 +1932,4 @@
 {"time": "2026-12-03T11:12:19+01:00", "event": "fix-added", "task": "fix-verify-skips-rest-1", "source": "verify-skips-rest", "findings": 2}
 {"time": "2026-12-03T11:12:19+01:00", "event": "audit-done", "task": "verify-skips-rest", "findings": 3, "fix": "fix-verify-skips-rest-1"}
 {"time": "2026-12-03T11:12:19+01:00", "event": "finished", "task": "audit:verify-skips-rest", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-03T11:17:30+01:00", "event": "stop", "agents": 4}
