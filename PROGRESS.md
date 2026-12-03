@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:40:45+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:54:02+01:00; do not edit.
 
 ## Status
 
@@ -127,7 +127,7 @@ Decided:
 
 ## Score
 
-After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
+After fix-verify-case-map-1 at 2026-12-03T10:51:05+01:00:
 
 - Upstream cases: 3164 of 3388 passing; 3251 ported, 137 skipped, 87 ignored.
 - Differential tests: 207 of 207 passing.
@@ -137,7 +137,7 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
-| 2026-12-03 | 3162 to 3164 | 202 to 207 | 132 to 132 | 12 |
+| 2026-12-03 | 3162 to 3164 | 202 to 207 | 132 to 132 | 14 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -929,7 +929,6 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 
 ## Last events
 
-- 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D3: one supervised live session with real accounts: the 7 credential-ignored tes, decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D4: the app uses Photon but Rust has only pi-images. Recommended: switch the app, decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03T10:31:28+01:00 decided task=verify-decisions, ref_time=2026-12-03T09:54:36+01:00, ref_item=D5 to D13: confirm the supervisor's interim choices and smaller gaps. These are , decision=Not a separate item: docs/decisions-for-david.md holds every entry for David's decision, kept current by fix tasks; this summary line went stale.
 - 2026-12-03T10:31:28+01:00 for-david task=verify-decisions, item=Every open decision is in docs/decisions-for-david.md (D1 to D13, each with what differs, an example, options with cost and a recommendation). Answer by id.
@@ -959,3 +958,4 @@ After verify-skips-resource-loader at 2026-12-03T10:35:36+01:00:
 - 2026-12-03T10:40:27+01:00 audit-done task=verify-skips-settings-manager, findings=1, fix=
 - 2026-12-03T10:40:27+01:00 finished task=audit:verify-skips-settings-manager, state=done, outcome=AUDITED
 - 2026-12-03T10:40:45+01:00 fix-added task=fix-verify-skips-settings-manager-1, source=verify-skips-settings-manager, findings=1
+- 2026-12-03T10:54:02+01:00 decision task=verify-skips-settings-manager, text=The settings.json read lock (proper-lockfile) is on the app's read path, so it is ported to match Node; writing, setters and other getters stay out. Supervisor's call under 'identical behaviour wins'; not a For David item.

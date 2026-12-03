@@ -1875,3 +1875,4 @@
 {"time": "2026-12-03T10:40:27+01:00", "event": "audit-done", "task": "verify-skips-settings-manager", "findings": 1, "fix": ""}
 {"time": "2026-12-03T10:40:27+01:00", "event": "finished", "task": "audit:verify-skips-settings-manager", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-03T10:40:45+01:00", "event": "fix-added", "task": "fix-verify-skips-settings-manager-1", "source": "verify-skips-settings-manager", "findings": 1}
+{"time": "2026-12-03T10:54:02+01:00", "event": "decision", "task": "verify-skips-settings-manager", "text": "The settings.json read lock (proper-lockfile) is on the app's read path, so it is ported to match Node; writing, setters and other getters stay out. Supervisor's call under 'identical behaviour wins'; not a For David item."}

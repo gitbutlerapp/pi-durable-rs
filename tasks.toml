@@ -11286,7 +11286,7 @@ minutes = 240
 
 [[task]]
 id = "fix-verify-skips-settings-manager-1"
-title = "Fix audit findings in verify-skips-settings-manager"
+title = "Take upstream's settings.json lock on the app's read path"
 phase = 5
 kind = "fix"
 crate = ""
@@ -11302,7 +11302,7 @@ upstream_cases = 0
 src_lines = 0
 test_lines = 0
 priority = 234
-audit = false
+audit = true
 skip_limit = 10
 check = "cargo test -p pi-coding-agent --test pi_coding_agent_upstream -- settings_manager::"
 done = "python3 scripts/check-task.py fix-verify-skips-settings-manager-1"
