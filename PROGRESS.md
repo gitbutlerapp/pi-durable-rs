@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:58:35+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:58:42+01:00; do not edit.
 
 ## Status
 
@@ -926,7 +926,6 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 
 ## Last events
 
-- 2026-12-03T09:43:22+01:00 task-added task=verify-skips-settings-manager, text=Recheck the 38 skipped settings-manager cases; port what the app relies on
 - 2026-12-03T09:43:22+01:00 task-added task=verify-skips-providers, text=Recheck the phase 7 and credentials ignores in pi-ai and pi-coding-agent
 - 2026-12-03T09:43:22+01:00 task-added task=verify-skips-rest, text=Recheck the remaining skips: js-only, codemode portable, pi-durable ignores
 - 2026-12-03T09:43:22+01:00 task-added task=verify-decisions, text=Prepare the For David list for decision in one file
@@ -956,3 +955,4 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 - 2026-12-03T09:58:34+01:00 finished task=audit:verify-decisions, state=done, outcome=AUDITED
 - 2026-12-03T09:58:35+01:00 claim task=fix-verify-decisions-1, slot=2, attempt=1
 - 2026-12-03T09:58:35+01:00 started task=fix-verify-decisions-1, agent=2915
+- 2026-12-03T09:58:42+01:00 notes-added task=fix-verify-decisions-1, text=David's decisions in D1/D2; D9 classes; D3 deferred files; ModelRegistry; audited
