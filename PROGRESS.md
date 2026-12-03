@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T23:40:23+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:00:59+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 252 done, 0 failed, 2 deferred, 4 running, 3 todo, of 261.
+Tasks: 253 done, 0 failed, 2 deferred, 3 running, 3 todo, of 261.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 33 of 39 done
+- Phase 5: 34 of 39 done
 
 ## Next
 
 Ready: fix-verify-golden-write-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: fix-fix-fix-verify-decisions-1-1-1 (agent 3127, slot 4), fix-verify-skips-providers-1 (agent 3126, slot 3), fix-fix-verify-skips-settings-manager-1-1 (agent 3125, slot 2), fix-verify-skips-rest-1 (agent 3124, slot 1).
+Running: fix-verify-skips-providers-1 (agent 3126, slot 3), fix-fix-verify-skips-settings-manager-1-1 (agent 3125, slot 2), fix-verify-skips-rest-1 (agent 3124, slot 1).
 
 ## For David
 
@@ -135,7 +135,7 @@ Decided:
 
 ## Score
 
-After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
+After fix-fix-fix-verify-decisions-1-1-1 at 2026-12-04T00:00:48+01:00:
 
 - Upstream cases: 3165 of 3388 passing; 3252 ported, 136 skipped, 87 ignored.
 - Differential tests: 207 of 207 passing.
@@ -146,6 +146,7 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
+| 2026-12-04 | 3165 to 3165 | 207 to 207 | 132 to 132 | 1 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -935,6 +936,7 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 | fix-verify-case-map-1 | 2026-12-03T10:54 | 1 | 971db940b |
 | fix-verify-skips-resource-loader-1 | 2026-12-03T11:08 | 1 | 1a0f1d5f1 |
 | fix-verify-skips-settings-manager-1 | 2026-12-03T11:08 | 1 | 3b558141a |
+| fix-fix-fix-verify-decisions-1-1-1 | 2026-12-04T00:00 | 1 | 7d1767dae |
 
 ## Failed and deferred
 
@@ -945,8 +947,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T11:08:51+01:00 audit-claim task=fix-verify-skips-settings-manager-1, attempt=1
-- 2026-12-03T11:08:51+01:00 started task=fix-verify-skips-providers-1, agent=2936
 - 2026-12-03T11:08:51+01:00 started task=fix-durable-harness-tests-hooks-2, agent=2937
 - 2026-12-03T11:08:51+01:00 started task=audit:fix-verify-skips-settings-manager-1, agent=2938
 - 2026-12-03T11:09:14+01:00 decision task=verify-skips-providers, text=The app reaches typesafe/jev-latest through codemode models.classify (the running app's available classifier models), so the typesafe classifier provider is ported now. Image providers have no credentials in the app, so their cases stay ignored. Other phase 7 providers stay out; no provider tasks.
@@ -975,3 +975,5 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T23:40:23+01:00 started task=fix-fix-verify-skips-settings-manager-1-1, agent=3125
 - 2026-12-03T23:40:23+01:00 started task=fix-verify-skips-providers-1, agent=3126
 - 2026-12-03T23:40:23+01:00 started task=fix-fix-fix-verify-decisions-1-1-1, agent=3127
+- 2026-12-04T00:00:59+01:00 done task=fix-fix-fix-verify-decisions-1-1-1, commit=7d1767dae355d2f00ce726e45ad32cf5b326b8bf
+- 2026-12-04T00:00:59+01:00 finished task=fix-fix-fix-verify-decisions-1-1-1, state=done, outcome=DONE
