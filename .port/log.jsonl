@@ -1921,3 +1921,4 @@
 {"time": "2026-12-03T11:08:51+01:00", "event": "started", "task": "fix-durable-harness-tests-hooks-2", "agent": 2937}
 {"time": "2026-12-03T11:08:51+01:00", "event": "started", "task": "audit:fix-verify-skips-settings-manager-1", "agent": 2938}
 {"time": "2026-12-03T11:09:14+01:00", "event": "decision", "task": "verify-skips-providers", "text": "The app reaches typesafe/jev-latest through codemode models.classify (the running app's available classifier models), so the typesafe classifier provider is ported now. Image providers have no credentials in the app, so their cases stay ignored. Other phase 7 providers stay out; no provider tasks."}
+{"time": "2026-12-03T11:09:50+01:00", "event": "notes-added", "task": "ca-skills-context", "text": "partial note: the read path takes the settings.json lock (2 places)"}

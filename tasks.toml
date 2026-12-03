@@ -5365,7 +5365,7 @@ upstream_tests = [
 upstream_data = []
 partial = [
   "packages/coding-agent/src/core/resource-loader.ts: loadProjectContextFiles and what it calls only",
-  "packages/coding-agent/src/core/settings-manager.ts: loading and merging settings files, getSkillPaths; no writing, locking or other getters",
+  "packages/coding-agent/src/core/settings-manager.ts: loading and merging settings files, getSkillPaths; no writing or other getters; the read path takes the settings.json lock",
   "packages/coding-agent/src/core/settings-schema.ts: the fields settings-manager's in-scope part reads",
   "packages/coding-agent/src/core/settings-defaults.ts: the defaults of those fields",
   "packages/coding-agent/test/resource-loader.test.ts: the loadProjectContextFiles cases only",
@@ -9959,7 +9959,7 @@ upstream_tests = [
 upstream_data = []
 partial = [
   "packages/coding-agent/src/core/resource-loader.ts: loadProjectContextFiles and what it calls only",
-  "packages/coding-agent/src/core/settings-manager.ts: loading and merging settings files, getSkillPaths; no writing, locking or other getters",
+  "packages/coding-agent/src/core/settings-manager.ts: loading and merging settings files, getSkillPaths; no writing or other getters; the read path takes the settings.json lock",
   "packages/coding-agent/src/core/settings-schema.ts: the fields settings-manager's in-scope part reads",
   "packages/coding-agent/src/core/settings-defaults.ts: the defaults of those fields",
   "packages/coding-agent/test/resource-loader.test.ts: the loadProjectContextFiles cases only",
