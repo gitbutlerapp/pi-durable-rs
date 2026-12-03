@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:20:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:24:48+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 242 done, 0 failed, 2 deferred, 2 running, 4 todo, of 250.
+Tasks: 243 done, 0 failed, 2 deferred, 1 running, 4 todo, of 250.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 93 done
-- Phase 5: 23 of 30 done
+- Phase 5: 24 of 30 done
 
 ## Next
 
-Ready: none.
-Running: verify-case-map (agent 2909, slot 1), verify-golden-write (agent 2911, slot 3).
+Ready: verify-skips-resource-loader, verify-skips-settings-manager, verify-skips-providers, verify-skips-rest.
+Running: verify-golden-write (agent 2911, slot 3).
 
 ## For David
 
@@ -125,17 +125,17 @@ Decided:
 
 ## Score
 
-After verify-case-map at 2026-12-03T10:19:13+01:00:
+After verify-golden-write at 2026-12-03T10:24:33+01:00:
 
 - Upstream cases: 3159 of 3388 passing; 3246 ported, 142 skipped, 87 ignored.
-- Differential tests: 202 of 202 passing.
+- Differential tests: 207 of 207 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
-| 2026-12-03 | 3162 to 3159 | 202 to 202 | 132 to 132 | 9 |
+| 2026-12-03 | 3162 to 3159 | 202 to 207 | 132 to 132 | 10 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -148,7 +148,7 @@ After verify-case-map at 2026-12-03T10:19:13+01:00:
 | pi-ai | 649 | 647 | 575 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 184 | 176 | 85 | 8 | 0/0 |
-| pi-durable | 1523 | 1521 | 1516 | 2 | 5 | 122/122 |
+| pi-durable | 1523 | 1521 | 1516 | 2 | 5 | 127/127 |
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -162,7 +162,7 @@ After verify-case-map at 2026-12-03T10:19:13+01:00:
 | pi-ai | 649 | 789 | 2 | 971 | 0 | 94 | 269 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 186 | 85 | 178 | 0 | 8 | 123 |
-| pi-durable | 1523 | 1645 | 2 | 1781 | 0 | 5 | 568 |
+| pi-durable | 1523 | 1645 | 2 | 1781 | 0 | 5 | 573 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -671,6 +671,7 @@ After verify-case-map at 2026-12-03T10:19:13+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
+| verify-case-map | todo |  |  |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 
 ## Done
@@ -917,6 +918,7 @@ After verify-case-map at 2026-12-03T10:19:13+01:00:
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-ownership-4-1-1-1-1-1 | 2026-12-03T00:54 | 1 | de61a9b20 |
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | 2026-12-03T01:03 | 1 | 181a98822 |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | 2026-12-03T01:20 | 1 | 8570832e7 |
+| verify-case-map | 2026-12-03T10:24 | 1 | eb6b7c531 |
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
 
@@ -929,8 +931,6 @@ After verify-case-map at 2026-12-03T10:19:13+01:00:
 
 ## Last events
 
-- 2026-12-03T09:43:22+01:00 task-added task=verify-linux, text=Run the workspace tests, differential tests and scenarios on Linux
-- 2026-12-03T09:43:22+01:00 decision task=guard, text=David, 2026-12-03: verify first (steps 1 to 5 of the verification plan, as tasks with audits), then the daily upstream sync, which stays on hold until he says go.
 - 2026-12-03T09:43:26+01:00 go project=pi-durable-rust
 - 2026-12-03T09:43:26+01:00 claim task=verify-case-map, slot=1, attempt=1
 - 2026-12-03T09:43:26+01:00 claim task=verify-decisions, slot=2, attempt=1
@@ -959,3 +959,5 @@ After verify-case-map at 2026-12-03T10:19:13+01:00:
 - 2026-12-03T10:13:37+01:00 finished task=fix-verify-decisions-1, state=done, outcome=DONE
 - 2026-12-03T10:13:37+01:00 audit-claim task=fix-verify-decisions-1, attempt=1
 - 2026-12-03T10:20:40+01:00 decision task=verify-linux, text=David, 2026-12-03: stop running stuff on butbox. verify-linux is deferred and its agent cancelled; nothing of the port runs on butbox.
+- 2026-12-03T10:24:48+01:00 done task=verify-case-map, commit=eb6b7c531895cfa88fad6c8084dee4ec3f11a46c
+- 2026-12-03T10:24:48+01:00 finished task=verify-case-map, state=done, outcome=DONE
