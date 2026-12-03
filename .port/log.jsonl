@@ -1942,3 +1942,7 @@
 {"time": "2026-12-03T23:40:22+01:00", "event": "claim", "task": "fix-fix-verify-skips-settings-manager-1-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-03T23:40:22+01:00", "event": "claim", "task": "fix-verify-skips-providers-1", "slot": 3, "attempt": 1}
 {"time": "2026-12-03T23:40:22+01:00", "event": "claim", "task": "fix-fix-fix-verify-decisions-1-1-1", "slot": 4, "attempt": 1}
+{"time": "2026-12-03T23:40:23+01:00", "event": "started", "task": "fix-verify-skips-rest-1", "agent": 3124}
+{"time": "2026-12-03T23:40:23+01:00", "event": "started", "task": "fix-fix-verify-skips-settings-manager-1-1", "agent": 3125}
+{"time": "2026-12-03T23:40:23+01:00", "event": "started", "task": "fix-verify-skips-providers-1", "agent": 3126}
+{"time": "2026-12-03T23:40:23+01:00", "event": "started", "task": "fix-fix-fix-verify-decisions-1-1-1", "agent": 3127}
