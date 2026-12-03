@@ -2,7 +2,7 @@
 //!
 //! Deviations from upstream:
 //! - `setTimeout` is a task on the current tokio runtime that sleeps, then calls the callback; disarming aborts the
-//!   task. A tokio timer never keeps a process alive, so every timer is what an unreferenced Node timer is, and the
+//!   task; off a core, on a thread with no runtime, the timer sleeps on a thread of its own. A tokio timer never keeps a process alive, so every timer is what an unreferenced Node timer is, and the
 //!   native timer declines no background timer: Rust never runs in Cloudflare Workers.
 //! - A host `setTimer` that throws returns `Err` with the thrown value.
 //! - `setTimeout`'s delay rules (1 ms for NaN or a delay below 1, whole fractional delays) are `set_timeout`.
@@ -25,17 +25,35 @@ use crate::types::{Disarm, SetTimer, SetTimerOptions, TimerCallback};
 const MAX_TIMER_DELAY: f64 = 2_147_483_647.0;
 
 /// The default `HarnessOptions.setTimer`: a tokio sleep, waiting out delays beyond `setTimeout`'s limit in steps.
-/// Needs a tokio runtime.
+/// Sleeps on the core's runtime, else on the current one, else on a thread of its own, as `setTimeout` always fires.
 pub fn native_timer(callback: TimerCallback, delay_ms: f64, _options: SetTimerOptions) -> Disarm {
     let core = CoreHandle::current();
     let (callback, disarmed) = core_callback(callback);
+    let flag = disarmed.clone();
     let fire = async move {
         sleep(delay_ms).await;
-        callback();
+        if !flag.load(Ordering::SeqCst) {
+            callback();
+        }
     };
-    let handle = match &core {
-        Some(core) => core.runtime().spawn(fire),
-        None => tokio::spawn(fire),
+    let runtime = match &core {
+        Some(core) => Ok(core.runtime().clone()),
+        None => tokio::runtime::Handle::try_current(),
+    };
+    let handle = match runtime {
+        Ok(runtime) => runtime.spawn(fire),
+        // Off a core, on a thread with no runtime (a Harness used without its core).
+        Err(_) => {
+            std::thread::spawn(move || {
+                if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_time()
+                    .build()
+                {
+                    runtime.block_on(fire);
+                }
+            });
+            return Box::new(move || disarmed.store(true, Ordering::SeqCst));
+        }
     };
     Box::new(move || {
         disarmed.store(true, Ordering::SeqCst);

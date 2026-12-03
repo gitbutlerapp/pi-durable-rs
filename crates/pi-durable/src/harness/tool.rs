@@ -38,9 +38,9 @@ use chord::delta::{Draft, Json, TypeError, overlap, owned_slice};
 use chord::json::JsonValue;
 use chord::output::{
     BoundedOutput, OutputBuffer, OutputLimits, PROGRESS_BYTES_PER_SECOND, Progress, ProgressClock,
-    ProgressWaiter, Retain, bound_output, utf8_byte_length,
+    ProgressOnError, ProgressWaiter, ProgressWrite, Retain, bound_output, utf8_byte_length,
 };
-use chord::watch::PlainError;
+use chord::watch::{PlainError, Spawn};
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 use indexmap::IndexMap;
@@ -1386,7 +1386,8 @@ impl Api {
     /// Run a call into `progress` as the tool may make it, from any thread: a host's tool or environment may report
     /// output from a thread of its own. Upstream marks on the Session's event loop, and so does this: at once on the
     /// core, and from another thread as a call on the core that the caller waits for, so the commit and the timer a
-    /// mark starts run on the core and never on the caller's runtime, which may have none.
+    /// mark starts run on the core and never on the caller's runtime, which may have none. Once the core stopped, the
+    /// mark runs on the caller's thread and its commit starts through the core's spawner, which drops it.
     fn with_progress<R: Send + 'static>(
         &self,
         call: impl FnOnce(&Arc<Progress>) -> R + Send + 'static,
@@ -2221,123 +2222,132 @@ fn publish_progress(
     let write_runtime = runtime.clone();
     let context = context.clone();
     let report_runtime = runtime.clone();
-    Progress::new(
-        Box::new(move || {
-            if !enabled {
-                return futures::future::ready(Ok(0)).boxed();
-            }
-            // Capture everything synchronously: the tool keeps reporting while the commit is in flight.
-            let (snapshot, details, current) = {
-                let mut reported = reported.lock();
-                let snapshot = reported.output.snapshot();
-                let current = Written {
-                    text: snapshot.text.clone(),
-                    details_version: reported.details_version,
-                    diagnostics: reported.diagnostics.len(),
-                };
-                (
-                    snapshot,
-                    (reported.details.clone(), reported.diagnostics.clone()),
-                    current,
-                )
+    let write: ProgressWrite = Box::new(move || {
+        if !enabled {
+            return futures::future::ready(Ok(0)).boxed();
+        }
+        // Capture everything synchronously: the tool keeps reporting while the commit is in flight.
+        let (snapshot, details, current) = {
+            let mut reported = reported.lock();
+            let snapshot = reported.output.snapshot();
+            let current = Written {
+                text: snapshot.text.clone(),
+                details_version: reported.details_version,
+                diagnostics: reported.diagnostics.len(),
             };
-            let (details, diagnostics) = details;
-            let last = written.lock().clone();
-            let added: Vec<ToolDiagnostic> = diagnostics
-                .get(last.diagnostics.min(current.diagnostics)..current.diagnostics)
-                .unwrap_or_default()
-                .to_vec();
-            let details_changed = current.details_version != last.details_version;
-            // What the commit writes, as Chord diffs the string: an append, a trim plus an append of what follows the
-            // shared part, or the whole window when its bounded overlap search finds nothing.
-            let mut bytes = 0;
-            if snapshot.text != last.text {
-                let shared = if snapshot.text.starts_with(&last.text) {
-                    pi_js::utf16_len(&last.text)
-                } else {
-                    overlap(&last.text, &snapshot.text, 65_536)
-                };
-                bytes +=
-                    utf8_byte_length(&pi_js::utf16_slice(&snapshot.text, shared as isize, None));
-            }
-            if details_changed {
-                bytes += utf8_byte_length(&pi_js::stringify(
-                    details.as_ref().unwrap_or(&JsonValue::Null),
-                ));
-            }
-            if !added.is_empty() {
-                bytes += utf8_byte_length(&pi_js::stringify(
-                    &serde_json::to_value(&added).expect("diagnostics serialize"),
-                ));
-            }
-            let task_id = write_runtime.task_id();
-            let conversation_id = write_runtime.conversation_id();
-            let BoundedOutput {
-                text,
-                dropped_bytes,
-                dropped_lines,
-            } = snapshot;
-            let committed = write_runtime.commit(
-                Box::new(move |tx, _| {
-                    async move {
-                        let live = live_doc(tx, conversation_id).await?;
-                        let Some(slot) = tool_slot(&live, task_id)? else {
-                            return Ok(None);
-                        };
-                        // REMINDER: assign `output` as one string field. Chord then diffs it into an append, or a trim
-                        // plus an append for a sliding tail; replacing the slot object would record the whole window on
-                        // every commit.
-                        let output = slot.get("output").map_err(draft_error)?;
-                        if output.as_ref().and_then(Json::as_str).unwrap_or("") != text {
-                            slot.set("output", Json::from(text)).map_err(draft_error)?;
-                        }
-                        if dropped_bytes > 0 {
-                            slot.set("droppedBytes", Json::from(dropped_bytes))
-                                .map_err(draft_error)?;
-                        }
-                        if dropped_lines > 0 {
-                            slot.set("droppedLines", Json::from(dropped_lines))
-                                .map_err(draft_error)?;
-                        }
-                        // Diff details leaf by leaf and append new diagnostics, so each commit writes only what changed.
-                        if details_changed && let Some(details) = details {
-                            assign_json(&slot, "details", &Json::from(details), None)
-                                .map_err(draft_error)?;
-                        }
-                        if !added.is_empty() {
-                            if slot.get("diagnostics").map_err(draft_error)?.is_none() {
-                                slot.set("diagnostics", Json::array(Vec::new()))
-                                    .map_err(draft_error)?;
-                            }
-                            let list = slot.at("diagnostics").map_err(draft_error)?;
-                            list.push(added.iter().map(to_json)).map_err(draft_error)?;
-                        }
-                        Ok(None)
+            (
+                snapshot,
+                (reported.details.clone(), reported.diagnostics.clone()),
+                current,
+            )
+        };
+        let (details, diagnostics) = details;
+        let last = written.lock().clone();
+        let added: Vec<ToolDiagnostic> = diagnostics
+            .get(last.diagnostics.min(current.diagnostics)..current.diagnostics)
+            .unwrap_or_default()
+            .to_vec();
+        let details_changed = current.details_version != last.details_version;
+        // What the commit writes, as Chord diffs the string: an append, a trim plus an append of what follows the
+        // shared part, or the whole window when its bounded overlap search finds nothing.
+        let mut bytes = 0;
+        if snapshot.text != last.text {
+            let shared = if snapshot.text.starts_with(&last.text) {
+                pi_js::utf16_len(&last.text)
+            } else {
+                overlap(&last.text, &snapshot.text, 65_536)
+            };
+            bytes += utf8_byte_length(&pi_js::utf16_slice(&snapshot.text, shared as isize, None));
+        }
+        if details_changed {
+            bytes += utf8_byte_length(&pi_js::stringify(
+                details.as_ref().unwrap_or(&JsonValue::Null),
+            ));
+        }
+        if !added.is_empty() {
+            bytes += utf8_byte_length(&pi_js::stringify(
+                &serde_json::to_value(&added).expect("diagnostics serialize"),
+            ));
+        }
+        let task_id = write_runtime.task_id();
+        let conversation_id = write_runtime.conversation_id();
+        let BoundedOutput {
+            text,
+            dropped_bytes,
+            dropped_lines,
+        } = snapshot;
+        let committed = write_runtime.commit(
+            Box::new(move |tx, _| {
+                async move {
+                    let live = live_doc(tx, conversation_id).await?;
+                    let Some(slot) = tool_slot(&live, task_id)? else {
+                        return Ok(None);
+                    };
+                    // REMINDER: assign `output` as one string field. Chord then diffs it into an append, or a trim
+                    // plus an append for a sliding tail; replacing the slot object would record the whole window on
+                    // every commit.
+                    let output = slot.get("output").map_err(draft_error)?;
+                    if output.as_ref().and_then(Json::as_str).unwrap_or("") != text {
+                        slot.set("output", Json::from(text)).map_err(draft_error)?;
                     }
-                    .boxed()
-                }),
-                &context,
-                Some(PROGRESS_COMMIT),
-            );
-            let written = written.clone();
-            async move {
-                committed.await?;
-                *written.lock() = current;
-                Ok(bytes)
-            }
-            .boxed()
-        }),
-        Box::new(move |error| {
-            // Rejections after an abort mark or close are expected; the committed state stays consistent.
-            if !report_runtime.signal().aborted() {
-                // Fails once the invocation ended; the error then fails the `stop()` that waits for this commit.
-                report_runtime.report(error, None)?;
-            }
-            Ok(())
-        }),
-        runtime.settings().progress.output_interval_ms,
-        Some(progress_clock(runtime)),
-    )
+                    if dropped_bytes > 0 {
+                        slot.set("droppedBytes", Json::from(dropped_bytes))
+                            .map_err(draft_error)?;
+                    }
+                    if dropped_lines > 0 {
+                        slot.set("droppedLines", Json::from(dropped_lines))
+                            .map_err(draft_error)?;
+                    }
+                    // Diff details leaf by leaf and append new diagnostics, so each commit writes only what changed.
+                    if details_changed && let Some(details) = details {
+                        assign_json(&slot, "details", &Json::from(details), None)
+                            .map_err(draft_error)?;
+                    }
+                    if !added.is_empty() {
+                        if slot.get("diagnostics").map_err(draft_error)?.is_none() {
+                            slot.set("diagnostics", Json::array(Vec::new()))
+                                .map_err(draft_error)?;
+                        }
+                        let list = slot.at("diagnostics").map_err(draft_error)?;
+                        list.push(added.iter().map(to_json)).map_err(draft_error)?;
+                    }
+                    Ok(None)
+                }
+                .boxed()
+            }),
+            &context,
+            Some(PROGRESS_COMMIT),
+        );
+        let written = written.clone();
+        async move {
+            committed.await?;
+            *written.lock() = current;
+            Ok(bytes)
+        }
+        .boxed()
+    });
+    let on_error: ProgressOnError = Box::new(move |error| {
+        // Rejections after an abort mark or close are expected; the committed state stays consistent.
+        if !report_runtime.signal().aborted() {
+            // Fails once the invocation ended; the error then fails the `stop()` that waits for this commit.
+            report_runtime.report(error, None)?;
+        }
+        Ok(())
+    });
+    let interval = runtime.settings().progress.output_interval_ms;
+    let clock = Some(progress_clock(runtime));
+    // Commits start on the core, as upstream's run on the Session's event loop, whatever thread marks; a stopped
+    // core drops them. Off a core (a Harness used without one), on the runtime the attempt started on.
+    let spawn: Option<Spawn> = match CoreHandle::current() {
+        Some(core) => Some(core.watch_spawn()),
+        None => tokio::runtime::Handle::try_current()
+            .ok()
+            .map(|runtime| -> Spawn { Arc::new(move |task| drop(runtime.spawn(task))) }),
+    };
+    match spawn {
+        Some(spawn) => Progress::with_spawn(write, on_error, interval, clock, spawn),
+        None => Progress::new(write, on_error, interval, clock),
+    }
 }
 
 /// The settled result: the tool's result with the retained output and last details as fallbacks, its diagnostics
@@ -4131,6 +4141,42 @@ mod tests {
         }
     }
 
+    /// Off a core `Api.core` is `None`, and a mark from a tool's thread with no runtime runs on that thread: its commit
+    /// starts on the runtime the attempt started on, so it does not panic, and the result gets what it reported.
+    #[tokio::test]
+    async fn a_tool_off_a_core_reports_from_a_thread_without_a_runtime() {
+        let (session, task) = model_call(json!({ "path": "a.txt" })).await;
+        let reporter: ToolExecute = Arc::new(|_args, api, _context| {
+            async move {
+                let reported = std::thread::spawn(move || {
+                    api.output(
+                        crate::harness::types::OutputChunk::Text("from a thread\n"),
+                        None,
+                    )
+                });
+                let reported = tokio::task::spawn_blocking(move || reported.join())
+                    .await
+                    .unwrap()
+                    .expect("reporting from a thread does not panic");
+                reported?;
+                Ok(ToolReturn::Result(ToolExecutionResult::default()))
+            }
+            .boxed()
+        });
+        let runtime = FakeRuntime::new(
+            session.clone(),
+            task.clone(),
+            vec![registration("read", reporter)],
+            Vec::new(),
+        );
+        run_call_phase(&runtime, task).await;
+        let stored = entry_text(&session, settled_entry(&runtime)).await;
+        assert!(
+            stored.contains(r#""content":[{"type":"text","text":"from a thread\n"}]"#),
+            "{stored}"
+        );
+    }
+
     /// A Session with an assistant entry calling `read`, and the running tool task for that call.
     async fn model_call(arguments: JsonValue) -> (Arc<SessionImpl>, Running) {
         model_call_named("read", arguments).await
@@ -4921,6 +4967,79 @@ mod tests {
             );
             assert!(opened.reports.lock().is_empty());
             opened.harness.close(&BACKGROUND_CONTEXT).await.unwrap();
+        }
+
+        /// A tool's thread with no runtime may report after the core stopped: the mark then runs on that thread
+        /// (`CoreHandle::enter`), and the commit it starts goes to the stopped core, which drops it, as a stopped
+        /// event loop runs nothing more. It does not panic.
+        #[test]
+        fn a_tool_thread_reports_without_a_runtime_after_the_core_stopped() {
+            let (reported, reports) = std::sync::mpsc::channel();
+            let (started, has_started) = tokio::sync::oneshot::channel();
+            let started = std::sync::Arc::new(Mutex::new(Some(started)));
+            let reported = std::sync::Arc::new(Mutex::new(reported));
+            let reporter = tool(
+                "reporter",
+                std::sync::Arc::new(move |_args, api, _context| {
+                    let reported = reported.lock().clone();
+                    let started = started.lock().take();
+                    async move {
+                        // Dropped with the tool's future, which the stopped core drops after it took its last call.
+                        let (core_stopped, stopping) = std::sync::mpsc::channel::<()>();
+                        std::thread::spawn(move || {
+                            let _ = stopping.recv();
+                            let result =
+                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    api.output(
+                                        crate::harness::types::OutputChunk::Text("late\n"),
+                                        None,
+                                    )
+                                }));
+                            let _ = reported.send(result.is_ok());
+                        });
+                        if let Some(started) = started {
+                            let _ = started.send(());
+                        }
+                        let _core_stopped = core_stopped;
+                        futures::future::pending::<()>().await;
+                        Ok(result("never"))
+                    }
+                    .boxed()
+                }),
+            );
+            let opener = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let opened = opener.block_on(async move {
+                let opened = open_harness_with(vec![reporter]).await;
+                opened
+                    .faux
+                    .set_responses(vec![call("reporter", "call-1").into()]);
+                let harness = opened.harness.clone();
+                let _submitted = opened
+                    .harness
+                    .run_on_core(move || async move {
+                        let root = harness
+                            .root(
+                                &BACKGROUND_CONTEXT,
+                                Some(RootOptions {
+                                    agent: Some(faux_agent()),
+                                    init: None,
+                                }),
+                            )
+                            .await
+                            .unwrap();
+                        root.submit(input("go"), &BACKGROUND_CONTEXT).await.unwrap()
+                    })
+                    .await;
+                has_started.await.unwrap();
+                opened
+            });
+            // The core stops with the runtime its Session was opened on.
+            drop(opener);
+            assert_eq!(reports.recv(), Ok(true), "the late report did not panic");
+            drop(opened);
         }
 
         /// Upstream's `details()` sets the details before its first `await`, so a call the tool never awaits still

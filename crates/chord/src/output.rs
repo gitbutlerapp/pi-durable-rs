@@ -7,8 +7,11 @@
 //! - Rust strings hold no lone surrogates, so byte lengths are the strings' lengths and decoded slices are exact.
 //! - The streaming `TextDecoder` of `OutputBuffer` is `pi_js::TextDecoder`, a port of Node's UTF-8 decoder.
 //! - The escape sequence and control character regular expressions of `sanitizeOutput` are hand-written scanners.
-//! - `Progress` spawns its write on the current tokio runtime, as a promise's reaction runs on the event loop; its
-//!   waiters are oneshot channels. `onError` returns a `Result`: its `Err` is upstream's throw, which rejects the
+//! - `Progress` runs its write as a task: through the spawner it was given ([`Progress::with_spawn`]), such as a
+//!   Session's core, as a promise's reaction runs on the event loop, else on the tokio runtime of the thread that marks.
+//!   A mark without either, on a thread with no runtime, starts no write: the change stays dirty and the next mark on
+//!   a runtime, or the final commit, takes it. `SYSTEM_CLOCK`'s timer sleeps on the current runtime, or on a thread
+//!   of its own without one. Its waiters are oneshot channels. `onError` returns a `Result`: its `Err` is upstream's throw, which rejects the
 //!   commit's promise and so the `stop()` that waits for it.
 
 use std::sync::Arc;
@@ -18,6 +21,8 @@ use futures::channel::oneshot;
 use futures::future::{BoxFuture, Shared};
 use parking_lot::{Mutex, MutexGuard};
 use pi_js::{AbortReason, TextDecoder, TextDecoderOptions};
+
+use crate::watch::Spawn;
 
 /// `OutputLimits.retain`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -549,19 +554,29 @@ pub struct ProgressClock {
 }
 
 impl ProgressClock {
-    /// `SYSTEM_CLOCK`: `Date.now` and `setTimeout` on the current tokio runtime.
+    /// `SYSTEM_CLOCK`: `Date.now` and `setTimeout` on the current tokio runtime; on a thread with none, the timer
+    /// sleeps on a thread of its own, as `setTimeout` always fires.
     pub fn system() -> Self {
         Self {
             now: Arc::new(pi_js::globals::date_now),
             set_timer: Arc::new(|callback, delay_ms| {
-                let handle = tokio::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs_f64(
-                        delay_ms.max(1.0) / 1000.0,
-                    ))
-                    .await;
-                    callback();
+                let delay = std::time::Duration::from_secs_f64(delay_ms.max(1.0) / 1000.0);
+                if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                    let handle = runtime.spawn(async move {
+                        tokio::time::sleep(delay).await;
+                        callback();
+                    });
+                    return Box::new(move || handle.abort());
+                }
+                let disarmed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let fired = disarmed.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(delay);
+                    if !fired.load(std::sync::atomic::Ordering::SeqCst) {
+                        callback();
+                    }
                 });
-                Box::new(move || handle.abort())
+                Box::new(move || disarmed.store(true, std::sync::atomic::Ordering::SeqCst))
             }),
         }
     }
@@ -606,6 +621,8 @@ pub struct Progress {
     on_error: ProgressOnError,
     min_interval_ms: f64,
     clock: ProgressClock,
+    /// Where writes run; `None`: on the runtime of the thread that marks.
+    spawn: Option<Spawn>,
     state: Mutex<ProgressState>,
 }
 
@@ -616,11 +633,35 @@ impl Progress {
         min_interval_ms: f64,
         clock: Option<ProgressClock>,
     ) -> Arc<Self> {
+        Self::create(write, on_error, min_interval_ms, clock, None)
+    }
+
+    /// Rust only: a Progress whose writes `spawn` runs, such as on a Session's core, whatever thread marks. A spawner
+    /// that drops a write (its event loop stopped) leaves it in flight for good, as a promise on a stopped event loop
+    /// never settles.
+    pub fn with_spawn(
+        write: ProgressWrite,
+        on_error: ProgressOnError,
+        min_interval_ms: f64,
+        clock: Option<ProgressClock>,
+        spawn: Spawn,
+    ) -> Arc<Self> {
+        Self::create(write, on_error, min_interval_ms, clock, Some(spawn))
+    }
+
+    fn create(
+        write: ProgressWrite,
+        on_error: ProgressOnError,
+        min_interval_ms: f64,
+        clock: Option<ProgressClock>,
+        spawn: Option<Spawn>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             write,
             on_error,
             min_interval_ms,
             clock: clock.unwrap_or_else(ProgressClock::system),
+            spawn,
             state: Mutex::new(ProgressState {
                 waiters: Vec::new(),
                 timer: None,
@@ -721,6 +762,14 @@ impl Progress {
         if state.stopped || !state.dirty {
             return;
         }
+        // Without a spawner and a runtime nothing could run the write; the change stays dirty for the next mark.
+        let spawn: Spawn = match &self.spawn {
+            Some(spawn) => spawn.clone(),
+            None => match tokio::runtime::Handle::try_current() {
+                Ok(runtime) => Arc::new(move |task| drop(runtime.spawn(task))),
+                Err(_) => return,
+            },
+        };
         state.dirty = false;
         let waiters = std::mem::take(&mut state.waiters);
         let (done, finished) = oneshot::channel::<Result<(), AbortReason>>();
@@ -733,7 +782,7 @@ impl Progress {
         let started = (self.clock.now)();
         let write = (self.write)();
         let progress = self.clone();
-        tokio::spawn(async move {
+        let task = async move {
             let settled = match write.await {
                 Ok(bytes) => {
                     let pause = progress
@@ -762,7 +811,9 @@ impl Progress {
             if dirty {
                 progress.schedule();
             }
-        });
+        }
+        .boxed();
+        spawn(task);
     }
 }
 
@@ -816,6 +867,70 @@ mod tests {
             tokio::task::yield_now().await;
         }
         assert!(weak.upgrade().is_none());
+    }
+
+    fn counting_write(writes: &Arc<AtomicUsize>) -> ProgressWrite {
+        let writes = writes.clone();
+        Box::new(move || {
+            writes.fetch_add(1, Ordering::SeqCst);
+            async { Ok(0) }.boxed()
+        })
+    }
+
+    /// A mark on a thread with no runtime starts no write, as nothing could run it, and does not panic; the change
+    /// stays dirty, and the next mark on a runtime commits it.
+    #[test]
+    fn a_progress_without_a_spawner_marked_without_a_runtime_writes_once_marked_on_one() {
+        let writes = Arc::new(AtomicUsize::new(0));
+        let progress = Progress::new(counting_write(&writes), Box::new(|_| Ok(())), 0.0, None);
+        let marking = progress.clone();
+        std::thread::spawn(move || marking.mark())
+            .join()
+            .expect("a mark without a runtime does not panic");
+        assert_eq!(writes.load(Ordering::SeqCst), 0);
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(async { progress.mark_and_wait().await })
+            .unwrap();
+        assert_eq!(writes.load(Ordering::SeqCst), 1);
+    }
+
+    /// A Progress with a spawner writes where it spawns, whatever thread marks, as upstream's write runs on its event
+    /// loop.
+    #[test]
+    fn a_progress_with_a_spawner_writes_where_it_spawns_whatever_thread_marks() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()
+            .unwrap();
+        let handle = runtime.handle().clone();
+        let writes = Arc::new(AtomicUsize::new(0));
+        let progress = Progress::with_spawn(
+            counting_write(&writes),
+            Box::new(|_| Ok(())),
+            0.0,
+            None,
+            Arc::new(move |task| drop(handle.spawn(task))),
+        );
+        let waiter = std::thread::spawn(move || progress.mark_and_wait())
+            .join()
+            .expect("a mark without a runtime does not panic");
+        runtime.block_on(waiter).unwrap();
+        assert_eq!(writes.load(Ordering::SeqCst), 1);
+    }
+
+    /// `SYSTEM_CLOCK`'s timer fires on a thread with no runtime, as `setTimeout` always does.
+    #[test]
+    fn the_system_timer_fires_without_a_runtime() {
+        let (fired, fires) = std::sync::mpsc::channel();
+        let _disarm = (ProgressClock::system().set_timer)(
+            Box::new(move || {
+                let _ = fired.send(());
+            }),
+            1.0,
+        );
+        fires.recv().expect("the timer fired");
     }
 
     fn limits(max_bytes: usize, max_lines: usize, retain: Retain) -> OutputLimits {
@@ -892,7 +1007,7 @@ mod tests {
                 let progress = progress.clone();
                 let runtime = runtime.clone();
                 std::thread::spawn(move || {
-                    // Writes start with `tokio::spawn`, so the marking threads need the runtime.
+                    // A Progress without a spawner writes on the marking thread's runtime.
                     let _runtime = runtime.enter();
                     for _ in 0..500 {
                         progress.mark();

@@ -367,8 +367,9 @@ impl CoreHandle {
         }))
     }
 
-    /// [`CoreHandle::spawn`] as a chord watch's `queueMicrotask`: the watches the core hands to hosts deliver on the
-    /// core, whatever thread starts them, and need no runtime on that thread.
+    /// [`CoreHandle::spawn`] as a chord watch's `queueMicrotask` and a tool's `Progress` writer: the watches the core
+    /// hands to hosts deliver on the core, and a tool's progress commits start there, whatever thread starts or marks
+    /// them, and need no runtime on that thread.
     pub fn watch_spawn(&self) -> chord::watch::Spawn {
         let core = self.clone();
         Arc::new(move |task| drop(core.spawn(task)))

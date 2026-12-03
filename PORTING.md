@@ -89,6 +89,12 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   once the runtime it was opened on shuts down. A call into a stopped core blocks no thread: its synchronous part runs
   on the caller's thread, since nothing else runs on the core any more, and what it would run as a task of the core is
   dropped, so an asynchronous result stays pending, as a promise of a stopped event loop never settles.
+- Host code on the core (tools, hooks, observers, task handlers) must not block the core thread, as upstream's code
+  cannot block its event loop. A call another thread makes into the core (a tool's `output()` from a thread of its
+  own, any Session or Harness call) waits until the core runs it, so a tool that blocks the core on such a thread,
+  such as a synchronous `join()` of a thread that calls `output()`, deadlocks. Wait for the thread asynchronously
+  (`spawn_blocking`, a channel) instead. The core cannot tell this deadlock from a long call without a timer, so
+  nothing checks for it.
 - Tests wait for the core with `core_thread::flush()` (behind `test-hooks`), upstream's `flush()`: it resolves once
   the cores of the Sessions opened on the test's runtime ran everything they can (no task polled, no message taken,
   no SQLite request in flight) and the test's runtime ran what they handed it. `session_support::flush` and
