@@ -77,8 +77,8 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
     `run_on_core`, each saying so in a comment and in its file header. This is the faithful port, not a workaround: a
     TypeScript test body runs on the Harness's own event loop, and `run_on_core` is the Rust equivalent. The header of
     each file that has such cases names them: `harness_tasks`, `harness_continue`, `harness_signals`,
-    `harness_structured`, `harness_ownership`, `harness_restart_failure`, `harness_view`, `session_watches`, and the
-    Rust-only `harness_tool_parks::deep_checkpoints` case. A case joins the list when a stress run (two copies of the
+    `harness_structured`, `harness_ownership`, `harness_restart_failure`, `harness_turn_limit`, `harness_view`,
+    `session_watches`, and the Rust-only `harness_tool_parks::deep_checkpoints` case. A case joins the list when a stress run (two copies of the
     upstream test binary at once) shows its order depends on it; most cases await each call and check only what the
     awaited call returned, which holds whenever the caller runs. Rust's own tests that compare a counting clock's
     timestamps run on the core for the same reason. `core_thread::flush()` called on a core flushes that core and the

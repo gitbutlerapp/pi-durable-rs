@@ -8,6 +8,10 @@
 //! - Settled submissions, documents and task states are compared as JSON with numbers written as JavaScript writes
 //!   them ([`js`]).
 //! - `toBeInstanceOf(RangeError)` checks that the rejection holds pi-durable's `RangeError`.
+//! - "is resumed by a continue, with a fresh budget, on the round's results" runs its body after the open through
+//!   `Harness::run_on_core`, as upstream's runs on the Harness's event loop: a caller off the core is only resumed
+//!   before the core's next step (PORTING.md, "Runtime"), so under load the continue's run could end, and clear
+//!   `pi.live`'s `run`, before the test read it.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -848,35 +852,42 @@ mod turn_limit {
                 ))
             }),
         ]);
-        submit_and_settle(root.as_ref(), input("go")).await;
-        let resumed = root
-            .submit(draft(json!({ "type": "continue" })), &context())
-            .await
-            .unwrap();
-        assert_eq!(
-            live(harness.as_ref(), root.id()).await.unwrap()["run"]["turns"],
-            json!(0)
-        );
-        let settled = settle(resumed.as_ref()).await;
-        if settled["status"] != "done" || settled["type"] == "write" {
-            panic!("Unexpected {}", settled["status"]);
-        }
-        let answer = all_entries(root.as_ref(), None)
-            .await
-            .unwrap()
-            .into_iter()
-            .find(|entry| json!(entry.id) == settled["answer"]);
-        assert_eq!(
-            text_of(
-                answer
-                    .as_ref()
-                    .and_then(|entry| entry.model.as_ref()?.first())
-            )
-            .as_deref(),
-            Some("finished")
-        );
-        assert_eq!(continued.lock().as_deref(), Some("toolResult"));
-        harness.close(&context()).await.unwrap();
+        // The body runs on the core, as upstream's runs on the Harness's event loop: `pi.live` is read before the
+        // continue's run, which the faux provider answers at once, commits its end (PORTING.md, "Runtime").
+        let on_core = harness.clone();
+        on_core
+            .run_on_core(move || async move {
+                submit_and_settle(root.as_ref(), input("go")).await;
+                let resumed = root
+                    .submit(draft(json!({ "type": "continue" })), &context())
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    live(harness.as_ref(), root.id()).await.unwrap()["run"]["turns"],
+                    json!(0)
+                );
+                let settled = settle(resumed.as_ref()).await;
+                if settled["status"] != "done" || settled["type"] == "write" {
+                    panic!("Unexpected {}", settled["status"]);
+                }
+                let answer = all_entries(root.as_ref(), None)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .find(|entry| json!(entry.id) == settled["answer"]);
+                assert_eq!(
+                    text_of(
+                        answer
+                            .as_ref()
+                            .and_then(|entry| entry.model.as_ref()?.first())
+                    )
+                    .as_deref(),
+                    Some("finished")
+                );
+                assert_eq!(continued.lock().as_deref(), Some("toolResult"));
+                harness.close(&context()).await.unwrap();
+            })
+            .await;
     }
 
     // #11043
