@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:17:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:18:12+01:00; do not edit.
 
 ## Status
 
@@ -108,6 +108,7 @@ Found during the port:
 - 2026-12-03 verify-skips-providers: audit finding [other] crates/pi-ai/tests/upstream/fetch_option.rs:284, provider_error_body_passthrough.rs:25, crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:230, model_runtime_images.rs:178/515: these openrouter image reasons say "the app's providers have no image models". The catalog behind codemode `models.generateImages` holds every built-in image provider (openrouter, openai, github-copilot, opencode, vercel-ai-gateway, cloudflare-workers-ai), and they authenticate with env keys. Whether any of those keys is set for the app server is for David to say. I did not read credentials. Until he does, the reason should not claim the app has no image models.
 - 2026-12-03 fix-verify-skips-settings-manager-1: audit finding [other] tasks.toml:5368, tasks.toml:9962 and sync/paths.toml:2723: the settings-manager partial note still reads "no writing, locking or other getters", but the read path now takes the lock. The task asked for this note to be updated, but only the supervisor may edit these files, and the agent asked for the change in its NOTES ("no writing or other getters; the read path takes the settings.json lock"). This is the supervisor's edit, not a decision for David and not a fix task.
 - 2026-12-03 verify-skips-rest: audit finding [other] crates/pi-js/src/json_parse.rs:36: V8's `JSON.parse` accepts numbers outside the f64 range, such as `1e400` and `-1e400`, and reads them as ±Infinity. `json_parse` rejects them with serde_json's own message, because `v8_json_parse_error` finds no V8 error and falls back to serde's. The module doc lists only lone surrogates as a remaining difference. Matching upstream needs a decision on how a `serde_json::Value` carries a non-finite number, so the Infinity validation path and its error text can be reached.
+- 2026-12-03 guard: The port is paused (2026-12-03 11:17) at your request. Nothing runs until you say go. 7 tasks wait as todo; 4 task branches hold unfinished work (see the port log).
 
 Decided:
 
@@ -943,8 +944,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T11:08:20+01:00 started task=audit:verify-skips-rest, agent=2935
-- 2026-12-03T11:08:40+01:00 notes-added task=fix-diff-chord-delta-2, text=also the pi_yaml_diff lone-surrogate flake in pi-oracle's reply parsing
 - 2026-12-03T11:08:50+01:00 done task=fix-verify-skips-resource-loader-1, commit=1a0f1d5f120b68321827696e0b57507683542ea2
 - 2026-12-03T11:08:50+01:00 finished task=fix-verify-skips-resource-loader-1, state=done, outcome=DONE
 - 2026-12-03T11:08:51+01:00 done task=fix-verify-skips-settings-manager-1, commit=3b558141a0d6ea6fde7caad5f997eaa902dfa8d2
@@ -973,3 +972,5 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:12:19+01:00 audit-done task=verify-skips-rest, findings=3, fix=fix-verify-skips-rest-1
 - 2026-12-03T11:12:19+01:00 finished task=audit:verify-skips-rest, state=done, outcome=AUDITED
 - 2026-12-03T11:17:30+01:00 stop agents=4
+- 2026-12-03T11:18:12+01:00 decision task=guard, text=David, 2026-12-03 11:17: pause all port work until he says go. All agents cancelled, the loop's watches 269-272 cancelled, the 7 open tasks left as todo. Work in progress is committed on task/fix-verify-skips-providers-1, task/fix-verify-golden-write-1, task/fix-durable-harness-tests-hooks-2 and task/fix-fix-fix-verify-decisions-1-1-1. Slot worktrees slot-1..4 and their target dirs removed, git worktree prune run. To resume: recreate the slots (git worktree add ~/code/pi-durable-rust-slots/slot-N --detach main), then loop go.
+- 2026-12-03T11:18:12+01:00 for-david task=guard, item=The port is paused (2026-12-03 11:17) at your request. Nothing runs until you say go. 7 tasks wait as todo; 4 task branches hold unfinished work (see the port log).
