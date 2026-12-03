@@ -11226,7 +11226,7 @@ minutes = 240
 
 [[task]]
 id = "fix-verify-golden-write-1"
-title = "Fix audit findings in verify-golden-write"
+title = "Keep TypeScript's key order in typed documents handed to hosts"
 phase = 5
 kind = "fix"
 crate = ""
@@ -11242,7 +11242,7 @@ upstream_cases = 0
 src_lines = 0
 test_lines = 0
 priority = 232
-audit = false
+audit = true
 skip_limit = 10
 check = "cargo test -p pi-durable --quiet"
 done = "python3 scripts/check-task.py fix-verify-golden-write-1"
