@@ -1842,3 +1842,4 @@
 {"time": "2026-12-03T10:28:05+01:00", "event": "audit-done", "task": "fix-verify-decisions-1", "findings": 4, "fix": "fix-fix-verify-decisions-1-1"}
 {"time": "2026-12-03T10:28:05+01:00", "event": "finished", "task": "audit:fix-verify-decisions-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-03T10:28:05+01:00", "event": "audit-claim", "task": "verify-golden-write", "attempt": 1}
+{"time": "2026-12-03T10:31:15+01:00", "event": "started", "task": "audit:verify-golden-write", "agent": 2922}
