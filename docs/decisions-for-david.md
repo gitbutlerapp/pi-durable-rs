@@ -1,0 +1,327 @@
+# Decisions for David
+
+The open items of PROGRESS.md "For David" (the standing items and "Found during the port"), checked against main at
+230ef406 on 2026-12-03. Items under "Decided" are left out. Items that are the same issue are merged into one entry.
+Each entry has an id; answer by id, for example "D3: b".
+
+The entries are ordered by how much they matter for the app's switch to Rust (PLAN.md section 9): first what changes
+stored data or the app's behaviour, then what the switch needs checked, then gaps the app does not reach.
+
+## D1. The app's pi-durable patch is not in the port
+
+From: standing item (PLAN.md section 1, "The app's patch"), compat-golden-read, guard.
+
+The app's server runs durable with `server/patches/pi-durable.patch` (728 lines, 6 changes). The port follows upstream
+at the pin without it. The app's database already holds what the patch writes: 545 `pi.agent` values with a top-level
+`cacheRetention` and 314 `pi.compaction` entries with `data.durationMs`. Upstream at the pin has `cacheRetention` only in
+`streamOptions` (packages/durable/src/harness/types.ts:663), so these come from the patch, not from a newer pi as the
+compat-golden-read note guessed.
+
+Example: a conversation whose `pi.agent` has `"cacheRetention": "long"`. Node with the patch sends its requests with
+long retention. Rust reads and keeps the field but sends the default. Compaction, the codemode section text and the
+declared tools also differ (patch items 1 to 3), so the cached prompt prefix differs.
+
+Options:
+- a. Upstream the six changes first. Work: PRs to pi, which auto-closes PRs from new contributors until a maintainer
+  replies `lgtm`. Risk: they may wait or be refused. Then the sync brings them in and nothing extra is carried.
+- b. Carry them in the Rust repo as `patches/`, one commit per change, re-applied by the sync. Work: port about 728
+  lines once, then a manual rebase whenever compaction.ts, scheduler.ts or generation.ts change upstream.
+- c. Drop the patch in the app before the switch. Work: small. The app loses compaction continuation, the context
+  retention cap and per-conversation cache retention.
+
+Recommendation: a, with b as the fallback if there is no answer by the time the switch starts, because PLAN.md section
+1 shows that a carried patch costs a manual rebase on both sides at every sync of those files.
+
+## D2. Start the daily upstream sync
+
+From: standing item (RUNBOOK.md "After the port", PLAN.md section 8), guard.
+
+The port is complete at the pin `0b251093e152` (2026-12-01). `~/code/pi` has not been pulled since, so main there is
+still at the pin. The sync is on hold until David says go. PLAN.md section 9 needs the app's Node server and the Rust
+crates at the same upstream release before an instance switches; the app's server is pinned at 1.6.1, older than the
+pin.
+
+Example: upstream's MVP paths got 121 commits in November, about 4 a day. Each day on hold adds about 4 commits the
+first sync run has to port, and each needs the oracle at its own commit.
+
+Options:
+- a. Go now, while the verify tasks run. Work: 4 to 7 porter tasks per working day. Risk: the verify tasks and the
+  porters edit the same files and conflict at landing.
+- b. Go once the verify tasks have landed. Work: the same, plus a backlog of a few days.
+- c. Hold until D1 is settled, so the patch question is answered before the sync touches compaction.ts and
+  scheduler.ts. Work: a larger backlog, which grows by about 4 commits a day.
+
+Recommendation: b, because the verify tasks change the same files and the backlog of a few days is small.
+
+## D3. Live checks with real accounts
+
+From: standing items (credentials, live smoke tests, real OAuth logins, recorded traffic, the app's MCP servers),
+ai-oauth-providers, ai-anthropic-tests-1, ai-anthropic-tests-2, diff-ai-streams.
+
+Nothing in the port has talked to a real provider, OAuth server or MCP server. 7 tests are ignored for credentials: 4
+`anthropic_tool_name_normalization` cases need `ANTHROPIC_OAUTH_TOKEN` (upstream reads `~/.pi/agent/auth.json`), and
+the `anthropic_thinking_disable` E2E case and two `cache_retention` cases need `ANTHROPIC_API_KEY`. Every stream
+fixture is synthetic. Phase 5's done check, "the app's configured MCP servers (stdio and HTTP with OAuth) connect and
+list tools", was not run.
+
+Example: `cargo test -p pi-ai --test pi_ai_upstream -- --ignored anthropic_tool_name_normalization` with
+`ANTHROPIC_OAUTH_TOKEN` set runs 4 cases against the live API. Without it they are skipped.
+
+Options:
+- a. One supervised session before the first instance switches. David sets the two variables for one run, logs in to
+  Anthropic and Codex once through the Rust OAuth flows, connects the app's MCP servers, and records a few real
+  streams as fixtures. Work: about an hour of David's time. Risk: tokens in a shell environment for that run.
+- b. Skip it and let the first switched instance (a dev instance, PLAN.md section 9) be the live check. Work: none now.
+  Risk: the first real request fails on that instance.
+- c. Keep the tests ignored for good. Work: none. Risk: provider and OAuth changes are seen only in the app.
+
+Recommendation: a, because Anthropic carries 119,986 of the app's assistant messages and none of its traffic has been
+seen by the Rust client yet.
+
+## D4. Images: the app uses Photon, Rust has only pi-images
+
+From: durable-images.
+
+The app calls `createPhotonImages`. Upstream at the pin has both Photon (`images/index.ts`) and pi-images processors.
+The port has only pi-images, as PLAN.md section 4 "Images" decided (`sync/paths.toml` marks Photon out). The pi-images
+tests that say "the same sizes as Photon's processor" compare against the shared policy's `fitted_size` and the format
+Photon returned, not against Photon's output.
+
+Example: a 3000x2000 PNG screenshot read by the `read` tool. Node with Photon and Rust with pi-images give it the same
+size, but the encoded bytes differ, so the stored tool result and the image the model sees differ between the runtimes.
+
+Options:
+- a. Switch the app's Node server to `createPiImages` before the switch. Work: a small app change. Node and Rust then
+  write the same bytes for new images; old stored images stay as they are.
+- b. Port Photon's processor too, running Photon's wasm under wasmtime as pi-images does. Work: about 300 upstream
+  lines plus the wasm. Keeps today's bytes.
+- c. Accept that images differ after the switch. Work: none.
+
+Recommendation: a, because upstream's own unreleased code moves to pi-images and it keeps both runtimes identical.
+
+## D5. Order of independent concurrent Harness tasks
+
+From: fix-durable-sqlite-storage-2 (two items). The supervisor decided "not matched"; PORTING.md "Deviations" lists it.
+
+In TypeScript, the order of two independent tasks comes from microtask counts, because `node:sqlite` answers inside
+the call. In Rust, SQLite answers from a thread of its own, so a task can get a turn while another's commit is in flight.
+
+Example: scenario `nested-tools-park`, two parallel nested calls where one completes while the other parks. TypeScript
+and Rust store the commits, and live publications against commits, in a different order. The scenario now orders the
+two with a gate, so both runtimes take the same path.
+
+Options:
+- a. Keep the deviation (current). Work: none. Risk: races between parallel tools, or a compaction and a generation,
+  store in another order than Node would. Each order is valid.
+- b. Synchronous SQLite on the calling thread with upstream's await counts. Measured cost: 7 times as much per commit,
+  and it did not fix the order alone.
+- c. A single-thread executor with a FIFO microtask queue and a port of every upstream await in Session and Harness.
+  Work: a large task of its own, redone at each upstream change of those files.
+
+Recommendation: a, because upstream's own order in these cases depends on I/O timing and both orders are valid.
+
+## D6. One depth limit of 1,000 for nested values
+
+From: fix-durable-harness-tool-3. The supervisor chose one shared limit; PORTING.md "Deviations" lists it.
+
+Rust refuses values nested more than 1,000 levels (`pi_js::depth::MAX_DEPTH`) with "Maximum call stack size exceeded",
+where upstream throws only when V8's stack runs out: 6,035 levels for `JSON.stringify` with an empty stack, 3,192 for
+`structuredClone`, less inside the Harness. `JSON.parse` now reads any depth in both.
+
+Example: a tool returns `details` nested 2,000 levels deep. Node stores it. Rust fails the call with "Maximum call
+stack size exceeded".
+
+Options:
+- a. Keep 1,000 (current). Work: none. Every value Rust accepts also works upstream.
+- b. Raise it to about 3,000, under `structuredClone`'s limit. Work: small, plus a check that every walk grows its
+  stack. Risk: a value Rust accepts may fail upstream inside the Harness, where the stack is already in use.
+
+Recommendation: a, because no app document or tool result comes close to 1,000 levels and a lower limit is the safe
+side.
+
+## D7. No scenario covers MCP
+
+From: scenarios-record audit finding.
+
+The 44 end-to-end scenarios cover tools, codemode, structured output, signals, sleep and crash-and-resume, but no MCP
+tool call. The task asked for MCP through the in-memory transport "if it fits", and neither the README nor the commit
+says why it was left out. pi-mcp's 177 upstream cases pass on their own.
+
+Example: a conversation whose tool call goes to an MCP server's tool has no recorded TypeScript run to compare the
+stored entries and requests against.
+
+Options:
+- a. Add one or two MCP scenarios through the in-memory transport, recorded with the oracle. Work: one task.
+- b. Leave it to the live check in D3. Work: none.
+
+Recommendation: a, because the app uses MCP tools and the scenarios are the only check of the whole path against
+TypeScript.
+
+## D8. An incomplete `oauth` entry in auth.json resolves no auth
+
+From: fix-ca-config-auth-1.
+
+An auth.json entry of type `oauth` with a missing or mistyped field, or an `api_key` entry with a malformed `env`, is
+read, listed and written back unchanged, as upstream does. But Rust's resolve treats it as a credential of another
+type, where upstream goes on with `undefined` fields.
+
+Example: `{"anthropic": {"type": "oauth", "access": "A", "refresh": "R"}}` with no `expires`. Upstream:
+`Date.now() + 5 min >= undefined` is false, so no refresh, and `toAuth` returns `{ apiKey: "A" }`. Rust: no stored
+credential for anthropic, so the request has no auth.
+
+Options:
+- a. Keep it (current). Work: none. Only a hand-edited or broken entry hits it.
+- b. Make every `OAuthCredential` field optional across all OAuth flows. Work: medium, touching every flow in pi-ai.
+
+Recommendation: a, because the app's pi always writes complete entries and upstream's behaviour here never refreshes
+the token.
+
+## D9. Copies of upstream code that no task owns
+
+From: chord-context-json, durable-harness-skeleton, ai-events-validation, ai-anthropic-src, ca-model-runtime-src,
+ai-models-tests, ca-model-runtime-tests-2.
+
+Where a task needed an upstream file that is out of scope or phase 7, it wrote the minimum into its own files with a
+comment naming the source. These are:
+- source: `isOpenRouterModel`, `applyOpenRouterReportedCost`, `hasCopilotVisionInput`, `buildCopilotDynamicHeaders` in
+  pi-ai `api/anthropic_messages.rs`; `stripJsonComments` in pi-coding-agent `model_config.rs`; `getPiUserAgent` in
+  `remote_catalog_provider.rs`; `getApiProvider` and the extension OAuth types in `provider_composer.rs`;
+  `SessionEntry` in `virtual_models.rs`; Chord's `RegistryValue` and native source observer in pi-durable
+  `harness/registry_reader.rs`.
+- tests: `withLinkedAbortSignal` in chord `context/abort_origin.rs`; `openRouterCost`, `buildOpenRouterCatalog` and
+  `getAiGatewayCost` in pi-ai `model_cost_tiers.rs`; `SessionManager`, `createAgentSession` and `AgentSession`
+  stand-ins in pi-coding-agent `virtual_models.rs`.
+- not ported: `radiusProvider` and `personalizeOpenRouterCatalog`, so a models.json provider with `oauth: "radius"`
+  keeps the provider models.json defines, and every builtin provider gets the pi.dev catalog overlay.
+
+Example: upstream changes `stripJsonComments` in `utils/json.ts`. `sync/paths.toml` maps that file to no Rust path, so
+the sync skips the commit and the copy in `model_config.rs` keeps the old code.
+
+Options:
+- a. Leave them until phase 7 ports the files. Work: none. Risk: the sync misses upstream changes to the copied code.
+- b. List each copy in `sync/paths.toml` as a partial mapping, so the sync ports changes to it. Work: small.
+- c. Port the source files now as tasks. Work: several tasks, most of it code the app never calls.
+
+Recommendation: b, because it keeps the copies current at little cost and leaves phase 7 as planned.
+
+## D10. Anthropic features that need the SDK
+
+From: ai-anthropic-src (three items), fix-ai-anthropic-src-1. The supervisor kept the gap; PORTING.md "Deviations"
+lists it.
+
+Rust resolves workload identity federation config as upstream does, but does not port the SDK's OIDC token exchange.
+`options.client` (a prebuilt SDK client such as `AnthropicVertex`) does not exist, since the port has no SDK.
+
+Example: with `ANTHROPIC_FEDERATION_RULE_ID` and the related variables set and no other key, upstream exchanges and
+caches a token and sends the request. Rust fails it with "Anthropic workload identity federation is not supported by
+the Rust port".
+
+Options:
+- a. Keep the gap. Work: none. David uses Anthropic OAuth subscriptions.
+- b. Port the token exchange. Work: one task, tested only against fakes without a federation setup.
+
+Recommendation: a, because neither the app nor David uses federation or a custom client.
+
+## D11. Namespace order in the codemode section for non-ASCII names
+
+From: durable-codemode-src.
+
+`declaredNamespaces` sorts with `localeCompare` upstream. Rust follows ICU's root order for ASCII and compares other
+characters by code point, because `icu_collator` is not in the offline cache.
+
+Example: namespaces `émail` and `files`. Upstream sorts `émail` first (é sorts as e). Rust sorts `files` first (é is
+U+00E9, after every ASCII letter). The codemode section text differs.
+
+Options:
+- a. Keep the approximation. Work: none. The app's namespace names are ASCII.
+- b. Add `icu_collator` to the flake and use it. Work: small, plus a larger build.
+
+Recommendation: a, because every namespace the app declares is ASCII, where the order matches.
+
+## D12. Chord delta numbers of 2^64 or more
+
+From: diff-chord-delta (three items). PORTING.md "Deviations" lists it.
+
+Upstream takes any non-negative integer as a path segment, path id or count. Rust stores them as `usize`.
+
+Example: the op `["s", ["a", 1e21], 1]` on an object writes the key `"1e+21"` upstream; Rust refuses it with
+`UnsafePathError`. A splice count of `1e21` is written back as `1e+21` upstream and as `18446744073709552000` in Rust.
+
+Options:
+- a. Keep it. Work: none. Only a broken or hostile client sends such numbers.
+- b. Change `Seg::Index` and the count type in `Op` to keep the original number. Work: medium, across chord's delta.
+
+Recommendation: a, because refusing such a path is the safe outcome and no real client sends one.
+
+## D13. GitHub remote
+
+From: standing item (PLAN.md section 10).
+
+The repository is local only. PLAN.md section 10 names a private `davidpdrsn/pi-durable-rust`, not created yet.
+
+Example: a disk failure on this Mac loses the port, its 1,587 commits and every `task/*` branch.
+
+Options:
+- a. Create the private repository and push `main` (and the `task/*` branches if wanted). Work: minutes, done by
+  David, since agents never push.
+- b. Keep it local.
+
+Recommendation: a, because the repository has no other copy.
+
+## Already resolved
+
+Fixed on main by a later task, so no entry:
+
+- schema-core audit: the tuple test added `maxItems` that TypeBox does not emit. Fixed in 0e3d32f4 (fix-schema-core-1).
+- schema-core audit: `Drop for SharedRegex` could deadlock. Fixed in 0e3d32f4.
+- schema-core audit: one dynamic scope shared by every thread. Now per thread, 0e3d32f4.
+- scenarios-record audit: unknown `PI_SCENARIOS_REQUIRE` kinds and stale `protected.txt` entries passed silently. Both
+  fail the target since b4d916e2 (fix-scenarios-record-1).
+- ai-transcript: 6 Anthropic cases ignored as phase 7. Un-ignored in 170495dc (ai-anthropic-src).
+- ai-events-validation: telemetry stand-ins for createModels, createProvider and buildBaseOptions. Replaced by the real
+  APIs in e55a2b16 (ai-api-shared).
+- durable-harness-skeleton: members that needed the Session core. Added in d9ace963 (durable-session-core) and
+  11566703 (durable-harness-context).
+- durable-harness-context: `SystemMessage` key order. `toolsRemoved` comes first since b5e0d159 (fix-ai-types-2).
+- durable-harness-generation and durable-harness-tasks: provider sessions in a scratch set, and the `ended_by_crashes`
+  mark. The scheduler attaches `ProviderSessions` and compaction reads them, 43f57eb4 (durable-harness-scheduler-2).
+- durable-session-tests-1: two ignores waiting for chord-delta-tracker. Removed in 2e50ebf5 (chord-delta-tracker).
+- durable-harness-tool: park error branches and no real TaskRuntime. The scheduler landed in 43f57eb4, and
+  `harness_tool_parks.rs` runs parks, aborts and wakes through it.
+- ai-responses-shared: quadratic streaming partials. Linear with shared strings since a62d9922
+  (fix-ai-responses-shared-1); the test runs.
+- durable-codemode-src: nested calls with non-object arguments created no nested task. They do since 59c02a18
+  (fix-durable-codemode-src-1).
+- durable-images: no memory ceiling, and a panic aborted the process. The library now runs as `pi-images.wasm` under
+  wasmtime with its 512 MiB maximum, and a trap loses only its instance, 0a0d606e (fix-durable-images-1).
+- ca-model-runtime-src audit: composed `getModels` errors became empty lists. `get_models` is fallible since 6a2458c3
+  (fix-durable-api-1).
+- diff-harness-scenarios audit: real tools resumed one turn earlier than TypeScript. The Harness takes that turn for
+  every tool since 2b92895f (fix-diff-harness-scenarios-1).
+- mcp-client audit: `McpHttpErrorKind` not exported. Exported in 4f7c1290 (fix-mcp-client-1).
+- schema-coerce-typebox: raise `skip_limit` to 16. Done in e8ac627d, landed in 9498697e.
+- fix-ca-skills-1 audit: YAML nesting failed at 1,001 levels. The composer models Node 24's stack depths since
+  76841275 (fix-fix-ca-skills-1-1).
+- diff-schema: a `{"$ref": "#"}` cycle overflowed the stack. It fails with "Maximum call stack size exceeded" since
+  ff1f8176 (fix-schema-compiler-2).
+- durable-session-tests-2 audit: spy hooks compiled into release builds. Behind the `test-hooks` feature since e4740394
+  (fix-durable-session-tests-2-1).
+- fix-durable-session-tests-3-1 audit (two items): weak wake and expiry timers, and lost reports with the Harness
+  dropped. Pending references keep the Session and its Harness (`KeepAlive`) since 93510775
+  (fix-fix-durable-session-tests-3-1-1).
+- durable-harness-tests-context audit (two items): `toBe` on view entries compared by value. `entries` is
+  `Arc<[Arc<EntryRecord>]>` and the tests use `Arc::ptr_eq` since 569ae97e (fix-durable-harness-tests-context-1).
+- fix-durable-harness-tool-3: `json_parse` stopped at 128 levels. It reads any depth since 9b1e31c2
+  (fix-setup-js-compat-2).
+- fix-fix-durable-harness-tests-signals-1-1 audit: a nested tool result stamped 189 where the oracle gives 170. The
+  test asserts 170 since 97309601 (fix-fix-fix-durable-harness-tests-signals-1-1-1).
+
+## Nothing to decide
+
+- durable-harness-scheduler-2, durable-session-tests-4, ai-provider-tests: notes that said "none".
+- Phase 7 ignores (JSONL storage, the other providers and OAuth flows, the 4 identity cases that need
+  openai-completions): planned work in PLAN.md section 7, not a decision.
+- guard, 2026-12-03: the golden read reports that Rust's typed `pi.agent` writes `cwd` after `tools` and `modelTools`,
+  and `pi.live` tool entries write `status` before `taskId`, where stored values have the other order. Rust never
+  writes these documents back typed, so stored bytes stay the same. Task verify-golden-write checks the bytes Rust
+  writes.
