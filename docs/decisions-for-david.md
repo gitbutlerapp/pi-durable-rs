@@ -22,9 +22,11 @@ long retention. Rust reads and keeps the field but sends the default. Compaction
 declared tools also differ (patch items 1 to 3), so the cached prompt prefix differs.
 
 David decided this on 2026-12-01 (PLAN.md section 11, decision 1): try upstream first, and carry a change in `patches/`
-if upstream hasn't accepted it by the time porting reaches its file. Porting has reached every file the patch changes
-(harness agent.ts, compaction.ts, generation.ts, prompt.ts, scheduler.ts and codemode describe.ts are all ported), and
-the repository has no `patches/` directory. So the port has not yet done what the decision asks.
+if upstream hasn't accepted it by the time porting reaches its file. Porting has reached every file the patch changes.
+The patch has 11 file diffs over 10 source files in packages/durable/src: `types.ts`, `entries.ts`,
+`codemode/codemode.ts`, `codemode/describe.ts`, and in `harness/` `agent.ts`, `compaction.ts` (its `.js` and
+`.d.ts`), `generation.ts`, `prompt.ts`, `scheduler.ts` and `types.ts`. `sync/paths.toml` maps all 10 to ported Rust
+files. The repository has no `patches/` directory. So the port has not yet done what the decision asks.
 
 Options:
 - a. Follow the decision now. Carry the six changes in `patches/`, one commit per change, re-applied by the sync. Offer
@@ -190,8 +192,8 @@ the token.
 
 ## D9. Copies of upstream code that no task owns
 
-From: chord-context-json, durable-harness-skeleton, ai-events-validation, ai-anthropic-src, ca-model-runtime-src,
-ai-models-tests, ca-model-runtime-tests-2.
+From: chord-context-json, durable-harness-skeleton, ai-anthropic-src, ca-model-runtime-src, ai-models-tests,
+ca-model-runtime-tests-2.
 
 Where a task needed an upstream file that no task ports, it wrote the minimum into its own files with a comment naming
 the source. The source file's class in `sync/paths.toml` decides what happens to each copy.
@@ -298,30 +300,34 @@ Recommendation: a, because the repository has no other copy.
 
 ## Already resolved
 
-Fixed on main by a later task, so no entry (25 items):
+Fixed on main by a later task, so no entry. The 25 bullets cover 33 PROGRESS.md items. A bullet that covers more than
+one item says how many:
 
 - schema-core audit: the tuple test added `maxItems` that TypeBox does not emit. Fixed in 0e3d32f4 (fix-schema-core-1).
 - schema-core audit: `Drop for SharedRegex` could deadlock. Fixed in 0e3d32f4.
 - schema-core audit: one dynamic scope shared by every thread. Now per thread, 0e3d32f4.
-- scenarios-record audit: unknown `PI_SCENARIOS_REQUIRE` kinds and stale `protected.txt` entries passed silently. Both
-  fail the target since b4d916e2 (fix-scenarios-record-1).
+- scenarios-record audit (two items): unknown `PI_SCENARIOS_REQUIRE` kinds and stale `protected.txt` entries passed
+  silently. Both fail the target since b4d916e2 (fix-scenarios-record-1).
 - ai-transcript: 6 Anthropic cases ignored as phase 7. Un-ignored in 170495dc (ai-anthropic-src).
 - ai-events-validation: telemetry stand-ins for createModels, createProvider and buildBaseOptions. Replaced by the real
   APIs in e55a2b16 (ai-api-shared).
 - durable-harness-skeleton: members that needed the Session core. Added in d9ace963 (durable-session-core) and
   11566703 (durable-harness-context).
 - durable-harness-context: `SystemMessage` key order. `toolsRemoved` comes first since b5e0d159 (fix-ai-types-2).
-- durable-harness-generation and durable-harness-tasks: provider sessions in a scratch set, and the `ended_by_crashes`
-  mark. The scheduler attaches `ProviderSessions` and compaction reads them, 43f57eb4 (durable-harness-scheduler-2).
-- durable-session-tests-1: two ignores waiting for chord-delta-tracker. Removed in 2e50ebf5 (chord-delta-tracker).
-- durable-harness-tool: park error branches and no real TaskRuntime. The scheduler landed in 43f57eb4, and
+- durable-harness-generation and durable-harness-tasks (three items): provider sessions in a scratch set, in generation
+  and in compaction, and the `ended_by_crashes` mark. The scheduler attaches `ProviderSessions` and compaction reads
+  them, 43f57eb4 (durable-harness-scheduler-2).
+- durable-session-tests-1 (two items): two ignores waiting for chord-delta-tracker. Removed in 2e50ebf5
+  (chord-delta-tracker).
+- durable-harness-tool (two items): park error branches and no real TaskRuntime. The scheduler landed in 43f57eb4, and
   `harness_tool_parks.rs` runs parks, aborts and wakes through it.
 - ai-responses-shared: quadratic streaming partials. Linear with shared strings since a62d9922
   (fix-ai-responses-shared-1); the test runs.
 - durable-codemode-src: nested calls with non-object arguments created no nested task. They do since 59c02a18
   (fix-durable-codemode-src-1).
-- durable-images: no memory ceiling, and a panic aborted the process. The library now runs as `pi-images.wasm` under
-  wasmtime with its 512 MiB maximum, and a trap loses only its instance, 0a0d606e (fix-durable-images-1).
+- durable-images (two items): no memory ceiling, and a panic aborted the process. The library now runs as
+  `pi-images.wasm` under wasmtime with its 512 MiB maximum, and a trap loses only its instance, 0a0d606e
+  (fix-durable-images-1).
 - ca-model-runtime-src audit: composed `getModels` errors became empty lists. `get_models` is fallible since 6a2458c3
   (fix-durable-api-1).
 - diff-harness-scenarios audit: real tools resumed one turn earlier than TypeScript. The Harness takes that turn for
