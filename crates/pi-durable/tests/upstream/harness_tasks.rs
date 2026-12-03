@@ -12,6 +12,10 @@
 //!   "the same agent" compares the agents' extensions by pointer and their thinking levels.
 //! - `CountingStorage extends MemoryStorage` and the `publishing` override are [`HookedStorage`], which wraps a
 //!   `ControlledStorage` and delegates every Storage method.
+//! - "observes a failed agent resolution whose only caller stopped waiting" fails the resolution through its read of
+//!   `pi.agent`, which `HookedStorage` reports one version newer than stored, with a document retention of 0 so the
+//!   read goes to storage. Upstream's settings getter that throws has no Rust counterpart: a settings source returns
+//!   a value.
 //! - `setTimeout(..., 0)` in a handler is a spawned task that yields once before it runs, and `queueMicrotask` a
 //!   spawned task. Replacing `session.touch` is `SessionImpl::set_touch_hook`.
 //! - "signals and joins the run before returning, then runs the abort handler" runs its body after the open through
@@ -1379,7 +1383,69 @@ mod task_phases {
         harness.close(&context()).await.unwrap();
     }
 
-    // skip: observes a failed agent resolution whose only caller stopped waiting: js-only: the host's settings are a getter that throws; a Rust settings source returns a value and cannot fail, and the app passes plain settings (server/src/agent.ts, openHarness)
+    /// Upstream fails the resolution through a settings getter that throws once `fail` is set. A Rust settings source
+    /// returns a value and cannot fail, so here the resolution's read of `pi.agent` fails instead: documents go right
+    /// after use, as the app's ten-minute retention lets an idle one go, and the reload finds a newer stored version.
+    #[tokio::test]
+    async fn observes_a_failed_agent_resolution_whose_only_caller_stopped_waiting() {
+        let storage = Arc::new(HookedStorage::default());
+        let resolved: Arc<Mutex<Option<String>>> = Arc::default();
+        let agent = {
+            let (storage, resolved) = (storage.clone(), resolved.clone());
+            one_step(
+                "test.agent-failure",
+                handler(move |_task, runtime, ctx| {
+                    let (storage, resolved) = (storage.clone(), resolved.clone());
+                    async move {
+                        let caller = with_cancel(&ctx);
+                        caller.cancel(Some(plain_error("caller gone")));
+                        *storage.newer_documents.lock() = Some("pi.agent".to_owned());
+                        let _ = runtime.agent(&caller.context).await;
+                        // Let an unobserved failure surface before the task ends.
+                        let (timer, fired) = futures::channel::oneshot::channel();
+                        set_timeout_0(move || {
+                            let _ = timer.send(());
+                        });
+                        let _ = fired.await;
+                        *resolved.lock() =
+                            runtime.agent(&ctx).await.err().map(|error| message(&error));
+                        commit_next(&runtime, &ctx, completed(JsonValue::Null)).await
+                    }
+                }),
+                None,
+            )
+        };
+        let settings = pi_durable::harness::types::HarnessSettings {
+            document_retention_ms: Some(0.0),
+            ..Default::default()
+        };
+        let Root { harness, root, .. } = open_root_with(
+            storage.clone(),
+            tasks(&[&agent]),
+            OpenTasksOptions {
+                settings: Some(settings),
+                ..OpenTasksOptions::default()
+            },
+        )
+        .await;
+        root.configure(
+            AgentChange {
+                thinking_level: Some(Some(ModelThinkingLevel::Low)),
+                ..Default::default()
+            },
+            &context(),
+        )
+        .await
+        .unwrap();
+        let id = start(root.as_ref(), &agent).await;
+        harness.wait_for_task(id, &context()).await.unwrap();
+        let resolved = resolved.lock().clone().expect("the resolution failed");
+        assert!(
+            resolved.ends_with("(pi.agent) has newer version 2 than 1"),
+            "{resolved}"
+        );
+        harness.close(&context()).await.unwrap();
+    }
 }
 
 mod task_runtime {
@@ -3919,6 +3985,8 @@ struct HookedStorage {
     controlled: ControlledStorage,
     document_scans: AtomicUsize,
     publishing: Mutex<Option<Arc<PublishingHook>>>,
+    /// A document kind whose `document` reads return one version newer than stored, as a newer writer leaves it.
+    newer_documents: Mutex<Option<String>>,
 }
 
 impl std::ops::Deref for HookedStorage {
@@ -4091,7 +4159,13 @@ impl Storage for HookedStorage {
         at: DocumentPoint,
         call_context: &Context,
     ) -> Result<Option<StoredDocument>, AbortReason> {
-        self.controlled.document(id, at, call_context).await
+        let mut stored = self.controlled.document(id, at, call_context).await?;
+        if let Some(stored) = &mut stored
+            && self.newer_documents.lock().as_deref() == Some(stored.record.kind.as_str())
+        {
+            stored.version += 1;
+        }
+        Ok(stored)
     }
 
     async fn scan_documents(

@@ -191,7 +191,7 @@ mod values {
         );
     }
 
-    // skip: rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check; the one wire source, a tool argument such as 1e400 that JSON.parse reads as Infinity, already fails Rust's json_parse
+    // skip: rejects NaN and Infinity as a number or an integer, with or without bounds, as TypeBox does: js-only: a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check. The one wire source is a tool argument such as 1e400, which JSON.parse reads as Infinity and the validator rejects; Rust's json_parse rejects the number itself (pi-js json_parse.rs, accepted by David on 2026-12-03)
 
     #[test]
     fn checks_a_detached_check_function() {

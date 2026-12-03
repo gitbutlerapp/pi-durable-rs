@@ -728,7 +728,7 @@ title = "rejects NaN and Infinity as a number or an integer, with or without bou
 line = 113
 state = "skipped"
 class = "js-only"
-reason = "a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check; the one wire source, a tool argument such as 1e400 that JSON.parse reads as Infinity, already fails Rust's json_parse"
+reason = "a serde_json::Value number is always finite, so NaN and Infinity cannot reach a check. The one wire source is a tool argument such as 1e400, which JSON.parse reads as Infinity and the validator rejects; Rust's json_parse rejects the number itself (pi-js json_parse.rs, accepted by David on 2026-12-03)"
 
 [[case]]
 file = "packages/schema/test/validator.test.ts"
@@ -34725,9 +34725,10 @@ file = "packages/durable/test/harness-tasks.test.ts"
 scope = ["task phases"]
 title = "observes a failed agent resolution whose only caller stopped waiting"
 line = 527
-state = "skipped"
-class = "js-only"
-reason = "the host's settings are a getter that throws; a Rust settings source returns a value and cannot fail, and the app passes plain settings (server/src/agent.ts, openHarness)"
+state = "passing"
+crate = "pi-durable"
+target = "pi_durable_upstream"
+test = "harness_tasks::task_phases::observes_a_failed_agent_resolution_whose_only_caller_stopped_waiting"
 
 [[case]]
 file = "packages/durable/test/harness-tasks.test.ts"
