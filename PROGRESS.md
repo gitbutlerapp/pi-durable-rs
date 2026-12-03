@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:40:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:54:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 257 done, 0 failed, 2 deferred, 3 running, 1 todo, of 263.
+Tasks: 257 done, 0 failed, 2 deferred, 4 running, 0 todo, of 263.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 257 done, 0 failed, 2 deferred, 3 running, 1 todo, of 263.
 
 ## Next
 
-Ready: fix-fix-verify-skips-rest-1-1.
-Running: fix-diff-chord-delta-2 (agent 3134, slot 3), fix-verify-golden-write-1 (agent 3132, slot 4), fix-fix-verify-skips-providers-1-1 (agent 3140, slot 1).
+Ready: none.
+Running: fix-diff-chord-delta-2 (agent 3134, slot 3), fix-verify-golden-write-1 (agent 3132, slot 4), fix-fix-verify-skips-providers-1-1 (agent 3140, slot 1), fix-fix-verify-skips-rest-1-1 (agent 3146, slot 2).
 
 ## For David
 
@@ -136,10 +136,10 @@ Decided:
 
 ## Score
 
-After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
+After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 
 - Upstream cases: 3168 of 3388 passing; 3253 ported, 135 skipped, 85 ignored.
-- Differential tests: 207 of 207 passing.
+- Differential tests: 210 of 210 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
 | day | upstream passing | differential | scenario checks | landings |
@@ -147,7 +147,7 @@ After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3168 | 207 to 207 | 132 to 132 | 5 |
+| 2026-12-04 | 3165 to 3168 | 207 to 210 | 132 to 132 | 7 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -156,25 +156,25 @@ After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
+| chord | 299 | 294 | 294 | 5 | 0 | 12/12 |
 | pi-ai | 649 | 647 | 575 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 189 | 183 | 80 | 6 | 0/0 |
-| pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 127/127 |
+| pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 128/128 |
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
-| pi_yaml | 0 | 0 | 0 | 0 | 0 | 6/6 |
+| pi_yaml | 0 | 0 | 0 | 0 | 0 | 7/7 |
 
 ## Tests per crate
 
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| chord | 299 | 320 | 5 | 320 | 0 | 0 | 67 |
+| chord | 299 | 320 | 5 | 320 | 0 | 0 | 68 |
 | pi-ai | 649 | 805 | 2 | 987 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1647 | 0 | 1783 | 0 | 5 | 573 |
+| pi-durable | 1523 | 1647 | 0 | 1783 | 0 | 5 | 574 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -950,8 +950,6 @@ After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 
 ## Last events
 
-- 2026-12-03T23:40:23+01:00 started task=fix-fix-fix-verify-decisions-1-1-1, agent=3127
-- 2026-12-04T00:00:59+01:00 done task=fix-fix-fix-verify-decisions-1-1-1, commit=7d1767dae355d2f00ce726e45ad32cf5b326b8bf
 - 2026-12-04T00:00:59+01:00 finished task=fix-fix-fix-verify-decisions-1-1-1, state=done, outcome=DONE
 - 2026-12-04T00:00:59+01:00 claim task=fix-verify-golden-write-1, slot=4, attempt=1
 - 2026-12-04T00:06:05+01:00 started task=fix-verify-golden-write-1, agent=3132
@@ -980,3 +978,5 @@ After fix-durable-harness-tests-hooks-2 at 2026-12-04T00:38:44+01:00:
 - 2026-12-04T00:40:47+01:00 fix-added task=fix-fix-verify-skips-rest-1-1, source=fix-verify-skips-rest-1, findings=1
 - 2026-12-04T00:40:47+01:00 audit-done task=fix-verify-skips-rest-1, findings=1, fix=fix-fix-verify-skips-rest-1-1
 - 2026-12-04T00:40:47+01:00 finished task=audit:fix-verify-skips-rest-1, state=done, outcome=AUDITED
+- 2026-12-04T00:40:48+01:00 claim task=fix-fix-verify-skips-rest-1-1, slot=2, attempt=1
+- 2026-12-04T00:54:19+01:00 started task=fix-fix-verify-skips-rest-1-1, agent=3146

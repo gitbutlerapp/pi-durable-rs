@@ -1976,3 +1976,4 @@
 {"time": "2026-12-04T00:40:47+01:00", "event": "audit-done", "task": "fix-verify-skips-rest-1", "findings": 1, "fix": "fix-fix-verify-skips-rest-1-1"}
 {"time": "2026-12-04T00:40:47+01:00", "event": "finished", "task": "audit:fix-verify-skips-rest-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-04T00:40:48+01:00", "event": "claim", "task": "fix-fix-verify-skips-rest-1-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-04T00:54:19+01:00", "event": "started", "task": "fix-fix-verify-skips-rest-1-1", "agent": 3146}
