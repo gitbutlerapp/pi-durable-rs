@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:08:40+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:08:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 250 done, 0 failed, 2 deferred, 4 running, 2 todo, of 258.
+Tasks: 251 done, 0 failed, 2 deferred, 3 running, 2 todo, of 258.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 31 of 36 done
+- Phase 5: 32 of 36 done
 
 ## Next
 
 Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
-Running: fix-verify-golden-write-1 (agent 2932, slot 4), fix-verify-skips-resource-loader-1 (agent 2930, slot 2), fix-verify-skips-settings-manager-1 (agent 2929, slot 1), fix-fix-fix-verify-decisions-1-1-1 (agent 2934, slot 3).
+Running: fix-verify-golden-write-1 (agent 2932, slot 4), fix-verify-skips-settings-manager-1 (agent 2929, slot 1), fix-fix-fix-verify-decisions-1-1-1 (agent 2934, slot 3).
 
 ## For David
 
@@ -927,6 +927,7 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 | fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
 | fix-fix-verify-decisions-1-1 | 2026-12-03T10:54 | 1 | 7ee96612e |
 | fix-verify-case-map-1 | 2026-12-03T10:54 | 1 | 971db940b |
+| fix-verify-skips-resource-loader-1 | 2026-12-03T11:08 | 1 | 1a0f1d5f1 |
 
 ## Failed and deferred
 
@@ -937,8 +938,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T10:54:02+01:00 decision task=verify-skips-settings-manager, text=The settings.json read lock (proper-lockfile) is on the app's read path, so it is ported to match Node; writing, setters and other getters stay out. Supervisor's call under 'identical behaviour wins'; not a For David item.
-- 2026-12-03T10:54:10+01:00 done task=fix-fix-verify-decisions-1-1, commit=7ee96612eb04c6c3b2d2f76e36a7e8babefed3e0
 - 2026-12-03T10:54:10+01:00 finished task=fix-fix-verify-decisions-1-1, state=done, outcome=DONE
 - 2026-12-03T10:54:11+01:00 done task=fix-verify-case-map-1, commit=971db940b16823771718509b8a9411c92bdc99d1
 - 2026-12-03T10:54:11+01:00 finished task=fix-verify-case-map-1, state=done, outcome=DONE
@@ -967,3 +966,5 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:08:20+01:00 started task=fix-fix-fix-verify-decisions-1-1-1, agent=2934
 - 2026-12-03T11:08:20+01:00 started task=audit:verify-skips-rest, agent=2935
 - 2026-12-03T11:08:40+01:00 notes-added task=fix-diff-chord-delta-2, text=also the pi_yaml_diff lone-surrogate flake in pi-oracle's reply parsing
+- 2026-12-03T11:08:50+01:00 done task=fix-verify-skips-resource-loader-1, commit=1a0f1d5f120b68321827696e0b57507683542ea2
+- 2026-12-03T11:08:50+01:00 finished task=fix-verify-skips-resource-loader-1, state=done, outcome=DONE

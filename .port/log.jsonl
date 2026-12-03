@@ -1905,3 +1905,5 @@
 {"time": "2026-12-03T11:08:20+01:00", "event": "started", "task": "fix-fix-fix-verify-decisions-1-1-1", "agent": 2934}
 {"time": "2026-12-03T11:08:20+01:00", "event": "started", "task": "audit:verify-skips-rest", "agent": 2935}
 {"time": "2026-12-03T11:08:40+01:00", "event": "notes-added", "task": "fix-diff-chord-delta-2", "text": "also the pi_yaml_diff lone-surrogate flake in pi-oracle's reply parsing"}
+{"time": "2026-12-03T11:08:50+01:00", "event": "done", "task": "fix-verify-skips-resource-loader-1", "commit": "1a0f1d5f120b68321827696e0b57507683542ea2", "tests": ["packages/coding-agent/test/resource-loader.test.ts: no change to the ported, skipped or ignored counts. The resource_loader:: filter runs 17 tests, all passing, including the new Rust-only test.", "scenarios: 132/132 checks (main: 132/132); differential 207 of 207 across the workspace"]}
+{"time": "2026-12-03T11:08:50+01:00", "event": "finished", "task": "fix-verify-skips-resource-loader-1", "state": "done", "outcome": "DONE"}
