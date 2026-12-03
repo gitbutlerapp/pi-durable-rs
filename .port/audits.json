@@ -742,11 +742,11 @@
   "result": "5 findings, fix task fix-verify-skips-providers-1"
  },
  "verify-skips-rest": {
-  "status": "running",
+  "status": "done",
   "commit": "8699404e712fdb520dc8a4581d7df386188ce5ff",
-  "agent": 2935,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "3 findings, fix task fix-verify-skips-rest-1"
  },
  "fix-verify-skips-settings-manager-1": {
   "status": "done",

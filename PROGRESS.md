@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:11:56+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T11:12:19+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 252 done, 0 failed, 2 deferred, 4 running, 2 todo, of 260.
+Tasks: 252 done, 0 failed, 2 deferred, 4 running, 3 todo, of 261.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 33 of 38 done
+- Phase 5: 33 of 39 done
 
 ## Next
 
-Ready: fix-fix-verify-skips-settings-manager-1-1, fix-diff-chord-delta-2.
+Ready: fix-verify-skips-rest-1, fix-fix-verify-skips-settings-manager-1-1, fix-diff-chord-delta-2.
 Running: fix-durable-harness-tests-hooks-2 (agent 2937, slot 2), fix-verify-golden-write-1 (agent 2932, slot 4), fix-fix-fix-verify-decisions-1-1-1 (agent 2934, slot 3), fix-verify-skips-providers-1 (agent 2936, slot 1).
 
 ## For David
@@ -108,6 +108,7 @@ Found during the port:
 - 2026-12-03 verify-skips-providers: audit finding [other] Many skip reasons say "port with a provider task" or "port with an OAuth flows task" for providers and flows the app never uses. Their reason should say the skip stays, for example "stays: phase 7, the app uses only anthropic and openai-codex". The files are anthropic_strict_tool_fallback.rs:736, cache_retention.rs (the 17 openai-responses and openai-completions ignores), fetch_option.rs:163/184/224/264/284, identity.rs:421/449/475/553, oauth_auth.rs (8 ignores), pre_generation_error.rs:73, provider_error_body_passthrough.rs:25, provider_error_body_regression.rs:172/193/226/249/287, provider_error_response.rs:200/210/220/240, sampling_options.rs (15 ignores), streaming_tool_arguments.rs:524-596 (9 ignores) and transcript_tool_changes.rs (17 ignores), all under crates/pi-ai/tests/upstream/. In crates/pi-coding-agent/tests/upstream/ they are model_runtime_auth_options.rs:262/337, model_runtime_classifiers.rs:230 and model_runtime_images.rs:178/515. Their 96 rows in sync/case-map.toml say the same. I checked the claims these reasons make, and they hold. The app's ACCOUNT_PROVIDERS are ["anthropic", "openai-codex"] (protocol.generated.ts:12). Sign-in uses catalog.getProvider(p).auth.oauth (accounts/setup.ts:19). Neither the app nor pi-durable calls getAuthOptions or isUsingSubscription. Codex sends no prompt_cache_retention and no samplingParams.
 - 2026-12-03 verify-skips-providers: audit finding [other] crates/pi-ai/tests/upstream/fetch_option.rs:284, provider_error_body_passthrough.rs:25, crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:230, model_runtime_images.rs:178/515: these openrouter image reasons say "the app's providers have no image models". The catalog behind codemode `models.generateImages` holds every built-in image provider (openrouter, openai, github-copilot, opencode, vercel-ai-gateway, cloudflare-workers-ai), and they authenticate with env keys. Whether any of those keys is set for the app server is for David to say. I did not read credentials. Until he does, the reason should not claim the app has no image models.
 - 2026-12-03 fix-verify-skips-settings-manager-1: audit finding [other] tasks.toml:5368, tasks.toml:9962 and sync/paths.toml:2723: the settings-manager partial note still reads "no writing, locking or other getters", but the read path now takes the lock. The task asked for this note to be updated, but only the supervisor may edit these files, and the agent asked for the change in its NOTES ("no writing or other getters; the read path takes the settings.json lock"). This is the supervisor's edit, not a decision for David and not a fix task.
+- 2026-12-03 verify-skips-rest: audit finding [other] crates/pi-js/src/json_parse.rs:36: V8's `JSON.parse` accepts numbers outside the f64 range, such as `1e400` and `-1e400`, and reads them as ±Infinity. `json_parse` rejects them with serde_json's own message, because `v8_json_parse_error` finds no V8 error and falls back to serde's. The module doc lists only lone surrogates as a remaining difference. Matching upstream needs a decision on how a `serde_json::Value` carries a non-finite number, so the Infinity validation path and its error text can be reached.
 
 Decided:
 
@@ -674,7 +675,7 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
 | verify-skips-providers | done | 5 findings, fix task fix-verify-skips-providers-1 | .port/audits/verify-skips-providers.md |
 | verify-skips-resource-loader | done | 1 findings, fix task fix-verify-skips-resource-loader-1 | .port/audits/verify-skips-resource-loader.md |
-| verify-skips-rest | running |  |  |
+| verify-skips-rest | done | 3 findings, fix task fix-verify-skips-rest-1 | .port/audits/verify-skips-rest.md |
 | verify-skips-settings-manager | done | 1 findings | .port/audits/verify-skips-settings-manager.md |
 
 ## Done
@@ -943,10 +944,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T11:03:03+01:00 for-david task=verify-skips-rest, item=pi-js json_parse rejects an out-of-range number such as `1e400` ("number out of range"), where JSON.parse returns Infinity. A tool call with such an argument therefore gets an argumentsError in Rust, while upstream's validator sees Infinity. A number schema fails in both, with different text. A schema that doesn't constrain the type runs the tool upstream and fails in Rust. A serde_json::Value can't hold Infinity, so matching upstream needs David's decision.
-- 2026-12-03T11:03:03+01:00 finished task=verify-skips-rest, state=done, outcome=DONE
-- 2026-12-03T11:03:04+01:00 claim task=fix-fix-fix-verify-decisions-1-1-1, slot=3, attempt=1
-- 2026-12-03T11:03:04+01:00 audit-claim task=verify-skips-rest, attempt=1
 - 2026-12-03T11:08:20+01:00 started task=fix-fix-fix-verify-decisions-1-1-1, agent=2934
 - 2026-12-03T11:08:20+01:00 started task=audit:verify-skips-rest, agent=2935
 - 2026-12-03T11:08:40+01:00 notes-added task=fix-diff-chord-delta-2, text=also the pi_yaml_diff lone-surrogate flake in pi-oracle's reply parsing
@@ -973,3 +970,7 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:11:20+01:00 fix-added task=fix-fix-verify-skips-settings-manager-1-1, source=fix-verify-skips-settings-manager-1, findings=1
 - 2026-12-03T11:11:20+01:00 audit-done task=fix-verify-skips-settings-manager-1, findings=2, fix=fix-fix-verify-skips-settings-manager-1-1
 - 2026-12-03T11:11:20+01:00 finished task=audit:fix-verify-skips-settings-manager-1, state=done, outcome=AUDITED
+- 2026-12-03T11:12:18+01:00 for-david task=verify-skips-rest, item=audit finding [other] crates/pi-js/src/json_parse.rs:36: V8's `JSON.parse` accepts numbers outside the f64 range, such as `1e400` and `-1e400`, and reads them as ±Infinity. `json_parse` rejects them with serde_json's own message, because `v8_json_parse_error` finds no V8 error and falls back to serde's. The module doc lists only lone surrogates as a remaining difference. Matching upstream needs a decision on how a `serde_json::Value` carries a non-finite number, so the Infinity validation path and its error text can be reached.
+- 2026-12-03T11:12:19+01:00 fix-added task=fix-verify-skips-rest-1, source=verify-skips-rest, findings=2
+- 2026-12-03T11:12:19+01:00 audit-done task=verify-skips-rest, findings=3, fix=fix-verify-skips-rest-1
+- 2026-12-03T11:12:19+01:00 finished task=audit:verify-skips-rest, state=done, outcome=AUDITED
