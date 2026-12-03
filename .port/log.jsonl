@@ -1813,3 +1813,7 @@
 {"time": "2026-12-03T09:58:35+01:00", "event": "claim", "task": "fix-verify-decisions-1", "slot": 2, "attempt": 1}
 {"time": "2026-12-03T09:58:35+01:00", "event": "started", "task": "fix-verify-decisions-1", "agent": 2915}
 {"time": "2026-12-03T09:58:42+01:00", "event": "notes-added", "task": "fix-verify-decisions-1", "text": "David's decisions in D1/D2; D9 classes; D3 deferred files; ModelRegistry; audited"}
+{"time": "2026-12-03T10:13:37+01:00", "event": "done", "task": "fix-verify-decisions-1", "commit": "9fbf68757ef6ecfd8bc3309a97ce13b0f048b6f2", "tests": ["(no upstream test files; check is `test -s docs/decisions-for-david.md`): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); no differential target for this task"]}
+{"time": "2026-12-03T10:13:37+01:00", "event": "finished", "task": "fix-verify-decisions-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-03T10:13:37+01:00", "event": "audit-claim", "task": "fix-verify-decisions-1", "attempt": 1}
+{"time": "2026-12-03T10:20:40+01:00", "event": "decision", "task": "verify-linux", "text": "David, 2026-12-03: stop running stuff on butbox. verify-linux is deferred and its agent cancelled; nothing of the port runs on butbox."}

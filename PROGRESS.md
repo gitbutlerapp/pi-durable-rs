@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T09:58:49+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-03T10:20:40+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 241 done, 0 failed, 1 deferred, 4 running, 4 todo, of 250.
+Tasks: 242 done, 0 failed, 2 deferred, 2 running, 4 todo, of 250.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 39 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 93 done
-- Phase 5: 22 of 30 done
+- Phase 5: 23 of 30 done
 
 ## Next
 
 Ready: none.
-Running: verify-case-map (agent 2909, slot 1), verify-golden-write (agent 2911, slot 3), verify-linux (agent 2912, slot 4), fix-verify-decisions-1 (agent 2915, slot 2).
+Running: verify-case-map (agent 2909, slot 1), verify-golden-write (agent 2911, slot 3).
 
 ## For David
 
@@ -125,9 +125,9 @@ Decided:
 
 ## Score
 
-After verify-decisions at 2026-12-03T09:54:24+01:00:
+After verify-case-map at 2026-12-03T10:19:13+01:00:
 
-- Upstream cases: 3162 of 3388 passing; 3246 ported, 142 skipped, 84 ignored.
+- Upstream cases: 3159 of 3388 passing; 3246 ported, 142 skipped, 87 ignored.
 - Differential tests: 202 of 202 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
@@ -135,17 +135,17 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
-| 2026-12-03 | 3162 to 3162 | 202 to 202 | 132 to 132 | 7 |
+| 2026-12-03 | 3162 to 3159 | 202 to 202 | 132 to 132 | 9 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
-- The score dropped at the landing of: fix-compat-golden-read-1, fix-durable-harness-tests-tools-1 (a test deleted or newly ignored).
+- The score dropped at the landing of: fix-compat-golden-read-1, fix-durable-harness-tests-tools-1, verify-case-map (a test deleted or newly ignored).
 
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 294 | 294 | 5 | 0 | 11/11 |
-| pi-ai | 649 | 647 | 578 | 2 | 69 | 55/55 |
+| pi-ai | 649 | 647 | 575 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 184 | 176 | 85 | 8 | 0/0 |
 | pi-durable | 1523 | 1521 | 1516 | 2 | 5 | 122/122 |
@@ -661,6 +661,7 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
+| fix-verify-decisions-1 | running |  |  |
 | mcp-client | done | 10 findings, fix task fix-mcp-client-1 | .port/audits/mcp-client.md |
 | mcp-oauth-2 | done | 3 findings, fix task fix-mcp-oauth-2-1 | .port/audits/mcp-oauth-2.md |
 | scenarios-provider | done | 1 findings, fix task fix-scenarios-provider-1 | .port/audits/scenarios-provider.md |
@@ -917,19 +918,17 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 | fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1 | 2026-12-03T01:03 | 1 | 181a98822 |
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | 2026-12-03T01:20 | 1 | 8570832e7 |
 | verify-decisions | 2026-12-03T09:54 | 1 | f7dad5b17 |
+| fix-verify-decisions-1 | 2026-12-03T10:13 | 1 | 9fbf68757 |
 
 ## Failed and deferred
 
 | task | status | reason | branch |
 | --- | --- | --- | --- |
 | fix-durable-sqlite-storage-2 | deferred | supervisor: not pursued. Matching upstream's microtask counts is not the contract and costs 7x per commit; the SQLite thread stays. The ordering checks moved to fix-diff-harness-crash-1 (gated scenarios). | task/fix-durable-sqlite-storage-2 |
+| verify-linux | deferred | David, 2026-12-03: stop running anything on butbox. | task/verify-linux |
 
 ## Last events
 
-- 2026-12-03T09:43:22+01:00 task-added task=verify-skips-providers, text=Recheck the phase 7 and credentials ignores in pi-ai and pi-coding-agent
-- 2026-12-03T09:43:22+01:00 task-added task=verify-skips-rest, text=Recheck the remaining skips: js-only, codemode portable, pi-durable ignores
-- 2026-12-03T09:43:22+01:00 task-added task=verify-decisions, text=Prepare the For David list for decision in one file
-- 2026-12-03T09:43:22+01:00 task-added task=verify-golden-write, text=Golden read: compare the bytes Rust and TypeScript write for every document and entry kind
 - 2026-12-03T09:43:22+01:00 task-added task=verify-linux, text=Run the workspace tests, differential tests and scenarios on Linux
 - 2026-12-03T09:43:22+01:00 decision task=guard, text=David, 2026-12-03: verify first (steps 1 to 5 of the verification plan, as tasks with audits), then the daily upstream sync, which stays on hold until he says go.
 - 2026-12-03T09:43:26+01:00 go project=pi-durable-rust
@@ -956,3 +955,7 @@ After verify-decisions at 2026-12-03T09:54:24+01:00:
 - 2026-12-03T09:58:35+01:00 claim task=fix-verify-decisions-1, slot=2, attempt=1
 - 2026-12-03T09:58:35+01:00 started task=fix-verify-decisions-1, agent=2915
 - 2026-12-03T09:58:42+01:00 notes-added task=fix-verify-decisions-1, text=David's decisions in D1/D2; D9 classes; D3 deferred files; ModelRegistry; audited
+- 2026-12-03T10:13:37+01:00 done task=fix-verify-decisions-1, commit=9fbf68757ef6ecfd8bc3309a97ce13b0f048b6f2
+- 2026-12-03T10:13:37+01:00 finished task=fix-verify-decisions-1, state=done, outcome=DONE
+- 2026-12-03T10:13:37+01:00 audit-claim task=fix-verify-decisions-1, attempt=1
+- 2026-12-03T10:20:40+01:00 decision task=verify-linux, text=David, 2026-12-03: stop running stuff on butbox. verify-linux is deferred and its agent cancelled; nothing of the port runs on butbox.

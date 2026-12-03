@@ -11048,11 +11048,11 @@ skip_limit = 10
 check = "true"
 done = "python3 scripts/check-task.py verify-linux"
 notes = "Verification after the port (David, 2026-12-03: verify first, then the daily upstream sync, which stays on hold until he says go). Step 5. Run `cargo test --workspace`, the differential tests and the scenarios on Linux, on butbox: `ssh butbox` works without a password (NixOS x86_64, 2 cores, nix, about 125 GB free; cargo only inside the flake's dev shell). Put main's current commit in ~/pdr-linux on butbox (a git bundle copied with scp, or rsync of the tree; push nowhere), enter the dev shell there (nix develop, as scripts/dev-env.sh does), build the oracle (scripts/oracle-build.sh), and run the three. Main's counts on macOS at c04e60df: cargo test --workspace 5,639 passed, 0 failed, 113 ignored; scenarios 132 of 132 checks; differential 202 of 202. Report the Linux counts and every difference from macOS, each with its cause. A Linux-only failure in Rust code or tests is a bug: fix it in your slot and land it as usual. A difference in the environment or the oracle is reported. butbox is David's machine: touch nothing outside ~/pdr-linux and stop no processes you didn't start. With 2 cores the build is slow: start long commands with nohup on butbox, writing to a log, and poll the log, so no bash call is silent for 5 minutes. Remove ~/pdr-linux at the end unless NOTES says why it should stay."
-status = "running"
+status = "deferred"
 attempts = 1
 agent = 2912
 slot = 4
-reason = ""
+reason = "David, 2026-12-03: stop running anything on butbox."
 minutes = 300
 
 [[task]]
@@ -11078,10 +11078,10 @@ skip_limit = 10
 check = "test -s docs/decisions-for-david.md"
 done = "python3 scripts/check-task.py fix-verify-decisions-1"
 notes = "Fix the findings of the audit of verify-decisions (.port/audits/verify-decisions.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] docs/decisions-for-david.md:179: PROGRESS.md \"For David\" has the item \"2026-12-02 ca-model-runtime-tests-2: ModelRegistry (model-registry.ts) is out of scope, so model_runtime_modify_models_compat.rs calls the runtime methods that ModelRegistry forwards to\". The document doesn't have it anywhere. D9 lists only that task's `SessionManager`, `createAgentSession` and `AgentSession` stand-ins, and neither \"Already resolved\" nor \"Nothing to decide\" mentions ModelRegistry.\n- [bug] docs/decisions-for-david.md:201: In sync/paths.toml at the commit, most files D9 copies from are class \"out\", which is never ported, not class \"later\", which is phase 7. These are packages/chord/src/host/ctx.ts and Chord's registries (rule `^packages/chord/(src|test)/`), packages/ai/src/compat.ts (rule `(bun-oauth|compat|cli)`), and coding-agent utils/json.ts, utils/pi-user-agent.ts, session-manager.ts, sdk.ts and agent-session.ts (rule `^packages/coding-agent/`). Option a says \"Leave them until phase 7 ports the files\", but phase 7 never ports those, so their copies would never be replaced. Option c (line 203), \"Port the source files now as tasks\", would port out-of-scope code, which PLAN.md section 11 decision 9 rules out. Only github-copilot-headers.ts, openrouter-cost.ts, radius.ts and openrouter.ts are phase 7.\n- [bug] docs/decisions-for-david.md:10-33: D1 presents the patch question as fully open and doesn't say that David already decided it on 2026-12-01 (PLAN.md section 11, decision 1): try upstream first, and carry a change in `patches/` if upstream hasn't accepted it \"by the time porting reaches its file\". The recommendation at line 32 moves that fallback point to \"by the time the switch starts\" without saying it differs from his decision.\n- [bug] docs/decisions-for-david.md:48: D2 option a, \"Go now, while the verify tasks run\", goes against David's order of 2026-12-03 in this task's own notes: verify first, then the daily sync, which stays on hold until he says go. The entry doesn't mention that order, so it offers an option he has already ruled out.\n- [missing-check] docs/decisions-for-david.md:61: The standing item says that upstream files made up entirely of live tests are class \"deferred\" in sync/paths.toml. D3 counts only the 7 ignored Rust tests. It leaves out the 27 deferred upstream files that need credentials: packages/durable/test/provider-session-cache-e2e and system-order-cache-e2e, and 25 pi-ai live, e2e and smoke files. Those files aren't ported, so option a (\"sets the two variables for one run\") would not run them, and its cost leaves out porting them.\nSupervisor (sent as a steer): D1 and D2 state David's earlier decisions and drop options he ruled out; D9 per copy with its paths.toml class (out = never ported); D3 counts the 27 deferred credential files; add ModelRegistry; fix the resolved count; audited.\n"
-status = "running"
+status = "done"
 attempts = 1
-agent = 2915
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 minutes = 180
 
