@@ -6,17 +6,17 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-03T09:43:26+01:00.
 
-Tasks: 252 done, 0 failed, 2 deferred, 2 running, 2 todo, of 258.
+Tasks: 252 done, 0 failed, 2 deferred, 2 running, 3 todo, of 259.
 - Phase 0: 11 of 11 done
 - Phase 1: 39 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 93 of 94 done
-- Phase 5: 33 of 36 done
+- Phase 5: 33 of 37 done
 
 ## Next
 
-Ready: fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
+Ready: fix-verify-skips-providers-1, fix-durable-harness-tests-hooks-2, fix-diff-chord-delta-2.
 Running: fix-verify-golden-write-1 (agent 2932, slot 4), fix-fix-fix-verify-decisions-1-1-1 (agent 2934, slot 3).
 
 ## For David
@@ -105,6 +105,8 @@ Found during the port:
 - 2026-12-03 verify-skips-providers: 7 credentials cases need ANTHROPIC_API_KEY or ANTHROPIC_OAUTH_TOKEN to run live. 6 of them now have tests that check the same behaviour without a key. The 7th, the thinking-disable end-to-end case, checks how Anthropic's server behaves, which a fixture cannot reproduce.
 - 2026-12-03 verify-skips-rest: sqlite-storage "scans of another limit compile nothing once their statements are prepared": I ran it again and it still fails with [1, 4] under SQLite 3.54. Upstream fails the same way under the dev shell's Node. Only the cost of recompiling statements differs, not the results. David decides whether to accept this or report it upstream.
 - 2026-12-03 verify-skips-rest: pi-js json_parse rejects an out-of-range number such as `1e400` ("number out of range"), where JSON.parse returns Infinity. A tool call with such an argument therefore gets an argumentsError in Rust, while upstream's validator sees Infinity. A number schema fails in both, with different text. A schema that doesn't constrain the type runs the tool upstream and fails in Rust. A serde_json::Value can't hold Infinity, so matching upstream needs David's decision.
+- 2026-12-03 verify-skips-providers: audit finding [other] Many skip reasons say "port with a provider task" or "port with an OAuth flows task" for providers and flows the app never uses. Their reason should say the skip stays, for example "stays: phase 7, the app uses only anthropic and openai-codex". The files are anthropic_strict_tool_fallback.rs:736, cache_retention.rs (the 17 openai-responses and openai-completions ignores), fetch_option.rs:163/184/224/264/284, identity.rs:421/449/475/553, oauth_auth.rs (8 ignores), pre_generation_error.rs:73, provider_error_body_passthrough.rs:25, provider_error_body_regression.rs:172/193/226/249/287, provider_error_response.rs:200/210/220/240, sampling_options.rs (15 ignores), streaming_tool_arguments.rs:524-596 (9 ignores) and transcript_tool_changes.rs (17 ignores), all under crates/pi-ai/tests/upstream/. In crates/pi-coding-agent/tests/upstream/ they are model_runtime_auth_options.rs:262/337, model_runtime_classifiers.rs:230 and model_runtime_images.rs:178/515. Their 96 rows in sync/case-map.toml say the same. I checked the claims these reasons make, and they hold. The app's ACCOUNT_PROVIDERS are ["anthropic", "openai-codex"] (protocol.generated.ts:12). Sign-in uses catalog.getProvider(p).auth.oauth (accounts/setup.ts:19). Neither the app nor pi-durable calls getAuthOptions or isUsingSubscription. Codex sends no prompt_cache_retention and no samplingParams.
+- 2026-12-03 verify-skips-providers: audit finding [other] crates/pi-ai/tests/upstream/fetch_option.rs:284, provider_error_body_passthrough.rs:25, crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:230, model_runtime_images.rs:178/515: these openrouter image reasons say "the app's providers have no image models". The catalog behind codemode `models.generateImages` holds every built-in image provider (openrouter, openai, github-copilot, opencode, vercel-ai-gateway, cloudflare-workers-ai), and they authenticate with env keys. Whether any of those keys is set for the app server is for David to say. I did not read credentials. Until he does, the reason should not claim the app has no image models.
 
 Decided:
 
@@ -669,7 +671,7 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
-| verify-skips-providers | running |  |  |
+| verify-skips-providers | done | 5 findings, fix task fix-verify-skips-providers-1 | .port/audits/verify-skips-providers.md |
 | verify-skips-resource-loader | done | 1 findings, fix task fix-verify-skips-resource-loader-1 | .port/audits/verify-skips-resource-loader.md |
 | verify-skips-rest | running |  |  |
 | verify-skips-settings-manager | done | 1 findings | .port/audits/verify-skips-settings-manager.md |
@@ -940,11 +942,6 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 
 ## Last events
 
-- 2026-12-03T10:54:11+01:00 finished task=fix-verify-case-map-1, state=done, outcome=DONE
-- 2026-12-03T10:54:12+01:00 claim task=fix-verify-skips-settings-manager-1, slot=1, attempt=1
-- 2026-12-03T10:54:12+01:00 claim task=fix-verify-skips-resource-loader-1, slot=2, attempt=1
-- 2026-12-03T10:54:12+01:00 audit-claim task=fix-fix-verify-decisions-1-1, attempt=1
-- 2026-12-03T10:57:12+01:00 started task=fix-verify-skips-settings-manager-1, agent=2929
 - 2026-12-03T10:57:12+01:00 started task=fix-verify-skips-resource-loader-1, agent=2930
 - 2026-12-03T10:57:12+01:00 started task=audit:fix-fix-verify-decisions-1-1, agent=2931
 - 2026-12-03T10:58:06+01:00 done task=verify-skips-providers, commit=9f58395f5d69015701bdf730ecdfbac03f2a69f9
@@ -970,3 +967,8 @@ After fix-verify-skips-settings-manager-1 at 2026-12-03T11:08:19+01:00:
 - 2026-12-03T11:08:50+01:00 finished task=fix-verify-skips-resource-loader-1, state=done, outcome=DONE
 - 2026-12-03T11:08:51+01:00 done task=fix-verify-skips-settings-manager-1, commit=3b558141a0d6ea6fde7caad5f997eaa902dfa8d2
 - 2026-12-03T11:08:51+01:00 finished task=fix-verify-skips-settings-manager-1, state=done, outcome=DONE
+- 2026-12-03T11:08:51+01:00 for-david task=verify-skips-providers, item=audit finding [other] Many skip reasons say "port with a provider task" or "port with an OAuth flows task" for providers and flows the app never uses. Their reason should say the skip stays, for example "stays: phase 7, the app uses only anthropic and openai-codex". The files are anthropic_strict_tool_fallback.rs:736, cache_retention.rs (the 17 openai-responses and openai-completions ignores), fetch_option.rs:163/184/224/264/284, identity.rs:421/449/475/553, oauth_auth.rs (8 ignores), pre_generation_error.rs:73, provider_error_body_passthrough.rs:25, provider_error_body_regression.rs:172/193/226/249/287, provider_error_response.rs:200/210/220/240, sampling_options.rs (15 ignores), streaming_tool_arguments.rs:524-596 (9 ignores) and transcript_tool_changes.rs (17 ignores), all under crates/pi-ai/tests/upstream/. In crates/pi-coding-agent/tests/upstream/ they are model_runtime_auth_options.rs:262/337, model_runtime_classifiers.rs:230 and model_runtime_images.rs:178/515. Their 96 rows in sync/case-map.toml say the same. I checked the claims these reasons make, and they hold. The app's ACCOUNT_PROVIDERS are ["anthropic", "openai-codex"] (protocol.generated.ts:12). Sign-in uses catalog.getProvider(p).auth.oauth (accounts/setup.ts:19). Neither the app nor pi-durable calls getAuthOptions or isUsingSubscription. Codex sends no prompt_cache_retention and no samplingParams.
+- 2026-12-03T11:08:51+01:00 for-david task=verify-skips-providers, item=audit finding [other] crates/pi-ai/tests/upstream/fetch_option.rs:284, provider_error_body_passthrough.rs:25, crates/pi-coding-agent/tests/upstream/model_runtime_classifiers.rs:230, model_runtime_images.rs:178/515: these openrouter image reasons say "the app's providers have no image models". The catalog behind codemode `models.generateImages` holds every built-in image provider (openrouter, openai, github-copilot, opencode, vercel-ai-gateway, cloudflare-workers-ai), and they authenticate with env keys. Whether any of those keys is set for the app server is for David to say. I did not read credentials. Until he does, the reason should not claim the app has no image models.
+- 2026-12-03T11:08:51+01:00 fix-added task=fix-verify-skips-providers-1, source=verify-skips-providers, findings=3
+- 2026-12-03T11:08:51+01:00 audit-done task=verify-skips-providers, findings=5, fix=fix-verify-skips-providers-1
+- 2026-12-03T11:08:51+01:00 finished task=audit:verify-skips-providers, state=done, outcome=AUDITED
