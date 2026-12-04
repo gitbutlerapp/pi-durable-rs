@@ -173,10 +173,11 @@ macro_rules! test_name {
             .1
     };
 }
+pub(crate) use test_name;
 
 /// Runs `body` in a child process that runs only the test `test`, for a test that changes process-wide state. In
-/// that child, runs `body` itself.
-async fn in_own_process(test: &str, body: impl Future<Output = ()>) {
+/// that child, runs `body` itself. codemode_models.rs uses it too.
+pub(crate) async fn in_own_process(test: &str, body: impl Future<Output = ()>) {
     if std::env::var(OWN_PROCESS_VAR).as_deref() == Ok(test) {
         body.await;
         return;
@@ -215,7 +216,7 @@ impl Drop for EnvVarGuard {
     }
 }
 
-fn set_env_var(name: &str, value: Option<&str>) {
+pub(crate) fn set_env_var(name: &str, value: Option<&str>) {
     // SAFETY: only tests that run in a process of their own change the environment, so no other thread reads it.
     unsafe {
         match value {

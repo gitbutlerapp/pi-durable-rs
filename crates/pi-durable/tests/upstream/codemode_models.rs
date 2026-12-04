@@ -523,6 +523,7 @@ mod rust_port {
     use pi_coding_agent::core::model_runtime::{CreateModelRuntimeOptions, ModelRuntime};
 
     use super::*;
+    use crate::env_node::{in_own_process, set_env_var, test_name};
 
     /// The key the runtime reads from its environment. Not a real key: every request goes to [`TypeSafeServer`].
     const TYPESAFE_API_KEY: &str = "sk-typesafe-test";
@@ -599,15 +600,6 @@ mod rust_port {
         }
     }
 
-    /// Sets TYPESAFE_API_KEY for the process, once, as the app's environment has it. It replaces a real key a shell
-    /// may export, so no request of this test binary can authenticate with the real service.
-    fn set_typesafe_env_key() {
-        static SET: std::sync::Once = std::sync::Once::new();
-        // SAFETY: no other test of this target reads or writes TYPESAFE_API_KEY, and the runtime reads it only
-        // through `std::env::var`, which takes the same lock of std's as `set_var`.
-        SET.call_once(|| unsafe { std::env::set_var("TYPESAFE_API_KEY", TYPESAFE_API_KEY) });
-    }
-
     /// A runtime with the built-in providers, whose models.json routes the typesafe provider to `base_url`, and the
     /// chat's faux provider for the conversation's own model.
     async fn create_runtime(
@@ -642,70 +634,81 @@ mod rust_port {
     #[tokio::test]
     async fn classifies_with_the_built_in_typesafe_provider_of_a_model_runtime_configured_from_its_environment()
      {
-        set_typesafe_env_key();
-        let server = start_typesafe_server().await;
-        let chat = models_chat();
-        let (runtime, _dir) = create_runtime(&chat, &server.base_url).await;
+        // The test sets TYPESAFE_API_KEY, as the app's environment has it, so it runs in a process of its own:
+        // the test binary's other tests share its process and run in parallel. The fake key replaces a real key a
+        // shell may export, so no request can authenticate with the real service.
+        in_own_process(
+            test_name!(
+                classifies_with_the_built_in_typesafe_provider_of_a_model_runtime_configured_from_its_environment
+            ),
+            async {
+                set_env_var("TYPESAFE_API_KEY", Some(TYPESAFE_API_KEY));
+            let server = start_typesafe_server().await;
+            let chat = models_chat();
+            let (runtime, _dir) = create_runtime(&chat, &server.base_url).await;
 
-        let ran = run_with_models(
-            &chat,
-            r#"const model = await models.getModelOfType("classifier", "typesafe", "jev-latest");
-			const available = await models.getAvailableOfType("classifier", "typesafe");
-			const result = await models.classify(model, {
-				state: { text: "hi" },
-				questions: { good: { type: "bool", instructions: "Is it good?", criteria: { true: "yes", false: "no" } } },
-			});
-			return [model.api, available.map((m) => m.id).includes("jev-latest"), result.stopReason, result.answers, result.errorMessage ?? null];"#,
-            None,
-            HarnessModels::Models(runtime),
+            let ran = run_with_models(
+                &chat,
+                r#"const model = await models.getModelOfType("classifier", "typesafe", "jev-latest");
+    			const available = await models.getAvailableOfType("classifier", "typesafe");
+    			const result = await models.classify(model, {
+    				state: { text: "hi" },
+    				questions: { good: { type: "bool", instructions: "Is it good?", criteria: { true: "yes", false: "no" } } },
+    			});
+    			return [model.api, available.map((m) => m.id).includes("jev-latest"), result.stopReason, result.answers, result.errorMessage ?? null];"#,
+                None,
+                HarnessModels::Models(runtime),
+            )
+            .await;
+
+            assert_eq!(
+                parse(&ran.text),
+                json!([
+                    "typesafe-system-one",
+                    true,
+                    "stop",
+                    { "good": { "type": "bool", "probability": 0.8 } },
+                    null,
+                ])
+            );
+            let requests = server.requests.lock().clone();
+            assert_eq!(requests.len(), 1);
+            let request = &requests[0];
+            assert_eq!(request.method, "POST");
+            assert_eq!(request.path, "/v1/systemone");
+            assert_eq!(
+                request.headers.get("authorization").unwrap(),
+                &format!("Bearer {TYPESAFE_API_KEY}")
+            );
+            assert_eq!(
+                request.headers.get("content-type").unwrap(),
+                "application/json"
+            );
+            // The request TypeSafe's System One API gets: the bool question goes out as `noul`.
+            assert_eq!(
+                request.body,
+                json!({
+                    "model": "jev-latest",
+                    "state": { "text": "hi" },
+                    "questions": {
+                        "good": {
+                            "type": "noul",
+                            "instructions": "Is it good?",
+                            "criteria": { "true": "yes", "false": "no" },
+                        },
+                    },
+                })
+            );
+            assert_calls(
+                &ran.message,
+                json!([{ "name": "models.classify", "status": "ok" }]),
+            );
+            // The Harness counts the usage the service reported under the internal tool.
+            let tool_usage = &ran.usage.unwrap()["tools"]["pi.codemode.models.classify"];
+            assert_eq!(tool_usage["input"], json!(300));
+            assert_eq!(tool_usage["output"], json!(20));
+            },
         )
         .await;
-
-        assert_eq!(
-            parse(&ran.text),
-            json!([
-                "typesafe-system-one",
-                true,
-                "stop",
-                { "good": { "type": "bool", "probability": 0.8 } },
-                null,
-            ])
-        );
-        let requests = server.requests.lock().clone();
-        assert_eq!(requests.len(), 1);
-        let request = &requests[0];
-        assert_eq!(request.method, "POST");
-        assert_eq!(request.path, "/v1/systemone");
-        assert_eq!(
-            request.headers.get("authorization").unwrap(),
-            &format!("Bearer {TYPESAFE_API_KEY}")
-        );
-        assert_eq!(
-            request.headers.get("content-type").unwrap(),
-            "application/json"
-        );
-        // The request TypeSafe's System One API gets: the bool question goes out as `noul`.
-        assert_eq!(
-            request.body,
-            json!({
-                "model": "jev-latest",
-                "state": { "text": "hi" },
-                "questions": {
-                    "good": {
-                        "type": "noul",
-                        "instructions": "Is it good?",
-                        "criteria": { "true": "yes", "false": "no" },
-                    },
-                },
-            })
-        );
-        assert_calls(
-            &ran.message,
-            json!([{ "name": "models.classify", "status": "ok" }]),
-        );
-        // The Harness counts the usage the service reported under the internal tool.
-        let tool_usage = &ran.usage.unwrap()["tools"]["pi.codemode.models.classify"];
-        assert_eq!(tool_usage["input"], json!(300));
-        assert_eq!(tool_usage["output"], json!(20));
     }
 }
