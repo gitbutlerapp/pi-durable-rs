@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T04:10:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T04:15:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 263 done, 0 failed, 2 deferred, 1 running, 0 todo, of 266.
+Tasks: 263 done, 0 failed, 2 deferred, 1 running, 10 todo, of 276.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 95 of 96 done
-- Phase 5: 41 of 42 done
+- Phase 5: 41 of 52 done
 
 ## Next
 
-Ready: none.
+Ready: d1-patch-layer, d7-mcp-scenarios, d9-copy-mappings, d3-live-tests-prep.
 Running: fix-fix-diff-harness-crash-2-1 (agent 3159, slot 1).
 
 ## For David
@@ -959,7 +959,6 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 ## Last events
 
-- 2026-12-04T00:54:38+01:00 audit-claim task=fix-verify-golden-write-1, attempt=1
 - 2026-12-04T00:54:38+01:00 started task=audit:fix-verify-golden-write-1, agent=3147
 - 2026-12-04T00:57:17+01:00 audit-done task=fix-verify-golden-write-1, findings=0, fix=
 - 2026-12-04T00:57:17+01:00 finished task=audit:fix-verify-golden-write-1, state=done, outcome=AUDITED
@@ -989,3 +988,4 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 - 2026-12-04T03:42:51+01:00 started task=fix-fix-diff-harness-crash-2-1, agent=3159
 - 2026-12-04T03:44:35+01:00 audit-done task=fix-diff-harness-crash-2, findings=0, fix=
 - 2026-12-04T03:44:35+01:00 finished task=audit:fix-diff-harness-crash-2, state=done, outcome=AUDITED
+- 2026-12-04T04:15:20+01:00 decision task=verify-decisions, text=docs/decisions-for-david.md answered with the recommendations as defaults, not confirmed by David (chat 655638, 2026-12-04): keep as deviations D5 a, D6 a, D8 a, D10 a, D11 a, D12 a; do now D1 a (patches/, no upstream PRs), D7 a, D9 b; wait for David D3 a (prepare only: port the Anthropic and Codex cases of the deferred live-test files, ignored for credentials), D4 a (an agent app change; don't touch ~/code/agent), D13 a. Tasks added: d1-patch-layer, d1-patch-1, d1-patch-2, d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d7-mcp-scenarios, d9-copy-mappings, d3-live-tests-prep.

@@ -11594,3 +11594,324 @@ agent = 3159
 slot = 1
 reason = ""
 
+[[task]]
+id = "d1-patch-layer"
+title = "Set up patches/ for the app's pi-durable changes"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 248
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d1-patch-layer"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a: carry the app's six pi-durable patch changes in patches/, one commit per change, re-applied by the sync; no upstream PRs (David does those). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. This task builds the layer and changes no Rust behaviour; six tasks d1-patch-1..6 then carry one change each. Do: (1) Split the app's dist patch into six TypeScript source patches against ~/code/pi at the pin (read ~/code/pi only through git: git -C ~/code/pi show <pin>:<path>; never edit it), patches/ts/0N-<name>.patch, one per change, that apply cleanly in order to the pin's packages/durable/src and, built, reproduce what the app's patched dist does. Check that by building the patched oracle and diffing its dist against the app's patched dist (node_modules of ~/code/agent/server, read only) or the patch itself. (2) Make scripts/oracle-build.sh build the oracle from the pin plus patches/ts/ in order (its cache key must include the patches), so every differential test, compat test, scenario recording and golden script compares Rust with the app's patched TypeScript. Keep a way to build the unpatched oracle for the sync's own checks if the scripts need it. (3) Decide and implement how an upstream test case whose expectation a patch changes is recorded: a case-map state or reason that names the patch (for example `patched: 01-codemode-section`), its Rust test asserting the patched behaviour with upstream's inputs; port-check and score.py must accept it and count it, and a missing or stale patch reason must fail the check. Document it in PORTING.md. (4) patches/README.md: one section per change (what it changes, the upstream files and Rust files it touches, its TS patch, the Rust commit that carries it, filled in by d1-patch-N), and the sync procedure: when an upstream commit touches a patched file, port it, re-apply the TS patch (fix it if it no longer applies) and check the Rust change still holds. Add that procedure to RUNBOOK.md \"After the port\" and an item to sync/checklist.md. (5) Nothing changes for any test yet: with all six TS patches applied, record which existing differential tests, compat tests, scenarios and upstream cases now differ from Rust, and list them per change in patches/README.md for d1-patch-N to fix. To keep main green, this task's oracle change may only land together with the Rust changes, so land the layer with the oracle building the pin plus the patches listed in patches/series, and leave patches/series empty here; each d1-patch-N adds its patch to series in the same commit as its Rust change. This task may edit sync/ and the scripts."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 240
+
+
+[[task]]
+id = "d1-patch-1"
+title = "Carry the app's patch change 1: codemode-section"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = [
+  "d1-patch-layer",
+]
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 247
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d1-patch-1"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 1 of 6: the codemode section lists only the tools the model isn't offered directly, with the patch's new intro text (codemode/codemode.ts, codemode/describe.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/01-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 180
+
+
+[[task]]
+id = "d1-patch-2"
+title = "Carry the app's patch change 2: compaction-continuation"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = [
+  "d1-patch-layer",
+]
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 247
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d1-patch-2"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 2 of 6: a compaction summary continues the conversation's cached request: the same messages, tools and cache retention, toolChoice \"none\", a continuation prompt with the kept start up to 500 characters; overflow keeps the transcript form; new settings compaction.instructions and summaryNote; durationMs in the compaction entry's data and startedAt in its checkpoint (harness/compaction.ts, generation.ts, types.ts, entries.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/02-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 300
+
+
+[[task]]
+id = "d1-patch-3"
+title = "Carry the app's patch change 3: tool-state-changes"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = [
+  "d1-patch-layer",
+]
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 247
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d1-patch-3"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 3 of 6: planSystemEntries uses pi-ai's getToolStateChanges, so only changed tools are declared again and each request is a pure append to the cached prompt (harness/prompt.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/03-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 180
+
+
+[[task]]
+id = "d1-patch-4"
+title = "Carry the app's patch change 4: cache-retention"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = [
+  "d1-patch-layer",
+]
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 247
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d1-patch-4"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 4 of 6: per-conversation cacheRetention in AgentState and AgentChange, stored in pi.agent and sent with each request (types.ts, harness/types.ts, harness/agent.ts, generation.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/04-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 180
+
+
+[[task]]
+id = "d1-patch-5"
+title = "Carry the app's patch change 5: context-retention"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = [
+  "d1-patch-layer",
+]
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 247
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d1-patch-5"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 5 of 6: the scheduler cap contextRetentionBytes (an LRU of kept conversation contexts; the app sets 128 MiB) and dropping the context of a conversation that sleeps on a signal (harness/scheduler.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/05-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 240
+
+
+[[task]]
+id = "d1-patch-6"
+title = "Carry the app's patch change 6: hooks-each"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = [
+  "d1-patch-layer",
+]
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 247
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d1-patch-6"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 6 of 6: hooks.each(name, invoke, task?), and beforeRequest hooks get model and streamOptions (harness/types.ts, generation.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/06-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 180
+
+
+[[task]]
+id = "d7-mcp-scenarios"
+title = "Add MCP scenarios through the in-memory transport"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 246
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d7-mcp-scenarios"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D7 a: add one or two end-to-end scenarios in which a tool call goes to an MCP server's tool, through pi-mcp's in-memory transport, recorded with the oracle against TypeScript like the other 44 scenarios (fixtures/scenarios, oracle/run-scenario.mjs, crates/pi-durable/tests/scenarios, scripts/record-scenarios.sh). Cover what the app uses: listing an MCP server's tools into the agent, a call with a result, and a call that errors; if the app's MCP use goes through codemode, cover that path too (check ~/code/agent read only for how its server connects MCP servers to the Harness). The provider, storage and harness checks of the new scenarios must match TypeScript and join fixtures/scenarios/protected.txt. If the in-memory transport can't express something the app needs, say so in NOTES. This task may edit fixtures/ and the oracle adapters."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 180
+
+
+[[task]]
+id = "d9-copy-mappings"
+title = "Map the copied upstream functions in sync/paths.toml"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 246
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d9-copy-mappings"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D9 b: docs/decisions-for-david.md D9 lists the copies of upstream code that no task owns (written into other files with a comment naming the source). For each copy that still exists on main (some, like openrouter-cost, are now ported files of their own; check each), add a partial mapping in sync/paths.toml from the upstream file to the Rust file that holds the copy, naming the copied functions, so the sync ports upstream changes to them. For a class \"out\" file the mapping covers only the copied functions and the rest of the file stays out; for a class \"later\" file, map the copy the same way. Check the copy against upstream at the pin while you are there: a copy that differs from upstream at the pin is a bug to fix in this task, with a test. Make sure scripts/upstream.sh status (or whatever the sync uses to find changes) picks up a change to a mapped function's file, and that cases.py and port-check accept the new rows. Update D9 in docs/decisions-for-david.md to say it is done. This task may edit sync/paths.toml."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 180
+
+
+[[task]]
+id = "d3-live-tests-prep"
+title = "Port the Anthropic and Codex cases of the deferred live-test files"
+phase = 5
+kind = "tool"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 245
+audit = true
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py d3-live-tests-prep"
+notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D3 a: prepare the supervised live session; the session itself waits for David's time and credentials, so run nothing live and read no credentials. sync/paths.toml marks 27 upstream test files as class \"deferred\" because they need credentials (provider-session-cache-e2e and system-order-cache-e2e in packages/durable/test, and 25 pi-ai live, e2e and smoke files such as stream.test.ts and anthropic-long-cache-retention-e2e.test.ts). Port every case of these files that runs against anthropic or openai-codex (the app's two providers), each as #[ignore = \"credentials: <the variables it needs>\"], with upstream's assertions, so `cargo test -- --ignored` with the variables set runs them live. Cases for other providers get a case-map row as ignored, phase 7, with a stays reason. Map the files in sync/paths.toml to their Rust files and give every case its case-map row. Write docs/live-session.md: the exact commands David runs, which variables each needs, the OAuth logins through the Rust flows, connecting the app's MCP servers, and how to record a few real streams as fixtures. Never send a real request in this task: a test that runs by default must not need a key. This task may edit sync/."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 240
+
