@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:05:14+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:13:04+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 263 done, 0 failed, 2 deferred, 4 running, 9 todo, of 278.
+Tasks: 264 done, 0 failed, 2 deferred, 3 running, 9 todo, of 278.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 41 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 95 of 97 done
+- Phase 4: 96 of 97 done
 - Phase 5: 41 of 52 done
 
 ## Next
 
 Ready: fix-durable-env-node-tests-2, fix-codemode-execution-2, d3-live-tests-prep.
-Running: fix-fix-diff-harness-crash-2-1 (agent 3159, slot 1), d1-patch-layer (agent 3160, slot 2), d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4).
+Running: d1-patch-layer (agent 3160, slot 2), d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4).
 
 ## For David
 
@@ -645,6 +645,7 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 | fix-fix-ai-auth-1-1 | done | 0 findings | .port/audits/fix-fix-ai-auth-1-1.md |
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
+| fix-fix-diff-harness-crash-2-1 | todo |  |  |
 | fix-fix-durable-harness-tests-ownership-4-1 | done | 5 findings, fix task fix-fix-fix-durable-harness-tests-ownership-4-1-1 | .port/audits/fix-fix-durable-harness-tests-ownership-4-1.md |
 | fix-fix-durable-harness-tests-signals-1-1 | done | 6 findings, fix task fix-fix-fix-durable-harness-tests-signals-1-1-1 | .port/audits/fix-fix-durable-harness-tests-signals-1-1.md |
 | fix-fix-durable-harness-tests-telemetry-1-1 | done | 0 findings | .port/audits/fix-fix-durable-harness-tests-telemetry-1-1.md |
@@ -949,6 +950,7 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 | fix-fix-verify-skips-rest-1-1 | 2026-12-04T01:20 | 1 | 30867696e |
 | fix-diff-harness-crash-2 | 2026-12-04T03:42 | 1 | a9dee9a8c |
 | fix-fix-fix-verify-skips-providers-1-1-1 | 2026-12-04T02:49 | 1 | 996fe5d2d |
+| fix-fix-diff-harness-crash-2-1 | 2026-12-04T06:13 | 1 | f13f08f2d |
 
 ## Failed and deferred
 
@@ -959,8 +961,6 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 
 ## Last events
 
-- 2026-12-04T01:20:51+01:00 started task=audit:fix-fix-verify-skips-providers-1-1, agent=3151
-- 2026-12-04T01:21:28+01:00 fix-added task=fix-diff-harness-crash-2, source=diff-harness-crash, findings=1
 - 2026-12-04T01:21:31+01:00 claim task=fix-diff-harness-crash-2, slot=1, attempt=1
 - 2026-12-04T01:21:31+01:00 started task=fix-diff-harness-crash-2, agent=3153
 - 2026-12-04T01:23:33+01:00 fix-added task=fix-fix-fix-verify-skips-providers-1-1-1, source=fix-fix-verify-skips-providers-1-1, findings=1
@@ -989,3 +989,5 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 - 2026-12-04T05:39:57+01:00 fix-added task=fix-codemode-execution-2, source=codemode-execution, findings=1
 - 2026-12-04T05:40:32+01:00 stall key=no-landing:2026-12-04T03:22:31+01:00, text=no landing since 2026-12-04T03:22+01:00 while 4 agents work
 - 2026-12-04T06:01:39+01:00 fix-added task=fix-durable-env-node-tests-2, source=durable-env-node-tests, findings=1
+- 2026-12-04T06:13:04+01:00 done task=fix-fix-diff-harness-crash-2-1, commit=f13f08f2dfca6669b962e3274cec19fe26cf318f
+- 2026-12-04T06:13:04+01:00 finished task=fix-fix-diff-harness-crash-2-1, state=done, outcome=DONE

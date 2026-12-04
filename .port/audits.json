@@ -789,5 +789,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "0 findings"
+ },
+ "fix-fix-diff-harness-crash-2-1": {
+  "status": "todo",
+  "commit": "f13f08f2dfca6669b962e3274cec19fe26cf318f",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
