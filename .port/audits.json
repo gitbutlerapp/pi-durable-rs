@@ -833,10 +833,10 @@
   "result": ""
  },
  "d1-patch-3": {
-  "status": "todo",
+  "status": "running",
   "commit": "ba52a84f69e44397fcf7bc0109de5a1a9dec54a2",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }
