@@ -2110,3 +2110,5 @@
 {"time": "2026-12-04T08:56:51+01:00", "event": "fix-added", "task": "fix-fix-durable-env-node-tests-2-1", "source": "fix-durable-env-node-tests-2", "findings": 3}
 {"time": "2026-12-04T08:56:51+01:00", "event": "audit-done", "task": "fix-durable-env-node-tests-2", "findings": 5, "fix": "fix-fix-durable-env-node-tests-2-1"}
 {"time": "2026-12-04T08:56:51+01:00", "event": "finished", "task": "audit:fix-durable-env-node-tests-2", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-04T09:16:22+01:00", "event": "stop", "agents": 7}
+{"time": "2026-12-04T09:18:56+01:00", "event": "paused", "text": "David (09:16): stop everything, he reboots the machine (fseventsd at 100% CPU). Agents 3165, 3175, 3178 and 3180 cancelled and set back to todo with resume notes; watches 305 to 307 cancelled; WIP committed on the task branches; slots kept."}

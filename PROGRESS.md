@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T09:10:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T09:18:56+01:00; do not edit.
 
 ## Status
 
-The port is running since 2026-12-03T23:40:21+01:00.
+The port is stopped since 2026-12-04T09:16:22+01:00.
 
-Tasks: 272 done, 0 failed, 2 deferred, 4 running, 5 todo, of 283.
+Tasks: 272 done, 0 failed, 2 deferred, 0 running, 9 todo, of 283.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,7 @@ Tasks: 272 done, 0 failed, 2 deferred, 4 running, 5 todo, of 283.
 
 ## Next
 
-Ready: fix-fix-durable-env-node-tests-2-1, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
-Running: d1-patch-4 (agent 3175, slot 4), d1-patch-5 (agent 3178, slot 1), sqlite-answer-order (agent 3165, slot 2), env-watch-compare (agent 3180, slot 3).
+Ready: fix-fix-durable-env-node-tests-2-1, env-watch-compare, sqlite-answer-order, d1-patch-4, d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
 
 ## For David
 
@@ -178,7 +177,7 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 | pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1649 | 0 | 3 | 0 | 0 | 581 |
+| pi-durable | 1523 | 1649 | 0 | 3 | 0 | 0 | 583 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -979,8 +978,6 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 
 ## Last events
 
-- 2026-12-04T08:09:51+01:00 started task=d1-patch-4, agent=3175
-- 2026-12-04T08:09:51+01:00 started task=audit:d1-patch-1, agent=3176
 - 2026-12-04T08:11:42+01:00 audit-done task=d1-patch-1, findings=0, fix=
 - 2026-12-04T08:11:42+01:00 finished task=audit:d1-patch-1, state=done, outcome=AUDITED
 - 2026-12-04T08:32:38+01:00 decision task=d1-patch-3, text=check-task.py now reruns the env watch cases like land.sh (6d7f1035), closing the gap that failed d1-patch-3's landing; its retry continues from d7eadcde.
@@ -1009,3 +1006,5 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 - 2026-12-04T08:56:51+01:00 fix-added task=fix-fix-durable-env-node-tests-2-1, source=fix-durable-env-node-tests-2, findings=3
 - 2026-12-04T08:56:51+01:00 audit-done task=fix-durable-env-node-tests-2, findings=5, fix=fix-fix-durable-env-node-tests-2-1
 - 2026-12-04T08:56:51+01:00 finished task=audit:fix-durable-env-node-tests-2, state=done, outcome=AUDITED
+- 2026-12-04T09:16:22+01:00 stop agents=7
+- 2026-12-04T09:18:56+01:00 paused text=David (09:16): stop everything, he reboots the machine (fseventsd at 100% CPU). Agents 3165, 3175, 3178 and 3180 cancelled and set back to todo with resume notes; watches 305 to 307 cancelled; WIP committed on the task branches; slots kept.
