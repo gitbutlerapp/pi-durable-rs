@@ -9,9 +9,10 @@
 //! - Rust on TypeScript's file: TypeScript writes and Rust resumes.
 //! - TypeScript on Rust's file: Rust writes and TypeScript resumes.
 //!
-//! Rust's run until the crash must equal TypeScript's (requests, commits, events, `stopped.json` and the crashed file's
-//! dump), and both resumed runs must equal the reference: requests, commits, events and dump, as
-//! the harness stage compares them.
+//! Rust's run until the crash must equal TypeScript's (requests, commits, events, MCP messages, `stopped.json` and the
+//! crashed file's dump), and both resumed runs must equal the reference: requests, commits, events, MCP messages and
+//! dump, as the harness stage compares them. A resumed run connects to its MCP servers anew, so its `mcp.jsonl` shows
+//! which MCP calls it makes again.
 //!
 //! The resumed run is a new process. Its clock starts at the crash's clock, its random generator at the scenario's
 //! seed, and its faux provider is queued with the responses the uninterrupted run would still serve
@@ -94,6 +95,8 @@ struct RunFiles {
     requests: Vec<Value>,
     commits: Vec<Value>,
     events: Vec<Value>,
+    /// `mcp.jsonl`: the messages the MCP servers received, empty for a scenario without `mcp` servers.
+    mcp: Vec<Value>,
     dump: Value,
     /// `stopped.json` of a run that stopped at the crash.
     stopped: Option<Value>,
@@ -121,10 +124,16 @@ fn run_typescript(spec: &Path, out: &Path) -> Result<RunFiles, String> {
         return Err(message.to_owned());
     }
     let stopped = out.join("stopped.json");
+    let mcp = out.join("mcp.jsonl");
     Ok(RunFiles {
         requests: read_lines(&out.join("requests.jsonl"))?,
         commits: read_lines(&out.join("commits.jsonl"))?,
         events: read_lines(&out.join("events.jsonl"))?,
+        mcp: if mcp.exists() {
+            read_lines(&mcp)?
+        } else {
+            Vec::new()
+        },
         dump: read_json(&out.join("dump.json"))?,
         stopped: if stopped.exists() {
             Some(read_json(&stopped)?)
@@ -163,6 +172,7 @@ fn run_rust(spec: &Value, path: &Path) -> Result<RunFiles, String> {
         requests: recorded.requests,
         commits: recorded.commits,
         events: recorded.events,
+        mcp: recorded.mcp,
         dump: normalize_dump(&dump),
         stopped: spec["crash"]["stop"]
             .as_bool()
@@ -185,6 +195,7 @@ fn run_difference(expected: &RunFiles, actual: &RunFiles) -> Option<String> {
     stage_harness::events_difference(&expected.events, &actual.events)
         .or_else(|| stage_harness::requests_difference(&expected.requests, &actual.requests))
         .or_else(|| stage_harness::lines_difference("commit", &expected.commits, &actual.commits))
+        .or_else(|| stage_harness::lines_difference("mcp message", &expected.mcp, &actual.mcp))
         .or_else(|| {
             stage_storage::first_difference(&expected.dump, &actual.dump)
                 .map(|difference| format!("dump: {difference}"))

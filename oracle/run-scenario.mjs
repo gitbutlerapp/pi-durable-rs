@@ -46,6 +46,8 @@ const SCENARIO_IDLE_TURNS = 20;
 // How many times settle() waits 10 ms of real time for work that runs outside the event loop before it gives up.
 const SCENARIO_STALL_POLLS = 1000;
 const DEFAULT_CLOCK_START = 1767225600000;
+// The app's MCP request timeout: `DEFAULT_TIMEOUT_SECONDS` (60) of ~/code/agent server/src/mcp/config.ts, in ms.
+const MCP_REQUEST_TIMEOUT_MS = 60_000;
 
 // mulberry32: a 32-bit state, returns floats in [0, 1). The Rust harness stage uses the same generator.
 export function mulberry32(seed) {
@@ -354,32 +356,40 @@ async function main() {
 		signals.set(definition.name, durable.defineSignal(definition));
 	}
 
-	const registry = durable.createRegistry();
-	for (const extension of scenario.extensions ?? []) {
-		registry.install(buildExtension(durable, extension, signals, gates));
-	}
-	// MCP servers, each on an in-memory transport, connected and listed before the Harness opens, as the app's
-	// McpServers installs each server's extension once it is connected.
-	const mcpClients = [];
-	for (const server of scenario.mcp ?? []) {
-		const client = await connectMcpServer(mcp, mcpTesting, server, mcpMessages, gates);
-		mcpClients.push(client);
-		registry.install(mcpServerExtension(durable, mcp, server, client, await mcpServerTools(client)));
-	}
+	const extensions = (scenario.extensions ?? []).map((extension) => buildExtension(durable, extension, signals, gates));
+	let codemodeExtension;
 	if (scenario.codemode) {
 		// The VM runs on this thread (InlineCodemodeSandbox), not in a worker, so a script's run is ordinary event loop
 		// work and its clock is the virtual one. `models: false` unless the scenario sets it.
 		const options = scenario.codemode === true ? {} : scenario.codemode;
 		const wasm = await codemodeRuntime.loadQuickJSWasm();
-		registry.install(
-			codemode.createCodemodeExtension({
-				models: false,
-				...options,
-				sandbox: new codemodeRuntime.InlineCodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024, wasm }),
-			}),
-		);
+		codemodeExtension = codemode.createCodemodeExtension({
+			models: false,
+			...options,
+			sandbox: new codemodeRuntime.InlineCodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024, wasm }),
+		});
 	}
-	if (scenario.toolSearch) registry.install(toolSearch.createToolSearchExtension());
+	const toolSearchExtension = scenario.toolSearch ? toolSearch.createToolSearchExtension() : undefined;
+	// The MCP clients of the current incarnation.
+	let mcpClients = [];
+
+	// The registry of an incarnation: the scenario's extensions, then the MCP servers, each on an in-memory transport,
+	// connected and listed before the Harness opens, as the app's McpServers installs each server's extension once it
+	// is connected, then code mode and tool search. Every incarnation is a new process, so it connects anew and the
+	// server sees a new `initialize`.
+	async function createIncarnationRegistry() {
+		const registry = durable.createRegistry();
+		for (const extension of extensions) registry.install(extension);
+		mcpClients = [];
+		for (const server of scenario.mcp ?? []) {
+			const client = await connectMcpServer(mcp, mcpTesting, server, mcpMessages, gates);
+			mcpClients.push(client);
+			registry.install(mcpServerExtension(durable, mcp, server, client, await mcpServerTools(client)));
+		}
+		if (codemodeExtension !== undefined) registry.install(codemodeExtension);
+		if (toolSearchExtension !== undefined) registry.install(toolSearchExtension);
+		return registry;
+	}
 
 	const dir = join(tmpdir(), `pi-scenario-${process.pid}`);
 	rmSync(dir, { recursive: true, force: true });
@@ -393,6 +403,7 @@ async function main() {
 
 	async function open(responses, summaryResponses, crashes) {
 		const own = { dead: false, crashes };
+		const registry = await createIncarnationRegistry();
 		const storage = recordingStorage(await openNodeSqliteStorage(path), own);
 		const { models, respond } = fauxSetup(responses, summaryResponses);
 		const harness = await durable.Harness.open(
@@ -574,6 +585,9 @@ async function main() {
 		await opened?.close(context).catch(() => {});
 		for (let index = 0; index < SCENARIO_IDLE_TURNS; index++) await turn();
 		time.clear();
+		// Its MCP connections end with it.
+		for (const client of mcpClients) await client.close();
+		mcpClients = [];
 	}
 	if (crashAt !== undefined && !stop) {
 		crashed = false;
@@ -840,21 +854,21 @@ async function connectMcpServer(mcp, mcpTesting, spec, messages, gates) {
 		queueMicrotask(async () => {
 			const gate = message.method === "tools/call" ? tools.find((tool) => tool.name === message.params?.name)?.gate : undefined;
 			if (gate !== undefined) await gates.waitSignal(gate);
+			let reply;
 			try {
-				await pair.server.send({ jsonrpc: "2.0", id: message.id, result: answer(message) });
+				reply = { jsonrpc: "2.0", id: message.id, result: answer(message) };
 			} catch (error) {
 				const mcpError = error instanceof mcp.McpError ? error : new mcp.McpError(-32603, String(error));
-				await pair.server.send({
-					jsonrpc: "2.0",
-					id: message.id,
-					error: { code: mcpError.code, message: mcpError.message, data: mcpError.data },
-				});
+				reply = { jsonrpc: "2.0", id: message.id, error: { code: mcpError.code, message: mcpError.message, data: mcpError.data } };
 			}
+			// After a crash the connection is closed and the answer is lost.
+			await pair.server.send(reply).catch(() => {});
 		});
 	});
 	await pair.server.start();
-	// The client options of the app's McpServer (~/code/agent server/src/mcp/server.ts).
-	const client = new mcp.McpClient({ name: "agent-app", version: "1.0.0", requestTimeoutMs: undefined });
+	// The client options of the app's McpServer (~/code/agent server/src/mcp/server.ts): its request timeout is the
+	// server entry's `timeoutMs`, 60 s unless the config sets `timeout` (server/src/mcp/config.ts).
+	const client = new mcp.McpClient({ name: "agent-app", version: "1.0.0", requestTimeoutMs: MCP_REQUEST_TIMEOUT_MS });
 	await client.connect(pair.client);
 	return client;
 }

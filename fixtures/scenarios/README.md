@@ -68,10 +68,11 @@ Only `description` is required. `faux` passes `tokenSize` and `models` to `creat
 `defineSignal` definitions; `codemode` installs `createCodemodeExtension` (`true`, or its options; `models` defaults
 to false); `toolSearch: true` installs `createToolSearchExtension()` after it.
 
-`mcp` lists MCP servers, as the app (~/code/agent, server/src/mcp/) connects them. Before the Harness opens, the runner
-connects an `McpClient` (client info `agent-app` 1.0.0, as the app's) to each server over pi-mcp's in-memory
-transport, lists its tools and installs the server's extension as the app's `serverExtension` builds it, after the
-scenario's `extensions` and before code mode: the extension and its namespace are named `mcpNamespace(name)`, each
+`mcp` lists MCP servers, as the app (~/code/agent, server/src/mcp/) connects them. Before each Harness opens, the
+first and the one reopened after a crash, the runner connects a new `McpClient` (client info `agent-app` 1.0.0 and a
+request timeout of 60000 ms, as the app's defaults) to each server over a new pi-mcp in-memory transport, as a new
+process would, and the crash closes the crashed process's clients. It lists its tools and installs the server's
+extension as the app's `serverExtension` builds it, after the scenario's `extensions` and before code mode: the extension and its namespace are named `mcpNamespace(name)`, each
 tool `createMcpToolName(name, tool)` with `normalizeMcpInputSchema(inputSchema)` as its parameters, replay `safe` for
 a tool with `annotations.readOnlyHint` and `unsafe` otherwise, and a call goes to `client.callTool()` with the call's
 abort signal and returns `toLlmContent(result)` with `isError: result.isError === true`. A server has:

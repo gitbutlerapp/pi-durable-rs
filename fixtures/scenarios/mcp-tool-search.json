@@ -7,7 +7,7 @@
    "sections": [
     {
      "name": "mcp_servers",
-     "text": "The human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>. Load the tools of tool_search servers with tool_search.\n- mcp__calendar (tool_search): The MCP server calendar"
+     "text": "The human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>. Load the tools of tool_search servers with tool_search.\n- mcp__calendar (tool_search)"
     }
    ]
   }

@@ -6,7 +6,7 @@
    "sections": [
     {
      "name": "mcp_servers",
-     "text": "The human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>.\n- mcp__files: The MCP server files"
+     "text": "The human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>.\n- mcp__files"
     }
    ]
   },

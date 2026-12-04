@@ -34,7 +34,8 @@
 //!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
 //! - MCP servers as the runner's `connectMcpServer`: each answers on pi-mcp's in-memory transport and records the
 //!   messages it receives (`mcp.jsonl`), and its tools join the registry as the app's McpServers offers them
-//!   (`mcp_server_extension`), before the Harness opens.
+//!   (`mcp_server_extension`), before the Harness opens. Every incarnation connects anew, as a new process would
+//!   (`create_incarnation_registry`), and the crash closes the crashed incarnation's clients.
 //!
 //! The events, requests, commits and MCP messages are compared line by line as `JSON.stringify` text, every field, in order and in
 //! number; only a request's options are compared with their keys sorted (`requests_difference`). The dump is compared
@@ -788,7 +789,13 @@ struct Runner {
     time: Arc<FakeTime>,
     state: Arc<RunState>,
     path: std::path::PathBuf,
-    registry: Arc<dyn pi_durable::harness::types::Registry>,
+    /// The scenario's extensions, code mode's and tool search's, which every incarnation's registry installs
+    /// (`create_incarnation_registry`).
+    extensions: Vec<Arc<Extension>>,
+    codemode: Option<Arc<Extension>>,
+    tool_search: Option<Arc<Extension>>,
+    /// The MCP clients of the current incarnation.
+    mcp_clients: Mutex<Vec<Arc<McpClient>>>,
     signals: Arc<Vec<(String, SignalToken<JsonValue>)>>,
     settings: HarnessSettings,
     mode: Mode,
@@ -841,27 +848,15 @@ async fn run(
         signals.push((token.name.clone(), token));
     }
     let signals = Arc::new(signals);
-    let registry = create_registry::<ToolRegistration>();
+    let mut extensions = Vec::new();
     for extension in spec["extensions"].as_array().into_iter().flatten() {
-        registry
-            .install(Arc::new(build_extension(
-                extension,
-                &signals,
-                &state.gates,
-            )?))
-            .map_err(|error| failed(format!("install: {error}")))?;
+        extensions.push(Arc::new(build_extension(
+            extension,
+            &signals,
+            &state.gates,
+        )?));
     }
-    // MCP servers, each on an in-memory transport, connected and listed before the Harness opens, as the runner's
-    // `connectMcpServer` and `mcpServerExtension` do.
-    let mut mcp_clients = Vec::new();
-    for server in spec["mcp"].as_array().into_iter().flatten() {
-        let client = connect_mcp_server(server, &state).await?;
-        let tools = mcp_server_tools(&client).await?;
-        registry
-            .install(Arc::new(mcp_server_extension(server, &client, tools)))
-            .map_err(|error| failed(format!("install mcp: {error}")))?;
-        mcp_clients.push(client);
-    }
+    let mut codemode = None;
     if !spec["codemode"].is_null() && spec["codemode"] != json!(false) {
         let sandbox =
             codemode_sandbox().map_err(|error| failed(format!("codemode sandbox: {error}")))?;
@@ -870,30 +865,26 @@ async fn run(
             run: state.clone(),
         }));
         options.models = Some(spec["codemode"]["models"].as_bool().unwrap_or(false));
-        registry
-            .install(Arc::new(create_codemode_extension(options)))
-            .map_err(|error| failed(format!("install codemode: {error}")))?;
+        codemode = Some(Arc::new(create_codemode_extension(options)));
     }
-    if spec["toolSearch"] == json!(true) {
-        registry
-            .install(Arc::new(create_tool_search_extension()))
-            .map_err(|error| failed(format!("install tool search: {error}")))?;
-    }
+    let tool_search =
+        (spec["toolSearch"] == json!(true)).then(|| Arc::new(create_tool_search_extension()));
     let settings = harness_settings(&spec["settings"])?;
     let runner = Runner {
         spec,
         time,
         state,
         path,
-        registry,
+        extensions,
+        codemode,
+        tool_search,
+        mcp_clients: Mutex::new(Vec::new()),
         signals,
         settings,
         mode,
     };
     let main = runner.main().await;
-    for client in &mcp_clients {
-        client.close().await;
-    }
+    runner.close_mcp_clients().await;
     main?;
     let state = &runner.state;
     Ok(Recorded {
@@ -951,6 +942,8 @@ impl Runner {
             }
             self.turns(20).await;
             self.time.clear();
+            // Its MCP connections end with it.
+            self.close_mcp_clients().await;
             // `crash.stop`: the run ends at the crash and leaves its file for another process to reopen.
             if self.spec["crash"]["stop"] == json!(true) {
                 return Ok(());
@@ -1062,7 +1055,51 @@ impl Runner {
         })
     }
 
-    /// `open()` of the runner: storage, faux provider, Harness, observers, root.
+    /// `createIncarnationRegistry` of the runner: the registry of an incarnation, with the scenario's extensions, then
+    /// the MCP servers, each on an in-memory transport, connected and listed before the Harness opens, as the runner's
+    /// `connectMcpServer` and `mcpServerExtension` do, then code mode and tool search. Every incarnation is a new
+    /// process, so it connects anew and the server sees a new `initialize`.
+    async fn create_incarnation_registry(
+        &self,
+    ) -> Result<Arc<dyn pi_durable::harness::types::Registry>, Problem> {
+        let registry = create_registry::<ToolRegistration>();
+        for extension in &self.extensions {
+            registry
+                .install(extension.clone())
+                .map_err(|error| failed(format!("install: {error}")))?;
+        }
+        let mut clients = Vec::new();
+        for server in self.spec["mcp"].as_array().into_iter().flatten() {
+            let client = connect_mcp_server(server, &self.state).await?;
+            clients.push(client.clone());
+            let tools = mcp_server_tools(&client).await?;
+            registry
+                .install(Arc::new(mcp_server_extension(server, &client, tools)))
+                .map_err(|error| failed(format!("install mcp: {error}")))?;
+        }
+        *self.mcp_clients.lock() = clients;
+        if let Some(codemode) = &self.codemode {
+            registry
+                .install(codemode.clone())
+                .map_err(|error| failed(format!("install codemode: {error}")))?;
+        }
+        if let Some(tool_search) = &self.tool_search {
+            registry
+                .install(tool_search.clone())
+                .map_err(|error| failed(format!("install tool search: {error}")))?;
+        }
+        Ok(registry)
+    }
+
+    /// Closes the MCP clients of the current incarnation.
+    async fn close_mcp_clients(&self) {
+        let clients = std::mem::take(&mut *self.mcp_clients.lock());
+        for client in clients {
+            client.close().await;
+        }
+    }
+
+    /// `open()` of the runner: registry, storage, faux provider, Harness, observers, root.
     async fn open(
         &self,
         responses: &Value,
@@ -1074,6 +1111,7 @@ impl Runner {
             dead: AtomicBool::new(false),
             crash_at,
         });
+        let registry = self.create_incarnation_registry().await?;
         let inner = pi_durable::storage::sqlite::node::open_node_sqlite_storage(
             &self.path,
             Default::default(),
@@ -1100,7 +1138,7 @@ impl Runner {
                     telemetry: None,
                     models: HarnessModels::Models(models),
                     identity: None,
-                    registry: self.registry.clone(),
+                    registry,
                     settings: Some(HarnessSettingsSource::Settings(self.settings.clone())),
                     env: None,
                     conversation_created: None,
@@ -2262,13 +2300,21 @@ async fn connect_mcp_server(
         .start()
         .await
         .map_err(|error| failed(format!("mcp server start: {error}")))?;
-    let client = Arc::new(McpClient::new(McpClientOptions::new("agent-app", "1.0.0")));
+    // The app's request timeout: the server entry's `timeoutMs`, 60 s unless the config sets `timeout`
+    // (server/src/mcp/config.ts).
+    let mut options = McpClientOptions::new("agent-app", "1.0.0");
+    options.request_timeout_ms = Some(MCP_REQUEST_TIMEOUT_MS);
+    let client = Arc::new(McpClient::new(options));
     client
         .connect(pair.client.clone())
         .await
         .map_err(|error| failed(format!("mcp connect: {error}")))?;
     Ok(client)
 }
+
+/// `MCP_REQUEST_TIMEOUT_MS` of the runner: the app's `DEFAULT_TIMEOUT_SECONDS` (60) of ~/code/agent
+/// server/src/mcp/config.ts, in ms.
+const MCP_REQUEST_TIMEOUT_MS: f64 = 60_000.0;
 
 /// The answer of the runner's MCP server to one request: its result, or the JSON-RPC error object.
 fn answer_mcp_request(spec: &Value, method: &str, params: &Value) -> Result<Value, Value> {

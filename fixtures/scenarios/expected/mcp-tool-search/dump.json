@@ -213,9 +213,9 @@
         "faux/faux-1": {
          "input": 0,
          "output": 29,
-         "cacheRead": 599,
-         "cacheWrite": 409,
-         "totalTokens": 1037,
+         "cacheRead": 587,
+         "cacheWrite": 403,
+         "totalTokens": 1019,
          "cost": {
           "input": 0,
           "output": 0,
@@ -453,7 +453,7 @@
          "role": "system",
          "content": "",
          "sections": {
-          "mcp_servers": "<mcp_servers>\nThe human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>. Load the tools of tool_search servers with tool_search.\n- mcp__calendar (tool_search): The MCP server calendar\n</mcp_servers>"
+          "mcp_servers": "<mcp_servers>\nThe human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>. Load the tools of tool_search servers with tool_search.\n- mcp__calendar (tool_search)\n</mcp_servers>"
          },
          "toolsAdded": [
           {
@@ -514,8 +514,8 @@
           "input": 0,
           "output": 10,
           "cacheRead": 0,
-          "cacheWrite": 223,
-          "totalTokens": 233,
+          "cacheWrite": 217,
+          "totalTokens": 227,
           "cost": {
            "input": 0,
            "output": 0,
@@ -656,9 +656,9 @@
          "usage": {
           "input": 0,
           "output": 12,
-          "cacheRead": 223,
+          "cacheRead": 217,
           "cacheWrite": 153,
-          "totalTokens": 388,
+          "totalTokens": 382,
           "cost": {
            "input": 0,
            "output": 0,
@@ -735,9 +735,9 @@
          "usage": {
           "input": 0,
           "output": 7,
-          "cacheRead": 376,
+          "cacheRead": 370,
           "cacheWrite": 33,
-          "totalTokens": 416,
+          "totalTokens": 410,
           "cost": {
            "input": 0,
            "output": 0,

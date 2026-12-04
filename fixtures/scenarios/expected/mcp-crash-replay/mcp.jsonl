@@ -3,4 +3,7 @@
 {"server":"files","message":{"jsonrpc":"2.0","id":2,"method":"tools/list"}}
 {"server":"files","message":{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"a.txt"}}}}
 {"server":"files","message":{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3,"reason":"AbortError: This operation was aborted"}}}
-{"server":"files","message":{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"a.txt"}}}}
+{"server":"files","message":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"agent-app","version":"1.0.0"}}}}
+{"server":"files","message":{"jsonrpc":"2.0","method":"notifications/initialized"}}
+{"server":"files","message":{"jsonrpc":"2.0","id":2,"method":"tools/list"}}
+{"server":"files","message":{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"a.txt"}}}}
