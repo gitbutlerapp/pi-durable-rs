@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:04:04+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:20:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 259 done, 0 failed, 2 deferred, 2 running, 0 todo, of 263.
+Tasks: 260 done, 0 failed, 2 deferred, 1 running, 0 todo, of 263.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 94 of 94 done
-- Phase 5: 38 of 41 done
+- Phase 5: 39 of 41 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-verify-skips-providers-1-1 (agent 3140, slot 1), fix-fix-verify-skips-rest-1-1 (agent 3146, slot 2).
+Running: fix-fix-verify-skips-rest-1-1 (agent 3146, slot 2).
 
 ## For David
 
@@ -136,7 +136,7 @@ Decided:
 
 ## Score
 
-After fix-fix-verify-skips-providers-1-1 at 2026-12-04T01:03:26+01:00:
+After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 210 of 210 passing.
@@ -147,7 +147,7 @@ After fix-fix-verify-skips-providers-1-1 at 2026-12-04T01:03:26+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3189 | 207 to 210 | 132 to 132 | 8 |
+| 2026-12-04 | 3165 to 3189 | 207 to 210 | 132 to 132 | 9 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -656,6 +656,7 @@ After fix-fix-verify-skips-providers-1-1 at 2026-12-04T01:03:26+01:00:
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-fix-verify-decisions-1-1 | done | 1 findings, fix task fix-fix-fix-verify-decisions-1-1-1 | .port/audits/fix-fix-verify-decisions-1-1.md |
+| fix-fix-verify-skips-providers-1-1 | todo |  |  |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
@@ -943,6 +944,7 @@ After fix-fix-verify-skips-providers-1-1 at 2026-12-04T01:03:26+01:00:
 | fix-verify-skips-providers-1 | 2026-12-04T00:13 | 1 | d9be4001b |
 | fix-fix-verify-skips-settings-manager-1-1 | 2026-12-04T00:06 | 1 | 80d22adcb |
 | fix-verify-skips-rest-1 | 2026-12-04T00:31 | 1 | fc5eb863d |
+| fix-fix-verify-skips-providers-1-1 | 2026-12-04T01:20 | 1 | 78c153c21 |
 
 ## Failed and deferred
 
@@ -953,8 +955,6 @@ After fix-fix-verify-skips-providers-1-1 at 2026-12-04T01:03:26+01:00:
 
 ## Last events
 
-- 2026-12-04T00:13:23+01:00 finished task=fix-verify-skips-providers-1, state=done, outcome=DONE
-- 2026-12-04T00:13:24+01:00 claim task=fix-diff-chord-delta-2, slot=3, attempt=1
 - 2026-12-04T00:13:24+01:00 audit-claim task=fix-verify-skips-providers-1, attempt=1
 - 2026-12-04T00:13:24+01:00 started task=fix-diff-chord-delta-2, agent=3134
 - 2026-12-04T00:13:24+01:00 started task=audit:fix-verify-skips-providers-1, agent=3135
@@ -983,3 +983,5 @@ After fix-fix-verify-skips-providers-1-1 at 2026-12-04T01:03:26+01:00:
 - 2026-12-04T00:57:17+01:00 audit-done task=fix-verify-golden-write-1, findings=0, fix=
 - 2026-12-04T00:57:17+01:00 finished task=audit:fix-verify-golden-write-1, state=done, outcome=AUDITED
 - 2026-12-04T01:04:04+01:00 notes-added task=fix-fix-verify-skips-providers-1-1, text=supervisor: the two upstream test files it ported are now listed under this task in tasks.toml, so check-task and the score count them through tasks.toml
+- 2026-12-04T01:20:50+01:00 done task=fix-fix-verify-skips-providers-1-1, commit=78c153c2104af2f81a9afa6fdc8866b7f179fbce
+- 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-providers-1-1, state=done, outcome=DONE

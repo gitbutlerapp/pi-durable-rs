@@ -775,5 +775,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "0 findings"
+ },
+ "fix-fix-verify-skips-providers-1-1": {
+  "status": "todo",
+  "commit": "78c153c2104af2f81a9afa6fdc8866b7f179fbce",
+  "agent": 0,
+  "attempts": 0,
+  "result": ""
  }
 }
