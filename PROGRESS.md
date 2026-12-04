@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:41:31+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:41:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 271 done, 0 failed, 2 deferred, 4 running, 4 todo, of 281.
+Tasks: 271 done, 0 failed, 2 deferred, 4 running, 5 todo, of 282.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 97 done
-- Phase 5: 45 of 54 done
+- Phase 5: 45 of 55 done
 
 ## Next
 
-Ready: d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
+Ready: env-watch-compare, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
 Running: d1-patch-3 (agent 3177, slot 3), d1-patch-4 (agent 3175, slot 4), d1-patch-5 (agent 3178, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
@@ -975,7 +975,6 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 
 ## Last events
 
-- 2026-12-04T07:29:48+01:00 done task=fix-d7-mcp-scenarios-1, commit=7c78a4c2f2bfcd5e06b1b732c2a311bd0743778a
 - 2026-12-04T07:29:48+01:00 finished task=fix-d7-mcp-scenarios-1, state=done, outcome=DONE
 - 2026-12-04T07:29:48+01:00 claim task=d1-patch-1, slot=4, attempt=1
 - 2026-12-04T07:29:49+01:00 started task=d1-patch-1, agent=3173
@@ -1005,3 +1004,4 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 - 2026-12-04T08:33:20+01:00 audit-claim task=fix-durable-env-node-tests-2, attempt=1
 - 2026-12-04T08:41:31+01:00 started task=d1-patch-5, agent=3178
 - 2026-12-04T08:41:31+01:00 started task=audit:fix-durable-env-node-tests-2, agent=3179
+- 2026-12-04T08:41:51+01:00 decision task=fix-durable-env-node-tests-2, text=landed fe8bfae2 (watcher off the runtime thread); fseventsd at 100% CPU stays a machine issue for David. Added env-watch-compare to measure Rust's failure rate against upstream's in alternating runs and fix any Rust-only gap.

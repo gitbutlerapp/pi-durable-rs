@@ -2096,3 +2096,4 @@
 {"time": "2026-12-04T08:33:20+01:00", "event": "audit-claim", "task": "fix-durable-env-node-tests-2", "attempt": 1}
 {"time": "2026-12-04T08:41:31+01:00", "event": "started", "task": "d1-patch-5", "agent": 3178}
 {"time": "2026-12-04T08:41:31+01:00", "event": "started", "task": "audit:fix-durable-env-node-tests-2", "agent": 3179}
+{"time": "2026-12-04T08:41:51+01:00", "event": "decision", "task": "fix-durable-env-node-tests-2", "text": "landed fe8bfae2 (watcher off the runtime thread); fseventsd at 100% CPU stays a machine issue for David. Added env-watch-compare to measure Rust's failure rate against upstream's in alternating runs and fix any Rust-only gap."}
