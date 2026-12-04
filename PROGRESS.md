@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:23:33+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:23:34+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 261 done, 0 failed, 2 deferred, 1 running, 1 todo, of 265.
+Tasks: 261 done, 0 failed, 2 deferred, 2 running, 0 todo, of 265.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 261 done, 0 failed, 2 deferred, 1 running, 1 todo, of 265.
 
 ## Next
 
-Ready: fix-fix-fix-verify-skips-providers-1-1-1.
-Running: fix-diff-harness-crash-2 (agent 3153, slot 1).
+Ready: none.
+Running: fix-diff-harness-crash-2 (agent 3153, slot 1), fix-fix-fix-verify-skips-providers-1-1-1 (agent 3154, slot 2).
 
 ## For David
 
@@ -956,8 +956,6 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 
 ## Last events
 
-- 2026-12-04T00:38:49+01:00 started task=fix-fix-verify-skips-providers-1-1, agent=3140
-- 2026-12-04T00:38:49+01:00 started task=audit:fix-verify-skips-rest-1, agent=3141
 - 2026-12-04T00:39:07+01:00 done task=fix-durable-harness-tests-hooks-2, commit=83971deefd75232614f59226777210a0f08dd5c0
 - 2026-12-04T00:39:07+01:00 finished task=fix-durable-harness-tests-hooks-2, state=done, outcome=DONE
 - 2026-12-04T00:40:47+01:00 fix-added task=fix-fix-verify-skips-rest-1-1, source=fix-verify-skips-rest-1, findings=1
@@ -986,3 +984,5 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 - 2026-12-04T01:23:33+01:00 fix-added task=fix-fix-fix-verify-skips-providers-1-1-1, source=fix-fix-verify-skips-providers-1-1, findings=1
 - 2026-12-04T01:23:33+01:00 audit-done task=fix-fix-verify-skips-providers-1-1, findings=1, fix=fix-fix-fix-verify-skips-providers-1-1-1
 - 2026-12-04T01:23:33+01:00 finished task=audit:fix-fix-verify-skips-providers-1-1, state=done, outcome=AUDITED
+- 2026-12-04T01:23:33+01:00 claim task=fix-fix-fix-verify-skips-providers-1-1-1, slot=2, attempt=1
+- 2026-12-04T01:23:34+01:00 started task=fix-fix-fix-verify-skips-providers-1-1-1, agent=3154

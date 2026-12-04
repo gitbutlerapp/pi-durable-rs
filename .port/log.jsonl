@@ -1999,3 +1999,4 @@
 {"time": "2026-12-04T01:23:33+01:00", "event": "audit-done", "task": "fix-fix-verify-skips-providers-1-1", "findings": 1, "fix": "fix-fix-fix-verify-skips-providers-1-1-1"}
 {"time": "2026-12-04T01:23:33+01:00", "event": "finished", "task": "audit:fix-fix-verify-skips-providers-1-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-04T01:23:33+01:00", "event": "claim", "task": "fix-fix-fix-verify-skips-providers-1-1-1", "slot": 2, "attempt": 1}
+{"time": "2026-12-04T01:23:34+01:00", "event": "started", "task": "fix-fix-fix-verify-skips-providers-1-1-1", "agent": 3154}
