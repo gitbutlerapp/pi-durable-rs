@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:02:08+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:02:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 266 done, 0 failed, 2 deferred, 3 running, 9 todo, of 280.
+Tasks: 266 done, 0 failed, 2 deferred, 4 running, 8 todo, of 280.
 - Phase 0: 11 of 11 done
 - Phase 1: 41 of 41 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 266 done, 0 failed, 2 deferred, 3 running, 9 todo, of 280.
 
 ## Next
 
-Ready: fix-d7-mcp-scenarios-1, d9-copy-mappings, d3-live-tests-prep.
-Running: d1-patch-layer (agent 3167, slot 3), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
+Ready: d9-copy-mappings, d3-live-tests-prep.
+Running: d1-patch-layer (agent 3167, slot 3), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2), fix-d7-mcp-scenarios-1 (agent 3169, slot 4).
 
 ## For David
 
@@ -632,7 +632,7 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
-| fix-codemode-execution-2 | todo |  |  |
+| fix-codemode-execution-2 | running |  |  |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-diff-harness-crash-2 | done | 0 findings | .port/audits/fix-diff-harness-crash-2.md |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
@@ -966,10 +966,6 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 
 ## Last events
 
-- 2026-12-04T06:13:05+01:00 claim task=fix-durable-env-node-tests-2, slot=1, attempt=1
-- 2026-12-04T06:13:05+01:00 audit-claim task=fix-fix-diff-harness-crash-2-1, attempt=1
-- 2026-12-04T06:13:05+01:00 started task=fix-durable-env-node-tests-2, agent=3163
-- 2026-12-04T06:13:05+01:00 started task=audit:fix-fix-diff-harness-crash-2-1, agent=3164
 - 2026-12-04T06:16:47+01:00 for-david task=fix-fix-diff-harness-crash-2-1, item=audit finding [other] crates/chord/src/sqlite/node.rs:309 (route_replies, set at crates/pi-durable/src/session/core_thread.rs:300; pinned by crates/pi-durable/tests/ordering/rust_port.rs:467): upstream's node:sqlite answers synchronously (SerialOperationQueue.run returns Promise.resolve(operation())), so the continuation after `await storage...` runs a few microtasks later, ahead of other ready work, and a commit publishes within a few microtasks; Rust now delays every SQLite answer of the core, each statement of a transaction too, until after the core's whole local queue has drained, and the new test requires that a commit is not published within 1000 microtasks. The order is deterministic, and the builder reports that answering at once breaks 3 scenarios, though I could not run that check. All 132 scenario checks and 46 differential tests match under strict per-event comparison. So no stored-order difference is known, but the port's event-loop model now differs on purpose from upstream's, and David should confirm it.
 - 2026-12-04T06:16:47+01:00 audit-done task=fix-fix-diff-harness-crash-2-1, findings=1, fix=
 - 2026-12-04T06:16:47+01:00 finished task=audit:fix-fix-diff-harness-crash-2-1, state=done, outcome=AUDITED
@@ -996,3 +992,7 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 - 2026-12-04T06:58:59+01:00 finished task=audit:d7-mcp-scenarios, state=done, outcome=AUDITED
 - 2026-12-04T07:02:08+01:00 done task=fix-codemode-execution-2, commit=1fff5aa3ac9a2d61e8e0b141aab84b8a53e23363
 - 2026-12-04T07:02:08+01:00 finished task=fix-codemode-execution-2, state=done, outcome=DONE
+- 2026-12-04T07:02:09+01:00 claim task=fix-d7-mcp-scenarios-1, slot=4, attempt=1
+- 2026-12-04T07:02:09+01:00 audit-claim task=fix-codemode-execution-2, attempt=1
+- 2026-12-04T07:02:09+01:00 started task=fix-d7-mcp-scenarios-1, agent=3169
+- 2026-12-04T07:02:09+01:00 started task=audit:fix-codemode-execution-2, agent=3170

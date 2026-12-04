@@ -2055,3 +2055,5 @@
 {"time": "2026-12-04T07:02:08+01:00", "event": "finished", "task": "fix-codemode-execution-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T07:02:09+01:00", "event": "claim", "task": "fix-d7-mcp-scenarios-1", "slot": 4, "attempt": 1}
 {"time": "2026-12-04T07:02:09+01:00", "event": "audit-claim", "task": "fix-codemode-execution-2", "attempt": 1}
+{"time": "2026-12-04T07:02:09+01:00", "event": "started", "task": "fix-d7-mcp-scenarios-1", "agent": 3169}
+{"time": "2026-12-04T07:02:09+01:00", "event": "started", "task": "audit:fix-codemode-execution-2", "agent": 3170}
