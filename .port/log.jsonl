@@ -2101,3 +2101,5 @@
 {"time": "2026-12-04T08:42:11+01:00", "event": "finished", "task": "d1-patch-3", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T08:42:11+01:00", "event": "claim", "task": "env-watch-compare", "slot": 3, "attempt": 1}
 {"time": "2026-12-04T08:42:11+01:00", "event": "audit-claim", "task": "d1-patch-3", "attempt": 1}
+{"time": "2026-12-04T08:42:12+01:00", "event": "started", "task": "env-watch-compare", "agent": 3180}
+{"time": "2026-12-04T08:42:12+01:00", "event": "started", "task": "audit:d1-patch-3", "agent": 3181}
