@@ -2035,3 +2035,4 @@
 {"time": "2026-12-04T06:26:22+01:00", "event": "finished", "task": "d1-patch-layer", "state": "done", "outcome": "RETRY"}
 {"time": "2026-12-04T06:26:23+01:00", "event": "claim", "task": "sqlite-answer-order", "slot": 2, "attempt": 1}
 {"time": "2026-12-04T06:30:38+01:00", "event": "started", "task": "sqlite-answer-order", "agent": 3165}
+{"time": "2026-12-04T06:30:46+01:00", "event": "decision", "task": "d1-patch-layer", "text": "attempt 1 done but blocked from landing by the env watch flake; it now waits for fix-durable-env-node-tests-2 and continues from 6e53d279. d1-patch-2 waits for d1-patch-4 and d1-patch-6 (02 uses 04's conversationStreamOptions and 06's hooks.each)."}

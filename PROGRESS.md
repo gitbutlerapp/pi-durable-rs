@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:30:38+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:30:46+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 264 done, 0 failed, 2 deferred, 4 running, 9 todo, of 279.
 
 ## Next
 
-Ready: fix-codemode-execution-2, d1-patch-layer, d3-live-tests-prep.
+Ready: fix-codemode-execution-2, d3-live-tests-prep.
 Running: d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
@@ -962,7 +962,6 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 
 ## Last events
 
-- 2026-12-04T03:42:26+01:00 started task=audit:fix-diff-harness-crash-2, agent=3158
 - 2026-12-04T03:42:40+01:00 fix-added task=fix-fix-diff-harness-crash-2-1, source=fix-diff-harness-crash-2, findings=1
 - 2026-12-04T03:42:51+01:00 claim task=fix-fix-diff-harness-crash-2-1, slot=1, attempt=1
 - 2026-12-04T03:42:51+01:00 started task=fix-fix-diff-harness-crash-2-1, agent=3159
@@ -992,3 +991,4 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 - 2026-12-04T06:26:22+01:00 finished task=d1-patch-layer, state=done, outcome=RETRY
 - 2026-12-04T06:26:23+01:00 claim task=sqlite-answer-order, slot=2, attempt=1
 - 2026-12-04T06:30:38+01:00 started task=sqlite-answer-order, agent=3165
+- 2026-12-04T06:30:46+01:00 decision task=d1-patch-layer, text=attempt 1 done but blocked from landing by the env watch flake; it now waits for fix-durable-env-node-tests-2 and continues from 6e53d279. d1-patch-2 waits for d1-patch-4 and d1-patch-6 (02 uses 04's conversationStreamOptions and 06's hooks.each).
