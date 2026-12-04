@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:31:17+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:45:46+01:00; do not edit.
 
 ## Status
 
@@ -16,7 +16,7 @@ Tasks: 264 done, 0 failed, 2 deferred, 4 running, 9 todo, of 279.
 
 ## Next
 
-Ready: d3-live-tests-prep.
+Ready: d1-patch-layer, d9-copy-mappings, d3-live-tests-prep.
 Running: d7-mcp-scenarios (agent 3161, slot 3), fix-codemode-execution-2 (agent 3166, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
@@ -175,7 +175,7 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 | pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1648 | 0 | 1784 | 0 | 5 | 574 |
+| pi-durable | 1523 | 1648 | 0 | 1784 | 0 | 5 | 577 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -962,7 +962,6 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 
 ## Last events
 
-- 2026-12-04T04:15:20+01:00 decision task=verify-decisions, text=docs/decisions-for-david.md answered with the recommendations as defaults, not confirmed by David (chat 655638, 2026-12-04): keep as deviations D5 a, D6 a, D8 a, D10 a, D11 a, D12 a; do now D1 a (patches/, no upstream PRs), D7 a, D9 b; wait for David D3 a (prepare only: port the Anthropic and Codex cases of the deferred live-test files, ignored for credentials), D4 a (an agent app change; don't touch ~/code/agent), D13 a. Tasks added: d1-patch-layer, d1-patch-1, d1-patch-2, d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d7-mcp-scenarios, d9-copy-mappings, d3-live-tests-prep.
 - 2026-12-04T04:15:46+01:00 claim task=d1-patch-layer, slot=2, attempt=1
 - 2026-12-04T04:15:46+01:00 claim task=d7-mcp-scenarios, slot=3, attempt=1
 - 2026-12-04T04:15:46+01:00 claim task=d9-copy-mappings, slot=4, attempt=1
@@ -992,3 +991,4 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 - 2026-12-04T06:31:03+01:00 claim task=fix-codemode-execution-2, slot=4, attempt=1
 - 2026-12-04T06:31:04+01:00 started task=fix-codemode-execution-2, agent=3166
 - 2026-12-04T06:31:10+01:00 decision task=d9-copy-mappings, text=attempt 1 done but blocked by the env watch flake; waits for fix-durable-env-node-tests-2, continues from 3ef730f1, and also maps the 4 copies outside D9's list. Standing rule: a task that writes a new copy of upstream code asks the supervisor for a functions row in sync/paths.toml.
+- 2026-12-04T06:45:46+01:00 decision task=fix-durable-env-node-tests-2, text=upstream's TypeScript suite fails the same env watch cases on this machine (fseventsd at 100% CPU, 4 GB, events 1 to 9 s late or lost). As with David's SQLite-recompile decision, an environment failure upstream shares does not block: land.sh (2879c59f) reruns the env watch cases alone up to 3 times when they are the only failures. d1-patch-layer and d9-copy-mappings no longer wait for the fix task.

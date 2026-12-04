@@ -11600,9 +11600,7 @@ title = "Set up patches/ for the app's pi-durable changes"
 phase = 5
 kind = "tool"
 crate = ""
-depends_on = [
-  "fix-durable-env-node-tests-2",
-]
+depends_on = []
 upstream_src = []
 upstream_tests = []
 upstream_data = []
@@ -11864,9 +11862,7 @@ title = "Map the copied upstream functions in sync/paths.toml"
 phase = 5
 kind = "tool"
 crate = ""
-depends_on = [
-  "fix-durable-env-node-tests-2",
-]
+depends_on = []
 upstream_src = []
 upstream_tests = []
 upstream_data = []
