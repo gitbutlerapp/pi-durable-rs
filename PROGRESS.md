@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T03:43:19+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T03:44:35+01:00; do not edit.
 
 ## Status
 
@@ -631,7 +631,7 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
-| fix-diff-harness-crash-2 | running |  |  |
+| fix-diff-harness-crash-2 | done | 0 findings | .port/audits/fix-diff-harness-crash-2.md |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
@@ -959,8 +959,6 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 ## Last events
 
-- 2026-12-04T00:54:37+01:00 done task=fix-verify-golden-write-1, commit=8413efe57852721591a33bacb8d6c24a6495c15e
-- 2026-12-04T00:54:37+01:00 finished task=fix-verify-golden-write-1, state=done, outcome=DONE
 - 2026-12-04T00:54:38+01:00 audit-claim task=fix-verify-golden-write-1, attempt=1
 - 2026-12-04T00:54:38+01:00 started task=audit:fix-verify-golden-write-1, agent=3147
 - 2026-12-04T00:57:17+01:00 audit-done task=fix-verify-golden-write-1, findings=0, fix=
@@ -989,3 +987,5 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 - 2026-12-04T03:42:40+01:00 fix-added task=fix-fix-diff-harness-crash-2-1, source=fix-diff-harness-crash-2, findings=1
 - 2026-12-04T03:42:51+01:00 claim task=fix-fix-diff-harness-crash-2-1, slot=1, attempt=1
 - 2026-12-04T03:42:51+01:00 started task=fix-fix-diff-harness-crash-2-1, agent=3159
+- 2026-12-04T03:44:35+01:00 audit-done task=fix-diff-harness-crash-2, findings=0, fix=
+- 2026-12-04T03:44:35+01:00 finished task=audit:fix-diff-harness-crash-2, state=done, outcome=AUDITED
