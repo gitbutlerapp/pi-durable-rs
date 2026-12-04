@@ -770,10 +770,10 @@
   "result": "1 findings, fix task fix-fix-verify-skips-rest-1-1"
  },
  "fix-verify-golden-write-1": {
-  "status": "running",
+  "status": "done",
   "commit": "8413efe57852721591a33bacb8d6c24a6495c15e",
-  "agent": 3147,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  }
 }

@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T00:54:47+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:04:04+01:00; do not edit.
 
 ## Status
 
@@ -136,9 +136,9 @@ Decided:
 
 ## Score
 
-After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
+After fix-fix-verify-skips-providers-1-1 at 2026-12-04T01:03:26+01:00:
 
-- Upstream cases: 3168 of 3388 passing; 3253 ported, 135 skipped, 85 ignored.
+- Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 210 of 210 passing.
 - Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
 
@@ -147,7 +147,7 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3168 | 207 to 210 | 132 to 132 | 7 |
+| 2026-12-04 | 3165 to 3189 | 207 to 210 | 132 to 132 | 8 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
@@ -157,7 +157,7 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 | crate | cases | ported | passing | skipped | ignored | differential |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | chord | 299 | 294 | 294 | 5 | 0 | 12/12 |
-| pi-ai | 649 | 647 | 575 | 2 | 72 | 55/55 |
+| pi-ai | 670 | 668 | 596 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 189 | 183 | 80 | 6 | 0/0 |
 | pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 128/128 |
@@ -171,10 +171,10 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 | crate | upstream cases | ported | skipped | passed | failed | ignored | unit, diff and compat tests passed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 68 |
-| pi-ai | 649 | 805 | 2 | 987 | 0 | 94 | 275 |
+| pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1647 | 0 | 1783 | 0 | 5 | 574 |
+| pi-durable | 1523 | 1648 | 0 | 1784 | 0 | 5 | 574 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -659,7 +659,7 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
-| fix-verify-golden-write-1 | running |  |  |
+| fix-verify-golden-write-1 | done | 0 findings | .port/audits/fix-verify-golden-write-1.md |
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
 | fix-verify-skips-rest-1 | done | 1 findings, fix task fix-fix-verify-skips-rest-1-1 | .port/audits/fix-verify-skips-rest-1.md |
 | fix-verify-skips-settings-manager-1 | done | 2 findings, fix task fix-fix-verify-skips-settings-manager-1-1 | .port/audits/fix-verify-skips-settings-manager-1.md |
@@ -953,9 +953,6 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 
 ## Last events
 
-- 2026-12-04T00:13:12+01:00 started task=fix-durable-harness-tests-hooks-2, agent=3133
-- 2026-12-04T00:13:23+01:00 done task=fix-verify-skips-providers-1, commit=d9be4001b1b3a730f544e662e8393a7fcf7e5795
-- 2026-12-04T00:13:23+01:00 for-david task=fix-verify-skips-providers-1, item=The openrouter image and classifier cases stay ignored with "phase 7: openrouter provider; stays: the app has credentials for no image model", following the supervisor's steer that the running app has credentials for no image model. If David sets an image provider key for the app server, these cases need the openrouter provider ported.
 - 2026-12-04T00:13:23+01:00 finished task=fix-verify-skips-providers-1, state=done, outcome=DONE
 - 2026-12-04T00:13:24+01:00 claim task=fix-diff-chord-delta-2, slot=3, attempt=1
 - 2026-12-04T00:13:24+01:00 audit-claim task=fix-verify-skips-providers-1, attempt=1
@@ -983,3 +980,6 @@ After fix-verify-golden-write-1 at 2026-12-04T00:54:15+01:00:
 - 2026-12-04T00:54:37+01:00 finished task=fix-verify-golden-write-1, state=done, outcome=DONE
 - 2026-12-04T00:54:38+01:00 audit-claim task=fix-verify-golden-write-1, attempt=1
 - 2026-12-04T00:54:38+01:00 started task=audit:fix-verify-golden-write-1, agent=3147
+- 2026-12-04T00:57:17+01:00 audit-done task=fix-verify-golden-write-1, findings=0, fix=
+- 2026-12-04T00:57:17+01:00 finished task=audit:fix-verify-golden-write-1, state=done, outcome=AUDITED
+- 2026-12-04T01:04:04+01:00 notes-added task=fix-fix-verify-skips-providers-1-1, text=supervisor: the two upstream test files it ported are now listed under this task in tasks.toml, so check-task and the score count them through tasks.toml

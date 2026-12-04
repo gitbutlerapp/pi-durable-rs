@@ -11442,11 +11442,17 @@ kind = "fix"
 crate = ""
 depends_on = []
 upstream_src = []
-upstream_tests = []
+upstream_tests = [
+  "packages/ai/test/typesafe-system-one.test.ts",
+  "packages/ai/test/openrouter-cost.test.ts",
+]
 upstream_data = []
 partial = []
 rust_src = []
-rust_tests = []
+rust_tests = [
+  "crates/pi-ai/tests/upstream/typesafe_system_one.rs",
+  "crates/pi-ai/tests/upstream/openrouter_cost.rs",
+]
 test_modules = []
 upstream_cases = 0
 src_lines = 0

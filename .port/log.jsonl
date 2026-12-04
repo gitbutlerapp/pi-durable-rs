@@ -1983,3 +1983,6 @@
 {"time": "2026-12-04T00:54:37+01:00", "event": "finished", "task": "fix-verify-golden-write-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T00:54:38+01:00", "event": "audit-claim", "task": "fix-verify-golden-write-1", "attempt": 1}
 {"time": "2026-12-04T00:54:38+01:00", "event": "started", "task": "audit:fix-verify-golden-write-1", "agent": 3147}
+{"time": "2026-12-04T00:57:17+01:00", "event": "audit-done", "task": "fix-verify-golden-write-1", "findings": 0, "fix": ""}
+{"time": "2026-12-04T00:57:17+01:00", "event": "finished", "task": "audit:fix-verify-golden-write-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-04T01:04:04+01:00", "event": "notes-added", "task": "fix-fix-verify-skips-providers-1-1", "text": "supervisor: the two upstream test files it ported are now listed under this task in tasks.toml, so check-task and the score count them through tasks.toml"}
