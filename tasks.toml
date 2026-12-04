@@ -11959,7 +11959,7 @@ reason = ""
 
 [[task]]
 id = "fix-durable-env-node-tests-2"
-title = "Fix audit findings in durable-env-node-tests"
+title = "Find why the env watch conformance cases fail under load"
 phase = 4
 kind = "fix"
 crate = "pi-durable"
@@ -11997,9 +11997,9 @@ upstream_cases = 0
 src_lines = 634
 test_lines = 1465
 priority = 250
-audit = false
+audit = true
 skip_limit = 50
-check = "cargo test -p pi-durable --test pi_durable_upstream -- env_node:: env_node_conformance:: env_node_list_race:: env_node_spill:: env_truncate::"
+check = "cargo test -p pi-durable --test pi_durable_upstream -- env_node_conformance::"
 done = "python3 scripts/check-task.py fix-durable-env-node-tests-2"
 notes = "Fix the findings of the audit of durable-env-node-tests (.port/manual/env-watch-flake.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/env_node_conformance.rs, the watch_* conformance cases (watch_reports_a_missing_file_s_creation..., watch_keeps_watching_a_path_whose_parent_is_renamed_and_recreated, and the others at lines ~122-136): under heavy machine load they fail often. fix-fix-diff-harness-crash-2-1 saw 3 of 4 runs fail on main a875d74e at load 150 to 280, and one land.sh failed on them (exit 4). The app's file watching goes through this env (pi.env watch), so a timing-dependent miss may be a real bug, not only a test one. Find the cause: reproduce with the machine loaded (10 parallel copies of `cargo test -p pi-durable --test pi_durable_upstream -- env_node_conformance::watch_`, only while no land.sh holds the land lock), keep the failing output, and compare with upstream's env conformance suite and node env watch code at the pin. If Rust's watcher can drop or reorder an event that Node's fs.watch-based watcher reports under load (for example a coalesced FSEvents batch, a rescan flag ignored, or a debounce/settle window measured in wall time), fix the source to report what upstream reports. If the test waits a fixed wall-clock time where upstream waits for a condition, make it wait the way upstream does; loosen no assertion, add no sleeps. Prove it with 300 runs under load (10 copies), 0 failures, and name the cause in NOTES."
 status = "todo"
