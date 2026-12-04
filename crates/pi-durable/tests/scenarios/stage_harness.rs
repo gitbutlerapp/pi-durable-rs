@@ -32,8 +32,11 @@
 //!
 //! - The faux provider records each request and the events streamed for it as `fauxSetup` does (`RequestRecorder`),
 //!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
+//! - MCP servers as the runner's `connectMcpServer`: each answers on pi-mcp's in-memory transport and records the
+//!   messages it receives (`mcp.jsonl`), and its tools join the registry as the app's McpServers offers them
+//!   (`mcp_server_extension`), before the Harness opens.
 //!
-//! The events, requests and commits are compared line by line as `JSON.stringify` text, every field, in order and in
+//! The events, requests, commits and MCP messages are compared line by line as `JSON.stringify` text, every field, in order and in
 //! number; only a request's options are compared with their keys sorted (`requests_difference`). The dump is compared
 //! as the storage check compares it (`stage_storage::first_difference`).
 
@@ -78,11 +81,12 @@ use pi_durable::harness::types::{
     ConversationStreamOptions, ExecuteToolOptions, Extension, Harness, HarnessModels,
     HarnessOptions, HarnessSettings, HarnessSettingsSource, ModelRef, OutputChunk,
     PartialRetryPolicy, QueueMode, RootOptions, Submission, SubmissionDraft, ToolDiagnostic,
-    ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolPark, ToolRegistration,
-    ToolReturn,
+    ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolNamespace, ToolPark,
+    ToolRegistration, ToolReplay, ToolReturn,
 };
 use pi_durable::session::core_thread::CoreHandle;
 use pi_durable::signals::{SignalDefinition, SignalToken, define_signal};
+use pi_durable::tool_search::create_tool_search_extension;
 use pi_durable::types::{
     CommitChange, CommitObserver, CommitPublication, CommitResult, ConversationId,
     ConversationOwnership, ConversationQuery, ConversationRecord, Cursor, DocArgs, DocumentAddress,
@@ -93,6 +97,13 @@ use pi_durable::types::{
 };
 use pi_js::globals::{Globals, Mulberry32};
 use pi_js::{AbortReason, AbortSignal};
+use pi_mcp::client::McpRequestOptions;
+use pi_mcp::testing::create_in_memory_transport_pair;
+use pi_mcp::{
+    JsonRpcMessage, LATEST_PROTOCOL_VERSION, McpClient, McpClientOptions, McpTransport,
+    McpTransportSendOptions, Tool as McpTool, create_mcp_tool_name, mcp_namespace,
+    mcp_server_summary, normalize_mcp_input_schema, parse_json_rpc_message, to_llm_content,
+};
 use serde_json::{Value, json};
 
 use crate::stage_provider::{self, Now, Problem};
@@ -155,6 +166,9 @@ fn check_in(scenario: &Scenario, mode: Mode) -> Outcome {
         return Outcome::Differs(difference);
     }
     if let Some(difference) = lines_difference("commit", &scenario.commits, &recorded.commits) {
+        return Outcome::Differs(difference);
+    }
+    if let Some(difference) = lines_difference("mcp message", &scenario.mcp, &recorded.mcp) {
         return Outcome::Differs(difference);
     }
     let dump = match stage_storage::dump_database(&path) {
@@ -249,6 +263,8 @@ pub struct Recorded {
     pub requests: Vec<Value>,
     pub commits: Vec<Value>,
     pub events: Vec<Value>,
+    /// `mcp.jsonl` of a scenario with `mcp` servers.
+    pub mcp: Vec<Value>,
     /// `stopped.json` of the runner after `crash.stop`: the clock, the index of the step that ran when the crash
     /// happened and the gates opened by then. Only tests/diff/crash.rs reads them.
     #[allow(dead_code)]
@@ -268,6 +284,9 @@ fn write_run(dir: &Path, recorded: &Recorded, path: &Path) {
     let _ = std::fs::write(dir.join("requests.jsonl"), lines(&recorded.requests));
     let _ = std::fs::write(dir.join("commits.jsonl"), lines(&recorded.commits));
     let _ = std::fs::write(dir.join("events.jsonl"), lines(&recorded.events));
+    if !recorded.mcp.is_empty() {
+        let _ = std::fs::write(dir.join("mcp.jsonl"), lines(&recorded.mcp));
+    }
     if let Ok(dump) = stage_storage::dump_database(path) {
         let text = format!("{}\n", pi_js::stringify_pretty(&normalize_dump(&dump), 1));
         let _ = std::fs::write(dir.join("dump.json"), text);
@@ -471,6 +490,8 @@ struct RunState {
     /// `commits` of the runner: one `commits.jsonl` line per stored batch.
     commits: Mutex<Vec<Value>>,
     events: Mutex<Vec<Value>>,
+    /// `mcpMessages` of the runner: one `mcp.jsonl` line per message an MCP server received.
+    mcp: Mutex<Vec<Value>>,
     /// `commitCalls` of the runner: `Storage::commit` calls so far.
     commit_calls: AtomicU64,
     /// `incarnation` of the runner: 0, and 1 after the crash's reopen.
@@ -830,6 +851,17 @@ async fn run(
             )?))
             .map_err(|error| failed(format!("install: {error}")))?;
     }
+    // MCP servers, each on an in-memory transport, connected and listed before the Harness opens, as the runner's
+    // `connectMcpServer` and `mcpServerExtension` do.
+    let mut mcp_clients = Vec::new();
+    for server in spec["mcp"].as_array().into_iter().flatten() {
+        let client = connect_mcp_server(server, &state).await?;
+        let tools = mcp_server_tools(&client).await?;
+        registry
+            .install(Arc::new(mcp_server_extension(server, &client, tools)))
+            .map_err(|error| failed(format!("install mcp: {error}")))?;
+        mcp_clients.push(client);
+    }
     if !spec["codemode"].is_null() && spec["codemode"] != json!(false) {
         let sandbox =
             codemode_sandbox().map_err(|error| failed(format!("codemode sandbox: {error}")))?;
@@ -842,6 +874,11 @@ async fn run(
             .install(Arc::new(create_codemode_extension(options)))
             .map_err(|error| failed(format!("install codemode: {error}")))?;
     }
+    if spec["toolSearch"] == json!(true) {
+        registry
+            .install(Arc::new(create_tool_search_extension()))
+            .map_err(|error| failed(format!("install tool search: {error}")))?;
+    }
     let settings = harness_settings(&spec["settings"])?;
     let runner = Runner {
         spec,
@@ -853,12 +890,17 @@ async fn run(
         settings,
         mode,
     };
-    runner.main().await?;
+    let main = runner.main().await;
+    for client in &mcp_clients {
+        client.close().await;
+    }
+    main?;
     let state = &runner.state;
     Ok(Recorded {
         requests: state.requests.lock().clone(),
         commits: state.commits.lock().clone(),
         events: state.events.lock().clone(),
+        mcp: state.mcp.lock().clone(),
         stopped: json!({
             "now": runner.time.now(),
             "step": *state.crash_step.lock(),
@@ -2150,6 +2192,244 @@ async fn execute(
         output: Some(vec![text].into()),
         ..ToolExecutionResult::default()
     }))
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// MCP servers
+
+/// `connectMcpServer` of the runner: a server on an in-memory transport that answers `initialize` with its
+/// `instructions` and the tools capability, `tools/list` with its tools, and `tools/call` with the tool's `result`, its
+/// `error` as a JSON-RPC error, or else one text block `<tool name> <arguments JSON>`. A tool with a `gate` answers a
+/// call only once that gate is open. Every message the server receives goes to `mcp.jsonl`. The client has the options
+/// of the app's McpServer.
+async fn connect_mcp_server(
+    spec: &Value,
+    state: &Arc<RunState>,
+) -> Result<Arc<McpClient>, Problem> {
+    let pair = create_in_memory_transport_pair();
+    let server = Arc::downgrade(&pair.server);
+    let spec_for_server = spec.clone();
+    let run = state.clone();
+    let _ = pair
+        .server
+        .on_message(Arc::new(move |message: JsonRpcMessage| {
+            let message = serde_json::to_value(&message).unwrap_or(Value::Null);
+            run.mcp
+                .lock()
+                .push(json!({ "server": spec_for_server["name"], "message": message }));
+            let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) else {
+                return;
+            };
+            let response = match answer_mcp_request(&spec_for_server, method, &message["params"]) {
+                Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+                Err(error) => json!({ "jsonrpc": "2.0", "id": id, "error": error }),
+            };
+            let Ok(response) = parse_json_rpc_message(&response) else {
+                return;
+            };
+            let gate = (method == "tools/call")
+                .then(|| {
+                    spec_for_server["tools"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|tool| tool["name"] == message["params"]["name"])
+                        .and_then(|tool| tool["gate"].as_str())
+                })
+                .flatten();
+            let server = server.clone();
+            let send = move || {
+                if let Some(server) = server.upgrade() {
+                    // The in-memory transport's `send` never waits: it queues the message for the peer's delivery task.
+                    let _ = server
+                        .send(&response, McpTransportSendOptions::default())
+                        .now_or_never();
+                }
+            };
+            match gate {
+                None => send(),
+                Some(gate) => {
+                    let gate = gate.to_owned();
+                    let gates = run.gates.clone();
+                    tokio::spawn(async move {
+                        gates.opened(&gate).await;
+                        send();
+                    });
+                }
+            }
+        }));
+    pair.server
+        .start()
+        .await
+        .map_err(|error| failed(format!("mcp server start: {error}")))?;
+    let client = Arc::new(McpClient::new(McpClientOptions::new("agent-app", "1.0.0")));
+    client
+        .connect(pair.client.clone())
+        .await
+        .map_err(|error| failed(format!("mcp connect: {error}")))?;
+    Ok(client)
+}
+
+/// The answer of the runner's MCP server to one request: its result, or the JSON-RPC error object.
+fn answer_mcp_request(spec: &Value, method: &str, params: &Value) -> Result<Value, Value> {
+    let error = |code: i64, message: String| json!({ "code": code, "message": message });
+    let tools = spec["tools"].as_array().cloned().unwrap_or_default();
+    match method {
+        "initialize" => {
+            let mut result = json!({
+                "protocolVersion": LATEST_PROTOCOL_VERSION,
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": spec["name"], "version": "1.0.0" },
+            });
+            if let Some(instructions) = spec.get("instructions") {
+                result["instructions"] = instructions.clone();
+            }
+            Ok(result)
+        }
+        "tools/list" => {
+            let listed: Vec<Value> = tools
+                .iter()
+                .map(|tool| {
+                    let mut tool = tool.clone();
+                    if let Some(object) = tool.as_object_mut() {
+                        object.remove("result");
+                        object.remove("error");
+                        object.remove("gate");
+                    }
+                    tool
+                })
+                .collect();
+            Ok(json!({ "tools": listed }))
+        }
+        "tools/call" => {
+            let name = params["name"].as_str().unwrap_or_default();
+            let Some(tool) = tools.iter().find(|tool| tool["name"] == name) else {
+                return Err(error(-32602, format!("Unknown tool: {name}")));
+            };
+            if let Some(failure) = tool.get("error") {
+                let mut object = error(
+                    failure["code"].as_i64().unwrap_or(-32603),
+                    failure["message"].as_str().unwrap_or_default().to_owned(),
+                );
+                if let Some(data) = failure.get("data") {
+                    object["data"] = data.clone();
+                }
+                return Err(object);
+            }
+            if let Some(result) = tool.get("result") {
+                return Ok(result.clone());
+            }
+            let args = match &params["arguments"] {
+                Value::Null => json!({}),
+                args => args.clone(),
+            };
+            Ok(json!({
+                "content": [{ "type": "text", "text": format!("{name} {}", pi_js::stringify(&args)) }],
+            }))
+        }
+        _ => Err(error(-32601, format!("Method not found: {method}"))),
+    }
+}
+
+/// `mcpServerTools` of the runner, `#open` of the app's McpServer: the tools, when the server has the tools
+/// capability.
+async fn mcp_server_tools(client: &McpClient) -> Result<Vec<McpTool>, Problem> {
+    let has_tools = client
+        .server_capabilities()
+        .is_some_and(|capabilities| capabilities.0.contains_key("tools"));
+    if !has_tools {
+        return Ok(Vec::new());
+    }
+    client
+        .list_tools(McpRequestOptions::default())
+        .await
+        .map_err(|error| failed(format!("mcp tools/list: {error}")))
+}
+
+/// `mcpServerExtension` of the runner, `serverExtension` of the app's McpServers (~/code/agent
+/// server/src/mcp/servers.ts): one `exposure` for the whole server, `direct` (the default), `codemode` or `deferred`,
+/// the latter two deferred.
+fn mcp_server_extension(spec: &Value, client: &Arc<McpClient>, tools: Vec<McpTool>) -> Extension {
+    let server_name = spec["name"].as_str().unwrap_or_default();
+    let namespace = mcp_namespace(server_name);
+    let deferred = matches!(spec["exposure"].as_str(), Some("codemode" | "deferred"));
+    let instructions = client
+        .instructions()
+        .map(|instructions| pi_js::trim(&instructions).to_owned())
+        .filter(|instructions| !instructions.is_empty());
+    let summary = mcp_server_summary(spec["description"].as_str(), instructions.as_deref());
+    let mut taken: Vec<String> = Vec::new();
+    let mut registrations = Vec::new();
+    for tool in tools {
+        let name = {
+            let is_taken = |candidate: &str| taken.iter().any(|name| name == candidate);
+            create_mcp_tool_name(server_name, tool.name(), Some(&is_taken))
+        };
+        taken.push(name.clone());
+        let read_only = tool
+            .annotations()
+            .is_some_and(|annotations| annotations.read_only_hint == Some(true));
+        let client = client.clone();
+        let tool_name = tool.name().to_owned();
+        registrations.push(define_tool(ToolRegistration {
+            name,
+            description: tool
+                .description()
+                .or(tool.title())
+                .unwrap_or(tool.name())
+                .to_owned(),
+            parameters: Value::Object(normalize_mcp_input_schema(tool.input_schema())),
+            constrained_sampling: None,
+            replay: Some(if read_only {
+                ToolReplay::Safe
+            } else {
+                ToolReplay::Unsafe
+            }),
+            execution_mode: None,
+            prepare_arguments: None,
+            structured_output_schema: None,
+            callers: None,
+            deferred,
+            output_limits: None,
+            execute: Arc::new(move |args, _api, context| {
+                let client = client.clone();
+                let tool_name = tool_name.clone();
+                async move {
+                    let options = McpRequestOptions {
+                        signal: context.abort_signal().cloned(),
+                        ..McpRequestOptions::default()
+                    };
+                    let result = client
+                        .call_tool(&tool_name, args.as_object().cloned(), options)
+                        .await
+                        .map_err(AbortReason::error)?;
+                    let output: Vec<TextOrImageContent> =
+                        serde_json::to_value(to_llm_content(&result))
+                            .and_then(serde_json::from_value)
+                            .map_err(|error| AbortReason::error(ThrownError(error.to_string())))?;
+                    Ok(ToolReturn::Result(ToolExecutionResult {
+                        output: Some(Arc::new(output)),
+                        is_error: Some(result.as_json().get("isError") == Some(&json!(true))),
+                        ..ToolExecutionResult::default()
+                    }))
+                }
+                .boxed()
+            }),
+            cancel: None,
+        }));
+    }
+    let mut extension = Extension::new(namespace.clone());
+    extension.namespace = Some(ToolNamespace {
+        description: if summary.is_empty() {
+            format!("The MCP server {server_name}")
+        } else {
+            summary
+        },
+        name: namespace,
+        instructions,
+    });
+    extension.tools = Some(registrations);
+    define_extension(extension)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

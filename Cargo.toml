@@ -20,6 +20,7 @@ pi-codemode = { path = "crates/pi-codemode" }
 pi-ai = { path = "crates/pi-ai" }
 pi-coding-agent = { path = "crates/pi-coding-agent" }
 pi-oracle = { path = "crates/pi-oracle" }
+pi-mcp = { path = "crates/pi-mcp" }
 pi-yaml = { path = "crates/pi-yaml" }
 
 async-trait = "0.1"

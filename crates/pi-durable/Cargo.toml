@@ -48,6 +48,7 @@ wasmtime = { workspace = true }
 pi-durable = { path = ".", features = ["test-hooks"] }
 pi-js = { workspace = true, features = ["test-hooks"] }
 pi-coding-agent = { workspace = true }
+pi-mcp = { workspace = true }
 bytes = { workspace = true }
 http-body-util = { workspace = true }
 hyper = { workspace = true }

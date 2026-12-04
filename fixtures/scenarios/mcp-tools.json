@@ -1,0 +1,143 @@
+{
+ "description": "MCP: a server's tools listed into the agent as direct tools through the in-memory transport, as the app's McpServers offers them; calls that return a result, structured content only, an error result and a JSON-RPC error.",
+ "extensions": [
+  {
+   "name": "mcp",
+   "sections": [
+    {
+     "name": "mcp_servers",
+     "text": "The human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>.\n- mcp__doc_site: Project documentation"
+    }
+   ]
+  }
+ ],
+ "mcp": [
+  {
+   "name": "doc-site",
+   "description": "Project documentation\nSecond line left out",
+   "exposure": "direct",
+   "instructions": "Search before you read.",
+   "tools": [
+    {
+     "name": "search",
+     "description": "Search the docs",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "query": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "query"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true
+     }
+    },
+    {
+     "name": "stats",
+     "title": "Site statistics",
+     "inputSchema": {
+      "properties": {}
+     },
+     "result": {
+      "content": [],
+      "structuredContent": {
+       "pages": 12,
+       "words": 3400
+      }
+     }
+    },
+    {
+     "name": "delete-page",
+     "description": "Delete a page",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "page": {
+        "type": "string"
+       }
+      }
+     },
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "Permission denied for intro"
+       }
+      ],
+      "isError": true
+     }
+    },
+    {
+     "name": "reindex",
+     "description": "Rebuild the index",
+     "inputSchema": {
+      "type": "object"
+     },
+     "error": {
+      "code": -32000,
+      "message": "Index unavailable"
+     }
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "mcp__doc_site__search",
+     "arguments": {
+      "query": "install"
+     }
+    }
+   ]
+  },
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-2",
+     "name": "mcp__doc_site__stats",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-3",
+     "name": "mcp__doc_site__delete_page",
+     "arguments": {
+      "page": "intro"
+     }
+    }
+   ]
+  },
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-4",
+     "name": "mcp__doc_site__reindex",
+     "arguments": {}
+    }
+   ]
+  },
+  "The search worked; deleting and reindexing failed."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Look up the install docs"
+   }
+  }
+ ]
+}

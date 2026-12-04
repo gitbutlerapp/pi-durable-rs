@@ -1,0 +1,92 @@
+{
+ "description": "MCP: a server exposed through tool search: its tools are deferred, the model loads one with tool_search and calls it.",
+ "toolSearch": true,
+ "extensions": [
+  {
+   "name": "mcp",
+   "sections": [
+    {
+     "name": "mcp_servers",
+     "text": "The human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>. Load the tools of tool_search servers with tool_search.\n- mcp__calendar (tool_search): The MCP server calendar"
+    }
+   ]
+  }
+ ],
+ "mcp": [
+  {
+   "name": "calendar",
+   "exposure": "deferred",
+   "tools": [
+    {
+     "name": "list_events",
+     "description": "List the events of a day",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "day": {
+        "type": "string",
+        "description": "The day, as YYYY-MM-DD"
+       }
+      },
+      "required": [
+       "day"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true
+     }
+    },
+    {
+     "name": "add_event",
+     "description": "Add an event",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "title"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "tool_search",
+     "arguments": {
+      "query": "events of a day"
+     }
+    }
+   ]
+  },
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-2",
+     "name": "mcp__calendar__list_events",
+     "arguments": {
+      "day": "2026-01-01"
+     }
+    }
+   ]
+  },
+  "Nothing is on the calendar."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "What is on my calendar today?"
+   }
+  }
+ ]
+}

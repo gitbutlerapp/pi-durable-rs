@@ -1,0 +1,4 @@
+{"server":"calendar","message":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"agent-app","version":"1.0.0"}}}}
+{"server":"calendar","message":{"jsonrpc":"2.0","method":"notifications/initialized"}}
+{"server":"calendar","message":{"jsonrpc":"2.0","id":2,"method":"tools/list"}}
+{"server":"calendar","message":{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_events","arguments":{"day":"2026-01-01"}}}}

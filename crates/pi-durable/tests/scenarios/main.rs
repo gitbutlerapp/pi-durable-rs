@@ -58,6 +58,8 @@ pub struct Scenario {
     pub events: Vec<Value>,
     /// `expected/<name>/dump.json`.
     pub dump: Value,
+    /// `expected/<name>/mcp.jsonl`, one value per line, for a scenario with `mcp` servers; empty for the others.
+    pub mcp: Vec<Value>,
 }
 
 /// What one check found.
@@ -136,6 +138,11 @@ pub fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
     let requests = parse_lines(&read(&expected.join("requests.jsonl"))?, "requests.jsonl")?;
     let commits = parse_lines(&read(&expected.join("commits.jsonl"))?, "commits.jsonl")?;
     let events = parse_lines(&read(&expected.join("events.jsonl"))?, "events.jsonl")?;
+    let mcp = if spec["mcp"].is_null() {
+        Vec::new()
+    } else {
+        parse_lines(&read(&expected.join("mcp.jsonl"))?, "mcp.jsonl")?
+    };
     let dump_text = read(&expected.join("dump.json"))?;
     let dump = parse(&dump_text, "dump.json")?;
     if format!("{}\n", pi_js::stringify_pretty(&dump, 1)) != dump_text {
@@ -149,6 +156,7 @@ pub fn load(dir: &Path, name: &str) -> Result<Scenario, String> {
         commits,
         events,
         dump,
+        mcp,
     })
 }
 

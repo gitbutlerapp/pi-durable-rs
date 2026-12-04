@@ -1,0 +1,7 @@
+{"server":"doc-site","message":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"agent-app","version":"1.0.0"}}}}
+{"server":"doc-site","message":{"jsonrpc":"2.0","method":"notifications/initialized"}}
+{"server":"doc-site","message":{"jsonrpc":"2.0","id":2,"method":"tools/list"}}
+{"server":"doc-site","message":{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search","arguments":{"query":"install"}}}}
+{"server":"doc-site","message":{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"stats","arguments":{}}}}
+{"server":"doc-site","message":{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"delete-page","arguments":{"page":"intro"}}}}
+{"server":"doc-site","message":{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"reindex","arguments":{}}}}

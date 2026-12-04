@@ -22,6 +22,8 @@ test target `pi_durable_scenarios` (`crates/pi-durable/tests/scenarios/`). RUNBO
   SQLite's own) and `tables` (per table its `columns` and `rows`). JSON columns hold their parsed value as
   `{"$json": value}`, blobs are `{"$blob": base64}`. Schema rows and table rows are sorted by the bytes of their JSON
   text; the file is that value as `JSON.stringify(dump, null, 1)` with a final newline.
+- `mcp.jsonl`, for a scenario with `mcp` servers: one line per JSON-RPC message an MCP server received, in order,
+  `{"server", "message"}`. The harness check compares it too.
 - `events.jsonl`: in order, `{"type": "commit", "seq", "changes"}` per commit publication (`Session.observeCommits`),
   `{"type": "live", "value"}` per change of the root conversation's `pi.live` document (`observeDoc`),
   `{"type": "report", "kind", "message"}` per `onReport`, `{"type": "signal", "callId", "result"}` per signal step,
@@ -52,6 +54,8 @@ test target `pi_durable_scenarios` (`crates/pi-durable/tests/scenarios/`). RUNBO
   "agent": { "model": { "provider": "faux", "modelId": "faux-1" } },
   "signals": [{ "name": "scenario.approval", "version": 1, "schema": { "type": "object" } }],
   "codemode": true,
+  "toolSearch": true,
+  "mcp": [{ "name": "docs", "exposure": "codemode", "instructions": "Search first.", "tools": [] }],
   "extensions": [{ "name": "files", "sections": [], "tools": [] }],
   "responses": [],
   "steps": [],
@@ -62,7 +66,27 @@ test target `pi_durable_scenarios` (`crates/pi-durable/tests/scenarios/`). RUNBO
 Only `description` is required. `faux` passes `tokenSize` and `models` to `createFauxCore` (with `api: "faux"`);
 `settings` is `HarnessSettings`; `agent` is the root's `AgentChange` (default the faux model); `signals` are
 `defineSignal` definitions; `codemode` installs `createCodemodeExtension` (`true`, or its options; `models` defaults
-to false).
+to false); `toolSearch: true` installs `createToolSearchExtension()` after it.
+
+`mcp` lists MCP servers, as the app (~/code/agent, server/src/mcp/) connects them. Before the Harness opens, the runner
+connects an `McpClient` (client info `agent-app` 1.0.0, as the app's) to each server over pi-mcp's in-memory
+transport, lists its tools and installs the server's extension as the app's `serverExtension` builds it, after the
+scenario's `extensions` and before code mode: the extension and its namespace are named `mcpNamespace(name)`, each
+tool `createMcpToolName(name, tool)` with `normalizeMcpInputSchema(inputSchema)` as its parameters, replay `safe` for
+a tool with `annotations.readOnlyHint` and `unsafe` otherwise, and a call goes to `client.callTool()` with the call's
+abort signal and returns `toLlmContent(result)` with `isError: result.isError === true`. A server has:
+
+- `name`, and `description`: the configured description, the namespace's summary with `mcpServerSummary`.
+- `exposure`: `direct` (default), or `codemode` and `deferred`, which make every tool `deferred`, as the app's
+  exposures of the same names do. The app's `mcp_servers` section is not built; a scenario adds it as an extension
+  section.
+- `instructions`: what `initialize` answers with.
+- `tools`: what `tools/list` answers with, each an MCP `Tool` plus three fields the server keeps to itself: `result`,
+  the `CallToolResult` of a call (default one text block `<tool name> <arguments JSON>`), `error`, a JSON-RPC error
+  `{"code", "message", "data"}` to answer instead, and `gate`, a gate (below) the answer waits for.
+
+The server answers `initialize` with the tools capability, other methods with error -32601, and an unknown tool with
+-32602.
 
 An extension has a `name`, `sections` (`{"name", "text", "tag"}`, a section that renders `text`) and `tools`. A tool
 has the `ToolRegistration` fields that are JSON (`name`, `description`, `parameters` as JSON Schema, `replay`,

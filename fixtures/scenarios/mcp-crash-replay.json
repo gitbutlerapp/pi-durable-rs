@@ -1,0 +1,128 @@
+{
+ "description": "MCP: the process dies while a replay-safe MCP tool waits for its server's answer, next to a tool that is not replay-safe; the closing Harness aborts the MCP call, and the reopened Harness calls the server again.",
+ "extensions": [
+  {
+   "name": "mcp",
+   "sections": [
+    {
+     "name": "mcp_servers",
+     "text": "The human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>.\n- mcp__files: The MCP server files"
+    }
+   ]
+  },
+  {
+   "name": "notes",
+   "tools": [
+    {
+     "name": "note",
+     "description": "Write a note",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     },
+     "run": [
+      {
+       "gate": "note"
+      },
+      {
+       "details": {
+        "written": true
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "mcp": [
+  {
+   "name": "files",
+   "exposure": "direct",
+   "tools": [
+    {
+     "name": "read_file",
+     "description": "Read a file",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true
+     },
+     "gate": "answer",
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "line one\n"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "mcp__files__read_file",
+     "arguments": {
+      "path": "a.txt"
+     }
+    },
+    {
+     "type": "toolCall",
+     "id": "call-2",
+     "name": "note",
+     "arguments": {
+      "text": "reading a.txt"
+     }
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Read a.txt and note it"
+   },
+   "wait": false
+  },
+  {
+   "release": "note"
+  },
+  {
+   "idle": true
+  }
+ ],
+ "crash": {
+  "afterCommit": 9,
+  "responses": [
+   "The file has one line."
+  ],
+  "steps": [
+   {
+    "release": "answer"
+   },
+   {
+    "idle": true
+   }
+  ]
+ }
+}

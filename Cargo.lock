@@ -1916,6 +1916,7 @@ dependencies = [
  "pi-coding-agent",
  "pi-durable",
  "pi-js",
+ "pi-mcp",
  "pi-oracle",
  "pi-schema",
  "pi-telemetry",

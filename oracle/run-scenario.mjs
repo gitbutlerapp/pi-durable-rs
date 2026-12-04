@@ -8,6 +8,8 @@
 // - commits.jsonl: one line per batch Storage.commit() stored, in order, {"call", "seq", "writes"}: the index of the
 //   commit() call that carried it (group commit), the seq the storage gave it, and its StorageWrite list.
 // - dump.json: the normalized database dump after the run (normalizeDump below).
+// - mcp.jsonl, for a scenario with `mcp` servers: one line per JSON-RPC message an MCP server received, in order,
+//   {"server", "message"}.
 // - events.jsonl: what the Session published, in order: {"type": "commit", "seq", "changes"} per CommitPublication,
 //   {"type": "live", "value"} per call of an observer of the root conversation's pi.live document, {"type": "report",
 //   "kind", "message"} per onReport, {"type": "crash", "afterCommit"} and {"type": "reopen"} around a crash.
@@ -215,10 +217,14 @@ async function main() {
 	const { openNodeSqliteStorage } = await import("@earendil-works/pi-durable/storage/sqlite/node");
 	const codemode = scenario.codemode ? await import("@earendil-works/pi-durable/codemode") : undefined;
 	const codemodeRuntime = scenario.codemode ? await import("@earendil-works/pi-codemode") : undefined;
+	const toolSearch = scenario.toolSearch ? await import("@earendil-works/pi-durable/tool-search") : undefined;
+	const mcp = scenario.mcp === undefined ? undefined : await import("@earendil-works/pi-mcp");
+	const mcpTesting = scenario.mcp === undefined ? undefined : await import("@earendil-works/pi-mcp/testing");
 
 	const requests = [];
 	const commits = [];
 	const events = [];
+	const mcpMessages = [];
 	let incarnation = 0;
 	let commitCalls = 0;
 	// The index of the first incarnation's step that runs now, and the one that ran when the crash happened.
@@ -352,6 +358,14 @@ async function main() {
 	for (const extension of scenario.extensions ?? []) {
 		registry.install(buildExtension(durable, extension, signals, gates));
 	}
+	// MCP servers, each on an in-memory transport, connected and listed before the Harness opens, as the app's
+	// McpServers installs each server's extension once it is connected.
+	const mcpClients = [];
+	for (const server of scenario.mcp ?? []) {
+		const client = await connectMcpServer(mcp, mcpTesting, server, mcpMessages, gates);
+		mcpClients.push(client);
+		registry.install(mcpServerExtension(durable, mcp, server, client, await mcpServerTools(client)));
+	}
 	if (scenario.codemode) {
 		// The VM runs on this thread (InlineCodemodeSandbox), not in a worker, so a script's run is ordinary event loop
 		// work and its clock is the virtual one. `models: false` unless the scenario sets it.
@@ -365,6 +379,7 @@ async function main() {
 			}),
 		);
 	}
+	if (scenario.toolSearch) registry.install(toolSearch.createToolSearchExtension());
 
 	const dir = join(tmpdir(), `pi-scenario-${process.pid}`);
 	rmSync(dir, { recursive: true, force: true });
@@ -569,12 +584,14 @@ async function main() {
 		await settle(state.harness.waitForIdle(context));
 	}
 	if (!stop) await settle(state.harness.close(context));
+	for (const client of mcpClients) await client.close();
 
 	mkdirSync(out, { recursive: true });
 	const lines = (items) => items.map((item) => `${JSON.stringify(item)}\n`).join("");
 	writeFileSync(join(out, "requests.jsonl"), lines(requests));
 	writeFileSync(join(out, "commits.jsonl"), lines(commits));
 	writeFileSync(join(out, "events.jsonl"), lines(events));
+	if (scenario.mcp !== undefined) writeFileSync(join(out, "mcp.jsonl"), lines(mcpMessages));
 	writeFileSync(join(out, "dump.json"), `${JSON.stringify(dumpDatabase(path), null, 1)}\n`);
 	if (stop) {
 		copyDatabase(path, join(out, "durable.sqlite"));
@@ -784,6 +801,107 @@ function buildTool(durable, spec, signals, gates) {
 			}
 			return { output: [{ type: "text", text: lines.join("\n") }] };
 		},
+	});
+}
+
+// MCP servers. A scenario's server answers on an in-memory transport (pi-mcp's testing export), as the in-memory test
+// server of upstream's client tests does: `initialize` with its `instructions` and the tools capability, `tools/list`
+// with its tools, `tools/call` with the tool's `result`, its `error` as a JSON-RPC error, or else one text block
+// `<tool name> <arguments JSON>`. A tool with a `gate` answers a call only once that gate is open. Every message the
+// server receives goes to mcp.jsonl.
+async function connectMcpServer(mcp, mcpTesting, spec, messages, gates) {
+	const pair = mcpTesting.createInMemoryTransportPair();
+	const tools = spec.tools ?? [];
+	const answer = (request) => {
+		switch (request.method) {
+			case "initialize":
+				return {
+					protocolVersion: mcp.LATEST_PROTOCOL_VERSION,
+					capabilities: { tools: {} },
+					serverInfo: { name: spec.name, version: "1.0.0" },
+					...(spec.instructions === undefined ? {} : { instructions: spec.instructions }),
+				};
+			case "tools/list":
+				return { tools: tools.map(({ result: _result, error: _error, gate: _gate, ...tool }) => tool) };
+			case "tools/call": {
+				const { name, arguments: args } = request.params;
+				const tool = tools.find((candidate) => candidate.name === name);
+				if (tool === undefined) throw new mcp.McpError(-32602, `Unknown tool: ${name}`);
+				if (tool.error !== undefined) throw new mcp.McpError(tool.error.code, tool.error.message, tool.error.data);
+				return tool.result ?? { content: [{ type: "text", text: `${name} ${JSON.stringify(args ?? {})}` }] };
+			}
+			default:
+				throw new mcp.McpError(-32601, `Method not found: ${request.method}`);
+		}
+	};
+	pair.server.onMessage((message) => {
+		messages.push({ server: spec.name, message: json(message) });
+		if (!("id" in message) || !("method" in message)) return;
+		queueMicrotask(async () => {
+			const gate = message.method === "tools/call" ? tools.find((tool) => tool.name === message.params?.name)?.gate : undefined;
+			if (gate !== undefined) await gates.waitSignal(gate);
+			try {
+				await pair.server.send({ jsonrpc: "2.0", id: message.id, result: answer(message) });
+			} catch (error) {
+				const mcpError = error instanceof mcp.McpError ? error : new mcp.McpError(-32603, String(error));
+				await pair.server.send({
+					jsonrpc: "2.0",
+					id: message.id,
+					error: { code: mcpError.code, message: mcpError.message, data: mcpError.data },
+				});
+			}
+		});
+	});
+	await pair.server.start();
+	// The client options of the app's McpServer (~/code/agent server/src/mcp/server.ts).
+	const client = new mcp.McpClient({ name: "agent-app", version: "1.0.0", requestTimeoutMs: undefined });
+	await client.connect(pair.client);
+	return client;
+}
+
+// `#open` of the app's McpServer: the tools, when the server has the tools capability.
+async function mcpServerTools(client) {
+	return client.serverCapabilities?.tools === undefined ? [] : await client.listTools();
+}
+
+// `serverExtension` of the app's McpServers (~/code/agent server/src/mcp/servers.ts), with one `exposure` for the
+// whole server ("direct", "codemode" or "deferred"; default "direct"), the server's `description` as its configured
+// description, and the server's `call` as the client's `callTool`.
+function mcpServerExtension(durable, mcp, spec, client, tools) {
+	const namespace = mcp.mcpNamespace(spec.name);
+	const exposure = spec.exposure ?? "direct";
+	const deferred = exposure === "codemode" || exposure === "deferred";
+	const instructions = client.instructions?.trim() || undefined;
+	const summary = mcp.mcpServerSummary(spec.description, instructions);
+	const taken = new Set();
+	const registrations = [];
+	for (const tool of tools) {
+		const name = mcp.createMcpToolName(spec.name, tool.name, (candidate) => taken.has(candidate));
+		taken.add(name);
+		const readOnly = tool.annotations?.readOnlyHint === true;
+		registrations.push(
+			durable.defineTool({
+				name,
+				description: tool.description ?? tool.title ?? tool.name,
+				parameters: mcp.normalizeMcpInputSchema(tool.inputSchema),
+				replay: readOnly ? "safe" : "unsafe",
+				...(deferred ? { deferred: true } : {}),
+				execute: async (args, _api, callContext) => {
+					const signal = callContext.abortSignal;
+					const result = await client.callTool(tool.name, args, signal === undefined ? {} : { signal });
+					return { output: mcp.toLlmContent(result), isError: result.isError === true };
+				},
+			}),
+		);
+	}
+	return durable.defineExtension({
+		name: namespace,
+		namespace: {
+			name: namespace,
+			description: summary || `The MCP server ${spec.name}`,
+			...(instructions === undefined ? {} : { instructions }),
+		},
+		tools: registrations,
 	});
 }
 

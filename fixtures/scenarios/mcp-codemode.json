@@ -1,0 +1,113 @@
+{
+ "description": "MCP: a server exposed to code mode, as the app's default exposure does: its tools are deferred, a script finds them with searchTools() and calls one with a result, one with an error result and one that answers a JSON-RPC error.",
+ "codemode": true,
+ "extensions": [
+  {
+   "name": "mcp",
+   "sections": [
+    {
+     "name": "mcp_servers",
+     "text": "The human's MCP servers, by namespace. A server's tools are named <namespace>__<tool>. Call the tools of codemode servers from codemode scripts, which find them with searchTools().\n- mcp__tracker (codemode): Issue tracker"
+    }
+   ]
+  }
+ ],
+ "mcp": [
+  {
+   "name": "tracker",
+   "exposure": "codemode",
+   "instructions": "Issue tracker\nUse issue IDs like PI-1.",
+   "tools": [
+    {
+     "name": "get_issue",
+     "description": "Read an issue",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "The issue ID"
+       }
+      },
+      "required": [
+       "id"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true
+     },
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "PI-1: Crash on start"
+       },
+       {
+        "type": "text",
+        "text": "Status: open"
+       }
+      ]
+     }
+    },
+    {
+     "name": "close_issue",
+     "description": "Close an issue",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
+      ]
+     },
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "PI-1 is locked"
+       }
+      ],
+      "isError": true
+     }
+    },
+    {
+     "name": "sync",
+     "description": "Sync the tracker",
+     "inputSchema": {
+      "type": "object"
+     },
+     "error": {
+      "code": -32603,
+      "message": "Upstream tracker is down"
+     }
+    }
+   ]
+  }
+ ],
+ "responses": [
+  {
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-1",
+     "name": "codemode",
+     "arguments": {
+      "code": "const found = await searchTools('issue');\nconst issue = await tools.mcp__tracker__get_issue({ id: 'PI-1' });\nlet closing;\ntry { await tools.mcp__tracker__close_issue({ id: 'PI-1' }); } catch (error) { closing = error.message; }\nlet syncing;\ntry { await tools.mcp__tracker__sync({}); } catch (error) { syncing = error.message; }\nreturn { found, issue, closing, syncing };"
+     }
+    }
+   ]
+  },
+  "PI-1 is open and could not be closed."
+ ],
+ "steps": [
+  {
+   "submit": {
+    "type": "input",
+    "content": "Close issue PI-1"
+   }
+  }
+ ]
+}
