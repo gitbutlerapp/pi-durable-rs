@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T03:42:26+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T03:42:40+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 263 done, 0 failed, 2 deferred, 0 running, 0 todo, of 265.
+Tasks: 263 done, 0 failed, 2 deferred, 0 running, 1 todo, of 266.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 95 of 95 done
+- Phase 4: 95 of 96 done
 - Phase 5: 41 of 42 done
 
 ## Next
 
-Ready: none.
-All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
+Ready: fix-fix-diff-harness-crash-2-1.
 
 ## For David
 
@@ -959,7 +958,6 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 ## Last events
 
-- 2026-12-04T00:54:19+01:00 started task=fix-fix-verify-skips-rest-1-1, agent=3146
 - 2026-12-04T00:54:26+01:00 done task=fix-diff-chord-delta-2, commit=0e7dd10c2faefe79fd31d4b981690258b38a3d76
 - 2026-12-04T00:54:26+01:00 finished task=fix-diff-chord-delta-2, state=done, outcome=DONE
 - 2026-12-04T00:54:37+01:00 done task=fix-verify-golden-write-1, commit=8413efe57852721591a33bacb8d6c24a6495c15e
@@ -989,3 +987,4 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 - 2026-12-04T03:42:26+01:00 finished task=fix-diff-harness-crash-2, state=done, outcome=DONE
 - 2026-12-04T03:42:26+01:00 audit-claim task=fix-diff-harness-crash-2, attempt=1
 - 2026-12-04T03:42:26+01:00 started task=audit:fix-diff-harness-crash-2, agent=3158
+- 2026-12-04T03:42:40+01:00 fix-added task=fix-fix-diff-harness-crash-2-1, source=fix-diff-harness-crash-2, findings=1
