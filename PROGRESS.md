@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:19:10+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:26:22+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 264 done, 0 failed, 2 deferred, 4 running, 9 todo, of 279.
+Tasks: 264 done, 0 failed, 2 deferred, 3 running, 10 todo, of 279.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 41 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 264 done, 0 failed, 2 deferred, 4 running, 9 todo, of 279.
 
 ## Next
 
-Ready: sqlite-answer-order, fix-codemode-execution-2, d3-live-tests-prep.
-Running: d1-patch-layer (agent 3160, slot 2), d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1).
+Ready: sqlite-answer-order, fix-codemode-execution-2, d1-patch-layer, d3-live-tests-prep.
+Running: d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1).
 
 ## For David
 
@@ -962,8 +962,6 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 
 ## Last events
 
-- 2026-12-04T02:49:52+01:00 finished task=fix-fix-fix-verify-skips-providers-1-1-1, state=done, outcome=DONE
-- 2026-12-04T03:42:26+01:00 done task=fix-diff-harness-crash-2, commit=a9dee9a8c7c9641dffde5c776e1e600582335277
 - 2026-12-04T03:42:26+01:00 finished task=fix-diff-harness-crash-2, state=done, outcome=DONE
 - 2026-12-04T03:42:26+01:00 audit-claim task=fix-diff-harness-crash-2, attempt=1
 - 2026-12-04T03:42:26+01:00 started task=audit:fix-diff-harness-crash-2, agent=3158
@@ -992,3 +990,5 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 - 2026-12-04T06:16:47+01:00 audit-done task=fix-fix-diff-harness-crash-2-1, findings=1, fix=
 - 2026-12-04T06:16:47+01:00 finished task=audit:fix-fix-diff-harness-crash-2-1, state=done, outcome=AUDITED
 - 2026-12-04T06:17:01+01:00 decision task=fix-fix-diff-harness-crash-2-1, text=audit [other]: SQLite answers now reach the core after its local queue drains, unlike node:sqlite's synchronous answers. Stored orders match. Added sqlite-answer-order to find why answering at once breaks 3 scenarios, fix it if a faithful fix exists, else write D14 for David.
+- 2026-12-04T06:26:22+01:00 retry task=d1-patch-layer, reason=All three land.sh runs exited 4. Each time the failures were the env_node_conformance::watch_* cases in pi_durable_upstream, which flake under load: 1, then 3, then 3 failures. The supervisor is already adding a task for that flake (fix-durable-env-node-tests). This branch changes no pi-durable source, and check-task passed in the slot. The work is the squashed commit 6e53d279 on task/d1-patch-layer, rebased on main 77447e33, so landing it again needs only a quieter machine.
+- 2026-12-04T06:26:22+01:00 finished task=d1-patch-layer, state=done, outcome=RETRY
