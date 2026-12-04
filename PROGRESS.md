@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:43:51+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:56:51+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 272 done, 0 failed, 2 deferred, 4 running, 4 todo, of 282.
+Tasks: 272 done, 0 failed, 2 deferred, 4 running, 5 todo, of 283.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 97 of 97 done
+- Phase 4: 97 of 98 done
 - Phase 5: 46 of 55 done
 
 ## Next
 
-Ready: d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
+Ready: fix-fix-durable-env-node-tests-2-1, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
 Running: d1-patch-4 (agent 3175, slot 4), d1-patch-5 (agent 3178, slot 1), sqlite-answer-order (agent 3165, slot 2), env-watch-compare (agent 3180, slot 3).
 
 ## For David
@@ -112,6 +112,8 @@ Found during the port:
 - 2026-12-04 fix-verify-skips-providers-1: The openrouter image and classifier cases stay ignored with "phase 7: openrouter provider; stays: the app has credentials for no image model", following the supervisor's steer that the running app has credentials for no image model. If David sets an image provider key for the app server, these cases need the openrouter provider ported.
 - 2026-12-04 fix-fix-diff-harness-crash-2-1: audit finding [other] crates/chord/src/sqlite/node.rs:309 (route_replies, set at crates/pi-durable/src/session/core_thread.rs:300; pinned by crates/pi-durable/tests/ordering/rust_port.rs:467): upstream's node:sqlite answers synchronously (SerialOperationQueue.run returns Promise.resolve(operation())), so the continuation after `await storage...` runs a few microtasks later, ahead of other ready work, and a commit publishes within a few microtasks; Rust now delays every SQLite answer of the core, each statement of a transaction too, until after the core's whole local queue has drained, and the new test requires that a commit is not published within 1000 microtasks. The order is deterministic, and the builder reports that answering at once breaks 3 scenarios, though I could not run that check. All 132 scenario checks and 46 differential tests match under strict per-event comparison. So no stored-order difference is known, but the port's event-loop model now differs on purpose from upstream's, and David should confirm it.
 - 2026-12-04 fix-durable-env-node-tests-2: fseventsd uses about 100% CPU and 4.1 GB RSS all the time, even with no tests running. While it is like this, FSEvents events arrive 1 to 9 s late or not at all, and upstream's 3 s wait in expectChange can't always pass. Restarting fseventsd needs root or a reboot, and only David can do that or find which program loads it.
+- 2026-12-04 fix-durable-env-node-tests-2: audit finding [other] crates/pi-durable/src/env/node_watch.rs:817: upstream switches to polling inside the reconcile (node-watch.ts lines 462-463), so a watch-limit failure during `open` gives mode "polling" and an OVERFLOW before `open` resolves, and in a flush the OVERFLOW comes before that flush's paths. Rust switches later from the native thread's outcome: `open` returns in native mode, and the paths come before the OVERFLOW. Matching upstream means waiting for the native watcher again, which this fix removed, so David has to choose.
+- 2026-12-04 fix-durable-env-node-tests-2: audit finding [other] crates/pi-durable/src/env/node_watch.rs:860-872 (code from before this commit): per my memory of libuv's fsevents.c, Node drops UserDropped and KernelDropped events (its kFSEventsSystem mask) and events outside a handle's path. Rust rescans on every rescan notice and also adds the notice's path to the reported paths. A notice at an ancestor such as "/" passes `in_scope` and reports the first target path even when nothing changed, which Node never does. Matching Node exactly would mean losing changes, so David has to choose.
 
 Decided:
 
@@ -639,7 +641,7 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 | fix-codemode-execution-2 | done | 1 findings, fix task fix-fix-codemode-execution-2-1 | .port/audits/fix-codemode-execution-2.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-diff-harness-crash-2 | done | 0 findings | .port/audits/fix-diff-harness-crash-2.md |
-| fix-durable-env-node-tests-2 | running |  |  |
+| fix-durable-env-node-tests-2 | done | 5 findings, fix task fix-fix-durable-env-node-tests-2-1 | .port/audits/fix-durable-env-node-tests-2.md |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
@@ -977,11 +979,6 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 
 ## Last events
 
-- 2026-12-04T07:36:55+01:00 finished task=audit:d1-patch-layer, state=done, outcome=AUDITED
-- 2026-12-04T08:06:49+01:00 done task=d1-patch-1, commit=d27c71f3a8e7dcc5b399265c98e8a8bc4bff48c5
-- 2026-12-04T08:06:49+01:00 finished task=d1-patch-1, state=done, outcome=DONE
-- 2026-12-04T08:06:50+01:00 claim task=d1-patch-4, slot=4, attempt=1
-- 2026-12-04T08:06:50+01:00 audit-claim task=d1-patch-1, attempt=1
 - 2026-12-04T08:09:51+01:00 started task=d1-patch-4, agent=3175
 - 2026-12-04T08:09:51+01:00 started task=audit:d1-patch-1, agent=3176
 - 2026-12-04T08:11:42+01:00 audit-done task=d1-patch-1, findings=0, fix=
@@ -1007,3 +1004,8 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 - 2026-12-04T08:42:12+01:00 started task=audit:d1-patch-3, agent=3181
 - 2026-12-04T08:43:45+01:00 audit-done task=d1-patch-3, findings=0, fix=
 - 2026-12-04T08:43:45+01:00 finished task=audit:d1-patch-3, state=done, outcome=AUDITED
+- 2026-12-04T08:56:51+01:00 for-david task=fix-durable-env-node-tests-2, item=audit finding [other] crates/pi-durable/src/env/node_watch.rs:817: upstream switches to polling inside the reconcile (node-watch.ts lines 462-463), so a watch-limit failure during `open` gives mode "polling" and an OVERFLOW before `open` resolves, and in a flush the OVERFLOW comes before that flush's paths. Rust switches later from the native thread's outcome: `open` returns in native mode, and the paths come before the OVERFLOW. Matching upstream means waiting for the native watcher again, which this fix removed, so David has to choose.
+- 2026-12-04T08:56:51+01:00 for-david task=fix-durable-env-node-tests-2, item=audit finding [other] crates/pi-durable/src/env/node_watch.rs:860-872 (code from before this commit): per my memory of libuv's fsevents.c, Node drops UserDropped and KernelDropped events (its kFSEventsSystem mask) and events outside a handle's path. Rust rescans on every rescan notice and also adds the notice's path to the reported paths. A notice at an ancestor such as "/" passes `in_scope` and reports the first target path even when nothing changed, which Node never does. Matching Node exactly would mean losing changes, so David has to choose.
+- 2026-12-04T08:56:51+01:00 fix-added task=fix-fix-durable-env-node-tests-2-1, source=fix-durable-env-node-tests-2, findings=3
+- 2026-12-04T08:56:51+01:00 audit-done task=fix-durable-env-node-tests-2, findings=5, fix=fix-fix-durable-env-node-tests-2-1
+- 2026-12-04T08:56:51+01:00 finished task=audit:fix-durable-env-node-tests-2, state=done, outcome=AUDITED

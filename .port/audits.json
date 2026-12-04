@@ -826,11 +826,11 @@
   "result": "0 findings"
  },
  "fix-durable-env-node-tests-2": {
-  "status": "running",
+  "status": "done",
   "commit": "fe8bfae253f225c677bf7edb73bae1c97a57d7cc",
-  "agent": 3179,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "5 findings, fix task fix-fix-durable-env-node-tests-2-1"
  },
  "d1-patch-3": {
   "status": "done",
