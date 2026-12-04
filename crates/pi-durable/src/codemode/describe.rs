@@ -1,8 +1,9 @@
-//! Port of packages/durable/src/codemode/describe.ts at upstream 0b251093e.
+//! Port of packages/durable/src/codemode/describe.ts at upstream 0b251093e, with the app's patch change 1
+//! (patches/ts/01-codemode-section.patch).
 //!
 //! What the model reads about code mode, copied from the coding agent's code mode: the tool's fixed description (the
-//! script environment and its globals), and the `codemode` prompt section, which lists the tools scripts can call as
-//! TypeScript declarations, grouped by the namespaces their extensions declare and limited to a token budget. Tools
+//! script environment and its globals), and the `codemode` prompt section, which lists the tools scripts can call that
+//! the model is not offered directly as TypeScript declarations, grouped by the namespaces their extensions declare and limited to a token budget. Tools
 //! that do not fit, and deferred tools, are found with `searchTools()`. Every selected extension's namespace is listed
 //! (with its description) whether or not it has tools yet, so the section stays the same when an extension's deferred
 //! tools come and go (an MCP server connecting); the tool's description never changes.
@@ -54,7 +55,7 @@ pub fn codemode_description(models: bool) -> String {
         parts.push(MODELS_DESCRIPTION.clone());
     }
     parts.push(
-        "The `codemode` section of the system prompt lists the tools scripts can call, by namespace, as far as space allows."
+        "The `codemode` section of the system prompt lists the tools scripts can call that you are not offered directly, by namespace, as far as space allows."
             .to_owned(),
     );
     parts.join("\n\n")
@@ -211,12 +212,14 @@ fn select_catalog(groups: &[CatalogGroup], budget: f64) -> HashSet<String> {
     shown
 }
 
-/// The `codemode` section: the tools scripts can call (ungrouped ones first), then every namespace the selected
+/// The `codemode` section: an intro saying every tool the model is offered (`offered`, by name) can also be called from a
+/// script, then the other tools scripts can call (ungrouped ones first), then every namespace the selected
 /// `extensions` declare, by name, as `## <name>` and its description, each followed by its tools' declarations as far as
 /// the budget allows. Headers carry no counts, so the text changes only with the declared tools. `None` without
 /// callable tools and namespaces.
 pub fn codemode_section<T: AsToolRegistration>(
     tools: &[T],
+    offered: &HashSet<String>,
     extensions: &[Arc<Extension<T>>],
     budget: f64,
 ) -> Option<String> {
@@ -241,7 +244,10 @@ pub fn codemode_section<T: AsToolRegistration>(
             )
         })
         .collect();
-    for tool in tools {
+    for tool in tools
+        .iter()
+        .filter(|tool| !offered.contains(&tool.registration().name))
+    {
         let name = &tool.registration().name;
         let section = render_tool_section(tool);
         let cost = (pi_js::utf16_len(&section) as f64 / CHARS_PER_TOKEN).ceil();
@@ -263,10 +269,9 @@ pub fn codemode_section<T: AsToolRegistration>(
     ordered.extend(groups.into_values());
     let shown = select_catalog(&ordered, budget);
 
-    let mut tool_sections = vec!["Tools scripts can call (`await tools.<name>(args)`):".to_owned()];
-    if shown.len() < tools.len() {
-        tool_sections.push("Some tools are not listed: find them with `searchTools()`.".to_owned());
-    }
+    let mut tool_sections = vec![
+        "Every tool you are offered directly can also be called as `await tools.<name>(args)`, with the same arguments. It resolves to a string, or to an object where its declaration says so: `await describeTool(name)` shows the declaration. Below are the tools scripts can call that you are not offered directly. Find the ones not listed with `searchTools()`.".to_owned(),
+    ];
     for CatalogGroup { namespace, entries } in &ordered {
         if let Some(namespace) = namespace {
             tool_sections.push(format!(
@@ -336,17 +341,20 @@ mod tests {
             extension("linear", Some("linear"), vec![issue.clone()]),
             extension("slack", Some("Slack"), Vec::new()),
         ];
-        let section = codemode_section(&[read, issue], &extensions, 3000.0).unwrap();
+        let section =
+            codemode_section(&[read, issue], &HashSet::new(), &extensions, 3000.0).unwrap();
         assert!(
-            section.starts_with("Tools scripts can call (`await tools.<name>(args)`):\n\n### `read`\nRead a file.\n\ncodemode tool declaration:\n```ts\n"),
+            section.starts_with("Every tool you are offered directly can also be called as `await tools.<name>(args)`, with the same arguments. It resolves to a string, or to an object where its declaration says so: `await describeTool(name)` shows the declaration. Below are the tools scripts can call that you are not offered directly. Find the ones not listed with `searchTools()`.\n\n### `read`\nRead a file.\n\ncodemode tool declaration:\n```ts\n"),
             "{section}"
         );
         let linear = section.find("## linear\nThe linear tools.").unwrap();
         let slack = section.find("## Slack\nThe Slack tools.").unwrap();
         let issue = section.find("### `linear_issue` (`linear-issue`)").unwrap();
         assert!(linear < issue && issue < slack, "{section}");
-        assert!(!section.contains("Some tools are not listed"));
-        assert_eq!(codemode_section::<ToolRegistration>(&[], &[], 3000.0), None);
+        assert_eq!(
+            codemode_section::<ToolRegistration>(&[], &HashSet::new(), &[], 3000.0),
+            None
+        );
     }
 
     #[test]
@@ -354,10 +362,22 @@ mod tests {
         let tools = vec![tool("a", "A."), tool("b", "B.")];
         let extensions = vec![extension("x", None, tools.clone())];
         let cost = (pi_js::utf16_len(&render_tool_section(&tools[0])) as f64 / 4.0).ceil();
-        let section = codemode_section(&tools, &extensions, cost).unwrap();
-        assert!(section.contains("Some tools are not listed: find them with `searchTools()`."));
+        let section = codemode_section(&tools, &HashSet::new(), &extensions, cost).unwrap();
         assert!(section.contains("### `a`"));
         assert!(!section.contains("### `b`"));
+    }
+
+    #[test]
+    fn offered_tools_are_left_out() {
+        let tools = vec![tool("a", "A."), tool("b", "B.")];
+        let extensions = vec![extension("x", None, tools.clone())];
+        let offered = HashSet::from(["a".to_owned()]);
+        let section = codemode_section(&tools, &offered, &extensions, 3000.0).unwrap();
+        assert!(!section.contains("### `a`"), "{section}");
+        assert!(section.contains("### `b`"), "{section}");
+        let all = HashSet::from(["a".to_owned(), "b".to_owned()]);
+        let section = codemode_section(&tools, &all, &extensions, 3000.0).unwrap();
+        assert!(!section.contains("###"), "{section}");
     }
 
     #[test]

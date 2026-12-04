@@ -1,4 +1,5 @@
-//! Port of packages/durable/src/codemode/codemode.ts at upstream 0b251093e.
+//! Port of packages/durable/src/codemode/codemode.ts at upstream 0b251093e, with the app's patch change 1
+//! (patches/ts/01-codemode-section.patch): the `codemode` section leaves out the tools the request offers.
 //!
 //! Durable code mode: a tool that runs model-written JavaScript in a QuickJS sandbox, whose script survives a restart.
 //!
@@ -53,7 +54,7 @@
 //! - The seed is `crypto.getRandomValues` on four bytes (`pi_js::globals`), read as a little-endian `u32` as a
 //!   `Uint32Array` reads them.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 
@@ -498,7 +499,7 @@ pub fn create_codemode_tool(options: CodemodeToolOptions) -> ToolRegistration {
 }
 
 /// The `codemode` extension: the code mode tool, and the `codemode` prompt section listing the tools scripts can
-/// call.
+/// call that the model is not offered directly.
 pub fn create_codemode_extension(options: CodemodeToolOptions) -> Extension {
     let budget = options
         .inline_budget
@@ -520,7 +521,13 @@ pub fn create_codemode_extension(options: CodemodeToolOptions) -> Extension {
                 .filter(|tool| !tool.name.starts_with(CODEMODE_INTERNAL_PREFIX) && !tool.deferred)
                 .cloned()
                 .collect();
-            let text = codemode_section(&callable, &input.agent.extensions, budget);
+            let offered: HashSet<String> = input
+                .agent
+                .tools
+                .iter()
+                .map(|tool| tool.name.clone())
+                .collect();
+            let text = codemode_section(&callable, &offered, &input.agent.extensions, budget);
             async move { Ok(text) }.boxed()
         }),
         None,

@@ -26103,50 +26103,60 @@ file = "packages/durable/test/codemode-describe.test.ts"
 scope = ["code mode description and section"]
 title = "lists ungrouped tools first, then each namespace's heading and description, then its declarations"
 line = 62
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "codemode_describe::code_mode_description_and_section::lists_ungrouped_tools_first_then_each_namespace_s_heading_and_description_then_its_declarations"
+patch = "01-codemode-section"
+reason = "codemodeSection takes the names of the offered tools, none here, and the section starts with the patch's intro"
 
 [[case]]
 file = "packages/durable/test/codemode-describe.test.ts"
 scope = ["code mode description and section"]
 title = "lists a namespace without tools, and nothing without tools and namespaces"
 line = 80
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "codemode_describe::code_mode_description_and_section::lists_a_namespace_without_tools_and_nothing_without_tools_and_namespaces"
+patch = "01-codemode-section"
+reason = "codemodeSection takes the names of the offered tools, none here, and the section starts with the patch's intro"
 
 [[case]]
 file = "packages/durable/test/codemode-describe.test.ts"
 scope = ["code mode description and section"]
 title = "keeps the section identical before and after a namespace's (deferred) tools appear"
 line = 86
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "codemode_describe::code_mode_description_and_section::keeps_the_section_identical_before_and_after_a_namespace_s_deferred_tools_appear"
+patch = "01-codemode-section"
+reason = "codemodeSection takes the names of the offered tools, none here, and the section starts with the patch's intro"
 
 [[case]]
 file = "packages/durable/test/codemode-describe.test.ts"
 scope = ["code mode description and section"]
 title = "lists what fits the budget, every namespace before any is complete, with no counts in headings"
 line = 97
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "codemode_describe::code_mode_description_and_section::lists_what_fits_the_budget_every_namespace_before_any_is_complete_with_no_counts_in_headings"
+patch = "01-codemode-section"
+reason = "codemodeSection takes the names of the offered tools, none here, and the intro says to find unlisted tools with `searchTools()` in place of the not-listed line"
 
 [[case]]
 file = "packages/durable/test/codemode-describe.test.ts"
 scope = ["code mode description and section"]
 title = "renders the section from the conversation's extensions and callable tools into the system prompt"
 line = 109
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "codemode_describe::code_mode_description_and_section::renders_the_section_from_the_conversation_s_extensions_and_callable_tools_into_the_system_prompt"
+patch = "01-codemode-section"
+reason = "the model is offered `read` directly, so the section leaves it out"
 
 [[case]]
 file = "packages/durable/test/codemode-models.test.ts"

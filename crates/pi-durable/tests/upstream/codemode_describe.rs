@@ -1,9 +1,12 @@
-//! Port of packages/durable/test/codemode-describe.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/codemode-describe.test.ts at upstream 0b251093e, with the app's patch change 1
+//! (patches/ts/01-codemode-section.patch): `codemode_section` takes the names of the tools the model is offered, and
+//! the patched cases assert what the patched TypeScript does.
 //!
 //! Deviations from upstream:
 //! - `toBe` on a namespace from `namespacesOf()` compares the namespace by value; Rust's map holds clones.
 //! - The system entry's model message is read as JSON, as upstream casts it.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use futures::FutureExt;
@@ -66,6 +69,9 @@ fn github() -> ToolNamespace {
     }
 }
 
+/// The intro of the `codemode` section with the app's patch change 1.
+const SECTION_INTRO: &str = "Every tool you are offered directly can also be called as `await tools.<name>(args)`, with the same arguments. It resolves to a string, or to an object where its declaration says so: `await describeTool(name)` shows the declaration. Below are the tools scripts can call that you are not offered directly. Find the ones not listed with `searchTools()`.";
+
 /// An extension bringing `tools`, in `namespace` when given.
 fn extension(
     name: &str,
@@ -118,6 +124,7 @@ mod code_mode_description_and_section {
         );
     }
 
+    // patched: lists ungrouped tools first, then each namespace's heading and description, then its declarations: 01-codemode-section: codemodeSection takes the names of the offered tools, none here, and the section starts with the patch's intro
     #[test]
     fn lists_ungrouped_tools_first_then_each_namespace_s_heading_and_description_then_its_declarations()
      {
@@ -125,6 +132,7 @@ mod code_mode_description_and_section {
         let issues = tool("list_issues", "List issues.", Extra::default());
         let section = codemode_section(
             &[read.clone(), issues.clone()],
+            &HashSet::new(),
             &[
                 extension("coding", vec![read], None),
                 extension("github", vec![issues], Some(github())),
@@ -132,6 +140,7 @@ mod code_mode_description_and_section {
             3000.0,
         )
         .unwrap();
+        assert!(section.starts_with(&format!("{SECTION_INTRO}\n\n### `read`")));
         assert!(section.contains("### `read`\nRead a file."));
         assert!(section.contains("read(args: {"));
         assert!(section.contains("## mcp__github\nGitHub MCP server"));
@@ -144,27 +153,40 @@ mod code_mode_description_and_section {
         assert!(section.contains("Promise<string>"));
     }
 
+    // patched: lists a namespace without tools, and nothing without tools and namespaces: 01-codemode-section: codemodeSection takes the names of the offered tools, none here, and the section starts with the patch's intro
     #[test]
     fn lists_a_namespace_without_tools_and_nothing_without_tools_and_namespaces() {
         let none: [ToolRegistration; 0] = [];
         let section = codemode_section(
             &none,
+            &HashSet::new(),
             &[extension("github", Vec::new(), Some(github()))],
             3000.0,
         )
         .unwrap();
+        assert_eq!(
+            section,
+            format!("{SECTION_INTRO}\n\n## mcp__github\nGitHub MCP server")
+        );
         assert!(section.contains("## mcp__github\nGitHub MCP server"));
         assert_eq!(
-            codemode_section(&none, &[extension("coding", Vec::new(), None)], 3000.0),
+            codemode_section(
+                &none,
+                &HashSet::new(),
+                &[extension("coding", Vec::new(), None)],
+                3000.0
+            ),
             None
         );
     }
 
+    // patched: keeps the section identical before and after a namespace's (deferred) tools appear: 01-codemode-section: codemodeSection takes the names of the offered tools, none here, and the section starts with the patch's intro
     #[test]
     fn keeps_the_section_identical_before_and_after_a_namespace_s_deferred_tools_appear() {
         let read = tool("read", "Read a file.", Extra::default());
         let before = codemode_section(
             std::slice::from_ref(&read),
+            &HashSet::new(),
             &[
                 extension("coding", vec![read.clone()], None),
                 extension("github", Vec::new(), Some(github())),
@@ -185,10 +207,12 @@ mod code_mode_description_and_section {
             extension("github", vec![issues], Some(github())),
         ];
         // The section's caller passes the non-deferred callable tools (deferred ones are found with searchTools()).
-        let after = codemode_section(&[read], &extensions, 3000.0);
+        let after = codemode_section(&[read], &HashSet::new(), &extensions, 3000.0);
         assert_eq!(after, before);
+        assert!(after.unwrap().starts_with(SECTION_INTRO));
     }
 
+    // patched: lists what fits the budget, every namespace before any is complete, with no counts in headings: 01-codemode-section: codemodeSection takes the names of the offered tools, none here, and the intro says to find unlisted tools with `searchTools()` in place of the not-listed line
     #[test]
     fn lists_what_fits_the_budget_every_namespace_before_any_is_complete_with_no_counts_in_headings()
      {
@@ -202,14 +226,16 @@ mod code_mode_description_and_section {
         ];
         let mut tools = vec![read];
         tools.extend(github_tools);
-        let section = codemode_section(&tools, &extensions, 400.0).unwrap();
+        let section = codemode_section(&tools, &HashSet::new(), &extensions, 400.0).unwrap();
         assert!(section.contains("### `read`"));
-        assert!(section.contains("Some tools are not listed: find them with `searchTools()`."));
+        assert!(section.starts_with(SECTION_INTRO));
+        assert!(!section.contains("Some tools are not listed"));
         assert!(section.contains("## mcp__github\nGitHub MCP server"));
         assert!(!section.contains("tool29"));
         assert!(!section.contains("not listed)"));
     }
 
+    // patched: renders the section from the conversation's extensions and callable tools into the system prompt: 01-codemode-section: the model is offered `read` directly, so the section leaves it out
     #[tokio::test]
     async fn renders_the_section_from_the_conversation_s_extensions_and_callable_tools_into_the_system_prompt()
      {
@@ -281,7 +307,9 @@ mod code_mode_description_and_section {
             .unwrap();
         let message = serde_json::to_value(&system.model.as_ref().unwrap()[0]).unwrap();
         let codemode = message["sections"]["codemode"].as_str().unwrap();
-        assert!(codemode.contains("### `read`"));
+        // The model is offered `read` directly: a script calls it with the same arguments.
+        assert!(codemode.contains(SECTION_INTRO), "{codemode}");
+        assert!(!codemode.contains("### `read`"));
         assert!(codemode.contains("## mcp__github\nGitHub MCP server"));
         assert!(codemode.contains("### `list_issues`"));
         // Deferred tools are found with searchTools(), not listed.
@@ -302,5 +330,135 @@ mod code_mode_description_and_section {
             }))
         );
         harness.close(&context()).await.unwrap();
+    }
+}
+
+/// The app's test of its patch change 1, from `server/test/toolDeclarations.ts` in the agent app (commit 4d01f8d08,
+/// "Declare in the codemode section only the tools the model isn't offered directly"). Not an upstream case.
+mod app_codemode_section {
+    use futures::future::BoxFuture;
+    use indexmap::IndexMap;
+    use pi_ai::types::ModelThinkingLevel;
+    use pi_durable::documents::AnyDocToken;
+    use pi_durable::harness::types::{Agent, PromptInput};
+    use pi_durable::types::{DocArgs, DocumentReader, EntryId, JsonObject};
+    use pi_js::AbortReason;
+
+    use super::*;
+
+    /// Reads no document.
+    struct NoReads;
+
+    impl DocumentReader for NoReads {
+        fn snapshot(
+            &self,
+            _token: &AnyDocToken,
+            _args: DocArgs,
+            _context: &chord::context::Context,
+        ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+            async { Ok(None) }.boxed()
+        }
+
+        fn snapshot_as_of(
+            &self,
+            _token: &AnyDocToken,
+            _args: DocArgs,
+            _at: EntryId,
+            _context: &chord::context::Context,
+        ) -> BoxFuture<'static, Result<Option<JsonObject>, AbortReason>> {
+            async { Ok(None) }.boxed()
+        }
+    }
+
+    /// The `codemode` section the code mode extension renders for an agent offered `tools`, whose scripts can call
+    /// `callable`.
+    async fn codemode_section_of(
+        tools: Vec<ToolRegistration>,
+        callable: Vec<ToolRegistration>,
+        extensions: Vec<Arc<Extension>>,
+    ) -> String {
+        let codemode = create_codemode_extension(CodemodeToolOptions::new(Arc::new(
+            CodemodeSandbox::new(Default::default()).unwrap(),
+        )));
+        let section = codemode
+            .sections
+            .unwrap()
+            .into_iter()
+            .find(|candidate| candidate.key == "codemode")
+            .unwrap();
+        let input = PromptInput {
+            conversation_id: pi_durable::ids::id_from_number(1),
+            agent: Agent {
+                model: None,
+                thinking_level: ModelThinkingLevel::Off,
+                extensions,
+                tools,
+                callable,
+                deferred: Vec::new(),
+                sections: Vec::new(),
+                instructions: None,
+                cwd: None,
+                max_turns: None,
+                compaction: None,
+            },
+            env: None,
+            shown: IndexMap::new(),
+            read: Arc::new(NoReads),
+        };
+        (section.render)(input, context()).await.unwrap().unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_codemode_section_declares_only_the_tools_scripts_call_that_the_model_isn_t_offered_and_says_how_to_call_the_rest()
+     {
+        let direct = tool("direct_tool", "DIRECT", Extra::default());
+        let script_only = tool(
+            "script_tool",
+            "SCRIPT-ONLY",
+            Extra {
+                callers: Some(vec![ToolCaller::Tools]),
+                ..Extra::default()
+            },
+        );
+        let deferred = tool(
+            "deferred_tool",
+            "DEFERRED",
+            Extra {
+                deferred: true,
+                ..Extra::default()
+            },
+        );
+        let server = extension(
+            "mcp__server",
+            vec![script_only.clone()],
+            Some(ToolNamespace {
+                name: "mcp__server".to_owned(),
+                description: "The server".to_owned(),
+                instructions: None,
+            }),
+        );
+        let section = codemode_section_of(
+            vec![direct.clone()],
+            vec![direct.clone(), script_only, deferred.clone()],
+            vec![extension("tools", vec![direct, deferred], None), server],
+        )
+        .await;
+        assert!(
+            section.starts_with(
+                "Every tool you are offered directly can also be called as `await tools.<name>(args)`"
+            ),
+            "{section}"
+        );
+        assert!(section.contains("`await describeTool(name)` shows the declaration"));
+        assert!(section.contains("with `searchTools()`"));
+        assert!(section.contains("## mcp__server\nThe server\n\n### `script_tool`\nSCRIPT-ONLY"));
+        assert!(
+            !section.contains("DIRECT"),
+            "a tool the model is offered isn't declared again"
+        );
+        assert!(
+            !section.contains("DEFERRED"),
+            "a deferred tool is left for searchTools()"
+        );
     }
 }

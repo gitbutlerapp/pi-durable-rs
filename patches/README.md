@@ -61,8 +61,11 @@ the difference between 1.7.0 and 1.8.0, which the upstream sync brings.
     `codemode_journal::one_call_script_resumes_in_rust_after_every_commit` and
     `codemode_journal::journaled_script_resumes_in_rust_after_every_commit`: the stored `pi.system` entry holds the
     section text.
-  - Scenarios: `codemode-crash-replay`, `codemode-journal` and `codemode-script`, all three checks of each. They are
-    protected, so d1-patch-1 records them again with the patched build (`scripts/record-scenarios.sh <name>`).
+  - Scenarios: `codemode-crash-replay`, `codemode-journal`, `codemode-script` and `mcp-codemode`, all three checks of
+    each. They are protected, so d1-patch-1 records them again with the patched build
+    (`scripts/record-scenarios.sh <name>`).
+  - The app's own test of the change, from `server/test/toolDeclarations.ts` in the agent app, is
+    `codemode_describe::app_codemode_section` in `pi_durable_upstream`.
 
 ## 2. compaction-continuation
 
