@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:31:03+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:31:04+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 264 done, 0 failed, 2 deferred, 3 running, 10 todo, of 279.
+Tasks: 264 done, 0 failed, 2 deferred, 4 running, 9 todo, of 279.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 41 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 264 done, 0 failed, 2 deferred, 3 running, 10 todo, of 279.
 
 ## Next
 
-Ready: fix-codemode-execution-2, d9-copy-mappings, d3-live-tests-prep.
-Running: d7-mcp-scenarios (agent 3161, slot 3), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
+Ready: d9-copy-mappings, d3-live-tests-prep.
+Running: d7-mcp-scenarios (agent 3161, slot 3), fix-codemode-execution-2 (agent 3166, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
 
@@ -962,8 +962,6 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 
 ## Last events
 
-- 2026-12-04T03:42:51+01:00 started task=fix-fix-diff-harness-crash-2-1, agent=3159
-- 2026-12-04T03:44:35+01:00 audit-done task=fix-diff-harness-crash-2, findings=0, fix=
 - 2026-12-04T03:44:35+01:00 finished task=audit:fix-diff-harness-crash-2, state=done, outcome=AUDITED
 - 2026-12-04T04:15:20+01:00 decision task=verify-decisions, text=docs/decisions-for-david.md answered with the recommendations as defaults, not confirmed by David (chat 655638, 2026-12-04): keep as deviations D5 a, D6 a, D8 a, D10 a, D11 a, D12 a; do now D1 a (patches/, no upstream PRs), D7 a, D9 b; wait for David D3 a (prepare only: port the Anthropic and Codex cases of the deferred live-test files, ignored for credentials), D4 a (an agent app change; don't touch ~/code/agent), D13 a. Tasks added: d1-patch-layer, d1-patch-1, d1-patch-2, d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d7-mcp-scenarios, d9-copy-mappings, d3-live-tests-prep.
 - 2026-12-04T04:15:46+01:00 claim task=d1-patch-layer, slot=2, attempt=1
@@ -992,3 +990,5 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 - 2026-12-04T06:30:46+01:00 decision task=d1-patch-layer, text=attempt 1 done but blocked from landing by the env watch flake; it now waits for fix-durable-env-node-tests-2 and continues from 6e53d279. d1-patch-2 waits for d1-patch-4 and d1-patch-6 (02 uses 04's conversationStreamOptions and 06's hooks.each).
 - 2026-12-04T06:31:03+01:00 retry task=d9-copy-mappings, reason=The work is finished but has not landed. land.sh exited 4 three times, after rebasing on main each time. Every time only the env_node_conformance::watch_* tests in pi_durable_upstream failed, three or four of them per run. The supervisor said these are a known flake with a fix task running (fix-durable-env-node-tests-2) and told me not to touch them. Everything else in the workspace passed in each land run. Before landing, `check-task.py d9-copy-mappings` printed DONE: one earlier run failed only on a codemode limits test, which passed when run alone and on the rerun. Branch task/d9-copy-mappings holds the squashed commit 3ef730f1 on main ab020166. A retry only needs `scripts/land.sh d9-copy-mappings` once the watch flake is fixed.
 - 2026-12-04T06:31:03+01:00 finished task=d9-copy-mappings, state=done, outcome=RETRY
+- 2026-12-04T06:31:03+01:00 claim task=fix-codemode-execution-2, slot=4, attempt=1
+- 2026-12-04T06:31:04+01:00 started task=fix-codemode-execution-2, agent=3166
