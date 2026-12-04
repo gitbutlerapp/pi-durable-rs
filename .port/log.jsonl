@@ -2008,3 +2008,4 @@
 {"time": "2026-12-04T03:42:26+01:00", "event": "started", "task": "audit:fix-diff-harness-crash-2", "agent": 3158}
 {"time": "2026-12-04T03:42:40+01:00", "event": "fix-added", "task": "fix-fix-diff-harness-crash-2-1", "source": "fix-diff-harness-crash-2", "findings": 1}
 {"time": "2026-12-04T03:42:51+01:00", "event": "claim", "task": "fix-fix-diff-harness-crash-2-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-04T03:42:51+01:00", "event": "started", "task": "fix-fix-diff-harness-crash-2-1", "agent": 3159}
