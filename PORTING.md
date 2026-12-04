@@ -56,7 +56,9 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
 - What keeps JavaScript's event-loop order there: core tasks run without tokio's budget (`unconstrained`); a call
   from another thread enters through the core's inbox and runs at the call, and the calls of one thread enter in the
   order it makes them; its result is handed over a microtask after it settled; wakeups from other threads enter
-  through the inbox, so one event's wakeups join the queue together and in order. `core_thread::microtask()` is one
+  through the inbox, so one event's wakeups join the queue together and in order. A SQLite answer to a request the
+  core sent enters through the inbox too (Chord's `route_replies`): its value is not there before, so no future polled
+  for another reason sees it while the core still runs work that does not need it. `core_thread::microtask()` is one
   turn of the core's queue, `core_thread::macrotask()` (`yield_now`) waits for the whole queue; never use `yield_now`
   for an upstream `await`.
 - Where the caller's code runs decides how much of upstream's order it gets:

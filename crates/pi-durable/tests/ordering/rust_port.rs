@@ -9,11 +9,13 @@ use std::task::{Context as TaskContext, Poll, Wake, Waker};
 use std::time::Duration;
 
 use chord::context::Context;
+use chord::sqlite::node::wait_for_answers;
 use chord::watch::WatchEnd;
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use pi_durable::session::core_thread::running_cores;
+use pi_durable::session::core_thread::{microtask, running_cores};
 use pi_durable::session::session::{SessionClock, SessionImpl, SessionOptions};
+use pi_durable::storage::sqlite::node::open_node_sqlite_storage;
 use pi_durable::types::{
     CommitObserver, CommitPublication, Disarm, ObserverAdvance, Session, SetTimer, TimerCallback,
 };
@@ -450,6 +452,51 @@ async fn a_plain_caller_is_resumed_before_the_cores_next_step() {
             );
             session.close(&ctx()).await.unwrap();
         }
+    }
+}
+
+/// core_thread.rs, "SQLite's answers enter through the inbox", and chord's `route_replies` (sqlite/node.rs): an answer of
+/// a SQLite connection thread reaches the core only from its inbox, once the core ran the work it can run without it.
+/// The connection thread answers every request before the core goes on after sending it (`wait_for_answers`), as a
+/// loaded machine sometimes lets it. A commit on SQLite made on the core is still published only after the microtasks
+/// that follow it there, not after however many of them ran before the answers came. Before, a future polled after its
+/// answer came went on at once, so a commit could be stored and published within a few microtasks:
+/// crash::nested_tools_park then reserved tasks 14 and 16 in one commit where upstream, whose node:sqlite answers
+/// within the same microtasks every time, reserves task 14 first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sqlite_answer_reaches_the_core_after_the_work_it_can_run_without_it() {
+    const MICROTASKS: usize = 1_000;
+    for iteration in 0..10 {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let storage =
+            open_node_sqlite_storage(directory.path().join("durable.sqlite"), Default::default())
+                .await
+                .expect("the storage opens");
+        let session = new_session(Arc::new(storage));
+        let ids = conversations(&session, 1).await;
+        let published = follow(&session);
+        let line = Log::default();
+        let on_core = session.clone();
+        let (before, after) = session
+            .run_on_core(move || async move {
+                wait_for_answers(true);
+                let committed = tagged(&on_core, ids[0], "after".to_owned(), &line, None);
+                for _ in 0..MICROTASKS {
+                    microtask().await;
+                }
+                wait_for_answers(false);
+                let before = tags_of(&published);
+                committed.await.expect("the commit resolves");
+                (before, tags_of(&published))
+            })
+            .await;
+        assert_eq!(
+            before,
+            Vec::<String>::new(),
+            "iteration {iteration}: published within {MICROTASKS} microtasks of the commit"
+        );
+        assert_eq!(after, vec!["after".to_owned()], "iteration {iteration}");
+        session.close(&ctx()).await.unwrap();
     }
 }
 

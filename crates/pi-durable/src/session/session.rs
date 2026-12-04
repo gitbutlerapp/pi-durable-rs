@@ -927,7 +927,12 @@ impl SessionImpl {
             self.writer.drained()
         } else {
             self.writer.gate(key)
-        }?;
+        };
+        if crate::session::core_thread::trace_on() {
+            let job = self.state.lock().current.as_ref().map(|job| job.index);
+            crate::core_trace!("touch {key} job={job:?} gate={}", gate.is_some());
+        }
+        let gate = gate?;
         if let Some(current) = &self.state.lock().current {
             current.hit.store(true, Ordering::SeqCst);
         }
@@ -2906,6 +2911,7 @@ impl SessionImpl {
             state.unsettled.insert(job.index);
             (job, previous, line_done)
         };
+        crate::core_trace!("line enqueue {} exempt={exempt}", job.index);
         let session = self.arc();
         let outcome_done = OutcomeGuard {
             session: session.clone(),
@@ -2919,8 +2925,14 @@ impl SessionImpl {
             };
             session.wait_for_room().await;
             guard.counted = true;
+            crate::core_trace!("line start {}", job.index);
             let ran = session.on_line(&job, work).await;
             drop(line_done);
+            crate::core_trace!(
+                "line done {} admitted={}",
+                job.index,
+                matches!(&ran, Ok(Ran { after: Some(_), .. }))
+            );
             let mut admitted = false;
             let outcome = match ran {
                 Ok(Ran { value, after: None }) => {
@@ -2947,9 +2959,15 @@ impl SessionImpl {
             // Only a job without writes is exempt: one with writes waits for its own publication and the outcomes
             // before it.
             let fenced = !exempt || job.hit() || admitted;
+            crate::core_trace!(
+                "line outcome {} fenced={fenced} hit={}",
+                job.index,
+                job.hit()
+            );
             if fenced {
                 session.fence(job.index).await;
             }
+            crate::core_trace!("line delivered {}", job.index);
             guard.counted = false;
             session.delivered(job.index, fenced);
             if let Some(failure) = session.poisoned(job.index) {

@@ -12,6 +12,9 @@
 //! - Integers read as `SqliteValue::Integer` without loss, where node:sqlite reads a JavaScript number.
 //! - Rust only: [`track_requests`] counts a thread's requests in flight, for tests that wait until the work a thread
 //!   started has settled, as node:sqlite's synchronous calls have settled when they return.
+//! - Rust only: [`route_replies`] hands the answers to a thread's requests to that thread's event loop, so each one
+//!   arrives there as an event of its own, never in the middle of the work the thread runs. Without it a request's
+//!   future sees its answer whenever it is next polled, which depends on how fast the connection thread was.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -167,11 +170,144 @@ pub fn exec_sql(connection: &Connection, sql: &str) -> Result<(), SqliteError> {
     Ok(())
 }
 
-type Reply<T> = oneshot::Sender<Result<T, SqliteError>>;
+/// Where the answer to one request goes: sent on the connection thread, or handed to the route the requesting thread
+/// set ([`route_replies`]), which sends it on that thread.
+struct Routed<V> {
+    sender: Option<oneshot::Sender<V>>,
+    route: Option<ReplyRoute>,
+    /// Set once the reply is sent or dropped, for [`wait_for_answers`].
+    #[cfg(feature = "test-hooks")]
+    answered: Option<Arc<Answered>>,
+}
+
+impl<V: Send + 'static> Routed<V> {
+    /// A reply to the request the calling thread is about to send, its receiver, and what the thread waits on once it
+    /// sent the request.
+    fn channel() -> (Self, oneshot::Receiver<V>, AnswerWait) {
+        let (sender, receiver) = oneshot::channel();
+        let route = ROUTE.with(|route| route.borrow().clone());
+        #[cfg(feature = "test-hooks")]
+        let answered = WAIT
+            .with(std::cell::Cell::get)
+            .then(|| Arc::new(Answered::default()));
+        let wait = AnswerWait {
+            #[cfg(feature = "test-hooks")]
+            answered: answered.clone(),
+        };
+        let reply = Self {
+            sender: Some(sender),
+            route,
+            #[cfg(feature = "test-hooks")]
+            answered,
+        };
+        (reply, receiver, wait)
+    }
+
+    fn send(mut self, value: V) {
+        let Some(sender) = self.sender.take() else {
+            return;
+        };
+        match self.route.take() {
+            Some(route) => route(Box::new(move || drop(sender.send(value)))),
+            None => drop(sender.send(value)),
+        }
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+impl<V> Drop for Routed<V> {
+    fn drop(&mut self) {
+        if let Some(answered) = self.answered.take() {
+            answered.set();
+        }
+    }
+}
+
+/// What a thread waits on once it sent a request, while [`wait_for_answers`] is on; nothing otherwise.
+struct AnswerWait {
+    #[cfg(feature = "test-hooks")]
+    answered: Option<Arc<Answered>>,
+}
+
+impl AnswerWait {
+    fn wait(self) {
+        #[cfg(feature = "test-hooks")]
+        if let Some(answered) = self.answered {
+            answered.wait();
+        }
+    }
+}
+
+/// Whether a reply was sent or dropped.
+#[cfg(feature = "test-hooks")]
+#[derive(Default)]
+struct Answered {
+    done: std::sync::Mutex<bool>,
+    changed: std::sync::Condvar,
+}
+
+#[cfg(feature = "test-hooks")]
+impl Answered {
+    fn set(&self) {
+        *self
+            .done
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = true;
+        self.changed.notify_all();
+    }
+
+    /// Wait until the reply is sent, for at most [`ANSWER_WAIT`]: the connection thread may be held by a transaction
+    /// that waits for this thread, which then goes on.
+    fn wait(&self) {
+        let done = self
+            .done
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        drop(
+            self.changed
+                .wait_timeout_while(done, ANSWER_WAIT, |done| !*done)
+                .unwrap_or_else(|poison| poison.into_inner()),
+        );
+    }
+}
+
+/// How long a thread waits for an answer under [`wait_for_answers`] before it goes on.
+#[cfg(feature = "test-hooks")]
+const ANSWER_WAIT: Duration = Duration::from_millis(50);
+
+type Reply<T> = Routed<Result<T, SqliteError>>;
+
+/// Runs a reply's delivery, a closure that sends the answer, on the thread that made the request.
+pub type ReplyRoute = Arc<dyn Fn(Box<dyn FnOnce() + Send>) + Send + Sync>;
 
 thread_local! {
     /// The counter [`track_requests`] set for this thread.
     static TRACKER: RefCell<Option<Arc<AtomicUsize>>> = const { RefCell::new(None) };
+    /// The route [`route_replies`] set for this thread.
+    static ROUTE: RefCell<Option<ReplyRoute>> = const { RefCell::new(None) };
+    /// Whether [`wait_for_answers`] is on for this thread.
+    #[cfg(feature = "test-hooks")]
+    static WAIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// For tests: while `wait` is on, a request this thread sends blocks the thread until the connection thread answered
+/// it (at most 50 ms, as the connection thread may be held by a transaction that waits for this thread). The answer is
+/// then there before the request's future is first polled, as when the connection thread runs right after the send,
+/// before the requesting thread goes on, which a loaded machine does at random.
+#[cfg(feature = "test-hooks")]
+pub fn wait_for_answers(wait: bool) {
+    WAIT.with(|current| current.set(wait));
+}
+
+/// Deliver the answers to the requests this thread sends to SQLite connection threads through `route`: the connection
+/// thread hands it each answer as a closure that sends it, and `route` runs the closure on this thread, as an event of
+/// its own on its event loop. A Session's core thread sets it, so an answer reaches the core only from its inbox, after
+/// the work the core can run without it, as node:sqlite's answer comes before any of that work in upstream and
+/// never in the middle of it. Without a route, a request's future sees its answer whenever it is next polled, such as
+/// by a task that was spawned after the request and polled before the answer came: how far the core got then depends
+/// on how fast the connection thread was. `None` sends answers on the connection thread.
+pub fn route_replies(route: Option<ReplyRoute>) {
+    ROUTE.with(|current| *current.borrow_mut() = route);
 }
 
 /// Count the requests this thread sends to SQLite connection threads in `counter` while they are in flight: from the
@@ -215,10 +351,10 @@ impl Operation {
     /// Answers without running: the connection is closed or the transaction ended.
     fn refuse(self, error: fn() -> SqliteError) {
         match self {
-            Self::Exec(_, reply) | Self::Run(_, _, reply) => drop(reply.send(Err(error()))),
-            Self::RunCounted(_, _, reply) => drop(reply.send(Err(error()))),
-            Self::Get(_, _, reply) => drop(reply.send(Err(error()))),
-            Self::All(_, _, reply) => drop(reply.send(Err(error()))),
+            Self::Exec(_, reply) | Self::Run(_, _, reply) => reply.send(Err(error())),
+            Self::RunCounted(_, _, reply) => reply.send(Err(error())),
+            Self::Get(_, _, reply) => reply.send(Err(error())),
+            Self::All(_, _, reply) => reply.send(Err(error())),
         }
     }
 }
@@ -240,7 +376,7 @@ enum TransactionRequest {
     /// Commit (`commit`) or roll back; `reply` is `None` when the transaction's future was dropped.
     End {
         commit: bool,
-        reply: Option<oneshot::Sender<Result<(), TransactionFailure>>>,
+        reply: Option<Routed<Result<(), TransactionFailure>>>,
     },
 }
 
@@ -257,9 +393,10 @@ impl SerialOperationQueue {
         &self,
         operation: impl FnOnce(Reply<T>) -> Request,
     ) -> SqliteFuture<T> {
-        let (reply, result) = oneshot::channel();
+        let (reply, result, answer) = Routed::channel();
         let in_flight = InFlight::start();
         let sent = self.requests.send(operation(reply)).is_ok();
+        answer.wait();
         Box::pin(async move {
             let _in_flight = in_flight;
             if !sent {
@@ -328,13 +465,13 @@ impl<'c> NodeSqliteExecutor<'c> {
 
     fn operate(&mut self, operation: Operation) {
         match operation {
-            Operation::Exec(sql, reply) => drop(reply.send(self.exec(&sql))),
-            Operation::Run(sql, params, reply) => drop(reply.send(self.run(&sql, &params))),
+            Operation::Exec(sql, reply) => reply.send(self.exec(&sql)),
+            Operation::Run(sql, params, reply) => reply.send(self.run(&sql, &params)),
             Operation::RunCounted(sql, params, reply) => {
-                drop(reply.send(self.run_counted(&sql, &params)))
+                reply.send(self.run_counted(&sql, &params))
             }
-            Operation::Get(sql, params, reply) => drop(reply.send(self.get(&sql, &params))),
-            Operation::All(sql, params, reply) => drop(reply.send(self.all(&sql, &params))),
+            Operation::Get(sql, params, reply) => reply.send(self.get(&sql, &params)),
+            Operation::All(sql, params, reply) => reply.send(self.all(&sql, &params)),
         }
     }
 
@@ -374,17 +511,17 @@ impl<'c> NodeSqliteExecutor<'c> {
         requests: &mpsc::Receiver<TransactionRequest>,
     ) {
         if let Err(error) = self.exec(begin) {
-            drop(started.send(Err(error)));
+            started.send(Err(error));
             return;
         }
-        drop(started.send(Ok(())));
+        started.send(Ok(()));
         loop {
             match requests.recv() {
                 Ok(TransactionRequest::Operation(operation)) => self.operate(operation),
                 Ok(TransactionRequest::End { commit, reply }) => {
                     let outcome = self.end(commit);
                     if let Some(reply) = reply {
-                        drop(reply.send(outcome));
+                        reply.send(outcome);
                     }
                     return;
                 }
@@ -468,12 +605,12 @@ fn serve(database: DatabaseSync, mode: NodeSqliteMode, requests: &mpsc::Receiver
     let closed = connection
         .close()
         .map_err(|(_, error)| SqliteError::from(error));
-    drop(close.send(checkpoint.and(closed)));
+    close.send(checkpoint.and(closed));
     for request in requests {
         match request {
             Request::Operation(operation) => operation.refuse(|| SqliteError::NotOpen),
-            Request::Transaction { started, .. } => drop(started.send(Err(SqliteError::NotOpen))),
-            Request::Close(reply) => drop(reply.send(Ok(()))),
+            Request::Transaction { started, .. } => started.send(Err(SqliteError::NotOpen)),
+            Request::Close(reply) => reply.send(Ok(())),
         }
     }
 }
@@ -492,12 +629,13 @@ impl NodeSqliteTransaction {
         if !self.scope.load(Ordering::SeqCst) {
             return Box::pin(async { Err(SqliteError::TransactionInactive) });
         }
-        let (reply, result) = oneshot::channel();
+        let (reply, result, answer) = Routed::channel();
         let in_flight = InFlight::start();
         let sent = self
             .requests
             .send(TransactionRequest::Operation(operation(reply)))
             .is_ok();
+        answer.wait();
         Box::pin(async move {
             let _in_flight = in_flight;
             if !sent {
@@ -540,13 +678,15 @@ struct TransactionEnd {
 
 impl TransactionEnd {
     fn end(&mut self, commit: bool) -> oneshot::Receiver<Result<(), TransactionFailure>> {
-        let (reply, outcome) = oneshot::channel();
-        if let Some(requests) = self.requests.take() {
-            drop(requests.send(TransactionRequest::End {
+        let (reply, outcome, answer) = Routed::channel();
+        match self.requests.take() {
+            Some(requests) => drop(requests.send(TransactionRequest::End {
                 commit,
                 reply: Some(reply),
-            }));
+            })),
+            None => drop(reply),
         }
+        answer.wait();
         outcome
     }
 }

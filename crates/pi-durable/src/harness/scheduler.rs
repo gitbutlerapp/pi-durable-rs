@@ -1571,6 +1571,11 @@ impl TaskScheduler {
                 };
                 changed = true;
                 let record = Arc::new((**value).clone());
+                crate::core_trace!(
+                    "sched observe task {} {:?}",
+                    record.id,
+                    record.state.status()
+                );
                 let previous = state.live.get(&record.id).cloned();
                 if failed_outcome(&record)
                     && previous
@@ -2441,6 +2446,7 @@ impl TaskScheduler {
                         None => {
                             // Through the line's Storage: a task whose creation or end is not published yet waits for
                             // it.
+                            crate::core_trace!("sched load_chain read task {id}");
                             let Some(record) =
                                 self.session.line_storage().task(id, &self.context).await?
                             else {
@@ -2588,10 +2594,12 @@ impl TaskScheduler {
                 .iter()
                 .filter_map(|key| self.session.touch(key))
                 .collect();
+            crate::core_trace!("sched region keys={keys:?} gates={}", gates.len());
             if gates.is_empty() {
                 return Ok(result);
             }
             futures::future::try_join_all(gates).await?;
+            crate::core_trace!("sched region gates open");
             if refresh {
                 self.reload_scopes().await?;
             }
@@ -3298,6 +3306,7 @@ impl TaskScheduler {
             state.draining = true;
             true
         });
+        crate::core_trace!("sched kick start={start}");
         // Never commit synchronously from a commit or registry listener.
         if start {
             let this = self.arc();
@@ -3318,6 +3327,7 @@ impl TaskScheduler {
                 }
                 more
             }) {
+                crate::core_trace!("sched drain pass");
                 let reservations = self.reserve().await?;
                 // The callers on other threads whose results are on their way resume first, so a close they call
                 // seals the Harness before a handler starts (see the header).
@@ -3356,6 +3366,7 @@ impl TaskScheduler {
             .commit_internal(
                 change(move |tx| {
                     async move {
+                        crate::core_trace!("sched reserve callback");
                         if this.with_state(|state| !state.enabled || state.closing) {
                             return Ok(());
                         }
@@ -3397,6 +3408,10 @@ impl TaskScheduler {
                         // sleep.
                         this.wake_due();
                         let plan = this.plan_candidates((this.now)()).await?;
+                        crate::core_trace!(
+                            "sched reserve plan ready={:?}",
+                            plan.ready.iter().map(|(record, _)| record.id).collect::<Vec<_>>()
+                        );
                         // Work below an owner with cancellation intent waits for its cascade mark instead of running
                         // a phase; schedule the cascade, which may not have run yet.
                         if plan.cascade {
@@ -3546,6 +3561,10 @@ impl TaskScheduler {
     /// meanwhile.
     async fn plan_candidates(&self, now: f64) -> Result<ReservationPlan, AbortReason> {
         let candidates = self.with_state(|state| std::mem::take(&mut state.runnable));
+        crate::core_trace!(
+            "sched candidates {:?}",
+            candidates.iter().collect::<Vec<_>>()
+        );
         let plan = self
             .region(|state| state.plan_reservation(&candidates, now), true)
             .await;

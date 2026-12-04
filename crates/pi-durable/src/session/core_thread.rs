@@ -22,6 +22,12 @@
 //!   poll returns, so such a wait could only end on the caller's next poll or on a timer, and the first stalls the core
 //!   for as long as the caller's runtime is not driven while the second makes the order depend on timing. Host code
 //!   that needs upstream's order of continuations runs on the core with `run_on_core` (PORTING.md, "Runtime").
+//! - SQLite's answers enter through the inbox too, as an entry that sends the answer
+//!   (`chord::sqlite::node::route_replies`): before it runs, the answer is not there for any future of the core. A
+//!   future polled for another reason, such as a task the core spawned after it sent the request, sees the answer
+//!   only after the core ran the work it can run without it. If the connection thread's send wrote the answer at once,
+//!   how far the core got before it took the answer would depend on how fast that thread was: crash::nested_tools_park
+//!   then reserved two tasks in one commit about once in 360 runs under load, where upstream reserves them in two.
 //! - The runtime polls its local queue (tasks woken on the core thread: the microtasks) before work from other threads
 //!   and the drivers (I/O completions, timers: the macrotasks), `global_queue_interval` and `event_interval` set to
 //!   their maximum. This is close to JavaScript's split, but no guarantee rests on it: one that spans several tasks
@@ -227,6 +233,13 @@ async fn pump(inbox: Arc<Inbox>) {
             receiver.try_recv().ok()
         } {
             took(&inbox);
+            crate::core_trace!(
+                "pump {}",
+                match &message {
+                    Message::Entry(_) => "entry",
+                    Message::Wake(_) => "wake",
+                }
+            );
             match message {
                 Message::Entry(entry) => entry(),
                 Message::Wake(waker) => waker.wake(),
@@ -281,6 +294,14 @@ impl Core {
                 CURRENT.with(|current| *current.borrow_mut() = Some(handle.clone()));
                 #[cfg(feature = "test-hooks")]
                 chord::sqlite::node::track_requests(Some(handle.inbox.progress.requests.clone()));
+                // SQLite's answers enter through the inbox, as the wakeups of other threads do (the header says
+                // why). Weak: a request in a connection thread's queue may outlive the core; its answer is dropped.
+                let routed = Arc::downgrade(&handle.inbox);
+                chord::sqlite::node::route_replies(Some(Arc::new(move |deliver| {
+                    if let Some(inbox) = routed.upgrade() {
+                        inbox.post(Message::Entry(deliver));
+                    }
+                })));
                 let _ = ready.send((handle.runtime.clone(), handle.thread));
                 // Not proxied: the inbox wakes it.
                 runtime.spawn(tokio::task::unconstrained(pump(handle.inbox.clone())));
@@ -795,6 +816,31 @@ macro_rules! off_core {
             let $this = $owned;
             $(let $arg = ::std::borrow::ToOwned::to_owned($arg);)*
             return core.call(move || $call);
+        }
+    };
+}
+
+/// Rust only, for finding order bugs: whether `PI_DURABLE_TRACE` is set, read once. [`core_trace!`] prints nothing
+/// and formats nothing while it is not.
+pub fn trace_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("PI_DURABLE_TRACE").is_some())
+}
+
+/// Print one trace line to stderr: a process-wide step number, the thread, and the message.
+#[doc(hidden)]
+pub fn trace(message: std::fmt::Arguments<'_>) {
+    static STEP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let step = STEP.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    eprintln!("trace {step} {:?} {message}", std::thread::current().id());
+}
+
+/// With `PI_DURABLE_TRACE` set, print a line of the scheduler's, the line's and the writer's order ([`trace`]).
+#[macro_export]
+macro_rules! core_trace {
+    ($($arg:tt)*) => {
+        if $crate::session::core_thread::trace_on() {
+            $crate::session::core_thread::trace(format_args!($($arg)*));
         }
     };
 }

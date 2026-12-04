@@ -352,6 +352,10 @@ impl Inner {
         for part in &stored {
             batches.push(part.writes.lock().take().unwrap_or_default());
         }
+        crate::core_trace!(
+            "writer send {:?}",
+            parts.iter().map(|part| part.index).collect::<Vec<_>>()
+        );
         if let Some(first) = stored.first() {
             seqs.resize(batches.len(), None);
             let context = without_abort_signal(&first.context);
@@ -365,6 +369,7 @@ impl Inner {
                 Ok(committed) => result = Some(committed),
                 Err(error) => rejected = Some(error),
             }
+            crate::core_trace!("writer stored {seqs:?}");
         }
         // A call that settles once another failure failed the Session reports `SessionFailed` with that first error,
         // whatever it returned (spec §10.1), and publishes nothing.
@@ -479,6 +484,7 @@ impl Inner {
                     };
                 }
             };
+            crate::core_trace!("writer publish {} seq={seq:?}", part.index);
             if let Some(publication) = self.host.publishing(Box::new(run), &part.context) {
                 publication.await;
             }
