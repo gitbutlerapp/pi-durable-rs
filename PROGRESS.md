@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T05:40:30+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:01:39+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 263 done, 0 failed, 2 deferred, 4 running, 8 todo, of 277.
+Tasks: 263 done, 0 failed, 2 deferred, 4 running, 9 todo, of 278.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 41 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 95 of 96 done
+- Phase 4: 95 of 97 done
 - Phase 5: 41 of 52 done
 
 ## Next
 
-Ready: fix-codemode-execution-2, d3-live-tests-prep.
+Ready: fix-durable-env-node-tests-2, fix-codemode-execution-2, d3-live-tests-prep.
 Running: fix-fix-diff-harness-crash-2-1 (agent 3159, slot 1), d1-patch-layer (agent 3160, slot 2), d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4).
 
 ## For David
@@ -136,7 +136,7 @@ Decided:
 
 ## Score
 
-After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
+After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 210 of 210 passing.
@@ -147,11 +147,11 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3189 | 207 to 210 | 132 to 132 | 11 |
+| 2026-12-04 | 3165 to 3189 | 207 to 210 | 132 to 132 | 12 |
 
-- Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
+- Stall at 2026-12-04T05:40:32+01:00: no landing since 2026-12-04T03:22+01:00 while 4 agents work.
 - The score dropped at the landing of: fix-compat-golden-read-1, fix-durable-harness-tests-tools-1, verify-case-map (a test deleted or newly ignored).
 
 | crate | cases | ported | passing | skipped | ignored | differential |
@@ -959,8 +959,6 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 ## Last events
 
-- 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-rest-1-1, state=done, outcome=DONE
-- 2026-12-04T01:20:51+01:00 audit-claim task=fix-fix-verify-skips-providers-1-1, attempt=1
 - 2026-12-04T01:20:51+01:00 started task=audit:fix-fix-verify-skips-providers-1-1, agent=3151
 - 2026-12-04T01:21:28+01:00 fix-added task=fix-diff-harness-crash-2, source=diff-harness-crash, findings=1
 - 2026-12-04T01:21:31+01:00 claim task=fix-diff-harness-crash-2, slot=1, attempt=1
@@ -989,3 +987,5 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 - 2026-12-04T04:15:49+01:00 started task=d7-mcp-scenarios, agent=3161
 - 2026-12-04T04:15:49+01:00 started task=d9-copy-mappings, agent=3162
 - 2026-12-04T05:39:57+01:00 fix-added task=fix-codemode-execution-2, source=codemode-execution, findings=1
+- 2026-12-04T05:40:32+01:00 stall key=no-landing:2026-12-04T03:22:31+01:00, text=no landing since 2026-12-04T03:22+01:00 while 4 agents work
+- 2026-12-04T06:01:39+01:00 fix-added task=fix-durable-env-node-tests-2, source=durable-env-node-tests, findings=1
