@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T03:10:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T03:40:27+01:00; do not edit.
 
 ## Status
 
@@ -136,7 +136,7 @@ Decided:
 
 ## Score
 
-After fix-fix-fix-verify-skips-providers-1-1-1 at 2026-12-04T02:49:27+01:00:
+After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 210 of 210 passing.
@@ -147,7 +147,7 @@ After fix-fix-fix-verify-skips-providers-1-1-1 at 2026-12-04T02:49:27+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3189 | 207 to 210 | 132 to 132 | 10 |
+| 2026-12-04 | 3165 to 3189 | 207 to 210 | 132 to 132 | 11 |
 
 - Stall at 2026-12-02T00:54:54+01:00: the score did not change over the last 3 landings that port tests (fix-durable-storage-memory-1, fix-durable-types-1, fix-ai-retry-http-1).
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
