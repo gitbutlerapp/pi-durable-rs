@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:33:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:41:31+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 271 done, 0 failed, 2 deferred, 3 running, 5 todo, of 281.
+Tasks: 271 done, 0 failed, 2 deferred, 4 running, 4 todo, of 281.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 271 done, 0 failed, 2 deferred, 3 running, 5 todo, of 281.
 
 ## Next
 
-Ready: d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
-Running: d1-patch-3 (agent 3177, slot 3), d1-patch-4 (agent 3175, slot 4), sqlite-answer-order (agent 3165, slot 2).
+Ready: d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
+Running: d1-patch-3 (agent 3177, slot 3), d1-patch-4 (agent 3175, slot 4), d1-patch-5 (agent 3178, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
 
@@ -138,7 +138,7 @@ Decided:
 
 ## Score
 
-After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
+After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 213 of 213 passing.
@@ -149,7 +149,7 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 19 |
+| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -176,7 +176,7 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 | pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1649 | 0 | 3 | 0 | 0 | 579 |
+| pi-durable | 1523 | 1649 | 0 | 3 | 0 | 0 | 581 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -638,7 +638,7 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 | fix-codemode-execution-2 | done | 1 findings, fix task fix-fix-codemode-execution-2-1 | .port/audits/fix-codemode-execution-2.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-diff-harness-crash-2 | done | 0 findings | .port/audits/fix-diff-harness-crash-2.md |
-| fix-durable-env-node-tests-2 | todo |  |  |
+| fix-durable-env-node-tests-2 | running |  |  |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
@@ -975,10 +975,6 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 
 ## Last events
 
-- 2026-12-04T07:20:49+01:00 claim task=fix-fix-codemode-execution-2-1, slot=3, attempt=1
-- 2026-12-04T07:20:50+01:00 audit-claim task=d1-patch-layer, attempt=1
-- 2026-12-04T07:29:36+01:00 started task=fix-fix-codemode-execution-2-1, agent=3171
-- 2026-12-04T07:29:36+01:00 started task=audit:d1-patch-layer, agent=3172
 - 2026-12-04T07:29:48+01:00 done task=fix-d7-mcp-scenarios-1, commit=7c78a4c2f2bfcd5e06b1b732c2a311bd0743778a
 - 2026-12-04T07:29:48+01:00 finished task=fix-d7-mcp-scenarios-1, state=done, outcome=DONE
 - 2026-12-04T07:29:48+01:00 claim task=d1-patch-1, slot=4, attempt=1
@@ -1005,3 +1001,7 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 - 2026-12-04T08:33:19+01:00 done task=fix-durable-env-node-tests-2, commit=fe8bfae253f225c677bf7edb73bae1c97a57d7cc
 - 2026-12-04T08:33:19+01:00 for-david task=fix-durable-env-node-tests-2, item=fseventsd uses about 100% CPU and 4.1 GB RSS all the time, even with no tests running. While it is like this, FSEvents events arrive 1 to 9 s late or not at all, and upstream's 3 s wait in expectChange can't always pass. Restarting fseventsd needs root or a reboot, and only David can do that or find which program loads it.
 - 2026-12-04T08:33:19+01:00 finished task=fix-durable-env-node-tests-2, state=done, outcome=DONE
+- 2026-12-04T08:33:20+01:00 claim task=d1-patch-5, slot=1, attempt=1
+- 2026-12-04T08:33:20+01:00 audit-claim task=fix-durable-env-node-tests-2, attempt=1
+- 2026-12-04T08:41:31+01:00 started task=d1-patch-5, agent=3178
+- 2026-12-04T08:41:31+01:00 started task=audit:fix-durable-env-node-tests-2, agent=3179
