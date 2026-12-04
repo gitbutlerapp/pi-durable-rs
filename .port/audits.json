@@ -796,5 +796,12 @@
   "agent": 0,
   "attempts": 1,
   "result": "1 findings"
+ },
+ "d7-mcp-scenarios": {
+  "status": "running",
+  "commit": "5aa5b0f5f6da798b46a4697542cc1a86baafc17b",
+  "agent": 0,
+  "attempts": 1,
+  "result": ""
  }
 }

@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:45:46+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:52:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 264 done, 0 failed, 2 deferred, 4 running, 9 todo, of 279.
+Tasks: 265 done, 0 failed, 2 deferred, 3 running, 9 todo, of 279.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 41 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 96 of 97 done
-- Phase 5: 41 of 53 done
+- Phase 5: 42 of 53 done
 
 ## Next
 
 Ready: d1-patch-layer, d9-copy-mappings, d3-live-tests-prep.
-Running: d7-mcp-scenarios (agent 3161, slot 3), fix-codemode-execution-2 (agent 3166, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
+Running: fix-codemode-execution-2 (agent 3166, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
 
@@ -137,18 +137,18 @@ Decided:
 
 ## Score
 
-After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
+After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
-- Differential tests: 210 of 210 passing.
-- Scenarios: 44 of 44 match TypeScript end to end; checks 132 of 132, provider 44/44, storage 44/44, harness 44/44.
+- Differential tests: 213 of 213 passing.
+- Scenarios: 48 of 48 match TypeScript end to end; checks 144 of 144, provider 48/48, storage 48/48, harness 48/48.
 
 | day | upstream passing | differential | scenario checks | landings |
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3189 | 207 to 210 | 132 to 132 | 12 |
+| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 13 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -161,7 +161,7 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 | pi-ai | 670 | 668 | 596 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 189 | 183 | 80 | 6 | 0/0 |
-| pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 128/128 |
+| pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 131/131 |
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
@@ -580,6 +580,7 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
+| d7-mcp-scenarios | todo |  |  |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-codemode-journal | done | 0 findings | .port/audits/diff-codemode-journal.md |
@@ -952,6 +953,7 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 | fix-diff-harness-crash-2 | 2026-12-04T03:42 | 1 | a9dee9a8c |
 | fix-fix-fix-verify-skips-providers-1-1-1 | 2026-12-04T02:49 | 1 | 996fe5d2d |
 | fix-fix-diff-harness-crash-2-1 | 2026-12-04T06:13 | 1 | f13f08f2d |
+| d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
 
 ## Failed and deferred
 
@@ -962,8 +964,6 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 
 ## Last events
 
-- 2026-12-04T04:15:46+01:00 claim task=d1-patch-layer, slot=2, attempt=1
-- 2026-12-04T04:15:46+01:00 claim task=d7-mcp-scenarios, slot=3, attempt=1
 - 2026-12-04T04:15:46+01:00 claim task=d9-copy-mappings, slot=4, attempt=1
 - 2026-12-04T04:15:49+01:00 started task=d1-patch-layer, agent=3160
 - 2026-12-04T04:15:49+01:00 started task=d7-mcp-scenarios, agent=3161
@@ -992,3 +992,5 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 - 2026-12-04T06:31:04+01:00 started task=fix-codemode-execution-2, agent=3166
 - 2026-12-04T06:31:10+01:00 decision task=d9-copy-mappings, text=attempt 1 done but blocked by the env watch flake; waits for fix-durable-env-node-tests-2, continues from 3ef730f1, and also maps the 4 copies outside D9's list. Standing rule: a task that writes a new copy of upstream code asks the supervisor for a functions row in sync/paths.toml.
 - 2026-12-04T06:45:46+01:00 decision task=fix-durable-env-node-tests-2, text=upstream's TypeScript suite fails the same env watch cases on this machine (fseventsd at 100% CPU, 4 GB, events 1 to 9 s late or lost). As with David's SQLite-recompile decision, an environment failure upstream shares does not block: land.sh (2879c59f) reruns the env watch cases alone up to 3 times when they are the only failures. d1-patch-layer and d9-copy-mappings no longer wait for the fix task.
+- 2026-12-04T06:52:07+01:00 done task=d7-mcp-scenarios, commit=5aa5b0f5f6da798b46a4697542cc1a86baafc17b
+- 2026-12-04T06:52:07+01:00 finished task=d7-mcp-scenarios, state=done, outcome=DONE
