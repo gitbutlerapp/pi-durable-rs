@@ -2005,3 +2005,4 @@
 {"time": "2026-12-04T03:42:26+01:00", "event": "done", "task": "fix-diff-harness-crash-2", "commit": "a9dee9a8c7c9641dffde5c776e1e600582335277", "tests": ["(no upstream test files; kind fix): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential"]}
 {"time": "2026-12-04T03:42:26+01:00", "event": "finished", "task": "fix-diff-harness-crash-2", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T03:42:26+01:00", "event": "audit-claim", "task": "fix-diff-harness-crash-2", "attempt": 1}
+{"time": "2026-12-04T03:42:26+01:00", "event": "started", "task": "audit:fix-diff-harness-crash-2", "agent": 3158}

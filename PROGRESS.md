@@ -631,7 +631,7 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
-| fix-diff-harness-crash-2 | todo |  |  |
+| fix-diff-harness-crash-2 | running |  |  |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
@@ -959,8 +959,6 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 ## Last events
 
-- 2026-12-04T00:40:47+01:00 finished task=audit:fix-verify-skips-rest-1, state=done, outcome=AUDITED
-- 2026-12-04T00:40:48+01:00 claim task=fix-fix-verify-skips-rest-1-1, slot=2, attempt=1
 - 2026-12-04T00:54:19+01:00 started task=fix-fix-verify-skips-rest-1-1, agent=3146
 - 2026-12-04T00:54:26+01:00 done task=fix-diff-chord-delta-2, commit=0e7dd10c2faefe79fd31d4b981690258b38a3d76
 - 2026-12-04T00:54:26+01:00 finished task=fix-diff-chord-delta-2, state=done, outcome=DONE
@@ -989,3 +987,5 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 - 2026-12-04T02:49:52+01:00 finished task=fix-fix-fix-verify-skips-providers-1-1-1, state=done, outcome=DONE
 - 2026-12-04T03:42:26+01:00 done task=fix-diff-harness-crash-2, commit=a9dee9a8c7c9641dffde5c776e1e600582335277
 - 2026-12-04T03:42:26+01:00 finished task=fix-diff-harness-crash-2, state=done, outcome=DONE
+- 2026-12-04T03:42:26+01:00 audit-claim task=fix-diff-harness-crash-2, attempt=1
+- 2026-12-04T03:42:26+01:00 started task=audit:fix-diff-harness-crash-2, agent=3158
