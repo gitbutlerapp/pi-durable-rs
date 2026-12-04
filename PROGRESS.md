@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:29:36+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:29:48+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 267 done, 0 failed, 2 deferred, 4 running, 8 todo, of 281.
+Tasks: 268 done, 0 failed, 2 deferred, 3 running, 8 todo, of 281.
 - Phase 0: 11 of 11 done
 - Phase 1: 41 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 96 of 97 done
-- Phase 5: 43 of 54 done
+- Phase 5: 44 of 54 done
 
 ## Next
 
 Ready: d1-patch-1, d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
-Running: fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2), fix-d7-mcp-scenarios-1 (agent 3169, slot 4), fix-fix-codemode-execution-2-1 (agent 3171, slot 3).
+Running: fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2), fix-fix-codemode-execution-2-1 (agent 3171, slot 3).
 
 ## For David
 
@@ -958,6 +958,7 @@ After fix-d7-mcp-scenarios-1 at 2026-12-04T07:29:32+01:00:
 | d1-patch-layer | 2026-12-04T07:20 | 2 | 4c3153785 |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
+| fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
 
 ## Failed and deferred
 
@@ -968,8 +969,6 @@ After fix-d7-mcp-scenarios-1 at 2026-12-04T07:29:32+01:00:
 
 ## Last events
 
-- 2026-12-04T06:31:03+01:00 retry task=d9-copy-mappings, reason=The work is finished but has not landed. land.sh exited 4 three times, after rebasing on main each time. Every time only the env_node_conformance::watch_* tests in pi_durable_upstream failed, three or four of them per run. The supervisor said these are a known flake with a fix task running (fix-durable-env-node-tests-2) and told me not to touch them. Everything else in the workspace passed in each land run. Before landing, `check-task.py d9-copy-mappings` printed DONE: one earlier run failed only on a codemode limits test, which passed when run alone and on the rerun. Branch task/d9-copy-mappings holds the squashed commit 3ef730f1 on main ab020166. A retry only needs `scripts/land.sh d9-copy-mappings` once the watch flake is fixed.
-- 2026-12-04T06:31:03+01:00 finished task=d9-copy-mappings, state=done, outcome=RETRY
 - 2026-12-04T06:31:03+01:00 claim task=fix-codemode-execution-2, slot=4, attempt=1
 - 2026-12-04T06:31:04+01:00 started task=fix-codemode-execution-2, agent=3166
 - 2026-12-04T06:31:10+01:00 decision task=d9-copy-mappings, text=attempt 1 done but blocked by the env watch flake; waits for fix-durable-env-node-tests-2, continues from 3ef730f1, and also maps the 4 copies outside D9's list. Standing rule: a task that writes a new copy of upstream code asks the supervisor for a functions row in sync/paths.toml.
@@ -998,3 +997,5 @@ After fix-d7-mcp-scenarios-1 at 2026-12-04T07:29:32+01:00:
 - 2026-12-04T07:20:50+01:00 audit-claim task=d1-patch-layer, attempt=1
 - 2026-12-04T07:29:36+01:00 started task=fix-fix-codemode-execution-2-1, agent=3171
 - 2026-12-04T07:29:36+01:00 started task=audit:d1-patch-layer, agent=3172
+- 2026-12-04T07:29:48+01:00 done task=fix-d7-mcp-scenarios-1, commit=7c78a4c2f2bfcd5e06b1b732c2a311bd0743778a
+- 2026-12-04T07:29:48+01:00 finished task=fix-d7-mcp-scenarios-1, state=done, outcome=DONE
