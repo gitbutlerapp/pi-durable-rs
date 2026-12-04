@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:42:53+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:43:45+01:00; do not edit.
 
 ## Status
 
@@ -582,7 +582,7 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
-| d1-patch-3 | running |  |  |
+| d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
@@ -977,8 +977,6 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 
 ## Last events
 
-- 2026-12-04T07:34:36+01:00 started task=d1-patch-3, agent=3174
-- 2026-12-04T07:36:55+01:00 audit-done task=d1-patch-layer, findings=0, fix=
 - 2026-12-04T07:36:55+01:00 finished task=audit:d1-patch-layer, state=done, outcome=AUDITED
 - 2026-12-04T08:06:49+01:00 done task=d1-patch-1, commit=d27c71f3a8e7dcc5b399265c98e8a8bc4bff48c5
 - 2026-12-04T08:06:49+01:00 finished task=d1-patch-1, state=done, outcome=DONE
@@ -1007,3 +1005,5 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 - 2026-12-04T08:42:11+01:00 audit-claim task=d1-patch-3, attempt=1
 - 2026-12-04T08:42:12+01:00 started task=env-watch-compare, agent=3180
 - 2026-12-04T08:42:12+01:00 started task=audit:d1-patch-3, agent=3181
+- 2026-12-04T08:43:45+01:00 audit-done task=d1-patch-3, findings=0, fix=
+- 2026-12-04T08:43:45+01:00 finished task=audit:d1-patch-3, state=done, outcome=AUDITED
