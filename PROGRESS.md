@@ -6,7 +6,7 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 269 done, 0 failed, 2 deferred, 3 running, 7 todo, of 281.
+Tasks: 269 done, 0 failed, 2 deferred, 4 running, 6 todo, of 281.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 269 done, 0 failed, 2 deferred, 3 running, 7 todo, of 281.
 
 ## Next
 
-Ready: d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
-Running: d1-patch-1 (agent 3173, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
+Ready: d1-patch-4, d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
+Running: d1-patch-1 (agent 3173, slot 4), d1-patch-3 (agent 3174, slot 3), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
 
@@ -970,8 +970,6 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 
 ## Last events
 
-- 2026-12-04T06:52:07+01:00 done task=d7-mcp-scenarios, commit=5aa5b0f5f6da798b46a4697542cc1a86baafc17b
-- 2026-12-04T06:52:07+01:00 finished task=d7-mcp-scenarios, state=done, outcome=DONE
 - 2026-12-04T06:52:08+01:00 claim task=d1-patch-layer, slot=3, attempt=2
 - 2026-12-04T06:52:08+01:00 audit-claim task=d7-mcp-scenarios, attempt=1
 - 2026-12-04T06:56:28+01:00 started task=d1-patch-layer, agent=3167
@@ -1000,3 +998,5 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 - 2026-12-04T07:29:49+01:00 started task=d1-patch-1, agent=3173
 - 2026-12-04T07:34:36+01:00 done task=fix-fix-codemode-execution-2-1, commit=3acb9fad7ef15d7e1e408714f3ea82b52938a7a2
 - 2026-12-04T07:34:36+01:00 finished task=fix-fix-codemode-execution-2-1, state=done, outcome=DONE
+- 2026-12-04T07:34:36+01:00 claim task=d1-patch-3, slot=3, attempt=1
+- 2026-12-04T07:34:36+01:00 started task=d1-patch-3, agent=3174
