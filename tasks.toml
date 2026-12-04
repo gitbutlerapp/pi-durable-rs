@@ -11502,7 +11502,7 @@ minutes = 240
 
 [[task]]
 id = "fix-diff-harness-crash-2"
-title = "Fix audit findings in diff-harness-crash"
+title = "Find and fix the crash::nested_tools_park flake"
 phase = 4
 kind = "fix"
 crate = ""
@@ -11518,7 +11518,7 @@ upstream_cases = 0
 src_lines = 0
 test_lines = 0
 priority = 241
-audit = false
+audit = true
 skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
 done = "python3 scripts/check-task.py fix-diff-harness-crash-2"
