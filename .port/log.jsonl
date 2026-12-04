@@ -2074,3 +2074,5 @@
 {"time": "2026-12-04T07:34:36+01:00", "event": "finished", "task": "fix-fix-codemode-execution-2-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T07:34:36+01:00", "event": "claim", "task": "d1-patch-3", "slot": 3, "attempt": 1}
 {"time": "2026-12-04T07:34:36+01:00", "event": "started", "task": "d1-patch-3", "agent": 3174}
+{"time": "2026-12-04T07:36:55+01:00", "event": "audit-done", "task": "d1-patch-layer", "findings": 0, "fix": ""}
+{"time": "2026-12-04T07:36:55+01:00", "event": "finished", "task": "audit:d1-patch-layer", "state": "done", "outcome": "AUDITED"}

@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:34:41+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:36:55+01:00; do not edit.
 
 ## Status
 
@@ -580,7 +580,7 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
-| d1-patch-layer | running |  |  |
+| d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
@@ -970,8 +970,6 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 
 ## Last events
 
-- 2026-12-04T06:52:08+01:00 claim task=d1-patch-layer, slot=3, attempt=2
-- 2026-12-04T06:52:08+01:00 audit-claim task=d7-mcp-scenarios, attempt=1
 - 2026-12-04T06:56:28+01:00 started task=d1-patch-layer, agent=3167
 - 2026-12-04T06:56:28+01:00 started task=audit:d7-mcp-scenarios, agent=3168
 - 2026-12-04T06:58:59+01:00 fix-added task=fix-d7-mcp-scenarios-1, source=d7-mcp-scenarios, findings=5
@@ -1000,3 +998,5 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 - 2026-12-04T07:34:36+01:00 finished task=fix-fix-codemode-execution-2-1, state=done, outcome=DONE
 - 2026-12-04T07:34:36+01:00 claim task=d1-patch-3, slot=3, attempt=1
 - 2026-12-04T07:34:36+01:00 started task=d1-patch-3, agent=3174
+- 2026-12-04T07:36:55+01:00 audit-done task=d1-patch-layer, findings=0, fix=
+- 2026-12-04T07:36:55+01:00 finished task=audit:d1-patch-layer, state=done, outcome=AUDITED

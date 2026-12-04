@@ -812,10 +812,10 @@
   "result": "1 findings, fix task fix-fix-codemode-execution-2-1"
  },
  "d1-patch-layer": {
-  "status": "running",
+  "status": "done",
   "commit": "4c3153785211f7b100ede2229d4ba3016befd392",
-  "agent": 3172,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  }
 }
