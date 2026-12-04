@@ -2023,3 +2023,5 @@
 {"time": "2026-12-04T06:01:39+01:00", "event": "fix-added", "task": "fix-durable-env-node-tests-2", "source": "durable-env-node-tests", "findings": 1}
 {"time": "2026-12-04T06:13:04+01:00", "event": "done", "task": "fix-fix-diff-harness-crash-2-1", "commit": "f13f08f2dfca6669b962e3274cec19fe26cf318f", "tests": ["none (fix task, no upstream test file): 0 of 0 cases ported, 0 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi_durable_diff: 46 of 46 differential"]}
 {"time": "2026-12-04T06:13:04+01:00", "event": "finished", "task": "fix-fix-diff-harness-crash-2-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-04T06:13:05+01:00", "event": "claim", "task": "fix-durable-env-node-tests-2", "slot": 1, "attempt": 1}
+{"time": "2026-12-04T06:13:05+01:00", "event": "audit-claim", "task": "fix-fix-diff-harness-crash-2-1", "attempt": 1}
