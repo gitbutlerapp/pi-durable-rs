@@ -1991,3 +1991,4 @@
 {"time": "2026-12-04T01:20:50+01:00", "event": "done", "task": "fix-fix-verify-skips-rest-1-1", "commit": "30867696e7dee1bc2ec8aef532ffd08b96b8436f", "tests": ["crates/pi-durable/tests/upstream/harness_tasks.rs: the single changed case, task_phases::observes_a_failed_agent_resolution_whose_only_caller_stopped_waiting, passes. Whole port: upstream cases 3189 of 3409 passing (3274 ported, 135 skipped, 85 ignored)", "scenarios: 132/132 checks (main: 132/132); pi-durable: 210 of 210 differential"]}
 {"time": "2026-12-04T01:20:50+01:00", "event": "finished", "task": "fix-fix-verify-skips-rest-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T01:20:51+01:00", "event": "audit-claim", "task": "fix-fix-verify-skips-providers-1-1", "attempt": 1}
+{"time": "2026-12-04T01:20:51+01:00", "event": "started", "task": "audit:fix-fix-verify-skips-providers-1-1", "agent": 3151}

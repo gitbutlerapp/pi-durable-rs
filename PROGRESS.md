@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:20:50+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:20:51+01:00; do not edit.
 
 ## Status
 
@@ -656,7 +656,7 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-fix-verify-decisions-1-1 | done | 1 findings, fix task fix-fix-fix-verify-decisions-1-1-1 | .port/audits/fix-fix-verify-decisions-1-1.md |
-| fix-fix-verify-skips-providers-1-1 | todo |  |  |
+| fix-fix-verify-skips-providers-1-1 | running |  |  |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
@@ -956,8 +956,6 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 
 ## Last events
 
-- 2026-12-04T00:13:24+01:00 started task=audit:fix-verify-skips-providers-1, agent=3135
-- 2026-12-04T00:16:32+01:00 fix-added task=fix-fix-verify-skips-providers-1-1, source=fix-verify-skips-providers-1, findings=4
 - 2026-12-04T00:16:32+01:00 audit-done task=fix-verify-skips-providers-1, findings=4, fix=fix-fix-verify-skips-providers-1-1
 - 2026-12-04T00:16:32+01:00 finished task=audit:fix-verify-skips-providers-1, state=done, outcome=AUDITED
 - 2026-12-04T00:31:22+01:00 done task=fix-verify-skips-rest-1, commit=fc5eb863dc51f02cc3090c22e61fc1d7c72d57ec
@@ -986,3 +984,5 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 - 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-providers-1-1, state=done, outcome=DONE
 - 2026-12-04T01:20:50+01:00 done task=fix-fix-verify-skips-rest-1-1, commit=30867696e7dee1bc2ec8aef532ffd08b96b8436f
 - 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-rest-1-1, state=done, outcome=DONE
+- 2026-12-04T01:20:51+01:00 audit-claim task=fix-fix-verify-skips-providers-1-1, attempt=1
+- 2026-12-04T01:20:51+01:00 started task=audit:fix-fix-verify-skips-providers-1-1, agent=3151
