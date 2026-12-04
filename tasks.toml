@@ -11558,10 +11558,10 @@ skip_limit = 10
 check = "cargo test -p pi-ai -p pi-coding-agent --quiet"
 done = "python3 scripts/check-task.py fix-fix-fix-verify-skips-providers-1-1-1"
 notes = "Fix the findings of the audit of fix-fix-verify-skips-providers-1-1 (.port/audits/fix-fix-verify-skips-providers-1-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/codemode_models.rs:608: no upstream counterpart. env_node.rs:219 relies on the rule that only tests running in a process of their own (`in_own_process`) change the environment of the pi-durable test binary. `set_typesafe_env_key` instead calls `std::env::set_var(\"TYPESAFE_API_KEY\", ...)` in the shared multi-threaded test process while other tests run. That is a data race for any thread that reads the environment outside std's lock, such as libc `getenv` from native code. The SAFETY comment covers only readers of TYPESAFE_API_KEY that go through `std::env::var`. Run the test through `in_own_process`, as env_node.rs does, or give the runtime the key without changing the process environment."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 2
 reason = ""
 minutes = 180
 
