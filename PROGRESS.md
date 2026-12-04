@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T04:15:20+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T04:15:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 263 done, 0 failed, 2 deferred, 1 running, 10 todo, of 276.
+Tasks: 263 done, 0 failed, 2 deferred, 4 running, 7 todo, of 276.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 263 done, 0 failed, 2 deferred, 1 running, 10 todo, of 276.
 
 ## Next
 
-Ready: d1-patch-layer, d7-mcp-scenarios, d9-copy-mappings, d3-live-tests-prep.
-Running: fix-fix-diff-harness-crash-2-1 (agent 3159, slot 1).
+Ready: d3-live-tests-prep.
+Running: fix-fix-diff-harness-crash-2-1 (agent 3159, slot 1), d1-patch-layer (agent 3160, slot 2), d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4).
 
 ## For David
 
@@ -959,12 +959,6 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 ## Last events
 
-- 2026-12-04T00:54:38+01:00 started task=audit:fix-verify-golden-write-1, agent=3147
-- 2026-12-04T00:57:17+01:00 audit-done task=fix-verify-golden-write-1, findings=0, fix=
-- 2026-12-04T00:57:17+01:00 finished task=audit:fix-verify-golden-write-1, state=done, outcome=AUDITED
-- 2026-12-04T01:04:04+01:00 notes-added task=fix-fix-verify-skips-providers-1-1, text=supervisor: the two upstream test files it ported are now listed under this task in tasks.toml, so check-task and the score count them through tasks.toml
-- 2026-12-04T01:20:50+01:00 done task=fix-fix-verify-skips-providers-1-1, commit=78c153c2104af2f81a9afa6fdc8866b7f179fbce
-- 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-providers-1-1, state=done, outcome=DONE
 - 2026-12-04T01:20:50+01:00 done task=fix-fix-verify-skips-rest-1-1, commit=30867696e7dee1bc2ec8aef532ffd08b96b8436f
 - 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-rest-1-1, state=done, outcome=DONE
 - 2026-12-04T01:20:51+01:00 audit-claim task=fix-fix-verify-skips-providers-1-1, attempt=1
@@ -989,3 +983,9 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 - 2026-12-04T03:44:35+01:00 audit-done task=fix-diff-harness-crash-2, findings=0, fix=
 - 2026-12-04T03:44:35+01:00 finished task=audit:fix-diff-harness-crash-2, state=done, outcome=AUDITED
 - 2026-12-04T04:15:20+01:00 decision task=verify-decisions, text=docs/decisions-for-david.md answered with the recommendations as defaults, not confirmed by David (chat 655638, 2026-12-04): keep as deviations D5 a, D6 a, D8 a, D10 a, D11 a, D12 a; do now D1 a (patches/, no upstream PRs), D7 a, D9 b; wait for David D3 a (prepare only: port the Anthropic and Codex cases of the deferred live-test files, ignored for credentials), D4 a (an agent app change; don't touch ~/code/agent), D13 a. Tasks added: d1-patch-layer, d1-patch-1, d1-patch-2, d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d7-mcp-scenarios, d9-copy-mappings, d3-live-tests-prep.
+- 2026-12-04T04:15:46+01:00 claim task=d1-patch-layer, slot=2, attempt=1
+- 2026-12-04T04:15:46+01:00 claim task=d7-mcp-scenarios, slot=3, attempt=1
+- 2026-12-04T04:15:46+01:00 claim task=d9-copy-mappings, slot=4, attempt=1
+- 2026-12-04T04:15:49+01:00 started task=d1-patch-layer, agent=3160
+- 2026-12-04T04:15:49+01:00 started task=d7-mcp-scenarios, agent=3161
+- 2026-12-04T04:15:49+01:00 started task=d9-copy-mappings, agent=3162

@@ -2015,3 +2015,6 @@
 {"time": "2026-12-04T04:15:46+01:00", "event": "claim", "task": "d1-patch-layer", "slot": 2, "attempt": 1}
 {"time": "2026-12-04T04:15:46+01:00", "event": "claim", "task": "d7-mcp-scenarios", "slot": 3, "attempt": 1}
 {"time": "2026-12-04T04:15:46+01:00", "event": "claim", "task": "d9-copy-mappings", "slot": 4, "attempt": 1}
+{"time": "2026-12-04T04:15:49+01:00", "event": "started", "task": "d1-patch-layer", "agent": 3160}
+{"time": "2026-12-04T04:15:49+01:00", "event": "started", "task": "d7-mcp-scenarios", "agent": 3161}
+{"time": "2026-12-04T04:15:49+01:00", "event": "started", "task": "d9-copy-mappings", "agent": 3162}
