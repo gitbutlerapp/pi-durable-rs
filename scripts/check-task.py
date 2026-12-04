@@ -48,6 +48,7 @@ def main():
         report(problems + ["the workspace does not build (output above); no progress numbers until it does"])
     check = run(task["check"])
     check_output = output_of(check)
+    check, check_output = retry_watch_cases(check, check_output)
     files = test_file_status(data, task, check_output)
     print("PROGRESS")
     for f in files:
@@ -76,6 +77,30 @@ def main():
         problems.append(f"the check command ran no tests (filter matches nothing?): {task['check']}")
     report(problems)
     print(f"DONE: {task['id']}")
+
+
+# The env watch cases depend on macOS's fseventsd, which on this machine delivers events late or not at all while it
+# is overloaded; upstream's TypeScript suite fails the same cases then (fix-durable-env-node-tests-2, 2026-12-04). As in
+# land.sh, when they are the only failures they run again alone, up to 3 times, and the check passes once a run
+# passes them all.
+WATCH_CASE_RE = re.compile(r"^env_node_conformance::.*::watch_")
+WATCH_TARGET = "`-p pi-durable --test pi_durable_upstream`"
+
+
+def retry_watch_cases(check, output):
+    if check.returncode == 0:
+        return check, output
+    failed = sorted(set(re.findall(r"^---- (\S+) stdout ----$", output, re.M)))
+    targets = set(re.findall(r"`-p [^`]*`", output))
+    if not failed or targets != {WATCH_TARGET} or not all(WATCH_CASE_RE.match(name) for name in failed):
+        return check, output
+    for attempt in range(1, 4):
+        print(f"watch cases failed; running them again alone ({attempt} of 3): {' '.join(failed)}", flush=True)
+        again = run("cargo test -p pi-durable --test pi_durable_upstream -- --exact " + " ".join(failed))
+        output += "\n" + output_of(again)
+        if again.returncode == 0:
+            return again, output
+    return check, output
 
 
 def run(command):
