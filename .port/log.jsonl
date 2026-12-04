@@ -2084,3 +2084,4 @@
 {"time": "2026-12-04T08:09:51+01:00", "event": "started", "task": "audit:d1-patch-1", "agent": 3176}
 {"time": "2026-12-04T08:11:42+01:00", "event": "audit-done", "task": "d1-patch-1", "findings": 0, "fix": ""}
 {"time": "2026-12-04T08:11:42+01:00", "event": "finished", "task": "audit:d1-patch-1", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-04T08:32:38+01:00", "event": "decision", "task": "d1-patch-3", "text": "check-task.py now reruns the env watch cases like land.sh (6d7f1035), closing the gap that failed d1-patch-3's landing; its retry continues from d7eadcde."}
