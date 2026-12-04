@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Records every scenario (fixtures/scenarios/<name>.json) on upstream TypeScript at the pin with
+# Records every scenario (fixtures/scenarios/<name>.json) on upstream TypeScript at the pin, with the app's patches
+# that patches/series applies (patches/README.md), with
 # oracle/run-scenario.mjs, into fixtures/scenarios/expected/<name>/. Each scenario runs twice and must give the same
 # files both times, so a recording never depends on timing. Needs the oracle build (scripts/oracle-build.sh).
 # Usage: scripts/record-scenarios.sh [name ...]   (default: every scenario; expected files of removed scenarios go)
@@ -8,7 +9,8 @@ set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 pin="$(sed -n 's/^pin = "\(.*\)"$/\1/p' "$root/tasks.toml" | head -1)"
-cache="$main/.cache/upstream/$pin"
+# The pin with the patches of patches/series (scripts/oracle-cache.sh); PI_ORACLE_CACHE picks another build.
+cache="$("$root/scripts/oracle-cache.sh")"
 [[ -n "${PI_PORT_DEV_ENV:-}" ]] || . "$root/scripts/dev-env.sh"
 [[ -f "$cache/.built" ]] || { echo "record-scenarios: no upstream build at $cache; run scripts/oracle-build.sh"; exit 2; }
 

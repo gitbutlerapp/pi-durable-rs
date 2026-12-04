@@ -1991,11 +1991,13 @@ dependencies = [
 name = "pi-oracle"
 version = "0.0.0"
 dependencies = [
+ "hex",
  "parking_lot 0.13.0",
  "pretty_assertions",
  "proptest",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror",
  "tokio",

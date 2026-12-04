@@ -493,15 +493,51 @@ fn workspace_root() -> PathBuf {
         .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
 
-/// `PI_ORACLE_CACHE`, else `<main checkout>/.cache/upstream/<pin>`, where every slot shares one build.
+/// `PI_ORACLE_CACHE`, else `<main checkout>/.cache/upstream/<key>`, where every slot shares one build: the pin with
+/// the TypeScript patches `patches/series` lists (`build_key`).
 fn default_cache() -> PathBuf {
-    if let Some(cache) = std::env::var_os("PI_ORACLE_CACHE") {
+    if let Some(cache) = std::env::var_os("PI_ORACLE_CACHE")
+        && !cache.is_empty()
+    {
         return PathBuf::from(cache);
     }
     let root = workspace_root();
     main_checkout(&root)
         .join(".cache/upstream")
-        .join(pin(&root))
+        .join(build_key(&root))
+}
+
+/// The directory name of the oracle's build, as scripts/oracle-cache.sh computes it: the pin when `patches/series`
+/// lists no patch, else `<pin>-patched-<hash>`, where the hash is the first 12 hex digits of the SHA-256 of each listed
+/// patch's name, a newline and its bytes, in series order. A slot whose series adds a patch so gets a build of its own.
+fn build_key(root: &Path) -> String {
+    build_key_of(
+        root,
+        &std::fs::read_to_string(root.join("patches/series")).unwrap_or_default(),
+    )
+}
+
+/// `build_key` with the text of another series file, as `scripts/oracle-cache.sh --series <file>`.
+fn build_key_of(root: &Path, series: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let pin = pin(root);
+    let names: Vec<&str> = series
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or_default().trim())
+        .filter(|line| !line.is_empty())
+        .collect();
+    if names.is_empty() {
+        return pin;
+    }
+    let mut hasher = Sha256::new();
+    for name in names {
+        hasher.update(name.as_bytes());
+        hasher.update(b"\n");
+        // A missing patch hashes as empty; scripts/oracle-build.sh refuses to build it, so the build is missing.
+        hasher.update(std::fs::read(root.join("patches/ts").join(name)).unwrap_or_default());
+    }
+    let hash = hex::encode(hasher.finalize());
+    format!("{pin}-patched-{}", &hash[..12])
 }
 
 /// The main checkout: `root` itself, or for a git worktree (a slot) the directory holding the common git directory.
@@ -718,13 +754,65 @@ mod tests {
     #[test]
     fn the_shared_cache_is_in_the_main_checkout() {
         let cache = default_cache();
-        if std::env::var_os("PI_ORACLE_CACHE").is_none() {
+        if std::env::var_os("PI_ORACLE_CACHE").is_none_or(|c| c.is_empty()) {
             assert!(
-                cache.ends_with(Path::new(".cache/upstream").join(pin(&workspace_root()))),
+                cache.ends_with(Path::new(".cache/upstream").join(build_key(&workspace_root()))),
                 "{}",
                 cache.display()
             );
             assert!(main_checkout(&workspace_root()).join(".git").is_dir());
         }
+    }
+
+    #[test]
+    fn the_build_key_is_the_one_oracle_cache_sh_prints() {
+        let root = workspace_root();
+        let printed = |args: &[&str]| {
+            let output = std::process::Command::new("bash")
+                .arg(root.join("scripts/oracle-cache.sh"))
+                .args(args)
+                .current_dir(&root)
+                .env_remove("PI_ORACLE_CACHE")
+                .output()
+                .expect("run scripts/oracle-cache.sh");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let printed = String::from_utf8(output.stdout).unwrap();
+            Path::new(printed.trim())
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert_eq!(printed(&[]), build_key(&root));
+        let all = std::fs::read_to_string(root.join("patches/series-all")).unwrap();
+        assert_eq!(
+            printed(&["--series", "patches/series-all"]),
+            build_key_of(&root, &all)
+        );
+        assert!(build_key_of(&root, &all).contains("-patched-"));
+    }
+
+    #[test]
+    fn a_series_of_patches_gets_a_build_of_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("tasks.toml"), "pin = \"abc\"\n").unwrap();
+        assert_eq!(build_key(dir.path()), "abc");
+        std::fs::create_dir_all(dir.path().join("patches/ts")).unwrap();
+        std::fs::write(dir.path().join("patches/series"), "# none yet\n\n").unwrap();
+        assert_eq!(build_key(dir.path()), "abc");
+        std::fs::write(dir.path().join("patches/ts/01-a.patch"), "x").unwrap();
+        std::fs::write(dir.path().join("patches/series"), "01-a.patch # first\n").unwrap();
+        // sha256("01-a.patch\nx")
+        let key = build_key(dir.path());
+        assert!(
+            key.starts_with("abc-patched-") && key.len() == "abc-patched-".len() + 12,
+            "{key}"
+        );
+        std::fs::write(dir.path().join("patches/ts/01-a.patch"), "y").unwrap();
+        assert_ne!(build_key(dir.path()), key);
     }
 }

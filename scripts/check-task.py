@@ -52,7 +52,7 @@ def main():
     print("PROGRESS")
     for f in files:
         s = f["status"]
-        print(f"- {f['upstream']}: {s['ported']} of {s['cases']} cases ported, {f['passing']} passing, {s['skipped']} skipped, {s['ignored']} ignored")
+        print(f"- {f['upstream']}: {s['ported']} of {s['cases']} cases ported, {f['passing']} passing, {s['skipped']} skipped, {s['ignored']} ignored" + (f", {s['patched']} patched" if s['patched'] else ""))
     if "--no-progress" not in sys.argv:
         print_wider_progress(task)
     for f in files:

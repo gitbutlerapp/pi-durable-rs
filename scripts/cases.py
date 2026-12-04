@@ -48,15 +48,19 @@ def upstream_targets(data):
 
 
 # sync/case-map.toml: one row per upstream case of sync/cases.json, keyed by file, describe scope (a computed describe
-# title is COMPUTED), title and line, in one state. passing and ignored rows name their Rust test (crate, target, and
-# the test path in that target); ignored and skipped rows give the class and reason of the #[ignore] or the `// skip:`
-# line. A computed title (.each, loops, templates) makes several cases from one source line: it has one row per Rust
+# title is COMPUTED), title and line, in one state. passing, patched and ignored rows name their Rust test (crate,
+# target, and the test path in that target); ignored and skipped rows give the class and reason of the #[ignore] or the
+# `// skip:` line; a patched row's test asserts what the app's patched TypeScript does with upstream's inputs, and the
+# row names the patch (patches/ts/<patch>.patch, applied by patches/series) and the reason of its `// patched:` line
+# (PORTING.md, "Patched cases"). A patched case counts as ported and, when its test passes, as passing. A computed title (.each, loops, templates) makes several cases from one source line: it has one row per Rust
 # test, one for each case its source makes, all with its key. scripts/case-map.py proposes rows, crates/port-check
 # checks them against the sources, and check-task.py and score.py count them.
 CASE_MAP = Path(__file__).resolve().parent.parent / "sync" / "case-map.toml"
-STATES = ["passing", "ignored", "skipped", "unmapped"]
+STATES = ["passing", "patched", "ignored", "skipped", "unmapped"]
+# The states whose Rust test runs and counts as passing when it passed.
+RUNNING = ("passing", "patched")
 COMPUTED = "<computed>"
-ROW_FIELDS = ["file", "scope", "title", "line", "state", "crate", "target", "test", "class", "reason"]
+ROW_FIELDS = ["file", "scope", "title", "line", "state", "crate", "target", "test", "patch", "class", "reason"]
 
 
 def case_key(upstream, case):
@@ -67,9 +71,9 @@ def row_key(row):
     return (row["file"], tuple(row["scope"]), row["title"], row["line"])
 
 
-def make_row(key, state, crate=None, target=None, test=None, cls=None, reason=None):
+def make_row(key, state, crate=None, target=None, test=None, cls=None, reason=None, patch=None):
     row = {"file": key[0], "scope": list(key[1]), "title": key[2], "line": key[3], "state": state}
-    for field, value in (("crate", crate), ("target", target), ("test", test), ("class", cls), ("reason", reason)):
+    for field, value in (("crate", crate), ("target", target), ("test", test), ("patch", patch), ("class", cls), ("reason", reason)):
         if value is not None:
             row[field] = value
     return row
@@ -82,9 +86,10 @@ def computed(case):
 
 
 def case_state(rows):
-    # The state of one case from its rows: a computed title whose cases are partly ignored counts as ignored.
+    # The state of one case from its rows: a computed title whose cases are partly ignored counts as ignored, and one
+    # with a patched row as patched.
     states = {r["state"] for r in rows}
-    for state in ("unmapped", "skipped", "ignored"):
+    for state in ("unmapped", "skipped", "ignored", "patched"):
         if state in states:
             return state
     return "passing"
@@ -112,7 +117,7 @@ def write_case_map(root, rows):
         return json.dumps(v, ensure_ascii=False)
 
     out = [
-        "# Every upstream test case of sync/cases.json in one state: passing, ignored, skipped or unmapped (PORTING.md,",
+        "# Every upstream test case of sync/cases.json in one state: passing, patched, ignored, skipped or unmapped (PORTING.md,",
         "# \"Tests\"). Keyed by file, scope (\"<computed>\" for a computed describe title), title and line. A task that adds,",
         "# ports or skips a case updates its row; scripts/case-map.py proposes rows from the sources, and the workspace test",
         "# crates/port-check checks every row against them.",
@@ -197,7 +202,8 @@ def file_status(upstream, cases, rows, text, partial, skip_limit, tests=None):
         problems.append(f"{limited} cases with js-only skips or deferred ignores of {len(cases)}; at most {allowed} ({skip_limit}%)")
     return {
         "cases": len(cases),
-        "ported": counts["passing"] + counts["ignored"],
+        "ported": counts["passing"] + counts["patched"] + counts["ignored"],
+        "patched": counts["patched"],
         "skipped": counts["skipped"],
         "ignored": counts["ignored"],
         "missing": missing,
@@ -235,7 +241,7 @@ def passing(status, results):
     return sum(
         1
         for rows in by_key.values()
-        if all(r["state"] == "passing" and results.get(r["target"], {}).get(r["test"], ("",))[0] == "ok" for r in rows)
+        if all(r["state"] in RUNNING and results.get(r["target"], {}).get(r["test"], ("",))[0] == "ok" for r in rows)
     )
 
 

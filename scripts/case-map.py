@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Proposes sync/case-map.toml, the table that maps every upstream test case in sync/cases.json to one state (PORTING.md,
-# "Tests"): passing or ignored with its Rust tests, skipped with the skip line's class and reason, or unmapped. It reads
+# "Tests"): passing, patched or ignored with its Rust tests, skipped with the skip line's class and reason, or unmapped. It reads
 # the sources: the Rust tests each upstream test target lists (cargo builds them), their ignore reasons, and the
 # `// skip:` lines of the Rust test files.
 #
@@ -9,7 +9,8 @@
 #   --write    write the proposal to sync/case-map.toml
 #   --report   print the counts per state, overall and per crate
 #
-# A row that still names existing tests keeps them, with its state and ignore reason refreshed from the test list;
+# A row that still names existing tests keeps them, with its state and ignore reason refreshed from the test list (a
+# patched row whose test still runs stays as written: its patch and reason come from the `// patched:` line, by hand);
 # a case whose line moved keeps the row of the same file, scope and title. A case with no row gets one:
 #   - a static title: the Rust test of the name PORTING.md gives (cases.expected), else its skip line, else unmapped;
 #   - a computed title (.each, loops, templates): the tests of its file's module that match the title's template and
@@ -164,9 +165,11 @@ def take_skip(skips, title):
 
 
 def keep(row, key, crate, target, target_tests, skips):
-    if row["state"] in ("passing", "ignored"):
+    if row["state"] in ("passing", "patched", "ignored"):
         if row["target"] != target or row["test"] not in target_tests:
             return None
+        if row["state"] == "patched" and target_tests[row["test"]] is None:
+            return C.make_row(key, "patched", crate=crate, target=target, test=row["test"], patch=row["patch"], reason=row["reason"])
         return tested(key, crate, target, row["test"], target_tests)
     if row["state"] == "skipped":
         skip = (key[2], row["class"], row["reason"])

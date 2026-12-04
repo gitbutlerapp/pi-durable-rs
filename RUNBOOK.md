@@ -155,6 +155,14 @@ When every task is done or deferred, `cargo test --workspace` passes and `script
 fresh copy of the app database, PROGRESS.md says the daily upstream sync (PLAN.md section 8) can start. Until then
 `sync/state.toml` keeps every crate at the pin, and go refuses to start if it moved.
 
+The sync carries the app's patch along (`patches/README.md`, "Sync"). For each upstream commit it ports, it first
+checks that every patch in `patches/ts/` still applies with `scripts/patches.sh check` on the new pin. A patch upstream
+took (its hunks apply in reverse, or upstream's change does the same) leaves `patches/series` and `patches/ts/`, its
+patched rows go back to passing, and its Rust change stays as upstream's. A patch that no longer applies is rebased on
+the new upstream by hand, in TypeScript first, then the oracle is rebuilt (`scripts/oracle-build.sh`) and the Rust
+follows the rebased patch. `scripts/oracle-build.sh --unpatched` builds upstream alone, to check the port against
+upstream as it is.
+
 ## Estimate
 
 A simulation of the task graph (`node generate-tasks.mjs --simulate`) gives 185 agent-hours, done after 53 hours of

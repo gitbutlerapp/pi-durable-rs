@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # The port's score, from the output of `cargo test --workspace` at a landing and sync/case-map.toml: upstream cases
-# ported (passing or ignored in the table), skipped and ignored as the table says, and passing when every Rust test of
+# ported (passing, patched or ignored in the table), skipped, ignored and patched as the table says, and passing when every Rust test of
 # the case passed in the run; differential tests passing; and scenario checks matching TypeScript; overall and per
 # crate (RUNBOOK.md, "Score").
 # land.sh runs it in the slot after the workspace passed:
@@ -69,13 +69,14 @@ def compute(results):
         c["ported"] += status["ported"]
         c["skipped"] += status["skipped"]
         c["ignored"] += status["ignored"]
+        c["patched"] += status["patched"]
         c["passing"] += C.passing(status, results)
     for target, (ok, total) in C.diff_counts(results).items():
         crate = next((name for name in crates if target.startswith(name.replace("-", "_") + "_")), target.rsplit("_", 1)[0])
         c = crates.setdefault(crate, empty())
         c["diff_passing"] += ok
         c["diff_total"] += total
-    upstream = {k: sum(c[k] for c in crates.values()) for k in ("cases", "ported", "passing", "skipped", "ignored")}
+    upstream = {k: sum(c[k] for c in crates.values()) for k in ("cases", "ported", "passing", "skipped", "ignored", "patched")}
     diff = {"passing": sum(c["diff_passing"] for c in crates.values()), "total": sum(c["diff_total"] for c in crates.values())}
     scenarios = C.scenario_counts(results)
     scenarios.pop("ok")
@@ -83,14 +84,14 @@ def compute(results):
 
 
 def empty():
-    return {"cases": 0, "ported": 0, "passing": 0, "skipped": 0, "ignored": 0, "diff_passing": 0, "diff_total": 0}
+    return {"cases": 0, "ported": 0, "passing": 0, "skipped": 0, "ignored": 0, "patched": 0, "diff_passing": 0, "diff_total": 0}
 
 
 def summary(score):
     u, d = score["upstream"], score["diff"]
     return (
         f"score: upstream cases {u['passing']} of {u['cases']} passing ({u['ported']} ported, {u['skipped']} skipped, "
-        f"{u['ignored']} ignored); differential {d['passing']} of {d['total']}; {C.describe_scenarios(score['scenarios'])}"
+        f"{u['ignored']} ignored, {u['patched']} patched); differential {d['passing']} of {d['total']}; {C.describe_scenarios(score['scenarios'])}"
     )
 
 

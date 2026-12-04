@@ -2,7 +2,8 @@
 //! that breaks them.
 //!
 //! `sync/case-map.toml` maps every upstream test case of `sync/cases.json` to one state (PORTING.md, "Tests"):
-//! `passing` or `ignored` with its Rust test, `skipped` with the class and reason of its `// skip:` line, or
+//! `passing` or `ignored` with its Rust test, `patched` with its Rust test and the patch and reason of its
+//! `// patched:` line (PORTING.md, "Patched cases"), `skipped` with the class and reason of its `// skip:` line, or
 //! `unmapped`. A computed title (`it.each`, a loop, a template) or a case in a describe with a computed title makes
 //! several cases from one source line; it has one row per Rust test, all with the same key. [`check`] compares the
 //! table with the sources: the cases, the tests each test target lists with their ignore reasons, and the skip lines of
@@ -23,6 +24,12 @@ use regex::Regex;
 use serde::Deserialize;
 
 /// The scope segment of a describe whose title is computed (`null` in `sync/cases.json`).
+///
+/// A case whose expectation one of the app's TypeScript patches changes (`patches/README.md`) is `patched`: its Rust
+/// test asserts what the patched TypeScript does with upstream's inputs. `patches/cases.toml` lists those cases per
+/// patch, from upstream's own tests run on the patched build. For a patch that `patches/series` applies, every case it
+/// lists must be patched (or ignored or skipped), and a patched row must name a patch that the series applies and that
+/// lists its case, with a `// patched: <title>: <patch>: <reason>` line in the Rust test file.
 pub const COMPUTED: &str = "<computed>";
 
 /// The classes PORTING.md, "Skips", allows.
@@ -33,6 +40,7 @@ const IGNORE_CLASSES: [&str; 4] = ["credentials", "phase 7", "deferred", "upstre
 #[serde(rename_all = "lowercase")]
 pub enum State {
     Passing,
+    Patched,
     Ignored,
     Skipped,
     Unmapped,
@@ -51,6 +59,8 @@ pub struct Row {
     pub krate: Option<String>,
     pub target: Option<String>,
     pub test: Option<String>,
+    /// For a patched row: the patch, as `patches/ts/<patch>.patch` names it, such as `02-compaction-continuation`.
+    pub patch: Option<String>,
     pub class: Option<String>,
     pub reason: Option<String>,
 }
@@ -106,7 +116,7 @@ impl Case {
 }
 
 /// (upstream file, describe scope, title, line).
-type Key = (String, Vec<String>, String, u32);
+pub type Key = (String, Vec<String>, String, u32);
 
 /// A `// skip: <title>: <class>: <reason>` line.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -115,6 +125,27 @@ pub struct SkipLine {
     pub title: String,
     pub class: String,
     pub reason: String,
+}
+
+/// A `// patched: <title>: <patch>: <reason>` line.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PatchedLine {
+    pub rust_file: String,
+    pub title: String,
+    pub patch: String,
+    pub reason: String,
+}
+
+/// The app's TypeScript patches (`patches/`): the ones `patches/ts/` holds, the ones `patches/series` applies, and the
+/// upstream cases whose expectation each one changes (`patches/cases.toml`).
+#[derive(Debug, Default)]
+pub struct Patches {
+    /// Every patch in `patches/ts/`, without `.patch`.
+    pub known: Vec<String>,
+    /// The patches `patches/series` applies, without `.patch`.
+    pub series: Vec<String>,
+    /// (patch, case key) for each case a patch changes.
+    pub cases: Vec<(String, Key)>,
 }
 
 /// One test target's tests: `None` for a test that runs, `Some(reason)` for an ignored one.
@@ -130,6 +161,8 @@ pub struct Sources {
     /// Test target to its crate and its tests, or why they could not be listed.
     pub targets: HashMap<String, Result<(String, TargetTests), String>>,
     pub skip_lines: Vec<SkipLine>,
+    pub patched_lines: Vec<PatchedLine>,
+    pub patches: Patches,
 }
 
 /// Every way the rows disagree with the sources, one message each.
@@ -179,7 +212,7 @@ pub fn check(rows: &[Row], sources: &Sources) -> Vec<String> {
     for row in rows {
         match row.state {
             State::Unmapped => problems.push(format!("unmapped: {}", row.describe())),
-            State::Passing | State::Ignored => {
+            State::Passing | State::Patched | State::Ignored => {
                 let (Some(krate), Some(target), Some(test)) = (&row.krate, &row.target, &row.test)
                 else {
                     problems.push(format!(
@@ -290,18 +323,150 @@ pub fn check(rows: &[Row], sources: &Sources) -> Vec<String> {
             ));
         }
     }
+    check_patched(rows, sources, &by_key, &mut problems);
     problems.sort();
     problems.dedup();
     problems
 }
 
+/// The patched rows against the patches: their `// patched:` lines, the series, and the cases each patch lists.
+fn check_patched(
+    rows: &[Row],
+    sources: &Sources,
+    by_key: &BTreeMap<Key, Vec<&Row>>,
+    problems: &mut Vec<String>,
+) {
+    let patches = &sources.patches;
+    let listed: HashMap<&Key, Vec<&str>> =
+        patches
+            .cases
+            .iter()
+            .fold(HashMap::new(), |mut listed, (patch, key)| {
+                listed.entry(key).or_default().push(patch.as_str());
+                listed
+            });
+    let mut patched: HashMap<PatchedLine, usize> = HashMap::new();
+    for row in rows.iter().filter(|row| row.state == State::Patched) {
+        let (Some(patch), Some(reason)) = (&row.patch, &row.reason) else {
+            problems.push(format!(
+                "a patched row needs patch and reason: {}",
+                row.describe()
+            ));
+            continue;
+        };
+        if !patches.known.contains(patch) {
+            problems.push(format!(
+                "a patched row names {patch}, which patches/ts/ does not hold: {}",
+                row.describe()
+            ));
+        } else if !patches.series.contains(patch) {
+            problems.push(format!(
+                "a patched row names {patch}, which patches/series does not apply: {}",
+                row.describe()
+            ));
+        }
+        if !listed
+            .get(&row.key())
+            .is_some_and(|names| names.contains(&patch.as_str()))
+        {
+            problems.push(format!(
+                "a patched row whose case patches/cases.toml does not list for {patch}: {}",
+                row.describe()
+            ));
+        }
+        if let Some(rust_file) = sources.rust_files.get(&row.file) {
+            let line = PatchedLine {
+                rust_file: rust_file.clone(),
+                title: row.title.clone(),
+                patch: patch.clone(),
+                reason: reason.clone(),
+            };
+            *patched.entry(line).or_default() += 1;
+        }
+    }
+    for row in rows.iter().filter(|row| row.state != State::Patched) {
+        if row.patch.is_some() {
+            problems.push(format!(
+                "a {:?} row with a patch: {}",
+                row.state,
+                row.describe()
+            ));
+        }
+    }
+    // Patched rows and patched lines pair up one to one.
+    let mut lines: HashMap<&PatchedLine, usize> = HashMap::new();
+    for line in &sources.patched_lines {
+        *lines.entry(line).or_default() += 1;
+    }
+    for (line, rows) in &patched {
+        let found = lines.get(line).copied().unwrap_or_default();
+        if found < *rows {
+            problems.push(format!(
+                "{} patched rows but {found} lines `// patched: {}: {}: {}` in {}",
+                rows, line.title, line.patch, line.reason, line.rust_file
+            ));
+        }
+    }
+    for (line, count) in lines {
+        let rows = patched.get(line).copied().unwrap_or_default();
+        if rows < count {
+            problems.push(format!(
+                "a patched line with no patched row: {}: `// patched: {}: {}: {}`",
+                line.rust_file, line.title, line.patch, line.reason
+            ));
+        }
+    }
+    // Every case a patch of the series changes is patched, ignored or skipped: a passing row would still assert
+    // upstream's expectation, which the oracle no longer has.
+    for (patch, key) in &patches.cases {
+        if !patches.known.contains(patch) {
+            problems.push(format!(
+                "patches/cases.toml lists a case for {patch}, which patches/ts/ does not hold: {}",
+                shown(&key.0, key.3, &key.1, &key.2)
+            ));
+            continue;
+        }
+        let Some(case_rows) = by_key.get(key) else {
+            problems.push(format!(
+                "patches/cases.toml lists a case not in sync/cases.json for {patch}: {}",
+                shown(&key.0, key.3, &key.1, &key.2)
+            ));
+            continue;
+        };
+        if !patches.series.contains(patch) {
+            continue;
+        }
+        for row in case_rows {
+            // A patched row's own checks above hold its patch to one that lists the case, so a case two patches
+            // change names either.
+            if row.state == State::Passing {
+                problems.push(format!(
+                    "a {:?} row for a case that {patch} changes; mark it patched (PORTING.md, \"Patched cases\"): {}",
+                    row.state,
+                    row.describe()
+                ));
+            }
+        }
+    }
+}
+
 fn check_test(row: &Row, test: Option<&Option<String>>, problems: &mut Vec<String>) {
     match (row.state, test) {
         (_, None) => problems.push(format!("no such test: {}", row.describe())),
-        (State::Passing, Some(Some(reason))) => problems.push(format!(
-            "a passing row whose test is #[ignore = {reason:?}]: {}",
+        (State::Passing | State::Patched, Some(Some(reason))) => problems.push(format!(
+            "a {} row whose test is #[ignore = {reason:?}]: {}",
+            if row.state == State::Passing {
+                "passing"
+            } else {
+                "patched"
+            },
             row.describe()
         )),
+        (State::Patched, Some(None)) => {
+            if row.class.is_some() {
+                problems.push(format!("a patched row with a class: {}", row.describe()));
+            }
+        }
         (State::Passing, Some(None)) => {
             if row.class.is_some() || row.reason.is_some() {
                 problems.push(format!(
@@ -414,7 +579,8 @@ pub fn load(root: &Path, profile_dir: &Path) -> Result<(Vec<Row>, Sources), Stri
             );
         }
     }
-    let skip_lines = skip_lines(root)?;
+    let (skip_lines, patched_lines) = annotation_lines(root)?;
+    let patches = load_patches(root)?;
     Ok((
         rows,
         Sources {
@@ -422,8 +588,68 @@ pub fn load(root: &Path, profile_dir: &Path) -> Result<(Vec<Row>, Sources), Stri
             rust_files,
             targets,
             skip_lines,
+            patched_lines,
+            patches,
         },
     ))
+}
+
+/// `patches/ts/`, `patches/series` (as scripts/oracle-cache.sh reads it) and `patches/cases.toml`.
+fn load_patches(root: &Path) -> Result<Patches, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct PatchCase {
+        patch: String,
+        file: String,
+        scope: Vec<String>,
+        title: String,
+        line: u32,
+    }
+    #[derive(Deserialize)]
+    struct PatchCases {
+        #[serde(default)]
+        case: Vec<PatchCase>,
+    }
+    let dir = root.join("patches");
+    let mut known = Vec::new();
+    if let Ok(entries) = fs::read_dir(dir.join("ts")) {
+        for entry in entries {
+            let name = entry.map_err(|e| e.to_string())?.file_name();
+            if let Some(stem) = name.to_string_lossy().strip_suffix(".patch") {
+                known.push(stem.to_owned());
+            }
+        }
+    }
+    known.sort();
+    let series = match fs::read_to_string(dir.join("series")) {
+        Ok(text) => series_names(&text)
+            .map(|name| name.strip_suffix(".patch").unwrap_or(name).to_owned())
+            .collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(format!("patches/series: {e}")),
+    };
+    let cases = match fs::read_to_string(dir.join("cases.toml")) {
+        Ok(text) => toml::from_str::<PatchCases>(&text)
+            .map_err(|e| format!("patches/cases.toml: {e}"))?
+            .case
+            .into_iter()
+            .map(|c| (c.patch, (c.file, c.scope, c.title, c.line)))
+            .collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(format!("patches/cases.toml: {e}")),
+    };
+    Ok(Patches {
+        known,
+        series,
+        cases,
+    })
+}
+
+/// The patch file names of a series file: one per line, `#` starts a comment, blank lines are skipped.
+pub fn series_names(text: &str) -> impl Iterator<Item = &str> {
+    text.lines()
+        .map(|line| line.split('#').next().unwrap_or_default().trim())
+        .filter(|line| !line.is_empty())
 }
 
 static SKIP_LINE: LazyLock<Regex> = LazyLock::new(|| {
@@ -431,8 +657,12 @@ static SKIP_LINE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("regex")
 });
 
-/// Every skip line in the crates' test files.
-fn skip_lines(root: &Path) -> Result<Vec<SkipLine>, String> {
+static PATCHED_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^\s*// patched: (.+): ([0-9]{2}-[a-z0-9-]+): (.+)$").expect("regex")
+});
+
+/// Every skip line and patched line in the crates' test files.
+fn annotation_lines(root: &Path) -> Result<(Vec<SkipLine>, Vec<PatchedLine>), String> {
     let mut files = Vec::new();
     for entry in fs::read_dir(root.join("crates")).map_err(|e| format!("crates: {e}"))? {
         let tests = entry.map_err(|e| e.to_string())?.path().join("tests");
@@ -441,6 +671,7 @@ fn skip_lines(root: &Path) -> Result<Vec<SkipLine>, String> {
         }
     }
     let mut out = Vec::new();
+    let mut patched = Vec::new();
     for file in files {
         let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
         let rust_file = file
@@ -456,8 +687,16 @@ fn skip_lines(root: &Path) -> Result<Vec<SkipLine>, String> {
                 reason: m[3].to_owned(),
             });
         }
+        for m in PATCHED_LINE.captures_iter(&text) {
+            patched.push(PatchedLine {
+                rust_file: rust_file.clone(),
+                title: m[1].to_owned(),
+                patch: m[2].to_owned(),
+                reason: m[3].to_owned(),
+            });
+        }
     }
-    Ok(out)
+    Ok((out, patched))
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -664,6 +903,7 @@ mod tests {
             krate: test.map(|_| "x".to_owned()),
             target: test.map(|_| "x_upstream".to_owned()),
             test: test.map(str::to_owned),
+            patch: None,
             class: None,
             reason: None,
         }
@@ -691,6 +931,8 @@ mod tests {
                     reason: (*r).to_owned(),
                 })
                 .collect(),
+            patched_lines: Vec::new(),
+            patches: Patches::default(),
         }
     }
 
@@ -1030,6 +1272,147 @@ mod tests {
             )
             .as_deref(),
             Some(profile)
+        );
+    }
+
+    fn patched_sources(series: &[&str], line: Option<(&str, &str, &str)>) -> Sources {
+        let a = case(&[], "a", false, 1);
+        let key = a.key(FILE);
+        let mut sources = sources(vec![a], &[("a::a", None)], &[]);
+        sources.patches = Patches {
+            known: vec!["02-compaction".to_owned(), "05-retention".to_owned()],
+            series: series.iter().map(|s| (*s).to_owned()).collect(),
+            cases: vec![("02-compaction".to_owned(), key)],
+        };
+        sources.patched_lines = line
+            .map(|(title, patch, reason)| PatchedLine {
+                rust_file: RUST.to_owned(),
+                title: title.to_owned(),
+                patch: patch.to_owned(),
+                reason: reason.to_owned(),
+            })
+            .into_iter()
+            .collect();
+        sources
+    }
+
+    fn patched_row(patch: &str, reason: &str) -> Row {
+        let mut row = row(&case(&[], "a", false, 1), State::Patched, Some("a::a"));
+        row.patch = Some(patch.to_owned());
+        row.reason = Some(reason.to_owned());
+        row
+    }
+
+    #[test]
+    fn accepts_a_patched_row_with_its_line_for_a_patch_of_the_series() {
+        let sources = patched_sources(
+            &["02-compaction"],
+            Some(("a", "02-compaction", "summary text")),
+        );
+        assert_eq!(
+            check(&[patched_row("02-compaction", "summary text")], &sources),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn accepts_a_passing_row_for_a_case_of_a_patch_the_series_does_not_apply() {
+        let a = case(&[], "a", false, 1);
+        let rows = [row(&a, State::Passing, Some("a::a"))];
+        assert_eq!(
+            check(&rows, &patched_sources(&[], None)),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn fails_on_a_passing_row_for_a_case_a_patch_of_the_series_changes() {
+        let a = case(&[], "a", false, 1);
+        let rows = [row(&a, State::Passing, Some("a::a"))];
+        one_problem(
+            &rows,
+            &patched_sources(&["02-compaction"], None),
+            "a Passing row for a case that 02-compaction changes",
+        );
+    }
+
+    #[test]
+    fn fails_on_a_patched_row_whose_patch_the_series_does_not_apply() {
+        let sources = patched_sources(&[], Some(("a", "02-compaction", "summary text")));
+        one_problem(
+            &[patched_row("02-compaction", "summary text")],
+            &sources,
+            "which patches/series does not apply",
+        );
+    }
+
+    #[test]
+    fn fails_on_a_patched_row_whose_case_its_patch_does_not_list() {
+        let sources = patched_sources(
+            &["02-compaction", "05-retention"],
+            Some(("a", "05-retention", "fewer contexts")),
+        );
+        let problems = check(&[patched_row("05-retention", "fewer contexts")], &sources);
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("patches/cases.toml does not list for 05-retention")),
+            "{problems:#?}"
+        );
+    }
+
+    #[test]
+    fn fails_on_a_patched_row_without_a_reason() {
+        let mut row = patched_row("02-compaction", "x");
+        row.reason = None;
+        let problems = check(&[row], &patched_sources(&["02-compaction"], None));
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("a patched row needs patch and reason")),
+            "{problems:#?}"
+        );
+    }
+
+    #[test]
+    fn fails_on_a_patched_row_with_no_patched_line() {
+        one_problem(
+            &[patched_row("02-compaction", "summary text")],
+            &patched_sources(&["02-compaction"], None),
+            "1 patched rows but 0 lines",
+        );
+    }
+
+    #[test]
+    fn fails_on_a_patched_line_with_no_patched_row() {
+        let a = case(&[], "a", false, 1);
+        let rows = [row(&a, State::Passing, Some("a::a"))];
+        one_problem(
+            &rows,
+            &patched_sources(&[], Some(("a", "02-compaction", "summary text"))),
+            "a patched line with no patched row",
+        );
+    }
+
+    #[test]
+    fn reads_the_patched_lines_and_the_series() {
+        let text = "    // patched: keeps a: colon: 02-compaction-continuation: the summary continues the request\n";
+        let lines: Vec<_> = PATCHED_LINE
+            .captures_iter(text)
+            .map(|m| (m[1].to_owned(), m[2].to_owned(), m[3].to_owned()))
+            .collect();
+        assert_eq!(
+            lines,
+            [(
+                "keeps a: colon".to_owned(),
+                "02-compaction-continuation".to_owned(),
+                "the summary continues the request".to_owned()
+            )]
+        );
+        let series = "# comment\n\n04-cache-retention.patch\n  06-hooks-each.patch # after 04\n";
+        assert_eq!(
+            series_names(series).collect::<Vec<_>>(),
+            ["04-cache-retention.patch", "06-hooks-each.patch"]
         );
     }
 

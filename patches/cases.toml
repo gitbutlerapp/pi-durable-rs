@@ -1,0 +1,502 @@
+# The upstream test cases whose expectation each patch of patches/ts/ changes (PORTING.md, "Patched cases"): the
+# cases of upstream's own tests that pass at the pin and fail with the patch applied, keyed as sync/case-map.toml keys
+# them. scripts/patch-cases.py writes it from vitest's reports (patches/README.md, "Finding the cases").
+# crates/port-check fails on a passing row for a case listed here for a patch of patches/series, and on a patched row
+# whose case is not listed here for its patch.
+
+[[case]]
+patch = "01-codemode-section"
+file = "packages/durable/test/codemode-describe.test.ts"
+scope = ["code mode description and section"]
+title = "lists ungrouped tools first, then each namespace's heading and description, then its declarations"
+line = 62
+
+[[case]]
+patch = "01-codemode-section"
+file = "packages/durable/test/codemode-describe.test.ts"
+scope = ["code mode description and section"]
+title = "lists a namespace without tools, and nothing without tools and namespaces"
+line = 80
+
+[[case]]
+patch = "01-codemode-section"
+file = "packages/durable/test/codemode-describe.test.ts"
+scope = ["code mode description and section"]
+title = "keeps the section identical before and after a namespace's (deferred) tools appear"
+line = 86
+
+[[case]]
+patch = "01-codemode-section"
+file = "packages/durable/test/codemode-describe.test.ts"
+scope = ["code mode description and section"]
+title = "lists what fits the budget, every namespace before any is complete, with no counts in headings"
+line = 97
+
+[[case]]
+patch = "01-codemode-section"
+file = "packages/durable/test/codemode-describe.test.ts"
+scope = ["code mode description and section"]
+title = "renders the section from the conversation's extensions and callable tools into the system prompt"
+line = 109
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "places the summary at once when idle and keeps raw history"
+line = 378
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "creates provider state before a legacy conversation's summarization request"
+line = 435
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "keeps working while busy and places the summary at the next final boundary"
+line = 448
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "places a queued summary at postTools and the run continues in the compacted context"
+line = 469
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "runs follow-ups left by a failed run after placing the summary"
+line = 507
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "settles stale when a reset lands while it summarizes"
+line = 530
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "does not make the conversation busy: a submission during summarization starts its run at once"
+line = 550
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "counts the spend of a summary that ends stale, and writes no entry for it"
+line = 581
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "lets the compaction that cuts furthest win, whatever finishes first"
+line = 605
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "places an older-selected summary that cuts later than the newer one"
+line = 629
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "`places two queued summaries in one boundary when the second cuts ${order} the first`"
+line = 658
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "is aborted by Conversation.abort(); an already queued summary survives it"
+line = 683
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["manual compaction"]
+title = "is ordinary work: idle waits include it"
+line = 715
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction outcomes"]
+title = "retries a retryable error with the pinned request and counts every attempt once"
+line = 832
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction outcomes"]
+title = "caps maxTokens at the model's output limit and sends no tools"
+line = 884
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction outcomes"]
+title = "`fails with model_error on ${name}`"
+line = 925
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["background threshold compaction"]
+title = "starts above the background threshold without blocking the run; idle waits and Esc ignore it"
+line = 958
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["background threshold compaction"]
+title = "does not start while another compaction is listed"
+line = 1001
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["background threshold compaction"]
+title = "records a failure in pi.live, in the commit that ends the compaction, until a summary is produced"
+line = 1015
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["background threshold compaction"]
+title = "stops through abortTask() and Conversation.abort() with background"
+line = 1049
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking threshold compaction"]
+title = "waits for its compaction, which appends the summary before the request"
+line = 1069
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking threshold compaction"]
+title = "sends the request once, without a second compaction, when the kept part is still above the threshold"
+line = 1108
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking threshold compaction"]
+title = "fails the run with the compaction's error, without a request, when its compaction fails"
+line = 1133
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking threshold compaction"]
+title = "fails the run when its compaction is aborted directly"
+line = 1156
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking threshold compaction"]
+title = "is aborted with its generation by Esc, before the generation's abort handler"
+line = 1179
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking threshold compaction"]
+title = "wins over a background compaction still in flight, which then settles stale"
+line = 1204
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["overflow compaction"]
+title = "fails after a blocking threshold compaction in the same generation"
+line = 1289
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction estimates and interactions"]
+title = "`ignores usage measured before a summary placed mid-run (${clock} clock)`"
+line = 1337
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction estimates and interactions"]
+title = "rebaselines the system prompt over kept system deltas"
+line = 1386
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction estimates and interactions"]
+title = "summarizes a replaced entry's replacement and shows it to the hook"
+line = 1406
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction estimates and interactions"]
+title = "compacts a fork whose cut falls on a parent entry"
+line = 1440
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction estimates and interactions"]
+title = "settles stale in a fork reset while it summarizes"
+line = 1464
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction estimates and interactions"]
+title = "places an older queued summary and the current one together when idle admission drains the inbox"
+line = 1486
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction live status"]
+title = "lists a compaction from start to end, with its retry backoff in a late joiner's view"
+line = 1575
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction live status"]
+title = "lists concurrent compactions in task ID order"
+line = 1604
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction recovery"]
+title = "repeats nothing after reopen once the summary is placed"
+line = 1642
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction recovery"]
+title = "reruns select and its hook after a crash in select"
+line = 1682
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction recovery"]
+title = "resends an interrupted summarization once and counts only the answered attempt"
+line = 1707
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction recovery"]
+title = "resumes a retry backoff after reopen"
+line = 1731
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction recovery"]
+title = "keeps a generation waiting on its blocking compaction across reopen"
+line = 1767
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction recovery"]
+title = "keeps a queued summary across reopen and places it at the next boundary"
+line = 1786
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction and the inbox"]
+title = "places a reset queued after the summary last, and makes a summary queued after a reset stale"
+line = 1824
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction and the inbox"]
+title = "places a summary left queued by a failed run at the next submission, before its input"
+line = 1847
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction and the inbox"]
+title = "loses an application edit placed while a compaction summarizes (spec §12)"
+line = 1879
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction and the inbox"]
+title = "appends the summary to the conversation view in place, its head on a kept entry"
+line = 1898
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction edge cases"]
+title = "does not start a background compaction when a manual one was admitted during preparation"
+line = 1938
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction edge cases"]
+title = "starts no background compaction after a blocking one in the same generation"
+line = 1969
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction edge cases"]
+title = "places a summary at once in the commit that ends its compaction"
+line = 2039
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction edge cases"]
+title = "lists a background compaction in the preparation commit, with the entries it appends"
+line = 2055
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction edge cases"]
+title = "keeps a background summary queued through a retry backoff while a blocking compaction wins"
+line = 2073
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction edge cases"]
+title = "summarizes the previous summary in a second compaction"
+line = 2107
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction edge cases"]
+title = "leaves no usage, submission, or summary when the classifying commit fails, which fails the Harness"
+line = 2123
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking and manual compaction together"]
+title = "places a manual summary selected before the blocking one landed; its equal cut replaces it"
+line = 2164
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking and manual compaction together"]
+title = "finds nothing to compact for a manual compaction selected after the blocking summary landed"
+line = 2190
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking and manual compaction together"]
+title = "aborts the run and both compactions on Esc and appends nothing"
+line = 2208
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["blocking and manual compaction together"]
+title = "places a summary that survived Esc at the next submission, before its input"
+line = 2227
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction pinning, silent overflow, and late policy changes"]
+title = "keeps the pinned model through a retry and advances the live attempt"
+line = 2255
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["compaction pinning, silent overflow, and late policy changes"]
+title = "shows a late joiner a compaction that is summarizing"
+line = 2282
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["context contributions"]
+title = "apply edits carried by an older head marker in the range"
+line = 2381
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["per-model compaction overrides"]
+title = "applies the current model's override to the blocking threshold"
+line = 2412
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["per-model compaction overrides"]
+title = "applies the model's override when a compaction selects and sizes its summary"
+line = 2441
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["per-conversation compaction settings"]
+title = "resolves model-specific over general, and the conversation over the harness at the same level"
+line = 2461
+
+[[case]]
+patch = "02-compaction-continuation"
+file = "packages/durable/test/harness-compaction.test.ts"
+scope = ["per-conversation compaction settings"]
+title = "lets the conversation's enabled: false beat the harness's model override, and its own model override beat that"
+line = 2497
+
+[[case]]
+patch = "03-tool-state-changes"
+file = "packages/durable/test/harness-prompt.test.ts"
+scope = ["tool loadout preparation"]
+title = "adds, removes, replaces changed declarations, and rewrites the order when needed"
+line = 241
+
+[[case]]
+patch = "05-context-retention"
+file = "packages/durable/test/harness-generation.test.ts"
+scope = ["generation"]
+title = "resolves settings over the built-in defaults"
+line = 555
+
+[[case]]
+patch = "05-context-retention"
+file = "packages/durable/test/harness-idle-scopes.test.ts"
+scope = ["kept context ranges"]
+title = "count a conversation whose live work is all parked as inactive, and as busy once it runs again"
+line = 269

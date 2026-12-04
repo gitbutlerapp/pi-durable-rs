@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds upstream pi at the pin into <main checkout>/.cache/upstream/<pin>/ for the oracle (oracle/runner.mjs). It
-# exports the pin with `git archive` (the only access to ~/code/pi), installs with `npm ci --ignore-scripts`, fetches
+# Builds upstream pi at the pin into <main checkout>/.cache/upstream/<key>/ for the oracle (oracle/runner.mjs). It
+# exports the pin with `git archive` (the only access to ~/code/pi), applies the TypeScript patches patches/series lists
+# (patches/README.md) in its order, installs with `npm ci --ignore-scripts`, fetches
 # the public model catalogs with pi-ai's hydrate-model-data (no credentials), and builds telemetry, schema, chord,
 # codemode, mcp, ai (build:offline) and durable in that order, as upstream's root `build:offline` script does.
 #
@@ -10,9 +11,14 @@
 # in that order, up to durable and without tui: at the pin that is the list above, and v1.3.0 has no schema package
 # and builds chord first.
 #
+# The key is the pin when the series lists no patch, else `<pin>-patched-<hash of the listed patches>`
+# (scripts/oracle-cache.sh, which crates/pi-oracle follows). `--unpatched` builds the pin without patches into
+# .cache/upstream/<pin>/, for the sync's checks against upstream as it is; `--series FILE` builds the pin with the
+# patches another series file lists, such as every patch at once. Refs are always built without patches.
+#
 # Idempotent and shared by every slot: a finished build leaves .built and is skipped next time. A lock directory per
-# ref keeps two slots from building it at once; a build that stopped half way (no .built) is removed and redone.
-# Usage: scripts/oracle-build.sh [--force] [ref...]
+# key keeps two slots from building it at once; a build that stopped half way (no .built) is removed and redone.
+# Usage: scripts/oracle-build.sh [--force] [--unpatched | --series FILE] [ref...]
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -24,18 +30,27 @@ pin="$(sed -n 's/^pin = "\(.*\)"$/\1/p' "$root/tasks.toml" | head -1)"
 [[ -n "${PI_PORT_DEV_ENV:-}" ]] || . "$root/scripts/dev-env.sh"
 
 force=0
-if [[ "${1:-}" == "--force" ]]; then
-  force=1
+patch_options=()
+refs=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --force) force=1 ;;
+    --unpatched) patch_options+=(--unpatched) ;;
+    --series) patch_options+=(--series "${2:?--series needs a file}"); shift ;;
+    *) refs+=("$1") ;;
+  esac
   shift
-fi
-refs=("$@")
-[[ ${#refs[@]} -gt 0 ]] || refs=("$pin")
+done
 
-# Builds one ref into .cache/upstream/<ref>/. It runs in a subshell, so its lock trap and its cd stay its own.
+# Builds one ref into .cache/upstream/<key>/, with the patch files after the key applied in order. It runs in a
+# subshell, so its lock trap and its cd stay its own.
 build() (
   ref="$1"
-  cache="$main/.cache/upstream/$ref"
-  lock="$main/.cache/upstream/$ref.lock"
+  key="$2"
+  shift 2
+  patches=("$@")
+  cache="$main/.cache/upstream/$key"
+  lock="$main/.cache/upstream/$key.lock"
 
   if [[ "$force" == 1 ]]; then
     rm -f "$cache/.built"
@@ -72,6 +87,13 @@ build() (
   git -C "$mirror" archive "$ref" | tar -x -C "$cache"
 
   cd "$cache"
+  # The patches, each without fuzz: one that no longer applies is fixed in patches/ts/, never applied loosely.
+  for patch_file in ${patches[@]+"${patches[@]}"}; do
+    echo "oracle-build: applying $(basename "$patch_file")"
+    patch -p1 -F0 -s --batch --forward --no-backup-if-mismatch -r - -i "$patch_file"
+    mkdir -p .patches
+    cp "$patch_file" .patches/
+  done
   # The packages of the root build:offline script ("cd packages/X && ...", "cd ../Y && ..."), in its order, up to
   # durable, without tui.
   packages="$(node -e '
@@ -96,6 +118,15 @@ build() (
   echo "oracle-build: built $cache"
 )
 
-for ref in "${refs[@]}"; do
-  build "$ref"
-done
+if [[ ${#refs[@]} -eq 0 ]]; then
+  cache="$(PI_ORACLE_CACHE='' "$root/scripts/oracle-cache.sh" ${patch_options[@]+"${patch_options[@]}"})"
+  patch_files=()
+  while IFS= read -r file; do patch_files+=("$file"); done \
+    < <("$root/scripts/oracle-cache.sh" ${patch_options[@]+"${patch_options[@]}"} --patches)
+  build "$pin" "$(basename "$cache")" ${patch_files[@]+"${patch_files[@]}"}
+else
+  [[ ${#patch_options[@]} -eq 0 ]] || { echo "oracle-build: --unpatched and --series are for the pin, not refs"; exit 2; }
+  for ref in "${refs[@]}"; do
+    build "$ref" "$ref"
+  done
+fi

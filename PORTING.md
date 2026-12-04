@@ -130,7 +130,8 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   covers.
 - `sync/case-map.toml` maps every upstream case of `sync/cases.json` to one state, one row per case keyed by upstream
   file, describe scope (`<computed>` for a computed describe title), title and line: `passing` with its Rust test
-  (crate, test target, and the test's path in the target), `ignored` with its Rust test and the class and reason of
+  (crate, test target, and the test's path in the target), `patched` with its Rust test and the patch and reason of its
+  `// patched:` line ("Patched cases" below), `ignored` with its Rust test and the class and reason of
   its `#[ignore]`, `skipped` with the class and reason of its `// skip:` line, or `unmapped`. A case with a computed
   title or in a computed describe has one row per Rust test, one for each case its source makes. A task that adds,
   ports, renames, ignores or skips a case updates its row in the same commit: `python3 scripts/case-map.py` prints the
@@ -140,8 +141,9 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   `cargo test --workspace` built every test target) fails on a case with no row, two rows for a case with a fixed
   title, a row for a case not in `sync/cases.json`, two rows naming one test, a row whose test does not exist, a
   passing row whose test is ignored, an ignored row whose test is not or whose reason differs, a skipped row with no
-  skip line or a skip line with no row, and any unmapped row. check-task.py and score.py count the cases from the
-  table: a case is passing when every Rust test of its rows passed.
+  skip line or a skip line with no row, any unmapped row, and the patched rows' rules below. check-task.py and
+  score.py count the cases from the table: a case is passing when every Rust test of its rows passed, patched rows
+  included.
 - Keep the assertions upstream makes. Where upstream checks a JavaScript object with `toEqual`, compare the
   `serde_json::Value` or the struct. Where it checks identity (`toBe` on objects), compare `Arc::ptr_eq`.
 - Test helpers from upstream support files (`session-support.ts`) live in their own module
@@ -181,10 +183,51 @@ check-task fails on a skip or ignore of another class, and when `js-only` skips 
 task's `skip_limit` percent of a file's cases (10 unless tasks.toml says more; at least one is always allowed). Never
 skip or ignore a case because it fails. A failing case is a bug to fix, or the task is not done.
 
+### Patched cases
+
+The agent app runs pi-durable with a patch of six changes (PLAN.md, "The app's patch"). The port follows them as
+TypeScript patches in `patches/ts/`, which `patches/series` applies, in its order, to the oracle's build of the pin
+(`patches/README.md`). Each d1-patch-N task ports one change to Rust and adds its patch to the series in the same
+commit. A patch can change what an upstream case expects: the summary request of a compaction, the text of the
+`codemode` section. Such a case is not skipped and not ignored. Its Rust test keeps upstream's inputs and steps and
+asserts what the patched TypeScript does, and its row says which patch changed it:
+
+```toml
+state = "patched"
+crate = "pi-durable"
+target = "pi_durable_upstream"
+test = "harness_compaction::manual_compaction::places_the_summary_at_once_when_idle_and_keeps_raw_history"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request"
+```
+
+with this line where the test is, the upstream title character for character, as for a skip:
+
+```rust
+// patched: <exact upstream case title>: <patch>: <why the expectation changed>
+```
+
+`patches/cases.toml` lists, per patch, the upstream cases whose expectation it changes, found by running upstream's
+own tests on the patched TypeScript (`patches/README.md` lists them). `crates/port-check` fails on:
+
+- a patched row without a patch or reason, or with a class;
+- a patched row whose patch is not in `patches/ts/` or not in `patches/series`, which makes a stale row fail once its
+  patch leaves the series;
+- a patched row whose case `patches/cases.toml` does not list for its patch;
+- a patched row with no `// patched:` line of the same title, patch and reason, or such a line with no row;
+- a passing row for a case that a patch of the series changes: its test still asserts upstream's expectation.
+
+A patched case counts as ported, and as passing when its test passes. score.py and check-task.py show the number of
+patched cases. When a patch leaves the series, because upstream took the change or the app dropped it, its rows go
+back to `passing` with upstream's expectation, or stay patched under the patch that now holds the change.
+
 ## Differential and compatibility tests
 
-- `pi_oracle::Oracle::shared()` runs upstream TypeScript built at the pin from `<main checkout>/.cache/upstream/<pin>/`.
-  Build it once with `scripts/oracle-build.sh` (idempotent, shared by all slots).
+- `pi_oracle::Oracle::shared()` runs upstream TypeScript built at the pin, with the patches of `patches/series`
+  applied, from `<main checkout>/.cache/upstream/<key>/`: the key is the pin while the series is empty, else
+  `<pin>-patched-<hash of the series>` (`scripts/oracle-cache.sh`). Build it with `scripts/oracle-build.sh`
+  (idempotent, shared by all slots); `--unpatched` builds the pin alone. A slot whose series adds a patch builds its
+  own key, so main's build stays as it is.
 - Property tests use `proptest` with `PROPTEST_CASES` defaulting to 2000; `scripts/deep-diff.sh` runs 100,000.
 
 ## Deviations from upstream
