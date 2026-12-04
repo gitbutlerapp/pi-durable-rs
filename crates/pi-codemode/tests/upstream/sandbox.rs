@@ -1856,11 +1856,18 @@ mod deep_values {
                     },
                 )
                 .unwrap();
-            let call = tokio::select! {
-                biased;
-                call = called.recv() => call.unwrap(),
-                settled = run.result() => panic!("the run settled before its call: {settled:?}"),
-            };
+            // The run has no deadline, so the test bounds each wait in real time: a sandbox that never calls
+            // `wait` or never settles fails the test instead of hanging it.
+            const WAIT_LIMIT: Duration = Duration::from_secs(120);
+            let call = tokio::time::timeout(WAIT_LIMIT, async {
+                tokio::select! {
+                    biased;
+                    call = called.recv() => call.unwrap(),
+                    settled = run.result() => panic!("the run settled before its call: {settled:?}"),
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("the tool was not called within {WAIT_LIMIT:?} of real time"));
             let now = 1_700_000_001_000.0;
             let refused = run
                 .deliver(
@@ -1900,7 +1907,12 @@ mod deep_values {
                 },
             )
             .unwrap();
-            let CodemodeResult::Ok(result) = run.result().await else {
+            let settled = tokio::time::timeout(WAIT_LIMIT, run.result())
+                .await
+                .unwrap_or_else(|_| {
+                    panic!("the run did not settle within {WAIT_LIMIT:?} of real time")
+                });
+            let CodemodeResult::Ok(result) = settled else {
                 panic!("the run fails");
             };
             assert_eq!(levels(result.value.as_ref().unwrap()), MAX_VALUE_DEPTH);
