@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T03:40:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T03:42:26+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 262 done, 0 failed, 2 deferred, 1 running, 0 todo, of 265.
+Tasks: 263 done, 0 failed, 2 deferred, 0 running, 0 todo, of 265.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 94 of 95 done
+- Phase 4: 95 of 95 done
 - Phase 5: 41 of 42 done
 
 ## Next
 
 Ready: none.
-Running: fix-diff-harness-crash-2 (agent 3153, slot 1).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -631,6 +631,7 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
+| fix-diff-harness-crash-2 | todo |  |  |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
@@ -946,6 +947,7 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 | fix-verify-skips-rest-1 | 2026-12-04T00:31 | 1 | fc5eb863d |
 | fix-fix-verify-skips-providers-1-1 | 2026-12-04T01:20 | 1 | 78c153c21 |
 | fix-fix-verify-skips-rest-1-1 | 2026-12-04T01:20 | 1 | 30867696e |
+| fix-diff-harness-crash-2 | 2026-12-04T03:42 | 1 | a9dee9a8c |
 | fix-fix-fix-verify-skips-providers-1-1-1 | 2026-12-04T02:49 | 1 | 996fe5d2d |
 
 ## Failed and deferred
@@ -957,8 +959,6 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 ## Last events
 
-- 2026-12-04T00:40:47+01:00 fix-added task=fix-fix-verify-skips-rest-1-1, source=fix-verify-skips-rest-1, findings=1
-- 2026-12-04T00:40:47+01:00 audit-done task=fix-verify-skips-rest-1, findings=1, fix=fix-fix-verify-skips-rest-1-1
 - 2026-12-04T00:40:47+01:00 finished task=audit:fix-verify-skips-rest-1, state=done, outcome=AUDITED
 - 2026-12-04T00:40:48+01:00 claim task=fix-fix-verify-skips-rest-1-1, slot=2, attempt=1
 - 2026-12-04T00:54:19+01:00 started task=fix-fix-verify-skips-rest-1-1, agent=3146
@@ -987,3 +987,5 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 - 2026-12-04T01:23:34+01:00 started task=fix-fix-fix-verify-skips-providers-1-1-1, agent=3154
 - 2026-12-04T02:49:52+01:00 done task=fix-fix-fix-verify-skips-providers-1-1-1, commit=996fe5d2dc4ba5ddfe6e96f172dce1559808ca4f
 - 2026-12-04T02:49:52+01:00 finished task=fix-fix-fix-verify-skips-providers-1-1-1, state=done, outcome=DONE
+- 2026-12-04T03:42:26+01:00 done task=fix-diff-harness-crash-2, commit=a9dee9a8c7c9641dffde5c776e1e600582335277
+- 2026-12-04T03:42:26+01:00 finished task=fix-diff-harness-crash-2, state=done, outcome=DONE
