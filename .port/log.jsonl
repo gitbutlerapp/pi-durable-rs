@@ -2076,3 +2076,7 @@
 {"time": "2026-12-04T07:34:36+01:00", "event": "started", "task": "d1-patch-3", "agent": 3174}
 {"time": "2026-12-04T07:36:55+01:00", "event": "audit-done", "task": "d1-patch-layer", "findings": 0, "fix": ""}
 {"time": "2026-12-04T07:36:55+01:00", "event": "finished", "task": "audit:d1-patch-layer", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-04T08:06:49+01:00", "event": "done", "task": "d1-patch-1", "commit": "d27c71f3a8e7dcc5b399265c98e8a8bc4bff48c5", "tests": ["packages/durable/test/codemode-describe.test.ts: 7 of 7 cases ported, 7 passing (5 of them patched), 0 skipped, 0 ignored", "scenarios: 144/144 checks (main: 144/144); pi-durable: 49 of 49 differential (`pi_durable_diff`), and 82 of 82 compat tests (`pi_durable_compat`), run against the patched oracle"]}
+{"time": "2026-12-04T08:06:49+01:00", "event": "finished", "task": "d1-patch-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-04T08:06:50+01:00", "event": "claim", "task": "d1-patch-4", "slot": 4, "attempt": 1}
+{"time": "2026-12-04T08:06:50+01:00", "event": "audit-claim", "task": "d1-patch-1", "attempt": 1}

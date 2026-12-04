@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:40:25+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:06:50+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 269 done, 0 failed, 2 deferred, 4 running, 6 todo, of 281.
+Tasks: 270 done, 0 failed, 2 deferred, 3 running, 6 todo, of 281.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 96 of 97 done
-- Phase 5: 44 of 54 done
+- Phase 5: 45 of 54 done
 
 ## Next
 
 Ready: d1-patch-4, d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
-Running: d1-patch-1 (agent 3173, slot 4), d1-patch-3 (agent 3174, slot 3), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
+Running: d1-patch-3 (agent 3174, slot 3), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
 
@@ -137,7 +137,7 @@ Decided:
 
 ## Score
 
-After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
+After d1-patch-1 at 2026-12-04T08:02:57+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 213 of 213 passing.
@@ -148,7 +148,7 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 17 |
+| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 18 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -175,7 +175,7 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 | pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1648 | 0 | 3 | 0 | 0 | 577 |
+| pi-durable | 1523 | 1649 | 0 | 3 | 0 | 0 | 578 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -580,6 +580,7 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
+| d1-patch-1 | todo |  |  |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
@@ -956,6 +957,7 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 | fix-fix-fix-verify-skips-providers-1-1-1 | 2026-12-04T02:49 | 1 | 996fe5d2d |
 | fix-fix-diff-harness-crash-2-1 | 2026-12-04T06:13 | 1 | f13f08f2d |
 | d1-patch-layer | 2026-12-04T07:20 | 2 | 4c3153785 |
+| d1-patch-1 | 2026-12-04T08:06 | 1 | d27c71f3a |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
 | fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
@@ -970,8 +972,6 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 
 ## Last events
 
-- 2026-12-04T06:56:28+01:00 started task=d1-patch-layer, agent=3167
-- 2026-12-04T06:56:28+01:00 started task=audit:d7-mcp-scenarios, agent=3168
 - 2026-12-04T06:58:59+01:00 fix-added task=fix-d7-mcp-scenarios-1, source=d7-mcp-scenarios, findings=5
 - 2026-12-04T06:58:59+01:00 audit-done task=d7-mcp-scenarios, findings=5, fix=fix-d7-mcp-scenarios-1
 - 2026-12-04T06:58:59+01:00 finished task=audit:d7-mcp-scenarios, state=done, outcome=AUDITED
@@ -1000,3 +1000,5 @@ After fix-fix-codemode-execution-2-1 at 2026-12-04T07:34:27+01:00:
 - 2026-12-04T07:34:36+01:00 started task=d1-patch-3, agent=3174
 - 2026-12-04T07:36:55+01:00 audit-done task=d1-patch-layer, findings=0, fix=
 - 2026-12-04T07:36:55+01:00 finished task=audit:d1-patch-layer, state=done, outcome=AUDITED
+- 2026-12-04T08:06:49+01:00 done task=d1-patch-1, commit=d27c71f3a8e7dcc5b399265c98e8a8bc4bff48c5
+- 2026-12-04T08:06:49+01:00 finished task=d1-patch-1, state=done, outcome=DONE
