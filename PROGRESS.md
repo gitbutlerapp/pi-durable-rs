@@ -1,14 +1,14 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T05:10:32+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T05:39:57+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 263 done, 0 failed, 2 deferred, 4 running, 7 todo, of 276.
+Tasks: 263 done, 0 failed, 2 deferred, 4 running, 8 todo, of 277.
 - Phase 0: 11 of 11 done
-- Phase 1: 40 of 40 done
+- Phase 1: 40 of 41 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 95 of 96 done
@@ -16,7 +16,7 @@ Tasks: 263 done, 0 failed, 2 deferred, 4 running, 7 todo, of 276.
 
 ## Next
 
-Ready: d3-live-tests-prep.
+Ready: fix-codemode-execution-2, d3-live-tests-prep.
 Running: fix-fix-diff-harness-crash-2-1 (agent 3159, slot 1), d1-patch-layer (agent 3160, slot 2), d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4).
 
 ## For David
@@ -959,7 +959,6 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 
 ## Last events
 
-- 2026-12-04T01:20:50+01:00 done task=fix-fix-verify-skips-rest-1-1, commit=30867696e7dee1bc2ec8aef532ffd08b96b8436f
 - 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-rest-1-1, state=done, outcome=DONE
 - 2026-12-04T01:20:51+01:00 audit-claim task=fix-fix-verify-skips-providers-1-1, attempt=1
 - 2026-12-04T01:20:51+01:00 started task=audit:fix-fix-verify-skips-providers-1-1, agent=3151
@@ -989,3 +988,4 @@ After fix-diff-harness-crash-2 at 2026-12-04T03:22:31+01:00:
 - 2026-12-04T04:15:49+01:00 started task=d1-patch-layer, agent=3160
 - 2026-12-04T04:15:49+01:00 started task=d7-mcp-scenarios, agent=3161
 - 2026-12-04T04:15:49+01:00 started task=d9-copy-mappings, agent=3162
+- 2026-12-04T05:39:57+01:00 fix-added task=fix-codemode-execution-2, source=codemode-execution, findings=1
