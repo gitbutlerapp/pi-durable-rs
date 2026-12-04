@@ -12106,9 +12106,9 @@ skip_limit = 10
 check = "cargo test -p pi-codemode --test pi_codemode_upstream -- worker_lifetime:: sandbox::"
 done = "python3 scripts/check-task.py fix-fix-codemode-execution-2-1"
 notes = "Fix the findings of the audit of fix-codemode-execution-2 (.port/audits/fix-codemode-execution-2.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-codemode/tests/upstream/sandbox.rs:1850: (Rust-only test, no upstream counterpart) before this commit the run's 10 s deadline bounded the test; now `timeout_ms: None` leaves the `select!` at 1859 and `run.result().await` at 1903 with no limit, so a sandbox regression where the VM never calls `wait`, never settles, or ignores the final `deliver` hangs `cargo test` forever instead of failing. Wrap those waits in a test-side real-time limit, such as the 120 s `CALL_LIMIT` that `Called::next` uses."
-status = "running"
+status = "done"
 attempts = 1
-agent = 3171
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 
