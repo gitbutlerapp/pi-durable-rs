@@ -87,7 +87,31 @@ run() { echo "== $*"; "$@" >>"$log" 2>&1 || { tail -n 150 "$log"; echo "LAND CHE
 : > "$log"
 run cargo build --workspace --all-targets --quiet
 run cargo clippy --workspace --all-targets --quiet -- -D warnings
-run cargo test --workspace --no-fail-fast
+# The env watch cases (env_node_conformance::*::watch_*) depend on macOS's fseventsd, which on this machine delivers
+# events 1 to 9 s late or not at all while it is overloaded; upstream's own TypeScript suite fails the same cases then
+# (fix-durable-env-node-tests-2, 2026-12-04). When they are the only failures, they run again alone, up to 3 times, and
+# the landing goes on once a run passes them all. Any other failure fails the landing as before.
+watch_only() {
+  local failed targets
+  failed=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | sort -u)
+  targets=$(grep -o '`-p [^`]*`' "$log" | sort -u)
+  [[ -n "$failed" && "$targets" == '`-p pi-durable --test pi_durable_upstream`' ]] || return 1
+  grep -qv '^env_node_conformance::.*::watch_' <<<"$failed" && return 1
+  echo "$failed"
+}
+test_workspace() {
+  echo "== cargo test --workspace --no-fail-fast"
+  cargo test --workspace --no-fail-fast >>"$log" 2>&1 && return 0
+  local failed
+  failed=$(watch_only) || { tail -n 150 "$log"; echo "LAND CHECK FAILED: cargo test --workspace --no-fail-fast  (full log: $log)"; exit 4; }
+  for attempt in 1 2 3; do
+    echo "== flaky-retry $attempt: $(tr '\n' ' ' <<<"$failed")" | tee -a "$log"
+    # shellcheck disable=SC2086
+    cargo test -p pi-durable --test pi_durable_upstream -- --exact $failed >>"$log" 2>&1 && return 0
+  done
+  tail -n 150 "$log"; echo "LAND CHECK FAILED: the env watch cases failed 4 times  (full log: $log)"; exit 4
+}
+test_workspace
 python3 scripts/counts.py "$log" > "$common/port/counts.json.new" && mv "$common/port/counts.json.new" "$common/port/counts.json"
 run python3 scripts/check-task.py "$id" --no-progress
 
