@@ -11567,7 +11567,7 @@ minutes = 180
 
 [[task]]
 id = "fix-fix-diff-harness-crash-2-1"
-title = "Fix audit findings in fix-diff-harness-crash-2"
+title = "Fix the scheduler's timing-dependent reservation in nested_tools_park"
 phase = 4
 kind = "fix"
 crate = ""
@@ -11583,7 +11583,7 @@ upstream_cases = 0
 src_lines = 0
 test_lines = 0
 priority = 243
-audit = false
+audit = true
 skip_limit = 10
 check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
 done = "python3 scripts/check-task.py fix-fix-diff-harness-crash-2-1"
