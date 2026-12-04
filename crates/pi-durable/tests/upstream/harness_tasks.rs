@@ -52,11 +52,11 @@ use pi_durable::tasks::define_task;
 use pi_durable::types::{
     CommitResult, CommonDocDefinition, ConversationId, ConversationOwnership, ConversationQuery,
     ConversationRecord, Cursor, DocArgs, DocDefinition, DocumentAddress, DocumentPoint,
-    DocumentQuery, DocumentRecord, DocumentSemantics, EntryDraft, EntryId, EntryQuery, EntryRecord,
-    HeadMarker, JoinPolicy, NextTaskState, Page, PhaseHandler, Seq, Session, SessionEnd, Storage,
-    StorageWrite, StoredDocument, StoredEntry, SubmissionId, SubmissionQuery, SubmissionRecord,
-    Task, TaskDefinition, TaskId, TaskOptions, TaskOwnership, TaskQuery, TaskRecord, TaskRuntime,
-    TaskStatus, Tx,
+    DocumentQuery, DocumentRecord, DocumentScope, DocumentSemantics, EntryDraft, EntryId,
+    EntryQuery, EntryRecord, HeadMarker, JoinPolicy, NextTaskState, Page, PhaseHandler, Seq,
+    Session, SessionEnd, Storage, StorageWrite, StoredDocument, StoredEntry, SubmissionId,
+    SubmissionQuery, SubmissionRecord, Task, TaskDefinition, TaskId, TaskOptions, TaskOwnership,
+    TaskQuery, TaskRecord, TaskRuntime, TaskStatus, Tx,
 };
 use pi_js::AbortController;
 use pi_js::AbortReason;
@@ -1439,10 +1439,32 @@ mod task_phases {
         .unwrap();
         let id = start(root.as_ref(), &agent).await;
         harness.wait_for_task(id, &context()).await.unwrap();
-        let resolved = resolved.lock().clone().expect("the resolution failed");
-        assert!(
-            resolved.ends_with("(pi.agent) has newer version 2 than 1"),
-            "{resolved}"
+        let agent_documents = storage
+            .controlled
+            .scan_documents(
+                &DocumentQuery {
+                    scope: DocumentScope::Conversation {
+                        conversation_id: root.id(),
+                    },
+                    at: DocumentPoint::Current,
+                    kind: Some("pi.agent".to_owned()),
+                },
+                10,
+                None,
+                &context(),
+            )
+            .await
+            .unwrap()
+            .items;
+        let [agent_document] = agent_documents.as_slice() else {
+            panic!("one pi.agent document: {agent_documents:?}");
+        };
+        assert_eq!(
+            resolved.lock().clone(),
+            Some(format!(
+                "Document {} (pi.agent) has newer version 2 than 1",
+                agent_document.id
+            ))
         );
         harness.close(&context()).await.unwrap();
     }
