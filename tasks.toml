@@ -11493,10 +11493,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py fix-fix-verify-skips-rest-1-1"
 notes = "Fix the findings of the audit of fix-verify-skips-rest-1 (.port/audits/fix-verify-skips-rest-1.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [weakened-assertion] crates/pi-durable/tests/upstream/harness_tasks.rs:1443: upstream asserts the exact message of the error the later `runtime.agent(ctx)` gets (`toMatchObject({ message: \"settings broke\" })`); Rust only asserts the message ends with \"(pi.agent) has newer version 2 than 1\", so the \"Document <id> \" start is never checked. Read the pi.agent document's id (for example from the storage) and assert_eq the full \"Document <id> (pi.agent) has newer version 2 than 1\"."
-status = "running"
+status = "done"
 attempts = 1
-agent = 3146
-slot = 2
+agent = 0
+slot = 0
 reason = ""
 minutes = 240
 

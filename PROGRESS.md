@@ -6,18 +6,18 @@ Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-0
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 260 done, 0 failed, 2 deferred, 1 running, 0 todo, of 263.
+Tasks: 261 done, 0 failed, 2 deferred, 0 running, 0 todo, of 263.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 94 of 94 done
-- Phase 5: 39 of 41 done
+- Phase 5: 40 of 41 done
 
 ## Next
 
 Ready: none.
-Running: fix-fix-verify-skips-rest-1-1 (agent 3146, slot 2).
+All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
 
 ## For David
 
@@ -945,6 +945,7 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 | fix-fix-verify-skips-settings-manager-1-1 | 2026-12-04T00:06 | 1 | 80d22adcb |
 | fix-verify-skips-rest-1 | 2026-12-04T00:31 | 1 | fc5eb863d |
 | fix-fix-verify-skips-providers-1-1 | 2026-12-04T01:20 | 1 | 78c153c21 |
+| fix-fix-verify-skips-rest-1-1 | 2026-12-04T01:20 | 1 | 30867696e |
 
 ## Failed and deferred
 
@@ -955,8 +956,6 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 
 ## Last events
 
-- 2026-12-04T00:13:24+01:00 audit-claim task=fix-verify-skips-providers-1, attempt=1
-- 2026-12-04T00:13:24+01:00 started task=fix-diff-chord-delta-2, agent=3134
 - 2026-12-04T00:13:24+01:00 started task=audit:fix-verify-skips-providers-1, agent=3135
 - 2026-12-04T00:16:32+01:00 fix-added task=fix-fix-verify-skips-providers-1-1, source=fix-verify-skips-providers-1, findings=4
 - 2026-12-04T00:16:32+01:00 audit-done task=fix-verify-skips-providers-1, findings=4, fix=fix-fix-verify-skips-providers-1-1
@@ -985,3 +984,5 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 - 2026-12-04T01:04:04+01:00 notes-added task=fix-fix-verify-skips-providers-1-1, text=supervisor: the two upstream test files it ported are now listed under this task in tasks.toml, so check-task and the score count them through tasks.toml
 - 2026-12-04T01:20:50+01:00 done task=fix-fix-verify-skips-providers-1-1, commit=78c153c2104af2f81a9afa6fdc8866b7f179fbce
 - 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-providers-1-1, state=done, outcome=DONE
+- 2026-12-04T01:20:50+01:00 done task=fix-fix-verify-skips-rest-1-1, commit=30867696e7dee1bc2ec8aef532ffd08b96b8436f
+- 2026-12-04T01:20:50+01:00 finished task=fix-fix-verify-skips-rest-1-1, state=done, outcome=DONE
