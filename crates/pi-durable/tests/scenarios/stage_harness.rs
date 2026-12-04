@@ -25,6 +25,10 @@
 //!   the crash (`run_spec` returns the clock, the step and the opened gates then, as the runner's `stopped.json`).
 //! - Gates (`Gates`) as the runner's: a tool's `gate` action and a faux response's `gate` wait until a `release` step
 //!   opens the gate, once the run is idle.
+//! - The step a crash happened in (`stopped.json`'s `step`) is the one TypeScript's runner is at then. The work a
+//!   `release` or `resume` step lets go on runs on the core while the runner goes on, so the runner records the step
+//!   it reaches next before it opens the gate or resumes (`current_step`), not after: TypeScript's runner reaches it
+//!   in the microtasks after, before that work stores anything.
 //!
 //! - The faux provider records each request and the events streamed for it as `fauxSetup` does (`RequestRecorder`),
 //!   and the storage each stored batch with its `commit()` call as `recordingStorage` does.
@@ -268,6 +272,17 @@ fn write_run(dir: &Path, recorded: &Recorded, path: &Path) {
         let text = format!("{}\n", pi_js::stringify_pretty(&normalize_dump(&dump), 1));
         let _ = std::fs::write(dir.join("dump.json"), text);
     }
+}
+
+/// The index of the step TypeScript's runner is at (`currentStep`) while work runs that it did not wait for, once it
+/// reached step `index` of `steps`. Every step but `respond` and `resume` waits for a turn of the event loop or a
+/// `settle()`, and a commit needs more than the microtasks between two steps, so that work stores nothing before the
+/// runner reached the next step that waits, or the last step once none follows.
+fn current_step(steps: &[Value], index: usize) -> usize {
+    let waits = |step: &Value| step.get("respond").is_none() && step.get("resume").is_none();
+    (index..steps.len())
+        .find(|&next| waits(&steps[next]))
+        .unwrap_or(steps.len() - 1)
 }
 
 fn failed(what: impl Into<String>) -> Problem {
@@ -1118,13 +1133,20 @@ impl Runner {
 
     async fn run_steps(&self, state: &Opened, steps: &Value) -> Result<(), Stop> {
         let mut named: Vec<(String, Arc<dyn Submission>)> = Vec::new();
-        for (index, step) in steps.as_array().into_iter().flatten().enumerate() {
-            if self.state.incarnation.load(Ordering::SeqCst) == 0 {
-                *self.state.step.lock() = Some(index);
-            }
-            self.run_step(state, step, &mut named).await?;
+        let steps = steps.as_array().map(Vec::as_slice).unwrap_or_default();
+        for index in 0..steps.len() {
+            self.enter_step(steps, index);
+            self.run_step(state, steps, index, &mut named).await?;
         }
         Ok(())
+    }
+
+    /// Records that the first incarnation's runner reached step `index` of `steps`, as the step a crash from now on
+    /// happens in: TypeScript's `currentStep`, which `stopped.json` names (`current_step`).
+    fn enter_step(&self, steps: &[Value], index: usize) {
+        if self.state.incarnation.load(Ordering::SeqCst) == 0 && index < steps.len() {
+            *self.state.step.lock() = Some(current_step(steps, index));
+        }
     }
 
     async fn conversation(
@@ -1149,9 +1171,11 @@ impl Runner {
     async fn run_step(
         &self,
         state: &Opened,
-        step: &Value,
+        steps: &[Value],
+        index: usize,
         named: &mut Vec<(String, Arc<dyn Submission>)>,
     ) -> Result<(), Stop> {
+        let step = &steps[index];
         let context = &*BACKGROUND_CONTEXT;
         let harness = &state.harness;
         if let Some(draft) = step.get("submit") {
@@ -1313,6 +1337,10 @@ impl Runner {
                     break;
                 }
             }
+            // TypeScript's runner goes on to the next step in the microtasks after the gate opens, before the work it
+            // held back stores anything, so a crash in that work happens in the next step. The core runs that work
+            // as soon as the gate opens, so the runner moves on first.
+            self.enter_step(steps, index + 1);
             let gates = self.state.gates.clone();
             let name = name.to_owned();
             self.caller(move || gates.release(&name)).await;
