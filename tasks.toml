@@ -11917,7 +11917,7 @@ minutes = 240
 
 [[task]]
 id = "fix-codemode-execution-2"
-title = "Fix audit findings in codemode-execution"
+title = "Make pi-codemode's worker-lifetime tests never hang under load"
 phase = 1
 kind = "fix"
 crate = "pi-codemode"
@@ -11946,9 +11946,9 @@ upstream_cases = 0
 src_lines = 574
 test_lines = 1139
 priority = 249
-audit = false
+audit = true
 skip_limit = 10
-check = "cargo test -p pi-codemode --test pi_codemode_upstream -- sandbox:: worker_lifetime::"
+check = "cargo test -p pi-codemode --test pi_codemode_upstream -- worker_lifetime:: sandbox::"
 done = "python3 scripts/check-task.py fix-codemode-execution-2"
 notes = "Fix the findings of the audit of codemode-execution (.port/manual/worker-lifetime-hang.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-codemode/tests/upstream/worker_lifetime.rs, worker_lifetime::settles_timeout_without_waiting_for_worker_exit: under heavy machine load the test hangs forever. Its 100 ms real-time sandbox timeout fires before the script reaches tools.hang(), so the test's `ready.notified()` never returns (seen twice by d7-mcp-scenarios at load ~200; it would hang land.sh while holding the land lock). A test must never hang: find how upstream's test (packages/codemode test of the same name, at the pin) avoids this or what it asserts, then make the Rust test reach the same assertions without depending on the script beating a 100 ms wall clock. Options to check, in this order: wait for `ready` and the timeout outcome together (whichever comes first), so an early timeout still asserts the timeout result upstream asserts; or hold the timeout's clock until the script is ready (a paused clock or test hook) if the code's timer can use one. Keep upstream's assertions exact; loosen nothing; add no sleeps. Also check every other test in worker_lifetime.rs and sandbox.rs that awaits a notify or a channel with no bound and depends on a real-time timeout, and fix those the same way. Prove it: run the file's tests 200 times while the machine is under load (10 parallel copies), 0 hangs and 0 failures."
 status = "todo"
