@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:02:09+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:20:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 266 done, 0 failed, 2 deferred, 4 running, 8 todo, of 280.
+Tasks: 267 done, 0 failed, 2 deferred, 3 running, 9 todo, of 281.
 - Phase 0: 11 of 11 done
-- Phase 1: 41 of 41 done
+- Phase 1: 41 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 96 of 97 done
-- Phase 5: 42 of 54 done
+- Phase 5: 43 of 54 done
 
 ## Next
 
-Ready: d9-copy-mappings, d3-live-tests-prep.
-Running: d1-patch-layer (agent 3167, slot 3), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2), fix-d7-mcp-scenarios-1 (agent 3169, slot 4).
+Ready: fix-fix-codemode-execution-2-1, d1-patch-1, d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
+Running: fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2), fix-d7-mcp-scenarios-1 (agent 3169, slot 4).
 
 ## For David
 
@@ -137,7 +137,7 @@ Decided:
 
 ## Score
 
-After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
+After d1-patch-layer at 2026-12-04T07:20:38+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 213 of 213 passing.
@@ -148,7 +148,7 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 14 |
+| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 15 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -580,6 +580,7 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
+| d1-patch-layer | todo |  |  |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
@@ -632,7 +633,7 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
-| fix-codemode-execution-2 | running |  |  |
+| fix-codemode-execution-2 | done | 1 findings, fix task fix-fix-codemode-execution-2-1 | .port/audits/fix-codemode-execution-2.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-diff-harness-crash-2 | done | 0 findings | .port/audits/fix-diff-harness-crash-2.md |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
@@ -954,6 +955,7 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 | fix-diff-harness-crash-2 | 2026-12-04T03:42 | 1 | a9dee9a8c |
 | fix-fix-fix-verify-skips-providers-1-1-1 | 2026-12-04T02:49 | 1 | 996fe5d2d |
 | fix-fix-diff-harness-crash-2-1 | 2026-12-04T06:13 | 1 | f13f08f2d |
+| d1-patch-layer | 2026-12-04T07:20 | 2 | 4c3153785 |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
 
@@ -966,11 +968,6 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 
 ## Last events
 
-- 2026-12-04T06:16:47+01:00 for-david task=fix-fix-diff-harness-crash-2-1, item=audit finding [other] crates/chord/src/sqlite/node.rs:309 (route_replies, set at crates/pi-durable/src/session/core_thread.rs:300; pinned by crates/pi-durable/tests/ordering/rust_port.rs:467): upstream's node:sqlite answers synchronously (SerialOperationQueue.run returns Promise.resolve(operation())), so the continuation after `await storage...` runs a few microtasks later, ahead of other ready work, and a commit publishes within a few microtasks; Rust now delays every SQLite answer of the core, each statement of a transaction too, until after the core's whole local queue has drained, and the new test requires that a commit is not published within 1000 microtasks. The order is deterministic, and the builder reports that answering at once breaks 3 scenarios, though I could not run that check. All 132 scenario checks and 46 differential tests match under strict per-event comparison. So no stored-order difference is known, but the port's event-loop model now differs on purpose from upstream's, and David should confirm it.
-- 2026-12-04T06:16:47+01:00 audit-done task=fix-fix-diff-harness-crash-2-1, findings=1, fix=
-- 2026-12-04T06:16:47+01:00 finished task=audit:fix-fix-diff-harness-crash-2-1, state=done, outcome=AUDITED
-- 2026-12-04T06:17:01+01:00 decision task=fix-fix-diff-harness-crash-2-1, text=audit [other]: SQLite answers now reach the core after its local queue drains, unlike node:sqlite's synchronous answers. Stored orders match. Added sqlite-answer-order to find why answering at once breaks 3 scenarios, fix it if a faithful fix exists, else write D14 for David.
-- 2026-12-04T06:26:22+01:00 retry task=d1-patch-layer, reason=All three land.sh runs exited 4. Each time the failures were the env_node_conformance::watch_* cases in pi_durable_upstream, which flake under load: 1, then 3, then 3 failures. The supervisor is already adding a task for that flake (fix-durable-env-node-tests). This branch changes no pi-durable source, and check-task passed in the slot. The work is the squashed commit 6e53d279 on task/d1-patch-layer, rebased on main 77447e33, so landing it again needs only a quieter machine.
 - 2026-12-04T06:26:22+01:00 finished task=d1-patch-layer, state=done, outcome=RETRY
 - 2026-12-04T06:26:23+01:00 claim task=sqlite-answer-order, slot=2, attempt=1
 - 2026-12-04T06:30:38+01:00 started task=sqlite-answer-order, agent=3165
@@ -996,3 +993,8 @@ After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 - 2026-12-04T07:02:09+01:00 audit-claim task=fix-codemode-execution-2, attempt=1
 - 2026-12-04T07:02:09+01:00 started task=fix-d7-mcp-scenarios-1, agent=3169
 - 2026-12-04T07:02:09+01:00 started task=audit:fix-codemode-execution-2, agent=3170
+- 2026-12-04T07:05:08+01:00 fix-added task=fix-fix-codemode-execution-2-1, source=fix-codemode-execution-2, findings=1
+- 2026-12-04T07:05:08+01:00 audit-done task=fix-codemode-execution-2, findings=1, fix=fix-fix-codemode-execution-2-1
+- 2026-12-04T07:05:08+01:00 finished task=audit:fix-codemode-execution-2, state=done, outcome=AUDITED
+- 2026-12-04T07:20:49+01:00 done task=d1-patch-layer, commit=4c3153785211f7b100ede2229d4ba3016befd392
+- 2026-12-04T07:20:49+01:00 finished task=d1-patch-layer, state=done, outcome=DONE

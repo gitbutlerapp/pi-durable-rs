@@ -805,9 +805,16 @@
   "result": "5 findings, fix task fix-d7-mcp-scenarios-1"
  },
  "fix-codemode-execution-2": {
-  "status": "running",
+  "status": "done",
   "commit": "1fff5aa3ac9a2d61e8e0b141aab84b8a53e23363",
-  "agent": 3170,
+  "agent": 0,
+  "attempts": 1,
+  "result": "1 findings, fix task fix-fix-codemode-execution-2-1"
+ },
+ "d1-patch-layer": {
+  "status": "running",
+  "commit": "4c3153785211f7b100ede2229d4ba3016befd392",
+  "agent": 0,
   "attempts": 1,
   "result": ""
  }
