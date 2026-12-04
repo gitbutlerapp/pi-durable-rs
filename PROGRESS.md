@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:29:48+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:29:49+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 268 done, 0 failed, 2 deferred, 3 running, 8 todo, of 281.
+Tasks: 268 done, 0 failed, 2 deferred, 4 running, 7 todo, of 281.
 - Phase 0: 11 of 11 done
 - Phase 1: 41 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 268 done, 0 failed, 2 deferred, 3 running, 8 todo, of 281.
 
 ## Next
 
-Ready: d1-patch-1, d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
-Running: fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2), fix-fix-codemode-execution-2-1 (agent 3171, slot 3).
+Ready: d1-patch-3, d1-patch-4, d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
+Running: d1-patch-1 (agent 3173, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2), fix-fix-codemode-execution-2-1 (agent 3171, slot 3).
 
 ## For David
 
@@ -969,8 +969,6 @@ After fix-d7-mcp-scenarios-1 at 2026-12-04T07:29:32+01:00:
 
 ## Last events
 
-- 2026-12-04T06:31:03+01:00 claim task=fix-codemode-execution-2, slot=4, attempt=1
-- 2026-12-04T06:31:04+01:00 started task=fix-codemode-execution-2, agent=3166
 - 2026-12-04T06:31:10+01:00 decision task=d9-copy-mappings, text=attempt 1 done but blocked by the env watch flake; waits for fix-durable-env-node-tests-2, continues from 3ef730f1, and also maps the 4 copies outside D9's list. Standing rule: a task that writes a new copy of upstream code asks the supervisor for a functions row in sync/paths.toml.
 - 2026-12-04T06:45:46+01:00 decision task=fix-durable-env-node-tests-2, text=upstream's TypeScript suite fails the same env watch cases on this machine (fseventsd at 100% CPU, 4 GB, events 1 to 9 s late or lost). As with David's SQLite-recompile decision, an environment failure upstream shares does not block: land.sh (2879c59f) reruns the env watch cases alone up to 3 times when they are the only failures. d1-patch-layer and d9-copy-mappings no longer wait for the fix task.
 - 2026-12-04T06:52:07+01:00 done task=d7-mcp-scenarios, commit=5aa5b0f5f6da798b46a4697542cc1a86baafc17b
@@ -999,3 +997,5 @@ After fix-d7-mcp-scenarios-1 at 2026-12-04T07:29:32+01:00:
 - 2026-12-04T07:29:36+01:00 started task=audit:d1-patch-layer, agent=3172
 - 2026-12-04T07:29:48+01:00 done task=fix-d7-mcp-scenarios-1, commit=7c78a4c2f2bfcd5e06b1b732c2a311bd0743778a
 - 2026-12-04T07:29:48+01:00 finished task=fix-d7-mcp-scenarios-1, state=done, outcome=DONE
+- 2026-12-04T07:29:48+01:00 claim task=d1-patch-1, slot=4, attempt=1
+- 2026-12-04T07:29:49+01:00 started task=d1-patch-1, agent=3173
