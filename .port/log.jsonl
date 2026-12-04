@@ -1992,3 +1992,4 @@
 {"time": "2026-12-04T01:20:50+01:00", "event": "finished", "task": "fix-fix-verify-skips-rest-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T01:20:51+01:00", "event": "audit-claim", "task": "fix-fix-verify-skips-providers-1-1", "attempt": 1}
 {"time": "2026-12-04T01:20:51+01:00", "event": "started", "task": "audit:fix-fix-verify-skips-providers-1-1", "agent": 3151}
+{"time": "2026-12-04T01:21:28+01:00", "event": "fix-added", "task": "fix-diff-harness-crash-2", "source": "diff-harness-crash", "findings": 1}

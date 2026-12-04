@@ -11500,3 +11500,32 @@ slot = 0
 reason = ""
 minutes = 240
 
+[[task]]
+id = "fix-diff-harness-crash-2"
+title = "Fix audit findings in diff-harness-crash"
+phase = 4
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 241
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_diff -- crash::"
+done = "python3 scripts/check-task.py fix-diff-harness-crash-2"
+notes = "Fix the findings of the audit of diff-harness-crash (.port/manual/crash-park-flake.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/diff/crash.rs (crash::nested_tools_park in pi_durable_diff): failed once in land.sh for fix-fix-verify-skips-rest-1-1 (2026-12-04 ~01:10, exit 4) with one difference in a pi.tool task change at a single crash point, then passed on the next run; that landing touched only a test file, so the failure is not caused by a code change. The failing log was overwritten by the second land run, so reproduce it first: run `cargo test -p pi-durable --test pi_durable_diff -- crash::nested_tools_park` many times, also with 8 parallel copies of the test binary to load the machine (as fix-durable-harness-tests-hooks-2 did), until it fails, and keep the failing output. Then find the root cause. If Rust's Harness can write a different pi.tool task change at a crash point depending on timing, where TypeScript's single-threaded order gives one result, that is a source bug: fix the source so the stored bytes are deterministic and match TypeScript (PORTING.md \"Runtime\", the one-promise rule). If it is the test's own timing, fix the test the way upstream's would run, with no sleeps and no loosened assertions. Prove it with at least 1000 runs under load with 0 failures, and say in NOTES what the difference was."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+
