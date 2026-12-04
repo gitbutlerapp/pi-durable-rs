@@ -29165,10 +29165,12 @@ file = "packages/durable/test/harness-prompt.test.ts"
 scope = ["tool loadout preparation"]
 title = "adds, removes, replaces changed declarations, and rewrites the order when needed"
 line = 241
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_prompt::tool_loadout_preparation::adds_removes_replaces_changed_declarations_and_rewrites_the_order_when_needed"
+patch = "03-tool-state-changes"
+reason = "getToolStateChanges declares only changed tools and never rewrites the order"
 
 [[case]]
 file = "packages/durable/test/harness-prompt.test.ts"

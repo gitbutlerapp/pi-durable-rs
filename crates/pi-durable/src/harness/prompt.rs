@@ -1,15 +1,17 @@
-//! Port of packages/durable/src/harness/prompt.ts at upstream 0b251093e.
+//! Port of packages/durable/src/harness/prompt.ts at upstream 0b251093e, with the agent app's change 3,
+//! tool-state-changes (patches/ts/03-tool-state-changes.patch).
 //!
 //! Deviations from upstream:
 //! - `planSystemEntries()` returns untyped `pi.system` drafts, `{ ...draft, kind }` as a typed append makes them.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use chord::context::Context;
 use indexmap::IndexMap;
-use pi_ai::types::{Message, SystemMessage, SystemMessageContent, SystemRole, Tool, ToolReference};
-use pi_ai::utils::transcript::{declarations_equal, get_current_tools, to_tool_declaration};
+use pi_ai::types::{Message, SystemMessage, SystemMessageContent, SystemRole, Tool};
+use pi_ai::utils::transcript::{
+    ToolStateChanges, get_current_tools, get_tool_state_changes, to_tool_declaration,
+};
 use pi_js::AbortReason;
 
 use crate::entries::SYSTEM_ENTRY;
@@ -85,13 +87,10 @@ pub async fn render_sections<T: AsToolRegistration>(
     Ok(desired)
 }
 
-struct ToolChanges {
-    tools_removed: Vec<ToolReference>,
-    tools_added: Vec<Tool>,
-}
+type ToolChanges = ToolStateChanges;
 
-/// Plan the `pi.system` entries that make the replayed sections and tools of `view` equal `desired` and `tools` in
-/// values and order. Each draft is a `pi.system` entry (`TypedEntryDraft<never>`).
+/// Plan the `pi.system` entries that make the replayed sections of `view` equal `desired` in values and order, and its
+/// replayed tools equal `tools` in values. Each draft is a `pi.system` entry (`TypedEntryDraft<never>`).
 ///
 /// - A head marker with no later `pi.system` entry in context: one complete baseline that omits every retained
 ///   earlier `pi.system` entry, written even when it restates the replayed values.
@@ -99,7 +98,8 @@ struct ToolChanges {
 ///   every desired section in order.
 /// - Otherwise the minimal patch of changed values and `null` removals, or nothing.
 ///
-/// Tool changes ride on the last planned entry, or on one entry of their own.
+/// Tool changes ride on the last planned entry, or on one entry of their own: only the tools added, removed or
+/// changed, so an unchanged tool is never declared again, wherever the desired order puts it.
 pub fn plan_system_entries(
     view: &ContextView,
     desired: &IndexMap<String, String>,
@@ -139,7 +139,7 @@ pub fn plan_system_entries(
         return vec![into_draft(baseline)];
     }
     let sections = plan_sections(&replay_sections(&view.messages), desired);
-    let changes = plan_tools(&get_current_tools(&view.messages), tools);
+    let changes = get_tool_state_changes(&get_current_tools(&view.messages), tools);
     if changes.tools_removed.is_empty() && changes.tools_added.is_empty() {
         return sections
             .into_iter()
@@ -158,54 +158,6 @@ pub fn plan_system_entries(
             into_draft(system_entry(Some(patch), tools, timestamp))
         })
         .collect()
-}
-
-/// Tool changes from `offered` to `desired`. A changed declaration is removed and re-added. Replay keeps retained
-/// tools in place and appends additions; when that would not yield the desired order, every offered tool is removed
-/// and every desired tool re-added in order.
-fn plan_tools(offered: &[Tool], desired: &[Tool]) -> ToolChanges {
-    let wanted: IndexMap<&str, &Tool> = desired
-        .iter()
-        .map(|tool| (tool.name.as_str(), tool))
-        .collect();
-    let kept: Vec<&Tool> = offered
-        .iter()
-        .filter(|tool| {
-            wanted
-                .get(tool.name.as_str())
-                .is_some_and(|next| declarations_equal(tool, next))
-        })
-        .collect();
-    let kept_names: HashSet<&str> = kept.iter().map(|tool| tool.name.as_str()).collect();
-    let added: Vec<&Tool> = desired
-        .iter()
-        .filter(|tool| !kept_names.contains(tool.name.as_str()))
-        .collect();
-    let reordered = kept
-        .iter()
-        .chain(added.iter())
-        .enumerate()
-        .any(|(index, tool)| desired.get(index).is_none_or(|next| tool.name != next.name));
-    if reordered {
-        return ToolChanges {
-            tools_removed: offered.iter().map(reference).collect(),
-            tools_added: desired.iter().map(to_tool_declaration).collect(),
-        };
-    }
-    ToolChanges {
-        tools_removed: offered
-            .iter()
-            .filter(|tool| !kept_names.contains(tool.name.as_str()))
-            .map(reference)
-            .collect(),
-        tools_added: added.into_iter().map(to_tool_declaration).collect(),
-    }
-}
-
-fn reference(tool: &Tool) -> ToolReference {
-    ToolReference {
-        name: tool.name.clone(),
-    }
 }
 
 /// Section patches: none, the minimal patch, or a remove-all/re-add-all pair when the order would differ.
@@ -408,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn a_different_order_removes_and_re_adds_everything() {
+    fn a_different_section_order_re_adds_every_section_but_only_changed_tools() {
         let shown = view(vec![
             system(json!({ "a": "A", "b": "B" })),
             tools_message(&[tool("read", "r"), tool("edit", "e")]),
@@ -416,7 +368,7 @@ mod tests {
         let planned = plan_system_entries(
             &shown,
             &sections(&[("b", "B"), ("a", "A")]),
-            &[tool("edit", "e"), tool("read", "r")],
+            &[tool("edit", "e2"), tool("read", "r")],
             5.0,
         );
         assert_eq!(planned.len(), 2);
@@ -425,40 +377,125 @@ mod tests {
             json!({ "a": null, "b": null })
         );
         assert_eq!(model(&planned[0])[0].get("toolsAdded"), None);
+        // Change 3 of the app's patch: the changed `edit` is declared again, the unchanged `read` is not, though the
+        // desired order puts `edit` first.
         assert_eq!(
-            model(&planned[1])[0]["sections"],
-            json!({ "b": "B", "a": "A" })
+            model_text(&planned[1]),
+            concat!(
+                r#"[{"role":"system","content":"","sections":{"b":"B","a":"A"},"#,
+                r#""toolsRemoved":[{"name":"edit"}],"#,
+                r#""toolsAdded":[{"name":"edit","description":"e2","parameters":{"type":"object"}}],"#,
+                r#""timestamp":5}]"#
+            )
+        );
+    }
+
+    #[test]
+    fn a_different_tool_order_alone_plans_nothing() {
+        let shown = view(vec![
+            system(json!({ "a": "A" })),
+            tools_message(&[tool("read", "r"), tool("edit", "e")]),
+        ]);
+        assert_eq!(
+            plan_system_entries(
+                &shown,
+                &sections(&[("a", "A")]),
+                &[tool("edit", "e"), tool("read", "r")],
+                5.0
+            ),
+            Vec::<EntryDraft>::new()
+        );
+    }
+
+    /// The tool names a pass of system messages declares again with the declaration already in effect.
+    fn unchanged_redeclarations(messages: &[Message]) -> Vec<String> {
+        let mut declared: IndexMap<String, String> = IndexMap::new();
+        let mut unchanged = Vec::new();
+        for message in messages {
+            let Message::System(message) = message else {
+                continue;
+            };
+            for removed in message.tools_removed.iter().flatten() {
+                declared.shift_remove(&removed.name);
+            }
+            for added in message.tools_added.iter().flatten() {
+                let declaration = pi_js::to_string(added).unwrap();
+                if declared.get(&added.name) == Some(&declaration) {
+                    unchanged.push(added.name.clone());
+                }
+                declared.insert(added.name.clone(), declaration);
+            }
+        }
+        unchanged
+    }
+
+    /// From the agent app's test of change 3, `server/test/toolDeclarations.ts` in ~/code/agent (commit feb1b2604),
+    /// on the planner: each offer appends to the messages before it, and declares only the tools that changed.
+    #[test]
+    fn a_changed_or_new_tool_is_declared_alone_wherever_it_sits() {
+        let mut messages = vec![system(json!({ "a": "A" }))];
+        let mut offer = |tools: &[Tool]| -> Vec<String> {
+            let planned = plan_system_entries(
+                &view(messages.clone()),
+                &sections(&[("a", "A")]),
+                tools,
+                5.0,
+            );
+            let mut added = Vec::new();
+            for draft in planned {
+                for message in draft.model.unwrap() {
+                    if let Message::System(system) = &message {
+                        added.extend(
+                            system
+                                .tools_added
+                                .iter()
+                                .flatten()
+                                .map(|tool| tool.name.clone()),
+                        );
+                    }
+                    messages.push(message);
+                }
+            }
+            let mut offered: Vec<String> = get_current_tools(&messages)
+                .into_iter()
+                .map(|tool| tool.name)
+                .collect();
+            offered.sort();
+            let mut wanted: Vec<String> = tools.iter().map(|tool| tool.name.clone()).collect();
+            wanted.sort();
+            assert_eq!(offered, wanted, "replay offers the desired tools");
+            added
+        };
+        let first = tool("first", "The first tool.");
+        let second = tool("second", "The second tool.");
+        let third = tool("third", "The third tool.");
+        let changed = tool("first", "The first tool, changed.");
+        let between = tool("between", "The between tool.");
+        assert_eq!(
+            offer(&[first.clone(), second.clone(), third.clone()]),
+            ["first", "second", "third"]
         );
         assert_eq!(
-            model(&planned[1])[0]["toolsRemoved"],
-            json!([{ "name": "read" }, { "name": "edit" }])
+            offer(&[changed.clone(), second.clone(), third.clone()]),
+            ["first"],
+            "the first of three tools changed"
         );
         assert_eq!(
-            model(&planned[1])[0]["toolsAdded"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|tool| tool["name"].clone())
-                .collect::<Vec<_>>(),
-            vec![json!("edit"), json!("read")]
+            offer(&[
+                changed.clone(),
+                between.clone(),
+                second.clone(),
+                third.clone()
+            ]),
+            ["between"],
+            "a new tool came between two others"
         );
-        let keys = model(&planned[1])[0]
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>();
         assert_eq!(
-            keys,
-            [
-                "role",
-                "content",
-                "sections",
-                "toolsRemoved",
-                "toolsAdded",
-                "timestamp"
-            ]
+            offer(&[changed.clone(), between.clone(), third.clone()]),
+            Vec::<String>::new(),
+            "a tool went"
         );
+        assert_eq!(unchanged_redeclarations(&messages), Vec::<String>::new());
     }
 
     #[test]

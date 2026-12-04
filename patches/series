@@ -1,3 +1,4 @@
 # The TypeScript patches the oracle applies to the pin, in this order (patches/README.md). Empty until d1-patch-N
 # adds its patch together with its Rust change.
 01-codemode-section.patch
+03-tool-state-changes.patch

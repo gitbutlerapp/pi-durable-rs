@@ -513,6 +513,18 @@ mod tool_loadout_preparation {
         tools: &[Tool],
         sections: &[(&str, &str)],
     ) -> Vec<JsonValue> {
+        apply_tools_offering(conversation, tools, sections, tools).await
+    }
+
+    /// `apply_tools`, checking that replay offers `offered` in order. With change 3 of the app's patch
+    /// (03-tool-state-changes) the planner leaves the replayed order alone, so replay can offer `tools` in another
+    /// order.
+    async fn apply_tools_offering(
+        conversation: &dyn Conversation,
+        tools: &[Tool],
+        sections: &[(&str, &str)],
+        offered_order: &[Tool],
+    ) -> Vec<JsonValue> {
         let view = conversation.context(&context(), None).await.unwrap();
         let drafts = pi_durable::harness::prompt::plan_system_entries(
             &view,
@@ -530,7 +542,10 @@ mod tool_loadout_preparation {
         );
         assert_eq!(
             offered,
-            tools.iter().map(to_tool_declaration).collect::<Vec<_>>()
+            offered_order
+                .iter()
+                .map(to_tool_declaration)
+                .collect::<Vec<_>>()
         );
         drafts
             .iter()
@@ -560,6 +575,7 @@ mod tool_loadout_preparation {
             .collect()
     }
 
+    // patched: adds, removes, replaces changed declarations, and rewrites the order when needed: 03-tool-state-changes: getToolStateChanges declares only changed tools and never rewrites the order
     #[tokio::test]
     async fn adds_removes_replaces_changed_declarations_and_rewrites_the_order_when_needed() {
         let conversation = root().await;
@@ -590,16 +606,28 @@ mod tool_loadout_preparation {
             apply_tools(&*conversation, &[a.clone(), c2.clone()], &[]).await,
             [json!({ "removed": ["c"], "added": ["c"] })]
         );
-        // A changed declaration in the middle would move to the end, so the whole order is rewritten.
+        // A changed declaration in the middle is removed and re-added; the other tools stay declared as they are.
         let a2 = declaration("a", Some("changed"));
         assert_eq!(
-            apply_tools(&*conversation, &[a2.clone(), c2.clone()], &[]).await,
-            [json!({ "removed": ["a", "c"], "added": ["a", "c"] })]
+            apply_tools_offering(
+                &*conversation,
+                &[a2.clone(), c2.clone()],
+                &[],
+                &[c2.clone(), a2.clone()]
+            )
+            .await,
+            [json!({ "removed": ["a"], "added": ["a"] })]
         );
-        // Order-only change.
+        // Order-only change: nothing is declared again.
         assert_eq!(
-            apply_tools(&*conversation, &[c2.clone(), a2.clone()], &[]).await,
-            [json!({ "removed": ["a", "c"], "added": ["c", "a"] })]
+            apply_tools_offering(
+                &*conversation,
+                &[c2.clone(), a2.clone()],
+                &[],
+                &[c2.clone(), a2.clone()]
+            )
+            .await,
+            Vec::<JsonValue>::new()
         );
         assert_eq!(
             apply_tools(&*conversation, &[], &[]).await,
