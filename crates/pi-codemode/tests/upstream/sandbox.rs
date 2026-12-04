@@ -27,6 +27,8 @@ use pi_js::{AbortController, AbortSignal};
 use regex::Regex;
 use serde_json::{Value, json};
 
+use crate::worker_lifetime::Called;
+
 /// Every test of a backend gets its own sandbox, closed when the test ends (`afterEach`).
 fn new_sandbox(
     options: CodemodeSandboxBaseOptions,
@@ -1081,30 +1083,32 @@ mod worker_backend {
             );
         }
 
-        #[tokio::test]
+        // On tokio's paused clock, held still while the test waits for a call (`Called`), so the sandbox's 10 s
+        // timeout cannot end a run before its call on a loaded machine and leave the test waiting forever.
+        #[tokio::test(start_paused = true)]
         async fn aborts_via_signal_and_cancels_in_flight_calls() {
             let controller = AbortController::new();
             let tool_signal = Arc::new(Mutex::new(None::<AbortSignal>));
             // Notified on each call, so the test waits for the worker instead of a fixed delay.
-            let called = Arc::new(tokio::sync::Notify::new());
+            let mut called = Called::new();
             let hang = {
                 let tool_signal = Arc::clone(&tool_signal);
-                let called = Arc::clone(&called);
+                let called = called.notifier();
                 CodemodeTool::new(
                     "hang",
                     Arc::new(move |_, context| {
                         *tool_signal.lock().unwrap() = Some(context.signal);
-                        called.notify_one();
+                        called();
                         Box::pin(futures::future::pending())
                     }),
                 )
             };
             let sandbox = Arc::new(create_sandbox(vec![hang]));
-            let promise = tokio::spawn({
+            let mut promise = tokio::spawn({
                 let sandbox = Arc::clone(&sandbox);
                 async move { execute(&sandbox, "await tools.hang(); return 'never'").await }
             });
-            called.notified().await;
+            called.next(&mut promise).await;
             controller.abort(Some(AbortReason::error(Reason("user cancelled"))));
             let aborted_signal = || tool_signal.lock().unwrap().as_ref().unwrap().aborted();
             assert!(!aborted_signal());
@@ -1123,7 +1127,7 @@ mod worker_backend {
             );
 
             let second = AbortController::new();
-            let pending = tokio::spawn({
+            let mut pending = tokio::spawn({
                 let sandbox = Arc::clone(&sandbox);
                 let signal = second.signal().clone();
                 async move {
@@ -1138,7 +1142,7 @@ mod worker_backend {
                     .await
                 }
             });
-            called.notified().await;
+            called.next(&mut pending).await;
             second.abort(None);
             let aborted = pending.await.unwrap();
             assert_match(
@@ -1842,7 +1846,8 @@ mod deep_values {
                         globals: None,
                         store: None,
                         signal: None,
-                        timeout_ms: Some(10_000.0),
+                        // No deadline: a real-time one could end the run before its call on a loaded machine.
+                        timeout_ms: None,
                         on_started: None,
                         on_call: Box::new(move |call| {
                             let _ = calls.send(call);
@@ -1851,7 +1856,11 @@ mod deep_values {
                     },
                 )
                 .unwrap();
-            let call = called.recv().await.unwrap();
+            let call = tokio::select! {
+                biased;
+                call = called.recv() => call.unwrap(),
+                settled = run.result() => panic!("the run settled before its call: {settled:?}"),
+            };
             let now = 1_700_000_001_000.0;
             let refused = run
                 .deliver(

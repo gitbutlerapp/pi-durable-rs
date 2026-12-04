@@ -5,9 +5,9 @@
 //!
 //! - "settles %s without waiting for worker exit" replaces `Worker.prototype.terminate` with a termination that never
 //!   finishes. Here the worker's main (`CodemodeSandboxOptions::worker_url`) wraps the real worker and keeps its
-//!   thread alive after the VM stopped, until the test releases it. Upstream's fake timers become real time: tokio's
-//!   paused clock advances on its own whenever the runtime waits for the worker thread, which would fire the
-//!   deadline early. The spies on `ref()` and `unref()` have no counterpart (a thread has no event loop to keep
+//!   thread alive after the VM stopped, until the test releases it. Upstream's fake timers become tokio's paused
+//!   clock, held still while the test waits for the script to call the tool (`Called`), so the 100 ms timeout
+//!   fires only when the test advances the clock, as upstream's `advanceTimersByTimeAsync(100)` does. The spies on `ref()` and `unref()` have no counterpart (a thread has no event loop to keep
 //!   alive), and the one on `terminate()` becomes a check that the worker's interrupt was set.
 //! - "$name process lifetime" runs a fixture under Node and Bun and checks that the process exits once the worker is
 //!   gone. A Rust process does not wait for its threads, so the port checks the same thing in process for the Rust
@@ -114,16 +114,73 @@ enum How {
     Close,
 }
 
+/// Tells a test that runs on tokio's paused clock when a tool was called, and keeps the clock still until then.
+///
+/// Upstream's test runs on fake timers, so the sandbox's timeout cannot fire while the test waits for the script to
+/// reach the tool, however slow the machine is. Tokio's paused clock is not enough on its own: the runtime moves it to
+/// the next timer whenever it has nothing to run, as it has while the worker thread runs the script. A current-thread
+/// runtime does not do that while a `spawn_blocking` task runs, so `next` waits for the call in one.
+pub(crate) struct Called {
+    sender: std::sync::mpsc::Sender<()>,
+    receiver: Option<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Called {
+    pub(crate) fn new() -> Self {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        Called {
+            sender,
+            receiver: Some(receiver),
+        }
+    }
+
+    /// What the tool calls each time it is called.
+    pub(crate) fn notifier(&self) -> impl Fn() + Send + Sync + 'static {
+        let sender = self.sender.clone();
+        move || {
+            let _ = sender.send(());
+        }
+    }
+
+    /// Waits for the next call, with the clock held still. Call it before the test yields after starting `run`, so
+    /// no timer can fire before the call. Panics with the result if `run` settles first, and after `CALL_LIMIT` of
+    /// real time, as a stuck worker holds the clock and nothing else would end the wait.
+    pub(crate) async fn next<T: std::fmt::Debug>(&mut self, run: &mut tokio::task::JoinHandle<T>) {
+        const CALL_LIMIT: Duration = Duration::from_secs(120);
+        let receiver = self.receiver.take().expect("one wait at a time");
+        let mut call = tokio::task::spawn_blocking(move || {
+            let called = receiver.recv_timeout(CALL_LIMIT);
+            (receiver, called)
+        });
+        tokio::select! {
+            biased;
+            waited = &mut call => {
+                let (receiver, called) = waited.unwrap();
+                if let Err(error) = called {
+                    panic!("the tool was not called within {CALL_LIMIT:?} of real time: {error}");
+                }
+                self.receiver = Some(receiver);
+            }
+            settled = run => {
+                // Ends the blocking task, which the runtime would otherwise wait for when it shuts down.
+                let _ = self.sender.send(());
+                let _ = call.await;
+                panic!("the run settled before the tool was called: {settled:?}");
+            }
+        }
+    }
+}
+
 /// A tool that records its signal, tells the test it was called, and never settles.
 fn hang(
     tool_signal: Arc<Mutex<Option<pi_js::AbortSignal>>>,
-    ready: Arc<tokio::sync::Notify>,
+    called: impl Fn() + Send + Sync + 'static,
 ) -> CodemodeTool {
     CodemodeTool::new(
         "hang",
         Arc::new(move |_, context| {
             *tool_signal.lock().unwrap() = Some(context.signal);
-            ready.notify_one();
+            called();
             Box::pin(futures::future::pending())
         }),
     )
@@ -246,16 +303,15 @@ mod worker_lifetime {
                 Ok(main)
             })
         };
-        let ready = Arc::new(tokio::sync::Notify::new());
+        let mut called = Called::new();
         let tool_signal = Arc::new(Mutex::new(None));
         let exits: Exits = Arc::default();
         let did_exit = Arc::new(Mutex::new(false));
         let sandbox = Arc::new(
             CodemodeSandbox::new(CodemodeSandboxOptions {
                 base: CodemodeSandboxBaseOptions {
-                    // Real time: only the timeout case may reach the deadline.
-                    timeout_ms: Some(if how == How::Timeout { 100.0 } else { 10_000.0 }),
-                    tools: Some(vec![hang(Arc::clone(&tool_signal), Arc::clone(&ready))]),
+                    timeout_ms: Some(100.0),
+                    tools: Some(vec![hang(Arc::clone(&tool_signal), called.notifier())]),
                     ..Default::default()
                 },
                 worker_url: Some(worker_url),
@@ -281,7 +337,7 @@ mod worker_lifetime {
             .unwrap(),
         );
         let controller = AbortController::new();
-        let pending = tokio::spawn({
+        let mut pending = tokio::spawn({
             let sandbox = Arc::clone(&sandbox);
             let signal = controller.signal().clone();
             async move {
@@ -297,13 +353,16 @@ mod worker_lifetime {
                     .unwrap()
             }
         });
-        ready.notified().await;
+        called.next(&mut pending).await;
         let closing = match how {
             How::Abort => {
                 controller.abort(Some(AbortReason::error(Reason("cancelled"))));
                 None
             }
-            How::Timeout => None,
+            How::Timeout => {
+                tokio::time::advance(Duration::from_millis(100)).await;
+                None
+            }
             How::Close => Some(tokio::spawn({
                 let sandbox = Arc::clone(&sandbox);
                 async move { sandbox.close().await }
@@ -346,17 +405,17 @@ mod worker_lifetime {
         assert!(*did_exit.lock().unwrap());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn settles_abort_without_waiting_for_worker_exit() {
         settles_without_waiting_for_worker_exit(How::Abort).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn settles_timeout_without_waiting_for_worker_exit() {
         settles_without_waiting_for_worker_exit(How::Timeout).await;
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn settles_close_without_waiting_for_worker_exit() {
         settles_without_waiting_for_worker_exit(How::Close).await;
     }
