@@ -11619,7 +11619,7 @@ done = "python3 scripts/check-task.py d1-patch-layer"
 notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a: carry the app's six pi-durable patch changes in patches/, one commit per change, re-applied by the sync; no upstream PRs (David does those). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. This task builds the layer and changes no Rust behaviour; six tasks d1-patch-1..6 then carry one change each. Do: (1) Split the app's dist patch into six TypeScript source patches against ~/code/pi at the pin (read ~/code/pi only through git: git -C ~/code/pi show <pin>:<path>; never edit it), patches/ts/0N-<name>.patch, one per change, that apply cleanly in order to the pin's packages/durable/src and, built, reproduce what the app's patched dist does. Check that by building the patched oracle and diffing its dist against the app's patched dist (node_modules of ~/code/agent/server, read only) or the patch itself. (2) Make scripts/oracle-build.sh build the oracle from the pin plus patches/ts/ in order (its cache key must include the patches), so every differential test, compat test, scenario recording and golden script compares Rust with the app's patched TypeScript. Keep a way to build the unpatched oracle for the sync's own checks if the scripts need it. (3) Decide and implement how an upstream test case whose expectation a patch changes is recorded: a case-map state or reason that names the patch (for example `patched: 01-codemode-section`), its Rust test asserting the patched behaviour with upstream's inputs; port-check and score.py must accept it and count it, and a missing or stale patch reason must fail the check. Document it in PORTING.md. (4) patches/README.md: one section per change (what it changes, the upstream files and Rust files it touches, its TS patch, the Rust commit that carries it, filled in by d1-patch-N), and the sync procedure: when an upstream commit touches a patched file, port it, re-apply the TS patch (fix it if it no longer applies) and check the Rust change still holds. Add that procedure to RUNBOOK.md \"After the port\" and an item to sync/checklist.md. (5) Nothing changes for any test yet: with all six TS patches applied, record which existing differential tests, compat tests, scenarios and upstream cases now differ from Rust, and list them per change in patches/README.md for d1-patch-N to fix. To keep main green, this task's oracle change may only land together with the Rust changes, so land the layer with the oracle building the pin plus the patches listed in patches/series, and leave patches/series empty here; each d1-patch-N adds its patch to series in the same commit as its Rust change. This task may edit sync/ and the scripts. SUPERVISOR (2026-12-04 06:30): attempt 1 finished the work: commit 6e53d279 on task/d1-patch-layer (rebased on main 77447e33) passed check-task in its slot; its three land.sh runs failed only on the env_node_conformance::watch_* flake that fix-durable-env-node-tests-2 fixes. Continue from that branch: rebase it on main, re-run check-task, and land. Do not redo the work."
 status = "running"
 attempts = 2
-agent = 0
+agent = 3167
 slot = 3
 reason = ""
 minutes = 240
@@ -11953,10 +11953,10 @@ skip_limit = 10
 check = "cargo test -p pi-codemode --test pi_codemode_upstream -- worker_lifetime:: sandbox::"
 done = "python3 scripts/check-task.py fix-codemode-execution-2"
 notes = "Fix the findings of the audit of codemode-execution (.port/manual/worker-lifetime-hang.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-codemode/tests/upstream/worker_lifetime.rs, worker_lifetime::settles_timeout_without_waiting_for_worker_exit: under heavy machine load the test hangs forever. Its 100 ms real-time sandbox timeout fires before the script reaches tools.hang(), so the test's `ready.notified()` never returns (seen twice by d7-mcp-scenarios at load ~200; it would hang land.sh while holding the land lock). A test must never hang: find how upstream's test (packages/codemode test of the same name, at the pin) avoids this or what it asserts, then make the Rust test reach the same assertions without depending on the script beating a 100 ms wall clock. Options to check, in this order: wait for `ready` and the timeout outcome together (whichever comes first), so an early timeout still asserts the timeout result upstream asserts; or hold the timeout's clock until the script is ready (a paused clock or test hook) if the code's timer can use one. Keep upstream's assertions exact; loosen nothing; add no sleeps. Also check every other test in worker_lifetime.rs and sandbox.rs that awaits a notify or a channel with no bound and depends on a real-time timeout, and fix those the same way. Prove it: run the file's tests 200 times while the machine is under load (10 parallel copies), 0 hangs and 0 failures."
-status = "running"
+status = "done"
 attempts = 1
-agent = 3166
-slot = 4
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]
@@ -12039,3 +12039,34 @@ agent = 3165
 slot = 2
 reason = ""
 minutes = 240
+
+[[task]]
+id = "fix-d7-mcp-scenarios-1"
+title = "Fix audit findings in d7-mcp-scenarios"
+phase = 5
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 252
+audit = false
+skip_limit = 10
+check = "cargo test --workspace --quiet"
+done = "python3 scripts/check-task.py fix-d7-mcp-scenarios-1"
+notes = "Fix the findings of the audit of d7-mcp-scenarios (.port/audits/d7-mcp-scenarios.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] fixtures/scenarios/mcp-tool-search.json:10: for a server with no description and no instructions, the app's `mcpSection` (~/code/agent server/src/mcp/servers.ts:96-99) leaves the summary empty, so it writes `- mcp__calendar (tool_search)`. The fallback `The MCP server <name>` is only used for the namespace description at line 119. The scenario's hand-written `mcp_servers` section has `- mcp__calendar (tool_search): The MCP server calendar`.\n- [format-differs] fixtures/scenarios/mcp-crash-replay.json:9: for the same reason the app writes `- mcp__files`. The scenario's section has `- mcp__files: The MCP server files`. The sections in mcp-tools.json:9 and mcp-codemode.json:10 match what the app generates byte for byte.\n- [missing-check] crates/pi-durable/tests/diff/crash.rs:93,125,175: `RunFiles` never reads `mcp.jsonl` and `run_difference` never compares MCP messages, although the module doc says the runs are compared \"as the harness stage compares them\" and the harness stage now compares them. The three new crash tests (mcp_codemode, mcp_tool_search, mcp_tools) never check which MCP calls the resumed process makes or skips, for example whether it calls an unsafe MCP tool again or reconnects and initializes. Both runners need to record `mcp` for crash runs (`run_rust` drops `recorded.mcp`), and the comparison needs to use `lines_difference(\"mcp message\", ...)`.\n- [bug] crates/pi-durable/tests/scenarios/stage_harness.rs:858 (and oracle/run-scenario.mjs:365): the runners connect the MCP servers once, outside `open`, and reuse one `McpClient` across the crash and the reopen. In mcp-crash-replay the reopened Harness calls the tool again over the old connection (mcp.jsonl: id 4, no new `initialize`). The scenario's description says the process dies, but in the app a new process opens a new connection and sends `initialize` with ids starting at 1. So the scenario does not test the app's reconnect after a crash. Connecting the servers once per incarnation, inside `open`, in both runners would test it.\n- [bug] crates/pi-durable/tests/scenarios/stage_harness.rs:2265 (and oracle/run-scenario.mjs:857, `requestTimeoutMs: undefined`): both runners say they use the client options of the app's McpServer. The app passes `requestTimeoutMs: this.entry.timeoutMs` (~/code/agent server/src/mcp/server.ts:116), which is 60000 ms by default (config.ts:20 and :94). The runners leave it unset, so pi-mcp's default of 30000 ms applies. No recorded scenario reaches either timeout today, but a gated MCP call that waits 30 s or more on the virtual clock would time out in the runners and not in the app."
+status = "todo"
+attempts = 0
+agent = 0
+slot = 0
+reason = ""
+minutes = 180
+

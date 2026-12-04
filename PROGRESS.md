@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:52:07+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T07:02:08+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 265 done, 0 failed, 2 deferred, 3 running, 9 todo, of 279.
+Tasks: 266 done, 0 failed, 2 deferred, 3 running, 9 todo, of 280.
 - Phase 0: 11 of 11 done
-- Phase 1: 40 of 41 done
+- Phase 1: 41 of 41 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 96 of 97 done
-- Phase 5: 42 of 53 done
+- Phase 5: 42 of 54 done
 
 ## Next
 
-Ready: d1-patch-layer, d9-copy-mappings, d3-live-tests-prep.
-Running: fix-codemode-execution-2 (agent 3166, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
+Ready: fix-d7-mcp-scenarios-1, d9-copy-mappings, d3-live-tests-prep.
+Running: d1-patch-layer (agent 3167, slot 3), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
 
@@ -137,7 +137,7 @@ Decided:
 
 ## Score
 
-After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
+After fix-codemode-execution-2 at 2026-12-04T07:01:54+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 213 of 213 passing.
@@ -148,7 +148,7 @@ After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
 | 2026-12-01 | 0 to 178 | 0 to 0 | 0 to 0 | 16 |
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
-| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 13 |
+| 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 14 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -175,7 +175,7 @@ After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
 | pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1648 | 0 | 1784 | 0 | 5 | 577 |
+| pi-durable | 1523 | 1648 | 0 | 4 | 0 | 0 | 577 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -580,7 +580,7 @@ After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
-| d7-mcp-scenarios | todo |  |  |
+| d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-codemode-journal | done | 0 findings | .port/audits/diff-codemode-journal.md |
@@ -632,6 +632,7 @@ After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
+| fix-codemode-execution-2 | todo |  |  |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-diff-harness-crash-2 | done | 0 findings | .port/audits/fix-diff-harness-crash-2.md |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
@@ -954,6 +955,7 @@ After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
 | fix-fix-fix-verify-skips-providers-1-1-1 | 2026-12-04T02:49 | 1 | 996fe5d2d |
 | fix-fix-diff-harness-crash-2-1 | 2026-12-04T06:13 | 1 | f13f08f2d |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
+| fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
 
 ## Failed and deferred
 
@@ -964,15 +966,6 @@ After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
 
 ## Last events
 
-- 2026-12-04T04:15:46+01:00 claim task=d9-copy-mappings, slot=4, attempt=1
-- 2026-12-04T04:15:49+01:00 started task=d1-patch-layer, agent=3160
-- 2026-12-04T04:15:49+01:00 started task=d7-mcp-scenarios, agent=3161
-- 2026-12-04T04:15:49+01:00 started task=d9-copy-mappings, agent=3162
-- 2026-12-04T05:39:57+01:00 fix-added task=fix-codemode-execution-2, source=codemode-execution, findings=1
-- 2026-12-04T05:40:32+01:00 stall key=no-landing:2026-12-04T03:22:31+01:00, text=no landing since 2026-12-04T03:22+01:00 while 4 agents work
-- 2026-12-04T06:01:39+01:00 fix-added task=fix-durable-env-node-tests-2, source=durable-env-node-tests, findings=1
-- 2026-12-04T06:13:04+01:00 done task=fix-fix-diff-harness-crash-2-1, commit=f13f08f2dfca6669b962e3274cec19fe26cf318f
-- 2026-12-04T06:13:04+01:00 finished task=fix-fix-diff-harness-crash-2-1, state=done, outcome=DONE
 - 2026-12-04T06:13:05+01:00 claim task=fix-durable-env-node-tests-2, slot=1, attempt=1
 - 2026-12-04T06:13:05+01:00 audit-claim task=fix-fix-diff-harness-crash-2-1, attempt=1
 - 2026-12-04T06:13:05+01:00 started task=fix-durable-env-node-tests-2, agent=3163
@@ -994,3 +987,12 @@ After d7-mcp-scenarios at 2026-12-04T06:51:45+01:00:
 - 2026-12-04T06:45:46+01:00 decision task=fix-durable-env-node-tests-2, text=upstream's TypeScript suite fails the same env watch cases on this machine (fseventsd at 100% CPU, 4 GB, events 1 to 9 s late or lost). As with David's SQLite-recompile decision, an environment failure upstream shares does not block: land.sh (2879c59f) reruns the env watch cases alone up to 3 times when they are the only failures. d1-patch-layer and d9-copy-mappings no longer wait for the fix task.
 - 2026-12-04T06:52:07+01:00 done task=d7-mcp-scenarios, commit=5aa5b0f5f6da798b46a4697542cc1a86baafc17b
 - 2026-12-04T06:52:07+01:00 finished task=d7-mcp-scenarios, state=done, outcome=DONE
+- 2026-12-04T06:52:08+01:00 claim task=d1-patch-layer, slot=3, attempt=2
+- 2026-12-04T06:52:08+01:00 audit-claim task=d7-mcp-scenarios, attempt=1
+- 2026-12-04T06:56:28+01:00 started task=d1-patch-layer, agent=3167
+- 2026-12-04T06:56:28+01:00 started task=audit:d7-mcp-scenarios, agent=3168
+- 2026-12-04T06:58:59+01:00 fix-added task=fix-d7-mcp-scenarios-1, source=d7-mcp-scenarios, findings=5
+- 2026-12-04T06:58:59+01:00 audit-done task=d7-mcp-scenarios, findings=5, fix=fix-d7-mcp-scenarios-1
+- 2026-12-04T06:58:59+01:00 finished task=audit:d7-mcp-scenarios, state=done, outcome=AUDITED
+- 2026-12-04T07:02:08+01:00 done task=fix-codemode-execution-2, commit=1fff5aa3ac9a2d61e8e0b141aab84b8a53e23363
+- 2026-12-04T07:02:08+01:00 finished task=fix-codemode-execution-2, state=done, outcome=DONE

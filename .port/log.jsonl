@@ -2046,3 +2046,10 @@
 {"time": "2026-12-04T06:52:07+01:00", "event": "finished", "task": "d7-mcp-scenarios", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-04T06:52:08+01:00", "event": "claim", "task": "d1-patch-layer", "slot": 3, "attempt": 2}
 {"time": "2026-12-04T06:52:08+01:00", "event": "audit-claim", "task": "d7-mcp-scenarios", "attempt": 1}
+{"time": "2026-12-04T06:56:28+01:00", "event": "started", "task": "d1-patch-layer", "agent": 3167}
+{"time": "2026-12-04T06:56:28+01:00", "event": "started", "task": "audit:d7-mcp-scenarios", "agent": 3168}
+{"time": "2026-12-04T06:58:59+01:00", "event": "fix-added", "task": "fix-d7-mcp-scenarios-1", "source": "d7-mcp-scenarios", "findings": 5}
+{"time": "2026-12-04T06:58:59+01:00", "event": "audit-done", "task": "d7-mcp-scenarios", "findings": 5, "fix": "fix-d7-mcp-scenarios-1"}
+{"time": "2026-12-04T06:58:59+01:00", "event": "finished", "task": "audit:d7-mcp-scenarios", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-04T07:02:08+01:00", "event": "done", "task": "fix-codemode-execution-2", "commit": "1fff5aa3ac9a2d61e8e0b141aab84b8a53e23363", "tests": ["packages/codemode/test/sandbox.test.ts: 55 of 55 cases ported, 55 passing, 0 skipped, 0 ignored", "packages/codemode/test/worker-lifetime.test.ts: 7 of 7 cases ported, 7 passing, 0 skipped, 0 ignored", "scenarios: 132/132 checks (main: 132/132); pi-codemode: no differential tests in this check"]}
+{"time": "2026-12-04T07:02:08+01:00", "event": "finished", "task": "fix-codemode-execution-2", "state": "done", "outcome": "DONE"}
