@@ -11718,11 +11718,11 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py d1-patch-3"
 notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 3 of 6: planSystemEntries uses pi-ai's getToolStateChanges, so only changed tools are declared again and each request is a pure append to the cached prompt (harness/prompt.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/03-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/. SUPERVISOR (2026-12-04 08:30): attempt 1 finished the work: commit d7eadcde on task/d1-patch-3 (rebased on main 6b7d813d) passed every test except the fseventsd watch cases, which then also failed inside check-task's second test run. check-task now retries them like land.sh (main 6d7f1035). Continue from that branch: rebase on main, resolve patches/series in numeric order if needed, run check-task, and land. Do not redo the work."
-status = "todo"
-attempts = 1
+status = "running"
+attempts = 2
 agent = 0
-slot = 0
-reason = "attempt 1 failed: The code is finished but did not land. All three land.sh attempts failed, and only the fseventsd-dependent env watch cases broke them. fseventsd sat at 100 to 110% CPU and 4.4 GB the whole time. Attempt 1 hit a rebase conflict in patches/series against d1-patch-1. I resolved it as \"01-codemode-secti"
+slot = 3
+reason = ""
 minutes = 180
 
 
