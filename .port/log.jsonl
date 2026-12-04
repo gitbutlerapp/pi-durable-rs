@@ -2040,3 +2040,4 @@
 {"time": "2026-12-04T06:31:03+01:00", "event": "finished", "task": "d9-copy-mappings", "state": "done", "outcome": "RETRY"}
 {"time": "2026-12-04T06:31:03+01:00", "event": "claim", "task": "fix-codemode-execution-2", "slot": 4, "attempt": 1}
 {"time": "2026-12-04T06:31:04+01:00", "event": "started", "task": "fix-codemode-execution-2", "agent": 3166}
+{"time": "2026-12-04T06:31:10+01:00", "event": "decision", "task": "d9-copy-mappings", "text": "attempt 1 done but blocked by the env watch flake; waits for fix-durable-env-node-tests-2, continues from 3ef730f1, and also maps the 4 copies outside D9's list. Standing rule: a task that writes a new copy of upstream code asks the supervisor for a functions row in sync/paths.toml."}
