@@ -11784,10 +11784,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py d1-patch-5"
 notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 5 of 6: the scheduler cap contextRetentionBytes (an LRU of kept conversation contexts; the app sets 128 MiB) and dropping the context of a conversation that sleeps on a signal (harness/scheduler.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/05-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 1
 reason = ""
 minutes = 240
 
@@ -12004,10 +12004,10 @@ skip_limit = 50
 check = "cargo test -p pi-durable --test pi_durable_upstream -- env_node_conformance::"
 done = "python3 scripts/check-task.py fix-durable-env-node-tests-2"
 notes = "Fix the findings of the audit of durable-env-node-tests (.port/manual/env-watch-flake.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/pi-durable/tests/upstream/env_node_conformance.rs, the watch_* conformance cases (watch_reports_a_missing_file_s_creation..., watch_keeps_watching_a_path_whose_parent_is_renamed_and_recreated, and the others at lines ~122-136): under heavy machine load they fail often. fix-fix-diff-harness-crash-2-1 saw 3 of 4 runs fail on main a875d74e at load 150 to 280, and one land.sh failed on them (exit 4). The app's file watching goes through this env (pi.env watch), so a timing-dependent miss may be a real bug, not only a test one. Find the cause: reproduce with the machine loaded (10 parallel copies of `cargo test -p pi-durable --test pi_durable_upstream -- env_node_conformance::watch_`, only while no land.sh holds the land lock), keep the failing output, and compare with upstream's env conformance suite and node env watch code at the pin. If Rust's watcher can drop or reorder an event that Node's fs.watch-based watcher reports under load (for example a coalesced FSEvents batch, a rescan flag ignored, or a debounce/settle window measured in wall time), fix the source to report what upstream reports. If the test waits a fixed wall-clock time where upstream waits for a condition, make it wait the way upstream does; loosen no assertion, add no sleeps. Prove it with 300 runs under load (10 copies), 0 failures, and name the cause in NOTES."
-status = "running"
+status = "done"
 attempts = 1
-agent = 3163
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 
 [[task]]

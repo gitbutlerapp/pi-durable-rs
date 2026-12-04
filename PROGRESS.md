@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:33:04+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T08:33:20+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 270 done, 0 failed, 2 deferred, 4 running, 5 todo, of 281.
+Tasks: 271 done, 0 failed, 2 deferred, 3 running, 5 todo, of 281.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
-- Phase 4: 96 of 97 done
+- Phase 4: 97 of 97 done
 - Phase 5: 45 of 54 done
 
 ## Next
 
 Ready: d1-patch-5, d1-patch-6, d9-copy-mappings, d3-live-tests-prep.
-Running: d1-patch-3 (agent 3177, slot 3), d1-patch-4 (agent 3175, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1), sqlite-answer-order (agent 3165, slot 2).
+Running: d1-patch-3 (agent 3177, slot 3), d1-patch-4 (agent 3175, slot 4), sqlite-answer-order (agent 3165, slot 2).
 
 ## For David
 
@@ -111,6 +111,7 @@ Found during the port:
 - 2026-12-03 verify-skips-rest: audit finding [other] crates/pi-js/src/json_parse.rs:36: V8's `JSON.parse` accepts numbers outside the f64 range, such as `1e400` and `-1e400`, and reads them as ±Infinity. `json_parse` rejects them with serde_json's own message, because `v8_json_parse_error` finds no V8 error and falls back to serde's. The module doc lists only lone surrogates as a remaining difference. Matching upstream needs a decision on how a `serde_json::Value` carries a non-finite number, so the Infinity validation path and its error text can be reached.
 - 2026-12-04 fix-verify-skips-providers-1: The openrouter image and classifier cases stay ignored with "phase 7: openrouter provider; stays: the app has credentials for no image model", following the supervisor's steer that the running app has credentials for no image model. If David sets an image provider key for the app server, these cases need the openrouter provider ported.
 - 2026-12-04 fix-fix-diff-harness-crash-2-1: audit finding [other] crates/chord/src/sqlite/node.rs:309 (route_replies, set at crates/pi-durable/src/session/core_thread.rs:300; pinned by crates/pi-durable/tests/ordering/rust_port.rs:467): upstream's node:sqlite answers synchronously (SerialOperationQueue.run returns Promise.resolve(operation())), so the continuation after `await storage...` runs a few microtasks later, ahead of other ready work, and a commit publishes within a few microtasks; Rust now delays every SQLite answer of the core, each statement of a transaction too, until after the core's whole local queue has drained, and the new test requires that a commit is not published within 1000 microtasks. The order is deterministic, and the builder reports that answering at once breaks 3 scenarios, though I could not run that check. All 132 scenario checks and 46 differential tests match under strict per-event comparison. So no stored-order difference is known, but the port's event-loop model now differs on purpose from upstream's, and David should confirm it.
+- 2026-12-04 fix-durable-env-node-tests-2: fseventsd uses about 100% CPU and 4.1 GB RSS all the time, even with no tests running. While it is like this, FSEvents events arrive 1 to 9 s late or not at all, and upstream's 3 s wait in expectChange can't always pass. Restarting fseventsd needs root or a reboot, and only David can do that or find which program loads it.
 
 Decided:
 
@@ -637,6 +638,7 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 | fix-codemode-execution-2 | done | 1 findings, fix task fix-fix-codemode-execution-2-1 | .port/audits/fix-codemode-execution-2.md |
 | fix-diff-harness-crash-1 | done | 2 findings, fix task fix-fix-diff-harness-crash-1-1 | .port/audits/fix-diff-harness-crash-1.md |
 | fix-diff-harness-crash-2 | done | 0 findings | .port/audits/fix-diff-harness-crash-2.md |
+| fix-durable-env-node-tests-2 | todo |  |  |
 | fix-durable-harness-tests-context-1 | done | 1 findings, fix task fix-fix-durable-harness-tests-context-1-1 | .port/audits/fix-durable-harness-tests-context-1.md |
 | fix-durable-harness-tests-lifecycle-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-lifecycle-1.md |
 | fix-durable-harness-tests-ownership-1 | done | 0 findings | .port/audits/fix-durable-harness-tests-ownership-1.md |
@@ -960,6 +962,7 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 | d1-patch-1 | 2026-12-04T08:06 | 1 | d27c71f3a |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
+| fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
 | fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
 | fix-fix-codemode-execution-2-1 | 2026-12-04T07:34 | 1 | 3acb9fad7 |
 
@@ -972,9 +975,6 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 
 ## Last events
 
-- 2026-12-04T07:05:08+01:00 finished task=audit:fix-codemode-execution-2, state=done, outcome=AUDITED
-- 2026-12-04T07:20:49+01:00 done task=d1-patch-layer, commit=4c3153785211f7b100ede2229d4ba3016befd392
-- 2026-12-04T07:20:49+01:00 finished task=d1-patch-layer, state=done, outcome=DONE
 - 2026-12-04T07:20:49+01:00 claim task=fix-fix-codemode-execution-2-1, slot=3, attempt=1
 - 2026-12-04T07:20:50+01:00 audit-claim task=d1-patch-layer, attempt=1
 - 2026-12-04T07:29:36+01:00 started task=fix-fix-codemode-execution-2-1, agent=3171
@@ -1002,3 +1002,6 @@ After fix-durable-env-node-tests-2 at 2026-12-04T08:32:26+01:00:
 - 2026-12-04T08:32:55+01:00 finished task=d1-patch-3, state=done, outcome=RETRY
 - 2026-12-04T08:32:56+01:00 claim task=d1-patch-3, slot=3, attempt=2
 - 2026-12-04T08:32:56+01:00 started task=d1-patch-3, agent=3177
+- 2026-12-04T08:33:19+01:00 done task=fix-durable-env-node-tests-2, commit=fe8bfae253f225c677bf7edb73bae1c97a57d7cc
+- 2026-12-04T08:33:19+01:00 for-david task=fix-durable-env-node-tests-2, item=fseventsd uses about 100% CPU and 4.1 GB RSS all the time, even with no tests running. While it is like this, FSEvents events arrive 1 to 9 s late or not at all, and upstream's 3 s wait in expectChange can't always pass. Restarting fseventsd needs root or a reboot, and only David can do that or find which program loads it.
+- 2026-12-04T08:33:19+01:00 finished task=fix-durable-env-node-tests-2, state=done, outcome=DONE
