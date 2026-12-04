@@ -38,27 +38,9 @@ Options:
 
 Recommendation: a, because it is the decision as written and porting has already reached the files.
 
-## D2. Start the daily upstream sync
+## D2. Start the daily upstream sync (decided)
 
-From: standing item (RUNBOOK.md "After the port", PLAN.md section 8), guard.
-
-The port is complete at the pin `0b251093e152` (2026-12-01). `~/code/pi` has not been pulled since, so main there is
-still at the pin. The sync is on hold until David says go. PLAN.md section 9 needs the app's Node server and the Rust
-crates at the same upstream release before an instance switches; the app's server is pinned at 1.6.1, older than the
-pin.
-
-David's order of 2026-12-03: verify first, then the daily sync, which stays on hold until he says go. This entry
-asks only when he says go after the verify tasks.
-
-Example: upstream's MVP paths got 121 commits in November, about 4 a day. Each day on hold adds about 4 commits the
-first sync run has to port, and each needs the oracle at its own commit.
-
-Options:
-- a. Go once the verify tasks have landed. Work: 4 to 7 porter tasks per working day, plus a backlog of a few days.
-- b. Hold until D1 is settled, so the patch question is answered before the sync touches compaction.ts and
-  scheduler.ts. Work: a larger backlog, which grows by about 4 commits a day.
-
-Recommendation: a, because it follows his order and the backlog of a few days is small.
+David decided on 2026-12-03: the daily upstream sync is disabled for now and stays off until he turns it on.
 
 ## D3. Live checks with real accounts
 
