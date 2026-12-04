@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:21:28+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:21:31+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 261 done, 0 failed, 2 deferred, 0 running, 1 todo, of 264.
+Tasks: 261 done, 0 failed, 2 deferred, 1 running, 0 todo, of 264.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
@@ -16,7 +16,8 @@ Tasks: 261 done, 0 failed, 2 deferred, 0 running, 1 todo, of 264.
 
 ## Next
 
-Ready: fix-diff-harness-crash-2.
+Ready: none.
+Running: fix-diff-harness-crash-2 (agent 3153, slot 1).
 
 ## For David
 
@@ -955,8 +956,6 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 
 ## Last events
 
-- 2026-12-04T00:16:32+01:00 finished task=audit:fix-verify-skips-providers-1, state=done, outcome=AUDITED
-- 2026-12-04T00:31:22+01:00 done task=fix-verify-skips-rest-1, commit=fc5eb863dc51f02cc3090c22e61fc1d7c72d57ec
 - 2026-12-04T00:31:22+01:00 finished task=fix-verify-skips-rest-1, state=done, outcome=DONE
 - 2026-12-04T00:31:22+01:00 claim task=fix-fix-verify-skips-providers-1-1, slot=1, attempt=1
 - 2026-12-04T00:31:23+01:00 audit-claim task=fix-verify-skips-rest-1, attempt=1
@@ -985,3 +984,5 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 - 2026-12-04T01:20:51+01:00 audit-claim task=fix-fix-verify-skips-providers-1-1, attempt=1
 - 2026-12-04T01:20:51+01:00 started task=audit:fix-fix-verify-skips-providers-1-1, agent=3151
 - 2026-12-04T01:21:28+01:00 fix-added task=fix-diff-harness-crash-2, source=diff-harness-crash, findings=1
+- 2026-12-04T01:21:31+01:00 claim task=fix-diff-harness-crash-2, slot=1, attempt=1
+- 2026-12-04T01:21:31+01:00 started task=fix-diff-harness-crash-2, agent=3153
