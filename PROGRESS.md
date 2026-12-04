@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:21:37+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T01:23:33+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 261 done, 0 failed, 2 deferred, 1 running, 0 todo, of 264.
+Tasks: 261 done, 0 failed, 2 deferred, 1 running, 1 todo, of 265.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 40 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 94 of 95 done
-- Phase 5: 40 of 41 done
+- Phase 5: 40 of 42 done
 
 ## Next
 
-Ready: none.
+Ready: fix-fix-fix-verify-skips-providers-1-1-1.
 Running: fix-diff-harness-crash-2 (agent 3153, slot 1).
 
 ## For David
@@ -656,7 +656,7 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 | fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1 | done | 0 findings | .port/audits/fix-fix-fix-fix-fix-fix-durable-harness-tests-signals-1-1-1-1-1-1.md |
 | fix-fix-setup-js-compat-5-1 | done | 1 findings, fix task fix-fix-fix-setup-js-compat-5-1-1 | .port/audits/fix-fix-setup-js-compat-5-1.md |
 | fix-fix-verify-decisions-1-1 | done | 1 findings, fix task fix-fix-fix-verify-decisions-1-1-1 | .port/audits/fix-fix-verify-decisions-1-1.md |
-| fix-fix-verify-skips-providers-1-1 | running |  |  |
+| fix-fix-verify-skips-providers-1-1 | done | 1 findings, fix task fix-fix-fix-verify-skips-providers-1-1-1 | .port/audits/fix-fix-verify-skips-providers-1-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
@@ -956,9 +956,6 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 
 ## Last events
 
-- 2026-12-04T00:31:22+01:00 finished task=fix-verify-skips-rest-1, state=done, outcome=DONE
-- 2026-12-04T00:31:22+01:00 claim task=fix-fix-verify-skips-providers-1-1, slot=1, attempt=1
-- 2026-12-04T00:31:23+01:00 audit-claim task=fix-verify-skips-rest-1, attempt=1
 - 2026-12-04T00:38:49+01:00 started task=fix-fix-verify-skips-providers-1-1, agent=3140
 - 2026-12-04T00:38:49+01:00 started task=audit:fix-verify-skips-rest-1, agent=3141
 - 2026-12-04T00:39:07+01:00 done task=fix-durable-harness-tests-hooks-2, commit=83971deefd75232614f59226777210a0f08dd5c0
@@ -986,3 +983,6 @@ After fix-fix-verify-skips-rest-1-1 at 2026-12-04T01:20:24+01:00:
 - 2026-12-04T01:21:28+01:00 fix-added task=fix-diff-harness-crash-2, source=diff-harness-crash, findings=1
 - 2026-12-04T01:21:31+01:00 claim task=fix-diff-harness-crash-2, slot=1, attempt=1
 - 2026-12-04T01:21:31+01:00 started task=fix-diff-harness-crash-2, agent=3153
+- 2026-12-04T01:23:33+01:00 fix-added task=fix-fix-fix-verify-skips-providers-1-1-1, source=fix-fix-verify-skips-providers-1-1, findings=1
+- 2026-12-04T01:23:33+01:00 audit-done task=fix-fix-verify-skips-providers-1-1, findings=1, fix=fix-fix-fix-verify-skips-providers-1-1-1
+- 2026-12-04T01:23:33+01:00 finished task=audit:fix-fix-verify-skips-providers-1-1, state=done, outcome=AUDITED
