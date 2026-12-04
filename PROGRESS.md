@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:13:04+01:00; do not edit.
+Upstream pin `0b251093e152`, 4 slots. Written by `scripts/tasks.py` at 2026-12-04T06:17:01+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-03T23:40:21+01:00.
 
-Tasks: 264 done, 0 failed, 2 deferred, 3 running, 9 todo, of 278.
+Tasks: 264 done, 0 failed, 2 deferred, 4 running, 9 todo, of 279.
 - Phase 0: 11 of 11 done
 - Phase 1: 40 of 41 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 96 of 97 done
-- Phase 5: 41 of 52 done
+- Phase 5: 41 of 53 done
 
 ## Next
 
-Ready: fix-durable-env-node-tests-2, fix-codemode-execution-2, d3-live-tests-prep.
-Running: d1-patch-layer (agent 3160, slot 2), d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4).
+Ready: sqlite-answer-order, fix-codemode-execution-2, d3-live-tests-prep.
+Running: d1-patch-layer (agent 3160, slot 2), d7-mcp-scenarios (agent 3161, slot 3), d9-copy-mappings (agent 3162, slot 4), fix-durable-env-node-tests-2 (agent 3163, slot 1).
 
 ## For David
 
@@ -110,6 +110,7 @@ Found during the port:
 - 2026-12-03 fix-verify-skips-settings-manager-1: audit finding [other] tasks.toml:5368, tasks.toml:9962 and sync/paths.toml:2723: the settings-manager partial note still reads "no writing, locking or other getters", but the read path now takes the lock. The task asked for this note to be updated, but only the supervisor may edit these files, and the agent asked for the change in its NOTES ("no writing or other getters; the read path takes the settings.json lock"). This is the supervisor's edit, not a decision for David and not a fix task.
 - 2026-12-03 verify-skips-rest: audit finding [other] crates/pi-js/src/json_parse.rs:36: V8's `JSON.parse` accepts numbers outside the f64 range, such as `1e400` and `-1e400`, and reads them as ±Infinity. `json_parse` rejects them with serde_json's own message, because `v8_json_parse_error` finds no V8 error and falls back to serde's. The module doc lists only lone surrogates as a remaining difference. Matching upstream needs a decision on how a `serde_json::Value` carries a non-finite number, so the Infinity validation path and its error text can be reached.
 - 2026-12-04 fix-verify-skips-providers-1: The openrouter image and classifier cases stay ignored with "phase 7: openrouter provider; stays: the app has credentials for no image model", following the supervisor's steer that the running app has credentials for no image model. If David sets an image provider key for the app server, these cases need the openrouter provider ported.
+- 2026-12-04 fix-fix-diff-harness-crash-2-1: audit finding [other] crates/chord/src/sqlite/node.rs:309 (route_replies, set at crates/pi-durable/src/session/core_thread.rs:300; pinned by crates/pi-durable/tests/ordering/rust_port.rs:467): upstream's node:sqlite answers synchronously (SerialOperationQueue.run returns Promise.resolve(operation())), so the continuation after `await storage...` runs a few microtasks later, ahead of other ready work, and a commit publishes within a few microtasks; Rust now delays every SQLite answer of the core, each statement of a transaction too, until after the core's whole local queue has drained, and the new test requires that a commit is not published within 1000 microtasks. The order is deterministic, and the builder reports that answering at once breaks 3 scenarios, though I could not run that check. All 132 scenario checks and 46 differential tests match under strict per-event comparison. So no stored-order difference is known, but the port's event-loop model now differs on purpose from upstream's, and David should confirm it.
 
 Decided:
 
@@ -645,7 +646,7 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 | fix-fix-ai-auth-1-1 | done | 0 findings | .port/audits/fix-fix-ai-auth-1-1.md |
 | fix-fix-ca-skills-1-2 | done | 0 findings | .port/audits/fix-fix-ca-skills-1-2.md |
 | fix-fix-diff-harness-crash-1-1 | done | 0 findings | .port/audits/fix-fix-diff-harness-crash-1-1.md |
-| fix-fix-diff-harness-crash-2-1 | todo |  |  |
+| fix-fix-diff-harness-crash-2-1 | done | 1 findings | .port/audits/fix-fix-diff-harness-crash-2-1.md |
 | fix-fix-durable-harness-tests-ownership-4-1 | done | 5 findings, fix task fix-fix-fix-durable-harness-tests-ownership-4-1-1 | .port/audits/fix-fix-durable-harness-tests-ownership-4-1.md |
 | fix-fix-durable-harness-tests-signals-1-1 | done | 6 findings, fix task fix-fix-fix-durable-harness-tests-signals-1-1-1 | .port/audits/fix-fix-durable-harness-tests-signals-1-1.md |
 | fix-fix-durable-harness-tests-telemetry-1-1 | done | 0 findings | .port/audits/fix-fix-durable-harness-tests-telemetry-1-1.md |
@@ -961,14 +962,6 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 
 ## Last events
 
-- 2026-12-04T01:21:31+01:00 claim task=fix-diff-harness-crash-2, slot=1, attempt=1
-- 2026-12-04T01:21:31+01:00 started task=fix-diff-harness-crash-2, agent=3153
-- 2026-12-04T01:23:33+01:00 fix-added task=fix-fix-fix-verify-skips-providers-1-1-1, source=fix-fix-verify-skips-providers-1-1, findings=1
-- 2026-12-04T01:23:33+01:00 audit-done task=fix-fix-verify-skips-providers-1-1, findings=1, fix=fix-fix-fix-verify-skips-providers-1-1-1
-- 2026-12-04T01:23:33+01:00 finished task=audit:fix-fix-verify-skips-providers-1-1, state=done, outcome=AUDITED
-- 2026-12-04T01:23:33+01:00 claim task=fix-fix-fix-verify-skips-providers-1-1-1, slot=2, attempt=1
-- 2026-12-04T01:23:34+01:00 started task=fix-fix-fix-verify-skips-providers-1-1-1, agent=3154
-- 2026-12-04T02:49:52+01:00 done task=fix-fix-fix-verify-skips-providers-1-1-1, commit=996fe5d2dc4ba5ddfe6e96f172dce1559808ca4f
 - 2026-12-04T02:49:52+01:00 finished task=fix-fix-fix-verify-skips-providers-1-1-1, state=done, outcome=DONE
 - 2026-12-04T03:42:26+01:00 done task=fix-diff-harness-crash-2, commit=a9dee9a8c7c9641dffde5c776e1e600582335277
 - 2026-12-04T03:42:26+01:00 finished task=fix-diff-harness-crash-2, state=done, outcome=DONE
@@ -991,3 +984,11 @@ After fix-fix-diff-harness-crash-2-1 at 2026-12-04T06:01:10+01:00:
 - 2026-12-04T06:01:39+01:00 fix-added task=fix-durable-env-node-tests-2, source=durable-env-node-tests, findings=1
 - 2026-12-04T06:13:04+01:00 done task=fix-fix-diff-harness-crash-2-1, commit=f13f08f2dfca6669b962e3274cec19fe26cf318f
 - 2026-12-04T06:13:04+01:00 finished task=fix-fix-diff-harness-crash-2-1, state=done, outcome=DONE
+- 2026-12-04T06:13:05+01:00 claim task=fix-durable-env-node-tests-2, slot=1, attempt=1
+- 2026-12-04T06:13:05+01:00 audit-claim task=fix-fix-diff-harness-crash-2-1, attempt=1
+- 2026-12-04T06:13:05+01:00 started task=fix-durable-env-node-tests-2, agent=3163
+- 2026-12-04T06:13:05+01:00 started task=audit:fix-fix-diff-harness-crash-2-1, agent=3164
+- 2026-12-04T06:16:47+01:00 for-david task=fix-fix-diff-harness-crash-2-1, item=audit finding [other] crates/chord/src/sqlite/node.rs:309 (route_replies, set at crates/pi-durable/src/session/core_thread.rs:300; pinned by crates/pi-durable/tests/ordering/rust_port.rs:467): upstream's node:sqlite answers synchronously (SerialOperationQueue.run returns Promise.resolve(operation())), so the continuation after `await storage...` runs a few microtasks later, ahead of other ready work, and a commit publishes within a few microtasks; Rust now delays every SQLite answer of the core, each statement of a transaction too, until after the core's whole local queue has drained, and the new test requires that a commit is not published within 1000 microtasks. The order is deterministic, and the builder reports that answering at once breaks 3 scenarios, though I could not run that check. All 132 scenario checks and 46 differential tests match under strict per-event comparison. So no stored-order difference is known, but the port's event-loop model now differs on purpose from upstream's, and David should confirm it.
+- 2026-12-04T06:16:47+01:00 audit-done task=fix-fix-diff-harness-crash-2-1, findings=1, fix=
+- 2026-12-04T06:16:47+01:00 finished task=audit:fix-fix-diff-harness-crash-2-1, state=done, outcome=AUDITED
+- 2026-12-04T06:17:01+01:00 decision task=fix-fix-diff-harness-crash-2-1, text=audit [other]: SQLite answers now reach the core after its local queue drains, unlike node:sqlite's synchronous answers. Stored orders match. Added sqlite-answer-order to find why answering at once breaks 3 scenarios, fix it if a faithful fix exists, else write D14 for David.
