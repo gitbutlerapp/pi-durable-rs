@@ -7,6 +7,17 @@ Each entry has an id; answer by id, for example "D3: b".
 The entries are ordered by how much they matter for the app's switch to Rust (PLAN.md section 9): first what changes
 stored data or the app's behaviour, then what the switch needs checked, then gaps the app does not reach.
 
+## Answers so far
+
+Sent on 2026-12-04 as defaults: the recommendations, not confirmed by David. He can override any of them.
+
+- Keep as is, documented as deviations: D5 a, D6 a, D8 a, D10 a, D11 a, D12 a.
+- Being done now, as audited tasks: D1 a (d1-patch-layer and d1-patch-1 to 6, no upstream PRs), D7 a
+  (d7-mcp-scenarios), D9 b (d9-copy-mappings).
+- Waiting for David: D3 a (d3-live-tests-prep only prepares the session), D4 a (a change in the agent app), D13 a
+  (he creates the repository and pushes).
+- D2 is decided: the daily upstream sync is off.
+
 ## D1. The app's pi-durable patch is not in the port
 
 From: standing item (PLAN.md section 1, "The app's patch"), compat-golden-read, guard.
