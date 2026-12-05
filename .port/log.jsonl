@@ -2239,3 +2239,4 @@
 {"time": "2026-12-05T17:50:58+01:00", "event": "decision", "task": "fix-sqlite-answer-order-1", "text": "Audited although a fix task: it rebuilt SessionImpl::enqueue and changed the resume points across the session, scheduler and tool paths."}
 {"time": "2026-12-05T17:51:05+01:00", "event": "go", "project": "pi-durable-rust"}
 {"time": "2026-12-05T17:51:05+01:00", "event": "audit-claim", "task": "fix-sqlite-answer-order-1", "attempt": 1}
+{"time": "2026-12-05T17:51:06+01:00", "event": "started", "task": "audit:fix-sqlite-answer-order-1", "agent": 3327}

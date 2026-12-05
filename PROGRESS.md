@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T17:51:05+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T17:51:06+01:00; do not edit.
 
 ## Status
 
@@ -686,7 +686,7 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 | fix-fix-verify-skips-providers-1-1 | done | 1 findings, fix task fix-fix-fix-verify-skips-providers-1-1-1 | .port/audits/fix-fix-verify-skips-providers-1-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
-| fix-sqlite-answer-order-1 | todo |  |  |
+| fix-sqlite-answer-order-1 | running |  |  |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
 | fix-verify-golden-write-1 | done | 0 findings | .port/audits/fix-verify-golden-write-1.md |
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
@@ -1015,8 +1015,6 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 
 ## Last events
 
-- 2026-12-05T15:40:02+01:00 started task=fix-d9-copy-mappings-1, agent=3322
-- 2026-12-05T15:51:32+01:00 done task=sqlite-answer-order, commit=124121a6618328181392ddfc17785ee1c3ef8e97
 - 2026-12-05T15:51:32+01:00 finished task=sqlite-answer-order, state=done, outcome=DONE
 - 2026-12-05T15:51:32+01:00 audit-claim task=sqlite-answer-order, attempt=1
 - 2026-12-05T15:51:32+01:00 started task=audit:sqlite-answer-order, agent=3323
@@ -1045,3 +1043,5 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 - 2026-12-05T17:50:46+01:00 all-done 
 - 2026-12-05T17:50:58+01:00 decision task=fix-sqlite-answer-order-1, text=Audited although a fix task: it rebuilt SessionImpl::enqueue and changed the resume points across the session, scheduler and tool paths.
 - 2026-12-05T17:51:05+01:00 go project=pi-durable-rust
+- 2026-12-05T17:51:05+01:00 audit-claim task=fix-sqlite-answer-order-1, attempt=1
+- 2026-12-05T17:51:06+01:00 started task=audit:fix-sqlite-answer-order-1, agent=3327
