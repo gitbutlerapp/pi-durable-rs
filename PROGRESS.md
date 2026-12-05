@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:37:11+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:37:13+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 278 done, 0 failed, 3 deferred, 1 running, 7 todo, of 289.
+Tasks: 278 done, 0 failed, 3 deferred, 2 running, 6 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 278 done, 0 failed, 3 deferred, 1 running, 7 todo, of 289.
 
 ## Next
 
-Ready: fix-d1-patch-5-1.
-Running: d1-patch-6 (agent 3305, slot 3).
+Ready: none.
+Running: d1-patch-6 (agent 3305, slot 3), fix-d1-patch-5-1 (agent 3309, slot 1).
 
 ## For David
 
@@ -993,8 +993,6 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 
 ## Last events
 
-- 2026-12-05T12:51:07+01:00 audit-claim task=d4-pi-images-diff, attempt=1
-- 2026-12-05T12:51:08+01:00 started task=fix-d1-patch-4-1, agent=3297
 - 2026-12-05T12:51:08+01:00 started task=audit:d4-pi-images-diff, agent=3298
 - 2026-12-05T12:53:23+01:00 fix-added task=fix-d4-pi-images-diff-1, source=d4-pi-images-diff, findings=3
 - 2026-12-05T12:53:23+01:00 audit-done task=d4-pi-images-diff, findings=3, fix=fix-d4-pi-images-diff-1
@@ -1023,3 +1021,5 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 - 2026-12-05T13:37:11+01:00 fix-added task=fix-d1-patch-5-1, source=d1-patch-5, findings=1
 - 2026-12-05T13:37:11+01:00 audit-done task=d1-patch-5, findings=1, fix=fix-d1-patch-5-1
 - 2026-12-05T13:37:11+01:00 finished task=audit:d1-patch-5, state=done, outcome=AUDITED
+- 2026-12-05T13:37:12+01:00 claim task=fix-d1-patch-5-1, slot=1, attempt=1
+- 2026-12-05T13:37:13+01:00 started task=fix-d1-patch-5-1, agent=3309

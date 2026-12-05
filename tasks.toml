@@ -12400,7 +12400,7 @@ done = "python3 scripts/check-task.py fix-d1-patch-5-1"
 notes = "Fix the findings of the audit of d1-patch-5 (.port/audits/d1-patch-5.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [missing-check] crates/pi-durable/tests/upstream/harness_idle_scopes.rs:1826: the app's test of this change (`server/test/contexts.ts`, \"a conversation keeps no context while it waits on the human, and reads it again when the answer comes\") checks that the context is dropped while the conversation waits on a signal, then sends the signal and asserts `contextBytes >= SEED_BYTES` once the woken run ends (\"once the run ends, its context is kept again for a while\"); the Rust test checks only the drop and never signals the sleeper to check that the context is read and kept again. Its comment at line 1698 also says \"the first test here checks the same rule\", but `drops_the_context_of_a_conversation_sleeping_on_signals_past_the_retention_and_keeps_others` is the second test in the module."
 status = "running"
 attempts = 1
-agent = 0
+agent = 3309
 slot = 1
 reason = ""
 minutes = 240
