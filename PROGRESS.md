@@ -1,23 +1,22 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T17:51:06+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T17:57:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T17:51:05+01:00.
 
-Tasks: 289 done, 0 failed, 3 deferred, 0 running, 0 todo, of 292.
+Tasks: 289 done, 0 failed, 3 deferred, 0 running, 1 todo, of 293.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 62 of 64 done
+- Phase 5: 62 of 65 done
 
 ## Next
 
-Ready: none.
-All tasks of phases 0 to 5 are done or deferred: the daily upstream sync is disabled until David turns it on (decided 2026-12-03).
+Ready: fix-fix-sqlite-answer-order-1-1.
 
 ## For David
 
@@ -686,7 +685,7 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 | fix-fix-verify-skips-providers-1-1 | done | 1 findings, fix task fix-fix-fix-verify-skips-providers-1-1-1 | .port/audits/fix-fix-verify-skips-providers-1-1.md |
 | fix-setup-js-compat-4 | done | 0 findings | .port/audits/fix-setup-js-compat-4.md |
 | fix-setup-js-compat-5 | done | 3 findings, fix task fix-fix-setup-js-compat-5-1 | .port/audits/fix-setup-js-compat-5.md |
-| fix-sqlite-answer-order-1 | running |  |  |
+| fix-sqlite-answer-order-1 | done | 2 findings, fix task fix-fix-sqlite-answer-order-1-1 | .port/audits/fix-sqlite-answer-order-1.md |
 | fix-verify-decisions-1 | done | 4 findings, fix task fix-fix-verify-decisions-1-1 | .port/audits/fix-verify-decisions-1.md |
 | fix-verify-golden-write-1 | done | 0 findings | .port/audits/fix-verify-golden-write-1.md |
 | fix-verify-skips-providers-1 | done | 4 findings, fix task fix-fix-verify-skips-providers-1-1 | .port/audits/fix-verify-skips-providers-1.md |
@@ -1015,9 +1014,6 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 
 ## Last events
 
-- 2026-12-05T15:51:32+01:00 finished task=sqlite-answer-order, state=done, outcome=DONE
-- 2026-12-05T15:51:32+01:00 audit-claim task=sqlite-answer-order, attempt=1
-- 2026-12-05T15:51:32+01:00 started task=audit:sqlite-answer-order, agent=3323
 - 2026-12-05T15:57:35+01:00 fix-added task=fix-sqlite-answer-order-1, source=sqlite-answer-order, findings=4
 - 2026-12-05T15:57:35+01:00 audit-done task=sqlite-answer-order, findings=4, fix=fix-sqlite-answer-order-1
 - 2026-12-05T15:57:35+01:00 finished task=audit:sqlite-answer-order, state=done, outcome=AUDITED
@@ -1045,3 +1041,6 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 - 2026-12-05T17:51:05+01:00 go project=pi-durable-rust
 - 2026-12-05T17:51:05+01:00 audit-claim task=fix-sqlite-answer-order-1, attempt=1
 - 2026-12-05T17:51:06+01:00 started task=audit:fix-sqlite-answer-order-1, agent=3327
+- 2026-12-05T17:57:08+01:00 fix-added task=fix-fix-sqlite-answer-order-1-1, source=fix-sqlite-answer-order-1, findings=2
+- 2026-12-05T17:57:08+01:00 audit-done task=fix-sqlite-answer-order-1, findings=2, fix=fix-fix-sqlite-answer-order-1-1
+- 2026-12-05T17:57:08+01:00 finished task=audit:fix-sqlite-answer-order-1, state=done, outcome=AUDITED
