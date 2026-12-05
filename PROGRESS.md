@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:01:43+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:15:31+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 275 done, 0 failed, 3 deferred, 3 running, 7 todo, of 288.
+Tasks: 276 done, 0 failed, 3 deferred, 2 running, 7 todo, of 288.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 49 of 60 done
+- Phase 5: 50 of 60 done
 
 ## Next
 
 Ready: d1-patch-6.
-Running: d1-patch-5 (agent 3295, slot 2), fix-d1-patch-4-1 (agent 3297, slot 3), fix-d4-pi-images-diff-1 (agent 3301, slot 1).
+Running: d1-patch-5 (agent 3295, slot 2), fix-d4-pi-images-diff-1 (agent 3301, slot 1).
 
 ## For David
 
@@ -142,10 +142,10 @@ Decided:
 
 ## Score
 
-After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
+After fix-d1-patch-4-1 at 2026-12-05T13:15:17+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
-- Differential tests: 253 of 253 passing.
+- Differential tests: 254 of 254 passing.
 - Scenarios: 48 of 48 match TypeScript end to end; checks 144 of 144, provider 48/48, storage 48/48, harness 48/48.
 
 | day | upstream passing | differential | scenario checks | landings |
@@ -154,7 +154,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 253 | 144 to 144 | 3 |
+| 2026-12-05 | 3189 to 3190 | 213 to 254 | 144 to 144 | 4 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -167,11 +167,11 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 | pi-ai | 671 | 669 | 597 | 2 | 72 | 55/55 |
 | pi-codemode | 109 | 102 | 102 | 7 | 0 | 0/0 |
 | pi-coding-agent | 269 | 189 | 183 | 80 | 6 | 0/0 |
-| pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 171/171 |
+| pi-durable | 1523 | 1523 | 1518 | 0 | 5 | 173/173 |
 | pi-mcp | 177 | 177 | 177 | 0 | 0 | 0/0 |
 | pi-schema | 329 | 288 | 286 | 41 | 2 | 8/8 |
 | pi-telemetry | 33 | 33 | 33 | 0 | 0 | 0/0 |
-| pi_yaml | 0 | 0 | 0 | 0 | 0 | 7/7 |
+| pi_yaml | 0 | 0 | 0 | 0 | 0 | 6/6 |
 
 ## Tests per crate
 
@@ -181,7 +181,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1651 | 0 | 1787 | 0 | 5 | 624 |
+| pi-durable | 1523 | 1651 | 0 | 1787 | 0 | 5 | 627 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -690,7 +690,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| sync-v1-8-0 | running |  |  |
+| sync-v1-8-0 | done | 0 findings | .port/audits/sync-v1-8-0.md |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
 | verify-golden-write | done | 0 findings | .port/audits/verify-golden-write.md |
@@ -978,6 +978,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 | fix-fix-codemode-execution-2-1 | 2026-12-04T07:34 | 1 | 3acb9fad7 |
 | sync-v1-8-0 | 2026-12-05T13:01 | 1 | 0943c0939 |
 | d4-pi-images-diff | 2026-12-05T12:51 | 1 | 731771766 |
+| fix-d1-patch-4-1 | 2026-12-05T13:15 | 1 | 77a931ebf |
 
 ## Failed and deferred
 
@@ -989,10 +990,6 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 
 ## Last events
 
-- 2026-12-05T12:13:27+01:00 started task=sync-v1-8-0, agent=3291
-- 2026-12-05T12:13:27+01:00 started task=d1-patch-4, agent=3292
-- 2026-12-05T12:13:27+01:00 started task=d4-pi-images-diff, agent=3293
-- 2026-12-05T12:34:39+01:00 done task=d1-patch-4, commit=b1fcf4373a7b48d273932c5d9f012fb3254a6002
 - 2026-12-05T12:34:39+01:00 finished task=d1-patch-4, state=done, outcome=DONE
 - 2026-12-05T12:34:39+01:00 claim task=d1-patch-5, slot=2, attempt=1
 - 2026-12-05T12:34:39+01:00 audit-claim task=d1-patch-4, attempt=1
@@ -1019,3 +1016,7 @@ After sync-v1-8-0 at 2026-12-05T13:00:49+01:00:
 - 2026-12-05T13:01:22+01:00 audit-claim task=sync-v1-8-0, attempt=1
 - 2026-12-05T13:01:23+01:00 started task=fix-d4-pi-images-diff-1, agent=3301
 - 2026-12-05T13:01:23+01:00 started task=audit:sync-v1-8-0, agent=3302
+- 2026-12-05T13:06:07+01:00 audit-done task=sync-v1-8-0, findings=0, fix=
+- 2026-12-05T13:06:07+01:00 finished task=audit:sync-v1-8-0, state=done, outcome=AUDITED
+- 2026-12-05T13:15:31+01:00 done task=fix-d1-patch-4-1, commit=77a931ebf645def20c0114cad5beef25bc48811a
+- 2026-12-05T13:15:31+01:00 finished task=fix-d1-patch-4-1, state=done, outcome=DONE

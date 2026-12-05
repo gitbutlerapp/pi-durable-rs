@@ -2147,3 +2147,8 @@
 {"time": "2026-12-05T13:01:22+01:00", "event": "audit-claim", "task": "sync-v1-8-0", "attempt": 1}
 {"time": "2026-12-05T13:01:23+01:00", "event": "started", "task": "fix-d4-pi-images-diff-1", "agent": 3301}
 {"time": "2026-12-05T13:01:23+01:00", "event": "started", "task": "audit:sync-v1-8-0", "agent": 3302}
+{"time": "2026-12-05T13:06:07+01:00", "event": "audit-done", "task": "sync-v1-8-0", "findings": 0, "fix": ""}
+{"time": "2026-12-05T13:06:07+01:00", "event": "finished", "task": "audit:sync-v1-8-0", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-05T13:15:31+01:00", "event": "done", "task": "fix-d1-patch-4-1", "commit": "77a931ebf645def20c0114cad5beef25bc48811a", "tests": ["(fix task, no upstream test files): workspace score at landing was 3190 of 3410 upstream cases passing (3275 ported, 135 skipped, 85 ignored, 6 patched)", "scenarios: 144/144 checks (main: 144/144); pi-durable: 254 of 254 differential"]}
+{"time": "2026-12-05T13:15:31+01:00", "event": "finished", "task": "fix-d1-patch-4-1", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-05T13:15:31+01:00", "event": "claim", "task": "d1-patch-6", "slot": 3, "attempt": 1}

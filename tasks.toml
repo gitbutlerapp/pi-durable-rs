@@ -11818,10 +11818,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py d1-patch-6"
 notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D1 a, change 6 of 6: hooks.each(name, invoke, task?), and beforeRequest hooks get model and streamOptions (harness/types.ts, generation.ts). The app's patch is ~/code/agent/server/patches/pi-durable.patch (read only; never edit ~/code/agent). PLAN.md \"The app's patch\" lists its six changes. d1-patch-layer set up patches/ (read patches/README.md and PORTING.md first). Do, as one landing: add patches/ts/06-*.patch to patches/series so the oracle runs the app's patched TypeScript for this change; implement the change in the Rust crates exactly as the patched TypeScript behaves (stored bytes and key order included, PORTING.md rules apply); update every upstream case, differential test, compat test and scenario recording this change affects as patches/README.md lists for it, with the patch-reason mechanism the layer task chose, never by loosening a comparison; add tests for the new behaviour, ported from the app's patch and its commits in ~/code/agent (read only, git log of server/patches) where they exist, otherwise compared with the patched oracle; re-record scenarios with scripts/record-scenarios.sh if the change alters them. Fill in this change's Rust commit in patches/README.md in a follow-up line of NOTES (the supervisor records it). Other d1-patch tasks may run at the same time on other files; rebase conflicts in shared files (types.ts ports, case-map, fixtures) are yours to resolve. Run scripts/golden-read.sh at the end: the app's database (written by the patched Node) must read and write back identically. This task may edit sync/case-map.toml and patches/. SUPERVISOR (2026-12-04 12:30): the port moves to upstream v1.8.0 (task sync-v1-8-0, running at the same time). packages/durable/src is identical at the pin and at v1.8.0, and the app's patch is now regenerated against 1.8.0, so patches/ts apply unchanged. If sync-v1-8-0 lands before you, rebase on it: the pin then comes from sync/state.toml, and the oracle and patched oracle build at v1.8.0 (scripts/oracle-build.sh). Keep load down: at most 5 parallel test copies, none while land.sh holds the lock."
-status = "todo"
-attempts = 0
+status = "running"
+attempts = 1
 agent = 0
-slot = 0
+slot = 3
 reason = ""
 minutes = 180
 
@@ -12338,10 +12338,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py fix-d1-patch-4-1"
 notes = "Fix the findings of the audit of d1-patch-4 (.port/audits/d1-patch-4.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [format-differs] crates/pi-durable/src/harness/generation.rs:1751: the patched TypeScript builds `{ ...settings.stream, cacheRetention: agent.cacheRetention }`, so when the harness's stream options have no `cacheRetention`, the key goes after every other key, such as `{\"deferred\":true,\"cacheRetention\":\"long\"}` in the generation and compaction checkpoints' `streamOptions`; Rust builds a `ConversationStreamOptions` struct, which always serializes `cacheRetention` before `deferred` (types.rs:1428-1430) and stores `{\"cacheRetention\":\"long\",\"deferred\":true}`. SUPERVISOR: the stored key order is what counts. Build the stream options as the patched TypeScript does (the harness's stream options in their key order, with cacheRetention set in place if already there, else appended last), and add a test that compares the stored checkpoint bytes with the patched oracle for both cases (stream options with and without cacheRetention). Check the same in the compaction checkpoint. Keep load down: at most 5 parallel test copies."
-status = "running"
+status = "done"
 attempts = 1
-agent = 3297
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 minutes = 180
 
