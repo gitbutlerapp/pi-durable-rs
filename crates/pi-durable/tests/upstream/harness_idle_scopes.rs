@@ -199,6 +199,40 @@ fn parker_task() -> JsonTask {
     )
 }
 
+/// Reads the context of conversation `read`, then sleeps until `until`, on `Wake` too when `signal`, and completes.
+/// For the app's tests of its patch change 5 ([`app_context_retention`]).
+fn deadline_parker_task() -> JsonTask {
+    define(
+        "test.idle.deadline-parker",
+        vec![
+            (
+                "run",
+                handler(|task, runtime, ctx| async move {
+                    let read = task.input["read"].as_u64().unwrap();
+                    runtime.context(ConversationId(read), &ctx, None).await?;
+                    let signal = task.input["signal"].as_bool().unwrap();
+                    commit_next(
+                        &runtime,
+                        &ctx,
+                        NextTaskState::Sleeping {
+                            checkpoint: json!({ "phase": "woke" }),
+                            until: task.input["until"].as_f64(),
+                            signals: signal.then(|| vec![wake_signal().key("go").unwrap()]),
+                        },
+                    )
+                    .await
+                }),
+            ),
+            (
+                "woke",
+                handler(|_task, runtime, ctx| async move {
+                    commit_next(&runtime, &ctx, completed(JsonValue::Null)).await
+                }),
+            ),
+        ],
+    )
+}
+
 fn idle_state(harness: &dyn Harness) -> IdleState {
     harness_impl(harness).expect("a Harness").idle_state()
 }
@@ -210,6 +244,7 @@ fn assert_idle(harness: &dyn Harness, expected: JsonValue) {
     assert_match_object(
         &json!({
             "contexts": state.contexts,
+            "contextBytes": state.context_bytes,
             "idleContexts": state.idle_contexts,
             "idleMismatches": state.idle_mismatches,
             "fullIdleChecks": state.full_idle_checks,
@@ -228,11 +263,13 @@ fn decline_background() -> SetTimer {
     })
 }
 
-/// MemoryStorage counting the entry rows each scan returns.
+/// MemoryStorage counting the entry rows each scan returns, in all and per conversation.
 #[derive(Default)]
 struct CountingStorage {
     memory: MemoryStorage,
     rows: AtomicUsize,
+    /// The rows per conversation, for the app's tests of its patch change 5 ([`app_context_retention`]).
+    scanned: Mutex<HashMap<ConversationId, usize>>,
 }
 
 #[async_trait]
@@ -320,6 +357,11 @@ impl Storage for CountingStorage {
             .scan_entries(query, limit, cursor, call_context)
             .await?;
         self.rows.fetch_add(page.items.len(), Ordering::SeqCst);
+        *self
+            .scanned
+            .lock()
+            .entry(query.conversation_id)
+            .or_default() += page.items.len();
         Ok(page)
     }
 
@@ -433,6 +475,8 @@ struct OpenOptions {
     clock: Option<Cell>,
     retention: Option<Cell>,
     timers: bool,
+    /// `settings.contextRetentionBytes`, for the app's tests of its patch change 5 ([`app_context_retention`]).
+    bytes: Option<f64>,
 }
 
 /// A commit through a conversation handle, its value taken back as `T`.
@@ -525,11 +569,13 @@ async fn open(options: OpenOptions) -> Opened {
     extension.tasks = Some(vec![
         AnyTask::new(work_task.clone()),
         AnyTask::new(parker_task()),
+        AnyTask::new(deadline_parker_task()),
     ]);
     registry
         .install(Arc::new(define_extension(extension)))
         .unwrap();
     let retention = options.retention.unwrap_or_else(|| Cell::new(600_000.0));
+    let bytes = options.bytes;
     let harness = <dyn Harness>::open(
         storage.clone(),
         HarnessOptions {
@@ -540,6 +586,7 @@ async fn open(options: OpenOptions) -> Opened {
             settings: Some(HarnessSettingsSource::Current(Arc::new(move || {
                 Some(HarnessSettings {
                     context_retention_ms: Some(retention.get()),
+                    context_retention_bytes: bytes,
                     ..HarnessSettings::default()
                 })
             }))),
@@ -820,6 +867,7 @@ mod idle_waiters_by_scope {
 mod kept_context_ranges {
     use super::*;
 
+    // patched: count a conversation whose live work is all parked as inactive, and as busy once it runs again: 05-context-retention: a conversation whose live work sleeps on signals with no deadline keeps no context
     #[tokio::test]
     async fn count_a_conversation_whose_live_work_is_all_parked_as_inactive_and_as_busy_once_it_runs_again()
      {
@@ -841,18 +889,20 @@ mod kept_context_ranges {
         .await;
         eventually(|| has_status(harness, parker, TaskStatus::Sleeping)).await;
         quiet().await;
-        // Not idle, as a wait for idleness says, but inactive: its context ages like an idle one's.
+        // Not idle, as a wait for idleness says, but inactive. With change 5 of the app's patch (05-context-retention)
+        // its live work sleeps on a signal with no deadline, so it keeps no context at all.
         let mut idle_x = pin!(started(x.wait_for_idle(&context())));
         assert!(!settled(idle_x.as_mut()).await);
         assert_idle(
             harness.as_ref(),
-            json!({ "contexts": 1, "idleContexts": 1, "idleMismatches": 0 }),
+            json!({ "contexts": 0, "contextBytes": 0, "idleContexts": 0, "idleMismatches": 0 }),
         );
         let running = opened.work("running", x.as_ref(), None).await;
         quiet().await;
+        // The running work reads no context, so none is kept again.
         assert_idle(
             harness.as_ref(),
-            json!({ "contexts": 1, "idleContexts": 0, "idleMismatches": 0 }),
+            json!({ "contexts": 0, "contextBytes": 0, "idleContexts": 0, "idleMismatches": 0 }),
         );
         opened.end("running", running).await;
         harness
@@ -1639,6 +1689,260 @@ mod wake {
                 at: Some(5_000.0),
             }
         );
+        harness.close(&context()).await.unwrap();
+    }
+}
+
+/// The app's tests of its patch change 5 (05-context-retention), not upstream cases. The first is ported from
+/// `server/test/contexts.ts` in the agent app (commit 8fdd5fa74, "Cap kept conversation contexts and drop them while
+/// waiting on the person"). The app's other test there runs its own server and `ask_user`; the first test here checks
+/// the same rule, and its 5ddc9b68e change for a deadline past the retention, on the scheduler alone. The last two
+/// match the patched TypeScript run on the same steps (the oracle build of `patches/series`), byte counts included.
+mod app_context_retention {
+    use pi_ai::providers::faux::{
+        FauxAssistantMessageOptions, FauxModelDefinition, FauxResponseStep,
+        RegisterFauxProviderOptions, faux_assistant_message,
+    };
+    use pi_ai::types::Message;
+    use pi_durable::entries::{ASSISTANT_ENTRY, USER_ENTRY};
+    use pi_durable::harness::types::{AgentChange, ModelRef, SubmissionDraft};
+
+    use super::*;
+    use crate::chat_support::{OpenChatOptions, chat_setup, open_chat};
+
+    const SEED_BYTES: usize = 100_000;
+
+    /// Ten user and assistant entry pairs of about `bytes` bytes in all.
+    async fn seed(tx: &dyn Tx, id: ConversationId, bytes: usize) -> Result<(), AbortReason> {
+        let filler = "x".repeat(bytes / 20);
+        for _pair in 0..10 {
+            let mut user = EntryDraft::new(USER_ENTRY.kind.clone());
+            user.model = Some(vec![
+                serde_json::from_value(
+                    json!({ "role": "user", "content": filler, "timestamp": 0 }),
+                )
+                .unwrap(),
+            ]);
+            tx.append_entry(id, user).await?;
+            let mut assistant = EntryDraft::new(ASSISTANT_ENTRY.kind.clone());
+            assistant.model = Some(vec![Message::Assistant(faux_assistant_message(
+                filler.as_str(),
+                FauxAssistantMessageOptions::default(),
+            ))]);
+            tx.append_entry(id, assistant).await?;
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn kept_contexts_stay_under_their_byte_limit_and_the_least_recently_used_goes_first() {
+        let setup = chat_setup(RegisterFauxProviderOptions {
+            models: Some(vec![FauxModelDefinition {
+                context_window: Some(100_000_000.0),
+                ..FauxModelDefinition::new("faux-1")
+            }]),
+            ..RegisterFauxProviderOptions::default()
+        });
+        setup.settings.lock().context_retention_bytes = Some(2.5 * SEED_BYTES as f64);
+        setup.faux.set_responses(
+            (0..6)
+                .map(|_| {
+                    FauxResponseStep::from(faux_assistant_message(
+                        "ok",
+                        FauxAssistantMessageOptions::default(),
+                    ))
+                })
+                .collect(),
+        );
+        let storage = Arc::new(CountingStorage::default());
+        let harness = open_chat(storage.clone(), &setup, OpenChatOptions::default())
+            .await
+            .unwrap()
+            .harness;
+        harness.resume().unwrap();
+        let mut conversations: Vec<Arc<dyn Conversation>> = Vec::new();
+        for _n in 0..3 {
+            conversations.push(
+                harness
+                    .create_conversation(
+                        ConversationCreateOptions {
+                            ownership: ConversationOwnership::Ownerless,
+                            agent: Some(AgentChange {
+                                model: Some(Some(ModelRef::new("faux", "faux-1"))),
+                                ..AgentChange::default()
+                            }),
+                            init: Some(Arc::new(|tx, id| seed(tx, id, SEED_BYTES).boxed())),
+                        },
+                        &context(),
+                    )
+                    .await
+                    .unwrap(),
+            );
+        }
+        let run = async |n: usize| -> usize {
+            let conversation = &conversations[n];
+            let scanned = || {
+                storage
+                    .scanned
+                    .lock()
+                    .get(&conversation.id())
+                    .copied()
+                    .unwrap_or(0)
+            };
+            let before = scanned();
+            let input: SubmissionDraft =
+                serde_json::from_value(json!({ "type": "input", "content": "hi" })).unwrap();
+            let submission = conversation.submit(input, &context()).await.unwrap();
+            submission.wait(&context()).await.unwrap();
+            conversation.wait_for_idle(&context()).await.unwrap();
+            scanned() - before
+        };
+        run(0).await;
+        run(1).await;
+        assert_eq!(idle_state(harness.as_ref()).contexts, 2, "both fit");
+        run(2).await;
+        let third = idle_state(harness.as_ref());
+        assert_eq!(third.contexts, 2, "the third pushes one out");
+        assert!(
+            third.context_bytes > 2 * SEED_BYTES && third.context_bytes * 2 <= 5 * SEED_BYTES,
+            "{} bytes",
+            third.context_bytes
+        );
+        assert_eq!(third.idle_mismatches, 0);
+        assert!(
+            run(2).await < 10,
+            "the most recently used one is still kept, so its run reads only new entries"
+        );
+        assert!(
+            run(0).await >= 20,
+            "the least recently used one went first, so its run reads every entry again"
+        );
+        assert!(run(2).await < 10, "and the one used since stays");
+        assert_eq!(idle_state(harness.as_ref()).contexts, 2);
+        harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn drops_the_context_of_a_conversation_sleeping_on_signals_past_the_retention_and_keeps_others()
+     {
+        let opened = open(OpenOptions {
+            clock: Some(Cell::new(1_000.0)),
+            retention: Some(Cell::new(60_000.0)),
+            ..OpenOptions::default()
+        })
+        .await;
+        let harness = &opened.harness;
+        let park = async |until: f64, signal: bool| {
+            let x = opened.conversation(2).await;
+            let x_id = x.id();
+            let id = commit(x.as_ref(), move |tx| {
+                async move {
+                    tx.create_task(
+                        &deadline_parker_task(),
+                        json!({ "read": x_id.0, "until": until, "signal": signal }),
+                        in_conversation(x_id),
+                    )
+                    .await
+                }
+                .boxed()
+            })
+            .await;
+            eventually(|| has_status(harness, id, TaskStatus::Sleeping)).await;
+            quiet().await;
+        };
+        // On a signal with a deadline past the retention: the kept context would expire before it wakes.
+        park(1_000.0 + 120_000.0, true).await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 0, "contextBytes": 0, "idleContexts": 0, "idleMismatches": 0 }),
+        );
+        // On a signal with a deadline within the retention: kept, aging as an idle one.
+        park(1_000.0 + 30_000.0, true).await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 1, "contextBytes": 166, "idleContexts": 1, "idleMismatches": 0 }),
+        );
+        // A plain sleep past the retention, on no signal: kept.
+        park(1_000.0 + 120_000.0, false).await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 2, "contextBytes": 332, "idleContexts": 2, "idleMismatches": 0 }),
+        );
+        harness.close(&context()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn keeps_contexts_within_the_byte_limit_idle_ones_dropped_first_least_recently_used_first()
+     {
+        // Each conversation's context, two notes, is 166 bytes: room for two.
+        let opened = open(OpenOptions {
+            bytes: Some(2.5 * 166.0),
+            ..OpenOptions::default()
+        })
+        .await;
+        let harness = &opened.harness;
+        let root = opened.root.as_ref();
+        let mut conversations = Vec::new();
+        for _n in 0..5 {
+            conversations.push(opened.conversation(2).await);
+        }
+        let [a, b, c, d, e] = &conversations[..] else {
+            unreachable!()
+        };
+        let wa = opened.work("a", a.as_ref(), Some(a.id())).await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 1, "contextBytes": 166, "idleContexts": 0, "idleMismatches": 0 }),
+        );
+        let rb = opened.work("rb", root, Some(b.id())).await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 2, "contextBytes": 332, "idleContexts": 1, "idleMismatches": 0 }),
+        );
+        // C's idle context pushes out B's, the least recently used idle one.
+        let rc = opened.work("rc", root, Some(c.id())).await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 2, "contextBytes": 332, "idleContexts": 1, "idleMismatches": 0 }),
+        );
+        // D's active context pushes out C's idle one before A's active one.
+        let wd = opened.work("d", d.as_ref(), Some(d.id())).await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 2, "contextBytes": 332, "idleContexts": 0, "idleMismatches": 0 }),
+        );
+        // With no idle one left, E's pushes out A's, the least recently used active one.
+        let we = opened.work("e", e.as_ref(), Some(e.id())).await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 2, "contextBytes": 332, "idleContexts": 0, "idleMismatches": 0 }),
+        );
+        let rows = || opened.storage.rows.load(Ordering::SeqCst);
+        let before = rows();
+        let rd = opened.work("rd", root, Some(d.id())).await;
+        assert_eq!(rows() - before, 0, "D's context is kept");
+        let before = rows();
+        let ra = opened.work("ra", root, Some(a.id())).await;
+        assert_eq!(
+            rows() - before,
+            2,
+            "A's context went, so its read scans every entry again"
+        );
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 2, "contextBytes": 332, "idleContexts": 0, "idleMismatches": 0 }),
+        );
+        for (name, id) in [
+            ("a", wa),
+            ("rb", rb),
+            ("rc", rc),
+            ("d", wd),
+            ("e", we),
+            ("rd", rd),
+            ("ra", ra),
+        ] {
+            opened.end(name, id).await;
+        }
         harness.close(&context()).await.unwrap();
     }
 }

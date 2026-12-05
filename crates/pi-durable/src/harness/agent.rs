@@ -169,6 +169,9 @@ pub fn resolve_settings(settings: Option<&HarnessSettings>) -> Settings {
         context_retention_ms: settings
             .and_then(|settings| settings.context_retention_ms)
             .unwrap_or(DEFAULT_CONTEXT_RETENTION_MS),
+        context_retention_bytes: settings
+            .and_then(|settings| settings.context_retention_bytes)
+            .unwrap_or(f64::INFINITY),
         document_retention_ms: document_retention(
             settings.and_then(|settings| settings.document_retention_ms),
         ),

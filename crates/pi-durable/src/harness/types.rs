@@ -1634,8 +1634,12 @@ pub struct HarnessSettings {
     pub follow_up_mode: Option<QueueMode>,
     /// How long an inactive conversation keeps its last context read in memory, so its next run reads only newer
     /// entries. Inactive: idle, or with all its live work parked (sleeping, waiting, or holding an outcome). Active
-    /// conversations always keep it; `0` drops it once the conversation is inactive.
+    /// conversations always keep it; `0` drops it once the conversation is inactive. One whose live work sleeps on
+    /// signals with no deadline or one past the retention, such as an answer from a person, keeps none while it sleeps.
     pub context_retention_ms: Option<f64>,
+    /// How many bytes of entries, as JSON, the kept contexts hold together at most; past it the least recently read or
+    /// extended ones are dropped first. Default: no limit.
+    pub context_retention_bytes: Option<f64>,
     /// How long a loaded document that no watch observes stays in memory after its last read or write; the next
     /// access loads it from Storage. Observed documents always stay. Default ten minutes; `0` drops one right after
     /// use; `f64::INFINITY` keeps them. Anything else that is not a number of milliseconds means the default.
@@ -1689,6 +1693,7 @@ pub struct Settings {
     pub steering_mode: QueueMode,
     pub follow_up_mode: QueueMode,
     pub context_retention_ms: f64,
+    pub context_retention_bytes: f64,
     pub document_retention_ms: f64,
     pub after_failed_run: AfterFailedRun,
     pub restart_limit: f64,

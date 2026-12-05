@@ -5261,9 +5261,11 @@ mod tests {
                 *CANCELLED.lock(),
                 vec![("parker".to_owned(), Some(json!({ "job": "j-1" })))]
             );
+            // The test clock ticks once per read: 121 counts the read of `#sleepsOnSignals()` (change 5 of the app's
+            // patch, 05-context-retention) when the parked call leaves the conversation inactive.
             assert_eq!(
                 stored(root.as_ref()).await[3],
-                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":120}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
+                r#"{"model":[{"role":"toolResult","toolCallId":"call-p","toolName":"parker","content":[{"type":"text","text":"<harness>\n[error] Tool parker was aborted\n</harness>"}],"isError":true,"durationMs":0,"timestamp":121}],"data":{"diagnostics":[{"severity":"error","code":"aborted","message":"Tool parker was aborted"}]},"kind":"pi.tool-result","id":13,"conversationId":1,"byTaskId":12}"#
             );
             assert_eq!(stored(root.as_ref()).await.len(), 4);
             assert!(opened.reports.lock().is_empty());

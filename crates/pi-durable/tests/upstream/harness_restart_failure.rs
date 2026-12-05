@@ -1956,10 +1956,11 @@ mod the_restart_limit_on_the_normal_path_11139 {
                 // One generation round with one tool call, no more often than before the restart limit applied to every kind
                 // (#11327: 49; group commit coalesces some reconcile passes).
                 let per_round = (resolutions() - before) as f64 / rounds as f64;
-                // Upstream's bound, and the count it has at the pin, 35 per round on every run: Rust resolves the
-                // settings exactly where upstream does.
+                // Upstream's bound, and the count the oracle's TypeScript has, 45 per round on every run: Rust resolves
+                // the settings exactly where it does. The pin has 35; patch 05-context-retention adds the reads of
+                // `#sleepsOnSignals()` and `#contextRetentionBytes()`.
                 assert!(per_round <= 49.0, "{per_round} resolutions per round");
-                assert_eq!(per_round, 35.0, "resolutions per round");
+                assert_eq!(per_round, 45.0, "resolutions per round");
                 harness.close(&context()).await.unwrap();
             })
             .await;

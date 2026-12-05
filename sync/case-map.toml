@@ -28845,10 +28845,12 @@ file = "packages/durable/test/harness-generation.test.ts"
 scope = ["generation"]
 title = "resolves settings over the built-in defaults"
 line = 555
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_generation::generation::resolves_settings_over_the_built_in_defaults"
+patch = "05-context-retention"
+reason = "the resolved settings gain contextRetentionBytes, Infinity by default"
 
 [[case]]
 file = "packages/durable/test/harness-generation.test.ts"
@@ -33707,10 +33709,12 @@ file = "packages/durable/test/harness-idle-scopes.test.ts"
 scope = ["kept context ranges"]
 title = "count a conversation whose live work is all parked as inactive, and as busy once it runs again"
 line = 269
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_idle_scopes::kept_context_ranges::count_a_conversation_whose_live_work_is_all_parked_as_inactive_and_as_busy_once_it_runs_again"
+patch = "05-context-retention"
+reason = "a conversation whose live work sleeps on signals with no deadline keeps no context"
 
 [[case]]
 file = "packages/durable/test/harness-idle-scopes.test.ts"

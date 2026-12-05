@@ -1563,6 +1563,7 @@ pub(crate) mod generation {
         harness.close(&context()).await.unwrap();
     }
 
+    // patched: resolves settings over the built-in defaults: 05-context-retention: the resolved settings gain contextRetentionBytes, Infinity by default
     #[test]
     fn resolves_settings_over_the_built_in_defaults() {
         let settings = resolve_settings(None);
@@ -1593,6 +1594,8 @@ pub(crate) mod generation {
         assert_eq!(json_of(&settings.steering_mode), json!("one-at-a-time"));
         assert_eq!(json_of(&settings.follow_up_mode), json!("one-at-a-time"));
         assert_eq!(settings.context_retention_ms, 600_000.0);
+        // With change 5 of the app's patch (05-context-retention): no byte limit by default.
+        assert_eq!(settings.context_retention_bytes, f64::INFINITY);
         // `documentRetentionMs: expect.any(Number)`.
         let _: f64 = settings.document_retention_ms;
         assert_eq!(json_of(&settings.after_failed_run), json!("keep"));

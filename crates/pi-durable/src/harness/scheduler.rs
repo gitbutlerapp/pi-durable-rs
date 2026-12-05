@@ -490,6 +490,7 @@ pub struct IndexSizes {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct IdleState {
     pub contexts: usize,
+    pub context_bytes: usize,
     pub idle_contexts: usize,
     pub idle_mismatches: usize,
     pub full_idle_checks: usize,
@@ -507,6 +508,11 @@ struct KeptContext {
     range: ContextRange,
     idle_since: Option<f64>,
     expires_at: Option<f64>,
+    /// `range_bytes()` of `range`, set by `keep_context()`.
+    bytes: usize,
+    /// The bytes of each entry of `range`, so each entry is measured once while a range that holds it is kept, as
+    /// upstream's `ENTRY_BYTES` keeps them per entry object.
+    entry_bytes: HashMap<EntryId, usize>,
 }
 
 /// An armed timer and when it fires (`#expiry`, `#timer`).
@@ -565,6 +571,8 @@ struct State {
     /// only newer entries. `idle_since` is the Harness time it was first seen idle. Derived and never persisted;
     /// dropped at the first idle check after `settings.contextRetentionMs` of idleness, and at close.
     contexts: JsMap<ConversationId, KeptContext>,
+    /// Bytes of the entries of every kept context, for `settings.contextRetentionBytes`.
+    context_bytes: usize,
     /// The idle kept contexts by `idle_since`, oldest first: the expiry order, so neither an expiry nor finding the
     /// next one scans `contexts`. Kept sorted also when the Harness clock goes back (see `mark_idle`).
     idle_order: JsMap<ConversationId, f64>,
@@ -1543,15 +1551,8 @@ impl TaskScheduler {
         let ObservedCommit::Stored { changes, .. } = publication else {
             return;
         };
-        // Read outside the state lock, as it is the host's, once per idle kept range with an expiry that the commit
-        // appended to, in the order upstream's `#advanceContexts()` reads it.
-        let now: HashMap<ConversationId, f64> = self
-            .with_state(|state| state.expiry_checks(changes))
-            .into_iter()
-            .map(|conversation_id| (conversation_id, (self.now)()))
-            .collect();
+        self.advance_contexts(changes);
         let (changed, dirty) = self.with_state(|state| {
-            state.advance_contexts(changes, now);
             let mut updated: Vec<Arc<AnyTaskRecord>> = Vec::new();
             let mut failed: Vec<TaskId> = Vec::new();
             let mut changed = false;
@@ -1739,31 +1740,13 @@ impl State {
         true
     }
 
-    /// Extend each kept context range with the entries a stored commit appended to its conversation, so a later read
-    /// needs no Storage scan. Entries are published in ID order.
-    /// The conversations whose kept range `advance_contexts()` checks for expiry, which reads the clock: idle ranges
-    /// with an expiry that `changes` append entries to, in the order of their first entry.
-    fn expiry_checks(&self, changes: &[CommitChange]) -> IndexSet<ConversationId> {
-        let mut checks = IndexSet::new();
-        for change in changes {
-            let CommitChange::Table(TableCommitChange::Entry { value }) = change else {
-                continue;
-            };
-            if self
-                .contexts
-                .get(&value.conversation_id)
-                .is_some_and(|kept| kept.idle_since.is_some() && kept.expires_at.is_some())
-            {
-                checks.insert(value.conversation_id);
-            }
-        }
-        checks
-    }
-
-    /// `now` holds the clock read for each conversation `expiry_checks()` named.
-    fn advance_contexts(&mut self, changes: &[CommitChange], now: HashMap<ConversationId, f64>) {
+    /// The entries `changes` append to each conversation with a kept context, in the order of their first entry.
+    fn appended_entries(
+        &self,
+        changes: &[CommitChange],
+    ) -> Option<IndexMap<ConversationId, Vec<EntryRecord>>> {
         if self.contexts.is_empty() {
-            return;
+            return None;
         }
         let mut appended: Option<IndexMap<ConversationId, Vec<EntryRecord>>> = None;
         for change in changes {
@@ -1779,27 +1762,67 @@ impl State {
                 .or_default()
                 .push(value.clone());
         }
-        let Some(appended) = appended else { return };
+        appended
+    }
+}
+
+/// What `advance_contexts()` found for one kept range, before the host reads it needs.
+enum Advance {
+    /// No range is kept for the conversation, or none is left.
+    Gone,
+    /// Kept, idle with an expiry: the check reads the clock.
+    CheckExpiry,
+    /// Kept, with no expiry to check.
+    Extend,
+}
+
+impl TaskScheduler {
+    /// Extend each kept context range with the entries a stored commit appended to its conversation, so a later read
+    /// needs no Storage scan. Entries are published in ID order. The clock and the settings are read outside the state
+    /// lock, as they are the host's, one conversation after the other, where upstream's `#advanceContexts()` reads
+    /// them: the clock for an idle range's expiry, then the byte limit for each range it keeps.
+    fn advance_contexts(&self, changes: &[CommitChange]) {
+        let Some(appended) = self.with_state(|state| state.appended_entries(changes)) else {
+            return;
+        };
         for (conversation_id, entries) in appended {
-            let kept = &self.contexts[&conversation_id];
-            // An idle range past its retention is dropped here too: entry-only commits do not run `settle_idle()`, and
-            // a host may decline the expiry timer. `expires_at` was fixed when it went idle, so no settings are read
-            // here.
-            if kept.idle_since.is_some()
-                && kept
-                    .expires_at
-                    .is_some_and(|at| now.get(&conversation_id).is_some_and(|now| at <= *now))
-            {
-                self.drop_context(conversation_id);
-                continue;
-            }
-            match advance_range(&kept.range, &entries) {
-                None => self.drop_context(conversation_id),
-                Some(range) => {
-                    if let Some(kept) = self.contexts.get_mut(&conversation_id) {
-                        kept.range = range;
-                    }
+            // Keeping an earlier conversation's range may have dropped this one past the byte limit.
+            let found = self.with_state(|state| match state.contexts.get(&conversation_id) {
+                None => Advance::Gone,
+                Some(kept) if kept.idle_since.is_some() && kept.expires_at.is_some() => {
+                    Advance::CheckExpiry
                 }
+                Some(_) => Advance::Extend,
+            });
+            let now = match found {
+                Advance::Gone => continue,
+                Advance::CheckExpiry => Some((self.now)()),
+                Advance::Extend => None,
+            };
+            let advanced = self.with_state(|state| {
+                let kept = state.contexts.get(&conversation_id)?;
+                // An idle range past its retention is dropped here too: entry-only commits do not run `settle_idle()`,
+                // and a host may decline the expiry timer. `expires_at` was fixed when it went idle, so no settings are
+                // read here.
+                if let (Some(now), Some(expires_at)) = (now, kept.expires_at)
+                    && expires_at <= now
+                {
+                    state.drop_context(conversation_id);
+                    return None;
+                }
+                match advance_range(&kept.range, &entries) {
+                    None => {
+                        state.drop_context(conversation_id);
+                        None
+                    }
+                    Some(range) => Some((range, kept.idle_since, kept.expires_at)),
+                }
+            });
+            if let Some((range, idle_since, expires_at)) = advanced {
+                let limit = self.context_retention_bytes();
+                self.with_state(|state| {
+                    state.keep_context(conversation_id, range, idle_since, expires_at, limit);
+                });
             }
         }
     }
@@ -1811,6 +1834,12 @@ impl TaskScheduler {
         (self.settings)().context_retention_ms
     }
 
+    /// `settings.contextRetentionBytes`. Upstream reads 0 when the host's settings throw, as for
+    /// `#contextRetentionMs()`; they cannot here.
+    fn context_retention_bytes(&self) -> f64 {
+        (self.settings)().context_retention_bytes
+    }
+
     /// After task changes below the conversations in `scopes` (every conversation when `None`): resolve their idle
     /// waiters and the Harness-wide ones, drop the kept contexts whose idle period passed the retention, then start or
     /// end the idle periods of the kept contexts in `scopes`. A task change can change the idleness only of the
@@ -1818,7 +1847,7 @@ impl TaskScheduler {
     fn settle_idle(&self, scopes: Option<IndexSet<ConversationId>>) {
         let now = (self.now)();
         let retention = self.context_retention_ms();
-        self.with_state(|state| {
+        let ids = self.with_state(|state| {
             let all = scopes.is_none() || state.unknowns_changed;
             state.unknowns_changed = false;
             if all {
@@ -1827,34 +1856,47 @@ impl TaskScheduler {
             state.resolve_idle_waiters(if all { None } else { scopes.as_ref() });
             // Expired first: a context past its retention is dropped even when the same commit makes it busy again.
             state.expire_contexts(now, retention);
-            let ids: Vec<ConversationId> = match (&scopes, all) {
-                (Some(scopes), false) => scopes.iter().copied().collect(),
+            match (&scopes, all) {
+                (Some(scopes), false) => scopes.iter().copied().collect::<Vec<_>>(),
                 _ => state.contexts.keys().copied().collect(),
-            };
-            for conversation_id in ids {
-                let Some(kept) = state.contexts.get(&conversation_id) else {
-                    continue;
-                };
-                let idle_since = kept.idle_since;
-                if !state.inactive(conversation_id) {
-                    if idle_since.is_none() {
-                        continue;
-                    }
-                    if let Some(kept) = state.contexts.get_mut(&conversation_id) {
-                        kept.idle_since = None;
-                    }
-                    state.idle_order.shift_remove(&conversation_id);
-                } else if retention <= 0.0 {
-                    state.drop_context(conversation_id);
-                } else if idle_since.is_none() {
-                    if let Some(kept) = state.contexts.get_mut(&conversation_id) {
-                        kept.idle_since = Some(now);
-                        kept.expires_at = Some(now + retention);
-                    }
-                    state.mark_idle(conversation_id, now);
-                }
             }
         });
+        for conversation_id in ids {
+            // `Some(idle_since)` when the kept context's conversation is inactive with a retention, which
+            // `sleeps_on_signals()` checks next.
+            let inactive = self.with_state(|state| {
+                let kept = state.contexts.get(&conversation_id)?;
+                let idle_since = kept.idle_since;
+                if !state.inactive(conversation_id) {
+                    if idle_since.is_some() {
+                        if let Some(kept) = state.contexts.get_mut(&conversation_id) {
+                            kept.idle_since = None;
+                        }
+                        state.idle_order.shift_remove(&conversation_id);
+                    }
+                    return None;
+                }
+                if retention <= 0.0 {
+                    state.drop_context(conversation_id);
+                    return None;
+                }
+                Some(idle_since)
+            });
+            let Some(idle_since) = inactive else { continue };
+            // Read outside the state lock, as they are the host's, where upstream's `#sleepsOnSignals()` reads them.
+            let kept_until = (self.now)() + self.context_retention_ms();
+            self.with_state(|state| {
+                if state.sleeps_on_signals(conversation_id, kept_until) {
+                    state.drop_context(conversation_id);
+                } else if idle_since.is_none()
+                    && let Some(kept) = state.contexts.get_mut(&conversation_id)
+                {
+                    kept.idle_since = Some(now);
+                    kept.expires_at = Some(now + retention);
+                    state.mark_idle(conversation_id, now);
+                }
+            });
+        }
         self.schedule_expiry();
     }
 }
@@ -1911,8 +1953,84 @@ impl State {
 
     /// Forget a kept context, idle or not, and its place in the expiry order.
     fn drop_context(&mut self, conversation_id: ConversationId) {
-        self.contexts.shift_remove(&conversation_id);
+        if let Some(kept) = self.contexts.shift_remove(&conversation_id) {
+            self.context_bytes -= kept.bytes;
+        }
         self.idle_order.shift_remove(&conversation_id);
+    }
+
+    /// Whether a live task of the conversation sleeps on signals, which can take any time, with no deadline or one
+    /// past `kept_until`, the end of the retention from now.
+    fn sleeps_on_signals(&self, conversation_id: ConversationId, kept_until: f64) -> bool {
+        let mut sleeps = false;
+        self.walk_down(
+            conversation_node(conversation_id),
+            None,
+            false,
+            None,
+            &mut |Reached { node, live, .. }| {
+                if let Some(live) = live
+                    && !node.background
+                    && let TaskState::Sleeping { until, signals, .. } = &live.state
+                    && (until.is_none()
+                        || (signals.as_ref().is_some_and(|signals| !signals.is_empty())
+                            && until.is_some_and(|until| until > kept_until)))
+                {
+                    sleeps = true;
+                    return ControlFlow::Break(());
+                }
+                ControlFlow::Continue(())
+            },
+        );
+        sleeps
+    }
+
+    /// Keep a context as the most recently used, then drop others past `limit`, the byte limit: idle ones first,
+    /// which no run needs soon, then active ones, least recently used first in each.
+    fn keep_context(
+        &mut self,
+        conversation_id: ConversationId,
+        range: ContextRange,
+        idle_since: Option<f64>,
+        expires_at: Option<f64>,
+        limit: f64,
+    ) {
+        let previous = self.contexts.shift_remove(&conversation_id);
+        let cache = match previous {
+            Some(previous) => {
+                self.context_bytes -= previous.bytes;
+                previous.entry_bytes
+            }
+            None => HashMap::new(),
+        };
+        let (bytes, entry_bytes) = range_bytes(&range, &cache);
+        self.contexts.insert(
+            conversation_id,
+            KeptContext {
+                range,
+                idle_since,
+                expires_at,
+                bytes,
+                entry_bytes,
+            },
+        );
+        self.context_bytes += bytes;
+        for idle in [true, false] {
+            let ids: Vec<ConversationId> = self
+                .contexts
+                .iter()
+                .filter(|(_, other)| other.idle_since.is_some() == idle)
+                .map(|(id, _)| *id)
+                .collect();
+            for id in ids {
+                if self.context_bytes as f64 <= limit {
+                    return;
+                }
+                if id != conversation_id {
+                    self.drop_context(id);
+                }
+            }
+        }
     }
 }
 
@@ -3148,6 +3266,7 @@ impl TaskScheduler {
             state.task_waiters.reject_all(error.clone());
             state.idle_waiters.reject_all(error);
             state.contexts.clear();
+            state.context_bytes = 0;
             state.idle_order.clear();
             (state.expiry.take(), state.timer.take())
         });
@@ -3736,6 +3855,7 @@ impl TaskScheduler {
             }
             IdleState {
                 contexts: state.contexts.len(),
+                context_bytes: state.context_bytes,
                 idle_contexts: idle,
                 idle_mismatches: mismatches,
                 full_idle_checks: state.full_idle_checks,
@@ -5740,34 +5860,54 @@ impl InvocationRuntime {
             let ended = this.invocation.ended();
             // The settings and the clock are read where upstream's `this.#contextRetentionMs()` and `this.#now()` read
             // them, outside the state's lock as they are host code: the retention once when the range is kept for an
-            // idle conversation, then the clock for a new idle period (`kept?.idleSince ?? this.#now()`), then the
-            // retention once more for its expiry. `Some((expiring, new_period))` when it is kept idle.
+            // idle conversation, then the clock and the retention for `#sleepsOnSignals()`, then the clock for a new
+            // idle period (`kept?.idleSince ?? this.#now()`), then the retention once more for its expiry, then the
+            // byte limit for `#keepContext()`. `Some((expiring, new_period))` when it is kept idle, `None` inside
+            // when it is kept active.
             let kept_idle = range.as_ref().and_then(|range| {
                 scheduler.with_state(|state| {
                     let kept = state.contexts.get(&conversation_id);
                     let keeps = !state.closing
                         && !ended
-                        && kept.is_none_or(|kept| kept.range.bounds.tail <= range.bounds.tail)
-                        && state.inactive(conversation_id);
+                        && kept.is_none_or(|kept| kept.range.bounds.tail <= range.bounds.tail);
                     keeps.then(|| {
-                        let new_period = kept.is_none_or(|kept| kept.idle_since.is_none());
-                        let expiring =
-                            new_period || kept.is_some_and(|kept| kept.expires_at.is_none());
-                        (expiring, new_period)
+                        state.inactive(conversation_id).then(|| {
+                            let new_period = kept.is_none_or(|kept| kept.idle_since.is_none());
+                            let expiring =
+                                new_period || kept.is_some_and(|kept| kept.expires_at.is_none());
+                            (expiring, new_period)
+                        })
                     })
                 })
             });
             let retention = match kept_idle {
-                Some(_) => scheduler.context_retention_ms(),
-                None => 0.0,
+                Some(Some(_)) => scheduler.context_retention_ms(),
+                _ => 0.0,
             };
+            let kept_until = match kept_idle {
+                Some(Some(_)) if retention > 0.0 => {
+                    (scheduler.now)() + scheduler.context_retention_ms()
+                }
+                _ => f64::INFINITY,
+            };
+            let sleeps = matches!(kept_idle, Some(Some(_)))
+                && retention > 0.0
+                && scheduler
+                    .with_state(|state| state.sleeps_on_signals(conversation_id, kept_until));
             let now = match kept_idle {
-                Some((_, true)) if retention > 0.0 => Some((scheduler.now)()),
+                Some(Some((_, true))) if retention > 0.0 && !sleeps => Some((scheduler.now)()),
                 _ => None,
             };
             let expiry_retention = match kept_idle {
-                Some((true, _)) if retention > 0.0 => scheduler.context_retention_ms(),
+                Some(Some((true, _))) if retention > 0.0 && !sleeps => {
+                    scheduler.context_retention_ms()
+                }
                 _ => retention,
+            };
+            let limit = match kept_idle {
+                Some(None) => scheduler.context_retention_bytes(),
+                Some(Some(_)) if retention > 0.0 && !sleeps => scheduler.context_retention_bytes(),
+                _ => f64::INFINITY,
             };
             let expiry = scheduler.with_state(|state| {
                 // Keep it unless the invocation ended or a concurrent read already kept a newer range.
@@ -5781,18 +5921,11 @@ impl InvocationRuntime {
                 }
                 // A read of another, idle conversation starts or continues its retention period.
                 if !state.inactive(conversation_id) {
-                    state.contexts.insert(
-                        conversation_id,
-                        KeptContext {
-                            range,
-                            idle_since: None,
-                            expires_at: None,
-                        },
-                    );
+                    state.keep_context(conversation_id, range, None, None, limit);
                     state.idle_order.shift_remove(&conversation_id);
                     return false;
                 }
-                if retention <= 0.0 {
+                if retention <= 0.0 || sleeps {
                     return false;
                 }
                 // An idle period that already started keeps its expiry and its place; a new one starts now. Nothing
@@ -5805,13 +5938,12 @@ impl InvocationRuntime {
                     (Some(_), Some(expires_at)) => expires_at,
                     _ => idle_since + expiry_retention,
                 };
-                state.contexts.insert(
+                state.keep_context(
                     conversation_id,
-                    KeptContext {
-                        range,
-                        idle_since: Some(idle_since),
-                        expires_at: Some(expires_at),
-                    },
+                    range,
+                    Some(idle_since),
+                    Some(expires_at),
+                    limit,
                 );
                 if kept_since.is_none() {
                     state.mark_idle(conversation_id, idle_since);
@@ -6508,6 +6640,43 @@ fn with_restarts(record: &mut AnyTaskRecord, restarts: u32) {
         );
     }
     record.restarts = Some(restarts);
+}
+
+/// About the bytes of a context range's entries as JSON, each entry measured once: `cache` holds the bytes of the
+/// entries measured for the range kept before, and the bytes of this range's entries are returned with the total.
+fn range_bytes(
+    range: &ContextRange,
+    cache: &HashMap<EntryId, usize>,
+) -> (usize, HashMap<EntryId, usize>) {
+    let mut bytes = 0;
+    let mut sizes = HashMap::with_capacity(range.entries.len());
+    for entry in &range.entries {
+        let size = match cache.get(&entry.id) {
+            Some(size) => *size,
+            None => json_bytes(&serde_json::to_value(entry).expect("an entry serializes")),
+        };
+        sizes.insert(entry.id, size);
+        bytes += size;
+    }
+    (bytes, sizes)
+}
+
+/// About the length of a JSON value as text, counted as upstream's `jsonBytes()` counts it: strings and keys in UTF-16
+/// code units with no escapes, every number, boolean and null as 8.
+fn json_bytes(value: &serde_json::Value) -> usize {
+    match value {
+        serde_json::Value::String(text) => pi_js::utf16_len(text) + 2,
+        serde_json::Value::Array(items) => {
+            2 + items.iter().map(|item| json_bytes(item) + 1).sum::<usize>()
+        }
+        serde_json::Value::Object(fields) => {
+            2 + fields
+                .iter()
+                .map(|(key, value)| pi_js::utf16_len(key) + 4 + json_bytes(value))
+                .sum::<usize>()
+        }
+        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => 8,
+    }
 }
 
 /// A live task that holds no invocation while it waits: sleeping, waiting, or holding its outcome.
