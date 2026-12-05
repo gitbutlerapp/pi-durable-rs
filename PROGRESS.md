@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:31:51+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T13:32:03+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 277 done, 0 failed, 3 deferred, 2 running, 6 todo, of 288.
+Tasks: 278 done, 0 failed, 3 deferred, 1 running, 6 todo, of 288.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 51 of 60 done
+- Phase 5: 52 of 60 done
 
 ## Next
 
 Ready: none.
-Running: d1-patch-6 (agent 3305, slot 3), fix-d4-pi-images-diff-1 (agent 3301, slot 1).
+Running: d1-patch-6 (agent 3305, slot 3).
 
 ## For David
 
@@ -981,6 +981,7 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 | sync-v1-8-0 | 2026-12-05T13:01 | 1 | 0943c0939 |
 | d4-pi-images-diff | 2026-12-05T12:51 | 1 | 731771766 |
 | fix-d1-patch-4-1 | 2026-12-05T13:15 | 1 | 77a931ebf |
+| fix-d4-pi-images-diff-1 | 2026-12-05T13:32 | 1 | f99fcaf4a |
 
 ## Failed and deferred
 
@@ -992,8 +993,6 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 
 ## Last events
 
-- 2026-12-05T12:42:34+01:00 audit-done task=d1-patch-4, findings=1, fix=fix-d1-patch-4-1
-- 2026-12-05T12:42:34+01:00 finished task=audit:d1-patch-4, state=done, outcome=AUDITED
 - 2026-12-05T12:51:07+01:00 done task=d4-pi-images-diff, commit=7317717661e91d482b27d700e04ccba87cd5fb89
 - 2026-12-05T12:51:07+01:00 finished task=d4-pi-images-diff, state=done, outcome=DONE
 - 2026-12-05T12:51:07+01:00 claim task=fix-d1-patch-4-1, slot=3, attempt=1
@@ -1022,3 +1021,5 @@ After fix-d4-pi-images-diff-1 at 2026-12-05T13:31:48+01:00:
 - 2026-12-05T13:22:55+01:00 finished task=d1-patch-5, state=done, outcome=DONE
 - 2026-12-05T13:22:55+01:00 audit-claim task=d1-patch-5, attempt=1
 - 2026-12-05T13:31:51+01:00 started task=audit:d1-patch-5, agent=3307
+- 2026-12-05T13:32:03+01:00 done task=fix-d4-pi-images-diff-1, commit=f99fcaf4a82d267fddb2b8e66ca46d6cbfeff1b4
+- 2026-12-05T13:32:03+01:00 finished task=fix-d4-pi-images-diff-1, state=done, outcome=DONE
