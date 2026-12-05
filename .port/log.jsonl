@@ -2120,3 +2120,7 @@
 {"time": "2026-12-05T12:13:27+01:00", "event": "started", "task": "sync-v1-8-0", "agent": 3291}
 {"time": "2026-12-05T12:13:27+01:00", "event": "started", "task": "d1-patch-4", "agent": 3292}
 {"time": "2026-12-05T12:13:27+01:00", "event": "started", "task": "d4-pi-images-diff", "agent": 3293}
+{"time": "2026-12-05T12:34:39+01:00", "event": "done", "task": "d1-patch-4", "commit": "b1fcf4373a7b48d273932c5d9f012fb3254a6002", "tests": ["(no upstream test files for this task): 0 of 0 cases ported. Patch 04 changes no upstream case. Workspace score: upstream cases 3189 of 3409 passing (3274 ported, 135 skipped, 85 ignored, 6 patched)", "scenarios: 144/144 checks (main: 144/144); pi-durable: 213 of 213 differential"]}
+{"time": "2026-12-05T12:34:39+01:00", "event": "finished", "task": "d1-patch-4", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-05T12:34:39+01:00", "event": "claim", "task": "d1-patch-5", "slot": 2, "attempt": 1}
+{"time": "2026-12-05T12:34:39+01:00", "event": "audit-claim", "task": "d1-patch-4", "attempt": 1}

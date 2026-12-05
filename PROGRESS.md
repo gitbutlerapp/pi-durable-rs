@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:13:27+01:00; do not edit.
+Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:34:39+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 272 done, 0 failed, 3 deferred, 3 running, 8 todo, of 286.
+Tasks: 273 done, 0 failed, 3 deferred, 2 running, 8 todo, of 286.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 46 of 58 done
+- Phase 5: 47 of 58 done
 
 ## Next
 
 Ready: d1-patch-5, d1-patch-6.
-Running: d1-patch-4 (agent 3292, slot 2), sync-v1-8-0 (agent 3291, slot 1), d4-pi-images-diff (agent 3293, slot 3).
+Running: sync-v1-8-0 (agent 3291, slot 1), d4-pi-images-diff (agent 3293, slot 3).
 
 ## For David
 
@@ -140,7 +140,7 @@ Decided:
 
 ## Score
 
-After d1-patch-3 at 2026-12-04T08:41:30+01:00:
+After d1-patch-4 at 2026-12-05T12:34:28+01:00:
 
 - Upstream cases: 3189 of 3409 passing; 3274 ported, 135 skipped, 85 ignored.
 - Differential tests: 213 of 213 passing.
@@ -152,6 +152,7 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
+| 2026-12-05 | 3189 to 3189 | 213 to 213 | 144 to 144 | 1 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -178,7 +179,7 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 | pi-ai | 649 | 828 | 2 | 1010 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
 | pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
-| pi-durable | 1523 | 1649 | 0 | 3 | 0 | 0 | 583 |
+| pi-durable | 1523 | 1651 | 0 | 1787 | 0 | 5 | 583 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
 | pi-telemetry | 33 | 54 | 0 | 54 | 0 | 0 | 2 |
@@ -585,6 +586,7 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
+| d1-patch-4 | todo |  |  |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
@@ -964,6 +966,7 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 | d1-patch-layer | 2026-12-04T07:20 | 2 | 4c3153785 |
 | d1-patch-1 | 2026-12-04T08:06 | 1 | d27c71f3a |
 | d1-patch-3 | 2026-12-04T08:42 | 2 | ba52a84f6 |
+| d1-patch-4 | 2026-12-05T12:34 | 1 | b1fcf4373 |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
 | fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
@@ -980,8 +983,6 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 
 ## Last events
 
-- 2026-12-04T08:33:19+01:00 for-david task=fix-durable-env-node-tests-2, item=fseventsd uses about 100% CPU and 4.1 GB RSS all the time, even with no tests running. While it is like this, FSEvents events arrive 1 to 9 s late or not at all, and upstream's 3 s wait in expectChange can't always pass. Restarting fseventsd needs root or a reboot, and only David can do that or find which program loads it.
-- 2026-12-04T08:33:19+01:00 finished task=fix-durable-env-node-tests-2, state=done, outcome=DONE
 - 2026-12-04T08:33:20+01:00 claim task=d1-patch-5, slot=1, attempt=1
 - 2026-12-04T08:33:20+01:00 audit-claim task=fix-durable-env-node-tests-2, attempt=1
 - 2026-12-04T08:41:31+01:00 started task=d1-patch-5, agent=3178
@@ -1010,3 +1011,5 @@ After d1-patch-3 at 2026-12-04T08:41:30+01:00:
 - 2026-12-05T12:13:27+01:00 started task=sync-v1-8-0, agent=3291
 - 2026-12-05T12:13:27+01:00 started task=d1-patch-4, agent=3292
 - 2026-12-05T12:13:27+01:00 started task=d4-pi-images-diff, agent=3293
+- 2026-12-05T12:34:39+01:00 done task=d1-patch-4, commit=b1fcf4373a7b48d273932c5d9f012fb3254a6002
+- 2026-12-05T12:34:39+01:00 finished task=d1-patch-4, state=done, outcome=DONE
