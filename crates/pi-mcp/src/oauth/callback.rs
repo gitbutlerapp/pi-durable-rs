@@ -1,4 +1,4 @@
-//! Port of packages/mcp/src/oauth/callback.ts at upstream 0b251093e.
+//! Port of packages/mcp/src/oauth/callback.ts at upstream 867444aa6.
 //!
 //! Deviations:
 //! - The server is hyper on a tokio listener. `close()` aborts the accept loop and with it every connection,
@@ -228,8 +228,10 @@ impl OAuthCallbackServer {
                 .sender
                 .send(Err(McpOAuthError::message("OAuth callback server closed")));
         }
-        // A browser may keep an unused connection open (a preconnect or a spare keep-alive socket) for
-        // minutes. Responses have been sent by now, so drop them.
+        // close() only stops accepting new connections and calls back once every connection has ended. A
+        // browser may keep a connection open that has not sent a request (a preconnect or a spare keep-alive
+        // socket), and Node does not count it as idle. Waiting for it can take minutes. The callback page has
+        // been sent by now, so drop them all.
         let server = self.server.lock().take();
         if let Some(server) = server {
             server.abort();

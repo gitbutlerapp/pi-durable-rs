@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/sqlite-commit.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/sqlite-commit.test.ts at upstream 867444aa6.
 //!
 //! `SqliteStorage.commit()` over its batch path (src/storage/sqlite/commit.rs): random batch calls compared against
 //! the memory reference storage, and the statement count of a call, which must not grow with its batches.

@@ -1,7 +1,10 @@
-//! Port of packages/chord/test/sqlite/helpers.ts at upstream 0b251093e.
+//! Port of packages/chord/test/sqlite/helpers.ts at upstream 867444aa6.
 //!
 //! Not ported: durableObjectStorage: a stand-in for Cloudflare's Durable Object storage, which only the Cloudflare
 //! adapter's tests (out of scope: Cloudflare Workers runtime) use.
+//! Not ported: `listCounting`, `visitCounting` and their helpers `reads`, `LIST_PLACEHOLDER`, `listSlots`, `OWN_FROM`,
+//! `visiting`: facades counting the list values and rows a read reaches, which only Chord's store tests (out of scope,
+//! PLAN.md section 2) and their own test file, sqlite/helpers.test.ts, use.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

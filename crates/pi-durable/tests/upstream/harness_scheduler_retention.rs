@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/harness-scheduler-retention.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/harness-scheduler-retention.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - Tasks are typed over JSON (`Task<JsonValue, JsonValue, JsonValue, ()>`). The gates, run counts and caught

@@ -1,7 +1,7 @@
 # pi-images.wasm
 
 `pi-images.wasm` is the file of the same name from the npm package `@earendil-works/pi-images` 0.1.1, the version
-upstream pi pins at 0b251093e (`node_modules/@earendil-works/pi-images/pi-images.wasm` after `npm ci` in
+upstream pi pins at 0b251093e and at v1.8.0 (867444aa6; the same sha256) (`node_modules/@earendil-works/pi-images/pi-images.wasm` after `npm ci` in
 `.cache/upstream/<pin>/`; package-lock integrity
 `sha512-VJ9BmagUew162uPN8fpHbqeCwNmAzrolbrTtssw8L+Lt+U6MKPjadfGywrLrj1XMxLD56kEXID+2fS6sQYjmvw==`). It is copied
 unchanged, so every image decodes and encodes to the bytes TypeScript gets, and traps where TypeScript's instance

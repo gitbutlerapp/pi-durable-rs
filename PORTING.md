@@ -14,6 +14,12 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   (`//! Port of <upstream path> at upstream <pin>.`, minus the stub sentence) and keep the `pub mod`/`mod` lines the
   scaffold wrote in `lib.rs`, `mod.rs` and `main.rs` files. Never add or remove modules: if you think a file is
   missing, it belongs to another task or is out of scope (`sync/paths.toml` says which).
+- The `<pin>` of a file's first line is the upstream commit the file follows, as nine hex digits. The port follows the
+  upstream release the agent app runs (docs/decisions-for-david.md, D2), whose commit is the `[pin]` of
+  `sync/state.toml`; every script and `crates/pi-oracle` read the pin there. A sync to a new release sets the header
+  of each file it ports, or whose upstream file changed without a change to port, to the new commit; the other files
+  keep theirs, since upstream did not change them. check-task.py checks only that the line starts with
+  `//! Port of `, so files at different commits pass.
 - Keep upstream's order of declarations and its names in Rust casing (`defineDoc` is `define_doc`, `HarnessOptions`
   stays `HarnessOptions`). The sync agents later port upstream diffs hunk by hunk; a file that follows upstream's
   structure makes that mechanical.

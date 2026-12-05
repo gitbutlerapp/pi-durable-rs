@@ -5,8 +5,8 @@ gitignores that directory: `npm --prefix packages/ai run hydrate-model-data` (`n
 --data-only`) fetches the public model catalogs and writes one `<provider>.json` per provider plus `.manifest.json`.
 The Rust port does not port the generator (PLAN.md, section 6) and reads these files instead.
 
-- Upstream commit: 0b251093e152f0c5c2f022c1df5d287b3ad156d8
-- Hydrated: 2026-12-01T22:16:08.762Z (`generatedAt` in `.manifest.json`)
+- Upstream commit: 867444aa64f64a5dd69efe74a620530fa5fd37ea (v1.8.0)
+- Hydrated: 2026-12-05T11:15:46.141Z (`generatedAt` in `.manifest.json`)
 - Made by: `scripts/oracle-build.sh`, which hydrates into `.cache/upstream/<pin>/packages/ai/src/providers/data/`
 
 Each `<provider>.json` maps an API name to its models, keyed `<kind>:<model id>` with kind `chat`, `image` or

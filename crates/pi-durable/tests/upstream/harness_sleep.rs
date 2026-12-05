@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/harness-sleep.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/harness-sleep.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - Tasks are typed over JSON (`Task<JsonValue, JsonValue, JsonValue, ()>`); `null` input is `JsonValue::Null`.
@@ -673,6 +673,10 @@ mod sleeping_tasks {
     #[tokio::test]
     async fn arms_a_foreground_timer_the_host_declines_with_settimeout_reporting_it_once() {
         let nap = nap(10.0);
+        // The harness's clock stands still until a timer was armed: a nap is due 10 ms after its start on it, so it waits
+        // for a timer however late a loaded machine resumes it (ERNDL-1412: on the real clock both naps were due before
+        // they were scheduled, armed nothing and reported nothing).
+        let clock = Clock::new(1_000.0);
         let OpenedTasks {
             harness, reports, ..
         } = open(
@@ -680,6 +684,7 @@ mod sleeping_tasks {
             &[&nap],
             OpenTasksOptions {
                 set_timer: Some(Arc::new(|_callback, _delay, _options| Ok(None))),
+                now: Some(clock.now()),
                 ..OpenTasksOptions::default()
             },
         )
@@ -687,6 +692,8 @@ mod sleeping_tasks {
         let first = start_nap(harness.as_ref(), &nap).await;
         let second = start_nap(harness.as_ref(), &nap).await;
         harness.resume().unwrap();
+        eventually(|| !reports.lock().is_empty()).await;
+        clock.set(2_000.0);
         assert_eq!(
             outcome(harness.as_ref(), first).await["status"],
             "completed"

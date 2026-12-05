@@ -1,10 +1,10 @@
-//! Port of packages/chord/test/support.ts at upstream 0b251093e.
+//! Port of packages/chord/test/support.ts at upstream 867444aa6.
 //!
 //! Partial: only `expectCollected` and what it uses.
 //! Not ported: `counted`, `settledHeap`, `metered`, `delivered`, `framesOf`, `changesOf`, `valuesOf`, `failLive`,
 //! `Restartable`, `StoreRestartable`, `restartable`, `storeRestartable`, `loaded`, `loadedPlugins`, `memoryStore`,
-//! `compileCountingStore`, `faultyDatabase`, `faultyStore`, `holdNextCommit`, `tableOwner`, `tableIn`, `rejection`,
-//! `fakeTimers`, `flushed`, `failures`, `linked`, `RawPeer`, `partValue`, `CODECS`, `testCodec`, `forEachCodec`,
+//! `compileCountingStore`, `listCountingStore`, `visitCountingStore`, `faultyDatabase`, `faultyStore`,
+//! `holdNextCommit`, `tableOwner`, `tableIn`, `rejection`, `fakeTimers`, `flushed`, `failures`, `linked`, `RawPeer`, `partValue`, `CODECS`, `testCodec`, `forEachCodec`,
 //! `grantedOf`, `countVersionReads`, `tickOf`, `wireNames`, `rawLinked`, `tickLabel`, `transported`, the notes, match
 //! and ticker fixtures, `ticking`, `recorder`, `until`, `waitLive`, `addNote`, `rawProvider`, `rawParent`,
 //! `statesOf`, `bindNext`, `bindHold`, `instancesOf`, `relayed`, `rawWorkers`, `incarnationOf`, `countInflated`,

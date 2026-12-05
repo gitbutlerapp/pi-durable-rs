@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/task-support.ts at upstream 0b251093e.
+//! Port of packages/durable/test/task-support.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - `Deferred<T>`'s `promise` is a shared future of `Result<T, AbortReason>`, so several callers can await it, as
@@ -6,8 +6,10 @@
 //! - `aborted(signal)` resolves with `Err(signal.reason)` once the signal aborts; its `Ok` type is free, so a handler
 //!   can return it, as a `Promise<never>` fits any return type.
 //! - `eventually()` takes a check returning a `bool` or a `BoxFuture<bool>` ([`Condition`]), the two forms
-//!   upstream's `() => boolean | Promise<boolean>` allows. It panics with upstream's message when the condition is not
-//!   reached, which fails the test as upstream's rejection does.
+//!   upstream's `() => boolean | Promise<boolean>` allows. It has no bound of its own, as upstream's, whose hang guard
+//!   is the case's timeout (vitest's `testTimeout`, 120 s). libtest has no timeout per case, so `eventually()` keeps
+//!   that guard itself: once it has waited 120 s of real time it fails the case with vitest's message, and the panic
+//!   hook of `pending_setup.rs` names the waits under way.
 //! - `settled(promise)` takes a pinned `MaybeDone` of the future: a Rust future runs only while polled, so `settled`
 //!   polls it through the flush, and the caller can await it or take its output afterwards, as a promise keeps its
 //!   result.
@@ -21,6 +23,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use futures::FutureExt;
 use futures::channel::oneshot;
@@ -39,6 +42,8 @@ use pi_js::AbortReason;
 use pi_js::abort::AbortSignal;
 use pi_telemetry::TelemetryContext;
 
+use crate::pending::pending_wait;
+use crate::pending_setup;
 use crate::session_support::{context, flush};
 
 /// The promise of a [`Deferred`].
@@ -115,20 +120,26 @@ impl<'a> Condition<'a> for BoxFuture<'a, bool> {
     }
 }
 
-/// Flush macrotask turns until `check` holds.
+/// The hang guard of a case, vitest's `testTimeout` in upstream's vitest.config.ts.
+const TEST_TIMEOUT: Duration = Duration::from_millis(120_000);
+
+/// Flushes macrotask turns until `check` holds; no bound of its own (a count of turns raced the machine's speed under
+/// load: the case's timeout is the hang guard, and names this wait).
 #[track_caller]
 pub fn eventually<'a, C: Condition<'a>>(
     mut check: impl FnMut() -> C + 'a,
 ) -> impl Future<Output = ()> + 'a {
     let location = std::panic::Location::caller();
     async move {
-        for _attempt in 0..200 {
-            if check().holds().await {
-                return;
+        pending_setup::setup();
+        let _done = pending_wait(|| "eventually".to_owned(), location);
+        let started = Instant::now();
+        while !check().holds().await {
+            if started.elapsed() > TEST_TIMEOUT {
+                panic!("Test timed out in {}ms.", TEST_TIMEOUT.as_millis());
             }
             flush().await;
         }
-        panic!("Condition was not reached (eventually at {location})");
     }
 }
 

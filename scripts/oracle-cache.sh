@@ -15,8 +15,8 @@ set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-pin="$(sed -n 's/^pin = "\(.*\)"$/\1/p' "$root/tasks.toml" | head -1)"
-[[ -n "$pin" ]] || { echo "oracle-cache: no pin in $root/tasks.toml" >&2; exit 2; }
+pin="$(sed -n '/^\[pin\]/,/^\[/s/^commit = "\(.*\)"$/\1/p' "$root/sync/state.toml" | head -1)"
+[[ -n "$pin" ]] || { echo "oracle-cache: no pin in $root/sync/state.toml" >&2; exit 2; }
 
 series="$root/patches/series"
 unpatched=0

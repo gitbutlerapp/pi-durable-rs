@@ -8,7 +8,7 @@ set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-pin="$(sed -n 's/^pin = "\(.*\)"$/\1/p' "$root/tasks.toml" | head -1)"
+pin="$(sed -n '/^\[pin\]/,/^\[/s/^commit = "\(.*\)"$/\1/p' "$root/sync/state.toml" | head -1)"
 # The pin with the patches of patches/series (scripts/oracle-cache.sh); PI_ORACLE_CACHE picks another build.
 cache="$("$root/scripts/oracle-cache.sh")"
 [[ -n "${PI_PORT_DEV_ENV:-}" ]] || . "$root/scripts/dev-env.sh"

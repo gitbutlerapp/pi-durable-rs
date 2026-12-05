@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/env-node.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/env-node.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - Spies on `FileHandle.prototype` methods and the `FailingSpillExecutionEnv` subclass are test hooks of one
@@ -1466,7 +1466,8 @@ mod nodeexecutionenv_shell {
 
     #[tokio::test]
     async fn cleanup_terminates_active_shell_processes() {
-        tokio::time::timeout(Duration::from_secs(20), async {
+        // The case's hang guard, vitest's testTimeout (120 s).
+        tokio::time::timeout(Duration::from_millis(120_000), async {
             let dir = create_temp_dir();
             let env = node_env(&root_of(&dir));
             let execution = env.exec("touch started; sleep 60".into(), None, context());

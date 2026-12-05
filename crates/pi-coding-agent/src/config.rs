@@ -1,4 +1,4 @@
-//! Port of packages/coding-agent/src/config.ts at upstream 0b251093e.
+//! Port of packages/coding-agent/src/config.ts at upstream 867444aa6.
 //!
 //! Not ported: `isBunBinary`, `isBunRuntime`, `isBundledNode`: there is no JavaScript runtime to detect.
 //! Not ported: `InstallMethod`, `SelfUpdateCommand`, `SelfUpdatePackageTarget`, `detectInstallMethod`,
@@ -16,7 +16,7 @@
 //! Deviations from upstream:
 //! - Upstream reads `name`, `version` and `piConfig` from the package.json of the running package. The Rust port
 //!   has no package.json: the constants are the values packages/coding-agent/package.json has at the pin
-//!   (`@earendil-works/pi-coding-agent`, `1.7.0`, `piConfig.configDir` `.pi`, no `piConfig.name`).
+//!   (`@earendil-works/pi-coding-agent`, `1.8.0`, `piConfig.configDir` `.pi`, no `piConfig.name`).
 //! - `normalizePath` throws for an invalid file URL, so [`expand_tilde_path`], [`get_agent_dir`] and the paths under
 //!   it return its [`FileUrlToPathError`].
 //! - `os.homedir()` is `std::env::home_dir()`, which reads `HOME` first as Node does.
@@ -35,7 +35,7 @@ pub const APP_NAME: &str = "pi";
 /// `APP_NAME` when `piConfig.name` is set, else `"π"`.
 pub const APP_TITLE: &str = "π";
 pub const CONFIG_DIR_NAME: &str = ".pi";
-pub const VERSION: &str = "1.7.0";
+pub const VERSION: &str = "1.8.0";
 
 // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
 /// `${APP_NAME.toUpperCase()}_CODING_AGENT_DIR`.

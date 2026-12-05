@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/harness-view-run.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/harness-view-run.test.ts at upstream 867444aa6.
 //!
 //! What a renderer sees of a run through the conversation view: the transcript window and `pi.live`, every change a
 //! commit makes, rebuilt from operations alone. This replaced the event stream (`watchEvents`, #11327).

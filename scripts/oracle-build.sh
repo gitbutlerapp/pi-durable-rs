@@ -24,8 +24,8 @@ set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 mirror="${PI_MIRROR:-$HOME/code/pi}"
-pin="$(sed -n 's/^pin = "\(.*\)"$/\1/p' "$root/tasks.toml" | head -1)"
-[[ -n "$pin" ]] || { echo "oracle-build: no pin in $root/tasks.toml"; exit 2; }
+pin="$(sed -n '/^\[pin\]/,/^\[/s/^commit = "\(.*\)"$/\1/p' "$root/sync/state.toml" | head -1)"
+[[ -n "$pin" ]] || { echo "oracle-build: no pin in $root/sync/state.toml"; exit 2; }
 
 [[ -n "${PI_PORT_DEV_ENV:-}" ]] || . "$root/scripts/dev-env.sh"
 

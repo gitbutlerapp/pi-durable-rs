@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/codemode.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/codemode.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - The sandbox whose `start` upstream replaces to count VM starts is [`CountingSandbox`], a `CodemodeSandboxStart`
@@ -1904,8 +1904,11 @@ mod durable_code_mode {
     #[tokio::test]
     async fn times_a_script_out_across_a_restart_without_admitting_new_calls() {
         let chat = codemode_chat(Vec::new());
-        // The Harness clock and the VM's timeout follow a clock the test moves: the 300 ms pass only in `between`, as
-        // upstream's 400 ms wait between the two Harnesses, and never while the first VM runs, however slow the host.
+        // The deadline passes while the Harness is closed, on its clock, which the restart moves a minute past it: on the
+        // wall clock a 300 ms deadline also ran out before a loaded machine reached the script's first call, and the case
+        // waited for that call forever (ERNDL-1412).
+        // Upstream's clock is the wall clock plus the skipped time; here the Harness clock and the VM's timeout follow a
+        // clock only the test moves, so the minute passes only in `between`, never while the first VM runs.
         let clock = ManualClock::new(1_700_000_000_000.0);
         *chat.sandbox.clock.lock() = Some(clock.clone());
         chat.setup.set_now({
@@ -1914,10 +1917,10 @@ mod durable_code_mode {
         });
         let restarted = restart(
             &chat,
-            r#"// @options: {"timeout_ms": 300}
+            r#"// @options: {"timeout_ms": 60000}
 			await tools.hold({}); await tools.echo({ text: "late" });"#,
             step(move |_, _| {
-                clock.advance(400.0);
+                clock.advance(120_000.0);
                 async {}
             }),
             None,

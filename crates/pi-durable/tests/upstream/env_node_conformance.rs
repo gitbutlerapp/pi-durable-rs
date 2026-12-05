@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/env-node-conformance.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/env-node-conformance.test.ts at upstream 867444aa6.
 //!
 //! `registerEnvConformance` registers the env conformance suite twice: under `describe("NodeExecutionEnv
 //! conformance")` and under `describe("NodeExecutionEnv conformance with polling watches")`. Rust's test harness

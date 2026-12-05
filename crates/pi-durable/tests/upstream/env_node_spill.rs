@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/env-node-spill.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/env-node-spill.test.ts at upstream 867444aa6.
 //!
 //! Upstream mocks `node:fs` so that the spill stream has a high-water mark of one byte and delays every write by
 //! 600 ms, and counts the writes the stream refused. Rust gives the environment a `before_spill_write` test hook
@@ -25,7 +25,8 @@ mod nodeexecutionenv_spill_backpressure {
     #[tokio::test]
     async fn keeps_inherited_stdio_open_past_the_exit_grace_period_while_a_spill_write_is_pending()
     {
-        tokio::time::timeout(Duration::from_secs(10), async {
+        // The case's hang guard, vitest's testTimeout (120 s).
+        tokio::time::timeout(Duration::from_millis(120_000), async {
             let root = tempfile::Builder::new()
                 .prefix("pi-durable-env-spill-")
                 .tempdir()

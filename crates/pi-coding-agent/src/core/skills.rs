@@ -1,4 +1,8 @@
-//! Port of packages/coding-agent/src/core/skills.ts at upstream 0b251093e.
+//! Port of packages/coding-agent/src/core/skills.ts at upstream 867444aa6.
+//!
+//! Not ported: `copyString`: upstream copies a skill's name and description so that V8 does not keep the whole
+//! SKILL.md alive behind a sliced string (#12649). A Rust `String` owns its bytes, and `loadSkillFromFile` already
+//! builds the name and description as owned copies of the parsed frontmatter.
 //!
 //! Deviations from upstream:
 //! - The `ignore` package is the `ignore` crate's gitignore matcher, case insensitive as `ignore()` is by default.

@@ -1,4 +1,4 @@
-//! Port of packages/ai/test/oauth-callback-server.test.ts at upstream 0b251093e.
+//! Port of packages/ai/test/oauth-callback-server.test.ts at upstream 867444aa6.
 //!
 //! `nativeFetch` is a reqwest client without proxies. Upstream's `afterEach` closes the servers a test started;
 //! here each server closes when the test drops it. The cases that send requests hold the target's environment lock
@@ -372,6 +372,83 @@ mod oauth_callback_server {
         let error = error.downcast::<std::io::Error>().unwrap();
         assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
         drop(blocker);
+    }
+
+    // #12724
+    #[tokio::test]
+    async fn closes_a_browser_s_unused_connection_so_a_later_login_on_the_same_port_gets_its_callback()
+     {
+        use tokio::io::AsyncReadExt;
+
+        let _env = crate::env_lock::lock_env_async().await;
+        let first = Arc::new(
+            start(OAuthCallbackServerOptions {
+                state: Some("state-1".into()),
+                ..options()
+            })
+            .await,
+        );
+        let port = url::Url::parse(&first.redirect_uri)
+            .unwrap()
+            .port()
+            .unwrap();
+        let mut spare = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let wait = tokio::spawn({
+            let first = first.clone();
+            async move {
+                let result = first.wait().await;
+                first.close();
+                result
+            }
+        });
+        let response = page(
+            native_fetch(&callback_url(
+                &first.redirect_uri,
+                &[("code", "first"), ("state", "state-1")],
+            ))
+            .await,
+        )
+        .await;
+        // close() runs as soon as wait() settles; the page must still arrive in full.
+        assert_eq!(response.status, 200);
+        assert!(response.body.contains("Signed in to Example."));
+        assert_eq!(
+            wait.await.unwrap().unwrap().as_deref(),
+            Some("completed:first")
+        );
+        let closed = async {
+            let mut buffer = [0u8; 1];
+            // A read that ends (0 bytes) or fails: the server dropped the connection.
+            let _ = spare.read(&mut buffer).await;
+            "closed"
+        };
+        let timeout = async {
+            tokio::time::sleep(std::time::Duration::from_millis(2000)).await;
+            "still open"
+        };
+        let outcome = tokio::select! {
+            outcome = closed => outcome,
+            outcome = timeout => outcome,
+        };
+        assert_eq!(outcome, "closed");
+
+        let second = start(OAuthCallbackServerOptions {
+            port,
+            state: Some("state-2".into()),
+            ..options()
+        })
+        .await;
+        native_fetch(&callback_url(
+            &second.redirect_uri,
+            &[("code", "second"), ("state", "state-2")],
+        ))
+        .await;
+        assert_eq!(
+            second.wait().await.unwrap().as_deref(),
+            Some("completed:second")
+        );
     }
 }
 

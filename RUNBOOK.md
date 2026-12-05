@@ -4,7 +4,8 @@ How the port of phases 0 to 5 (PLAN.md section 7) runs. David says "go" in the s
 coding agents on small tasks, four at a time, each in its own git worktree, until every task is done or blocked. He
 says "stop" to pause it and "go" to continue. Nothing waits on David: what needs him goes into `PROGRESS.md`.
 
-The port doesn't touch the agent app, `~/code/pi`, upstream's repository or GitHub, and doesn't move the upstream pin.
+The port doesn't touch the agent app, `~/code/pi`, upstream's repository or GitHub. Only a sync task moves the upstream
+pin ("After the port").
 
 ## Go and stop
 
@@ -25,7 +26,7 @@ The supervisor never edits `~/code/pi`, even though it is the chat's project dir
 
 ## Tasks
 
-`tasks.toml` holds 117 tasks of about an hour each, generated once from upstream at the pin `0b251093e` by
+`tasks.toml` holds 117 tasks of about an hour each, generated once from upstream at the first pin `0b251093e` by
 `generate-tasks.mjs` (kept in `tools/`). Every upstream file at the pin is in exactly one task or has a class and a
 reason in `sync/paths.toml`. A task starts when its dependencies are done, highest `priority` first (the length of the
 chain waiting on it). Each task names its upstream files, their Rust paths, its check command and notes;
@@ -152,16 +153,34 @@ For the supervisor and every agent, repeated in AGENTS.md and every prompt:
 ## After the port
 
 When every task is done or deferred, `cargo test --workspace` passes and `scripts/golden-read.sh` passes against a
-fresh copy of the app database, PROGRESS.md says the daily upstream sync (PLAN.md section 8) can start. Until then
-`sync/state.toml` keeps every crate at the pin, and go refuses to start if it moved.
+fresh copy of the app database, PROGRESS.md says the port is done.
 
-The sync carries the app's patch along (`patches/README.md`, "Sync"). For each upstream commit it ports, it first
-checks that every patch in `patches/ts/` still applies with `scripts/patches.sh check` on the new pin. A patch upstream
-took (its hunks apply in reverse, or upstream's change does the same) leaves `patches/series` and `patches/ts/`, its
-patched rows go back to passing, and its Rust change stays as upstream's. A patch that no longer applies is rebased on
-the new upstream by hand, in TypeScript first, then the oracle is rebuilt (`scripts/oracle-build.sh`) and the Rust
-follows the rebased patch. `scripts/oracle-build.sh --unpatched` builds upstream alone, to check the port against
-upstream as it is.
+The port follows the upstream release the agent app runs, not upstream's main (docs/decisions-for-david.md, D2). The
+pin is the `[pin]` of `sync/state.toml`, which every script and `crates/pi-oracle` read; `[crates]` gives the commit
+each crate follows, the pin for every crate. It moves only when the app moves to a new release, in one sync task per
+release: task sync-v1-8-0 moved it from `0b251093e` (main of 2026-12-01) to v1.8.0 (`867444aa6`). `tasks.toml`'s
+`pin` line is the supervisor's copy, which it updates after the sync lands, and `scripts/tasks.py` preflight checks
+that the two agree. Nothing in the repository is tagged; David tags and pushes.
+
+A sync to a new release, as one landing:
+
+1. `git -C ~/code/pi diff <pin> <release> -- packages` (read only), each changed and new file checked against
+   `sync/paths.toml`: a new file gets a `[[file]]` row or a `[[rule]]` with a class and reason, a changed declaration
+   copied into a Rust file of another task (the rows with `functions`) is ported there.
+2. Move `sync/state.toml` and the `pin` of `sync/paths.toml` to the release, build the oracle there (step 4), and
+   write `sync/cases.json` again from the release's test files with `node scripts/sync-cases.mjs` (the case
+   extractor of `tools/generate-tasks.mjs`); `python3 scripts/case-map.py --write` then updates
+   `sync/case-map.toml`.
+3. Port every in-scope change, source and tests, and set the header line of each Rust file it ports to the release's
+   commit (PORTING.md, "Files"). Refresh `crates/pi-ai/data/` from the new build (its SOURCE.md) and check the wasm
+   files' sha256 against the build's `node_modules`.
+4. Build the oracle at the release (`scripts/oracle-build.sh`, `--unpatched`, and `--series patches/series-all`),
+   record every scenario again (`scripts/record-scenarios.sh`) and name each expected file that changed.
+5. Carry the app's patch (`patches/README.md`, "Sync"): `scripts/patches.sh check` and `check-orders` at the new pin,
+   `scripts/patches.sh compare-app` against the app's patch of the release, and `sync/checklist.md`.
+6. Run `scripts/golden-read.sh`.
+
+`scripts/oracle-build.sh --unpatched` builds upstream alone, to check the port against upstream as it is.
 
 ## Estimate
 

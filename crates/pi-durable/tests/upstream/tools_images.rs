@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/tools-images.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/tools-images.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - Photon's processor is not ported (PLAN.md, "Images"): the processor-less tests that use one to resize use the

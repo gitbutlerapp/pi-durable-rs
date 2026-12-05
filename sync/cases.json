@@ -1,5 +1,5 @@
 {
- "pin": "0b251093e152f0c5c2f022c1df5d287b3ad156d8",
+ "pin": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
  "files": {
   "packages/schema/test/builders.test.ts": [
    {
@@ -3859,7 +3859,7 @@
     ],
     "title": "is invisible to a replica: tracker edits anywhere, appendText, splices and reorders",
     "dynamic": false,
-    "line": 268,
+    "line": 265,
     "upstream_skip": false
    },
    {
@@ -3868,7 +3868,7 @@
     ],
     "title": "is invisible to a replica: leaf edits of list elements between splices and reorders of the list",
     "dynamic": false,
-    "line": 292,
+    "line": 285,
     "upstream_skip": false
    },
    {
@@ -3877,7 +3877,7 @@
     ],
     "title": "is invisible to a replica: a root array",
     "dynamic": false,
-    "line": 321,
+    "line": 310,
     "upstream_skip": false
    },
    {
@@ -3886,7 +3886,7 @@
     ],
     "title": "is invisible to a replica: diffRevisions between arbitrary values",
     "dynamic": false,
-    "line": 337,
+    "line": 322,
     "upstream_skip": false
    },
    {
@@ -3895,7 +3895,7 @@
     ],
     "title": "a leaf set in an array element, a splice before it, the same path set again",
     "dynamic": false,
-    "line": 363,
+    "line": 344,
     "upstream_skip": false
    },
    {
@@ -3904,7 +3904,7 @@
     ],
     "title": "`t` then `a`, and appends around a trim",
     "dynamic": false,
-    "line": 378,
+    "line": 359,
     "upstream_skip": false
    },
    {
@@ -3913,7 +3913,7 @@
     ],
     "title": "an object `s` at a parent, then leaf sets below it",
     "dynamic": false,
-    "line": 394,
+    "line": 375,
     "upstream_skip": false
    },
    {
@@ -3922,7 +3922,7 @@
     ],
     "title": "an ancestor primitive `s` between leaf ops below it",
     "dynamic": false,
-    "line": 414,
+    "line": 395,
     "upstream_skip": false
    },
    {
@@ -3931,7 +3931,7 @@
     ],
     "title": "deletes, moves and splices shift what a path names",
     "dynamic": false,
-    "line": 439,
+    "line": 420,
     "upstream_skip": false
    },
    {
@@ -3940,7 +3940,7 @@
     ],
     "title": "keys of one parent never collide: `a.b` and `a`/`b`, `1` on an object and on an array",
     "dynamic": false,
-    "line": 464,
+    "line": 445,
     "upstream_skip": false
    },
    {
@@ -3949,7 +3949,7 @@
     ],
     "title": "an array set at the end appends, and a later set of that index folds into it",
     "dynamic": false,
-    "line": 478,
+    "line": 459,
     "upstream_skip": false
    },
    {
@@ -3958,7 +3958,7 @@
     ],
     "title": "`r` drops everything before it",
     "dynamic": false,
-    "line": 491,
+    "line": 472,
     "upstream_skip": false
    },
    {
@@ -3967,7 +3967,7 @@
     ],
     "title": "joins appends, folds appends into a string set, and keeps split surrogates",
     "dynamic": false,
-    "line": 504,
+    "line": 485,
     "upstream_skip": false
    },
    {
@@ -3976,7 +3976,7 @@
     ],
     "title": "interleaved leaves, a structural op, then the same leaves again",
     "dynamic": false,
-    "line": 529,
+    "line": 510,
     "upstream_skip": false
    },
    {
@@ -3985,7 +3985,7 @@
     ],
     "title": "`keeps ${MAX_PENDING_OPS} pending ops and replaces past them`",
     "dynamic": true,
-    "line": 554,
+    "line": 535,
     "upstream_skip": false
    },
    {
@@ -3994,7 +3994,7 @@
     ],
     "title": "counts ops after folding",
     "dynamic": false,
-    "line": 571,
+    "line": 552,
     "upstream_skip": false
    },
    {
@@ -4003,7 +4003,7 @@
     ],
     "title": "accumulates nothing once replaced, until taken or a batch starting with `r`",
     "dynamic": false,
-    "line": 577,
+    "line": 558,
     "upstream_skip": false
    },
    {
@@ -4012,7 +4012,7 @@
     ],
     "title": "hands one batch over as received, whatever its size",
     "dynamic": false,
-    "line": 597,
+    "line": 578,
     "upstream_skip": false
    },
    {
@@ -4021,7 +4021,7 @@
     ],
     "title": "hands over a received batch by identity and never mutates batches or op tuples",
     "dynamic": false,
-    "line": 610,
+    "line": 591,
     "upstream_skip": false
    },
    {
@@ -4030,7 +4030,7 @@
     ],
     "title": "counts pending ops after folding, the replacement once overflowed, and nothing once taken",
     "dynamic": false,
-    "line": 627,
+    "line": 608,
     "upstream_skip": false
    },
    {
@@ -4039,7 +4039,7 @@
     ],
     "title": "computes one path key per leaf op once folding, none for one batch or structural ops",
     "dynamic": false,
-    "line": 660,
+    "line": 641,
     "upstream_skip": false
    },
    {
@@ -4048,7 +4048,7 @@
     ],
     "title": "keeps one op per leaf path however many commits write it",
     "dynamic": false,
-    "line": 677,
+    "line": 658,
     "upstream_skip": false
    },
    {
@@ -4057,7 +4057,7 @@
     ],
     "title": "releases a folded-over op, and the index and everything pending once taken",
     "dynamic": false,
-    "line": 705,
+    "line": 686,
     "upstream_skip": false
    }
   ],
@@ -4701,7 +4701,7 @@
     ],
     "title": "matches policy, detached replay, and adopted state after multi-operation transactions",
     "dynamic": false,
-    "line": 1508,
+    "line": 1504,
     "upstream_skip": false
    },
    {
@@ -4710,7 +4710,7 @@
     ],
     "title": "orders many reverse-depth object edits through the bounded fallback",
     "dynamic": false,
-    "line": 1545,
+    "line": 1541,
     "upstream_skip": false
    },
    {
@@ -4719,7 +4719,7 @@
     ],
     "title": "defines own properties without invoking inherited setters",
     "dynamic": false,
-    "line": 1567,
+    "line": 1563,
     "upstream_skip": false
    },
    {
@@ -4728,7 +4728,7 @@
     ],
     "title": "handles reserved own keys without prototype pollution",
     "dynamic": false,
-    "line": 1585,
+    "line": 1581,
     "upstream_skip": false
    },
    {
@@ -4737,7 +4737,7 @@
     ],
     "title": "supports a MemoryStorage-style recursive clone of Prepared.value",
     "dynamic": false,
-    "line": 1599,
+    "line": 1595,
     "upstream_skip": false
    }
   ],
@@ -9793,7 +9793,7 @@
     ],
     "title": "ignores stray requests and resolves with the completed code",
     "dynamic": false,
-    "line": 52,
+    "line": 54,
     "upstream_skip": false
    },
    {
@@ -9802,7 +9802,7 @@
     ],
     "title": "uses the redirect host and skips the state check when none is expected",
     "dynamic": false,
-    "line": 80,
+    "line": 82,
     "upstream_skip": false
    },
    {
@@ -9811,7 +9811,7 @@
     ],
     "title": "shows completion failures on the page and rejects the wait",
     "dynamic": false,
-    "line": 88,
+    "line": 90,
     "upstream_skip": false
    },
    {
@@ -9820,7 +9820,7 @@
     ],
     "title": "rejects the wait when the provider redirects with an error",
     "dynamic": false,
-    "line": 103,
+    "line": 105,
     "upstream_skip": false
    },
    {
@@ -9829,7 +9829,7 @@
     ],
     "title": "completes only the first callback",
     "dynamic": false,
-    "line": 119,
+    "line": 121,
     "upstream_skip": false
    },
    {
@@ -9838,7 +9838,7 @@
     ],
     "title": "resolves with undefined after cancel",
     "dynamic": false,
-    "line": 139,
+    "line": 141,
     "upstream_skip": false
    },
    {
@@ -9847,7 +9847,7 @@
     ],
     "title": "rejects the wait on abort and on timeout",
     "dynamic": false,
-    "line": 147,
+    "line": 149,
     "upstream_skip": false
    },
    {
@@ -9856,7 +9856,16 @@
     ],
     "title": "fails instead of picking another port when the requested port is taken",
     "dynamic": false,
-    "line": 161,
+    "line": 163,
+    "upstream_skip": false
+   },
+   {
+    "scope": [
+     "OAuth callback server"
+    ],
+    "title": "closes a browser's unused connection so a later login on the same port gets its callback",
+    "dynamic": false,
+    "line": 176,
     "upstream_skip": false
    },
    {
@@ -9865,7 +9874,7 @@
     ],
     "title": "returns the browser callback and aborts the manual prompt",
     "dynamic": false,
-    "line": 175,
+    "line": 204,
     "upstream_skip": false
    },
    {
@@ -9874,7 +9883,7 @@
     ],
     "title": "returns pasted input and stops waiting for the browser",
     "dynamic": false,
-    "line": 202,
+    "line": 231,
     "upstream_skip": false
    },
    {
@@ -9883,7 +9892,7 @@
     ],
     "title": "uses only the manual prompt without a callback server",
     "dynamic": false,
-    "line": 225,
+    "line": 254,
     "upstream_skip": false
    },
    {
@@ -9892,7 +9901,7 @@
     ],
     "title": "propagates manual prompt failures",
     "dynamic": false,
-    "line": 237,
+    "line": 266,
     "upstream_skip": false
    }
   ],
@@ -17692,7 +17701,7 @@
     ],
     "title": "returns a decided outcome after a restart without running the script again",
     "dynamic": false,
-    "line": 858,
+    "line": 865,
     "upstream_skip": false
    },
    {
@@ -17701,7 +17710,7 @@
     ],
     "title": "keeps store() values per conversation, as of a fork's entry",
     "dynamic": false,
-    "line": 888,
+    "line": 895,
     "upstream_skip": false
    },
    {
@@ -17710,7 +17719,7 @@
     ],
     "title": "journals results that finish together in one commit",
     "dynamic": false,
-    "line": 913,
+    "line": 920,
     "upstream_skip": false
    },
    {
@@ -17719,7 +17728,7 @@
     ],
     "title": "reports schema-less truncation and a supplied spill path outside the script value, also after replay",
     "dynamic": false,
-    "line": 971,
+    "line": 978,
     "upstream_skip": false
    },
    {
@@ -17728,7 +17737,7 @@
     ],
     "title": "does not warn when only a structured tool's model preview was cut",
     "dynamic": false,
-    "line": 991,
+    "line": 998,
     "upstream_skip": false
    },
    {
@@ -17737,7 +17746,7 @@
     ],
     "title": "bounds truncation warnings for fan-out calls even when the script emits nothing",
     "dynamic": false,
-    "line": 1005,
+    "line": 1012,
     "upstream_skip": false
    },
    {
@@ -17746,7 +17755,7 @@
     ],
     "title": "lays out text items, console lines, and the returned value under a header",
     "dynamic": false,
-    "line": 1017,
+    "line": 1024,
     "upstream_skip": false
    },
    {
@@ -17755,7 +17764,7 @@
     ],
     "title": "cuts text past the token budget to its start and end, with the full text in a file",
     "dynamic": false,
-    "line": 1024,
+    "line": 1031,
     "upstream_skip": false
    },
    {
@@ -17764,7 +17773,7 @@
     ],
     "title": "keeps a result inside the tool's output limits whatever max_output_tokens says, spilling the rest",
     "dynamic": false,
-    "line": 1037,
+    "line": 1044,
     "upstream_skip": false
    },
    {
@@ -17773,7 +17782,7 @@
     ],
     "title": "writes the result's files to the same paths when it reruns after a crash",
     "dynamic": false,
-    "line": 1056,
+    "line": 1063,
     "upstream_skip": false
    },
    {
@@ -17782,7 +17791,7 @@
     ],
     "title": "saves images to files and names them next to the image",
     "dynamic": false,
-    "line": 1090,
+    "line": 1097,
     "upstream_skip": false
    },
    {
@@ -17791,7 +17800,7 @@
     ],
     "title": "resolves the built-in read with an image's block, which image() shows, and with a text file's text",
     "dynamic": false,
-    "line": 1100,
+    "line": 1107,
     "upstream_skip": false
    },
    {
@@ -17800,7 +17809,7 @@
     ],
     "title": "calls a deferred tool the model is not offered, and finds it in ALL_TOOLS",
     "dynamic": false,
-    "line": 1122,
+    "line": 1129,
     "upstream_skip": false
    },
    {
@@ -17809,7 +17818,7 @@
     ],
     "title": "reports a failed script with its error and the calls already made",
     "dynamic": false,
-    "line": 1141,
+    "line": 1148,
     "upstream_skip": false
    },
    {
@@ -17818,7 +17827,7 @@
     ],
     "title": "finds tools with searchTools(), describeTool(), and describeNamespace(), and lists them in ALL_TOOLS",
     "dynamic": false,
-    "line": 1149,
+    "line": 1156,
     "upstream_skip": false
    }
   ],
@@ -24496,7 +24505,7 @@
     ],
     "title": "counts neither a wait on a sleeping task nor an outcome held over one as active",
     "dynamic": false,
-    "line": 297,
+    "line": 306,
     "upstream_skip": false
    },
    {
@@ -24505,7 +24514,7 @@
     ],
     "title": "runs the abort handler of a sleeping task without waiting for its time",
     "dynamic": false,
-    "line": 341,
+    "line": 350,
     "upstream_skip": false
    },
    {
@@ -24514,7 +24523,7 @@
     ],
     "title": "rejects a sleep until something that is not a time, and a sleep in an abort handler",
     "dynamic": false,
-    "line": 353,
+    "line": 362,
     "upstream_skip": false
    },
    {
@@ -24523,7 +24532,7 @@
     ],
     "title": "does not count a task without a definition as active",
     "dynamic": false,
-    "line": 407,
+    "line": 416,
     "upstream_skip": false
    },
    {
@@ -24532,7 +24541,7 @@
     ],
     "title": "reports a throwing onWake and offers the same wake again at the next pass",
     "dynamic": false,
-    "line": 422,
+    "line": 431,
     "upstream_skip": false
    }
   ],

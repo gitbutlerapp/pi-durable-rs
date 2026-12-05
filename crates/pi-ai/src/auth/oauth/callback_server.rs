@@ -1,4 +1,4 @@
-//! Port of packages/ai/src/auth/oauth/callback-server.ts at upstream 0b251093e.
+//! Port of packages/ai/src/auth/oauth/callback-server.ts at upstream 867444aa6.
 //!
 //! Deviations:
 //! - `node:http` becomes hyper on a tokio listener. A port that is taken fails with the `io::Error` of kind
@@ -8,9 +8,15 @@
 //! - Dropping the server closes it, since a dropped handle can no longer be waited on, cancelled or closed.
 //! - `close()` drops the listener before it returns, so the port is free at once, as Node's `server.close()` stops
 //!   listening at once. Aborting the accept task alone frees it only when the runtime next runs that task.
+//! - `server.closeAllConnections()` in `close()` is the `closing` signal every connection task waits on: a
+//!   connection that has not sent a request is dropped at once, and one that has finishes the response it is writing
+//!   and then closes, as hyper's `graceful_shutdown` does. Node writes the page to the socket before `finish()`
+//!   settles the wait, so its `close()` drops nothing a browser still needs; hyper writes the response only after
+//!   the handler returns, so dropping such a connection could cut the page off.
 
 use std::convert::Infallible;
 use std::error::Error;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::task::Poll;
 use std::time::Duration;
@@ -25,7 +31,7 @@ use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 use url::Url;
 
@@ -79,6 +85,8 @@ struct Inner<T> {
     settled: Notify,
     accept: Mutex<Option<JoinHandle<()>>>,
     listener: ListenerSlot,
+    /// Set by `close()`: every connection closes (`server.closeAllConnections()`).
+    closing: watch::Sender<bool>,
 }
 
 /// The listener, shared by the accept task and `close()`, which takes it out to stop listening.
@@ -143,6 +151,11 @@ impl<T> OAuthCallbackServer<T> {
         if let Some(accept) = self.inner.accept.lock().take() {
             accept.abort();
         }
+        // close() only stops accepting new connections. A browser may keep a connection open that has not
+        // sent a request (a preconnect or a spare keep-alive socket), and Node does not count it as idle.
+        // It stays attached to this server, so the callback of a later login on the same port can arrive
+        // here and fail with "State mismatch.". The callback page has been sent by now, so drop them all.
+        self.inner.closing.send_replace(true);
     }
 }
 
@@ -272,14 +285,31 @@ async fn accept_loop<T: Send + 'static>(listener: ListenerSlot, inner: Weak<Inne
         };
         match accepted {
             Ok((stream, _)) => {
+                let mut closing = server.closing.subscribe();
                 tokio::spawn(async move {
-                    let service = service_fn(move |request| {
-                        let server = server.clone();
-                        async move { Ok::<_, Infallible>(handle_request(server, request).await) }
+                    // Whether the connection has sent a request: closing drops one that has not at once.
+                    let requested = Arc::new(AtomicBool::new(false));
+                    let service = service_fn({
+                        let requested = requested.clone();
+                        move |request| {
+                            requested.store(true, Ordering::SeqCst);
+                            let server = server.clone();
+                            async move { Ok::<_, Infallible>(handle_request(server, request).await) }
+                        }
                     });
-                    let _ = http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), service)
-                        .await;
+                    let connection =
+                        http1::Builder::new().serve_connection(TokioIo::new(stream), service);
+                    tokio::pin!(connection);
+                    tokio::select! {
+                        _ = connection.as_mut() => return,
+                        _ = closing.wait_for(|closing| *closing) => {}
+                    }
+                    if !requested.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    // The response under way is written, then the connection closes.
+                    connection.as_mut().graceful_shutdown();
+                    let _ = connection.await;
                 });
             }
             Err(error) => server.finish(Err(Arc::new(error))),
@@ -315,6 +345,7 @@ pub async fn start_oauth_callback_server<T: Send + 'static>(
         settled: Notify::new(),
         accept: Mutex::new(None),
         listener: listener.clone(),
+        closing: watch::channel(false).0,
     });
     *inner.accept.lock() = Some(tokio::spawn(accept_loop(listener, Arc::downgrade(&inner))));
 

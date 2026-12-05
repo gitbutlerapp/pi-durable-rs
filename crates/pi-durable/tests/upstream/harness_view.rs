@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/harness-view.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/harness-view.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - Commit callbacks of conversation handles return a `CommitValue`, taken back with `downcast_commit` ([`commit`]).

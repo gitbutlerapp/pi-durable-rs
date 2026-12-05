@@ -1,4 +1,4 @@
-//! Port of packages/chord/test/delta-tracker/tracker.test.ts at upstream 0b251093e.
+//! Port of packages/chord/test/delta-tracker/tracker.test.ts at upstream 867444aa6.
 //!
 //! Drafts are the explicit handles of `chord::delta::Draft` (PLAN.md, section 4, "Chord delta"): `draft.key` is
 //! `get` or `at`, an assignment is `set`, `delete` is `delete`, and the array mutators are methods. A read of a

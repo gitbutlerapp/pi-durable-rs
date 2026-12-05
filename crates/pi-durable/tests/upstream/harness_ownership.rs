@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/harness-ownership.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/harness-ownership.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - Tasks are typed over JSON (`Task<JsonValue, JsonValue, JsonValue, ()>`). The gates and run counts upstream keeps

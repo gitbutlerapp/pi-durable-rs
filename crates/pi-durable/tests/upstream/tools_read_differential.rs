@@ -1,4 +1,4 @@
-//! Port of packages/durable/test/tools-read-differential.test.ts at upstream 0b251093e.
+//! Port of packages/durable/test/tools-read-differential.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream: the tool runs through `execute_read`, the body of its `execute`, so the trials can pass
 //! offsets and limits JSON cannot carry (NaN), as upstream passes them to `execute`.

@@ -1,9 +1,9 @@
 # The app's patch of pi-durable
 
 The agent app runs pi-durable with a patch of its own, `~/code/agent/server/patches/pi-durable.patch` (PLAN.md, "The
-app's patch"). It patches the published dist of 1.8.0, so it can't be applied to the pin. This directory holds the same
-six changes as TypeScript patches against the pin's `packages/durable/src`, one per change, so the oracle can run the
-TypeScript the app runs and the Rust port can follow it change by change.
+app's patch"). It patches the published dist of 1.8.0, so it can't be applied to the pin's TypeScript sources. This
+directory holds the same six changes as TypeScript patches against the pin's `packages/durable/src`, one per change, so
+the oracle can run the TypeScript the app runs and the Rust port can follow it change by change.
 
 | Path | What |
 | --- | --- |
@@ -41,8 +41,8 @@ remaining differences are of two kinds:
   it through `generationHooks(runtime)`, a cast that compiles to returning `runtime.hooks`. `noteAfterSummary()`
   returns early instead of reading the entry under a condition. Both behave the same.
 
-The app runs pi-durable 1.8.0 with the patch, while the pin is at 1.7.0. These patches carry only the app's changes, not
-the difference between 1.7.0 and 1.8.0, which the upstream sync brings.
+The app runs pi-durable 1.8.0 with the patch, and the pin is v1.8.0 (`867444aa6`) since sync-v1-8-0. The patches were
+written against `0b251093e`, whose `packages/durable/src` is the same as v1.8.0's, so they apply to v1.8.0 unchanged.
 
 ## 1. codemode-section
 
@@ -54,6 +54,8 @@ the difference between 1.7.0 and 1.8.0, which the upstream sync brings.
 - Rust files: `crates/pi-durable/src/codemode/codemode.rs`, `crates/pi-durable/src/codemode/describe.rs`.
 - TypeScript patch: `ts/01-codemode-section.patch`. Needs none.
 - Rust commit: (d1-patch-1 fills this in).
+- Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
+  between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series:
   - Upstream cases, 5 in `packages/durable/test/codemode-describe.test.ts` ("code mode description and section"),
     lines 62, 80, 86, 97 and 109: they assert the old intro and the full tool list.
@@ -88,6 +90,8 @@ the difference between 1.7.0 and 1.8.0, which the upstream sync brings.
 - TypeScript patch: `ts/02-compaction-continuation.patch`. Needs `04-cache-retention.patch` and
   `06-hooks-each.patch`, so d1-patch-2 waits for d1-patch-4 and d1-patch-6.
 - Rust commit: (d1-patch-2 fills this in).
+- Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
+  between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series:
   - Upstream cases, 63 in `packages/durable/test/harness-compaction.test.ts`, listed in `cases.toml`: most assert the
     summary request's messages or options, or a checkpoint without `startedAt`; a computed title counts once.
@@ -109,6 +113,8 @@ the difference between 1.7.0 and 1.8.0, which the upstream sync brings.
 - Rust files: `crates/pi-durable/src/harness/prompt.rs` (and `get_tool_state_changes` in pi-ai's transcript module).
 - TypeScript patch: `ts/03-tool-state-changes.patch`. Needs none.
 - Rust commit: (d1-patch-3 fills this in).
+- Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
+  between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series:
   - Upstream cases, 1: `packages/durable/test/harness-prompt.test.ts` line 241, "tool loadout preparation > adds,
     removes, replaces changed declarations, and rewrites the order when needed".
@@ -128,6 +134,8 @@ the difference between 1.7.0 and 1.8.0, which the upstream sync brings.
   `crates/pi-durable/src/harness/generation.rs`, `crates/pi-durable/src/harness/types.rs`.
 - TypeScript patch: `ts/04-cache-retention.patch`. Needs none.
 - Rust commit: (d1-patch-4 fills this in).
+- Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
+  between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series: no upstream case, differential test or scenario. The golden write
   leaves `cacheRetention` out of `pi.agent` values (`sync/checklist.md`, `AGENT_FIELDS_AFTER_PIN` in
   `scripts/golden-write.py`); with this change Rust stores it, so d1-patch-4 removes it there.
@@ -149,6 +157,8 @@ the difference between 1.7.0 and 1.8.0, which the upstream sync brings.
   `crates/pi-durable/src/harness/types.rs`.
 - TypeScript patch: `ts/05-context-retention.patch`. Needs none.
 - Rust commit: (d1-patch-5 fills this in).
+- Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
+  between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series:
   - Upstream cases, 2: `packages/durable/test/harness-generation.test.ts` line 555, "generation > resolves settings
     over the built-in defaults" (the resolved settings gain `contextRetentionBytes`), and
@@ -168,6 +178,8 @@ the difference between 1.7.0 and 1.8.0, which the upstream sync brings.
   `crates/pi-durable/src/harness/generation.rs`, `crates/pi-durable/src/harness/types.rs`.
 - TypeScript patch: `ts/06-hooks-each.patch`. Needs none.
 - Rust commit: (d1-patch-6 fills this in).
+- Sync to v1.8.0 (sync-v1-8-0): applies as it is. Upstream did not take it: `packages/durable/src` did not change
+  between `0b251093e` and v1.8.0.
 - What differs from Rust once it is in the series: no upstream case, differential test or scenario.
 
 ## Porting a change (d1-patch-N)

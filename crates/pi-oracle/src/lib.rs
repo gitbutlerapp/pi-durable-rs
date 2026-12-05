@@ -570,13 +570,23 @@ fn main_checkout(root: &Path) -> PathBuf {
     }
 }
 
-/// The upstream commit the port follows, from the `pin = "..."` line of tasks.toml, as scripts/upstream.sh reads it.
+/// The upstream commit the port follows, the `commit = "..."` line of the `[pin]` table of sync/state.toml, as
+/// scripts/upstream.sh reads it.
 fn pin(root: &Path) -> String {
-    std::fs::read_to_string(root.join("tasks.toml"))
+    std::fs::read_to_string(root.join("sync/state.toml"))
         .ok()
         .and_then(|text| {
             text.lines()
-                .find_map(|line| Some(line.strip_prefix("pin = \"")?.strip_suffix('"')?.to_owned()))
+                .skip_while(|line| line.trim() != "[pin]")
+                .skip(1)
+                .take_while(|line| !line.starts_with('['))
+                .find_map(|line| {
+                    Some(
+                        line.strip_prefix("commit = \"")?
+                            .strip_suffix('"')?
+                            .to_owned(),
+                    )
+                })
         })
         .unwrap_or_else(|| "unknown-pin".to_owned())
 }
@@ -799,7 +809,12 @@ mod tests {
     #[test]
     fn a_series_of_patches_gets_a_build_of_its_own() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("tasks.toml"), "pin = \"abc\"\n").unwrap();
+        std::fs::create_dir_all(dir.path().join("sync")).unwrap();
+        std::fs::write(
+            dir.path().join("sync/state.toml"),
+            "[pin]\ncommit = \"abc\"\ndate = \"x\"\n\n[crates]\nchord = \"def\"\n",
+        )
+        .unwrap();
         assert_eq!(build_key(dir.path()), "abc");
         std::fs::create_dir_all(dir.path().join("patches/ts")).unwrap();
         std::fs::write(dir.path().join("patches/series"), "# none yet\n\n").unwrap();

@@ -1,4 +1,4 @@
-//! Port of packages/chord/test/delta-tracker/retention.test.ts at upstream 0b251093e.
+//! Port of packages/chord/test/delta-tracker/retention.test.ts at upstream 867444aa6.
 //!
 //! Upstream spawns `node --expose-gc retention.worker.ts <scenario>` per case so each scenario gets a fresh heap and
 //! forced collections. Rust has no collector to force: each case runs its scenario from `retention_worker.rs` in its

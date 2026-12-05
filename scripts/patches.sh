@@ -24,7 +24,7 @@ set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 mirror="${PI_MIRROR:-$HOME/code/pi}"
-pin="$(sed -n 's/^pin = "\(.*\)"$/\1/p' "$root/tasks.toml" | head -1)"
+pin="$(sed -n '/^\[pin\]/,/^\[/s/^commit = "\(.*\)"$/\1/p' "$root/sync/state.toml" | head -1)"
 [[ -n "${PI_PORT_DEV_ENV:-}" ]] || . "$root/scripts/dev-env.sh"
 cmd="${1:?usage: patches.sh check | check-orders | tree <dir> [--series FILE] | compare-app}"
 shift

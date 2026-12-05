@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Reads upstream pi at the pinned commit without touching the mirror's checkout: show a file, list a directory, grep,
-# or show the log. The pin comes from tasks.toml. Usage: scripts/upstream.sh show|ls|grep|log [args].
+# or show the log. The pin comes from sync/state.toml. Usage: scripts/upstream.sh show|ls|grep|log [args].
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 mirror="${PI_MIRROR:-$HOME/code/pi}"
-pin="$(sed -n 's/^pin = "\(.*\)"$/\1/p' "$root/tasks.toml" | head -1)"
+pin="$(sed -n '/^\[pin\]/,/^\[/s/^commit = "\(.*\)"$/\1/p' "$root/sync/state.toml" | head -1)"
 cmd="${1:?usage: upstream.sh show <path> | ls <dir> | grep <pattern> [path] | log [path]}"
 shift
 case "$cmd" in

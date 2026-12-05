@@ -1,4 +1,4 @@
-//! Port of packages/chord/test/delta-pending.test.ts at upstream 0b251093e.
+//! Port of packages/chord/test/delta-pending.test.ts at upstream 867444aa6.
 //!
 //! Deviations from upstream:
 //! - Rust strings hold no lone surrogates: the fuzzer's texts leave out `"\ud83d"` and `"\ude00"`, and the case that

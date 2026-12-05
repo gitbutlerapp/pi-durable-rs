@@ -1,7 +1,7 @@
 # quickjs.wasm
 
 `quickjs.wasm` is the file of the same name from the npm package `quickjs-wasi` 3.6.2, the version upstream pi pins at
-0b251093e (`node_modules/quickjs-wasi/quickjs.wasm` after `npm ci` in `.cache/upstream/<pin>/`). It is copied
+0b251093e and at v1.8.0 (867444aa6; the same sha256) (`node_modules/quickjs-wasi/quickjs.wasm` after `npm ci` in `.cache/upstream/<pin>/`). It is copied
 unchanged, so the engine, and with it the codemode VM fingerprint, is the same as TypeScript's.
 
 - Size: 637,405 bytes
