@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T16:13:30+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T16:33:09+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 286 done, 0 failed, 3 deferred, 2 running, 0 todo, of 291.
+Tasks: 287 done, 0 failed, 3 deferred, 1 running, 0 todo, of 291.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 59 of 63 done
+- Phase 5: 60 of 63 done
 
 ## Next
 
 Ready: none.
-Running: env-watch-compare (agent 3317, slot 2), fix-sqlite-answer-order-1 (agent 3324, slot 3).
+Running: fix-sqlite-answer-order-1 (agent 3324, slot 3).
 
 ## For David
 
@@ -144,7 +144,7 @@ Decided:
 
 ## Score
 
-After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
+After env-watch-compare at 2026-12-05T16:32:54+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -156,7 +156,7 @@ After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 14 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 15 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -647,6 +647,7 @@ After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 | durable-storage-memory | done | 1 findings, fix task fix-durable-storage-memory-1 | .port/audits/durable-storage-memory.md |
 | durable-tool-search | done | 0 findings | .port/audits/durable-tool-search.md |
 | durable-types | done | 7 findings, fix task fix-durable-types-1 | .port/audits/durable-types.md |
+| env-watch-compare | todo |  |  |
 | fix-ai-responses-shared-1 | done | 0 findings | .port/audits/fix-ai-responses-shared-1.md |
 | fix-ca-skills-1 | done | 6 findings, fix task fix-fix-ca-skills-1-1 | .port/audits/fix-ca-skills-1.md |
 | fix-chord-delta-core-1 | done | 0 findings | .port/audits/fix-chord-delta-core-1.md |
@@ -989,6 +990,7 @@ After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 | sqlite-answer-order | 2026-12-05T15:51 | 1 | 124121a66 |
 | fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
 | fix-fix-codemode-execution-2-1 | 2026-12-04T07:34 | 1 | 3acb9fad7 |
+| env-watch-compare | 2026-12-05T16:33 | 1 | 712153f96 |
 | fix-fix-durable-env-node-tests-2-1 | 2026-12-05T15:26 | 1 | cd9eb75e9 |
 | sync-v1-8-0 | 2026-12-05T13:01 | 1 | 0943c0939 |
 | d4-pi-images-diff | 2026-12-05T12:51 | 1 | 731771766 |
@@ -1008,8 +1010,6 @@ After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 
 ## Last events
 
-- 2026-12-05T15:01:19+01:00 started task=sqlite-answer-order, agent=3318
-- 2026-12-05T15:01:19+01:00 started task=audit:d1-final-check, agent=3319
 - 2026-12-05T15:03:51+01:00 audit-done task=d1-final-check, findings=0, fix=
 - 2026-12-05T15:03:51+01:00 finished task=audit:d1-final-check, state=done, outcome=AUDITED
 - 2026-12-05T15:26:12+01:00 done task=fix-fix-durable-env-node-tests-2-1, commit=cd9eb75e9bc9f14928980f4daebd983548e401bc
@@ -1038,3 +1038,5 @@ After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 - 2026-12-05T15:58:35+01:00 started task=fix-sqlite-answer-order-1, agent=3324
 - 2026-12-05T15:58:47+01:00 done task=fix-d9-copy-mappings-1, commit=49f7f848769dda8e44445e55d65c9d066492aec1
 - 2026-12-05T15:58:47+01:00 finished task=fix-d9-copy-mappings-1, state=done, outcome=DONE
+- 2026-12-05T16:33:09+01:00 done task=env-watch-compare, commit=712153f961b867a8a916e6e404d692e6c6960d0a
+- 2026-12-05T16:33:09+01:00 finished task=env-watch-compare, state=done, outcome=DONE
