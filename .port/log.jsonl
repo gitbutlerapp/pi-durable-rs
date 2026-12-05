@@ -2184,3 +2184,7 @@
 {"time": "2026-12-05T14:53:20+01:00", "event": "finished", "task": "audit:d1-patch-2", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-05T15:01:19+01:00", "event": "done", "task": "d1-final-check", "commit": "578e6a12df4bbca33f4ab6ada89a20d85b26609b", "tests": ["(no upstream test files of its own) workspace score at landing: upstream cases 3190 of 3410 passing (3275 ported, 135 skipped, 85 ignored, 71 patched); every patched case passes", "scenarios: 144/144 checks (main: 144/144); differential: 294 of 294"]}
 {"time": "2026-12-05T15:01:19+01:00", "event": "finished", "task": "d1-final-check", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-05T15:01:19+01:00", "event": "claim", "task": "fix-fix-durable-env-node-tests-2-1", "slot": 1, "attempt": 1}
+{"time": "2026-12-05T15:01:19+01:00", "event": "claim", "task": "env-watch-compare", "slot": 2, "attempt": 1}
+{"time": "2026-12-05T15:01:19+01:00", "event": "claim", "task": "sqlite-answer-order", "slot": 3, "attempt": 1}
+{"time": "2026-12-05T15:01:19+01:00", "event": "audit-claim", "task": "d1-final-check", "attempt": 1}
