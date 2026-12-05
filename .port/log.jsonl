@@ -2250,3 +2250,6 @@
 {"time": "2026-12-05T18:50:12+01:00", "event": "finished", "task": "fix-fix-sqlite-answer-order-1-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T18:50:13+01:00", "event": "audit-claim", "task": "fix-fix-sqlite-answer-order-1-1", "attempt": 1}
 {"time": "2026-12-05T18:50:13+01:00", "event": "started", "task": "audit:fix-fix-sqlite-answer-order-1-1", "agent": 3329}
+{"time": "2026-12-05T18:56:51+01:00", "event": "fix-added", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "source": "fix-fix-sqlite-answer-order-1-1", "findings": 3}
+{"time": "2026-12-05T18:56:51+01:00", "event": "audit-done", "task": "fix-fix-sqlite-answer-order-1-1", "findings": 3, "fix": "fix-fix-fix-sqlite-answer-order-1-1-1"}
+{"time": "2026-12-05T18:56:51+01:00", "event": "finished", "task": "audit:fix-fix-sqlite-answer-order-1-1", "state": "done", "outcome": "AUDITED"}
