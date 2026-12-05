@@ -1,10 +1,10 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T17:50:58+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T17:51:05+01:00; do not edit.
 
 ## Status
 
-The port is nothing left to start since 2026-12-05T17:50:46+01:00.
+The port is running since 2026-12-05T17:51:05+01:00.
 
 Tasks: 289 done, 0 failed, 3 deferred, 0 running, 0 todo, of 292.
 - Phase 0: 11 of 11 done
@@ -1015,7 +1015,6 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 
 ## Last events
 
-- 2026-12-05T15:40:02+01:00 claim task=fix-d9-copy-mappings-1, slot=1, attempt=1
 - 2026-12-05T15:40:02+01:00 started task=fix-d9-copy-mappings-1, agent=3322
 - 2026-12-05T15:51:32+01:00 done task=sqlite-answer-order, commit=124121a6618328181392ddfc17785ee1c3ef8e97
 - 2026-12-05T15:51:32+01:00 finished task=sqlite-answer-order, state=done, outcome=DONE
@@ -1045,3 +1044,4 @@ After fix-sqlite-answer-order-1 at 2026-12-05T17:50:31+01:00:
 - 2026-12-05T17:50:45+01:00 finished task=fix-sqlite-answer-order-1, state=done, outcome=DONE
 - 2026-12-05T17:50:46+01:00 all-done 
 - 2026-12-05T17:50:58+01:00 decision task=fix-sqlite-answer-order-1, text=Audited although a fix task: it rebuilt SessionImpl::enqueue and changed the resume points across the session, scheduler and tool paths.
+- 2026-12-05T17:51:05+01:00 go project=pi-durable-rust
