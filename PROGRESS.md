@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T19:50:39+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T19:50:52+01:00; do not edit.
 
 ## Status
 
@@ -1020,7 +1020,6 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 
 ## Last events
 
-- 2026-12-05T17:50:45+01:00 finished task=fix-sqlite-answer-order-1, state=done, outcome=DONE
 - 2026-12-05T17:50:46+01:00 all-done 
 - 2026-12-05T17:50:58+01:00 decision task=fix-sqlite-answer-order-1, text=Audited although a fix task: it rebuilt SessionImpl::enqueue and changed the resume points across the session, scheduler and tool paths.
 - 2026-12-05T17:51:05+01:00 go project=pi-durable-rust
@@ -1050,3 +1049,4 @@ After fix-fix-fix-sqlite-answer-order-1-1-1 at 2026-12-05T19:45:03+01:00:
 - 2026-12-05T19:50:39+01:00 audit-done task=fix-fix-fix-sqlite-answer-order-1-1-1, findings=1, fix=
 - 2026-12-05T19:50:39+01:00 finished task=audit:fix-fix-fix-sqlite-answer-order-1-1-1, state=done, outcome=AUDITED
 - 2026-12-05T19:50:39+01:00 all-done 
+- 2026-12-05T19:50:52+01:00 decision task=fix-fix-fix-sqlite-answer-order-1-1-1, text=The [other] finding (batch copy per commit) is D17 in docs/decisions-for-david.md, open, recommendation a.

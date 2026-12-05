@@ -2264,3 +2264,4 @@
 {"time": "2026-12-05T19:50:39+01:00", "event": "audit-done", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "findings": 1, "fix": ""}
 {"time": "2026-12-05T19:50:39+01:00", "event": "finished", "task": "audit:fix-fix-fix-sqlite-answer-order-1-1-1", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-05T19:50:39+01:00", "event": "all-done"}
+{"time": "2026-12-05T19:50:52+01:00", "event": "decision", "task": "fix-fix-fix-sqlite-answer-order-1-1-1", "text": "The [other] finding (batch copy per commit) is D17 in docs/decisions-for-david.md, open, recommendation a."}
