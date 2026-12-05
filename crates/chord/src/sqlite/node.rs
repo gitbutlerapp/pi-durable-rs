@@ -13,15 +13,18 @@
 //!   operation that ran resumes a job later, and a transaction settles after its callback in the jobs of the
 //!   `await callback(...)`, `started.finally(...)` and the caller's `await`. The scheduler of a Session's core counts
 //!   on it: how many jobs a commit takes decides which later commits join the next storage call.
-//! - A future runs only when polled, so a transaction's callback starts at its first poll, where upstream's starts in
-//!   the call or in the job that takes the queue. Its `BEGIN` runs where upstream's would: at the call when nothing is
-//!   pending, else when the transaction before it ended. An operation queued behind a transaction runs on the
-//!   connection right after that transaction ended, whether its future was polled or not, and its caller resumes in
-//!   the jobs upstream's does.
-//! - Every operation queued behind a transaction moves the queue's `tail`, as upstream's
-//!   `this.tail = settled.then(ignore, ignore)` does, but as a count of promise jobs after the newest transaction's
-//!   barrier (`Tail`) instead of a promise of its own, so nothing has to poll the queued operation's future for the
-//!   operations after it to settle in upstream's jobs.
+//! - Upstream's promise chain runs whether or not anyone awaits it. Every operation queued behind a transaction or
+//!   another queued operation moves the queue's `tail` to a promise of its own (`Signal`), as upstream's
+//!   `this.tail = settled.then(ignore, ignore)` does, and its chain (`tail.then(operation)`, `finally`, the new `tail`)
+//!   is a task of the caller's runtime, spawned in the job the tail it waited for settled in. So `pending` and the
+//!   tail advance and the operation settles in the jobs upstream's does, counted from when that tail settled, whether
+//!   its caller polls its future at once, later or never, and a caller may await a later operation before an earlier
+//!   one. Called outside a tokio runtime, the caller's future runs the chain.
+//! - A transaction's callback borrows from its caller, so its future cannot be a task of its own: it runs only when
+//!   polled. A transaction queued behind another starts at its first poll when that is after the tail it waited for
+//!   settled, where upstream's starts in the job after that tail settled. Its `BEGIN` runs where upstream's would: at
+//!   the call when nothing is pending, else when the transaction before it ended. An operation queued behind a
+//!   transaction runs on the connection right after that transaction ended, whether its future was polled or not.
 //! - A transaction whose future was dropped while it waited for the connection has no callback to run: it is begun
 //!   and ended at once when its turn comes. Ending it runs what waited behind it up to the next transaction, which then
 //!   holds the connection alone.
@@ -40,15 +43,15 @@ use std::sync::mpsc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use futures::FutureExt;
 use futures::channel::oneshot;
-use futures::future::{BoxFuture, Shared};
+use futures::future::BoxFuture;
 use indexmap::IndexMap;
 use parking_lot::ReentrantMutex;
 use rusqlite::config::DbConfig;
 use rusqlite::fallible_iterator::FallibleIterator;
 use rusqlite::types::{ToSqlOutput, ValueRef};
 use rusqlite::{Batch, Connection, OpenFlags, Statement, ToSql};
+use tokio::runtime::Handle;
 
 use super::database::{
     CallbackSettled, SqliteDatabase, SqliteError, SqliteExecutor, SqliteFuture, SqliteRow,
@@ -321,48 +324,84 @@ struct QueueState {
     /// What waits for the transaction that holds the connection, in call order.
     waiting: VecDeque<Waiting>,
     /// Upstream's `tail`.
-    tail: Tail,
+    tail: Signal,
 }
 
-/// Upstream's `tail`, counted from the newest transaction: it settles `jobs` promise jobs after that transaction let
-/// the queue go (`barrier`). An operation queued behind it settles its own `tail` a fixed number of jobs after the one
-/// it waited for ([`QUEUED_OPERATION_JOBS`]), so the count needs no poll of that operation's future: upstream's promise
-/// chain runs whether anyone awaits it or not, and a caller may await a later operation before an earlier one.
+/// A promise of upstream's queue that settles once, with nothing: `tail`, or a transaction's barrier. What reacts to
+/// it runs in a job of its own after it settled, as a promise reaction job does, whether or not anyone polls a future
+/// for it: upstream's promise chain runs whether anyone awaits it or not, and a caller may await a later operation
+/// before an earlier one.
 #[derive(Clone, Default)]
-struct Tail {
-    /// Settles once the newest transaction let the queue go; `None` before the first.
-    barrier: Option<Shared<oneshot::Receiver<()>>>,
-    jobs: usize,
+struct Signal(Arc<parking_lot::Mutex<SignalState>>);
+
+#[derive(Default)]
+struct SignalState {
+    settled: bool,
+    /// What runs once it settles, in the order it was registered.
+    reactions: Vec<Reaction>,
 }
 
-impl Tail {
-    /// `this.tail.then(operation)`: resolves in the job that runs `operation`. A tail that settled already runs the
-    /// reaction a job after the first poll.
-    async fn then(self) {
-        reaction(async {
-            if let Some(barrier) = self.barrier {
-                let _ = barrier.await;
-            }
-        })
-        .await;
-        for _ in 0..self.jobs {
-            job().await;
+/// What runs in the job after a [`Signal`] settled.
+enum Reaction {
+    /// Start a task: spawned when the signal settles, it joins the end of its runtime's local queue then, as a
+    /// reaction job joins the end of the microtask queue.
+    Spawn(Handle, BoxFuture<'static, ()>),
+    /// Wake the future that waits on the receiver.
+    Wake(oneshot::Sender<()>),
+}
+
+impl Reaction {
+    fn run(self) {
+        match self {
+            Self::Spawn(handle, task) => drop(handle.spawn(tokio::task::unconstrained(task))),
+            Self::Wake(wake) => drop(wake.send(())),
         }
     }
 }
 
-/// The promise jobs from the `tail` an operation waited for to its own: `tail.then(operation)` runs it (1), then
-/// `operation.finally(...)` settles (3), then `settled.then(ignore, ignore)` (1).
-const QUEUED_OPERATION_JOBS: usize = 5;
+impl Signal {
+    /// `promise.then(reaction)`: runs `reaction` once the signal settled, at once if it has.
+    fn react(&self, reaction: Reaction) {
+        let mut state = self.0.lock();
+        if state.settled {
+            drop(state);
+            reaction.run();
+        } else {
+            state.reactions.push(reaction);
+        }
+    }
 
-/// Settles an operation's barrier, upstream's `tail`, once: when upstream's settles, or when its future is dropped.
-struct Barrier(Option<oneshot::Sender<()>>);
+    /// Settles the signal, once, and runs what reacts to it, in order.
+    fn settle(&self) {
+        let reactions = {
+            let mut state = self.0.lock();
+            if state.settled {
+                return;
+            }
+            state.settled = true;
+            std::mem::take(&mut state.reactions)
+        };
+        for reaction in reactions {
+            reaction.run();
+        }
+    }
+
+    /// `await this.tail.then(...)` in a future that runs only when polled: resolves in the job after the signal
+    /// settled, or a job after the first poll when it had settled before.
+    async fn then(&self) {
+        let (wake, woken) = oneshot::channel();
+        self.react(Reaction::Wake(wake));
+        let _ = reaction(woken).await;
+    }
+}
+
+/// Settles an operation's or a transaction's signal, upstream's `tail` or barrier, once: when upstream's settles, or
+/// when what would settle it is dropped.
+struct Barrier(Signal);
 
 impl Barrier {
     fn release(&mut self) {
-        if let Some(release) = self.0.take() {
-            let _ = release.send(());
-        }
+        self.0.settle();
     }
 }
 
@@ -378,9 +417,9 @@ impl Drop for Barrier {
 /// Upstream's queue decides how an operation settles: an operation called while nothing is pending runs at the call
 /// and its caller resumes a job later; one called while something is pending waits for the `tail`, and its caller
 /// resumes jobs after the operation ran (`enqueue`, `release`). This queue makes the same decision by the same `pending`
-/// count. Where the operation runs on the connection is a separate matter, as a future runs only when polled: every
-/// operation runs at its call unless a transaction holds the connection, and then right after that transaction ends,
-/// in call order, whether its future was polled or not, as upstream's promise jobs run whoever awaits them.
+/// count. Where the operation runs on the connection is a separate matter: every operation runs at its call unless a
+/// transaction holds the connection, and then right after that transaction ends, in call order, whether its future was
+/// polled or not, as upstream's promise jobs run whoever awaits them.
 ///
 /// The calling thread sends an operation to the connection thread and waits for the answer, as node:sqlite's
 /// synchronous call blocks the event loop. The lock of `state` is held from the decision to run until the answer is
@@ -392,7 +431,7 @@ struct SerialOperationQueue {
 }
 
 /// One operation or transaction counted in `pending`, uncounted once (`this.pending--`): when upstream does, or when
-/// its future is dropped.
+/// the chain or the transaction future that holds it is dropped.
 struct Pending {
     queue: Arc<SerialOperationQueue>,
     counted: bool,
@@ -440,7 +479,7 @@ impl SerialOperationQueue {
                 pending: 0,
                 holder: false,
                 waiting: VecDeque::new(),
-                tail: Tail::default(),
+                tail: Signal::default(),
             })),
         }
     }
@@ -467,17 +506,10 @@ impl SerialOperationQueue {
         )
     }
 
-    /// A transaction's barrier as the queue's `tail`, with the tail before it.
-    fn barrier(state: &mut QueueState) -> (Tail, Barrier) {
-        let (release, barrier) = oneshot::channel();
-        let tail = std::mem::replace(
-            &mut state.tail,
-            Tail {
-                barrier: Some(barrier.shared()),
-                jobs: 0,
-            },
-        );
-        (tail, Barrier(Some(release)))
+    /// A new signal as the queue's `tail`: the tail before it, and the barrier that settles the new one.
+    fn barrier(state: &mut QueueState) -> (Signal, Barrier) {
+        let tail = std::mem::take(&mut state.tail);
+        (tail, Barrier(state.tail.clone()))
     }
 
     /// `this.pending++`.
@@ -509,8 +541,7 @@ impl SerialOperationQueue {
             return Box::pin(await_settled(result));
         }
         let mut pending = self.count(&mut state);
-        let tail = state.tail.clone();
-        state.tail.jobs += QUEUED_OPERATION_JOBS;
+        let (tail, mut next) = Self::barrier(&mut state);
         let (sender, result) = oneshot::channel();
         let run: Run = Box::new(move |queue| {
             let _ = sender.send(operation(queue));
@@ -522,20 +553,38 @@ impl SerialOperationQueue {
             drop(state);
             run(self);
         }
-        drop(guard);
         let in_flight = InFlight::start();
-        Box::pin(async move {
+        // `release(this.tail.then(operation))`: the chain starts in the job after the tail it waited for settled. The
+        // operation ran on the connection as soon as the transaction before it ended.
+        let (settle, settled) = oneshot::channel();
+        let chain = async move {
             let _in_flight = in_flight;
-            // `this.tail.then(operation)`. The operation ran on the connection as soon as the transaction before it
-            // ended; its caller goes on as upstream's does, counted from the tail it waited for.
-            tail.then().await;
             let result = result.await.unwrap_or(Err(SqliteError::NotOpen));
-            // `release`: `operation.finally(() => this.pending--)`, then the caller's `await` of it, in the job in
-            // which the new `tail` (`settled.then(ignore, ignore)`) settles.
+            // `operation.finally(() => this.pending--)`: the caller's `await` resumes in the job after it settled.
             let result = finally(result, || pending.uncount()).await;
+            let _ = settle.send(result);
+            // `this.tail = settled.then(ignore, ignore)`.
             job().await;
-            result
-        })
+            next.release();
+        };
+        let settled = async move { settled.await.unwrap_or(Err(SqliteError::NotOpen)) };
+        match Handle::try_current() {
+            // The chain is a task of the caller's runtime, so it runs whether or not the caller polls its future.
+            Ok(handle) => {
+                tail.react(Reaction::Spawn(handle, Box::pin(chain)));
+                drop(guard);
+                Box::pin(reaction(settled))
+            }
+            // Without a runtime nothing else can run it: the caller's future does.
+            Err(_) => {
+                drop(guard);
+                Box::pin(async move {
+                    tail.then().await;
+                    chain.await;
+                    settled.await
+                })
+            }
+        }
     }
 
     /// The transaction that held the connection ended: run what waited for it, in call order, up to the next

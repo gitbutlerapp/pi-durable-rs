@@ -10,6 +10,11 @@
 //!   is computed before the commit, and the commit creates the task from that.
 //! - Details changes are told apart by a counter of `details()` calls instead of object identity.
 //! - Nested call admissions are spawned on the current runtime, as a promise runs whether or not it is awaited.
+//! - A Rust caller of a finished future goes on in the same poll, where `await f()` of an async function `f` resumes a
+//!   microtask after `f`'s promise settled. So every call of this file's own async functions (and of
+//!   `attempt.progress.stop()`) takes that microtask with `.returned()`. A phase's `return f()` does too: its promise
+//!   adopts `f`'s a microtask after it settled, as each such `f` awaits before it settles, and the scheduler's
+//!   `await` of the phase adds the last one.
 //! - `copyJson` of values that are already serde values is a clone; `undefined` members do not exist.
 //! - The structured output validators are compiled per check instead of cached per schema object.
 //! - `performance.now()` is `pi_js::globals::performance_now`.
@@ -81,7 +86,7 @@ use crate::harness::types::{
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::harness::util::optional_extension;
 use crate::session::core_thread::{
-    CoreHandle, Returned, adopted, promise, spawn_on_core, start_now,
+    CoreHandle, Returned, adopted, microtask, promise, spawn_on_core, start_now,
 };
 use crate::signals::{SignalState, SignalToken};
 use crate::tasks::define_task;
@@ -335,21 +340,29 @@ fn migrate(
 }
 
 async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result<(), AbortReason> {
-    let call = read_call(&runtime, &task.input, &context).await?;
+    let call = read_call(&runtime, &task.input, &context)
+        .returned()
+        .await?;
     if cut_off_too_often(task.restarts, || runtime.settings().restart_limit) {
-        return end_cut_off(&runtime, &task, &call, &context).await;
+        return end_cut_off(&runtime, &task, &call, &context)
+            .returned()
+            .await;
     }
     let tool = if is_unoffered(&task.input) {
         None
     } else {
-        resolve_tool(&runtime, &task.input, &call.call.name, &context).await?
+        resolve_tool(&runtime, &task.input, &call.call.name, &context)
+            .returned()
+            .await?
     };
     let Some(tool) = tool else {
         let error = harness_error(
             "tool_unavailable",
             &format!("Tool {} is not available", call.call.name),
         );
-        return reject(&runtime, &task.input, &call, None, error, &context).await;
+        return reject(&runtime, &task.input, &call, None, error, &context)
+            .returned()
+            .await;
     };
     let checked = match prepare(&tool, call_arguments(&task.input, &call.call)) {
         Err(error) => Checked::Invalid { error },
@@ -371,6 +384,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
                 invalid(&error),
                 &context,
             )
+            .returned()
             .await;
         }
         Checked::Valid { args } => args,
@@ -444,10 +458,14 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
     let Gate { args, block, sleep } = std::mem::take(&mut *gate.lock());
     if let Some(block) = block {
         let blocked = harness_error("blocked", &format!("Tool call blocked: {block}"));
-        return reject(&runtime, &task.input, &call, Some(&tool), blocked, &context).await;
+        return reject(&runtime, &task.input, &call, Some(&tool), blocked, &context)
+            .returned()
+            .await;
     }
     if let Some(sleep) = sleep {
-        return park_at_gate(&runtime, &task.input, &call, &tool, sleep, &context).await;
+        return park_at_gate(&runtime, &task.input, &call, &tool, sleep, &context)
+            .returned()
+            .await;
     }
     let final_args = match validate(&tool, &call.call, &JsonValue::Object(args)) {
         Checked::Invalid { error } => {
@@ -459,6 +477,7 @@ async fn call_phase(task: Running, runtime: Runtime, context: Context) -> Result
                 invalid(&error),
                 &context,
             )
+            .returned()
             .await;
         }
         // Strict JSON: repair may set optional properties to undefined, which the slot and checkpoint cannot hold.
@@ -508,11 +527,18 @@ async fn parked_phase(
         } => (arguments.clone(), checkpoint.clone(), wake.clone()),
         _ => return Err(plain_error("The parked phase runs at a parked checkpoint")),
     };
-    let call = read_call(&runtime, &task.input, &context).await?;
+    let call = read_call(&runtime, &task.input, &context)
+        .returned()
+        .await?;
     if cut_off_too_often(task.restarts, || runtime.settings().restart_limit) {
-        return end_cut_off(&runtime, &task, &call, &context).await;
+        return end_cut_off(&runtime, &task, &call, &context)
+            .returned()
+            .await;
     }
-    let Some(tool) = resolve_tool(&runtime, &task.input, &call.call.name, &context).await? else {
+    let Some(tool) = resolve_tool(&runtime, &task.input, &call.call.name, &context)
+        .returned()
+        .await?
+    else {
         let message = format!("Tool {} is not available", call.call.name);
         runtime.report(
             plain_error(format!(
@@ -535,6 +561,7 @@ async fn parked_phase(
             &message,
             &context,
         )
+        .returned()
         .await;
     };
     let intent = ToolTaskCheckpoint::Execute {
@@ -579,12 +606,18 @@ async fn execute_phase(
             ));
         }
     };
-    let call = read_call(&runtime, &task.input, &context).await?;
+    let call = read_call(&runtime, &task.input, &context)
+        .returned()
+        .await?;
     // Also before an interruption result: its `afterTool` hooks may be what cut the task off.
     if cut_off_too_often(task.restarts, || runtime.settings().restart_limit) {
-        return end_cut_off(&runtime, &task, &call, &context).await;
+        return end_cut_off(&runtime, &task, &call, &context)
+            .returned()
+            .await;
     }
-    let tool = resolve_tool(&runtime, &task.input, &call.call.name, &context).await?;
+    let tool = resolve_tool(&runtime, &task.input, &call.call.name, &context)
+        .returned()
+        .await?;
     if let Some(tool) = tool.as_ref()
         && replay == ToolReplay::Safe
         && tool.replay == Some(ToolReplay::Safe)
@@ -635,6 +668,7 @@ async fn execute_phase(
             },
             &context,
         )
+        .returned()
         .await;
     }
     // A woken run may have restarted external work that nothing will collect now.
@@ -650,6 +684,7 @@ async fn execute_phase(
             checkpoint.map(pi_js::DropDeep),
             &context,
         )
+        .returned()
         .await?;
     }
     let message = format!(
@@ -672,11 +707,14 @@ async fn execute_phase(
         &message,
         &context,
     )
+    .returned()
     .await
 }
 
 async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Result<(), AbortReason> {
-    let call = read_call(&runtime, &task.input, &context).await?;
+    let call = read_call(&runtime, &task.input, &context)
+        .returned()
+        .await?;
     let checkpoint = task.state.checkpoint().cloned();
     let name = &call.call.name;
     // Abandoned after a restart (`TaskOptions.abandonOnRestart`): say whether the call may have run. An unoffered call
@@ -701,7 +739,9 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
             ),
         }
     };
-    let tool = tool_for_limits(&runtime, &task.input, name, &context).await;
+    let tool = tool_for_limits(&runtime, &task.input, name, &context)
+        .returned()
+        .await;
     // External work may be live while no code of the tool runs: parked, or woken and cut off before it parked again.
     // The scheduler ends an abort handler cut off `restartLimit` times itself, so `cancel` cannot keep it from ending.
     let parked = match &checkpoint {
@@ -729,6 +769,7 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
                 parked_checkpoint.map(pi_js::DropDeep),
                 &context,
             )
+            .returned()
             .await?;
         } else {
             runtime.report(
@@ -757,6 +798,7 @@ async fn abort_phase(task: Running, runtime: Runtime, context: Context) -> Resul
         &message,
         &context,
     )
+    .returned()
     .await
 }
 
@@ -807,7 +849,9 @@ async fn park_at_gate(
                 error_message(&error)
             ),
         );
-        return reject(runtime, input, call, Some(tool), invalid, context).await;
+        return reject(runtime, input, call, Some(tool), invalid, context)
+            .returned()
+            .await;
     }
     Ok(())
 }
@@ -904,7 +948,11 @@ async fn end_cut_off(
     };
     // Past the limit the hooks may be what keeps cutting the task off (`salvageable`).
     let tool = if salvageable(task.restarts, runtime.settings().restart_limit) {
-        Some(tool_for_limits(runtime, &task.input, &call.call.name, context).await)
+        Some(
+            tool_for_limits(runtime, &task.input, &call.call.name, context)
+                .returned()
+                .await,
+        )
     } else {
         None
     };
@@ -918,6 +966,7 @@ async fn end_cut_off(
         &message,
         context,
     )
+    .returned()
     .await
 }
 
@@ -931,7 +980,9 @@ async fn reject(
     result: ToolExecutionResult,
     context: &Context,
 ) -> Result<(), AbortReason> {
-    let settled = after_harness_result(runtime, input, call, tool, result, None, context).await?;
+    let settled = after_harness_result(runtime, input, call, tool, result, None, context)
+        .returned()
+        .await?;
     settle(
         runtime,
         input,
@@ -941,6 +992,7 @@ async fn reject(
         context,
         None,
     )
+    .returned()
     .await
 }
 
@@ -972,7 +1024,9 @@ async fn settle_from_slot(
     let FromSlot { result, truncation } = from_slot(slot.as_ref(), code, message);
     let settled = match hooks {
         Some(tool) => {
-            after_harness_result(runtime, input, call, tool, result, truncation, context).await?
+            after_harness_result(runtime, input, call, tool, result, truncation, context)
+                .returned()
+                .await?
         }
         None => match truncation {
             None => result,
@@ -986,7 +1040,9 @@ async fn settle_from_slot(
             }
         },
     };
-    settle(runtime, input, call, ending, settled, context, None).await
+    settle(runtime, input, call, ending, settled, context, None)
+        .returned()
+        .await
 }
 
 /// The tool whose output limits bound a hooks' result: the called tool, or none when it, or the agent, fails to
@@ -1000,10 +1056,15 @@ async fn tool_for_limits(
     if is_unoffered(input) {
         return None;
     }
-    resolve_tool(runtime, input, name, context)
+    // `return resolveTool(...).catch(() => undefined)`: the `catch` settles a microtask after `resolveTool()`, and this
+    // function's promise adopts it a microtask after that, as `resolveTool()` awaits the agent before it settles.
+    let tool = resolve_tool(runtime, input, name, context)
         .await
         .ok()
-        .flatten()
+        .flatten();
+    microtask().await;
+    microtask().await;
+    tool
 }
 
 /// A model-issued call to a tool its request did not offer (spec §8.3).
@@ -1230,7 +1291,9 @@ async fn run(
         Err(error) => {
             if runtime.signal().aborted() {
                 attempt.ended.store(true, Ordering::SeqCst);
-                for waiter in attempt.progress.stop().await? {
+                // `await attempt.progress.stop()`: `stop()` settles a microtask after the call also with no commit in
+                // flight, as its `await this.#inFlight` takes one (`promise`), and the caller resumes a microtask later.
+                for waiter in promise(attempt.progress.stop()).returned().await? {
                     let _ = waiter.send(Err(error.clone()));
                 }
                 return Err(error);
@@ -1264,6 +1327,7 @@ async fn run(
                 &attempt,
                 context,
             )
+            .returned()
             .await?;
             let Some(invalid) = invalid else {
                 return Ok(true);
@@ -2130,6 +2194,7 @@ async fn park(
             checkpoint.clone(),
             &cleanup,
         )
+        .returned()
         .await?;
     }
     Err(error)
@@ -2154,7 +2219,9 @@ async fn cancel(
         wake: None,
         checkpoint,
     };
-    let attempt = start_attempt(runtime, input, call, tool, resumed, true, context).await?;
+    let attempt = start_attempt(runtime, input, call, tool, resumed, true, context)
+        .returned()
+        .await?;
     let cancelled: Result<(), AbortReason> = async {
         let env = runtime.env(context).await?;
         *attempt.env.lock() = env;
@@ -2174,7 +2241,9 @@ async fn cancel(
         {
             return Err(error);
         }
-        report_tool_error(runtime, tool, error, context).await?;
+        report_tool_error(runtime, tool, error, context)
+            .returned()
+            .await?;
     }
     for waiter in attempt.end().await? {
         let _ = waiter.send(Ok(()));
@@ -2444,7 +2513,9 @@ async fn final_result(
             harness.push(tool_diagnostic("invalid_structured_output", &broken));
         } else {
             // The model never sees structured output, so its call stands; the host learns of the broken tool.
-            report_tool_error(runtime, tool, plain_error(broken), context).await?;
+            report_tool_error(runtime, tool, plain_error(broken), context)
+                .returned()
+                .await?;
         }
     }
     // Programs get the tool's own value: without a schema, its output. The model reads only `output`, so model-issued
@@ -2812,6 +2883,7 @@ async fn settle(
                                 &result,
                                 timing,
                             )
+                            .returned()
                             .await?;
                             if let Some(FoundSlot::Model { slot }) = &found {
                                 finish_slot(slot)?;

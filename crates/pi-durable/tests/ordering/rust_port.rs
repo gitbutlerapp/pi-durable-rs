@@ -733,6 +733,189 @@ async fn operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks(
     }
 }
 
+/// chord's sqlite/node.rs, `SerialOperationQueue`: an operation queued behind another settles in the job upstream's
+/// promise chain settles it, whenever its caller first polls it. One waiter makes a write B1 and a read B2 behind a
+/// transaction T1 that holds the connection, then awaits B1 and only then B2. The counts are those of the same calls on
+/// upstream's `openNodeSqliteDatabase` in Node (the oracle's build of the pin), counted as in
+/// [`operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks`]: T1's callback ends in lap 1, T1 settles
+/// in 6, B1 in 8 and B2 in 13, as when each has a waiter of its own. Before, B2's chain ran only from its first poll,
+/// after B1 resumed, and B2 settled in lap 18.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_operation_awaited_after_the_one_before_it_settles_in_upstream_s_microtask() {
+    for iteration in 0..10u64 {
+        let session = new_session(TestStorage::new());
+        let seen = session
+            .run_on_core(move || async move {
+                let directory = tempfile::tempdir().expect("a temporary directory");
+                let database = Arc::new(slow_connection(directory.path(), iteration));
+                database
+                    .exec("CREATE TABLE t (v INTEGER)")
+                    .await
+                    .expect("the table is created");
+                let seen: Seen = Arc::default();
+                let ticker = Ticker::new();
+                let (release, gate) = futures::channel::oneshot::channel::<()>();
+                let mut waiters = Vec::new();
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    let (inner, inner_lap) = (log.clone(), lap.clone());
+                    db.transaction(|transaction| async move {
+                        transaction.run("INSERT INTO t VALUES (1)", &[]).await?;
+                        let _ = gate.await;
+                        let lap = inner_lap.laps();
+                        inner
+                            .lock()
+                            .push(("t1 callback end".to_owned(), lap, JsonValue::Null));
+                        Ok::<_, SqliteError>(())
+                    })
+                    .await
+                    .expect("T1 commits");
+                    let lap = lap.laps();
+                    log.lock().push(("t1".to_owned(), lap, JsonValue::Null));
+                }));
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    let b1 = db.run("INSERT INTO t VALUES (2)", &[]);
+                    let b2 = db.all("SELECT v FROM t ORDER BY v", &[]);
+                    b1.await.expect("B1 writes");
+                    let at = lap.laps();
+                    log.lock().push(("b1".to_owned(), at, JsonValue::Null));
+                    let rows = b2.await.expect("B2 reads");
+                    let at = lap.laps();
+                    let values = rows
+                        .iter()
+                        .map(|row| json!({ "v": sqlite_integer(row, "v") }))
+                        .collect();
+                    log.lock()
+                        .push(("b2".to_owned(), at, JsonValue::Array(values)));
+                }));
+                macrotask().await;
+                ticker.start();
+                release.send(()).expect("T1's callback waits");
+                for waiter in waiters {
+                    waiter.await.expect("the waiter ends");
+                }
+                ticker.stop();
+                database.close().await.expect("the database closes");
+                std::mem::take(&mut *seen.lock())
+            })
+            .await;
+        let seen: Vec<JsonValue> = seen
+            .into_iter()
+            .map(|(name, lap, value)| json!([name, lap, value]))
+            .collect();
+        assert_eq!(
+            JsonValue::Array(seen),
+            json!([
+                ["t1 callback end", 1, null],
+                ["t1", 6, null],
+                ["b1", 8, null],
+                ["b2", 13, [{ "v": 1 }, { "v": 2 }]],
+            ]),
+            "iteration {iteration}"
+        );
+        session.close(&ctx()).await.unwrap();
+    }
+}
+
+/// chord's sqlite/node.rs, `SerialOperationQueue`: an operation queued behind a transaction whose future nobody polls
+/// still settles and lets the queue go in upstream's jobs, so the calls after it run as upstream's do. Behind a
+/// transaction T1 that holds the connection waits a write B1, whose future is held and polled only at the end. A
+/// waiter woken with T1's callback makes a read C0 in lap 5, after T1 let the queue go but before B1 settled, then
+/// reads C1, C2 and C3, 10 microtasks apart, and at last awaits B1. Each entry is a name, the lap of the call, the lap
+/// its caller resumed in and the count of rows it read. The counts are those of the same calls on upstream's
+/// `openNodeSqliteDatabase` in Node (the oracle's build of the pin): C0 waits for B1's tail and resumes in lap 13; C1,
+/// C2 and C3 run at their call and resume a lap later; B1 resumes a lap after its await. Before, B1's chain ran only
+/// once its future was polled: every read waited behind it, C0 resumed in lap 15 and C1, C2 and C3 15, 20 and 25 laps
+/// after their calls.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_operation_whose_future_is_held_unpolled_lets_later_calls_run_at_the_call() {
+    for iteration in 0..10u64 {
+        let session = new_session(TestStorage::new());
+        let seen = session
+            .run_on_core(move || async move {
+                let directory = tempfile::tempdir().expect("a temporary directory");
+                let database = Arc::new(slow_connection(directory.path(), iteration));
+                database
+                    .exec("CREATE TABLE t (v INTEGER)")
+                    .await
+                    .expect("the table is created");
+                let seen: Arc<Mutex<Vec<JsonValue>>> = Arc::default();
+                let ticker = Ticker::new();
+                let (release, gate) = futures::channel::oneshot::channel::<()>();
+                let (release_reader, reader_gate) = futures::channel::oneshot::channel::<()>();
+                let mut waiters = Vec::new();
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    let (inner, inner_lap) = (log.clone(), lap.clone());
+                    db.transaction(|transaction| async move {
+                        transaction.run("INSERT INTO t VALUES (1)", &[]).await?;
+                        let _ = gate.await;
+                        inner
+                            .lock()
+                            .push(json!(["t1 callback end", inner_lap.laps()]));
+                        Ok::<_, SqliteError>(())
+                    })
+                    .await
+                    .expect("T1 commits");
+                    log.lock().push(json!(["t1", lap.laps()]));
+                }));
+                let (db, log, lap) = (database.clone(), seen.clone(), ticker.clone());
+                waiters.push(spawn_on_core(async move {
+                    // At its first poll, after T1 began.
+                    let b1 = db.run("INSERT INTO t VALUES (2)", &[]);
+                    let _ = reader_gate.await;
+                    for _ in 0..4 {
+                        microtask().await;
+                    }
+                    for name in ["c0", "c1", "c2", "c3"] {
+                        let at = lap.laps();
+                        let row = db
+                            .get("SELECT count(*) AS n FROM t", &[])
+                            .await
+                            .expect("C reads")
+                            .expect("a row");
+                        log.lock()
+                            .push(json!([name, at, lap.laps(), sqlite_integer(&row, "n")]));
+                        for _ in 0..10 {
+                            microtask().await;
+                        }
+                    }
+                    let at = lap.laps();
+                    b1.await.expect("B1 writes");
+                    log.lock().push(json!(["b1", at, lap.laps()]));
+                }));
+                macrotask().await;
+                ticker.start();
+                // `release()` of one gate both wait on, in the order they began to wait: the reader at its call, T1's
+                // callback a job after its first write. Both go on in the next job.
+                release_reader.send(()).expect("the reader waits");
+                release.send(()).expect("T1's callback waits");
+                for waiter in waiters {
+                    waiter.await.expect("the waiter ends");
+                }
+                ticker.stop();
+                database.close().await.expect("the database closes");
+                std::mem::take(&mut *seen.lock())
+            })
+            .await;
+        assert_eq!(
+            JsonValue::Array(seen),
+            json!([
+                ["t1 callback end", 1],
+                ["t1", 6],
+                ["c0", 5, 13, 2],
+                ["c1", 23, 24, 2],
+                ["c2", 34, 35, 2],
+                ["c3", 45, 46, 2],
+                ["b1", 56, 57],
+            ]),
+            "iteration {iteration}"
+        );
+        session.close(&ctx()).await.unwrap();
+    }
+}
+
 /// pi-durable's storage/sqlite/storage.rs: a read of `SqliteStorage` resumes its caller in the microtask upstream's
 /// resumes it, as each of its async functions awaits the next (`admitRead`'s `return await read()`, `readEntry`'s
 /// `await this.readConversation(...)`, `readEntries`' `return this.readEntriesAscending(...)`). The counts are those of

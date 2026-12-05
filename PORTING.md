@@ -61,18 +61,19 @@ sync agents and the next task rely on them. PLAN.md sections 3 to 6 give the rea
   owned by a thread of its own (Chord's rusqlite driver), and the calling thread waits for each operation's answer, as
   node:sqlite's synchronous calls block Node's thread: an operation runs at its call, unless a transaction holds the
   connection, and then right after that transaction ends, in call order, whether its future was polled or not.
-- What keeps JavaScript's event-loop order there: core tasks run without tokio's budget (`unconstrained`); a call
-  from another thread enters through the core's inbox and runs at the call, and the calls of one thread enter in the
-  order it makes them; its result is handed over a microtask after it settled; wakeups from other threads enter
-  through the inbox, so one event's wakeups join the queue together and in order. A SQLite operation's future
-  settles in the promise jobs upstream's does (Chord's `SerialOperationQueue`, sqlite/node.rs): every queued operation
-  moves the queue's tail barrier, and a transaction whose caller dropped its future releases the connection to the
-  next transaction alone. pi-durable's SQLite storage, reads and commits, `GuardedStorage`, the Session line's
-  handoffs and tail, and the scheduler's and the tool task's own async functions take a microtask wherever upstream
-  awaits one of its own async functions (`core_thread::returned`, the `Returned` trait, `core_thread::adopted` for a
-  promise an async function returns), so a storage call takes as many turns of the core's queue as upstream's: 39 to
-  44 for a commit in the scenarios, which decides which later commits join the next storage call, and a commit's
-  caller resumes 5 microtasks after its publication.
+- What keeps JavaScript's event-loop order there: core tasks run without tokio's budget (`unconstrained`); a call from
+  another thread enters through the core's inbox and runs at the call, and the calls of one thread enter in the order it
+  makes them; its result is handed over a microtask after it settled; wakeups from other threads enter through the
+  inbox, so one event's wakeups join the queue together and in order. A SQLite operation's future settles in the promise
+  jobs upstream's does (Chord's `SerialOperationQueue`, sqlite/node.rs): every queued operation moves the queue's tail,
+  and its promise chain is a task of the caller's runtime, started in the job the tail it waited for settled in, so it
+  settles and lets the queue go whether its caller polls its future at once, later or never; a transaction whose caller
+  dropped its future releases the connection to the next transaction alone. pi-durable's SQLite storage, reads and
+  commits, `GuardedStorage`, the Session line's handoffs and tail, and the scheduler's and the tool task's own async
+  functions take a microtask wherever upstream awaits one of its own async functions (`core_thread::returned`, the
+  `Returned` trait, `core_thread::adopted` for a promise an async function returns), so a storage call takes as many
+  turns of the core's queue as upstream's: 39 to 44 for a commit in the scenarios, which decides which later commits
+  join the next storage call, and a commit's caller resumes 5 microtasks after its publication.
   `core_thread::microtask()` is one
   turn of the core's queue, `core_thread::macrotask()` (`yield_now`) waits for the whole queue; never use `yield_now`
   for an upstream `await`.
@@ -346,6 +347,8 @@ are in `pi_durable_upstream`.
 | A commit's caller resumes 5 microtasks after its publication: in the 49th after the call on SQLite and the 15th on MemoryStorage, as upstream's (measured on the oracle). | `SessionImpl::enqueue` | `ordering rust_port::a_commit_resumes_its_caller_five_microtasks_after_its_publication` |
 | Operations queued on SQLite behind a transaction (two plain operations, a second transaction and one more operation) settle in the microtasks upstream's `SerialOperationQueue` settles them in, measured on the oracle. | chord's `sqlite/node.rs` header (`SerialOperationQueue`) | `ordering rust_port::operations_queued_behind_a_transaction_settle_in_upstream_s_microtasks` |
 | Each read of the SQLite storage resumes its caller in the microtask upstream's does, measured on the oracle for 14 reads. | `storage/sqlite/storage.rs` header | `ordering rust_port::a_read_of_sqlite_storage_resumes_its_caller_in_upstream_s_microtask` |
+| An operation queued behind another settles in the microtask upstream's promise chain settles it, also when its caller awaits it only after the one before it resumed (B2 behind T1 and B1 resumes in lap 13 either way), measured on the oracle. | chord's `sqlite/node.rs` header (`SerialOperationQueue`) | `ordering rust_port::an_operation_awaited_after_the_one_before_it_settles_in_upstream_s_microtask` |
+| An operation queued behind a transaction whose future nobody polls still settles and lets the queue go in upstream's microtasks: a call made after the transaction let the queue go but before that operation settled waits for its tail, and the calls after it run at the call, measured on the oracle. | chord's `sqlite/node.rs` header (`SerialOperationQueue`) | `ordering rust_port::an_operation_whose_future_is_held_unpolled_lets_later_calls_run_at_the_call` |
 | A transaction whose caller dropped its future while it waited for the connection lets the next transaction hold the connection alone. | chord's `sqlite/node.rs` header (`SerialOperationQueue`) | `chord_upstream sqlite::node::rust_port::a_dropped_waiting_transaction_lets_the_next_transaction_hold_the_connection_alone` |
 | A call into a stopped core blocks no thread: a synchronous call returns, an asynchronous result stays pending. | `session/core_thread.rs` header, `CoreHandle::enter` | `ordering rust_port::a_call_into_a_stopped_core_blocks_no_thread` |
 | A dropped Session's core thread ends and leaves no task on the runtime it was opened on (1,000 Sessions). | `session/core_thread.rs` header | `ordering rust_port::dropping_sessions_ends_their_core_threads` |
