@@ -199,8 +199,8 @@ fn parker_task() -> JsonTask {
     )
 }
 
-/// Reads the context of conversation `read`, then sleeps until `until`, on `Wake` too when `signal`, and completes.
-/// For the app's tests of its patch change 5 ([`app_context_retention`]).
+/// Reads the context of conversation `read`, then sleeps until `until`, on `Wake` too when `signal`, reads the context
+/// again once woken, and completes. For the app's tests of its patch change 5 ([`app_context_retention`]).
 fn deadline_parker_task() -> JsonTask {
     define(
         "test.idle.deadline-parker",
@@ -225,7 +225,9 @@ fn deadline_parker_task() -> JsonTask {
             ),
             (
                 "woke",
-                handler(|_task, runtime, ctx| async move {
+                handler(|task, runtime, ctx| async move {
+                    let read = task.input["read"].as_u64().unwrap();
+                    runtime.context(ConversationId(read), &ctx, None).await?;
                     commit_next(&runtime, &ctx, completed(JsonValue::Null)).await
                 }),
             ),
@@ -1695,8 +1697,9 @@ mod wake {
 
 /// The app's tests of its patch change 5 (05-context-retention), not upstream cases. The first is ported from
 /// `server/test/contexts.ts` in the agent app (commit 8fdd5fa74, "Cap kept conversation contexts and drop them while
-/// waiting on the person"). The app's other test there runs its own server and `ask_user`; the first test here checks
-/// the same rule, and its 5ddc9b68e change for a deadline past the retention, on the scheduler alone. The last two
+/// waiting on the person"). The app's other test there runs its own server and `ask_user`; the second test here checks
+/// the same rule, and its 5ddc9b68e change for a deadline past the retention, on the scheduler alone: the context is
+/// dropped while the conversation waits on a signal, and read and kept again once the signal wakes it. The last two
 /// match the patched TypeScript run on the same steps (the oracle build of `patches/series`), byte counts included.
 mod app_context_retention {
     use pi_ai::providers::faux::{
@@ -1849,24 +1852,36 @@ mod app_context_retention {
             .await;
             eventually(|| has_status(harness, id, TaskStatus::Sleeping)).await;
             quiet().await;
+            id
         };
         // On a signal with a deadline past the retention: the kept context would expire before it wakes.
-        park(1_000.0 + 120_000.0, true).await;
+        let waiting = park(1_000.0 + 120_000.0, true).await;
         assert_idle(
             harness.as_ref(),
             json!({ "contexts": 0, "contextBytes": 0, "idleContexts": 0, "idleMismatches": 0 }),
+        );
+        // The signal wakes it, it reads its context again, and once it ends the context is kept again for a while.
+        harness
+            .signal(waiting, &wake_signal(), "go", json!({}), &context())
+            .await
+            .unwrap();
+        harness.wait_for_task(waiting, &context()).await.unwrap();
+        quiet().await;
+        assert_idle(
+            harness.as_ref(),
+            json!({ "contexts": 1, "contextBytes": 166, "idleContexts": 1, "idleMismatches": 0 }),
         );
         // On a signal with a deadline within the retention: kept, aging as an idle one.
         park(1_000.0 + 30_000.0, true).await;
         assert_idle(
             harness.as_ref(),
-            json!({ "contexts": 1, "contextBytes": 166, "idleContexts": 1, "idleMismatches": 0 }),
+            json!({ "contexts": 2, "contextBytes": 332, "idleContexts": 2, "idleMismatches": 0 }),
         );
         // A plain sleep past the retention, on no signal: kept.
         park(1_000.0 + 120_000.0, false).await;
         assert_idle(
             harness.as_ref(),
-            json!({ "contexts": 2, "contextBytes": 332, "idleContexts": 2, "idleMismatches": 0 }),
+            json!({ "contexts": 3, "contextBytes": 498, "idleContexts": 3, "idleMismatches": 0 }),
         );
         harness.close(&context()).await.unwrap();
     }
