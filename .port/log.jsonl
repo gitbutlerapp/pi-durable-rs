@@ -2129,3 +2129,5 @@
 {"time": "2026-12-05T12:42:34+01:00", "event": "fix-added", "task": "fix-d1-patch-4-1", "source": "d1-patch-4", "findings": 1}
 {"time": "2026-12-05T12:42:34+01:00", "event": "audit-done", "task": "d1-patch-4", "findings": 1, "fix": "fix-d1-patch-4-1"}
 {"time": "2026-12-05T12:42:34+01:00", "event": "finished", "task": "audit:d1-patch-4", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-05T12:51:07+01:00", "event": "done", "task": "d4-pi-images-diff", "commit": "7317717661e91d482b27d700e04ccba87cd5fb89", "tests": ["(no upstream test files: the task has 0 upstream cases)", "scenarios: 144/144 checks (main: 144/144); pi-durable: 40 of 40 new differential tests in tests/diff/pi_images.rs (workspace differential 253 of 253)"]}
+{"time": "2026-12-05T12:51:07+01:00", "event": "finished", "task": "d4-pi-images-diff", "state": "done", "outcome": "DONE"}

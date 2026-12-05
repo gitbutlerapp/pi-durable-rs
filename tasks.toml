@@ -12264,10 +12264,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py d4-pi-images-diff"
 notes = "David's instruction of 2026-12-04 (chat 857220), replacing D4: the agent app is switching from Photon to pi-images, which pi-durable 1.8.0 ships as createNodePiImages (packages/durable/src/images/pi-images/node.ts; the durable source is identical at the pin and at v1.8.0, and both use @earendil-works/pi-images 0.1.1). Photon stays out of the port. Do, as one landing: (1) Check that the pi-images.wasm the Rust crate embeds is byte-identical (sha256) to the one in the oracle build's installed @earendil-works/pi-images 0.1.1. (2) Add a differential test in crates/pi-durable/tests/diff/ (a new module, following the existing ones and their oracle runner) that runs Node's createNodePiImages() (default options, the worker) and Rust's create_node_pi_images with the default options on the same inputs, through the same entry the app uses (the image processor that tools and fit use: read the app's builder 3289 change for how the app calls it, in ~/code/agent, read only, e.g. `git -C ~/code/agent log --all -S createNodePiImages`), and compares every output byte for byte: the image bytes, mime type, width and height, and any text or note returned, plus errors for bad input. (3) Fixtures, checked in under fixtures/ (small where possible; generate them with a script you check in, and record where each came from): PNG (RGB, RGBA with alpha, palette, 16-bit), JPEG with each EXIF orientation 1 to 8, a progressive JPEG, BMP, GIF and WebP if pi-images accepts them, an oversized photo (for example 6000x4000 JPEG above every size limit, generated, not a personal photo), an image exactly at the limits, a tiny 1x1 image, a truncated file and a non-image. Cover every option the app passes (sizes, quality, format), and the fit path (images/fit). (4) Fix every difference in the Rust port to match Node; each fix gets a test that fails without it. If a difference can't be fixed faithfully, write it as a new entry in docs/decisions-for-david.md (next free id) and report it. Report the fixture list and the result per fixture. Keep the machine's load down (David's request; last night's load of 280 slowed everything): at most 5 parallel test or oracle copies, none while land.sh holds $(git rev-parse --git-common-dir)/land.lock."
-status = "running"
+status = "done"
 attempts = 1
-agent = 3293
-slot = 3
+agent = 0
+slot = 0
 reason = ""
 minutes = 240
 

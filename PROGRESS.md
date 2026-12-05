@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:50:59+01:00; do not edit.
+Upstream pin `0b251093e152`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T12:51:07+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 273 done, 0 failed, 3 deferred, 3 running, 8 todo, of 287.
+Tasks: 274 done, 0 failed, 3 deferred, 2 running, 8 todo, of 287.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 97 of 98 done
-- Phase 5: 47 of 59 done
+- Phase 5: 48 of 59 done
 
 ## Next
 
 Ready: fix-d1-patch-4-1, d1-patch-6.
-Running: d1-patch-5 (agent 3295, slot 2), sync-v1-8-0 (agent 3291, slot 1), d4-pi-images-diff (agent 3293, slot 3).
+Running: d1-patch-5 (agent 3295, slot 2), sync-v1-8-0 (agent 3291, slot 1).
 
 ## For David
 
@@ -588,6 +588,7 @@ After d4-pi-images-diff at 2026-12-05T12:50:47+01:00:
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
 | d1-patch-4 | done | 1 findings, fix task fix-d1-patch-4-1 | .port/audits/d1-patch-4.md |
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
+| d4-pi-images-diff | todo |  |  |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
@@ -972,6 +973,7 @@ After d4-pi-images-diff at 2026-12-05T12:50:47+01:00:
 | fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
 | fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
 | fix-fix-codemode-execution-2-1 | 2026-12-04T07:34 | 1 | 3acb9fad7 |
+| d4-pi-images-diff | 2026-12-05T12:51 | 1 | 731771766 |
 
 ## Failed and deferred
 
@@ -983,8 +985,6 @@ After d4-pi-images-diff at 2026-12-05T12:50:47+01:00:
 
 ## Last events
 
-- 2026-12-04T08:42:11+01:00 claim task=env-watch-compare, slot=3, attempt=1
-- 2026-12-04T08:42:11+01:00 audit-claim task=d1-patch-3, attempt=1
 - 2026-12-04T08:42:12+01:00 started task=env-watch-compare, agent=3180
 - 2026-12-04T08:42:12+01:00 started task=audit:d1-patch-3, agent=3181
 - 2026-12-04T08:43:45+01:00 audit-done task=d1-patch-3, findings=0, fix=
@@ -1013,3 +1013,5 @@ After d4-pi-images-diff at 2026-12-05T12:50:47+01:00:
 - 2026-12-05T12:42:34+01:00 fix-added task=fix-d1-patch-4-1, source=d1-patch-4, findings=1
 - 2026-12-05T12:42:34+01:00 audit-done task=d1-patch-4, findings=1, fix=fix-d1-patch-4-1
 - 2026-12-05T12:42:34+01:00 finished task=audit:d1-patch-4, state=done, outcome=AUDITED
+- 2026-12-05T12:51:07+01:00 done task=d4-pi-images-diff, commit=7317717661e91d482b27d700e04ccba87cd5fb89
+- 2026-12-05T12:51:07+01:00 finished task=d4-pi-images-diff, state=done, outcome=DONE
