@@ -1,6 +1,6 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:01:37+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:03:51+01:00; do not edit.
 
 ## Status
 
@@ -586,7 +586,7 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 | compat-cross-writer | done | 0 findings | .port/audits/compat-cross-writer.md |
 | compat-fixture-dbs | done | 1 findings, fix task fix-compat-fixture-dbs-1 | .port/audits/compat-fixture-dbs.md |
 | compat-golden-read | done | 1 findings, fix task fix-compat-golden-read-1 | .port/audits/compat-golden-read.md |
-| d1-final-check | running |  |  |
+| d1-final-check | done | 0 findings | .port/audits/d1-final-check.md |
 | d1-patch-1 | done | 0 findings | .port/audits/d1-patch-1.md |
 | d1-patch-2 | done | 0 findings | .port/audits/d1-patch-2.md |
 | d1-patch-3 | done | 0 findings | .port/audits/d1-patch-3.md |
@@ -1000,8 +1000,6 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 
 ## Last events
 
-- 2026-12-05T13:37:12+01:00 claim task=fix-d1-patch-5-1, slot=1, attempt=1
-- 2026-12-05T13:37:13+01:00 started task=fix-d1-patch-5-1, agent=3309
 - 2026-12-05T13:48:28+01:00 done task=fix-d1-patch-5-1, commit=d1148f55f881b11353381e6658721a5859ea10ef
 - 2026-12-05T13:48:28+01:00 finished task=fix-d1-patch-5-1, state=done, outcome=DONE
 - 2026-12-05T13:53:37+01:00 done task=d1-patch-6, commit=d17adb4518314d10352830b2b2f32eff87777621
@@ -1030,3 +1028,5 @@ After d1-final-check at 2026-12-05T15:00:58+01:00:
 - 2026-12-05T15:01:19+01:00 started task=env-watch-compare, agent=3317
 - 2026-12-05T15:01:19+01:00 started task=sqlite-answer-order, agent=3318
 - 2026-12-05T15:01:19+01:00 started task=audit:d1-final-check, agent=3319
+- 2026-12-05T15:03:51+01:00 audit-done task=d1-final-check, findings=0, fix=
+- 2026-12-05T15:03:51+01:00 finished task=audit:d1-final-check, state=done, outcome=AUDITED

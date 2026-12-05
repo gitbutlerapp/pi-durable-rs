@@ -882,10 +882,10 @@
   "result": "0 findings"
  },
  "d1-final-check": {
-  "status": "running",
+  "status": "done",
   "commit": "578e6a12df4bbca33f4ab6ada89a20d85b26609b",
-  "agent": 3319,
+  "agent": 0,
   "attempts": 1,
-  "result": ""
+  "result": "0 findings"
  }
 }
