@@ -868,10 +868,10 @@
   "result": "1 findings, fix task fix-d1-patch-5-1"
  },
  "d1-patch-6": {
-  "status": "todo",
+  "status": "running",
   "commit": "d17adb4518314d10352830b2b2f32eff87777621",
   "agent": 0,
-  "attempts": 0,
+  "attempts": 1,
   "result": ""
  }
 }

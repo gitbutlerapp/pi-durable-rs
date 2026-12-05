@@ -2168,3 +2168,5 @@
 {"time": "2026-12-05T13:48:28+01:00", "event": "finished", "task": "fix-d1-patch-5-1", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T13:53:37+01:00", "event": "done", "task": "d1-patch-6", "commit": "d17adb4518314d10352830b2b2f32eff87777621", "tests": ["(no upstream test files for this task): 0 of 0 cases ported. I added 3 Rust tests of the new behaviour, all passing: `harness_tasks::app_hooks_each::{runs_the_hooks_of_the_named_task_instead_of_the_current_task_s, runs_the_hooks_of_a_task_of_another_hook_type_through_a_cast_runner}` and `harness_generation::generation::app_hooks_each::a_before_request_hook_gets_the_request_s_model_and_stream_options`.", "scenarios: 144/144 checks (main: 144/144); workspace score at landing: upstream cases 3190 of 3410 passing (8 patched), differential 294 of 294"]}
 {"time": "2026-12-05T13:53:37+01:00", "event": "finished", "task": "d1-patch-6", "state": "done", "outcome": "DONE"}
+{"time": "2026-12-05T13:53:37+01:00", "event": "claim", "task": "d1-patch-2", "slot": 1, "attempt": 1}
+{"time": "2026-12-05T13:53:37+01:00", "event": "audit-claim", "task": "d1-patch-6", "attempt": 1}
