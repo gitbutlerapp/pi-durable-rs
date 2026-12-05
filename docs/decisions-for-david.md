@@ -18,6 +18,7 @@ Sent on 2026-12-04 as defaults: the recommendations, not confirmed by David. He 
   (he creates the repository and pushes).
 - Open: D14 and D15 (2026-12-05, from the audit of fix-durable-env-node-tests-2). Rust keeps a for both until David
   answers.
+- Open: D16 (2026-12-05, from the audit of env-watch-compare). land.sh and check-task.py keep a until David answers.
 - D1 is done (2026-12-05): all six changes are ported and in `patches/series`, checked by d1-final-check.
 - D2 is decided (2026-12-05): the port follows the release the app runs (v1.8.0 now), not main.
 - Superseded on 2026-12-05 by David's instructions through chat 857220: D3 is skipped (David tested against real
@@ -392,6 +393,41 @@ Options:
   mode snapshots do not hash files, so a rewrite that keeps size and modification time is missed.
 
 Recommendation: a, because an extra report costs a reread, while b and c can leave the caller with stale content.
+
+## D16. Keep land.sh's retry of the native watch cases (open)
+
+From: audit of env-watch-compare (`evidence/env-watch-compare.txt`, `scripts/land.sh`, `scripts/check-task.py`).
+
+When the only failures of a landing's `cargo test --workspace` are native watch cases
+(`env_node_conformance::nodeexecutionenv_conformance::watch_*`), land.sh runs them again alone, up to 3 times, and
+lands once a run passes. check-task.py does the same. The retry went in on 2026-12-04 at 06:45, when fseventsd ran at
+100% CPU and delivered FSEvents 1 to 9 s late, and upstream's TypeScript suite failed the same cases. The polling watch
+cases are not retried.
+
+What the retry can hide: a Rust-only native watch failure that shows up only under workspace load passes when the case
+reruns alone.
+
+The data:
+- 2026-12-04, 07:35 to 07:41, FSEvents 1 to 9 s late: upstream failed 0 of 9 runs, Rust before fe8bfae2 4 of 9.
+  fe8bfae2 then moved the native watcher off the runtime thread.
+- 2026-12-05, 160 pairs with FSEvents 1 to 53 ms late, fseventsd up to 131% CPU: upstream failed 1 run, Rust 0.
+- No comparison ran with FSEvents seconds late after fe8bfae2, and none under workspace load. File churn did not
+  reproduce the delays.
+- land.sh's logs show reruns only between 07:01 and 08:41 on 2026-12-04. None of the 12 landings since needed one.
+
+Example: a change makes a native watch case fail one time in two while 1,800 other tests run, and never alone. With the
+retry it lands. Without it, the landing fails and the task's agent has to find the cause.
+
+Options:
+- a. Keep the retry (current). Work: none. Cost: a Rust-only failure under load can land unseen.
+- b. Drop it, so any watch failure fails the landing. Work: small. Cost: when fseventsd is slow again, landings fail
+  on cases upstream also fails, as on 2026-12-04, until fseventsd recovers or the machine reboots.
+- c. Keep it, but have land.sh log every retry to `.port/` so a run of retries is visible. Work: small.
+
+Recommendation: a, because the slow-FSEvents condition cannot be reproduced on demand, so b would block landings on
+a machine state nobody controls, and nothing has needed a rerun since 08:41 on 2026-12-04. When the delays come back,
+`python3 scripts/env-watch-compare.py --pairs 40 --min-delay-ms 1000` measures whether Rust fails more often than
+upstream then.
 
 ## Already resolved
 

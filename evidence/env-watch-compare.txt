@@ -4,6 +4,11 @@ Made with scripts/env-watch-compare.py (the first two windows with an earlier co
 same fields except the FSEvents delay). Each pair runs upstream's `vitest --run test/env-node-conformance.test.ts -t
 watch` in .cache/upstream/867444aa (unpatched) and Rust's `cargo test -p pi-durable --test pi_durable_upstream --
 env_node_conformance::`, one after the other, order alternating, never in parallel, paused while land.lock was held.
+The two sides did not run the same cases in these four windows. Vitest's filter selects 34 cases: the 9 native watch
+cases, all 24 polling cases and the watch limits case. Rust's filter ran all 53 tests of the module, adding the 15
+native non-watch cases, the 2 reader cases and the 2 `registers_every_case` tests. A failure in an extra case would
+count as a failed Rust run, and none failed. Since fix-env-watch-compare-1 the script takes the case list from
+`vitest list --json` and runs exactly those cases on the Rust side with `--exact`.
 "Stress N" ran N processes that create, rename and remove files under /tmp to load fseventsd. The FSEvents delay is
 the slowest of 10 writes seen through Node's fs.watch, measured before each run.
 
@@ -22,3 +27,21 @@ The FSEvents delay stayed at 1 to 53 ms in every window, also with fseventsd at 
 not reproduce the 1 to 9 s delays seen on 2026-12-04. In land.sh's logs the watch cases needed a rerun only between
 2026-12-04 07:01 and 08:41 (7 landings) and in none of the 12 landings since. Rust at c3f1abd7 includes fe8bfae2;
 d5a922ef also includes cd9eb75e (the audit fixes).
+
+The comparison under the condition that started this task was never run. The question was whether Rust fails more
+often than upstream while FSEvents arrive 1 to 9 s late, and no run above had a delay over 53 ms, so the question is
+still open. The only sample under that condition is the one that started the task: on 2026-12-04 from 07:35 to 07:41,
+with fseventsd at about 100% CPU, upstream failed 0 of 9 runs and Rust before fe8bfae2 failed 4 of 9. Nobody measured
+Rust at fe8bfae2 or later under that condition. Neither the sample nor the windows above ran Rust under the load of
+land.sh's `cargo test --workspace`.
+
+To run the comparison when the delays come back, that is when the script's probe shows a slowest delay of 1 s or
+more, or lost events:
+
+    python3 scripts/env-watch-compare.py --pairs 40 --min-delay-ms 1000
+
+It probes before every run and runs a case only while the delay is at least 1000 ms, probing again every 60 s
+otherwise. The summary splits runs by the probe's delay (under 100 ms, 100 ms to 1 s, 1 s or more or lost), leaves out
+runs a landing overlapped, and lists failures case by case for both sides. `--summary FILE --min-delay-ms 1000` reads
+only the slow runs of an earlier log. A check of the new script on 2026-12-05 at 16:37, 3 pairs with no stress and a
+delay of 13 to 16 ms: upstream 0 of 3 runs failed, Rust 0 of 3, 34 cases each.

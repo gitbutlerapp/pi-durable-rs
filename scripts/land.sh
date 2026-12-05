@@ -87,16 +87,24 @@ run() { echo "== $*"; "$@" >>"$log" 2>&1 || { tail -n 150 "$log"; echo "LAND CHE
 : > "$log"
 run cargo build --workspace --all-targets --quiet
 run cargo clippy --workspace --all-targets --quiet -- -D warnings
-# The env watch cases (env_node_conformance::*::watch_*) depend on macOS's fseventsd, which on this machine delivers
-# events 1 to 9 s late or not at all while it is overloaded; upstream's own TypeScript suite fails the same cases then
-# (fix-durable-env-node-tests-2, 2026-12-04). When they are the only failures, they run again alone, up to 3 times, and
-# the landing goes on once a run passes them all. Any other failure fails the landing as before.
+# The native env watch cases (env_node_conformance::nodeexecutionenv_conformance::watch_*) depend on macOS's
+# fseventsd, which on this machine delivered events 1 to 9 s late or not at all while it was overloaded, between 07:01
+# and 08:41 on 2026-12-04. When they are the only failures, they run again alone, up to 3 times, and the landing goes
+# on once a run passes them all. Any other failure fails the landing as before, the polling watch cases included: they
+# stat every 100 ms and never use fseventsd.
+# What the retry can hide: a Rust-only native watch failure that shows up only while this workspace run executes
+# about 1,800 other tests alongside it passes when the case reruns alone. It is accepted for now by David's rule of 2026-12-03,
+# "if upstream fails in the same way then leave it", and the 2026-12-04 evidence: at 06:45 upstream's TypeScript suite
+# failed the same cases on this machine while events came 1 to 9 s late. That evidence is thin. From 07:35 to 07:41
+# upstream failed 0 of 9 runs and Rust 4 of 9, before fe8bfae2 moved the native watcher off the runtime thread, and
+# scripts/env-watch-compare.py never compared the two with FSEvents that late or under workspace load
+# (evidence/env-watch-compare.txt). Whether to keep this retry is open as D16 in docs/decisions-for-david.md.
 watch_only() {
   local failed targets
   failed=$(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | sort -u)
   targets=$(grep -o '`-p [^`]*`' "$log" | sort -u)
   [[ -n "$failed" && "$targets" == '`-p pi-durable --test pi_durable_upstream`' ]] || return 1
-  grep -qv '^env_node_conformance::.*::watch_' <<<"$failed" && return 1
+  grep -qv '^env_node_conformance::nodeexecutionenv_conformance::watch_' <<<"$failed" && return 1
   echo "$failed"
 }
 test_workspace() {

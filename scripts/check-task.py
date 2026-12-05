@@ -79,11 +79,17 @@ def main():
     print(f"DONE: {task['id']}")
 
 
-# The env watch cases depend on macOS's fseventsd, which on this machine delivers events late or not at all while it
-# is overloaded; upstream's TypeScript suite fails the same cases then (fix-durable-env-node-tests-2, 2026-12-04). As in
-# land.sh, when they are the only failures they run again alone, up to 3 times, and the check passes once a run
-# passes them all.
-WATCH_CASE_RE = re.compile(r"^env_node_conformance::.*::watch_")
+# The native env watch cases depend on macOS's fseventsd, which on this machine delivered events 1 to 9 s late or not
+# at all while it was overloaded (2026-12-04, 07:01 to 08:41). As in land.sh, when they are the only failures they run
+# again alone, up to 3 times, and the check passes once a run passes them all. The polling watch cases
+# (nodeexecutionenv_conformance_with_polling_watches) stat every 100 ms, never use fseventsd, and are never retried.
+# What the retry can hide: a Rust-only native watch failure that shows up only while the check runs the cases
+# together with others and passes when the case reruns alone. It is accepted for now by David's rule of 2026-12-03,
+# "if upstream fails in the same way then leave it", and the 2026-12-04 evidence: at 06:45 upstream's TypeScript suite
+# failed the same cases on this machine while events came 1 to 9 s late. From 07:35 to 07:41 upstream failed 0 of 9
+# runs and Rust 4 of 9, before fe8bfae2, and scripts/env-watch-compare.py never compared the two with FSEvents that
+# late (evidence/env-watch-compare.txt). Whether to keep the retry is D16 in docs/decisions-for-david.md.
+WATCH_CASE_RE = re.compile(r"^env_node_conformance::nodeexecutionenv_conformance::watch_")
 WATCH_TARGET = "`-p pi-durable --test pi_durable_upstream`"
 
 
