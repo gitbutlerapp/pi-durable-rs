@@ -1,23 +1,23 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:26:22+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:34:39+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 283 done, 0 failed, 3 deferred, 3 running, 0 todo, of 289.
+Tasks: 284 done, 0 failed, 3 deferred, 2 running, 0 todo, of 289.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 56 of 61 done
+- Phase 5: 57 of 61 done
 
 ## Next
 
 Ready: none.
-Running: d9-copy-mappings (agent 3320, slot 1), sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2).
+Running: sqlite-answer-order (agent 3318, slot 3), env-watch-compare (agent 3317, slot 2).
 
 ## For David
 
@@ -144,7 +144,7 @@ Decided:
 
 ## Score
 
-After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
+After d9-copy-mappings at 2026-12-05T15:34:24+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -156,7 +156,7 @@ After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 11 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 12 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -182,7 +182,7 @@ After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 68 |
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
-| pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 126 |
+| pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 127 |
 | pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 668 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
@@ -598,6 +598,7 @@ After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 | d1-patch-layer | done | 0 findings | .port/audits/d1-patch-layer.md |
 | d4-pi-images-diff | done | 3 findings, fix task fix-d4-pi-images-diff-1 | .port/audits/d4-pi-images-diff.md |
 | d7-mcp-scenarios | done | 5 findings, fix task fix-d7-mcp-scenarios-1 | .port/audits/d7-mcp-scenarios.md |
+| d9-copy-mappings | todo |  |  |
 | diff-ai-streams | done | 0 findings | .port/audits/diff-ai-streams.md |
 | diff-chord-delta | done | 3 findings, fix task fix-diff-chord-delta-1 | .port/audits/diff-chord-delta.md |
 | diff-codemode-journal | done | 0 findings | .port/audits/diff-codemode-journal.md |
@@ -981,6 +982,7 @@ After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 | d1-patch-5 | 2026-12-05T13:22 | 1 | ffc152c54 |
 | d1-patch-6 | 2026-12-05T13:53 | 1 | d17adb451 |
 | d7-mcp-scenarios | 2026-12-04T06:52 | 1 | 5aa5b0f5f |
+| d9-copy-mappings | 2026-12-05T15:34 | 2 | 369c2046b |
 | fix-codemode-execution-2 | 2026-12-04T07:02 | 1 | 1fff5aa3a |
 | fix-durable-env-node-tests-2 | 2026-12-04T08:33 | 1 | fe8bfae25 |
 | fix-d7-mcp-scenarios-1 | 2026-12-04T07:29 | 1 | 7c78a4c2f |
@@ -1003,8 +1005,6 @@ After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 
 ## Last events
 
-- 2026-12-05T13:53:38+01:00 started task=d1-patch-2, agent=3310
-- 2026-12-05T13:53:38+01:00 started task=audit:d1-patch-6, agent=3311
 - 2026-12-05T13:55:27+01:00 audit-done task=d1-patch-6, findings=0, fix=
 - 2026-12-05T13:55:27+01:00 finished task=audit:d1-patch-6, state=done, outcome=AUDITED
 - 2026-12-05T14:47:26+01:00 done task=d1-patch-2, commit=5924adfdfec40d1f05c1b5672d6f27b3aff32341
@@ -1033,3 +1033,5 @@ After fix-fix-durable-env-node-tests-2-1 at 2026-12-05T15:25:57+01:00:
 - 2026-12-05T15:26:12+01:00 finished task=fix-fix-durable-env-node-tests-2-1, state=done, outcome=DONE
 - 2026-12-05T15:26:13+01:00 claim task=d9-copy-mappings, slot=1, attempt=2
 - 2026-12-05T15:26:14+01:00 started task=d9-copy-mappings, agent=3320
+- 2026-12-05T15:34:39+01:00 done task=d9-copy-mappings, commit=369c2046b3f242b1001295600d829c0b041c4ea6
+- 2026-12-05T15:34:39+01:00 finished task=d9-copy-mappings, state=done, outcome=DONE

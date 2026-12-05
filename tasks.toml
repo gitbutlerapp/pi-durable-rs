@@ -11885,10 +11885,10 @@ skip_limit = 10
 check = "cargo test --workspace --quiet"
 done = "python3 scripts/check-task.py d9-copy-mappings"
 notes = "David's answers to docs/decisions-for-david.md, 2026-12-04 (the recommendations, sent as defaults, not confirmed by David; he can override any of them). D9 b: docs/decisions-for-david.md D9 lists the copies of upstream code that no task owns (written into other files with a comment naming the source). For each copy that still exists on main (some, like openrouter-cost, are now ported files of their own; check each), add a partial mapping in sync/paths.toml from the upstream file to the Rust file that holds the copy, naming the copied functions, so the sync ports upstream changes to them. For a class \"out\" file the mapping covers only the copied functions and the rest of the file stays out; for a class \"later\" file, map the copy the same way. Check the copy against upstream at the pin while you are there: a copy that differs from upstream at the pin is a bug to fix in this task, with a test. Make sure scripts/upstream.sh status (or whatever the sync uses to find changes) picks up a change to a mapped function's file, and that cases.py and port-check accept the new rows. Update D9 in docs/decisions-for-david.md to say it is done. This task may edit sync/paths.toml. SUPERVISOR (2026-12-04 06:32): attempt 1 finished the work: commit 3ef730f1 on task/d9-copy-mappings (on main ab020166) passed check-task; its three land.sh runs failed only on the env_node_conformance::watch_* flake that fix-durable-env-node-tests-2 fixes. Continue from that branch: rebase on main, re-run check-task, and land. Then, in the same task, also handle the copies outside D9's list that attempt 1 found (the image job types in pi-durable images/pi_images/processor.rs, ExtensionsRegistry in the harness_registry_reader tests, the runtime part of pi-ai tests/upstream/identity.rs, ModelsDevReasoningOption in reasoning_options.rs): check each against upstream at the pin and give it a functions row the same way. This task may edit sync/paths.toml."
-status = "running"
+status = "done"
 attempts = 2
-agent = 3320
-slot = 1
+agent = 0
+slot = 0
 reason = ""
 minutes = 180
 
