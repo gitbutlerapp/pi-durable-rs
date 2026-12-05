@@ -12290,6 +12290,7 @@ depends_on = [
   "d1-patch-5",
   "d1-patch-6",
   "fix-d1-patch-4-1",
+  "fix-d1-patch-5-1",
   "sync-v1-8-0",
 ]
 upstream_src = []
