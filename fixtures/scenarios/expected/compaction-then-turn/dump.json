@@ -211,11 +211,11 @@
       "$json": {
        "models": {
         "faux/faux-1": {
-         "input": 344,
+         "input": 0,
          "output": 17,
-         "cacheRead": 0,
-         "cacheWrite": 58,
-         "totalTokens": 419,
+         "cacheRead": 6,
+         "cacheWrite": 441,
+         "totalTokens": 464,
          "cost": {
           "input": 0,
           "output": 0,
@@ -488,7 +488,8 @@
         }
        ],
        "data": {
-        "reason": "manual"
+        "reason": "manual",
+        "durationMs": 0
        },
        "id": 12,
        "conversationId": 1,

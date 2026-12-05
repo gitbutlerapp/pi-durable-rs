@@ -38,8 +38,12 @@ pub struct ToolResultData {
 
 /// The data of a `pi.compaction` entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CompactionData {
     pub reason: CompactionReason,
+    /// From selecting the range to the summary, absent for a summary a hook supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<f64>,
 }
 
 /// User input: `model` is `[UserMessage]`. Written by submissions.

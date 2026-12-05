@@ -1299,14 +1299,17 @@ mod durable_telemetry {
             }]),
             ..RegisterFauxProviderOptions::default()
         });
-        setup.settings.lock().compaction = Some(CompactionSettings {
-            enabled: Some(true),
-            reserve_tokens: Some(300.0),
-            keep_recent_tokens: Some(150.0),
-            background_tokens: Some(1000.0),
-            model_overrides: None,
-            ..Default::default()
-        });
+        setup.settings.lock().compaction = Some(
+            CompactionSettings {
+                enabled: Some(true),
+                reserve_tokens: Some(300.0),
+                keep_recent_tokens: Some(150.0),
+                background_tokens: Some(1000.0),
+                model_overrides: None,
+                ..Default::default()
+            }
+            .into(),
+        );
         let telemetry = InMemoryTelemetryContext::new();
         add_hooks(
             &setup.registry,
@@ -1567,14 +1570,17 @@ mod durable_telemetry {
     #[tokio::test]
     async fn records_internal_compaction_admissions_as_phase_events_without_a_submit_span() {
         let setup = chat_setup(RegisterFauxProviderOptions::default());
-        setup.settings.lock().compaction = Some(CompactionSettings {
-            enabled: None,
-            reserve_tokens: None,
-            keep_recent_tokens: Some(1.0),
-            background_tokens: None,
-            model_overrides: None,
-            ..Default::default()
-        });
+        setup.settings.lock().compaction = Some(
+            CompactionSettings {
+                enabled: None,
+                reserve_tokens: None,
+                keep_recent_tokens: Some(1.0),
+                background_tokens: None,
+                model_overrides: None,
+                ..Default::default()
+            }
+            .into(),
+        );
         let telemetry = InMemoryTelemetryContext::new();
         let storage = Arc::new(ControlledStorage::new());
         let held: Arc<Mutex<Option<Arc<Gate>>>> = Arc::default();

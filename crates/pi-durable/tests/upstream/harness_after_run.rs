@@ -1439,7 +1439,7 @@ mod afterrun {
     async fn lets_a_hook_read_the_run_s_history_after_a_compaction_summarized_the_start_of_the_run()
     {
         let setup = setup();
-        setup.settings.lock().compaction = Some(compaction_settings());
+        setup.settings.lock().compaction = Some(compaction_settings().into());
         let gate = deferred::<()>();
         let started = deferred::<()>();
         let runs: Arc<Mutex<Vec<Vec<String>>>> = Arc::default();
@@ -2067,7 +2067,7 @@ mod afterrun {
     #[tokio::test]
     async fn leaves_a_summary_queued_during_the_tasks_stale_behind_a_terminate_round_s_handoff() {
         let setup = setup();
-        setup.settings.lock().compaction = Some(compaction_settings());
+        setup.settings.lock().compaction = Some(compaction_settings().into());
         let state = probe();
         install(&setup, &state, None);
         let gate = deferred::<()>();

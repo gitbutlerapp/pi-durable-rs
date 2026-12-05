@@ -80,9 +80,10 @@ use crate::session::transaction::{TaskCreationOptions, Transaction};
 use crate::tasks::define_task;
 use crate::types::{
     ConversationId, CreatableTask, DocArgs, DocumentReader, EntryDraft, EntryId, EntryRecord,
-    HostCallback, JoinPolicy, NextTaskState, ReportFrom, RunningTask, SubmissionId,
+    HookRunner, HostCallback, JoinPolicy, NextTaskState, ReportFrom, RunningTask, SubmissionId,
     SubmissionSettlement, Task, TaskCommitChange, TaskDefinition, TaskId, TaskMigration,
     TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskRuntime, Tx, TypedEntryDraft,
+    cast_hooks,
 };
 
 /// `Record<string, never>`: a generation takes no input.
@@ -756,62 +757,15 @@ async fn request(task: Running, runtime: Runtime, context: Context) -> Result<()
     let view = runtime
         .context(conversation_id, &context, Some(cutoff))
         .await?;
-    let messages = Arc::new(Mutex::new(view.messages.clone()));
-    {
-        let api = hook_api(&runtime);
-        let messages = messages.clone();
-        let context = context.clone();
-        let model = model.clone();
-        let stream_options = stream_options.clone();
-        runtime
-            .hooks()
-            .each(
-                "beforeRequest",
-                Box::new(move |hooks: &GenerationHooks| {
-                    let hook = hooks.before_request.clone();
-                    let messages = messages.clone();
-                    let api = api.clone();
-                    let context = context.clone();
-                    let model = model.clone();
-                    let stream_options = stream_options.clone();
-                    async move {
-                        let Some(hook) = hook else { return Ok(()) };
-                        let request = BeforeRequest {
-                            messages: messages.lock().clone(),
-                            model,
-                            stream_options: Some(stream_options),
-                        };
-                        if let Some(replaced) = hook(request, api, context).await? {
-                            *messages.lock() = replaced.messages;
-                        }
-                        Ok(())
-                    }
-                    .boxed()
-                }),
-                None,
-            )
-            .await?;
-    }
-    let messages = messages.lock().clone();
-    let mut options = simple_stream_options(&stream_options);
-    options.base.base.signal = Some(runtime.signal());
-    options.base.base.telemetry = Some(context.telemetry());
-    options.base.session_id = Some(provider_session_id(&runtime, &context).await?);
-    if thinking_level != ModelThinkingLevel::Off {
-        options.reasoning = thinking(thinking_level);
-    }
-    {
-        let runtime = runtime.clone();
-        let context = context.clone();
-        options.base.base.on_payload = Some(Arc::new(move |payload, model: &Model| {
-            provider_payload(runtime.clone(), model.clone(), payload, context.clone())
-                .map(|payload| match payload {
-                    Ok(payload) => Ok(Some(payload)),
-                    Err(reason) => Err(Box::new(ProviderPayloadError(reason)) as ProviderError),
-                })
-                .boxed()
-        }));
-    }
+    let ModelRequest { messages, options } = model_request(
+        &runtime,
+        &model,
+        &view.messages,
+        &stream_options,
+        Some(thinking_level),
+        &context,
+    )
+    .await?;
     let message = stream_response(&runtime, &model, messages, options, attempt, &context).await?;
     let request = Request {
         attempt,
@@ -1763,16 +1717,115 @@ pub fn conversation_stream_options(
     }
 }
 
+/// The messages and options of a request over a conversation's `messages`.
+pub struct ModelRequest {
+    pub messages: Vec<Message>,
+    pub options: SimpleStreamOptions,
+}
+
+/// The messages and options of a request over a conversation's `messages`, through the generation's `beforeRequest`
+/// and `beforeProviderRequest` hooks, even when another task sends it. A compaction's summary request goes through it,
+/// so it sends the same prompt as the conversation's own requests and reads their cache.
+pub async fn model_request<I, S, R, H>(
+    runtime: &Arc<dyn TaskRuntime<I, S, R, H>>,
+    model: &Model,
+    messages: &[Message],
+    stream_options: &ConversationStreamOptions,
+    thinking_level: Option<ModelThinkingLevel>,
+    context: &Context,
+) -> Result<ModelRequest, AbortReason>
+where
+    I: Send + Sync + 'static,
+    S: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    H: Send + Sync + 'static,
+{
+    let prepared = Arc::new(Mutex::new(messages.to_vec()));
+    {
+        let api = hook_api(runtime);
+        let prepared = prepared.clone();
+        let context = context.clone();
+        let model = model.clone();
+        let stream_options = stream_options.clone();
+        generation_hooks(runtime)
+            .each(
+                "beforeRequest",
+                Box::new(move |hooks: &GenerationHooks| {
+                    let hook = hooks.before_request.clone();
+                    let prepared = prepared.clone();
+                    let api = api.clone();
+                    let context = context.clone();
+                    let model = model.clone();
+                    let stream_options = stream_options.clone();
+                    async move {
+                        let Some(hook) = hook else { return Ok(()) };
+                        let request = BeforeRequest {
+                            messages: prepared.lock().clone(),
+                            model,
+                            stream_options: Some(stream_options),
+                        };
+                        if let Some(replaced) = hook(request, api, context).await? {
+                            *prepared.lock() = replaced.messages;
+                        }
+                        Ok(())
+                    }
+                    .boxed()
+                }),
+                Some(&GENERATION_TASK.definition.name),
+            )
+            .await?;
+    }
+    let messages = prepared.lock().clone();
+    let mut options = simple_stream_options(stream_options);
+    options.base.base.signal = Some(runtime.signal());
+    options.base.base.telemetry = Some(context.telemetry());
+    let sessions = crate::harness::scheduler::provider_sessions(&runtime.signal());
+    options.base.session_id =
+        Some(ensure_provider_session_id(runtime.as_ref(), &sessions, context).await?);
+    if let Some(level) = thinking_level {
+        options.reasoning = thinking(level);
+    }
+    {
+        let runtime = runtime.clone();
+        let context = context.clone();
+        options.base.base.on_payload = Some(Arc::new(move |payload, model: &Model| {
+            provider_payload(runtime.clone(), model.clone(), payload, context.clone())
+                .map(|payload| match payload {
+                    Ok(payload) => Ok(Some(payload)),
+                    Err(reason) => Err(Box::new(ProviderPayloadError(reason)) as ProviderError),
+                })
+                .boxed()
+        }));
+    }
+    Ok(ModelRequest { messages, options })
+}
+
+/// The hooks of any task's runtime, typed as the generation's, for `each()` with the generation's task name.
+fn generation_hooks<I, S, R, H>(
+    runtime: &Arc<dyn TaskRuntime<I, S, R, H>>,
+) -> Arc<dyn HookRunner<GenerationHooks>>
+where
+    H: 'static,
+{
+    cast_hooks::<H, GenerationHooks>(runtime.hooks())
+}
+
 /// The `beforeProviderRequest` replacement chain over one provider request body.
-async fn provider_payload(
-    runtime: Runtime,
+async fn provider_payload<I, S, R, H>(
+    runtime: Arc<dyn TaskRuntime<I, S, R, H>>,
     model: Model,
     payload: JsonValue,
     context: Context,
-) -> Result<JsonValue, AbortReason> {
+) -> Result<JsonValue, AbortReason>
+where
+    I: Send + Sync + 'static,
+    S: Send + Sync + 'static,
+    R: Send + Sync + 'static,
+    H: Send + Sync + 'static,
+{
     let current = Arc::new(Mutex::new(payload));
     let api = hook_api(&runtime);
-    let hooks = runtime.hooks();
+    let hooks = generation_hooks(&runtime);
     let chain = {
         let current = current.clone();
         hooks.each(
@@ -1795,7 +1848,7 @@ async fn provider_payload(
                 }
                 .boxed()
             }),
-            None,
+            Some(&GENERATION_TASK.definition.name),
         )
     };
     chain.await?;
@@ -3255,12 +3308,6 @@ fn retry_policy(policy: &crate::harness::types::ConversationRetryPolicy) -> Retr
         base_delay_ms: policy.base_delay_ms,
         max_agent_delay_ms: policy.max_agent_delay_ms,
     }
-}
-
-/// `ensureProviderSessionId(runtime, context)`, recording the ID in the runtime's [`ProviderSessions`].
-async fn provider_session_id(runtime: &Runtime, context: &Context) -> Result<String, AbortReason> {
-    let sessions = crate::harness::scheduler::provider_sessions(&runtime.signal());
-    ensure_provider_session_id(runtime.as_ref(), &sessions, context).await
 }
 
 #[cfg(test)]

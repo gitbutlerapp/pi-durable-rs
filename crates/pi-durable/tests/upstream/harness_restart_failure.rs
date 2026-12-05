@@ -1431,11 +1431,14 @@ mod other_tasks_cut_off_restartlimit_times_in_a_row_11139 {
             let mut settings = setup.settings.lock();
             settings.restart_limit = Some(1.0);
             // Little recent context is kept, so the first turn is summarized.
-            settings.compaction = Some(CompactionSettings {
-                enabled: Some(false),
-                keep_recent_tokens: Some(10.0),
-                ..Default::default()
-            });
+            settings.compaction = Some(
+                CompactionSettings {
+                    enabled: Some(false),
+                    keep_recent_tokens: Some(10.0),
+                    ..Default::default()
+                }
+                .into(),
+            );
         }
         setup
             .faux

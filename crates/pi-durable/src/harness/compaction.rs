@@ -20,19 +20,19 @@ use futures::FutureExt;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
 use pi_ai::types::{
-    AssistantContent, AssistantMessage, CacheRetention, Context as AiContext, Message,
+    AssistantContent, AssistantMessage, CacheRetention, Context as AiContext, Message, Model,
     ModelThinkingLevel, ProviderRequestOptions, SimpleStreamOptions, StopReason, StreamOptions,
     SystemMessage, SystemMessageContent, TextContent, TextOrImageContent, ThinkingLevel,
-    UserMessage, UserMessageContent,
+    ToolChoice, UserMessage, UserMessageContent,
 };
 use pi_ai::utils::estimate::{calculate_context_tokens, estimate_message_tokens};
 use pi_ai::utils::retry::{RetryPolicy, is_retryable_assistant_error, retry_delay_ms};
 use pi_js::{AbortReason, utf16_len, utf16_slice};
 use serde::{Deserialize, Serialize};
 
-use crate::entries::COMPACTION_ENTRY;
+use crate::entries::{COMPACTION_ENTRY, CompactionData};
 use crate::harness::context::order_tool_results;
-use crate::harness::generation::conversation_stream_options;
+use crate::harness::generation::{ModelRequest, conversation_stream_options, model_request};
 use crate::harness::inbox::QueueModes;
 use crate::harness::live::{
     CompactionStatus, LIVE_DOC, LiveRetry, add_compaction_status, compaction_status, cut_off_count,
@@ -44,7 +44,7 @@ use crate::harness::submissions::admit_submission;
 use crate::harness::types::{
     BeforeCompact, CompactDecision, CompactionHooks, CompactionPolicy, CompactionReason,
     CompactionResult, CompactionSettings, ContextView, ConversationStreamOptions, HookApi,
-    ModelRef, Settings, SubmissionDraft, SubmissionDraftKind,
+    ModelRef, Settings, SubmissionDraft, SubmissionDraftKind, Summarized,
 };
 use crate::harness::usage::{UsageBucket, record_usage};
 use crate::tasks::define_task;
@@ -74,6 +74,9 @@ pub struct SummaryRequest {
     pub tail: EntryId,
     /// First entry kept verbatim; the summary's `head`.
     pub first_kept: EntryId,
+    /// When the range was selected, so the summary records how long it took; absent in a request of an older version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -103,6 +106,11 @@ const SUMMARY_SUFFIX: &str = "\n</summary>";
 const SUMMARIZATION_SYSTEM_PROMPT: &str = "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.
 
 Do NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.";
+
+const CONTINUATION_PROMPT: &str = "This message is not from the user, and the conversation does not go on from your reply: your reply is a summary that replaces the older part of the conversation above. Do NOT continue the conversation. Do NOT respond to any questions in the conversation. Do NOT call a tool. ONLY output the structured summary.";
+
+/// Longest start of the kept messages that a continuation's summary request quotes to show where its range ends.
+const KEPT_START_MAX_CHARS: usize = 500;
 
 const SUMMARIZATION_PROMPT: &str = "The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.
 
@@ -195,10 +203,12 @@ async fn select(task: Running, runtime: Runtime, context: Context) -> Result<(),
         return complete(&runtime, &context).await;
     };
     let first_kept = view.entries[cut].id;
-    let CompactionInput {
-        reason,
-        instructions,
-    } = task.input.clone();
+    let reason = task.input.reason;
+    let instructions = task
+        .input
+        .instructions
+        .clone()
+        .or_else(|| settings.compaction.instructions.clone());
     let compaction = BeforeCompact {
         reason,
         entries: view.entries[..cut].to_vec(),
@@ -264,6 +274,7 @@ async fn select(task: Running, runtime: Runtime, context: Context) -> Result<(),
             .iter()
             .fold(first_kept, |tail, entry| entry.id.max(tail)),
         first_kept,
+        started_at: Some(runtime.now()?),
     };
     runtime
         .commit(
@@ -298,6 +309,7 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
         max_tokens,
         tail,
         first_kept,
+        started_at,
     } = request.clone();
     let Some(model) = runtime
         .models()
@@ -314,39 +326,29 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
         .iter()
         .position(|entry| entry.id == first_kept)
         .unwrap_or_else(|| view.entries.len().saturating_sub(1));
-    let now = runtime.now()?;
-    let messages = vec![
-        Message::System(SystemMessage {
-            content: SystemMessageContent::Text(SUMMARIZATION_SYSTEM_PROMPT.to_owned()),
-            timestamp: now,
-            ..SystemMessage::default()
-        }),
-        Message::User(UserMessage {
-            content: UserMessageContent::Blocks(vec![TextOrImageContent::Text(TextContent::new(
-                summary_prompt(
-                    &summarized_messages(&view, cut),
-                    task.input.instructions.as_deref(),
-                ),
-            ))]),
-            timestamp: now,
-            ..UserMessage::default()
-        }),
-    ];
-    let mut options = forwarded_options(&stream_options);
-    options.cache_retention = Some(CacheRetention::None);
-    options.max_tokens = Some(max_tokens);
-    options.signal = Some(runtime.signal());
-    options.telemetry = Some(context.telemetry());
-    let sessions = provider_sessions(&runtime.signal());
-    options.session_id = Some(ensure_provider_session_id(&*runtime, &sessions, &context).await?);
-    options.reasoning = reasoning_of(thinking_level);
+    let mut forwarded = stream_options;
+    forwarded.deferred = None;
+    forwarded.json.delete_key("deferred");
+    let summarizer = summary_request(
+        &runtime,
+        &model,
+        &view,
+        cut,
+        &task.input,
+        &forwarded,
+        thinking_level,
+        &context,
+    )
+    .await?;
+    let mut options = summarizer.options;
+    options.base.max_tokens = Some(max_tokens);
     let message = runtime
         .models()
         .complete_simple(
             &model,
             &AiContext {
                 system_prompt: None,
-                messages,
+                messages: summarizer.messages,
                 tools: None,
             },
             Some(options.into()),
@@ -390,9 +392,11 @@ async fn summarize(task: Running, runtime: Runtime, context: Context) -> Result<
                         .doc(&LIVE_DOC.erased(), DocArgs::owned(conversation_id), None)
                         .await?;
                     if let Some(summary) = summary {
-                        return place_summary(tx, &runtime, &current, &live, first_kept, &summary)
-                            .await
-                            .map(Some);
+                        return place_summary(
+                            tx, &runtime, &current, &live, first_kept, &summary, started_at,
+                        )
+                        .await
+                        .map(Some);
                     }
                     if retry {
                         if let Some(status) = compaction_status(&live, runtime.task_id())? {
@@ -667,6 +671,16 @@ pub fn summarized_messages(view: &ContextView, cut: usize) -> Vec<Message> {
     order_tool_results(&messages)
 }
 
+/// Model messages of the entries from `cut` on, which the summary keeps verbatim.
+fn kept_messages(view: &ContextView, cut: usize) -> Vec<Message> {
+    let messages: Vec<Message> = view.contributions[cut.min(view.contributions.len())..]
+        .iter()
+        .flatten()
+        .cloned()
+        .collect();
+    order_tool_results(&messages)
+}
+
 /// Size of a request over `view` followed by `extra` (spec §8.3): the usage of the newest assistant appended after
 /// the head marker, whose request included the marker, plus estimates of the messages after it; without one,
 /// estimates of every message.
@@ -755,15 +769,110 @@ fn summary_failure(message: &AssistantMessage) -> String {
     "Summarization produced no text".to_owned()
 }
 
-/// The summarizer's user message: the serialized conversation, the prompt, and any instructions.
-fn summary_prompt(messages: &[Message], instructions: Option<&str>) -> String {
-    let focus = instructions.map_or(String::new(), |instructions| {
-        format!("\n\nAdditional focus: {instructions}")
-    });
-    format!(
-        "<conversation>\n{}\n</conversation>\n\n{SUMMARIZATION_PROMPT}{focus}",
-        serialize_conversation(messages)
+/// The summarizer's messages and options. The summary continues the conversation's own request, with the same prompt,
+/// tools and cache retention, so it reads the cache that request wrote, and asks for the summary in a last user
+/// message that no tool call can answer. An overflowed context does not fit again, so its summary reads a transcript
+/// of the summarized messages instead, uncached.
+#[allow(clippy::too_many_arguments, reason = "upstream's parameters")]
+async fn summary_request(
+    runtime: &Runtime,
+    model: &Model,
+    view: &ContextView,
+    cut: usize,
+    input: &CompactionInput,
+    stream_options: &ConversationStreamOptions,
+    thinking_level: ModelThinkingLevel,
+    context: &Context,
+) -> Result<ModelRequest, AbortReason> {
+    let instructions = input
+        .instructions
+        .clone()
+        .or_else(|| runtime.settings().compaction.instructions);
+    let now = runtime.now()?;
+    let asked = |text: String| {
+        Message::User(UserMessage {
+            content: UserMessageContent::Blocks(vec![TextOrImageContent::Text(TextContent::new(
+                text,
+            ))]),
+            timestamp: now,
+            ..UserMessage::default()
+        })
+    };
+    if input.reason == CompactionReason::Overflow {
+        let messages = vec![
+            Message::System(SystemMessage {
+                content: SystemMessageContent::Text(SUMMARIZATION_SYSTEM_PROMPT.to_owned()),
+                timestamp: now,
+                ..SystemMessage::default()
+            }),
+            asked(transcript_prompt(
+                &summarized_messages(view, cut),
+                instructions.as_deref(),
+            )),
+        ];
+        let mut options = forwarded_options(stream_options);
+        options.cache_retention = Some(CacheRetention::None);
+        options.signal = Some(runtime.signal());
+        options.telemetry = Some(context.telemetry());
+        let sessions = provider_sessions(&runtime.signal());
+        options.session_id =
+            Some(ensure_provider_session_id(&**runtime, &sessions, context).await?);
+        options.reasoning = reasoning_of(thinking_level);
+        return Ok(ModelRequest { messages, options });
+    }
+    let conversation = model_request(
+        runtime,
+        model,
+        &view.messages,
+        stream_options,
+        Some(thinking_level),
+        context,
     )
+    .await?;
+    let mut messages = conversation.messages;
+    messages.push(asked(continuation_prompt(
+        &kept_messages(view, cut),
+        instructions.as_deref(),
+    )));
+    let mut options = conversation.options;
+    options.tool_choice = Some(ToolChoice::None);
+    Ok(ModelRequest { messages, options })
+}
+
+/// The user message of a summary from a transcript: the serialized conversation, the prompt, and any instructions.
+fn transcript_prompt(messages: &[Message], instructions: Option<&str>) -> String {
+    format!(
+        "<conversation>\n{}\n</conversation>\n\n{SUMMARIZATION_PROMPT}{}",
+        serialize_conversation(messages),
+        focus_of(instructions)
+    )
+}
+
+/// The last user message of a summary that continues the conversation: where its range ends, the prompt, and any
+/// instructions.
+fn continuation_prompt(kept: &[Message], instructions: Option<&str>) -> String {
+    let kept_start = utf16_slice(
+        &serialize_conversation(kept),
+        0,
+        Some(KEPT_START_MAX_CHARS as isize),
+    );
+    let range = if kept_start.is_empty() {
+        "Summarize the whole conversation above.".to_owned()
+    } else {
+        format!(
+            "The newest message that starts like this transcript of it, and everything after it, stays word for word after your summary, so summarize only what comes before it:\n\n<kept>\n{kept_start}\n</kept>"
+        )
+    };
+    format!(
+        "{CONTINUATION_PROMPT}\n\n{range}\n\n{SUMMARIZATION_PROMPT}{}",
+        focus_of(instructions)
+    )
+}
+
+fn focus_of(instructions: Option<&str>) -> String {
+    instructions.map_or(String::new(), |instructions| {
+        format!("\n\nAdditional focus: {instructions}")
+    })
 }
 
 /// Messages as plain text, so the summarizer reads a transcript instead of continuing it. System messages are
@@ -915,7 +1024,7 @@ async fn place(
                             None,
                         )
                         .await?;
-                    place_summary(tx, &runtime, &current, &live, first_kept, &summary)
+                    place_summary(tx, &runtime, &current, &live, first_kept, &summary, None)
                         .await
                         .map(Some)
                 }
@@ -938,11 +1047,24 @@ async fn place_summary(
     live: &Draft,
     first_kept: EntryId,
     summary: &str,
+    started_at: Option<f64>,
 ) -> Result<Next, AbortReason> {
     remove_compaction_status(live, runtime.task_id())?;
     live.delete("compactionFailure")
         .map_err(AbortReason::error)?;
-    let entry = summary_entry(first_kept, summary, current.input.reason, runtime.now()?);
+    let text = format!(
+        "{SUMMARY_PREFIX}{summary}{SUMMARY_SUFFIX}{}",
+        note_after_summary(tx, runtime, first_kept).await?
+    );
+    let timestamp = runtime.now()?;
+    let data = CompactionData {
+        reason: current.input.reason,
+        duration_ms: match started_at {
+            None => None,
+            Some(started_at) => Some(runtime.now()? - started_at),
+        },
+    };
+    let entry = summary_entry(first_kept, text, data, timestamp);
     let conversation_id = runtime.conversation_id();
     let result = match current.owner {
         None => {
@@ -980,14 +1102,29 @@ async fn place_summary(
     })
 }
 
-/// The summary entry: `{ kind, head: firstKept, model: [summary message], data: { reason } }`.
-fn summary_entry(
+/// `settings.compaction.summaryNote` on a paragraph of its own, or nothing without one.
+async fn note_after_summary(
+    tx: &dyn Tx,
+    runtime: &Runtime,
     first_kept: EntryId,
-    summary: &str,
-    reason: CompactionReason,
-    now: f64,
-) -> EntryDraft {
-    let text = format!("{SUMMARY_PREFIX}{summary}{SUMMARY_SUFFIX}");
+) -> Result<String, AbortReason> {
+    let Some(note) = runtime.settings().compaction.summary_note else {
+        return Ok(String::new());
+    };
+    let Some(kept) = tx.entry(first_kept).await? else {
+        return Ok(String::new());
+    };
+    Ok(format!(
+        "\n\n{}",
+        note(Summarized {
+            conversation_id: runtime.conversation_id(),
+            first_kept: kept,
+        })
+    ))
+}
+
+/// The summary entry: `{ kind, head: firstKept, model: [summary message], data: { reason, durationMs? } }`.
+fn summary_entry(first_kept: EntryId, text: String, data: CompactionData, now: f64) -> EntryDraft {
     EntryDraft {
         head: Some(DraftHead::Entry(first_kept)),
         model: Some(vec![Message::User(UserMessage {
@@ -997,7 +1134,7 @@ fn summary_entry(
             timestamp: now,
             ..UserMessage::default()
         })]),
-        data: Some(serde_json::json!({ "reason": reason })),
+        data: Some(serde_json::to_value(data).expect("compaction data is JSON")),
         key_order: KeyOrder::new(["kind", "head", "model", "data"]),
         ..EntryDraft::new(COMPACTION_ENTRY.kind.clone())
     }
@@ -1282,7 +1419,7 @@ mod tests {
             )
         );
         assert_eq!(
-            summary_prompt(&[user("Hi")], Some("files")),
+            transcript_prompt(&[user("Hi")], Some("files")),
             format!(
                 "<conversation>\n[User]: Hi\n</conversation>\n\n{SUMMARIZATION_PROMPT}\n\nAdditional focus: files"
             )
@@ -1323,16 +1460,16 @@ mod tests {
     #[test]
     fn summaries_and_checkpoints_have_upstreams_key_order() {
         // The compaction-threshold scenario's summary entry and summarize checkpoint.
-        let draft = summary_entry(
-            EntryId(10),
-            "S",
-            CompactionReason::Threshold,
-            1767225600000.0,
-        );
+        let text = format!("{SUMMARY_PREFIX}S{SUMMARY_SUFFIX}");
+        let data = CompactionData {
+            reason: CompactionReason::Threshold,
+            duration_ms: Some(12.0),
+        };
+        let draft = summary_entry(EntryId(10), text, data, 1767225600000.0);
         let record = draft.into_record(EntryId(16), ConversationId(1), Some(TaskId(14)));
         assert_eq!(
             pi_js::to_string(&record).unwrap(),
-            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nS\n</summary>"}],"timestamp":1767225600000}],"data":{"reason":"threshold"},"id":16,"conversationId":1,"head":10,"byTaskId":14}"#
+            r#"{"kind":"pi.compaction","model":[{"role":"user","content":[{"type":"text","text":"The conversation history before this point was compacted into the following summary:\n\n<summary>\nS\n</summary>"}],"timestamp":1767225600000}],"data":{"reason":"threshold","durationMs":12},"id":16,"conversationId":1,"head":10,"byTaskId":14}"#
         );
         let checkpoint = CompactionCheckpoint::Summarize(SummaryRequest {
             attempt: 1.0,
@@ -1342,10 +1479,11 @@ mod tests {
             max_tokens: 80.0,
             tail: EntryId(11),
             first_kept: EntryId(10),
+            started_at: Some(1767225600000.0),
         });
         assert_eq!(
             pi_js::to_string(&checkpoint).unwrap(),
-            r#"{"phase":"summarize","attempt":1,"model":{"provider":"faux","modelId":"faux-1"},"thinkingLevel":"off","streamOptions":{},"maxTokens":80,"tail":11,"firstKept":10}"#
+            r#"{"phase":"summarize","attempt":1,"model":{"provider":"faux","modelId":"faux-1"},"thinkingLevel":"off","streamOptions":{},"maxTokens":80,"tail":11,"firstKept":10,"startedAt":1767225600000}"#
         );
         assert_eq!(
             pi_js::to_string(&CompactionCheckpoint::Select).unwrap(),

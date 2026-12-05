@@ -13,6 +13,10 @@
 //!   in [`ThrowingModels`], whose method panics, which the scheduler reports as the task handler's throw.
 //! - `expect.any(Number)` members are checked to be numbers, then compared as they are.
 //! - The raw `DatabaseSync` updates run through `rusqlite`.
+//! - With the app's patch change 2 (`patches/ts/02-compaction-continuation.patch`), a summary request that continues
+//!   the conversation has no summarization system prompt, so `isSummaryRequest` also takes a request whose last
+//!   message is a user message starting with the continuation prompt, as the app's own test tells them apart. The
+//!   cases this changes are `patched` (PORTING.md, "Patched cases").
 
 #![allow(clippy::too_many_lines)]
 
@@ -46,7 +50,7 @@ use pi_ai::types::{
     AnyModel, AssistantContent, AssistantImages, AssistantMessage, CacheRetention,
     ClassifierContext, ClassifierModel, ClassifierResult, Context as AiContext, DeferredHandle,
     DeferredOption, ImageModel, ImagesContext, Message, Model, ModelType, ProviderError,
-    SimpleStreamOptions, StopReason, TextOrImageContent,
+    SimpleStreamOptions, StopReason, TextOrImageContent, ToolChoice, UserMessageContent,
 };
 use pi_ai::utils::event_stream::AssistantMessageEventStream;
 use pi_durable::harness::compaction::{COMPACTION_TASK, select_cut, serialize_conversation};
@@ -193,12 +197,26 @@ impl Script {
     }
 }
 
+/// A summary request from a transcript starts with the summarization system prompt; one that continues the
+/// conversation (patch 02) ends with a user message that starts with the continuation prompt.
 fn is_summary_request(messages: &[Message]) -> bool {
-    match messages.first() {
+    let transcript = match messages.first() {
         Some(Message::System(system)) => system_text(system)
             .is_some_and(|text| text.starts_with("You are a context summarization assistant")),
         _ => false,
-    }
+    };
+    let continuation = match messages.last() {
+        Some(Message::User(user)) => match &user.content {
+            UserMessageContent::Blocks(blocks) => matches!(
+                blocks.first(),
+                Some(TextOrImageContent::Text(text))
+                    if text.text.starts_with("This message is not from the user")
+            ),
+            UserMessageContent::Text(_) => false,
+        },
+        _ => false,
+    };
+    transcript || continuation
 }
 
 /// The string content of a system message.
@@ -328,7 +346,7 @@ struct Chat {
 impl Chat {
     /// `chat.setup.settings.compaction = policy`.
     fn set_policy(&self, policy: CompactionPolicy) {
-        self.setup.settings.lock().compaction = Some(settings_of(policy));
+        self.setup.settings.lock().compaction = Some(settings_of(policy).into());
     }
 
     /// Close the Harness.
@@ -383,7 +401,7 @@ async fn open_with(options: OpenOptions, setup: Arc<ChatSetup>, faux: Script) ->
             cache_retention: Some(CacheRetention::None),
             ..ConversationStreamOptions::default()
         });
-        settings.compaction = Some(settings_of(options.policy.unwrap_or(MANUAL)));
+        settings.compaction = Some(settings_of(options.policy.unwrap_or(MANUAL)).into());
         settings.retry = Some(PartialRetryPolicy {
             enabled: Some(true),
             max_retries: Some(2.0),
@@ -501,6 +519,19 @@ async fn usage_input(chat: &Chat) -> f64 {
     usage_doc(chat).await["models"]["faux/faux-1"]["input"]
         .as_f64()
         .expect("an input count")
+}
+
+/// Input tokens with cache reads and writes in the ledger.
+async fn usage_prompt(chat: &Chat) -> f64 {
+    prompt_tokens(&usage_doc(chat).await["models"]["faux/faux-1"])
+}
+
+/// `input + cacheRead + cacheWrite` of a ledger's usage.
+fn prompt_tokens(usage: &Value) -> f64 {
+    ["input", "cacheRead", "cacheWrite"]
+        .iter()
+        .map(|key| usage[*key].as_f64().expect("a token count"))
+        .sum()
 }
 
 fn user_text(message: Option<&Message>) -> String {
@@ -1038,6 +1069,7 @@ mod serialization {
 mod manual_compaction {
     use super::*;
 
+    // patched: places the summary at once when idle and keeps raw history: 02-compaction-continuation: the summary request continues the conversation's request: its messages, then a prompt that quotes the kept start, with toolChoice none
     #[tokio::test]
     async fn places_the_summary_at_once_when_idle_and_keeps_raw_history() {
         let chat = open(OpenOptions::default()).await;
@@ -1096,21 +1128,48 @@ mod manual_compaction {
             vec![marker_text.clone(), text("u3", 100), text("a3", 100)]
         );
 
-        // The summarizer saw the serialized prefix, the prompt, and the instructions, without tools or caching.
+        // Patch 02: the summarizer continues the conversation's request: its messages, then a prompt that quotes the
+        // start of the kept messages, with the instructions, and no tool call.
         let request = chat.faux.summary_requests()[0].clone();
-        assert_eq!(request.messages.len(), 2);
-        let prompt = user_text(request.messages.get(1));
+        assert_eq!(
+            request.messages.iter().map(role_of).collect::<Vec<_>>(),
+            vec![
+                "system",
+                "user",
+                "assistant",
+                "user",
+                "assistant",
+                "user",
+                "assistant",
+                "user"
+            ]
+        );
+        assert_eq!(
+            request.messages[1..request.messages.len() - 1]
+                .iter()
+                .map(|message| user_text(Some(message)))
+                .collect::<Vec<_>>(),
+            ["u1", "a1", "u2", "a2", "u3", "a3"]
+                .iter()
+                .map(|label| text(label, 100))
+                .collect::<Vec<_>>()
+        );
+        let prompt = user_text(request.messages.last());
         assert!(
-            prompt.starts_with("<conversation>\n[User]: u1 "),
+            prompt.starts_with("This message is not from the user, "),
             "{prompt}"
         );
-        assert!(prompt.contains("[Assistant]: a2 "));
-        assert!(!prompt.contains("u3 "));
+        assert!(prompt.contains(&format!(
+            "<kept>\n[User]: {}\n\n[Assistant]: a3 ",
+            text("u3", 100)
+        )));
+        assert!(!prompt.contains("u1 "));
         assert!(prompt.contains("## Goal"));
         assert!(prompt.ends_with("\n\nAdditional focus: focus on files"));
         let options = request.options.as_ref().unwrap();
         assert_eq!(options.base.cache_retention, Some(CacheRetention::None));
         assert_eq!(options.base.max_tokens, Some(800.0));
+        assert_eq!(options.tool_choice, Some(ToolChoice::None));
         assert_eq!(
             options.base.session_id.as_deref(),
             provider_doc(&chat).await.unwrap()["sessionId"].as_str()
@@ -1135,6 +1194,7 @@ mod manual_compaction {
     }
 
     // Regression coverage for #10424.
+    // patched: creates provider state before a legacy conversation's summarization request: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn creates_provider_state_before_a_legacy_conversation_s_summarization_request() {
         let chat = open(OpenOptions::default()).await;
@@ -1179,6 +1239,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: keeps working while busy and places the summary at the next final boundary: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn keeps_working_while_busy_and_places_the_summary_at_the_next_final_boundary() {
         let chat = open(OpenOptions::default()).await;
@@ -1213,6 +1274,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: places a queued summary at postTools and the run continues in the compacted context: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_a_queued_summary_at_posttools_and_the_run_continues_in_the_compacted_context() {
         let chat = open(OpenOptions::default()).await;
@@ -1253,6 +1315,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: runs follow-ups left by a failed run after placing the summary: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn runs_follow_ups_left_by_a_failed_run_after_placing_the_summary() {
         let chat = open(OpenOptions::default()).await;
@@ -1295,6 +1358,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: settles stale when a reset lands while it summarizes: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn settles_stale_when_a_reset_lands_while_it_summarizes() {
         let chat = open(OpenOptions::default()).await;
@@ -1317,6 +1381,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: does not make the conversation busy: a submission during summarization starts its run at once: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn does_not_make_the_conversation_busy_a_submission_during_summarization_starts_its_run_at_once()
      {
@@ -1370,6 +1435,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: counts the spend of a summary that ends stale, and writes no entry for it: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn counts_the_spend_of_a_summary_that_ends_stale_and_writes_no_entry_for_it() {
         let chat = open(OpenOptions::default()).await;
@@ -1399,6 +1465,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: lets the compaction that cuts furthest win, whatever finishes first: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn lets_the_compaction_that_cuts_furthest_win_whatever_finishes_first() {
         let chat = open(OpenOptions::default()).await;
@@ -1426,6 +1493,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: places an older-selected summary that cuts later than the newer one: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_an_older_selected_summary_that_cuts_later_than_the_newer_one() {
         let chat = open(OpenOptions::default()).await;
@@ -1500,21 +1568,25 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: `places two queued summaries in one boundary when the second cuts ${order} the first`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_two_queued_summaries_in_one_boundary_when_the_second_cuts_before_the_first() {
         places_two_queued_summaries([150.0, 350.0], true).await;
     }
 
+    // patched: `places two queued summaries in one boundary when the second cuts ${order} the first`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_two_queued_summaries_in_one_boundary_when_the_second_cuts_at_the_first() {
         places_two_queued_summaries([150.0, 150.0], false).await;
     }
 
+    // patched: `places two queued summaries in one boundary when the second cuts ${order} the first`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_two_queued_summaries_in_one_boundary_when_the_second_cuts_after_the_first() {
         places_two_queued_summaries([350.0, 150.0], false).await;
     }
 
+    // patched: is aborted by Conversation.abort(); an already queued summary survives it: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn is_aborted_by_conversation_abort_an_already_queued_summary_survives_it() {
         let chat = open(OpenOptions::default()).await;
@@ -1570,6 +1642,7 @@ mod manual_compaction {
         chat.close().await;
     }
 
+    // patched: is ordinary work: idle waits include it: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn is_ordinary_work_idle_waits_include_it() {
         let chat = open(OpenOptions::default()).await;
@@ -1615,10 +1688,13 @@ mod manual_compaction {
         .await
         .unwrap();
         let (harness, root) = (opened.harness, opened.root);
-        setup.settings.lock().compaction = Some(settings_of(CompactionPolicy {
-            keep_recent_tokens: 10.0,
-            ..MANUAL
-        }));
+        setup.settings.lock().compaction = Some(
+            settings_of(CompactionPolicy {
+                keep_recent_tokens: 10.0,
+                ..MANUAL
+            })
+            .into(),
+        );
         let id = root.compact(None, &context()).await.unwrap();
         // getTask() only reads, so progress here comes from compact() itself.
         wait_for(
@@ -1765,6 +1841,14 @@ mod compaction_outcomes {
         usage_input(chat).await - before
     }
 
+    /// Prompt tokens, input and cache reads and writes, a compaction added to the ledger: a summary request that
+    /// continues the conversation's cached request (patch 02) reads and writes the cache.
+    async fn compaction_prompt<F: std::future::Future>(chat: &Chat, run: F) -> f64 {
+        let before = usage_prompt(chat).await;
+        run.await;
+        usage_prompt(chat).await - before
+    }
+
     async fn configure_thinking(chat: &Chat, level: ModelThinkingLevel) {
         chat.root
             .configure(
@@ -1778,13 +1862,16 @@ mod compaction_outcomes {
             .unwrap();
     }
 
+    // patched: retries a retryable error with the pinned request and counts every attempt once: 02-compaction-continuation: the summary request continues the conversation's cached request: an attempt counts as cache reads and writes, with the conversation's cache retention and toolChoice none
     #[tokio::test]
     async fn retries_a_retryable_error_with_the_pinned_request_and_counts_every_attempt_once() {
         let single = open(OpenOptions::default()).await;
         history(&single).await;
         configure_thinking(&single, ModelThinkingLevel::High).await;
         single.faux.summary(summary("SUMMARY"));
-        let once = compaction_input(&single, async {
+        // Patch 02: the retry reads the cache the failed attempt wrote, so each attempt counts as prompt tokens, not
+        // as input alone.
+        let once = compaction_prompt(&single, async {
             result(
                 &single,
                 single.root.compact(None, &context()).await.unwrap(),
@@ -1829,7 +1916,7 @@ mod compaction_outcomes {
             }));
         }
         chat.faux.summary(summary("SUMMARY"));
-        let twice = compaction_input(&chat, async {
+        let twice = compaction_prompt(&chat, async {
             assert_eq!(
                 result(&chat, chat.root.compact(None, &context()).await.unwrap()).await["status"],
                 "completed"
@@ -1846,7 +1933,9 @@ mod compaction_outcomes {
             let options = request.options.as_ref().unwrap();
             assert_eq!(options.reasoning, Some(ThinkingLevel::High));
             assert_eq!(options.base.base.timeout_ms, Some(1234.0));
-            assert_eq!(options.base.cache_retention, Some(CacheRetention::None));
+            assert_eq!(options.tool_choice, Some(ToolChoice::None));
+            // Patch 02: the conversation's cache retention, unset here, instead of "none".
+            assert_eq!(options.base.cache_retention, None);
             assert_eq!(
                 options.base.session_id.as_deref(),
                 Some(session_id.as_str())
@@ -1878,6 +1967,7 @@ mod compaction_outcomes {
         }
     }
 
+    // patched: caps maxTokens at the model's output limit and sends no tools: 02-compaction-continuation: the summary request continues the conversation's request, with its tool declarations and toolChoice none
     #[tokio::test]
     async fn caps_maxtokens_at_the_model_s_output_limit_and_sends_no_tools() {
         let chat = open(OpenOptions::default()).await;
@@ -1896,10 +1986,16 @@ mod compaction_outcomes {
             request.options.as_ref().unwrap().base.max_tokens,
             Some(900.0)
         );
-        assert_eq!(request.messages.len(), 2);
-        assert!(!request.messages.iter().any(|message| {
+        // Patch 02: the request continues the conversation's, whose system entry declares its tools; no tool call can
+        // answer it.
+        assert_eq!(request.messages.len(), 8);
+        assert!(request.messages.iter().any(|message| {
             matches!(message, Message::System(_)) && json_of(message).get("toolsAdded").is_some()
         }));
+        assert_eq!(
+            request.options.as_ref().unwrap().tool_choice,
+            Some(ToolChoice::None)
+        );
         chat.close().await;
     }
 
@@ -1930,11 +2026,13 @@ mod compaction_outcomes {
         chat.close().await;
     }
 
+    // patched: `fails with model_error on ${name}`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn fails_with_model_error_on_retries_run_out() {
         fails_with_model_error(failure("overloaded"), "Summarization failed: overloaded", 3).await;
     }
 
+    // patched: `fails with model_error on ${name}`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn fails_with_model_error_on_a_non_retryable_error() {
         fails_with_model_error(
@@ -1945,6 +2043,7 @@ mod compaction_outcomes {
         .await;
     }
 
+    // patched: `fails with model_error on ${name}`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn fails_with_model_error_on_a_length_stop() {
         fails_with_model_error(
@@ -1961,6 +2060,7 @@ mod compaction_outcomes {
         .await;
     }
 
+    // patched: `fails with model_error on ${name}`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn fails_with_model_error_on_a_tool_call() {
         fails_with_model_error(
@@ -1980,6 +2080,7 @@ mod compaction_outcomes {
         .await;
     }
 
+    // patched: `fails with model_error on ${name}`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn fails_with_model_error_on_empty_text() {
         fails_with_model_error(answer("  "), "Summarization produced no text", 1).await;
@@ -2031,6 +2132,7 @@ mod background_threshold_compaction {
     use super::*;
     use pi_durable::harness::types::ConversationAbortOptions;
 
+    // patched: starts above the background threshold without blocking the run; idle waits and Esc ignore it: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn starts_above_the_background_threshold_without_blocking_the_run_idle_waits_and_esc_ignore_it()
      {
@@ -2121,6 +2223,7 @@ mod background_threshold_compaction {
         .await;
     }
 
+    // patched: does not start while another compaction is listed: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn does_not_start_while_another_compaction_is_listed() {
         let chat = open(OpenOptions {
@@ -2148,6 +2251,7 @@ mod background_threshold_compaction {
         chat.close().await;
     }
 
+    // patched: records a failure in pi.live, in the commit that ends the compaction, until a summary is produced: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn records_a_failure_in_pi_live_in_the_commit_that_ends_the_compaction_until_a_summary_is_produced()
      {
@@ -2212,6 +2316,7 @@ mod background_threshold_compaction {
         chat.close().await;
     }
 
+    // patched: stops through abortTask() and Conversation.abort() with background: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn stops_through_aborttask_and_conversation_abort_with_background() {
         for stop in ["task", "conversation"] {
@@ -2251,6 +2356,7 @@ mod background_threshold_compaction {
 mod blocking_threshold_compaction {
     use super::*;
 
+    // patched: waits for its compaction, which appends the summary before the request: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn waits_for_its_compaction_which_appends_the_summary_before_the_request() {
         let chat = open(OpenOptions {
@@ -2337,6 +2443,7 @@ mod blocking_threshold_compaction {
         chat.close().await;
     }
 
+    // patched: sends the request once, without a second compaction, when the kept part is still above the threshold: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn sends_the_request_once_without_a_second_compaction_when_the_kept_part_is_still_above_the_threshold()
      {
@@ -2390,6 +2497,7 @@ mod blocking_threshold_compaction {
 
     // A failed compaction leaves a context it judged too large; sending it once filled a 1M window and got an empty
     // `length` answer on every turn while the failure stayed invisible.
+    // patched: fails the run with the compaction's error, without a request, when its compaction fails: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn fails_the_run_with_the_compaction_s_error_without_a_request_when_its_compaction_fails()
     {
@@ -2429,6 +2537,7 @@ mod blocking_threshold_compaction {
         chat.close().await;
     }
 
+    // patched: fails the run when its compaction is aborted directly: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn fails_the_run_when_its_compaction_is_aborted_directly() {
         let chat = open(OpenOptions {
@@ -2469,6 +2578,7 @@ mod blocking_threshold_compaction {
         chat.close().await;
     }
 
+    // patched: is aborted with its generation by Esc, before the generation's abort handler: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn is_aborted_with_its_generation_by_esc_before_the_generation_s_abort_handler() {
         let chat = open(OpenOptions {
@@ -2528,6 +2638,7 @@ mod blocking_threshold_compaction {
         chat.close().await;
     }
 
+    // patched: wins over a background compaction still in flight, which then settles stale: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn wins_over_a_background_compaction_still_in_flight_which_then_settles_stale() {
         let chat = open(OpenOptions {
@@ -2679,6 +2790,7 @@ mod overflow_compaction {
         chat.close().await;
     }
 
+    // patched: fails after a blocking threshold compaction in the same generation: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn fails_after_a_blocking_threshold_compaction_in_the_same_generation() {
         let chat = open(OpenOptions {
@@ -2840,16 +2952,19 @@ mod compaction_estimates_and_interactions {
         chat.close().await;
     }
 
+    // patched: `ignores usage measured before a summary placed mid-run (${clock} clock)`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn ignores_usage_measured_before_a_summary_placed_mid_run_real_clock() {
         ignores_usage_measured_before_a_summary_placed_mid_run(false).await;
     }
 
+    // patched: `ignores usage measured before a summary placed mid-run (${clock} clock)`: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn ignores_usage_measured_before_a_summary_placed_mid_run_fixed_clock() {
         ignores_usage_measured_before_a_summary_placed_mid_run(true).await;
     }
 
+    // patched: rebaselines the system prompt over kept system deltas: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn rebaselines_the_system_prompt_over_kept_system_deltas() {
         let chat = open(OpenOptions::default()).await;
@@ -2895,6 +3010,7 @@ mod compaction_estimates_and_interactions {
         chat.close().await;
     }
 
+    // patched: summarizes a replaced entry's replacement and shows it to the hook: 02-compaction-continuation: the summary request holds the replacement as a message instead of a transcript
     #[tokio::test]
     async fn summarizes_a_replaced_entry_s_replacement_and_shows_it_to_the_hook() {
         let chat = open(OpenOptions::default()).await;
@@ -2924,12 +3040,15 @@ mod compaction_estimates_and_interactions {
         chat.faux.summary(summary("SUMMARY"));
         result(&chat, chat.root.compact(None, &context()).await.unwrap()).await;
         assert_eq!(first_user_text(&messages.lock()), "REDACTED");
-        assert!(
-            user_text(chat.faux.summary_requests()[0].messages.get(1)).contains("[User]: REDACTED")
+        // Patch 02: the request holds the replacement as a message of its own, not in a transcript.
+        assert_eq!(
+            first_user_text(&chat.faux.summary_requests()[0].messages),
+            "REDACTED"
         );
         chat.close().await;
     }
 
+    // patched: compacts a fork whose cut falls on a parent entry: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn compacts_a_fork_whose_cut_falls_on_a_parent_entry() {
         let chat = open(OpenOptions::default()).await;
@@ -2987,6 +3106,7 @@ mod compaction_estimates_and_interactions {
         chat.close().await;
     }
 
+    // patched: settles stale in a fork reset while it summarizes: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn settles_stale_in_a_fork_reset_while_it_summarizes() {
         let chat = open(OpenOptions::default()).await;
@@ -3016,6 +3136,7 @@ mod compaction_estimates_and_interactions {
         chat.close().await;
     }
 
+    // patched: places an older queued summary and the current one together when idle admission drains the inbox: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_an_older_queued_summary_and_the_current_one_together_when_idle_admission_drains_the_inbox()
      {
@@ -3402,6 +3523,7 @@ fn define_child_task(gate: Deferred) -> ChildTask {
 mod compaction_live_status {
     use super::*;
 
+    // patched: lists a compaction from start to end, with its retry backoff in a late joiner's view: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn lists_a_compaction_from_start_to_end_with_its_retry_backoff_in_a_late_joiner_s_view() {
         let chat = open(OpenOptions::default()).await;
@@ -3461,6 +3583,7 @@ mod compaction_live_status {
         chat.close().await;
     }
 
+    // patched: lists concurrent compactions in task ID order: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn lists_concurrent_compactions_in_task_id_order() {
         let chat = open(OpenOptions::default()).await;
@@ -3549,7 +3672,7 @@ mod compaction_recovery {
         .expect("open");
         {
             let mut settings = setup.settings.lock();
-            settings.compaction = Some(settings_of(MANUAL));
+            settings.compaction = Some(settings_of(MANUAL).into());
             settings.retry = Some(PartialRetryPolicy {
                 enabled: Some(true),
                 max_retries: Some(2.0),
@@ -3592,6 +3715,7 @@ mod compaction_recovery {
             .clone()
     }
 
+    // patched: repeats nothing after reopen once the summary is placed: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn repeats_nothing_after_reopen_once_the_summary_is_placed() {
         let (_directory, path) = sqlite_path();
@@ -3657,6 +3781,7 @@ mod compaction_recovery {
         chat.close().await;
     }
 
+    // patched: reruns select and its hook after a crash in select: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn reruns_select_and_its_hook_after_a_crash_in_select() {
         let (_directory, path) = sqlite_path();
@@ -3699,6 +3824,7 @@ mod compaction_recovery {
         chat.close().await;
     }
 
+    // patched: resends an interrupted summarization once and counts only the answered attempt: 02-compaction-continuation: the resent summary request reads the conversation's cache, so it counts as cache reads and writes
     #[tokio::test]
     async fn resends_an_interrupted_summarization_once_and_counts_only_the_answered_attempt() {
         let (_directory, path) = sqlite_path();
@@ -3747,7 +3873,9 @@ mod compaction_recovery {
             .collect();
         assert_eq!(resent, original);
         let usage = usage_doc(&chat).await["models"]["faux/faux-1"].clone();
-        assert!(usage["input"].as_f64().unwrap() > usage_before["input"].as_f64().unwrap());
+        // Patch 02: the resent request continues the conversation's cached request, so its prompt tokens are cache
+        // reads and writes.
+        assert!(prompt_tokens(&usage) > prompt_tokens(&usage_before));
         assert_eq!(
             usage["output"].as_f64().unwrap() - usage_before["output"].as_f64().unwrap(),
             2.0
@@ -3755,6 +3883,7 @@ mod compaction_recovery {
         chat.close().await;
     }
 
+    // patched: resumes a retry backoff after reopen: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn resumes_a_retry_backoff_after_reopen() {
         let (_directory, path) = sqlite_path();
@@ -3819,6 +3948,7 @@ mod compaction_recovery {
         chat.close().await;
     }
 
+    // patched: keeps a generation waiting on its blocking compaction across reopen: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn keeps_a_generation_waiting_on_its_blocking_compaction_across_reopen() {
         let (_directory, path) = sqlite_path();
@@ -3855,6 +3985,7 @@ mod compaction_recovery {
         chat.close().await;
     }
 
+    // patched: keeps a queued summary across reopen and places it at the next boundary: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn keeps_a_queued_summary_across_reopen_and_places_it_at_the_next_boundary() {
         let (_directory, path) = sqlite_path();
@@ -3918,6 +4049,7 @@ mod compaction_and_the_inbox {
         Busy { input, gate }
     }
 
+    // patched: places a reset queued after the summary last, and makes a summary queued after a reset stale: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_a_reset_queued_after_the_summary_last_and_makes_a_summary_queued_after_a_reset_stale()
      {
@@ -3962,6 +4094,7 @@ mod compaction_and_the_inbox {
         }
     }
 
+    // patched: places a summary left queued by a failed run at the next submission, before its input: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_a_summary_left_queued_by_a_failed_run_at_the_next_submission_before_its_input()
     {
@@ -4016,6 +4149,7 @@ mod compaction_and_the_inbox {
         chat.close().await;
     }
 
+    // patched: loses an application edit placed while a compaction summarizes (spec §12): 02-compaction-continuation: the summary request holds the unredacted entry as a message instead of a transcript
     #[tokio::test]
     async fn loses_an_application_edit_placed_while_a_compaction_summarizes_spec_12() {
         let chat = open(OpenOptions::default()).await;
@@ -4036,7 +4170,11 @@ mod compaction_and_the_inbox {
         gate.resolve(());
         result(&chat, id).await;
         // The summary was made from the unredacted entry, and the edit's target left the range.
-        assert!(user_text(chat.faux.summary_requests()[0].messages.get(1)).contains("[User]: u1 "));
+        // Patch 02: the request holds the unredacted entry as a message of its own, not in a transcript.
+        assert_eq!(
+            first_user_text(&chat.faux.summary_requests()[0].messages),
+            text("u1", 100)
+        );
         let messages = chat.root.context(&context(), None).await.unwrap().messages;
         assert!(
             !messages
@@ -4047,6 +4185,7 @@ mod compaction_and_the_inbox {
         chat.close().await;
     }
 
+    // patched: appends the summary to the conversation view in place, its head on a kept entry: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn appends_the_summary_to_the_conversation_view_in_place_its_head_on_a_kept_entry() {
         let chat = open(OpenOptions::default()).await;
@@ -4127,6 +4266,7 @@ mod compaction_edge_cases {
         chat.close().await;
     }
 
+    // patched: does not start a background compaction when a manual one was admitted during preparation: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn does_not_start_a_background_compaction_when_a_manual_one_was_admitted_during_preparation()
      {
@@ -4194,6 +4334,7 @@ mod compaction_edge_cases {
         chat.close().await;
     }
 
+    // patched: starts no background compaction after a blocking one in the same generation: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn starts_no_background_compaction_after_a_blocking_one_in_the_same_generation() {
         let chat = open(OpenOptions {
@@ -4317,6 +4458,7 @@ mod compaction_edge_cases {
         chat.close().await;
     }
 
+    // patched: places a summary at once in the commit that ends its compaction: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_a_summary_at_once_in_the_commit_that_ends_its_compaction() {
         let chat = open(OpenOptions::default()).await;
@@ -4351,6 +4493,7 @@ mod compaction_edge_cases {
         chat.close().await;
     }
 
+    // patched: lists a background compaction in the preparation commit, with the entries it appends: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn lists_a_background_compaction_in_the_preparation_commit_with_the_entries_it_appends() {
         let chat = open(OpenOptions {
@@ -4412,6 +4555,7 @@ mod compaction_edge_cases {
         chat.close().await;
     }
 
+    // patched: keeps a background summary queued through a retry backoff while a blocking compaction wins: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn keeps_a_background_summary_queued_through_a_retry_backoff_while_a_blocking_compaction_wins()
      {
@@ -4506,6 +4650,7 @@ mod compaction_edge_cases {
         chat.close().await;
     }
 
+    // patched: summarizes the previous summary in a second compaction: 02-compaction-continuation: the summary request starts with the first summary as a message instead of a transcript
     #[tokio::test]
     async fn summarizes_the_previous_summary_in_a_second_compaction() {
         let chat = open(OpenOptions::default()).await;
@@ -4518,14 +4663,14 @@ mod compaction_edge_cases {
         chat.faux.summary(summary("SECOND"));
         let id = chat.root.compact(None, &context()).await.unwrap();
         result(&chat, id).await;
-        let prompt = user_text(chat.faux.summary_requests()[1].messages.get(1));
+        // Patch 02: the request starts with the first summary as a message of its own, not in a transcript.
+        let messages = chat.faux.summary_requests()[1].messages.clone();
+        let first = first_user_text(&messages);
         assert!(
-            prompt.starts_with(
-                "<conversation>\n[User]: The conversation history before this point was compacted"
-            ),
-            "{prompt}"
+            first.starts_with("The conversation history before this point was compacted"),
+            "{first}"
         );
-        assert!(prompt.contains("FIRST"));
+        assert!(first.contains("FIRST"));
         assert!(
             first_user_text(&chat.root.context(&context(), None).await.unwrap().messages)
                 .contains("SECOND")
@@ -4533,6 +4678,7 @@ mod compaction_edge_cases {
         chat.close().await;
     }
 
+    // patched: leaves no usage, submission, or summary when the classifying commit fails, which fails the Harness: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn leaves_no_usage_submission_or_summary_when_the_classifying_commit_fails_which_fails_the_harness()
      {
@@ -4629,6 +4775,7 @@ mod blocking_and_manual_compaction_together {
         }
     }
 
+    // patched: places a manual summary selected before the blocking one landed; its equal cut replaces it: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_a_manual_summary_selected_before_the_blocking_one_landed_its_equal_cut_replaces_it()
      {
@@ -4676,6 +4823,7 @@ mod blocking_and_manual_compaction_together {
         chat.close().await;
     }
 
+    // patched: finds nothing to compact for a manual compaction selected after the blocking summary landed: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn finds_nothing_to_compact_for_a_manual_compaction_selected_after_the_blocking_summary_landed()
      {
@@ -4704,6 +4852,7 @@ mod blocking_and_manual_compaction_together {
         chat.close().await;
     }
 
+    // patched: aborts the run and both compactions on Esc and appends nothing: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn aborts_the_run_and_both_compactions_on_esc_and_appends_nothing() {
         let chat = open(OpenOptions {
@@ -4750,6 +4899,7 @@ mod blocking_and_manual_compaction_together {
         chat.close().await;
     }
 
+    // patched: places a summary that survived Esc at the next submission, before its input: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn places_a_summary_that_survived_esc_at_the_next_submission_before_its_input() {
         let chat = open(OpenOptions::default()).await;
@@ -4815,7 +4965,7 @@ fn compaction_settings(value: Value) -> CompactionSettings {
 
 /// `chat.setup.settings.compaction = settings`.
 fn set_compaction(chat: &Chat, settings: CompactionSettings) {
-    chat.setup.settings.lock().compaction = Some(settings);
+    chat.setup.settings.lock().compaction = Some(settings.into());
 }
 
 /// `chat.root.configure({ compaction }, context)`.
@@ -4846,6 +4996,7 @@ mod compaction_pinning_silent_overflow_and_late_policy_changes {
     use super::*;
     use pi_durable::harness::types::ModelRef;
 
+    // patched: keeps the pinned model through a retry and advances the live attempt: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn keeps_the_pinned_model_through_a_retry_and_advances_the_live_attempt() {
         let setup = Arc::new(chat_setup(RegisterFauxProviderOptions {
@@ -4921,6 +5072,7 @@ mod compaction_pinning_silent_overflow_and_late_policy_changes {
         chat.close().await;
     }
 
+    // patched: shows a late joiner a compaction that is summarizing: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn shows_a_late_joiner_a_compaction_that_is_summarizing() {
         let chat = open(OpenOptions::default()).await;
@@ -5015,10 +5167,13 @@ mod compaction_pinning_silent_overflow_and_late_policy_changes {
                 Arc::new(move |_, _| {
                     // Rendering runs after preparation read the policy; the compaction reads this one.
                     if !changed.swap(true, Ordering::SeqCst) {
-                        settings.lock().compaction = Some(spread_settings(
-                            &settings_of(BLOCKING_POLICY),
-                            json!({ "keepRecentTokens": 100_000 }),
-                        ));
+                        settings.lock().compaction = Some(
+                            spread_settings(
+                                &settings_of(BLOCKING_POLICY),
+                                json!({ "keepRecentTokens": 100_000 }),
+                            )
+                            .into(),
+                        );
                     }
                     async { Ok(Some("p".to_owned())) }.boxed()
                 }),
@@ -5169,6 +5324,7 @@ mod context_contributions {
         serde_json::from_value(value).expect("an entry draft")
     }
 
+    // patched: apply edits carried by an older head marker in the range: 02-compaction-continuation: the summary request holds the contributions as messages and quotes the kept one
     #[tokio::test]
     async fn apply_edits_carried_by_an_older_head_marker_in_the_range() {
         let chat = open(OpenOptions::default()).await;
@@ -5261,11 +5417,17 @@ mod context_contributions {
         chat.faux.summary(summary("SUMMARY"));
         let id = chat.root.compact(None, &context()).await.unwrap();
         result(&chat, id).await;
-        let prompt = user_text(chat.faux.summary_requests()[0].messages.get(1));
-        assert!(
-            prompt.contains("<conversation>\n[User]: H\n\n[User]: a\n</conversation>"),
-            "{prompt}"
+        // Patch 02: the request holds the same contributions as messages, and its prompt quotes the kept one.
+        let request = chat.faux.summary_requests()[0].messages.clone();
+        assert_eq!(
+            request[..request.len() - 1]
+                .iter()
+                .map(|message| user_text(Some(message)))
+                .collect::<Vec<_>>(),
+            vec!["H", "a", "c"]
         );
+        let prompt = user_text(request.last());
+        assert!(prompt.contains("<kept>\n[User]: c\n</kept>"), "{prompt}");
         chat.close().await;
     }
 }
@@ -5274,6 +5436,7 @@ mod context_contributions {
 mod per_model_compaction_overrides {
     use super::*;
 
+    // patched: applies the current model's override to the blocking threshold: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn applies_the_current_model_s_override_to_the_blocking_threshold() {
         for key in ["faux/faux-1", "faux/other"] {
@@ -5329,6 +5492,7 @@ mod per_model_compaction_overrides {
         chat.close().await;
     }
 
+    // patched: applies the model's override when a compaction selects and sizes its summary: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn applies_the_model_s_override_when_a_compaction_selects_and_sizes_its_summary() {
         let chat = open(OpenOptions::default()).await;
@@ -5365,6 +5529,7 @@ mod per_conversation_compaction_settings {
     use super::*;
     use pi_durable::harness::agent::{AGENT_DOC, RangeError};
 
+    // patched: resolves model-specific over general, and the conversation over the harness at the same level: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn resolves_model_specific_over_general_and_the_conversation_over_the_harness_at_the_same_level()
      {
@@ -5402,6 +5567,7 @@ mod per_conversation_compaction_settings {
         }
     }
 
+    // patched: lets the conversation's enabled: false beat the harness's model override, and its own model override beat that: 02-compaction-continuation: the summary request continues the conversation's request, which the scripted model tells from a turn by its last message
     #[tokio::test]
     async fn lets_the_conversation_s_enabled_false_beat_the_harness_s_model_override_and_its_own_model_override_beat_that()
      {
@@ -5771,8 +5937,8 @@ mod pi_live_migrations {
 }
 
 /// The app's patch change 4, cache-retention (patches/README.md): a compaction pins the conversation's stream options,
-/// with its own `cacheRetention` over the harness's. Not an upstream case. The summary request itself stays uncached
-/// until change 2 sends it as a continuation of the conversation's request.
+/// with its own `cacheRetention` over the harness's. Not an upstream case. Change 2 sends the summary request as a
+/// continuation of the conversation's request, so it reads the cache with the conversation's retention too.
 mod app_cache_retention {
     use super::*;
 
@@ -5816,8 +5982,303 @@ mod app_cache_retention {
         let request = chat.faux.summary_requests()[0].clone();
         assert_eq!(
             request.options.as_ref().unwrap().base.cache_retention,
-            Some(CacheRetention::None)
+            Some(CacheRetention::Long)
         );
+        chat.close().await;
+    }
+}
+
+/// The app's patch change 2, compaction-continuation (patches/README.md): a summary request continues the
+/// conversation's request, an overflow's reads a transcript, the settings' `instructions` and `summaryNote`, and the
+/// `startedAt` and `durationMs` it records. Not upstream cases. The first test is the app's own
+/// (`server/test/compaction.ts` in the agent app, "a conversation past the limit compacts once from its cached prompt");
+/// the others were checked against the patched TypeScript with the same steps.
+mod app_compaction_continuation {
+    use super::*;
+    use pi_ai::types::{TextContent, UserMessage};
+    use pi_durable::harness::generation::GENERATION_TASK;
+    use pi_durable::harness::types::{
+        BeforeRequest, GenerationHooks, HarnessCompactionSettings, RequestMessages, Summarized,
+    };
+
+    const AS_SENT: &str = " (as sent)";
+    const PREFIX: &str = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
+
+    /// A `beforeRequest` hook that adds a text block to every user message, as the app's test does.
+    fn marks_what_it_sends(chat: &Chat) {
+        add_hooks(
+            &chat.setup.registry,
+            &GENERATION_TASK,
+            GenerationHooks {
+                before_request: Some(Arc::new(move |request: BeforeRequest, _, _| {
+                    let messages = request
+                        .messages
+                        .into_iter()
+                        .map(|message| match message {
+                            Message::User(user) => {
+                                let mut blocks = match user.content {
+                                    UserMessageContent::Text(text) => {
+                                        vec![TextOrImageContent::Text(TextContent::new(text))]
+                                    }
+                                    UserMessageContent::Blocks(blocks) => blocks,
+                                };
+                                blocks.push(TextOrImageContent::Text(TextContent::new(AS_SENT)));
+                                Message::User(UserMessage {
+                                    content: UserMessageContent::Blocks(blocks),
+                                    ..user
+                                })
+                            }
+                            other => other,
+                        })
+                        .collect();
+                    async move { Ok(Some(RequestMessages { messages })) }.boxed()
+                })),
+                ..GenerationHooks::default()
+            },
+            None,
+        );
+    }
+
+    async fn configure_long_cache(chat: &Chat) {
+        chat.root
+            .configure(
+                AgentChange {
+                    cache_retention: Some(Some(CacheRetention::Long)),
+                    ..AgentChange::default()
+                },
+                &context(),
+            )
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn continues_the_conversation_s_cached_request_through_its_hooks() {
+        let chat = open(OpenOptions::default()).await;
+        marks_what_it_sends(&chat);
+        configure_long_cache(&chat).await;
+        history(&chat).await;
+        chat.faux.summary(summary("SUMMARY"));
+        let id = chat.root.compact(None, &context()).await.unwrap();
+        assert_eq!(result(&chat, id).await["status"], "completed");
+        let summarizer = chat.faux.summary_requests()[0].clone();
+        let previous = chat.faux.agent_requests().last().cloned().unwrap();
+        let last_asked = previous
+            .messages
+            .iter()
+            .rev()
+            .find_map(|message| match message {
+                Message::User(user) => Some(user.clone()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            json_of(&last_asked)["content"].as_array().unwrap().last(),
+            Some(&json!({ "type": "text", "text": AS_SENT }))
+        );
+        assert_eq!(
+            summarizer.messages[..previous.messages.len()],
+            previous.messages[..]
+        );
+        assert_eq!(summarizer.messages.len(), previous.messages.len() + 2);
+        let Some(Message::User(last)) = summarizer.messages.last() else {
+            panic!("the summary request ends with a user message");
+        };
+        assert_eq!(json_of(last)["content"].as_array().map(Vec::len), Some(1));
+        let options = summarizer.options.as_ref().unwrap();
+        let previous_options = previous.options.as_ref().unwrap();
+        assert_eq!(options.base.cache_retention, Some(CacheRetention::Long));
+        assert_eq!(options.base.session_id, previous_options.base.session_id);
+        assert_eq!(options.tool_choice, Some(ToolChoice::None));
+        chat.close().await;
+    }
+
+    #[tokio::test]
+    async fn summarizes_an_overflow_from_a_transcript_uncached() {
+        let chat = open(OpenOptions::default()).await;
+        configure_long_cache(&chat).await;
+        history(&chat).await;
+        chat.set_policy(CompactionPolicy {
+            enabled: true,
+            ..MANUAL
+        });
+        chat.faux.summary(summary("SUMMARY"));
+        chat.faux.agent(failure(OVERFLOW));
+        chat.faux.agent(answer("fits"));
+        let submitted = chat
+            .root
+            .submit(input(&text("u4", 100)), &context())
+            .await
+            .unwrap();
+        assert_eq!(
+            status_of(&submitted.wait(&context()).await.unwrap()),
+            "done"
+        );
+        let request = chat.faux.summary_requests()[0].clone();
+        assert_eq!(request.messages.len(), 2);
+        assert_eq!(role_of(&request.messages[0]), "system");
+        let prompt = user_text(request.messages.get(1));
+        assert!(
+            prompt.starts_with("<conversation>\n[User]: u1 "),
+            "{prompt}"
+        );
+        let options = request.options.as_ref().unwrap();
+        assert_eq!(options.base.cache_retention, Some(CacheRetention::None));
+        assert_eq!(options.tool_choice, None);
+        let compaction = all_entries(chat.root.as_ref(), None)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|record| record.kind == "pi.compaction")
+            .unwrap();
+        let data = json_of(&compaction)["data"].clone();
+        assert_eq!(data["reason"], "overflow");
+        assert!(data["durationMs"].is_number(), "{data}");
+        assert_eq!(data.as_object().map(serde_json::Map::len), Some(2));
+        chat.close().await;
+    }
+
+    #[tokio::test]
+    async fn focuses_a_summary_with_the_settings_instructions_and_places_the_summary_note_after_it()
+    {
+        let chat = open(OpenOptions::default()).await;
+        history(&chat).await;
+        let notes: Arc<Mutex<Vec<(u64, u64)>>> = Arc::default();
+        {
+            let notes = notes.clone();
+            chat.setup.settings.lock().compaction = Some(HarnessCompactionSettings {
+                settings: settings_of(MANUAL),
+                instructions: Some("keep the files".to_owned()),
+                summary_note: Some(Arc::new(move |summarized: Summarized| {
+                    notes
+                        .lock()
+                        .push((summarized.conversation_id.0, summarized.first_kept.id.0));
+                    format!("NOTE {}", summarized.first_kept.kind)
+                })),
+            });
+        }
+        let seen: Arc<Mutex<Option<String>>> = Arc::default();
+        {
+            let seen = seen.clone();
+            before_compact(&chat, move |compaction| {
+                *seen.lock() = compaction.instructions;
+                Ok(None)
+            });
+        }
+        chat.faux.summary(summary("SUMMARY"));
+        result(&chat, chat.root.compact(None, &context()).await.unwrap()).await;
+        assert_eq!(seen.lock().as_deref(), Some("keep the files"));
+        assert!(
+            user_text(chat.faux.summary_requests()[0].messages.last())
+                .ends_with("\n\nAdditional focus: keep the files")
+        );
+        let entries = all_entries(chat.root.as_ref(), None).await.unwrap();
+        let marker = entries.last().unwrap().clone();
+        let u3 = entries
+            .iter()
+            .find(|record| {
+                user_text(record.model.as_ref().and_then(|model| model.first())).starts_with("u3")
+            })
+            .unwrap();
+        assert_eq!(*notes.lock(), vec![(chat.root.id().0, u3.id.0)]);
+        assert_eq!(
+            user_text(marker.model.as_ref().and_then(|model| model.first())),
+            format!("{PREFIX}SUMMARY\n</summary>\n\nNOTE pi.user")
+        );
+
+        // A compaction's own instructions win over the settings'.
+        turn(&chat, &text("u4", 100), &text("a4", 100)).await;
+        turn(&chat, &text("u5", 100), &text("a5", 100)).await;
+        chat.faux.summary(summary("SUMMARY"));
+        result(
+            &chat,
+            chat.root
+                .compact(Some("its own".to_owned()), &context())
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(seen.lock().as_deref(), Some("its own"));
+        assert!(
+            user_text(chat.faux.summary_requests()[1].messages.last())
+                .ends_with("\n\nAdditional focus: its own")
+        );
+        chat.close().await;
+    }
+
+    #[tokio::test]
+    async fn records_when_the_summary_request_started_and_how_long_the_summary_took_but_not_for_a_hook_s_summary()
+     {
+        let chat = open(OpenOptions::default()).await;
+        let now = Arc::new(Mutex::new(1_000_000.0));
+        {
+            let now = now.clone();
+            chat.setup.set_now(move || *now.lock());
+        }
+        history(&chat).await;
+        let reached = deferred::<()>();
+        let gate = deferred::<()>();
+        chat.faux
+            .summary(gated(&gate, summary("SUMMARY"), Some(&reached)));
+        let id = chat.root.compact(None, &context()).await.unwrap();
+        reached.promise.clone().await.unwrap();
+        let task = json_of(
+            &chat
+                .harness
+                .get_task(id, &context())
+                .await
+                .unwrap()
+                .expect("a task"),
+        );
+        assert_match_object(
+            &js_numbers(task["state"].clone()),
+            &json!({ "checkpoint": { "phase": "summarize", "startedAt": 1_000_000 } }),
+        );
+        *now.lock() += 250.0;
+        gate.resolve(());
+        result(&chat, id).await;
+        let marker = all_entries(chat.root.as_ref(), None)
+            .await
+            .unwrap()
+            .last()
+            .cloned()
+            .unwrap();
+        assert_eq!(
+            js_numbers(json_of(&marker)["data"].clone()),
+            json!({ "reason": "manual", "durationMs": 250 })
+        );
+
+        before_compact(&chat, |_| {
+            Ok(Some(CompactDecision::Summary {
+                summary: "HOOK".to_owned(),
+            }))
+        });
+        turn(&chat, &text("u4", 100), &text("a4", 100)).await;
+        turn(&chat, &text("u5", 100), &text("a5", 100)).await;
+        result(&chat, chat.root.compact(None, &context()).await.unwrap()).await;
+        let marker = all_entries(chat.root.as_ref(), None)
+            .await
+            .unwrap()
+            .last()
+            .cloned()
+            .unwrap();
+        assert_eq!(json_of(&marker)["data"], json!({ "reason": "manual" }));
+        chat.close().await;
+    }
+
+    #[tokio::test]
+    async fn quotes_at_most_500_characters_of_the_kept_messages() {
+        let chat = open(OpenOptions::default()).await;
+        history(&chat).await;
+        chat.faux.summary(summary("SUMMARY"));
+        result(&chat, chat.root.compact(None, &context()).await.unwrap()).await;
+        let prompt = user_text(chat.faux.summary_requests()[0].messages.last());
+        let kept = prompt
+            .split("<kept>\n")
+            .nth(1)
+            .and_then(|rest| rest.split("\n</kept>").next())
+            .unwrap();
+        assert_eq!(kept.encode_utf16().count(), 500);
         chat.close().await;
     }
 }

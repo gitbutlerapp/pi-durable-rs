@@ -27045,150 +27045,180 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "places the summary at once when idle and keeps raw history"
 line = 378
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::places_the_summary_at_once_when_idle_and_keeps_raw_history"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request: its messages, then a prompt that quotes the kept start, with toolChoice none"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "creates provider state before a legacy conversation's summarization request"
 line = 435
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::creates_provider_state_before_a_legacy_conversation_s_summarization_request"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "keeps working while busy and places the summary at the next final boundary"
 line = 448
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::keeps_working_while_busy_and_places_the_summary_at_the_next_final_boundary"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "places a queued summary at postTools and the run continues in the compacted context"
 line = 469
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::places_a_queued_summary_at_posttools_and_the_run_continues_in_the_compacted_context"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "runs follow-ups left by a failed run after placing the summary"
 line = 507
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::runs_follow_ups_left_by_a_failed_run_after_placing_the_summary"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "settles stale when a reset lands while it summarizes"
 line = 530
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::settles_stale_when_a_reset_lands_while_it_summarizes"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "does not make the conversation busy: a submission during summarization starts its run at once"
 line = 550
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::does_not_make_the_conversation_busy_a_submission_during_summarization_starts_its_run_at_once"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "counts the spend of a summary that ends stale, and writes no entry for it"
 line = 581
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::counts_the_spend_of_a_summary_that_ends_stale_and_writes_no_entry_for_it"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "lets the compaction that cuts furthest win, whatever finishes first"
 line = 605
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::lets_the_compaction_that_cuts_furthest_win_whatever_finishes_first"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "places an older-selected summary that cuts later than the newer one"
 line = 629
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::places_an_older_selected_summary_that_cuts_later_than_the_newer_one"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "`places two queued summaries in one boundary when the second cuts ${order} the first`"
 line = 658
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::places_two_queued_summaries_in_one_boundary_when_the_second_cuts_after_the_first"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "`places two queued summaries in one boundary when the second cuts ${order} the first`"
 line = 658
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::places_two_queued_summaries_in_one_boundary_when_the_second_cuts_at_the_first"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "`places two queued summaries in one boundary when the second cuts ${order} the first`"
 line = 658
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::places_two_queued_summaries_in_one_boundary_when_the_second_cuts_before_the_first"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "is aborted by Conversation.abort(); an already queued summary survives it"
 line = 683
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::is_aborted_by_conversation_abort_an_already_queued_summary_survives_it"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["manual compaction"]
 title = "is ordinary work: idle waits include it"
 line = 715
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::manual_compaction::is_ordinary_work_idle_waits_include_it"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27245,10 +27275,12 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction outcomes"]
 title = "retries a retryable error with the pinned request and counts every attempt once"
 line = 832
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_outcomes::retries_a_retryable_error_with_the_pinned_request_and_counts_every_attempt_once"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's cached request: an attempt counts as cache reads and writes, with the conversation's cache retention and toolChoice none"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27265,70 +27297,84 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction outcomes"]
 title = "caps maxTokens at the model's output limit and sends no tools"
 line = 884
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_outcomes::caps_maxtokens_at_the_model_s_output_limit_and_sends_no_tools"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, with its tool declarations and toolChoice none"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction outcomes"]
 title = "`fails with model_error on ${name}`"
 line = 925
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_outcomes::fails_with_model_error_on_a_length_stop"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction outcomes"]
 title = "`fails with model_error on ${name}`"
 line = 925
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_outcomes::fails_with_model_error_on_a_non_retryable_error"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction outcomes"]
 title = "`fails with model_error on ${name}`"
 line = 925
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_outcomes::fails_with_model_error_on_a_tool_call"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction outcomes"]
 title = "`fails with model_error on ${name}`"
 line = 925
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_outcomes::fails_with_model_error_on_empty_text"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction outcomes"]
 title = "`fails with model_error on ${name}`"
 line = 925
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_outcomes::fails_with_model_error_on_retries_run_out"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["background threshold compaction"]
 title = "starts above the background threshold without blocking the run; idle waits and Esc ignore it"
 line = 958
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::background_threshold_compaction::starts_above_the_background_threshold_without_blocking_the_run_idle_waits_and_esc_ignore_it"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27365,50 +27411,60 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["background threshold compaction"]
 title = "does not start while another compaction is listed"
 line = 1001
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::background_threshold_compaction::does_not_start_while_another_compaction_is_listed"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["background threshold compaction"]
 title = "records a failure in pi.live, in the commit that ends the compaction, until a summary is produced"
 line = 1015
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::background_threshold_compaction::records_a_failure_in_pi_live_in_the_commit_that_ends_the_compaction_until_a_summary_is_produced"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["background threshold compaction"]
 title = "stops through abortTask() and Conversation.abort() with background"
 line = 1049
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::background_threshold_compaction::stops_through_aborttask_and_conversation_abort_with_background"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking threshold compaction"]
 title = "waits for its compaction, which appends the summary before the request"
 line = 1069
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_threshold_compaction::waits_for_its_compaction_which_appends_the_summary_before_the_request"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking threshold compaction"]
 title = "sends the request once, without a second compaction, when the kept part is still above the threshold"
 line = 1108
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_threshold_compaction::sends_the_request_once_without_a_second_compaction_when_the_kept_part_is_still_above_the_threshold"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27425,40 +27481,48 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking threshold compaction"]
 title = "fails the run with the compaction's error, without a request, when its compaction fails"
 line = 1133
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_threshold_compaction::fails_the_run_with_the_compaction_s_error_without_a_request_when_its_compaction_fails"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking threshold compaction"]
 title = "fails the run when its compaction is aborted directly"
 line = 1156
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_threshold_compaction::fails_the_run_when_its_compaction_is_aborted_directly"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking threshold compaction"]
 title = "is aborted with its generation by Esc, before the generation's abort handler"
 line = 1179
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_threshold_compaction::is_aborted_with_its_generation_by_esc_before_the_generation_s_abort_handler"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking threshold compaction"]
 title = "wins over a background compaction still in flight, which then settles stale"
 line = 1204
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_threshold_compaction::wins_over_a_background_compaction_still_in_flight_which_then_settles_stale"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27495,10 +27559,12 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["overflow compaction"]
 title = "fails after a blocking threshold compaction in the same generation"
 line = 1289
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::overflow_compaction::fails_after_a_blocking_threshold_compaction_in_the_same_generation"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27535,70 +27601,84 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction estimates and interactions"]
 title = "`ignores usage measured before a summary placed mid-run (${clock} clock)`"
 line = 1337
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_estimates_and_interactions::ignores_usage_measured_before_a_summary_placed_mid_run_fixed_clock"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction estimates and interactions"]
 title = "`ignores usage measured before a summary placed mid-run (${clock} clock)`"
 line = 1337
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_estimates_and_interactions::ignores_usage_measured_before_a_summary_placed_mid_run_real_clock"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction estimates and interactions"]
 title = "rebaselines the system prompt over kept system deltas"
 line = 1386
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_estimates_and_interactions::rebaselines_the_system_prompt_over_kept_system_deltas"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction estimates and interactions"]
 title = "summarizes a replaced entry's replacement and shows it to the hook"
 line = 1406
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_estimates_and_interactions::summarizes_a_replaced_entry_s_replacement_and_shows_it_to_the_hook"
+patch = "02-compaction-continuation"
+reason = "the summary request holds the replacement as a message instead of a transcript"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction estimates and interactions"]
 title = "compacts a fork whose cut falls on a parent entry"
 line = 1440
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_estimates_and_interactions::compacts_a_fork_whose_cut_falls_on_a_parent_entry"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction estimates and interactions"]
 title = "settles stale in a fork reset while it summarizes"
 line = 1464
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_estimates_and_interactions::settles_stale_in_a_fork_reset_while_it_summarizes"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction estimates and interactions"]
 title = "places an older queued summary and the current one together when idle admission drains the inbox"
 line = 1486
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_estimates_and_interactions::places_an_older_queued_summary_and_the_current_one_together_when_idle_admission_drains_the_inbox"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27625,30 +27705,36 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction live status"]
 title = "lists a compaction from start to end, with its retry backoff in a late joiner's view"
 line = 1575
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_live_status::lists_a_compaction_from_start_to_end_with_its_retry_backoff_in_a_late_joiner_s_view"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction live status"]
 title = "lists concurrent compactions in task ID order"
 line = 1604
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_live_status::lists_concurrent_compactions_in_task_id_order"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction recovery"]
 title = "repeats nothing after reopen once the summary is placed"
 line = 1642
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_recovery::repeats_nothing_after_reopen_once_the_summary_is_placed"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27665,70 +27751,84 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction recovery"]
 title = "reruns select and its hook after a crash in select"
 line = 1682
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_recovery::reruns_select_and_its_hook_after_a_crash_in_select"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction recovery"]
 title = "resends an interrupted summarization once and counts only the answered attempt"
 line = 1707
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_recovery::resends_an_interrupted_summarization_once_and_counts_only_the_answered_attempt"
+patch = "02-compaction-continuation"
+reason = "the resent summary request reads the conversation's cache, so it counts as cache reads and writes"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction recovery"]
 title = "resumes a retry backoff after reopen"
 line = 1731
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_recovery::resumes_a_retry_backoff_after_reopen"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction recovery"]
 title = "keeps a generation waiting on its blocking compaction across reopen"
 line = 1767
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_recovery::keeps_a_generation_waiting_on_its_blocking_compaction_across_reopen"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction recovery"]
 title = "keeps a queued summary across reopen and places it at the next boundary"
 line = 1786
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_recovery::keeps_a_queued_summary_across_reopen_and_places_it_at_the_next_boundary"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction and the inbox"]
 title = "places a reset queued after the summary last, and makes a summary queued after a reset stale"
 line = 1824
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_and_the_inbox::places_a_reset_queued_after_the_summary_last_and_makes_a_summary_queued_after_a_reset_stale"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction and the inbox"]
 title = "places a summary left queued by a failed run at the next submission, before its input"
 line = 1847
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_and_the_inbox::places_a_summary_left_queued_by_a_failed_run_at_the_next_submission_before_its_input"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27745,20 +27845,24 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction and the inbox"]
 title = "loses an application edit placed while a compaction summarizes (spec §12)"
 line = 1879
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_and_the_inbox::loses_an_application_edit_placed_while_a_compaction_summarizes_spec_12"
+patch = "02-compaction-continuation"
+reason = "the summary request holds the unredacted entry as a message instead of a transcript"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction and the inbox"]
 title = "appends the summary to the conversation view in place, its head on a kept entry"
 line = 1898
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_and_the_inbox::appends_the_summary_to_the_conversation_view_in_place_its_head_on_a_kept_entry"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27775,20 +27879,24 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction edge cases"]
 title = "does not start a background compaction when a manual one was admitted during preparation"
 line = 1938
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_edge_cases::does_not_start_a_background_compaction_when_a_manual_one_was_admitted_during_preparation"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction edge cases"]
 title = "starts no background compaction after a blocking one in the same generation"
 line = 1969
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_edge_cases::starts_no_background_compaction_after_a_blocking_one_in_the_same_generation"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27825,110 +27933,132 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction edge cases"]
 title = "places a summary at once in the commit that ends its compaction"
 line = 2039
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_edge_cases::places_a_summary_at_once_in_the_commit_that_ends_its_compaction"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction edge cases"]
 title = "lists a background compaction in the preparation commit, with the entries it appends"
 line = 2055
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_edge_cases::lists_a_background_compaction_in_the_preparation_commit_with_the_entries_it_appends"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction edge cases"]
 title = "keeps a background summary queued through a retry backoff while a blocking compaction wins"
 line = 2073
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_edge_cases::keeps_a_background_summary_queued_through_a_retry_backoff_while_a_blocking_compaction_wins"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction edge cases"]
 title = "summarizes the previous summary in a second compaction"
 line = 2107
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_edge_cases::summarizes_the_previous_summary_in_a_second_compaction"
+patch = "02-compaction-continuation"
+reason = "the summary request starts with the first summary as a message instead of a transcript"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction edge cases"]
 title = "leaves no usage, submission, or summary when the classifying commit fails, which fails the Harness"
 line = 2123
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_edge_cases::leaves_no_usage_submission_or_summary_when_the_classifying_commit_fails_which_fails_the_harness"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking and manual compaction together"]
 title = "places a manual summary selected before the blocking one landed; its equal cut replaces it"
 line = 2164
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_and_manual_compaction_together::places_a_manual_summary_selected_before_the_blocking_one_landed_its_equal_cut_replaces_it"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking and manual compaction together"]
 title = "finds nothing to compact for a manual compaction selected after the blocking summary landed"
 line = 2190
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_and_manual_compaction_together::finds_nothing_to_compact_for_a_manual_compaction_selected_after_the_blocking_summary_landed"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking and manual compaction together"]
 title = "aborts the run and both compactions on Esc and appends nothing"
 line = 2208
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_and_manual_compaction_together::aborts_the_run_and_both_compactions_on_esc_and_appends_nothing"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["blocking and manual compaction together"]
 title = "places a summary that survived Esc at the next submission, before its input"
 line = 2227
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::blocking_and_manual_compaction_together::places_a_summary_that_survived_esc_at_the_next_submission_before_its_input"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction pinning, silent overflow, and late policy changes"]
 title = "keeps the pinned model through a retry and advances the live attempt"
 line = 2255
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_pinning_silent_overflow_and_late_policy_changes::keeps_the_pinned_model_through_a_retry_and_advances_the_live_attempt"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["compaction pinning, silent overflow, and late policy changes"]
 title = "shows a late joiner a compaction that is summarizing"
 line = 2282
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::compaction_pinning_silent_overflow_and_late_policy_changes::shows_a_late_joiner_a_compaction_that_is_summarizing"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -27975,20 +28105,24 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["context contributions"]
 title = "apply edits carried by an older head marker in the range"
 line = 2381
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::context_contributions::apply_edits_carried_by_an_older_head_marker_in_the_range"
+patch = "02-compaction-continuation"
+reason = "the summary request holds the contributions as messages and quotes the kept one"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["per-model compaction overrides"]
 title = "applies the current model's override to the blocking threshold"
 line = 2412
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::per_model_compaction_overrides::applies_the_current_model_s_override_to_the_blocking_threshold"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
@@ -28005,30 +28139,36 @@ file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["per-model compaction overrides"]
 title = "applies the model's override when a compaction selects and sizes its summary"
 line = 2441
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::per_model_compaction_overrides::applies_the_model_s_override_when_a_compaction_selects_and_sizes_its_summary"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["per-conversation compaction settings"]
 title = "resolves model-specific over general, and the conversation over the harness at the same level"
 line = 2461
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::per_conversation_compaction_settings::resolves_model_specific_over_general_and_the_conversation_over_the_harness_at_the_same_level"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"
 scope = ["per-conversation compaction settings"]
 title = "lets the conversation's enabled: false beat the harness's model override, and its own model override beat that"
 line = 2497
-state = "passing"
+state = "patched"
 crate = "pi-durable"
 target = "pi_durable_upstream"
 test = "harness_compaction::per_conversation_compaction_settings::lets_the_conversation_s_enabled_false_beat_the_harness_s_model_override_and_its_own_model_override_beat_that"
+patch = "02-compaction-continuation"
+reason = "the summary request continues the conversation's request, which the scripted model tells from a turn by its last message"
 
 [[case]]
 file = "packages/durable/test/harness-compaction.test.ts"

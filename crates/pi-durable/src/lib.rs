@@ -78,14 +78,14 @@ pub use harness::types::{
     CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView,
     Conversation, ConversationAbortOptions, ConversationCreateOptions, ConversationHandle,
     ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch,
-    EnvTarget, Extension, GenerationHooks, Harness, HarnessInspection, HarnessOptions,
-    HarnessSettings, HookApi, HookRegistration, HookResult, HookTask, InputEntry,
+    EnvTarget, Extension, GenerationHooks, Harness, HarnessCompactionSettings, HarnessInspection,
+    HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HookTask, InputEntry,
     InputSubmissionDraft, ModelRef, NestedToolCall, NestedToolExecutionResult, ProgressPolicy,
     PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunSummary,
-    Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection,
-    ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult,
-    ToolHookCall, ToolHooks, ToolNamespace, ToolPark, ToolRegistration, UserInput, Wake, Wrap,
-    YieldDecision,
+    Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, Summarized,
+    SummaryNote, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode,
+    ToolExecutionResult, ToolHookCall, ToolHooks, ToolNamespace, ToolPark, ToolRegistration,
+    UserInput, Wake, Wrap, YieldDecision,
 };
 pub use harness::usage::{USAGE_DOC, UsageState};
 pub use harness::view::{ConversationView, ConversationWindow};

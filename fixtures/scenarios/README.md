@@ -14,7 +14,8 @@ test target `pi_durable_scenarios` (`crates/pi-durable/tests/scenarios/`). RUNBO
 ## Recorded files
 
 - `requests.jsonl`: one line per faux provider request, in order: `index`, `incarnation` (0, or 1 after a crash),
-  `responded` (how many of its incarnation's `respond` steps had run when the request was made), `model` (the model ID), `context` (the transcript context: system prompt, messages, tools), `options` (the request
+  `responded` (how many of its incarnation's `respond` steps had run when the request was made), `released` (the
+  gates opened when the request was made, in the order they opened; left out while none is), `model` (the model ID), `context` (the transcript context: system prompt, messages, tools), `options` (the request
   options without callbacks and the abort signal) and `events` (every event the faux provider streamed).
 - `commits.jsonl`: one line per batch that `Storage.commit()` stored, in order: `call` (the index of the `commit()`
   call; one call stores several batches under group commit), `seq` and `writes` (its `StorageWrite` list).

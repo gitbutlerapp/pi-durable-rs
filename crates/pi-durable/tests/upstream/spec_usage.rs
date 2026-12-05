@@ -1553,10 +1553,13 @@ fn examples() -> Examples {
                         timeout_ms: Some(manager.timeout_ms()),
                         ..pi_durable::ConversationStreamOptions::default()
                     }),
-                    compaction: Some(pi_durable::CompactionSettings {
-                        enabled: Some(manager.auto_compact()),
-                        ..pi_durable::CompactionSettings::default()
-                    }),
+                    compaction: Some(
+                        pi_durable::CompactionSettings {
+                            enabled: Some(manager.auto_compact()),
+                            ..pi_durable::CompactionSettings::default()
+                        }
+                        .into(),
+                    ),
                     ..HarnessSettings::default()
                 })
             }))

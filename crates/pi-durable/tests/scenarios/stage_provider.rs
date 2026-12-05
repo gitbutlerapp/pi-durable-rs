@@ -14,6 +14,13 @@
 //! responses of the steps that ran since the previous request. A request made with the queue empty thus fails as it
 //! did in the runner, even when a later `respond` step has responses.
 //!
+//! A response with `gate` waits for its gate before the faux core builds its message and estimates its usage, so its
+//! request reads and writes the simulated prompt cache only then, after the requests made while it waited. The check
+//! replays that order: such a request's stream starts in its place, so it takes its response from the queue as in the
+//! runner, and waits at its gate. The gate opens before the first later request made with the gate open (its
+//! `released` names it), or after the incarnation's last request, and the waiting requests finish then, in the order
+//! they were made, before the check compares them.
+//!
 //! What the runner fixes and the check takes from the recording:
 //! - The clock. TypeScript's runner fixes `Date.now()` to its virtual clock, which moves only when a timer fires, so
 //!   every timestamp a request's events carry is the clock at the request. The check reads that clock from the first
@@ -26,9 +33,11 @@
 //!   `AssistantMessageEventStream.push` gives the final message its `durationMs`. The faux provider never sets
 //!   `durationMs` itself, so the check removes it from the streamed messages.
 //! - Options. The faux provider reads `sessionId`, `cacheRetention` and `maxTokens` (as part of `StreamOptions`);
-//!   `telemetry` and `identity` don't change what it streams. Any other recorded option fails the check until it is
+//!   `telemetry`, `identity` and `toolChoice` (a compaction's summary request sets `"none"`) don't change what it
+//!   streams. Any other recorded option fails the check until it is
 //!   mapped here, so a new option can't pass unread.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -48,7 +57,7 @@ use serde_json::Value;
 use crate::{Outcome, Scenario};
 
 /// Recorded options the faux provider doesn't read.
-const IGNORED_OPTIONS: [&str; 2] = ["telemetry", "identity"];
+const IGNORED_OPTIONS: [&str; 3] = ["telemetry", "identity", "toolChoice"];
 
 pub fn check(scenario: &Scenario) -> Outcome {
     match run(scenario) {
@@ -110,10 +119,18 @@ fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
             token_size: Some(token_size.clone()),
             ..RegisterFauxProviderOptions::default()
         });
-        core.set_responses(faux_responses(responses, &now)?);
+        let gates = Arc::new(ReplayGates::default());
+        core.set_responses(gated_responses(responses, &now, &gates)?);
         let mut respond_steps = respond_steps(steps).into_iter();
         let mut responded = 0;
+        // The requests whose responses wait at a gate, in the order they were made.
+        let mut waiting: Vec<(&Value, Started)> = Vec::new();
         for request in requests {
+            for gate in released(request) {
+                if let Some(difference) = runtime.block_on(open(&gates, &gate, &mut waiting))? {
+                    return Ok(Some(difference));
+                }
+            }
             let request_responded = request["responded"]
                 .as_u64()
                 .ok_or_else(|| failed(format!("request {} has no responded", request["index"])))?;
@@ -124,13 +141,128 @@ fn run(scenario: &Scenario) -> Result<Option<String>, Problem> {
                         request["index"]
                     ))
                 })?;
-                core.append_responses(faux_responses(step, &now)?);
+                core.append_responses(gated_responses(step, &now, &gates)?);
                 responded += 1;
             }
-            let difference = runtime.block_on(replay(&core, &clock, request))?;
-            if let Some(difference) = difference {
-                return Ok(Some(format!("request {}: {difference}", request["index"])));
+            let started = runtime.block_on(start(&core, &clock, request, &gates))?;
+            match started {
+                Start::Waiting(started) => waiting.push((request, started)),
+                Start::Done(started) => {
+                    if let Some(difference) = runtime.block_on(finish(request, started))? {
+                        return Ok(Some(difference));
+                    }
+                }
             }
+        }
+        // Gates the incarnation never saw open before a request: they opened after its last one.
+        while let Some(gate) = waiting
+            .first()
+            .and_then(|(_, started)| started.gate.clone())
+        {
+            if let Some(difference) = runtime.block_on(open(&gates, &gate, &mut waiting))? {
+                return Ok(Some(difference));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// `released` of a recorded request: the gates opened when it was made.
+fn released(request: &Value) -> Vec<String> {
+    request["released"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|gate| gate.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The replay's gates: closed until the replay reaches the point where the runner opened them (module docs).
+#[derive(Default)]
+struct ReplayGates {
+    gates: Mutex<HashMap<String, Arc<tokio::sync::watch::Sender<bool>>>>,
+    opened: Mutex<HashSet<String>>,
+    /// The gate the latest response to reach one waits at, counted so that each wait is seen once.
+    waits: tokio::sync::watch::Sender<(u64, Option<String>)>,
+}
+
+impl ReplayGates {
+    fn gate(&self, name: &str) -> Arc<tokio::sync::watch::Sender<bool>> {
+        self.gates
+            .lock()
+            .entry(name.to_owned())
+            .or_insert_with(|| Arc::new(tokio::sync::watch::Sender::new(false)))
+            .clone()
+    }
+
+    /// Waits until the gate opens, and tells the replay that a response waits at it unless it is open.
+    async fn wait(&self, name: &str) {
+        if self.opened.lock().contains(name) {
+            return;
+        }
+        let mut receiver = self.gate(name).subscribe();
+        self.waits
+            .send_modify(|(count, gate)| (*count, *gate) = (*count + 1, Some(name.to_owned())));
+        let _ = receiver.wait_for(|open| *open).await;
+    }
+
+    fn open(&self, name: &str) {
+        self.opened.lock().insert(name.to_owned());
+        self.gate(name).send_replace(true);
+    }
+}
+
+/// The scenario's responses as faux response steps, a response with `gate` waiting at the replay's gate before the
+/// faux core builds its message.
+fn gated_responses(
+    responses: &Value,
+    now: &Now,
+    gates: &Arc<ReplayGates>,
+) -> Result<Vec<FauxResponseStep>, Problem> {
+    let steps = faux_responses(responses, now)?;
+    Ok(steps
+        .into_iter()
+        .zip(responses.as_array().into_iter().flatten())
+        .map(|(step, response)| match (response["gate"].as_str(), step) {
+            (Some(gate), FauxResponseStep::Factory(factory)) => {
+                let (gate, gates) = (gate.to_owned(), Arc::clone(gates));
+                FauxResponseStep::async_factory(move |context, options, state, model| {
+                    let (context, options, state, model) = (
+                        context.clone(),
+                        options.cloned(),
+                        state.clone(),
+                        model.clone(),
+                    );
+                    let (factory, gate, gates) = (factory.clone(), gate.clone(), gates.clone());
+                    async move {
+                        gates.wait(&gate).await;
+                        factory(&context, options.as_ref(), &state, &model).await
+                    }
+                })
+            }
+            (_, step) => step,
+        })
+        .collect())
+}
+
+/// Opens `gate` and finishes the requests that wait at it, in the order they were made.
+async fn open(
+    gates: &ReplayGates,
+    gate: &str,
+    waiting: &mut Vec<(&Value, Started)>,
+) -> Result<Option<String>, Problem> {
+    let (ready, rest): (Vec<_>, Vec<_>) = std::mem::take(waiting)
+        .into_iter()
+        .partition(|(_, started)| started.gate.as_deref() == Some(gate));
+    *waiting = rest;
+    if let Some((_, started)) = ready.first() {
+        // The runner's clock when the gate opened, which the waiting responses read as they are built.
+        *started.clock.lock() = started.request_clock;
+    }
+    gates.open(gate);
+    for (request, started) in ready {
+        if let Some(difference) = finish(request, started).await? {
+            return Ok(Some(difference));
         }
     }
     Ok(None)
@@ -300,12 +432,38 @@ enum Content {
     Blocks(Vec<AssistantContent>),
 }
 
-/// Streams one recorded request on `core` and compares the events.
-async fn replay(
+/// The events of a started request.
+enum Events {
+    Collected(Vec<Value>),
+    /// A task still collects them.
+    Streaming(tokio::task::JoinHandle<Vec<Value>>),
+}
+
+/// A request whose stream started: its events and what comparing them needs.
+struct Started {
+    events: Events,
+    clock: Clock,
+    request_clock: f64,
+    /// The system clock when the stream started.
+    before: f64,
+    /// The gate its response waits at, if it does.
+    gate: Option<String>,
+}
+
+enum Start {
+    /// Its response is built, or failed; its events end without the replay going on.
+    Done(Started),
+    /// Its response waits at a gate.
+    Waiting(Started),
+}
+
+/// Starts streaming one recorded request on `core`: it ends, or its response waits at a gate.
+async fn start(
     core: &FauxCore,
     clock: &Clock,
     request: &Value,
-) -> Result<Option<String>, Problem> {
+    gates: &ReplayGates,
+) -> Result<Start, Problem> {
     let recorded = request["events"]
         .as_array()
         .ok_or_else(|| failed("a request without events"))?;
@@ -335,16 +493,50 @@ async fn replay(
     });
     let options = stream_options(&request["options"])?;
 
+    let mut waits = gates.waits.subscribe();
+    waits.mark_unchanged();
     let before = date_now();
     let stream = (core.stream_simple)(&model, &context, Some(options));
-    let events: Vec<Value> = stream
-        .iter()
-        .map(|event| serde_json::to_value(&event).expect("an event serializes"))
-        .collect()
-        .await;
-    let after = date_now();
+    let mut events = tokio::spawn(
+        stream
+            .iter()
+            .map(|event| serde_json::to_value(&event).expect("an event serializes"))
+            .collect::<Vec<Value>>(),
+    );
+    let started = |events, gate| Started {
+        events,
+        clock: Arc::clone(clock),
+        request_clock,
+        before,
+        gate,
+    };
+    tokio::select! {
+        biased;
+        collected = &mut events => {
+            let collected =
+                collected.map_err(|error| failed(format!("the replay's stream task: {error}")))?;
+            Ok(Start::Done(started(Events::Collected(collected), None)))
+        }
+        _ = waits.changed() => {
+            let gate = waits.borrow().1.clone();
+            Ok(Start::Waiting(started(Events::Streaming(events), gate)))
+        }
+    }
+}
 
-    let mut events = events;
+/// Compares the events of a started request with the recorded ones.
+async fn finish(request: &Value, started: Started) -> Result<Option<String>, Problem> {
+    let recorded = request["events"]
+        .as_array()
+        .ok_or_else(|| failed("a request without events"))?;
+    let mut events = match started.events {
+        Events::Collected(events) => events,
+        Events::Streaming(task) => task
+            .await
+            .map_err(|error| failed(format!("the replay's stream task: {error}")))?,
+    };
+    let (before, request_clock) = (started.before, started.request_clock);
+    let after = date_now();
     for event in &mut events {
         let Some(message) = event_message_mut(event) else {
             continue;
@@ -359,7 +551,8 @@ async fn replay(
         // The stream's timing, which the recording precedes (module docs).
         message.remove("durationMs");
     }
-    Ok(first_difference(recorded, &events))
+    Ok(first_difference(recorded, &events)
+        .map(|difference| format!("request {}: {difference}", request["index"])))
 }
 
 /// The recorded options as the `SimpleStreamOptions` the faux provider reads (module docs).

@@ -1,10 +1,12 @@
 // Runs one scenario (fixtures/scenarios/<name>.json) on upstream TypeScript at the pin, on a fresh SQLite file, and
 // writes what the Rust scenario checks compare against (crates/pi-durable/tests/scenarios):
 //
-// - requests.jsonl: one line per faux provider request, {"index", "incarnation", "responded", "model", "context",
-//   "options", "events"}: the number of `respond` steps its incarnation had run when the request was made (the faux
-//   core takes the request's response from its queue then), the request's model ID, its transcript context and
-//   options as JSON, and every event the faux provider streamed for it.
+// - requests.jsonl: one line per faux provider request, {"index", "incarnation", "responded", "released"?, "model",
+//   "context", "options", "events"}: the number of `respond` steps its incarnation had run when the request was made
+//   (the faux core takes the request's response from its queue then), the gates opened by then in the order they
+//   opened (left out while none is; a gated response is built when its gate opens, which orders its usage estimate
+//   among the other requests'), the request's model ID, its transcript context and options as JSON, and every event
+//   the faux provider streamed for it.
 // - commits.jsonl: one line per batch Storage.commit() stored, in order, {"call", "seq", "writes"}: the index of the
 //   commit() call that carried it (group commit), the seq the storage gave it, and its StorageWrite list.
 // - dump.json: the normalized database dump after the run (normalizeDump below).
@@ -309,6 +311,7 @@ async function main() {
 				index: requests.length,
 				incarnation: own,
 				responded,
+				...(gates.released.length === 0 ? {} : { released: [...gates.released] }),
 				model: model.id,
 				context: json(transcript),
 				options: requestOptions(options),
@@ -714,19 +717,27 @@ function fauxResponse(faux, response, gates) {
 }
 
 // Whether a request is a compaction's summary request: its system prompt is SUMMARIZATION_SYSTEM_PROMPT of
-// compaction.ts.
+// compaction.ts (a summary from a transcript), or its last message is a user message starting with
+// CONTINUATION_PROMPT (a summary that continues the conversation, patches/ts/02-compaction-continuation.patch).
 function isSummaryRequest(transcript) {
-	return (transcript.messages ?? []).some(
-		(message) =>
-			message.role === "system" &&
-			(typeof message.content === "string"
-				? message.content.startsWith(SUMMARY_PROMPT)
-				: Array.isArray(message.content) &&
-					message.content.some((block) => typeof block.text === "string" && block.text.startsWith(SUMMARY_PROMPT))),
+	const messages = transcript.messages ?? [];
+	const last = messages.at(-1);
+	return (
+		messages.some((message) => message.role === "system" && startsWith(message.content, SUMMARY_PROMPT)) ||
+		(last?.role === "user" && startsWith(last.content, CONTINUATION_PROMPT))
 	);
 }
 
+// Whether message content, a string or blocks, starts with `prompt` in one of its texts.
+function startsWith(content, prompt) {
+	return typeof content === "string"
+		? content.startsWith(prompt)
+		: Array.isArray(content) &&
+				content.some((block) => typeof block.text === "string" && block.text.startsWith(prompt));
+}
+
 const SUMMARY_PROMPT = "You are a context summarization assistant.";
+const CONTINUATION_PROMPT = "This message is not from the user";
 
 // The live pi.tool task of a model call or a nested call with this call ID, or undefined.
 async function findToolTask(harness, callId, context) {

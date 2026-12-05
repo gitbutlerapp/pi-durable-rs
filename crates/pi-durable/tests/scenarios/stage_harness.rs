@@ -78,8 +78,8 @@ use pi_durable::harness::define::{SectionOptions, define_extension, define_tool,
 use pi_durable::harness::live::LIVE_DOC;
 use pi_durable::harness::registry::create_registry;
 use pi_durable::harness::types::{
-    AgentChange, CompactionSettings, Conversation, ConversationCreateOptions,
-    ConversationStreamOptions, ExecuteToolOptions, Extension, Harness, HarnessModels,
+    AgentChange, Conversation, ConversationCreateOptions, ConversationStreamOptions,
+    ExecuteToolOptions, Extension, Harness, HarnessCompactionSettings, HarnessModels,
     HarnessOptions, HarnessSettings, HarnessSettingsSource, ModelRef, OutputChunk,
     PartialRetryPolicy, QueueMode, RootOptions, Submission, SubmissionDraft, ToolDiagnostic,
     ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolNamespace, ToolPark,
@@ -1702,7 +1702,9 @@ fn harness_settings(value: &Value) -> Result<HarnessSettings, Problem> {
     let mut settings = HarnessSettings::default();
     for (key, field) in value.as_object().into_iter().flatten() {
         match key.as_str() {
-            "compaction" => settings.compaction = Some(parse::<CompactionSettings>(key, field)?),
+            "compaction" => {
+                settings.compaction = Some(parse::<HarnessCompactionSettings>(key, field)?)
+            }
             "retry" => settings.retry = Some(parse::<PartialRetryPolicy>(key, field)?),
             "stream" => settings.stream = Some(parse::<ConversationStreamOptions>(key, field)?),
             "toolExecution" => {
@@ -1873,15 +1875,22 @@ impl RequestRecorder {
             let index = {
                 let mut requests = run.requests.lock();
                 let index = requests.len();
-                requests.push(json!({
-                    "index": index,
-                    "incarnation": incarnation,
-                    "responded": responded.load(Ordering::SeqCst),
-                    "model": model.id,
-                    "context": context,
-                    "options": options.as_ref().map_or_else(|| json!({}), options_json),
-                    "events": [],
-                }));
+                let mut request = serde_json::Map::new();
+                request.insert("index".into(), json!(index));
+                request.insert("incarnation".into(), json!(incarnation));
+                request.insert("responded".into(), json!(responded.load(Ordering::SeqCst)));
+                let released = run.gates.released.lock().clone();
+                if !released.is_empty() {
+                    request.insert("released".into(), json!(released));
+                }
+                request.insert("model".into(), json!(model.id));
+                request.insert("context".into(), context);
+                request.insert(
+                    "options".into(),
+                    options.as_ref().map_or_else(|| json!({}), options_json),
+                );
+                request.insert("events".into(), json!([]));
+                requests.push(Value::Object(request));
                 index
             };
             let source = summary.unwrap_or_else(|| stream.clone())(model, transcript, options);
@@ -1907,27 +1916,41 @@ impl RequestRecorder {
     }
 }
 
-/// The start of `SUMMARIZATION_SYSTEM_PROMPT` of `compaction.ts`, the system prompt of a compaction's summary request.
+/// The start of `SUMMARIZATION_SYSTEM_PROMPT` of `compaction.ts`, the system prompt of an overflow compaction's summary
+/// request.
 const SUMMARY_PROMPT: &str = "You are a context summarization assistant.";
 
-/// `isSummaryRequest` of the runner: whether a request's context (as JSON) is a compaction's summary request.
+/// The start of `CONTINUATION_PROMPT` of `compaction.ts` (patch 02), the last user message of every other compaction's
+/// summary request.
+const CONTINUATION_PROMPT: &str = "This message is not from the user";
+
+/// Whether a message's content (as JSON) starts with `prompt`, as a string or in one of its text blocks.
+fn content_starts_with(content: &Value, prompt: &str) -> bool {
+    match content {
+        Value::String(text) => text.starts_with(prompt),
+        Value::Array(blocks) => blocks.iter().any(|block| {
+            block["text"]
+                .as_str()
+                .is_some_and(|text| text.starts_with(prompt))
+        }),
+        _ => false,
+    }
+}
+
+/// `isSummaryRequest` of the runner: whether a request's context (as JSON) is a compaction's summary request, from a
+/// transcript (its system prompt) or continuing the conversation (its last user message).
 pub fn is_summary_request(context: &Value) -> bool {
-    context["messages"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .any(|message| {
-            message["role"] == "system"
-                && match &message["content"] {
-                    Value::String(text) => text.starts_with(SUMMARY_PROMPT),
-                    Value::Array(blocks) => blocks.iter().any(|block| {
-                        block["text"]
-                            .as_str()
-                            .is_some_and(|text| text.starts_with(SUMMARY_PROMPT))
-                    }),
-                    _ => false,
-                }
-        })
+    let messages = context["messages"].as_array();
+    let transcript = messages.into_iter().flatten().any(|message| {
+        message["role"] == "system" && content_starts_with(&message["content"], SUMMARY_PROMPT)
+    });
+    let continuation = messages
+        .and_then(|messages| messages.last())
+        .is_some_and(|message| {
+            message["role"] == "user"
+                && content_starts_with(&message["content"], CONTINUATION_PROMPT)
+        });
+    transcript || continuation
 }
 
 /// `requestOptions` of the runner for `streamSimple`: the options as JSON, without the abort signal and callbacks.

@@ -1627,7 +1627,9 @@ pub struct HarnessSettings {
     pub extensions: Option<Vec<Arc<Extension>>>,
     pub stream: Option<ConversationStreamOptions>,
     pub retry: Option<PartialRetryPolicy>,
-    pub compaction: Option<CompactionSettings>,
+    /// `instructions` focus every compaction summary whose own compaction gives none, such as a threshold one.
+    /// `summaryNote` follows every summary.
+    pub compaction: Option<HarnessCompactionSettings>,
     pub progress: Option<PartialProgressPolicy>,
     pub tool_execution: Option<ToolExecutionMode>,
     pub steering_mode: Option<QueueMode>,
@@ -1668,15 +1670,101 @@ pub enum AfterFailedRun {
     Withdraw,
 }
 
+/// `HarnessSettings.compaction`: `CompactionSettings & { instructions?, summaryNote? }`. The two harness fields are
+/// not part of [`CompactionSettings`], which is also a conversation's stored settings.
+#[derive(Clone, Default)]
+pub struct HarnessCompactionSettings {
+    pub settings: CompactionSettings,
+    pub instructions: Option<String>,
+    pub summary_note: Option<SummaryNote>,
+}
+
+impl From<CompactionSettings> for HarnessCompactionSettings {
+    fn from(settings: CompactionSettings) -> Self {
+        Self {
+            settings,
+            instructions: None,
+            summary_note: None,
+        }
+    }
+}
+
+/// From JSON, such as a scenario's settings: `instructions` and the [`CompactionSettings`] fields. A function can't be
+/// JSON, so `summaryNote` stays unset.
+impl<'de> Deserialize<'de> for HarnessCompactionSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut value = serde_json::Value::deserialize(deserializer)?;
+        let instructions = match value
+            .as_object_mut()
+            .and_then(|object| object.remove("instructions"))
+        {
+            None => None,
+            Some(instructions) => {
+                Some(serde_json::from_value(instructions).map_err(serde::de::Error::custom)?)
+            }
+        };
+        let settings = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+        Ok(Self {
+            settings,
+            instructions,
+            summary_note: None,
+        })
+    }
+}
+
+impl std::ops::Deref for HarnessCompactionSettings {
+    type Target = CompactionSettings;
+
+    fn deref(&self) -> &CompactionSettings {
+        &self.settings
+    }
+}
+
+impl std::fmt::Debug for HarnessCompactionSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HarnessCompactionSettings")
+            .field("settings", &self.settings)
+            .field("instructions", &self.instructions)
+            .field("summary_note", &self.summary_note.as_ref().map(|_| "<fn>"))
+            .finish()
+    }
+}
+
 /// `Settings.compaction`: the harness-wide policy over the defaults, with the per-model overrides that apply where the
-/// model is known.
-#[derive(Debug, Clone, PartialEq)]
+/// model is known, and the harness's `instructions` and `summaryNote`.
+#[derive(Clone)]
 pub struct SettingsCompaction {
     pub enabled: bool,
     pub reserve_tokens: f64,
     pub keep_recent_tokens: f64,
     pub background_tokens: f64,
     pub model_overrides: Option<IndexMap<String, PartialCompactionPolicy>>,
+    pub instructions: Option<String>,
+    pub summary_note: Option<SummaryNote>,
+}
+
+impl std::fmt::Debug for SettingsCompaction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SettingsCompaction")
+            .field("enabled", &self.enabled)
+            .field("reserve_tokens", &self.reserve_tokens)
+            .field("keep_recent_tokens", &self.keep_recent_tokens)
+            .field("background_tokens", &self.background_tokens)
+            .field("model_overrides", &self.model_overrides)
+            .field("instructions", &self.instructions)
+            .field("summary_note", &self.summary_note.as_ref().map(|_| "<fn>"))
+            .finish()
+    }
+}
+
+/// Text placed after a compaction summary, such as where the history it replaces can be read.
+pub type SummaryNote = Arc<dyn Fn(Summarized) -> String + Send + Sync>;
+
+/// What a [`SummaryNote`] gets: the conversation, and `firstKept`, the first entry the summary keeps verbatim.
+#[derive(Debug, Clone)]
+pub struct Summarized {
+    pub conversation_id: ConversationId,
+    pub first_kept: EntryRecord,
 }
 
 /// Resolved settings: every field over its built-in default, object fields merged.

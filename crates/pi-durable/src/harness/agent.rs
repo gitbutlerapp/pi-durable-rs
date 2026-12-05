@@ -145,7 +145,9 @@ pub fn resolve_settings(settings: Option<&HarnessSettings>) -> Settings {
             background_tokens: compaction
                 .background_tokens
                 .unwrap_or(DEFAULT_COMPACTION_POLICY.background_tokens),
-            model_overrides: compaction.model_overrides,
+            model_overrides: compaction.settings.model_overrides,
+            instructions: compaction.instructions,
+            summary_note: compaction.summary_note,
         },
         // Field by field, so an explicitly undefined interval keeps its default.
         progress: ProgressPolicy {
@@ -855,10 +857,13 @@ mod tests {
                 max_retries: Some(1.0),
                 ..Default::default()
             }),
-            compaction: Some(CompactionSettings {
-                background_tokens: Some(0.0),
-                ..Default::default()
-            }),
+            compaction: Some(
+                CompactionSettings {
+                    background_tokens: Some(0.0),
+                    ..Default::default()
+                }
+                .into(),
+            ),
             restart_limit: Some(2.7),
             ..Default::default()
         }));
