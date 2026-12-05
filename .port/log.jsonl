@@ -2217,3 +2217,4 @@
 {"time": "2026-12-05T15:57:35+01:00", "event": "audit-done", "task": "sqlite-answer-order", "findings": 4, "fix": "fix-sqlite-answer-order-1"}
 {"time": "2026-12-05T15:57:35+01:00", "event": "finished", "task": "audit:sqlite-answer-order", "state": "done", "outcome": "AUDITED"}
 {"time": "2026-12-05T15:57:35+01:00", "event": "claim", "task": "fix-sqlite-answer-order-1", "slot": 3, "attempt": 1}
+{"time": "2026-12-05T15:58:35+01:00", "event": "started", "task": "fix-sqlite-answer-order-1", "agent": 3324}

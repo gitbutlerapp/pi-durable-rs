@@ -1,12 +1,12 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:57:35+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:58:35+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 285 done, 0 failed, 3 deferred, 2 running, 1 todo, of 291.
+Tasks: 285 done, 0 failed, 3 deferred, 3 running, 0 todo, of 291.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
@@ -16,8 +16,8 @@ Tasks: 285 done, 0 failed, 3 deferred, 2 running, 1 todo, of 291.
 
 ## Next
 
-Ready: fix-sqlite-answer-order-1.
-Running: env-watch-compare (agent 3317, slot 2), fix-d9-copy-mappings-1 (agent 3322, slot 1).
+Ready: none.
+Running: env-watch-compare (agent 3317, slot 2), fix-d9-copy-mappings-1 (agent 3322, slot 1), fix-sqlite-answer-order-1 (agent 3324, slot 3).
 
 ## For David
 
@@ -144,7 +144,7 @@ Decided:
 
 ## Score
 
-After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
+After fix-d9-copy-mappings-1 at 2026-12-05T15:58:32+01:00:
 
 - Upstream cases: 3190 of 3410 passing; 3275 ported, 135 skipped, 85 ignored.
 - Differential tests: 294 of 294 passing.
@@ -156,7 +156,7 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 | 2026-12-02 | 178 to 3162 | 0 to 202 | 0 to 132 | 218 |
 | 2026-12-03 | 3162 to 3165 | 202 to 207 | 132 to 132 | 18 |
 | 2026-12-04 | 3165 to 3189 | 207 to 213 | 132 to 144 | 20 |
-| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 13 |
+| 2026-12-05 | 3189 to 3190 | 213 to 294 | 144 to 144 | 14 |
 
 - Stall at 2026-12-02T00:56:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-types-1, fix-ai-retry-http-1, fix-ai-streaming-json-1).
 - Stall at 2026-12-02T02:07:22+01:00: the score did not change over the last 3 landings that port tests (fix-durable-session-core-3, fix-codemode-execution-1, fix-durable-sqlite-storage-1).
@@ -1007,8 +1007,6 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 
 ## Last events
 
-- 2026-12-05T15:01:19+01:00 claim task=sqlite-answer-order, slot=3, attempt=1
-- 2026-12-05T15:01:19+01:00 audit-claim task=d1-final-check, attempt=1
 - 2026-12-05T15:01:19+01:00 started task=fix-fix-durable-env-node-tests-2-1, agent=3316
 - 2026-12-05T15:01:19+01:00 started task=env-watch-compare, agent=3317
 - 2026-12-05T15:01:19+01:00 started task=sqlite-answer-order, agent=3318
@@ -1037,3 +1035,5 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 - 2026-12-05T15:57:35+01:00 fix-added task=fix-sqlite-answer-order-1, source=sqlite-answer-order, findings=4
 - 2026-12-05T15:57:35+01:00 audit-done task=sqlite-answer-order, findings=4, fix=fix-sqlite-answer-order-1
 - 2026-12-05T15:57:35+01:00 finished task=audit:sqlite-answer-order, state=done, outcome=AUDITED
+- 2026-12-05T15:57:35+01:00 claim task=fix-sqlite-answer-order-1, slot=3, attempt=1
+- 2026-12-05T15:58:35+01:00 started task=fix-sqlite-answer-order-1, agent=3324
