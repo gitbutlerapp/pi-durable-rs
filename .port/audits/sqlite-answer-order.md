@@ -1,0 +1,18 @@
+# Audit of sqlite-answer-order at 124121a66
+
+The audit of sqlite-answer-order (124121a) found one ordering bug and three places where the code or PORTING.md doesn't match upstream's microtask counts.
+
+The supervisor's items checked out:
+- **The count of 44.** I ran the same probe on the oracle build with `:memory:` SQLite: published 44 and settled 49 in every run (MemoryStorage: 10 and 15).
+- **Commit path.** Every added `.returned()` sits where upstream awaits one of its own async functions, and I found none missing there. The watched executor takes 2 jobs, as upstream's does. `GuardedStorage.commit`, the writer and `RecordingStorage` match upstream and the oracle.
+- **The queue.** The run-at-once rule, the `finally` job depth, `BEGIN` failing without a rollback, `COMMIT` failing then rolling back, a failed rollback and the scope going inactive all match upstream.
+- **Deadlocks.** Nothing on the connection thread calls back into the core, and a dropped open transaction rolls back under the reentrant lock. Apart from the `release()` bug below, I found no deadlock.
+- **The three tests now on `run_on_core`.** Each keeps upstream's inputs and assertions.
+- **The new PORTING.md rows** describe the code, except the "Runtime" overclaim below.
+
+AUDIT: findings
+FINDINGS:
+- [bug] crates/chord/src/sqlite/node.rs:519: upstream never runs a queued operation while another transaction holds the connection; Rust's `release()` sends `ROLLBACK` for a waiting transaction whose future was dropped with `drop(open.end(false))`, and `end()` already calls `release()`, which may begin the next waiting transaction (holder = true). Then the outer loop's `continue` on line 520 pops the entries after it: a plain operation runs inside that other transaction, and a further transaction's `BEGIN` fails with "cannot start a transaction within a transaction". It should `return` after `end()`.
+- [bug] crates/chord/src/sqlite/node.rs:470: upstream's `enqueue`/`release` sets `this.tail = settled.then(ignore, ignore)` for every queued operation, so a second operation queued behind a transaction runs, and its caller resumes, only after the first one's `finally` chain; Rust's `run_with` reads `state.barrier` but never sets it for plain operations (line 317). So operations B1, B2 and a transaction T2 queued behind T1 all wait only for T1's barrier, and B2's caller and T2's callback go on about 4 jobs earlier than upstream. That contradicts the header's "the futures settle in the promise jobs upstream's promises do".
+- [bug] PORTING.md:70: says the SQLite storage takes a microtask wherever upstream awaits one of its own async functions, "so a storage call takes as many turns of the core's queue as upstream's"; only the commit path got `.returned()`. The read paths still lack it: crates/pi-durable/src/storage/sqlite/storage.rs:461 and 508 (`await this.readConversation`), 730 (`parent_conversation`), 557 (upstream's `return this.readEntriesAscending(...)` from an async function adopts a promise, +2 jobs) and 704 (`admitRead`'s `return await read()`, +1). An `entry()` read takes 1 job in Rust and 3 upstream. Either add the yields or list these offsets in "Microtask offsets no test observes" and narrow the sentence.
+- [bug] crates/pi-durable/tests/ordering/rust_port.rs:464: upstream's caller of `session.commit` resumes 5 microtasks after the publication (my Node probe: published 44, settled 49 on SQLite; 10 and 15 on MemoryStorage); Rust's resumes 2 after it (46, and 12). The test comment says so but asserts only that the count stays the same across runs, and the gap is not in PORTING.md's "Microtask offsets no test observes" table, where David's 2026-12-02 rule puts such a difference.

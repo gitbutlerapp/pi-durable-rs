@@ -2213,3 +2213,7 @@
 {"time": "2026-12-05T15:51:32+01:00", "event": "finished", "task": "sqlite-answer-order", "state": "done", "outcome": "DONE"}
 {"time": "2026-12-05T15:51:32+01:00", "event": "audit-claim", "task": "sqlite-answer-order", "attempt": 1}
 {"time": "2026-12-05T15:51:32+01:00", "event": "started", "task": "audit:sqlite-answer-order", "agent": 3323}
+{"time": "2026-12-05T15:57:35+01:00", "event": "fix-added", "task": "fix-sqlite-answer-order-1", "source": "sqlite-answer-order", "findings": 4}
+{"time": "2026-12-05T15:57:35+01:00", "event": "audit-done", "task": "sqlite-answer-order", "findings": 4, "fix": "fix-sqlite-answer-order-1"}
+{"time": "2026-12-05T15:57:35+01:00", "event": "finished", "task": "audit:sqlite-answer-order", "state": "done", "outcome": "AUDITED"}
+{"time": "2026-12-05T15:57:35+01:00", "event": "claim", "task": "fix-sqlite-answer-order-1", "slot": 3, "attempt": 1}

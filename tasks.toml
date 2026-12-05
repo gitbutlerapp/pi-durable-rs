@@ -12436,3 +12436,33 @@ slot = 1
 reason = ""
 minutes = 180
 
+[[task]]
+id = "fix-sqlite-answer-order-1"
+title = "Fix audit findings in sqlite-answer-order"
+phase = 5
+kind = "fix"
+crate = ""
+depends_on = []
+upstream_src = []
+upstream_tests = []
+upstream_data = []
+partial = []
+rust_src = []
+rust_tests = []
+test_modules = []
+upstream_cases = 0
+src_lines = 0
+test_lines = 0
+priority = 266
+audit = false
+skip_limit = 10
+check = "cargo test -p pi-durable --test pi_durable_diff && cargo test -p pi-durable --test ordering && cargo test -p pi-durable --test pi_durable_scenarios"
+done = "python3 scripts/check-task.py fix-sqlite-answer-order-1"
+notes = "Fix the findings of the audit of sqlite-answer-order (.port/audits/sqlite-answer-order.md). Make the Rust code and tests do what upstream does; never weaken a test further. A finding you are sure is wrong: change nothing for it and explain why in NOTES; if every finding is wrong, report RESULT: deferred.\n- [bug] crates/chord/src/sqlite/node.rs:519: upstream never runs a queued operation while another transaction holds the connection; Rust's `release()` sends `ROLLBACK` for a waiting transaction whose future was dropped with `drop(open.end(false))`, and `end()` already calls `release()`, which may begin the next waiting transaction (holder = true). Then the outer loop's `continue` on line 520 pops the entries after it: a plain operation runs inside that other transaction, and a further transaction's `BEGIN` fails with \"cannot start a transaction within a transaction\". It should `return` after `end()`.\n- [bug] crates/chord/src/sqlite/node.rs:470: upstream's `enqueue`/`release` sets `this.tail = settled.then(ignore, ignore)` for every queued operation, so a second operation queued behind a transaction runs, and its caller resumes, only after the first one's `finally` chain; Rust's `run_with` reads `state.barrier` but never sets it for plain operations (line 317). So operations B1, B2 and a transaction T2 queued behind T1 all wait only for T1's barrier, and B2's caller and T2's callback go on about 4 jobs earlier than upstream. That contradicts the header's \"the futures settle in the promise jobs upstream's promises do\".\n- [bug] PORTING.md:70: says the SQLite storage takes a microtask wherever upstream awaits one of its own async functions, \"so a storage call takes as many turns of the core's queue as upstream's\"; only the commit path got `.returned()`. The read paths still lack it: crates/pi-durable/src/storage/sqlite/storage.rs:461 and 508 (`await this.readConversation`), 730 (`parent_conversation`), 557 (upstream's `return this.readEntriesAscending(...)` from an async function adopts a promise, +2 jobs) and 704 (`admitRead`'s `return await read()`, +1). An `entry()` read takes 1 job in Rust and 3 upstream. Either add the yields or list these offsets in \"Microtask offsets no test observes\" and narrow the sentence.\n- [bug] crates/pi-durable/tests/ordering/rust_port.rs:464: upstream's caller of `session.commit` resumes 5 microtasks after the publication (my Node probe: published 44, settled 49 on SQLite; 10 and 15 on MemoryStorage); Rust's resumes 2 after it (46, and 12). The test comment says so but asserts only that the count stays the same across runs, and the gap is not in PORTING.md's \"Microtask offsets no test observes\" table, where David's 2026-12-02 rule puts such a difference."
+status = "running"
+attempts = 1
+agent = 0
+slot = 3
+reason = ""
+minutes = 240
+

@@ -1,22 +1,22 @@
 # Port progress
 
-Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:51:44+01:00; do not edit.
+Upstream pin `867444aa64f6`, 3 slots. Written by `scripts/tasks.py` at 2026-12-05T15:57:35+01:00; do not edit.
 
 ## Status
 
 The port is running since 2026-12-05T12:13:27+01:00.
 
-Tasks: 285 done, 0 failed, 3 deferred, 2 running, 0 todo, of 290.
+Tasks: 285 done, 0 failed, 3 deferred, 2 running, 1 todo, of 291.
 - Phase 0: 11 of 11 done
 - Phase 1: 42 of 42 done
 - Phase 2: 35 of 36 done
 - Phase 3: 41 of 41 done
 - Phase 4: 98 of 98 done
-- Phase 5: 58 of 62 done
+- Phase 5: 58 of 63 done
 
 ## Next
 
-Ready: none.
+Ready: fix-sqlite-answer-order-1.
 Running: env-watch-compare (agent 3317, slot 2), fix-d9-copy-mappings-1 (agent 3322, slot 1).
 
 ## For David
@@ -182,7 +182,7 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 | chord | 299 | 320 | 5 | 320 | 0 | 0 | 68 |
 | pi-ai | 649 | 829 | 2 | 1011 | 0 | 94 | 275 |
 | pi-codemode | 109 | 122 | 7 | 122 | 0 | 0 | 40 |
-| pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 127 |
+| pi-coding-agent | 269 | 200 | 80 | 194 | 0 | 6 | 130 |
 | pi-durable | 1523 | 1662 | 0 | 1798 | 0 | 5 | 668 |
 | pi-mcp | 177 | 215 | 0 | 213 | 0 | 0 | 41 |
 | pi-schema | 329 | 290 | 41 | 431 | 0 | 2 | 84 |
@@ -697,7 +697,7 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 | schema-core | done | 5 findings, fix task fix-schema-core-1 | .port/audits/schema-core.md |
 | schema-formats | done | 2 findings, fix task fix-schema-formats-1 | .port/audits/schema-formats.md |
 | setup-js-compat | done | 1 findings, fix task fix-setup-js-compat-1 | .port/audits/setup-js-compat.md |
-| sqlite-answer-order | running |  |  |
+| sqlite-answer-order | done | 4 findings, fix task fix-sqlite-answer-order-1 | .port/audits/sqlite-answer-order.md |
 | sync-v1-8-0 | done | 0 findings | .port/audits/sync-v1-8-0.md |
 | verify-case-map | done | 2 findings, fix task fix-verify-case-map-1 | .port/audits/verify-case-map.md |
 | verify-decisions | done | 5 findings, fix task fix-verify-decisions-1 | .port/audits/verify-decisions.md |
@@ -1007,9 +1007,6 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 
 ## Last events
 
-- 2026-12-05T15:01:19+01:00 finished task=d1-final-check, state=done, outcome=DONE
-- 2026-12-05T15:01:19+01:00 claim task=fix-fix-durable-env-node-tests-2-1, slot=1, attempt=1
-- 2026-12-05T15:01:19+01:00 claim task=env-watch-compare, slot=2, attempt=1
 - 2026-12-05T15:01:19+01:00 claim task=sqlite-answer-order, slot=3, attempt=1
 - 2026-12-05T15:01:19+01:00 audit-claim task=d1-final-check, attempt=1
 - 2026-12-05T15:01:19+01:00 started task=fix-fix-durable-env-node-tests-2-1, agent=3316
@@ -1037,3 +1034,6 @@ After sqlite-answer-order at 2026-12-05T15:51:16+01:00:
 - 2026-12-05T15:51:32+01:00 finished task=sqlite-answer-order, state=done, outcome=DONE
 - 2026-12-05T15:51:32+01:00 audit-claim task=sqlite-answer-order, attempt=1
 - 2026-12-05T15:51:32+01:00 started task=audit:sqlite-answer-order, agent=3323
+- 2026-12-05T15:57:35+01:00 fix-added task=fix-sqlite-answer-order-1, source=sqlite-answer-order, findings=4
+- 2026-12-05T15:57:35+01:00 audit-done task=sqlite-answer-order, findings=4, fix=fix-sqlite-answer-order-1
+- 2026-12-05T15:57:35+01:00 finished task=audit:sqlite-answer-order, state=done, outcome=AUDITED
